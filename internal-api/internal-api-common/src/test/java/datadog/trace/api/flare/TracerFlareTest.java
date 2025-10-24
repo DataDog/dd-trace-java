@@ -4,6 +4,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -79,6 +81,25 @@ class TracerFlareTest {
     String errors = (String) entries.get("flare_errors.txt");
     assertTrue(
         errors.matches("(java.lang.IllegalStateException: (bin|txt) \\(expected\\)\n){2}"), errors);
+  }
+
+  @Test
+  void testGetReporterFindsReporterByClassName() {
+    Reporter1 reporter1 = mock(Reporter1.class);
+    Reporter2 reporter2 = mock(Reporter2.class);
+    TracerFlare.addReporter(reporter1);
+    TracerFlare.addReporter(reporter2);
+
+    assertSame(reporter1, TracerFlare.getReporter(reporter1.getClass().getName()));
+    assertSame(reporter2, TracerFlare.getReporter(reporter2.getClass().getName()));
+  }
+
+  @Test
+  void testGetReporterReturnsNullForNonExistentReporter() {
+    Reporter1 reporter = mock(Reporter1.class);
+    TracerFlare.addReporter(reporter);
+
+    assertNull(TracerFlare.getReporter("com.example.NonExistentReporter"));
   }
 
   private static void recordPrepareAndCleanup(TracerFlare.Reporter reporter, List<String> phases) {
