@@ -155,6 +155,8 @@ public abstract class HealthMetrics implements AutoCloseable {
     ALREADY_SHUTDOWN
   }
 
+  public void onPendingWriteAround() {}
+
   public void onLongRunningUpdate(final int dropped, final int write, final int expired) {}
 
   /**
