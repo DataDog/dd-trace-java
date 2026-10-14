@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.communication.otlp.OtlpPayload;
 import datadog.json.JsonMapper;
 import datadog.metrics.api.statsd.StatsDClient;
 import datadog.trace.agent.jmxfetch.AgentConnectionFactory;
@@ -17,7 +18,6 @@ import datadog.trace.agent.jmxfetch.JvmOtlpRuntimeMetrics;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProcessTags;
 import datadog.trace.api.time.SystemTimeSource;
-import datadog.trace.core.otlp.common.OtlpPayload;
 import datadog.trace.core.otlp.metrics.OtlpMetricsJsonCollector;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

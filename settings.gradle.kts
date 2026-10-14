@@ -164,6 +164,7 @@ include(
 
 include(
   ":communication",
+  ":communication:otlp-exporter",
   ":components:annotations",
   ":components:collections",
   ":components:context",

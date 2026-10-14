@@ -3,11 +3,13 @@ package datadog.trace.core.otlp.common;
 import static datadog.communication.http.OkHttpUtils.buildHttpClient;
 import static datadog.communication.http.OkHttpUtils.isPlainHttp;
 import static datadog.communication.http.OkHttpUtils.sendWithRetries;
+import static datadog.communication.otlp.OtlpPayload.JSON_CONTENT_TYPE;
 import static datadog.trace.common.writer.RemoteApi.Response.failed;
 import static datadog.trace.common.writer.RemoteApi.Response.success;
-import static datadog.trace.core.otlp.common.OtlpPayload.JSON_CONTENT_TYPE;
 
 import datadog.communication.http.HttpRetryPolicy;
+import datadog.communication.otlp.OtlpHttpRequestBody;
+import datadog.communication.otlp.OtlpPayload;
 import datadog.logging.RatelimitedLogger;
 import datadog.trace.api.config.OtlpConfig.Compression;
 import datadog.trace.common.writer.RemoteApi;

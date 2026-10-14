@@ -7,6 +7,8 @@ import static datadog.trace.common.writer.RemoteApi.Response.failed;
 import static datadog.trace.util.Strings.percentDecode;
 
 import datadog.communication.http.HttpRetryPolicy;
+import datadog.communication.otlp.OtlpGrpcRequestBody;
+import datadog.communication.otlp.OtlpPayload;
 import datadog.logging.RatelimitedLogger;
 import datadog.trace.api.config.OtlpConfig.Compression;
 import datadog.trace.common.writer.RemoteApi;

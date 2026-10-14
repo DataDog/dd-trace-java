@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.WireFormat;
+import datadog.communication.otlp.OtlpPayload;
 import datadog.json.JsonMapper;
 import datadog.trace.api.Config;
 import datadog.trace.api.config.GeneralConfig;
@@ -19,7 +20,6 @@ import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreSpan;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
-import datadog.trace.core.otlp.common.OtlpPayload;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

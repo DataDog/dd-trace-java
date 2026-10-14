@@ -1,5 +1,6 @@
 package datadog.trace.core.otlp.common;
 
+import datadog.communication.otlp.OtlpPayload;
 import datadog.trace.common.writer.RemoteApi;
 import javax.annotation.Nullable;
 import okhttp3.HttpUrl;

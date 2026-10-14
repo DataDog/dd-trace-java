@@ -36,6 +36,18 @@
 /dd-smoke-tests/README.md   @DataDog/apm-java
 /docs/                      @DataDog/apm-java
 
+# Shared communication
+/communication/*.*                                                   @DataDog/apm-java
+/communication/otlp-exporter/                                        @DataDog/apm-sdk-capabilities-java
+/communication/src/*/*/datadog/communication/*.*                     @DataDog/apm-java
+/communication/src/*/*/datadog/communication/ddagent/                @DataDog/apm-java
+/communication/src/*/*/datadog/communication/http/                   @DataDog/apm-java
+/communication/src/*/*/datadog/communication/serialization/*.*       @DataDog/apm-java
+/communication/src/*/*/datadog/communication/serialization/msgpack/  @DataDog/apm-java
+/communication/src/*/*/datadog/communication/util/                   @DataDog/apm-java
+/communication/src/*/*/okhttp3/                                      @DataDog/apm-java
+/communication/src/test/resources/                                   @DataDog/apm-java
+
 # Shared agent modules
 /dd-java-agent/README.md               @DataDog/apm-java
 /dd-java-agent/agent-jmxfetch/         @DataDog/apm-java
