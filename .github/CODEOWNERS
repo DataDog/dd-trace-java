@@ -361,6 +361,7 @@
 
 # @DataDog/profiling-java
 /dd-java-agent/ddprof-lib/                                                                              @DataDog/apm-java @DataDog/profiling-java
+/docker/Dockerfile.profcheck                                                                           @DataDog/profiling-java
 /dd-java-agent/agent-profiling/                                                                         @DataDog/apm-java @DataDog/profiling-java
 /dd-java-agent/agent-crashtracking/                                                                     @DataDog/apm-java @DataDog/profiling-java
 /dd-java-agent/agent-bootstrap/src/main/java/datadog/trace/bootstrap/instrumentation/jfr/               @DataDog/apm-java @DataDog/profiling-java
