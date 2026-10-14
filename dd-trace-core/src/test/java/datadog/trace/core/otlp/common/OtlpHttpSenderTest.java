@@ -1,7 +1,7 @@
 package datadog.trace.core.otlp.common;
 
-import static datadog.trace.core.otlp.common.OtlpPayload.JSON_CONTENT_TYPE;
-import static datadog.trace.core.otlp.common.OtlpPayload.PROTOBUF_CONTENT_TYPE;
+import static datadog.communication.otlp.OtlpPayload.JSON_CONTENT_TYPE;
+import static datadog.communication.otlp.OtlpPayload.PROTOBUF_CONTENT_TYPE;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockStatic;
 
 import datadog.communication.http.OkHttpUtils;
+import datadog.communication.otlp.OtlpPayload;
 import datadog.trace.api.config.OtlpConfig.Compression;
 import datadog.trace.common.writer.RemoteApi;
 import java.io.IOException;
