@@ -20,7 +20,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
 
 /**
  * Runs {@link NormalizedRouteAppConfig} on an embedded server, with AppSec forced active like the
@@ -30,7 +30,7 @@ import org.springframework.boot.web.servlet.context.ServletWebServerApplicationC
 abstract class AbstractNormalizedRouteTest extends AbstractInstrumentationTest {
 
   private final OkHttpClient client = OkHttpUtils.client();
-  private ServletWebServerApplicationContext context;
+  private ConfigurableApplicationContext context;
   private boolean appSecActiveBefore;
 
   /** Servlet context path. */
@@ -54,7 +54,7 @@ abstract class AbstractNormalizedRouteTest extends AbstractInstrumentationTest {
       props.put("spring.mvc.servlet.path", servletPath());
     }
     app.setDefaultProperties(props);
-    context = (ServletWebServerApplicationContext) app.run();
+    context = app.run();
   }
 
   @AfterAll
@@ -82,7 +82,8 @@ abstract class AbstractNormalizedRouteTest extends AbstractInstrumentationTest {
 
   /** Sends {@code GET prefix + path}, expects a 200 and returns the tags of the server span. */
   Map<String, Object> serverSpanTags(String path) throws Exception {
-    int port = context.getWebServer().getPort();
+    // ServletWebServerApplicationContext moved package in Boot 4; both set local.server.port
+    int port = context.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
     Request request =
         new Request.Builder().url("http://localhost:" + port + prefix() + path).get().build();
     try (Response response = client.newCall(request).execute()) {

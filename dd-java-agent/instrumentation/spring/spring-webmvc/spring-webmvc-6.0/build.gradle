@@ -78,10 +78,10 @@ dependencies {
 
   testImplementation(libs.spock.spring)
 
-  latestDepTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-test', version: '3.+'
-  latestDepTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-web', version: '3.+'
-  latestDepTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-security', version: '3.+'
-  latestDepTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-websocket', version: '3.+'
+  latestDepTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-test', version: '4.+'
+  latestDepTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-web', version: '4.+'
+  latestDepTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-security', version: '4.+'
+  latestDepTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-websocket', version: '4.+'
 
   spring7TestImplementation(project(':dd-java-agent:instrumentation-testing')) {
     exclude(module: 'jetty-server') // incompatible servlet api
@@ -93,6 +93,19 @@ dependencies {
   spring7TestImplementation group: 'org.springframework', name: 'spring-test', version: '7.0.7'
   spring7TestImplementation group: 'tools.jackson.core', name: 'jackson-databind', version: '3.1.2'
   spring7TestImplementation group: 'jakarta.servlet', name: 'jakarta.servlet-api', version: '6.1.0'
+}
+
+// Reject milestone/RC versions so latestDepTest resolves GA releases only
+configurations.matching { it.name.startsWith('latestDep') }.configureEach {
+  resolutionStrategy {
+    componentSelection {
+      all { selection ->
+        if (selection.candidate.version ==~ /.*[-.](?i)(M|RC|Alpha|Beta)\d+.*/) {
+          selection.reject('Only GA releases for latestDep tests')
+        }
+      }
+    }
+  }
 }
 
 
