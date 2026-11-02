@@ -14,10 +14,12 @@ import static org.mockito.Mockito.when;
 
 import datadog.trace.api.sampling.PrioritySampling;
 import datadog.trace.common.sampling.SingleSpanSampler;
+import datadog.trace.common.writer.ddagent.SpanAdmission;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.monitor.HealthMetrics;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
@@ -153,7 +155,13 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
     CountDownLatch latch = new CountDownLatch(1);
     SpanSamplingWorker worker =
         new SpanSamplingWorker.DefaultSpanSamplingWorker(
-            10, primaryQueue, secondaryQueue, singleSpanSampler, healthMetrics, () -> false) {
+            10,
+            primaryQueue,
+            secondaryQueue,
+            singleSpanSampler,
+            healthMetrics,
+            () -> false,
+            SpanAdmission.unlimited()) {
           @Override
           protected void afterOnEvent() {
             latch.countDown();
@@ -190,7 +198,13 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
     CountDownLatch latch = new CountDownLatch(1);
     SpanSamplingWorker worker =
         new SpanSamplingWorker.DefaultSpanSamplingWorker(
-            10, primaryQueue, secondaryQueue, singleSpanSampler, healthMetrics, () -> false) {
+            10,
+            primaryQueue,
+            secondaryQueue,
+            singleSpanSampler,
+            healthMetrics,
+            () -> false,
+            SpanAdmission.unlimited()) {
           @Override
           protected void afterOnEvent() {
             latch.countDown();
@@ -303,7 +317,8 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
             secondaryQueue,
             singleSpanSampler,
             healthMetrics,
-            () -> droppingPolicy);
+            () -> droppingPolicy,
+            SpanAdmission.unlimited());
     worker.start();
     DDSpan span1 = mock(DDSpan.class);
     DDSpan span2 = mock(DDSpan.class);
@@ -349,7 +364,8 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
             secondaryQueue,
             singleSpanSampler,
             healthMetrics,
-            () -> droppingPolicy) {
+            () -> droppingPolicy,
+            SpanAdmission.unlimited()) {
           @Override
           protected void afterOnEvent() {
             latch.countDown();
@@ -369,6 +385,47 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
     verify(healthMetrics).onFailedPublish(eq((int) PrioritySampling.SAMPLER_DROP), anyInt());
     verify(healthMetrics, never()).onPartialPublish(anyInt());
     verify(healthMetrics, never()).onPublish(any(), anyInt());
+
+    worker.close();
+  }
+
+  @Test
+  void testReleasesBudgetForSpansItDropsAndKeepsItForSpansItForwards() throws InterruptedException {
+    BlockingQueue<Object> primaryQueue = new LinkedBlockingDeque<>(10);
+    BlockingQueue<Object> secondaryQueue = new LinkedBlockingDeque<>(10);
+    SingleSpanSampler singleSpanSampler = mock(SingleSpanSampler.class);
+    HealthMetrics healthMetrics = mock(HealthMetrics.class);
+    SpanAdmission admission = SpanAdmission.of(1000);
+    CountDownLatch latch = new CountDownLatch(1);
+    SpanSamplingWorker worker =
+        new SpanSamplingWorker.DefaultSpanSamplingWorker(
+            10,
+            primaryQueue,
+            secondaryQueue,
+            singleSpanSampler,
+            healthMetrics,
+            () -> true,
+            admission) {
+          @Override
+          protected void afterOnEvent() {
+            latch.countDown();
+          }
+        };
+    worker.start();
+    DDSpan sampled = mock(DDSpan.class);
+    DDSpan unsampled = mock(DDSpan.class);
+    when(sampled.samplingPriority()).thenReturn((int) PrioritySampling.SAMPLER_DROP);
+    when(singleSpanSampler.setSamplingPriority(sampled)).thenReturn(true);
+    when(singleSpanSampler.setSamplingPriority(unsampled)).thenReturn(false);
+    List<DDSpan> trace = Arrays.asList(sampled, unsampled, unsampled);
+    assertTrue(admission.tryAdmitSampledOut(trace.size()));
+
+    assertTrue(worker.getSpanSamplingQueue().offer(trace));
+
+    assertTrue(latch.await(10, TimeUnit.SECONDS));
+    // the dropping policy discards the two unsampled spans; the sampled one stays charged
+    assertEquals(Collections.singletonList(sampled), primaryQueue.take());
+    assertEquals(1, admission.used());
 
     worker.close();
   }
