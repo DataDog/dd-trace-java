@@ -20,6 +20,10 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
 import okhttp3.MediaType;
 import okio.Okio;
@@ -193,6 +197,46 @@ class SymbolSinkTest {
     assertEquals("class1", classScopes.get(0).get("source_file"));
     assertEquals("CLASS", classScopes.get(0).get("scope_type"));
     assertEquals(1, symbolSink.getStats().getTotalClassScopes());
+  }
+
+  @Test
+  public void statsCountFilteredClasses() {
+    SymbolSink.Stats stats = new SymbolSink.Stats();
+    stats.updateFilteredClasses(1);
+    stats.updateFilteredClasses(2);
+    assertEquals(3, stats.getTotalFilteredClasses());
+    assertEquals(
+        "Stats{totalClassScopes=0, totalSize=0, totalFilteredClasses=3}", stats.toString());
+  }
+
+  @Test
+  public void statsConcurrentUpdates() throws Exception {
+    SymbolSink.Stats stats = new SymbolSink.Stats();
+    int threads = 8;
+    int iterations = 10_000;
+    ExecutorService executor = Executors.newFixedThreadPool(threads);
+    CountDownLatch start = new CountDownLatch(1);
+    try {
+      for (int i = 0; i < threads; i++) {
+        executor.submit(() -> {
+          start.await();
+          for (int j = 0; j < iterations; j++) {
+            stats.updateClassScopes(1);
+            stats.updateSize(2);
+            stats.updateFilteredClasses(1);
+          }
+          return null;
+        });
+      }
+      start.countDown();
+      executor.shutdown();
+      assertTrue(executor.awaitTermination(30, TimeUnit.SECONDS));
+    } finally {
+      executor.shutdownNow();
+    }
+    assertEquals((long) threads * iterations, stats.getTotalClassScopes());
+    assertEquals(2L * threads * iterations, stats.getTotalSize());
+    assertEquals((long) threads * iterations, stats.getTotalFilteredClasses());
   }
 
   @Test

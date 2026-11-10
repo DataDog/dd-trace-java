@@ -2,14 +2,14 @@ package com.datadog.debugger.symbol;
 
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
+import static java.util.stream.Collectors.toList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -135,21 +135,37 @@ class SymbolAggregatorTest {
     ScopeFilter mockFilter = mock(ScopeFilter.class);
     when(mockFilter.filterOut(any())).thenReturn(true);
     SymbolSink symbolSink = mock(SymbolSink.class);
-    doAnswer(
-            invocation -> {
-              Object[] args = invocation.getArguments();
-              assertEquals(1, args.length);
-              assertInstanceOf(Scope.class, args[0]);
-              Scope scope = (Scope) args[0];
-              assertTrue(scope.getScopes().isEmpty());
-              return null;
-            })
-        .when(symbolSink)
-        .addScope(any());
     SymbolAggregator symbolAggregator =
         new SymbolAggregator(ClassNameFiltering.allowAll(), asList(mockFilter), symbolSink, 1);
     symbolAggregator.parseClass(
         SymDBReport.NO_OP, String.class.getTypeName(), getClassFileBytes(String.class), null);
     verify(mockFilter).filterOut(any());
+    // filtered out class is not sent to the sink
+    verify(symbolSink, never()).addScope(any());
+    verify(symbolSink).addFilteredClass();
+  }
+
+  @Test
+  void filteredClassesDoNotCountTowardFlushThreshold() {
+    ScopeFilter stringFilter = scope -> String.class.getTypeName().equals(scope.getName());
+    SymbolSink symbolSink = mock(SymbolSink.class);
+    SymbolAggregator symbolAggregator =
+        new SymbolAggregator(ClassNameFiltering.allowAll(), asList(stringFilter), symbolSink, 2);
+    symbolAggregator.parseClass(
+        SymDBReport.NO_OP, String.class.getTypeName(), getClassFileBytes(String.class), "jar1");
+    symbolAggregator.parseClass(
+        SymDBReport.NO_OP, Integer.class.getTypeName(), getClassFileBytes(Integer.class), "jar1");
+    // only 1 class counted, threshold of 2 not reached
+    verify(symbolSink, never()).addScope(any());
+    verify(symbolSink).addFilteredClass();
+    symbolAggregator.parseClass(
+        SymDBReport.NO_OP, Long.class.getTypeName(), getClassFileBytes(Long.class), "jar1");
+    ArgumentCaptor<Scope> captor = ArgumentCaptor.forClass(Scope.class);
+    verify(symbolSink).addScope(captor.capture());
+    Scope jarScope = captor.getValue();
+    assertEquals("jar1", jarScope.getName());
+    assertEquals(
+        asList(Integer.class.getTypeName(), Long.class.getTypeName()),
+        jarScope.getScopes().stream().map(Scope::getName).collect(toList()));
   }
 }

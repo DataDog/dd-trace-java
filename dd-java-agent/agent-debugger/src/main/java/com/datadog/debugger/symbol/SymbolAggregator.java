@@ -129,16 +129,25 @@ public class SymbolAggregator {
     if (jarScope == null) {
       return;
     }
-    jarScope = applyFilters(jarScope);
-    addJarScope(jarScope, false);
+    boolean filteredOut = applyFilters(jarScope);
+    if (!filteredOut) {
+      addJarScope(jarScope, false);
+    } else {
+      sink.addFilteredClass();
+    }
+    // count all classes parsed
     symDBReport.incClassCount(jarName);
   }
 
-  private Scope applyFilters(Scope jarScope) {
+  // assumes that jarScope contains only one class extracted from SymbolExtractor::extract
+  private boolean applyFilters(Scope jarScope) {
     for (ScopeFilter filter : scopeFilters) {
-      jarScope.getScopes().removeIf(filter::filterOut);
+      boolean removed = jarScope.getScopes().removeIf(filter::filterOut);
+      if (removed) {
+        return true;
+      }
     }
-    return jarScope;
+    return false;
   }
 
   private void flushRemainingScopes(SymbolAggregator symbolAggregator) {
