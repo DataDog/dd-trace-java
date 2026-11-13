@@ -768,6 +768,12 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
 class Aws2ClientV0ForkedTest extends Aws2ClientTest {
 
   @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig("legacy.context-manager.enabled", "true")
+  }
+
+  @Override
   String expectedOperation(String awsService, String awsOperation) {
     "aws.http"
   }
@@ -811,5 +817,13 @@ class Aws2ClientV1ForkedTest extends Aws2ClientTest {
   @Override
   int version() {
     1
+  }
+}
+
+class ContextSwapAws2ClientForkedTest extends Aws2ClientV0ForkedTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig("legacy.context-manager.enabled", "false")
   }
 }

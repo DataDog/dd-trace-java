@@ -54,6 +54,7 @@ class LegacyAws2ClientForkedTest extends InstrumentationSpecification {
   void configurePreAgent() {
     super.configurePreAgent()
     injectSysConfig("aws-sdk.legacy.tracing.enabled", "true")
+    injectSysConfig("legacy.context-manager.enabled", "true")
   }
 
   private static final StaticCredentialsProvider CREDENTIALS_PROVIDER = StaticCredentialsProvider
@@ -445,5 +446,13 @@ class LegacyAws2ClientForkedTest extends InstrumentationSpecification {
 
     cleanup:
     server.close()
+  }
+}
+
+class ContextSwapLegacyAws2ClientForkedTest extends LegacyAws2ClientForkedTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig("legacy.context-manager.enabled", "false")
   }
 }

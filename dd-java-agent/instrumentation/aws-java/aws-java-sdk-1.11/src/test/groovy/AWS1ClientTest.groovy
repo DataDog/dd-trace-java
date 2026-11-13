@@ -572,7 +572,13 @@ abstract class AWS1ClientTest extends VersionedNamingTestBase {
   }
 }
 
-class AWS1ClientV0Test extends AWS1ClientTest {
+class AWS1ClientV0ForkedTest extends AWS1ClientTest {
+
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig("legacy.context-manager.enabled", "true")
+  }
 
   @Override
   String expectedOperation(String awsService, String awsOperation) {
@@ -620,3 +626,10 @@ class AWS1ClientV1ForkedTest extends AWS1ClientTest {
   }
 }
 
+class ContextSwapAWS1ClientForkedTest extends AWS1ClientV0ForkedTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig("legacy.context-manager.enabled", "false")
+  }
+}
