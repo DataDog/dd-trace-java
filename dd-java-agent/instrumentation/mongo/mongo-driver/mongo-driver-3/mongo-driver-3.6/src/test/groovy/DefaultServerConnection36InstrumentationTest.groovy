@@ -324,6 +324,12 @@ abstract class DefaultServerConnection36InstrumentationDisabledTest extends Defa
 // Test class with DBM propagation enabled by default
 class DefaultServerConnection36InstrumentationEnabledV0ForkedTest extends DefaultServerConnection36InstrumentationEnabledTest {
   @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig("legacy.context-manager.enabled", "true")
+  }
+
+  @Override
   int version() {
     return 0
   }
@@ -410,5 +416,13 @@ class DefaultServerConnection36InstrumentationDisabledV1ForkedTest extends Defau
   @Override
   String dbType() {
     return V1_DB_TYPE
+  }
+}
+
+class ContextSwapDefaultServerConnection36InstrumentationEnabledForkedTest extends DefaultServerConnection36InstrumentationEnabledV0ForkedTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig("legacy.context-manager.enabled", "false")
   }
 }
