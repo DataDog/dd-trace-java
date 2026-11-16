@@ -1,3 +1,4 @@
+import datadog.gradle.plugin.ci.isLatestDepTest
 import datadog.gradle.plugin.testing.GeneratedGroovyClosureSpec
 import datadog.gradle.plugin.testing.configureFlakyTestSelection
 import datadog.gradle.plugin.testing.configureTestAgentPostChecks
@@ -123,7 +124,7 @@ tasks.withType<Test>().configureEach {
 tasks.register("allTests") {
   dependsOn(
     tasks.withType<Test>().matching { testTask ->
-      !testTask.name.contains("latest", ignoreCase = true) && testTask.name != "traceAgentTest"
+      !isLatestDepTest(testTask.name) && testTask.name != "traceAgentTest"
     }
   )
 }
@@ -133,7 +134,7 @@ tasks.register("allTests") {
 tasks.register("allLatestDepTests") {
   dependsOn(
     tasks.withType<Test>().matching { testTask ->
-      testTask.name.contains("latest", ignoreCase = true)
+      isLatestDepTest(testTask.name)
     }
   )
 }
