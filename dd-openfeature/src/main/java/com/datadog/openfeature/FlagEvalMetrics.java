@@ -1,6 +1,7 @@
 package com.datadog.openfeature;
 
 import dev.openfeature.sdk.ErrorCode;
+import dev.openfeature.sdk.Reason;
 import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.AttributeKey;
@@ -10,6 +11,7 @@ import io.opentelemetry.api.metrics.LongCounter;
 import io.opentelemetry.api.metrics.Meter;
 import java.io.Closeable;
 import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,25 +34,67 @@ class FlagEvalMetrics implements Closeable {
   private static final AttributeKey<String> ATTR_ALLOCATION_KEY =
       AttributeKey.stringKey("feature_flag.result.allocation_key");
 
+  // The attribute values of the standard reasons and error codes, lower-cased once.
+  private static final String[] REASONS = new String[Reason.values().length];
+  private static final String[] LOWER_CASE_REASONS = new String[REASONS.length];
+  private static final String[] ERROR_TYPES = new String[ErrorCode.values().length];
+
+  static {
+    for (final Reason reason : Reason.values()) {
+      REASONS[reason.ordinal()] = reason.name();
+      LOWER_CASE_REASONS[reason.ordinal()] = reason.name().toLowerCase(Locale.ROOT);
+    }
+    for (final ErrorCode errorCode : ErrorCode.values()) {
+      ERROR_TYPES[errorCode.ordinal()] = errorCode.name().toLowerCase(Locale.ROOT);
+    }
+  }
+
+  /** How long the metrics wait for an SDK before looking for one again. */
+  static final long NOOP_RECHECK_NANOS = TimeUnit.MILLISECONDS.toNanos(100);
+
   private volatile LongCounter counter;
   private volatile OpenTelemetry telemetry;
   private volatile boolean closed;
   private volatile Boolean legacyAgentBridge;
   private volatile boolean getOrNoopUnavailable;
   private final boolean suppliedCounter;
+  private final long noopRecheckNanos;
+  private volatile long lastNoopCheckNanos;
 
   FlagEvalMetrics() {
-    suppliedCounter = false;
+    this(NOOP_RECHECK_NANOS);
+  }
+
+  FlagEvalMetrics(final long noopRecheckNanos) {
+    this.suppliedCounter = false;
+    this.noopRecheckNanos = noopRecheckNanos;
+    this.lastNoopCheckNanos = System.nanoTime() - noopRecheckNanos;
   }
 
   private LongCounter resolveCounter() {
     if (closed || suppliedCounter) {
       return counter;
     }
+    // GlobalOpenTelemetry.getOrNoop() takes a global lock on every call, so it is not called per
+    // evaluation. The global can be set only once, so the counter of a registered SDK stays valid.
+    final LongCounter resolved = counter;
+    if (resolved != null) {
+      return resolved;
+    }
+    // Without an SDK, look again from time to time: one may still be registered.
+    final long now = System.nanoTime();
+    if (now - lastNoopCheckNanos < noopRecheckNanos) {
+      return null;
+    }
+    lastNoopCheckNanos = now;
     try {
       final OpenTelemetry current = currentOpenTelemetry();
       if (current == telemetry) {
         return counter;
+      }
+      if (current == OpenTelemetry.noop()) {
+        // Nothing to record into until the application registers an SDK: skip the attributes.
+        return null;
       }
       return initializeCounter(current);
     } catch (LinkageError e) {
@@ -119,6 +163,7 @@ class FlagEvalMetrics implements Closeable {
   /** Package-private constructor for testing with a mock counter. */
   FlagEvalMetrics(LongCounter counter) {
     this.suppliedCounter = true;
+    this.noopRecheckNanos = 0;
     this.counter = counter;
   }
 
@@ -133,10 +178,10 @@ class FlagEvalMetrics implements Closeable {
           Attributes.builder()
               .put(ATTR_FLAG_KEY, flagKey)
               .put(ATTR_VARIANT, variant != null ? variant : "")
-              .put(ATTR_REASON, reason != null ? reason.toLowerCase(Locale.ROOT) : "unknown");
+              .put(ATTR_REASON, reason != null ? lowerCaseReason(reason) : "unknown");
 
       if (errorCode != null) {
-        builder.put(ATTR_ERROR_TYPE, errorCode.name().toLowerCase(Locale.ROOT));
+        builder.put(ATTR_ERROR_TYPE, ERROR_TYPES[errorCode.ordinal()]);
       }
 
       if (allocationKey != null && !allocationKey.isEmpty()) {
@@ -147,6 +192,15 @@ class FlagEvalMetrics implements Closeable {
     } catch (Exception e) {
       log.debug("Failed to record flag evaluation metric for {}", flagKey, e);
     }
+  }
+
+  private static String lowerCaseReason(final String reason) {
+    for (int i = 0; i < REASONS.length; i++) {
+      if (REASONS[i].equals(reason)) {
+        return LOWER_CASE_REASONS[i];
+      }
+    }
+    return reason.toLowerCase(Locale.ROOT);
   }
 
   @Override
