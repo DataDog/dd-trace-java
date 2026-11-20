@@ -39,6 +39,11 @@ public class SqsInterceptor implements ExecutionInterceptor {
 
   @Override
   public SdkRequest modifyRequest(ModifyRequest context, ExecutionAttributes executionAttributes) {
+    // The interceptor is always installed; with both DSM and attribute injection off, do nothing.
+    if (!traceConfig().isDataStreamsEnabled()
+        && !Config.get().isSqsInjectDatadogAttributeEnabled()) {
+      return context.request();
+    }
     if (context.request() instanceof SendMessageRequest) {
       SendMessageRequest request = (SendMessageRequest) context.request();
       Optional<String> optionalQueueUrl = request.getValueForField("QueueUrl", String.class);
