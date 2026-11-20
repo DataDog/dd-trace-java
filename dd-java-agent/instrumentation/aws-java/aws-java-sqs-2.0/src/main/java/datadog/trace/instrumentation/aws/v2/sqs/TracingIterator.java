@@ -85,11 +85,19 @@ public class TracingIterator<L extends Iterator<Message>> implements Iterator<Me
       if (message != null) {
         AgentSpan queueSpan = null;
         PathwayContext pathwayContext = null;
+        EventBridgeMessage eventBridgeMessage = null;
+        if (traceConfig().isDataStreamsEnabled() || Config.get().isSqsPropagationEnabled()) {
+          eventBridgeMessage = EventBridgeMessage.tryParseFrom(message);
+        }
         if (batchContext == null) {
           // first grab any incoming distributed context
           AgentSpanContext spanContext =
               Config.get().isSqsPropagationEnabled()
-                  ? extractContextAndGetSpanContext(message, GETTER)
+                  ? (eventBridgeMessage != null
+                      ? extractContextAndGetSpanContext(
+                          eventBridgeMessage.datadogAttributes(),
+                          DatadogAttributesExtractAdapter.GETTER)
+                      : extractContextAndGetSpanContext(message, GETTER))
                   : null;
           // The pathway context belongs to this message only. Take it off the batch context so
           // the spans of the other messages in the batch don't inherit it.
@@ -126,7 +134,10 @@ public class TracingIterator<L extends Iterator<Message>> implements Iterator<Me
             // and the merge replaces it with this message's own.
             span.spanContext().mergePathwayContext(pathwayContext);
           }
-          DataStreamsTags tags = create("sqs", INBOUND, queueName);
+          DataStreamsTags tags =
+              eventBridgeMessage != null
+                  ? eventBridgeMessage.consumeTags()
+                  : create("sqs", INBOUND, queueName);
           AgentTracer.get().getDataStreamsMonitoring().setCheckpoint(span, create(tags, 0, 0));
         }
 
