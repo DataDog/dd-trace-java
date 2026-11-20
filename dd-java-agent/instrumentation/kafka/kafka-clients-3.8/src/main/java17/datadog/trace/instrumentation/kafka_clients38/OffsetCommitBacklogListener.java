@@ -1,5 +1,7 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
+import static datadog.trace.instrumentation.kafka_common.ConnectInternalTopics.isInternal;
+
 import datadog.trace.api.datastreams.AgentDataStreamsMonitoring;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -51,7 +53,7 @@ public final class OffsetCommitBacklogListener implements RequestFutureListener<
     for (Map.Entry<TopicPartition, OffsetAndMetadata> entry : offsets.entrySet()) {
       TopicPartition partition = entry.getKey();
       OffsetAndMetadata offset = entry.getValue();
-      if (partition == null || offset == null) {
+      if (partition == null || offset == null || isInternal(partition.topic())) {
         continue;
       }
       DataStreamsTags tags =
