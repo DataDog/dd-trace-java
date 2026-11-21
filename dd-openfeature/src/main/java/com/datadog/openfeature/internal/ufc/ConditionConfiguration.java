@@ -12,6 +12,12 @@ public final class ConditionConfiguration {
   // The validated MATCHES/NOT_MATCHES matcher, prepared when the configuration is parsed.
   public transient RegexMatcher regex;
 
+  /**
+   * The ONE_OF/NOT_ONE_OF hash index, built when the configuration is parsed; null for one-element
+   * lists and for configurations that are not parsed.
+   */
+  public transient MembershipIndex membership;
+
   public ConditionConfiguration(
       final ConditionOperator operator, final String attribute, final Object value) {
     this.operator = operator;

@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.SplittableRandom;
+import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
@@ -366,6 +367,23 @@ class RegexMatcherTest {
     assertEquals(Kind.ENGINE, RegexMatcher.compile("\\b").kind());
     assertEquals(Kind.ENGINE, RegexMatcher.compile("\\b\\b").kind());
     assertEquals(Kind.ENGINE, RegexMatcher.compile("\\bfo.o").kind());
+  }
+
+  /**
+   * The matcher before this one compiled patterns with {@code java.util.regex} and no {@code
+   * UNICODE_CHARACTER_CLASS} flag, so {@code \d} and {@code \s} matched only ASCII. They now match
+   * Unicode digits and white space, as in the Rust crate; {@code \w} stays ASCII in both.
+   */
+  @Test
+  void unicodeClassesDifferFromTheJavaMatcher() {
+    assertTrue(RegexMatcher.compile("^\\d+$").matches("\u0663\u0664"));
+    assertFalse(Pattern.compile("^\\d+$").matcher("\u0663\u0664").find());
+    assertTrue(RegexMatcher.compile("^a\\sb$").matches("a\u00A0b"));
+    assertFalse(Pattern.compile("^a\\sb$").matcher("a\u00A0b").find());
+    assertTrue(RegexMatcher.compile("^a\\sb$").matches("a\u2003b"));
+    assertFalse(Pattern.compile("^a\\sb$").matcher("a\u2003b").find());
+    assertFalse(RegexMatcher.compile("^\\w+$").matches("\u00E9"));
+    assertFalse(Pattern.compile("^\\w+$").matcher("\u00E9").find());
   }
 
   @Test
