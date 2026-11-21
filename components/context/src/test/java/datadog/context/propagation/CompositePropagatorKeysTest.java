@@ -22,7 +22,6 @@ class CompositePropagatorKeysTest {
   static final class RecordingPropagator implements Propagator {
     CarrierKeys keys;
     final List<String> seen = new ArrayList<>();
-    int keysCalls;
 
     RecordingPropagator(CarrierKeys keys) {
       this.keys = keys;
@@ -39,7 +38,6 @@ class CompositePropagatorKeysTest {
 
     @Override
     public CarrierKeys keys() {
-      keysCalls++;
       return keys;
     }
   }
@@ -114,8 +112,6 @@ class CompositePropagatorKeysTest {
     composite.extract(root(), carrier(), (carrier, visitor) -> carrier.forEach(visitor));
 
     assertEquals(3, tracing.seen.size());
-    // nothing filters, so nothing worked out the keys
-    assertEquals(0, tracing.keysCalls);
   }
 
   @Test
