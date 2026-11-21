@@ -6,6 +6,8 @@ import static datadog.trace.api.telemetry.LogCollector.EXCLUDE_TELEMETRY;
 import static datadog.trace.instrumentation.kafka_common.Utils.readProducedTime;
 
 import datadog.context.propagation.CarrierKeys;
+import datadog.context.propagation.HeaderSchema;
+import datadog.context.propagation.TransientValueConsumer;
 import datadog.trace.api.Config;
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation;
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation.ContextVisitor;
@@ -39,7 +41,7 @@ public class TextMapExtractAdapter implements ContextVisitor<Headers> {
 
   @Override
   public void forEachKey(Headers carrier, AgentPropagation.KeyClassifier classifier) {
-    visit(carrier, CarrierKeys.all(), classifier);
+    visit(carrier, CarrierKeys.all(), classifier, null);
   }
 
   /**
@@ -56,11 +58,21 @@ public class TextMapExtractAdapter implements ContextVisitor<Headers> {
         (key, value) -> {
           visitor.accept(key, value);
           return true;
-        });
+        },
+        // a visitor that takes transient views gets parse-only values without decoding them
+        visitor instanceof TransientValueConsumer ? (TransientValueConsumer) visitor : null);
   }
 
-  /** Visits the headers whose key is in {@code keys}, until {@code sink} returns false. */
-  private void visit(Headers carrier, CarrierKeys keys, AgentPropagation.KeyClassifier sink) {
+  /**
+   * Visits the headers whose key is in {@code keys}, until {@code sink} returns false. If {@code
+   * transientSink} isn't null, a fetched header's parse-only value goes to it as a view of its
+   * bytes instead of being decoded.
+   */
+  private void visit(
+      Headers carrier,
+      CarrierKeys keys,
+      AgentPropagation.KeyClassifier sink,
+      TransientValueConsumer transientSink) {
     RecordHeaderAccess access = decodeBase64Headers ? null : RecordHeaderAccess.get();
     for (Header header : carrier) {
       String key;
@@ -71,6 +83,17 @@ public class TextMapExtractAdapter implements ContextVisitor<Headers> {
         key = access.key(recordHeader, keys);
         if (key == null) {
           continue;
+        }
+        if (transientSink != null) {
+          // a matched key is the declared name itself, so this is an identity check
+          HeaderSchema schema = keys.header(key);
+          if (schema != null && schema.isParseOnly()) {
+            CharSequence view = access.asciiValueView(recordHeader);
+            if (view != null) {
+              transientSink.acceptTransient(schema, key, view);
+              continue;
+            }
+          }
         }
         value = access.utf8Value(recordHeader);
         if (value == null) {
