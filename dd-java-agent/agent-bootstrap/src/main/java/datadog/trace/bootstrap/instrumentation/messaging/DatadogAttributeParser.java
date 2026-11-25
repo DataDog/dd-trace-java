@@ -1,8 +1,8 @@
 package datadog.trace.bootstrap.instrumentation.messaging;
 
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-import datadog.trace.api.Config;
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation;
 import datadog.trace.util.Base64Decoding;
 import java.nio.ByteBuffer;
@@ -32,7 +32,7 @@ public final class DatadogAttributeParser {
         acceptJsonProperty(classifier, json, SAMPLING_PRIORITY_KEY);
         acceptLlmObsPropagationTags(classifier, json);
       }
-      if (Config.get().isDataStreamsEnabled()) {
+      if (traceConfig().isDataStreamsEnabled()) {
         acceptJsonProperty(classifier, json, PATHWAY_CONTEXT_KEY);
       }
     } catch (Exception e) {
@@ -52,7 +52,7 @@ public final class DatadogAttributeParser {
         acceptMapProperty(classifier, properties, SAMPLING_PRIORITY_KEY);
         acceptLlmObsPropagationTags(classifier, properties);
       }
-      if (Config.get().isDataStreamsEnabled()) {
+      if (traceConfig().isDataStreamsEnabled()) {
         acceptMapProperty(classifier, properties, PATHWAY_CONTEXT_KEY);
       }
     } catch (Exception e) {
