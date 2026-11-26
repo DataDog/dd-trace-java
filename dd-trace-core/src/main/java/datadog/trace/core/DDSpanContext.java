@@ -1096,9 +1096,17 @@ public class DDSpanContext
     return base == null ? TagDerivations.EMPTY : base; // null from a mocked tracer
   }
 
-  /** Switches to a prototype's formulas, layered over the base. */
+  /**
+   * Switches to a prototype's formulas, layered over the base. The unchanged case, every span while
+   * derived tags are off, returns before taking the tag lock: prototypes are applied by the thread
+   * building or starting the span, the only writer of {@link #derivations}.
+   */
+  @SuppressWarnings("GuardedBy")
   private void useDerivationsOf(SpanPrototype prototype) {
     TagDerivations next = prototype.derivationsOver(baseDerivations());
+    if (next == this.derivations) {
+      return;
+    }
     synchronized (knownTags) {
       if (next == this.derivations) {
         return;
