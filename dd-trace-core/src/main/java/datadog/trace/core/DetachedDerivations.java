@@ -15,11 +15,14 @@ import javax.annotation.Nullable;
  * read another derived tag. Not thread-safe: hand it to one reader.
  */
 public final class DetachedDerivations extends DerivedTagState.FinalPass {
-  private final long[] ids;
-  private final Object[] values;
-  private final String serviceName;
-  private final CharSequence integrationName;
-  private final CharSequence serviceNameSource;
+  private long[] ids;
+  private Object[] values;
+  private String serviceName;
+  private CharSequence integrationName;
+  private CharSequence serviceNameSource;
+
+  /** The result this instance was last {@link #reset} for, so a reader rebinds only on change. */
+  Object boundTo;
 
   /** Formula outputs, in the order produced; at most a few. */
   private long[] outIds;
@@ -42,6 +45,39 @@ public final class DetachedDerivations extends DerivedTagState.FinalPass {
     bind(table);
   }
 
+  /** An unbound instance, for a reader that reuses one with {@link #reset}. */
+  public DetachedDerivations() {
+    this.ids = new long[0];
+    this.values = new Object[0];
+  }
+
+  /**
+   * Rebinds this instance to another capture, forgetting the last one's outputs: a reader such as
+   * the stats aggregator thread reuses one, allocating nothing per span.
+   *
+   * @param ids the captured known tags; {@code values} is parallel to it
+   * @param values the captured values, null where the span had none
+   */
+  public DetachedDerivations reset(
+      TagDerivations table,
+      long[] ids,
+      Object[] values,
+      String serviceName,
+      CharSequence integrationName,
+      CharSequence serviceNameSource) {
+    this.ids = ids;
+    this.values = values;
+    this.serviceName = serviceName;
+    this.integrationName = integrationName;
+    this.serviceNameSource = serviceNameSource;
+    if (outValues != null) {
+      java.util.Arrays.fill(outValues, 0, outCount, null);
+    }
+    this.outCount = 0;
+    bind(table);
+    return this;
+  }
+
   /** The tag's value as the span would have read it, running its formula on first use. */
   @Nullable
   public String getDerivedString(long tagId) {
@@ -55,8 +91,8 @@ public final class DetachedDerivations extends DerivedTagState.FinalPass {
         return outValues[i];
       }
     }
-    for (int i = 0; i < ids.length; ++i) {
-      if (ids[i] == tagId) {
+    for (int i = 0, n = Math.min(ids.length, values.length); i < n; ++i) {
+      if (ids[i] == tagId && values[i] != null) {
         return values[i];
       }
     }

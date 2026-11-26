@@ -2228,6 +2228,15 @@ public class DDSpanContext
     return knownTags;
   }
 
+  /**
+   * The formulas this span uses: its prototype's, over the tracer's base. Read by the span's own
+   * thread, such as at publish, so unlocked: only that thread switches them.
+   */
+  @SuppressWarnings("GuardedBy")
+  public TagDerivations derivationsTable() {
+    return derivations;
+  }
+
   /** A known tag's stored value, extracting it if deferred, but never running a formula. */
   private Object loadStoredOrDeferred(long tagId) {
     Object value = knownTags.load(tagId);

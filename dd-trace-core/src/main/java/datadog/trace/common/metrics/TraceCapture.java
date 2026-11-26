@@ -36,5 +36,8 @@ final class TraceCapture implements InboxItem {
     /** Fills {@code into} from {@code span}. Called under the span's tag lock. */
     void capture(
         CoreSpan<?> span, boolean isTopLevel, PeerTagSchema peerTagSchema, SpanSnapshot into);
+
+    /** Fills {@code into} from a posted {@link StatsEntry}, computing its derived tags here. */
+    void expand(StatsEntry entry, SpanSnapshot into);
   }
 }

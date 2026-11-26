@@ -28,7 +28,6 @@ import datadog.trace.common.metrics.SignalItem.ReportSignal;
 import datadog.trace.common.writer.ddagent.DDAgentApi;
 import datadog.trace.core.CoreSpan;
 import datadog.trace.core.DDTraceCoreInfo;
-import datadog.trace.core.DetachedDerivations;
 import datadog.trace.core.SpanKindFilter;
 import datadog.trace.core.monitor.HealthMetrics;
 import datadog.trace.core.otlp.metrics.OtlpStatsMetricWriter;
@@ -482,7 +481,7 @@ public final class ClientStatsAggregator
     if (peerBuffer.length < peerTagSchema.size()) {
       this.peerTagValuesBuffer = peerBuffer = new String[peerTagSchema.size()];
     }
-    fill(span, isTopLevel, peerTagSchema, into, peerBuffer, additionalTagValuesBuffer, false);
+    fill(span, isTopLevel, peerTagSchema, into, peerBuffer, additionalTagValuesBuffer);
   }
 
   private boolean shouldComputeMetric(CoreSpan<?> span, boolean isTopLevel) {
@@ -493,6 +492,9 @@ public final class ClientStatsAggregator
   }
 
   private boolean publish(CoreSpan<?> span, boolean isTopLevel, PeerTagSchema peerTagSchema) {
+    if (tagResults) {
+      return publishEntry(span, isTopLevel, peerTagSchema);
+    }
     boolean error = span.getError() > 0;
     // size() is approximate on jctools MPSC queues but good enough for a fast-path overflow check.
     if (inbox.size() >= inbox.capacity()) {
@@ -500,12 +502,160 @@ public final class ClientStatsAggregator
       return error;
     }
     SpanSnapshot snapshot = new SpanSnapshot();
-    fill(span, isTopLevel, peerTagSchema, snapshot, null, null, true);
+    fill(span, isTopLevel, peerTagSchema, snapshot, null, null);
     if (!inbox.offer(snapshot)) {
       healthMetrics.onStatsInboxFull();
     }
     // force keep keys if there are errors
     return error;
+  }
+
+  /**
+   * Experimental: post each counted span as a {@link StatsEntry}, one {@link
+   * datadog.trace.core.TagResult} capture whose derived tags are computed on the aggregator thread,
+   * instead of a {@link SpanSnapshot} built here.
+   */
+  private final boolean tagResults = Boolean.getBoolean("dd.trace.experimental.stats.tag.results");
+
+  private boolean publishEntry(CoreSpan<?> span, boolean isTopLevel, PeerTagSchema peerTagSchema) {
+    boolean error = span.getError() > 0;
+    if (inbox.size() >= inbox.capacity()) {
+      healthMetrics.onStatsInboxFull();
+      return error;
+    }
+    String spanKind = span.getSpanKindString();
+    if (spanKind == null) {
+      spanKind = "";
+    }
+    long tagAndDuration =
+        span.getDurationNano() | (error ? ERROR_TAG : 0L) | (isTopLevel ? TOP_LEVEL_TAG : 0L);
+    StatsEntry.Layout layout = layoutFor(peerTagSchemaFor(spanKind, peerTagSchema));
+    if (!inbox.offer(new StatsEntry(span, layout, spanKind, isSynthetic(span), tagAndDuration))) {
+      healthMetrics.onStatsInboxFull();
+    }
+    return error;
+  }
+
+  /** The old path's snapshot, built from the span on this thread; for tests. */
+  @VisibleForTesting
+  SpanSnapshot snapshotInline(CoreSpan<?> span) {
+    PeerTagSchema schema =
+        cachedPeerTagSchema != null ? cachedPeerTagSchema : bootstrapPeerTagSchema();
+    SpanSnapshot snapshot = new SpanSnapshot();
+    fill(span, span.isTopLevel(), schema, snapshot, null, null);
+    return snapshot;
+  }
+
+  /** The entry {@link #publishEntry} would post, captured from the span; for tests. */
+  @VisibleForTesting
+  StatsEntry entryFor(CoreSpan<?> span) {
+    PeerTagSchema schema =
+        cachedPeerTagSchema != null ? cachedPeerTagSchema : bootstrapPeerTagSchema();
+    String spanKind = span.getSpanKindString();
+    if (spanKind == null) {
+      spanKind = "";
+    }
+    boolean error = span.getError() > 0;
+    long tagAndDuration =
+        span.getDurationNano()
+            | (error ? ERROR_TAG : 0L)
+            | (span.isTopLevel() ? TOP_LEVEL_TAG : 0L);
+    return new StatsEntry(
+        span,
+        layoutFor(peerTagSchemaFor(spanKind, schema)),
+        spanKind,
+        isSynthetic(span),
+        tagAndDuration);
+  }
+
+  /** The layout for a peer schema: one each for none, the internal schema, and the current one. */
+  private StatsEntry.Layout layoutFor(@Nullable PeerTagSchema schema) {
+    StatsEntry.Layout[] layouts = this.layouts;
+    for (StatsEntry.Layout layout : layouts) {
+      if (layout.schema == schema) {
+        return layout;
+      }
+    }
+    StatsEntry.Layout layout =
+        new StatsEntry.Layout(
+            includeEndpointInMetrics,
+            otlpStatsExportEnabled
+                ? GRPC_STATUS_CODE_KEYS
+                : new String[] {InstrumentationTags.GRPC_STATUS_CODE},
+            schema,
+            additionalTagsSchema,
+            HTTP_METHOD,
+            HTTP_ENDPOINT,
+            HTTP_ROUTE);
+    StatsEntry.Layout[] next = Arrays.copyOf(layouts, Math.min(layouts.length + 1, 4));
+    if (layouts.length >= 4) {
+      System.arraycopy(layouts, 1, next, 0, 3); // drop the oldest: a replaced peer schema
+    }
+    next[next.length - 1] = layout;
+    this.layouts = next;
+    return layout;
+  }
+
+  private volatile StatsEntry.Layout[] layouts = new StatsEntry.Layout[0];
+
+  // TraceCapture.Capturer: called only on the aggregator thread.
+  @Override
+  public void expand(StatsEntry entry, SpanSnapshot into) {
+    StatsEntry.Layout layout = entry.layout;
+    String httpMethod = null;
+    String httpEndpoint = null;
+    if (includeEndpointInMetrics) {
+      httpMethod = entry.getString(layout.method);
+      httpEndpoint = entry.getString(layout.endpoint);
+      // OTLP path falls back to http.route, as fill() does
+      if (otlpStatsExportEnabled && httpEndpoint == null) {
+        httpEndpoint = entry.getString(layout.route);
+      }
+    }
+    CharSequence spanType = entry.spanType;
+    String grpcStatusCode = null;
+    if (otlpStatsExportEnabled) {
+      for (int k = 0; k < layout.grpcCount && grpcStatusCode == null; k++) {
+        grpcStatusCode = entry.getString(layout.grpcOffset + k);
+      }
+    } else if (spanType != null && RPC.contentEquals(spanType)) {
+      grpcStatusCode = entry.getString(layout.grpcOffset);
+    }
+    PeerTagSchema schema = layout.schema;
+    String[] peerTagValues = null;
+    if (schema != null) {
+      String[] buffer = this.peerTagValuesBuffer;
+      if (buffer.length < schema.size()) {
+        this.peerTagValuesBuffer = buffer = new String[schema.size()];
+      }
+      Arrays.fill(buffer, null);
+      for (int i = 0; i < schema.size(); i++) {
+        buffer[i] = entry.getString(layout.peerOffset + i);
+      }
+      peerTagValues = buffer; // an all-null buffer canonicalizes as a null array, as in capture()
+    }
+    String[] additional = this.additionalTagValuesBuffer;
+    Arrays.fill(additional, null);
+    for (int i = 0; i < layout.additionalCount; i++) {
+      additional[i] = entry.getString(layout.additionalOffset + i);
+    }
+    into.set(
+        entry.resourceName,
+        entry.serviceName(),
+        entry.operationName,
+        entry.serviceNameSource(),
+        spanType,
+        entry.httpStatusCode,
+        entry.synthetic,
+        entry.traceRoot,
+        entry.spanKind,
+        schema,
+        peerTagValues,
+        httpMethod,
+        httpEndpoint,
+        grpcStatusCode,
+        additional,
+        entry.tagAndDuration);
   }
 
   /**
@@ -520,27 +670,12 @@ public final class ClientStatsAggregator
       PeerTagSchema peerTagSchema,
       SpanSnapshot into,
       @Nullable String[] peerBuffer,
-      @Nullable String[] additionalBuffer,
-      boolean detach) {
+      @Nullable String[] additionalBuffer) {
     boolean error = span.getError() > 0;
-    // On the finishing thread, capture the derived tags' inputs instead of running their formulas
-    // here: the aggregator thread runs them (SpanSnapshot.resolveDerived), and the span can die
-    // young instead of waiting in the inbox.
-    DetachedDerivations detached = detach ? span.detachDerivations(wantedFor(peerTagSchema)) : null;
     // Extract HTTP method and endpoint only if the feature is enabled
     String httpMethod = null;
     String httpEndpoint = null;
-    String routeFallback = null;
-    if (includeEndpointInMetrics && detached != null) {
-      String[] http = span.unsafeGetStoredTagStrings(HTTP_TAGS, null);
-      if (http != null) {
-        httpMethod = http[0];
-        httpEndpoint = http[1];
-        if (otlpStatsExportEnabled) {
-          routeFallback = http[2];
-        }
-      }
-    } else if (includeEndpointInMetrics) {
+    if (includeEndpointInMetrics) {
       Object httpMethodObj = span.unsafeGetTag(HTTP_METHOD);
       httpMethod = httpMethodObj != null ? httpMethodObj.toString() : null;
       Object httpEndpointObj = span.unsafeGetTag(HTTP_ENDPOINT);
@@ -576,10 +711,8 @@ public final class ClientStatsAggregator
     String[] peerTagValues =
         spanPeerTagSchema == null
             ? null
-            : detached != null
-                ? span.unsafeGetStoredTagStrings(spanPeerTagSchema.lookup, null)
-                : captureTagValues(span, spanPeerTagSchema.lookup, peerBuffer);
-    if (peerTagValues == null && detached == null) {
+            : captureTagValues(span, spanPeerTagSchema.lookup, peerBuffer);
+    if (peerTagValues == null) {
       // capture returned no non-null values -- drop the schema reference so the consumer doesn't
       // bother iterating an all-null array.
       spanPeerTagSchema = null;
@@ -605,58 +738,6 @@ public final class ClientStatsAggregator
         grpcStatusCode,
         additionalTagValues,
         tagAndDuration);
-    if (detached != null) {
-      into.detach(detached, includeEndpointInMetrics, routeFallback);
-    }
-  }
-
-  /** {@code http.method}, {@code http.endpoint} and {@code http.route}, read in one call. */
-  private static final TagLookup HTTP_TAGS = TagLookup.of(HTTP_METHOD, HTTP_ENDPOINT, HTTP_ROUTE);
-
-  /**
-   * The known tags stats may read from a span, for {@link CoreSpan#detachDerivations}: {@code
-   * http.endpoint}, the internal schema's and {@code peerTagSchema}'s peer tags, and the additional
-   * tags. One array per peer schema, so the span's formula table keeps its plan cached.
-   */
-  private long[] wantedFor(PeerTagSchema peerTagSchema) {
-    Wanted wanted = this.wanted;
-    if (wanted != null && wanted.schema == peerTagSchema) {
-      return wanted.ids;
-    }
-    long[] ids =
-        new long
-            [1
-                + PeerTagSchema.INTERNAL.lookup.size()
-                + peerTagSchema.lookup.size()
-                + additionalTagsSchema.lookup.size()];
-    int n = 0;
-    ids[n++] = datadog.trace.api.KnownTags.HTTP_ENDPOINT;
-    for (TagLookup lookup :
-        new TagLookup[] {
-          PeerTagSchema.INTERNAL.lookup, peerTagSchema.lookup, additionalTagsSchema.lookup
-        }) {
-      for (int i = 0; i < lookup.size(); ++i) {
-        if (lookup.id(i) != 0) {
-          ids[n++] = lookup.id(i);
-        }
-      }
-    }
-    ids = Arrays.copyOf(ids, n);
-    this.wanted = new Wanted(peerTagSchema, ids);
-    return ids;
-  }
-
-  /** The last {@link #wantedFor} result; replaced whole, so racing producers see either one. */
-  private volatile Wanted wanted;
-
-  private static final class Wanted {
-    final PeerTagSchema schema;
-    final long[] ids;
-
-    Wanted(PeerTagSchema schema, long[] ids) {
-      this.schema = schema;
-      this.ids = ids;
-    }
   }
 
   /** Returns the first non-null span tag among {@code keys}, in order, or {@code null} if none. */

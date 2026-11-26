@@ -159,6 +159,21 @@ public final class TagLookup {
   }
 
   /** A lookup over {@code names}, read in this order. */
+  /** Opaque per-lookup cache for a reader's plans; see {@link #planCache()}. */
+  private volatile Object planCache;
+
+  /**
+   * A reader's cached plans for this lookup, such as the tracer core's capture plans per formula
+   * table. Opaque here; the reader replaces it whole.
+   */
+  public Object planCache() {
+    return planCache;
+  }
+
+  public void planCache(Object plans) {
+    this.planCache = plans;
+  }
+
   public static TagLookup of(String... names) {
     return new TagLookup(names.clone());
   }

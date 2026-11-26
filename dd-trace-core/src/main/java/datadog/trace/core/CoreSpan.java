@@ -2,6 +2,7 @@ package datadog.trace.core;
 
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.TagLookup;
+import datadog.trace.bootstrap.instrumentation.api.TagDerivations;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import java.util.Map;
 
@@ -125,6 +126,14 @@ public interface CoreSpan<T extends CoreSpan<T>> {
    */
   default DetachedDerivations detachDerivations(long[] wanted) {
     return null;
+  }
+
+  /**
+   * The derived-tag formulas this span uses, for a reader that runs them itself from captured
+   * values. This default has none.
+   */
+  default TagDerivations derivationsTable() {
+    return TagDerivations.EMPTY;
   }
 
   default Object tagLock() {

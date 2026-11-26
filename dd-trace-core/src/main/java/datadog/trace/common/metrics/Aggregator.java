@@ -169,6 +169,9 @@ final class Aggregator implements Runnable {
         }
       } else if (item instanceof SpanSnapshot && !stopped) {
         aggregate((SpanSnapshot) item);
+      } else if (item instanceof StatsEntry && !stopped && capturer != null) {
+        capturer.expand((StatsEntry) item, scratch);
+        aggregate(scratch);
       } else if (item instanceof TraceCapture && !stopped && capturer != null) {
         captureAndAggregate((TraceCapture) item);
       }
@@ -195,7 +198,6 @@ final class Aggregator implements Runnable {
     }
 
     private void aggregate(SpanSnapshot snapshot) {
-      snapshot.resolveDerived();
       AggregateEntry entry = aggregates.findOrInsert(snapshot);
       if (entry != null) {
         entry.recordOneDuration(snapshot.tagAndDuration);
