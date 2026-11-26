@@ -26,6 +26,12 @@ import java.util.Map;
  * tag alone when the span derives it.
  */
 final class BaseTagDerivations {
+  /** The inputs of a formula that reads only the span's fields. */
+  private static final long[] NO_TAGS = {};
+
+  /** What {@link #httpEndpoint} reads. */
+  private static final long[] ENDPOINT_INPUTS = {HTTP_METHOD, HTTP_ROUTE, HTTP_URL, URL_PATH};
+
   private BaseTagDerivations() {}
 
   /**
@@ -55,12 +61,16 @@ final class BaseTagDerivations {
       final UTF8BytesString service = UTF8BytesString.create(ddService);
       final String serviceName = ddService;
       builder.add(
-          DD_BASE_SERVICE, in -> serviceName.equalsIgnoreCase(in.serviceName()) ? null : service);
+          DD_BASE_SERVICE,
+          NO_TAGS,
+          in -> serviceName.equalsIgnoreCase(in.serviceName()) ? null : service);
       if (version != null && !version.isEmpty()) {
         final UTF8BytesString versionValue = UTF8BytesString.create(version);
         // An explicit or inherited version suppresses it, as the processor's check did.
         builder.add(
-            VERSION, in -> serviceName.equalsIgnoreCase(in.serviceName()) ? versionValue : null);
+            VERSION,
+            NO_TAGS,
+            in -> serviceName.equalsIgnoreCase(in.serviceName()) ? versionValue : null);
       }
     }
     // Replaces PeerServiceCalculator's defaults. Reads the component per span; ClientDecorator
@@ -68,15 +78,15 @@ final class BaseTagDerivations {
     TagsFormula peerService =
         peerServiceNaming.supports() ? peerServiceNaming.formula(null, peerServiceMapping) : null;
     if (peerService != null) {
-      builder.add(PeerServiceFormulas.TARGETS, peerService);
+      builder.add(PeerServiceFormulas.TARGETS, peerServiceNaming.formulaInputs(), peerService);
     }
     // Replaces HttpEndpointPostProcessor: the URL simplification runs only when read.
     if (resourceRenaming) {
-      builder.add(HTTP_ENDPOINT, httpEndpoint(alwaysSimplifiedEndpoint));
+      builder.add(HTTP_ENDPOINT, ENDPOINT_INPUTS, httpEndpoint(alwaysSimplifiedEndpoint));
     }
     // Replace IntegrationAdder and ServiceNameSourceAdder: copies of span fields.
-    builder.add(DD_INTEGRATION, in -> in.integrationName());
-    builder.add(DD_SVC_SRC, in -> in.serviceNameSource());
+    builder.add(DD_INTEGRATION, NO_TAGS, in -> in.integrationName());
+    builder.add(DD_SVC_SRC, NO_TAGS, in -> in.serviceNameSource());
     return builder.build();
   }
 

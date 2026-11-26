@@ -645,6 +645,16 @@ public class DDSpan implements AgentSpan, CoreSpan<DDSpan>, AttachableWrapper, S
   }
 
   @Override
+  public String[] unsafeGetStoredTagStrings(TagLookup lookup, String[] out) {
+    return context.unsafeGetStoredTagStrings(lookup, out);
+  }
+
+  @Override
+  public DetachedDerivations detachDerivations(long[] wanted) {
+    return context.detachDerivations(wanted);
+  }
+
+  @Override
   @Nonnull
   public final DDSpanContext spanContext() {
     return context;

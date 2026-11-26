@@ -283,6 +283,17 @@ abstract class DerivedTagState implements TagReader, TagWriter {
 
     abstract CharSequence ownerServiceNameSource();
 
+    /**
+     * Binds the pass to {@code table} without running anything: each {@link #get} of a derived tag
+     * then runs just the formulas it needs.
+     */
+    final void bind(TagDerivations table) {
+      this.table = table;
+      this.evaluated = 0L;
+      this.evaluating = 0L;
+      this.current = -1;
+    }
+
     /** Runs every formula of {@code table} against the owner this pass is bound to. */
     final void run(TagDerivations table) {
       this.table = table;

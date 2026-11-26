@@ -2149,9 +2149,24 @@ public class DDSpanContext
    */
   @Nullable
   public String[] unsafeGetTagStrings(TagLookup lookup, @Nullable String[] out) {
+    return readTagStrings(lookup, out, true);
+  }
+
+  /**
+   * {@link #unsafeGetTagStrings(TagLookup, String[])} without running formulas: a derived tag is
+   * read only if a formula already stored it. Deferred tags are still extracted. For a reader that
+   * computes the derived tags itself, from {@link #detachDerivations}.
+   */
+  @Nullable
+  public String[] unsafeGetStoredTagStrings(TagLookup lookup, @Nullable String[] out) {
+    return readTagStrings(lookup, out, false);
+  }
+
+  @Nullable
+  private String[] readTagStrings(TagLookup lookup, @Nullable String[] out, boolean derive) {
     int n = lookup.size();
     out = knownTags.loadStrings(lookup, out);
-    if (!derivations.isEmpty() || deferredTags != null) {
+    if ((derive && !derivations.isEmpty()) || deferredTags != null) {
       // A tag the store doesn't hold may still be derived or deferred: produce just the ones the
       // lookup asks for, so a reader such as client-side stats triggers only what it needs.
       DeferredTags pending = this.deferredTags;
@@ -2160,8 +2175,9 @@ public class DDSpanContext
         if (tagId == 0 || (out != null && out[i] != null)) {
           continue;
         }
-        if (derivations.mayProduce(tagId) || (pending != null && pending.mayHold(tagId))) {
-          Object value = loadKnown(tagId);
+        boolean derived = derive && derivations.mayProduce(tagId);
+        if (derived || (pending != null && pending.mayHold(tagId))) {
+          Object value = derived ? loadKnown(tagId) : loadStoredOrDeferred(tagId);
           if (value != null) {
             if (out == null) {
               out = new String[n];
@@ -2210,6 +2226,52 @@ public class DDSpanContext
   /** The lock guarding this span's tags; see {@link CoreSpan#tagLock}. */
   Object tagLock() {
     return knownTags;
+  }
+
+  /** A known tag's stored value, extracting it if deferred, but never running a formula. */
+  private Object loadStoredOrDeferred(long tagId) {
+    Object value = knownTags.load(tagId);
+    if (value != null) {
+      return value;
+    }
+    DeferredTags pending = this.deferredTags;
+    if (pending == null || !pending.mayHold(tagId)) {
+      return null;
+    }
+    synchronized (knownTags) {
+      return extractDeferred(tagId);
+    }
+  }
+
+  /**
+   * Captures what this span's formulas need to produce {@code wanted} later, on another thread,
+   * without running any of them here: see {@link TagDerivations#capturePlan}. Call once the span is
+   * done changing, such as at publish; later writes aren't seen.
+   *
+   * @param wanted the known tags a reader will want; the same array instance on each call keeps the
+   *     plan cached
+   * @return the capture, or null when no wanted tag is derived or a formula can't run detached, in
+   *     which case read the tags from the span as usual
+   */
+  @Nullable
+  public DetachedDerivations detachDerivations(long[] wanted) {
+    synchronized (knownTags) {
+      TagDerivations table = this.derivations;
+      if (table.isEmpty()) {
+        return null;
+      }
+      TagDerivations.CapturePlan plan = table.capturePlan(wanted);
+      if (plan == null || !plan.hasFormulas()) {
+        return null;
+      }
+      long[] ids = plan.ids();
+      Object[] values = new Object[ids.length];
+      for (int i = 0; i < ids.length; ++i) {
+        values[i] = loadStoredOrDeferred(ids[i]);
+      }
+      return new DetachedDerivations(
+          table, ids, values, serviceName, integrationName, serviceNameSource);
+    }
   }
 
   /**

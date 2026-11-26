@@ -252,6 +252,17 @@ public interface NamingSchema {
     default TagsFormula formula(@Nullable String component, Map<String, String> mapping) {
       return null;
     }
+
+    /**
+     * Every known tag a {@link #formula} reads, for any component, so it can run detached from the
+     * span (see {@code TagDerivations.capturePlan}).
+     *
+     * @return the tag ids, or null if undeclared
+     */
+    @Nullable
+    default long[] formulaInputs() {
+      return null;
+    }
   }
 
   interface ForServer {

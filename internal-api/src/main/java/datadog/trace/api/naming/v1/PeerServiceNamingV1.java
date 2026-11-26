@@ -163,6 +163,11 @@ public class PeerServiceNamingV1 implements NamingSchema.ForPeerService {
     PeerServiceFormulas.resolveBy(in, out, idsFor(names), names, mapping);
   }
 
+  @Override
+  public long[] formulaInputs() {
+    return PrecursorIds.INPUTS.clone();
+  }
+
   /** The {@code tags} span-kind check: client and producer spans only. */
   private static boolean eligible(TagReader in) {
     final Object kind = in.get(SPAN_KIND);
@@ -172,6 +177,26 @@ public class PeerServiceNamingV1 implements NamingSchema.ForPeerService {
   /** The ids of every precursor list in this class's tables, resolved on first use. */
   private static final class PrecursorIds {
     static final Map<String[], long[]> BY_LIST = init();
+
+    /** Everything the formulas read: the component, the span kind, and every precursor. */
+    static final long[] INPUTS = inputs();
+
+    private static long[] inputs() {
+      java.util.LinkedHashSet<Long> ids = new java.util.LinkedHashSet<>();
+      ids.add(COMPONENT);
+      ids.add(SPAN_KIND);
+      for (long[] list : BY_LIST.values()) {
+        for (long id : list) {
+          ids.add(id);
+        }
+      }
+      long[] out = new long[ids.size()];
+      int i = 0;
+      for (Long id : ids) {
+        out[i++] = id;
+      }
+      return out;
+    }
 
     private static Map<String[], long[]> init() {
       Map<String[], long[]> ids = new IdentityHashMap<>();

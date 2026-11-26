@@ -28,6 +28,7 @@ import datadog.trace.common.metrics.SignalItem.ReportSignal;
 import datadog.trace.common.writer.ddagent.DDAgentApi;
 import datadog.trace.core.CoreSpan;
 import datadog.trace.core.DDTraceCoreInfo;
+import datadog.trace.core.DetachedDerivations;
 import datadog.trace.core.SpanKindFilter;
 import datadog.trace.core.monitor.HealthMetrics;
 import datadog.trace.core.otlp.metrics.OtlpStatsMetricWriter;
@@ -481,7 +482,7 @@ public final class ClientStatsAggregator
     if (peerBuffer.length < peerTagSchema.size()) {
       this.peerTagValuesBuffer = peerBuffer = new String[peerTagSchema.size()];
     }
-    fill(span, isTopLevel, peerTagSchema, into, peerBuffer, additionalTagValuesBuffer);
+    fill(span, isTopLevel, peerTagSchema, into, peerBuffer, additionalTagValuesBuffer, false);
   }
 
   private boolean shouldComputeMetric(CoreSpan<?> span, boolean isTopLevel) {
@@ -499,7 +500,7 @@ public final class ClientStatsAggregator
       return error;
     }
     SpanSnapshot snapshot = new SpanSnapshot();
-    fill(span, isTopLevel, peerTagSchema, snapshot, null, null);
+    fill(span, isTopLevel, peerTagSchema, snapshot, null, null, true);
     if (!inbox.offer(snapshot)) {
       healthMetrics.onStatsInboxFull();
     }
@@ -519,12 +520,27 @@ public final class ClientStatsAggregator
       PeerTagSchema peerTagSchema,
       SpanSnapshot into,
       @Nullable String[] peerBuffer,
-      @Nullable String[] additionalBuffer) {
+      @Nullable String[] additionalBuffer,
+      boolean detach) {
     boolean error = span.getError() > 0;
+    // On the finishing thread, capture the derived tags' inputs instead of running their formulas
+    // here: the aggregator thread runs them (SpanSnapshot.resolveDerived), and the span can die
+    // young instead of waiting in the inbox.
+    DetachedDerivations detached = detach ? span.detachDerivations(wantedFor(peerTagSchema)) : null;
     // Extract HTTP method and endpoint only if the feature is enabled
     String httpMethod = null;
     String httpEndpoint = null;
-    if (includeEndpointInMetrics) {
+    String routeFallback = null;
+    if (includeEndpointInMetrics && detached != null) {
+      String[] http = span.unsafeGetStoredTagStrings(HTTP_TAGS, null);
+      if (http != null) {
+        httpMethod = http[0];
+        httpEndpoint = http[1];
+        if (otlpStatsExportEnabled) {
+          routeFallback = http[2];
+        }
+      }
+    } else if (includeEndpointInMetrics) {
       Object httpMethodObj = span.unsafeGetTag(HTTP_METHOD);
       httpMethod = httpMethodObj != null ? httpMethodObj.toString() : null;
       Object httpEndpointObj = span.unsafeGetTag(HTTP_ENDPOINT);
@@ -560,8 +576,10 @@ public final class ClientStatsAggregator
     String[] peerTagValues =
         spanPeerTagSchema == null
             ? null
-            : captureTagValues(span, spanPeerTagSchema.lookup, peerBuffer);
-    if (peerTagValues == null) {
+            : detached != null
+                ? span.unsafeGetStoredTagStrings(spanPeerTagSchema.lookup, null)
+                : captureTagValues(span, spanPeerTagSchema.lookup, peerBuffer);
+    if (peerTagValues == null && detached == null) {
       // capture returned no non-null values -- drop the schema reference so the consumer doesn't
       // bother iterating an all-null array.
       spanPeerTagSchema = null;
@@ -587,6 +605,58 @@ public final class ClientStatsAggregator
         grpcStatusCode,
         additionalTagValues,
         tagAndDuration);
+    if (detached != null) {
+      into.detach(detached, includeEndpointInMetrics, routeFallback);
+    }
+  }
+
+  /** {@code http.method}, {@code http.endpoint} and {@code http.route}, read in one call. */
+  private static final TagLookup HTTP_TAGS = TagLookup.of(HTTP_METHOD, HTTP_ENDPOINT, HTTP_ROUTE);
+
+  /**
+   * The known tags stats may read from a span, for {@link CoreSpan#detachDerivations}: {@code
+   * http.endpoint}, the internal schema's and {@code peerTagSchema}'s peer tags, and the additional
+   * tags. One array per peer schema, so the span's formula table keeps its plan cached.
+   */
+  private long[] wantedFor(PeerTagSchema peerTagSchema) {
+    Wanted wanted = this.wanted;
+    if (wanted != null && wanted.schema == peerTagSchema) {
+      return wanted.ids;
+    }
+    long[] ids =
+        new long
+            [1
+                + PeerTagSchema.INTERNAL.lookup.size()
+                + peerTagSchema.lookup.size()
+                + additionalTagsSchema.lookup.size()];
+    int n = 0;
+    ids[n++] = datadog.trace.api.KnownTags.HTTP_ENDPOINT;
+    for (TagLookup lookup :
+        new TagLookup[] {
+          PeerTagSchema.INTERNAL.lookup, peerTagSchema.lookup, additionalTagsSchema.lookup
+        }) {
+      for (int i = 0; i < lookup.size(); ++i) {
+        if (lookup.id(i) != 0) {
+          ids[n++] = lookup.id(i);
+        }
+      }
+    }
+    ids = Arrays.copyOf(ids, n);
+    this.wanted = new Wanted(peerTagSchema, ids);
+    return ids;
+  }
+
+  /** The last {@link #wantedFor} result; replaced whole, so racing producers see either one. */
+  private volatile Wanted wanted;
+
+  private static final class Wanted {
+    final PeerTagSchema schema;
+    final long[] ids;
+
+    Wanted(PeerTagSchema schema, long[] ids) {
+      this.schema = schema;
+      this.ids = ids;
+    }
   }
 
   /** Returns the first non-null span tag among {@code keys}, in order, or {@code null} if none. */

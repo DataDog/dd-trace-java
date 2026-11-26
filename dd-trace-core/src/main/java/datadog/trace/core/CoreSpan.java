@@ -111,6 +111,22 @@ public interface CoreSpan<T extends CoreSpan<T>> {
    * The lock that guards this span's tags. A reader on another thread that reads several tags holds
    * it once around them, rather than relying on {@code unsafeGetTag}'s single-thread rule.
    */
+  /**
+   * {@link #unsafeGetTagStrings(TagLookup, String[])} without running derived-tag formulas, for a
+   * reader that computes them from {@link #detachDerivations}. This default derives as usual.
+   */
+  default String[] unsafeGetStoredTagStrings(TagLookup lookup, String[] out) {
+    return unsafeGetTagStrings(lookup, out);
+  }
+
+  /**
+   * Captures what this span's formulas need to produce {@code wanted} later without the span, or
+   * null to read them from the span as usual. This default captures nothing.
+   */
+  default DetachedDerivations detachDerivations(long[] wanted) {
+    return null;
+  }
+
   default Object tagLock() {
     return this;
   }

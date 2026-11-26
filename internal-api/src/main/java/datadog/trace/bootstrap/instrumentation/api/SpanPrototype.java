@@ -156,7 +156,7 @@ public final class SpanPrototype {
         this.tags.putAll(base.tags);
         TagDerivations inherited = base.derivations;
         for (int i = 0; i < inherited.size(); ++i) {
-          this.derivations.add(inherited.targets(i), inherited.formula(i));
+          this.derivations.add(inherited.targets(i), inherited.inputs(i), inherited.formula(i));
         }
       }
       return this;
@@ -183,7 +183,18 @@ public final class SpanPrototype {
      * @param formula a cheap, pure function of the span's tags
      */
     public Builder initDerivedTags(final long[] targets, final TagsFormula formula) {
-      this.derivations.add(targets, formula);
+      return initDerivedTags(targets, null, formula);
+    }
+
+    /**
+     * {@link #initDerivedTags(long[], TagsFormula)}, for a formula that declares every known tag it
+     * reads, so it can also run detached from the span.
+     *
+     * @param inputs the {@code KnownTags} ids it reads, or null if undeclared
+     */
+    public Builder initDerivedTags(
+        final long[] targets, final long[] inputs, final TagsFormula formula) {
+      this.derivations.add(targets, inputs, formula);
       return this;
     }
 

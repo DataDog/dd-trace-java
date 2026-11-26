@@ -195,6 +195,7 @@ final class Aggregator implements Runnable {
     }
 
     private void aggregate(SpanSnapshot snapshot) {
+      snapshot.resolveDerived();
       AggregateEntry entry = aggregates.findOrInsert(snapshot);
       if (entry != null) {
         entry.recordOneDuration(snapshot.tagAndDuration);

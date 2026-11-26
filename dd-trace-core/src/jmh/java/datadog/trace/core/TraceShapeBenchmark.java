@@ -6,6 +6,7 @@ import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.context.ContextScope;
 import datadog.trace.api.Config;
 import datadog.trace.api.KnownTags;
+import datadog.trace.api.naming.NamingSchema;
 import datadog.trace.api.naming.PeerServiceFormulas;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -178,13 +179,11 @@ public class TraceShapeBenchmark {
             .initComponentAndIntegration(JAVA_JDBC)
             .initKind(Tags.SPAN_KIND_CLIENT);
     // ClientDecorator's peer-service formula for its component; inert unless derived tags are on
+    NamingSchema.ForPeerService naming = SpanNaming.instance().namingSchema().peerService();
     TagsFormula peerService =
-        SpanNaming.instance()
-            .namingSchema()
-            .peerService()
-            .formula(JAVA_JDBC.toString(), Config.get().getPeerServiceMapping());
+        naming.formula(JAVA_JDBC.toString(), Config.get().getPeerServiceMapping());
     if (peerService != null) {
-      jdbcBuilder.initDerivedTags(PeerServiceFormulas.TARGETS, peerService);
+      jdbcBuilder.initDerivedTags(PeerServiceFormulas.TARGETS, naming.formulaInputs(), peerService);
     }
     this.jdbcProto = jdbcBuilder.build();
     this.traceProto =

@@ -1,6 +1,7 @@
 package datadog.trace.bootstrap.instrumentation.decorator;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.naming.NamingSchema;
 import datadog.trace.api.naming.PeerServiceFormulas;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -29,13 +30,11 @@ public abstract class ClientDecorator extends BaseDecorator {
     // spans skip the per-span component lookup. Applies only when derived tags are on.
     final CharSequence component = component();
     if (component != null) {
+      NamingSchema.ForPeerService naming = SpanNaming.instance().namingSchema().peerService();
       TagsFormula peerService =
-          SpanNaming.instance()
-              .namingSchema()
-              .peerService()
-              .formula(component.toString(), Config.get().getPeerServiceMapping());
+          naming.formula(component.toString(), Config.get().getPeerServiceMapping());
       if (peerService != null) {
-        builder.initDerivedTags(PeerServiceFormulas.TARGETS, peerService);
+        builder.initDerivedTags(PeerServiceFormulas.TARGETS, naming.formulaInputs(), peerService);
       }
     }
     return builder.build();
