@@ -16,6 +16,7 @@ import org.junit.platform.launcher.core.LauncherFactory
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass
 
 @DisableTestTrace(reason = "avoid self-tracing")
@@ -25,7 +26,6 @@ class KarateV2ForkedTest extends CiVisibilityInstrumentationTest {
   void configurePreAgent() {
     super.configurePreAgent()
     injectSysConfig("karate.output.dir", KarateReports.OUTPUT_DIRECTORY, false)
-    injectSysConfig("legacy.context-manager.enabled", "true")
   }
 
   def "test automation exclusions preserve a blocking failure and execute once"() {
@@ -294,6 +294,6 @@ class ContextSwapKarateV2ForkedTest extends KarateV2ForkedTest {
   @Override
   void configurePreAgent() {
     super.configurePreAgent()
-    injectSysConfig("legacy.context-manager.enabled", "false")
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
   }
 }

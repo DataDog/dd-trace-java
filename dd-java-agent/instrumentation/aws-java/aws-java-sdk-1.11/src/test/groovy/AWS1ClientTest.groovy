@@ -1,5 +1,6 @@
 import static datadog.trace.agent.test.server.http.TestHttpServer.httpServer
 import static datadog.trace.agent.test.utils.PortUtils.UNUSABLE_PORT
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 
 import com.amazonaws.AmazonClientException
@@ -575,12 +576,6 @@ abstract class AWS1ClientTest extends VersionedNamingTestBase {
 class AWS1ClientV0ForkedTest extends AWS1ClientTest {
 
   @Override
-  void configurePreAgent() {
-    super.configurePreAgent()
-    injectSysConfig("legacy.context-manager.enabled", "true")
-  }
-
-  @Override
   String expectedOperation(String awsService, String awsOperation) {
     "aws.http"
   }
@@ -630,6 +625,6 @@ class ContextSwapAWS1ClientForkedTest extends AWS1ClientV0ForkedTest {
   @Override
   void configurePreAgent() {
     super.configurePreAgent()
-    injectSysConfig("legacy.context-manager.enabled", "false")
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
   }
 }

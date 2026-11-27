@@ -1,6 +1,7 @@
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
 import static datadog.trace.api.Config.DBM_PROPAGATION_MODE_FULL
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 
 import com.mongodb.MongoClient
@@ -324,12 +325,6 @@ abstract class DefaultServerConnection36InstrumentationDisabledTest extends Defa
 // Test class with DBM propagation enabled by default
 class DefaultServerConnection36InstrumentationEnabledV0ForkedTest extends DefaultServerConnection36InstrumentationEnabledTest {
   @Override
-  void configurePreAgent() {
-    super.configurePreAgent()
-    injectSysConfig("legacy.context-manager.enabled", "true")
-  }
-
-  @Override
   int version() {
     return 0
   }
@@ -423,6 +418,6 @@ class ContextSwapDefaultServerConnection36InstrumentationEnabledForkedTest exten
   @Override
   void configurePreAgent() {
     super.configurePreAgent()
-    injectSysConfig("legacy.context-manager.enabled", "false")
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
   }
 }

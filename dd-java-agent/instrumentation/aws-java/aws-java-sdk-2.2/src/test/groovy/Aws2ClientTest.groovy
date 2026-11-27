@@ -1,4 +1,5 @@
 import static datadog.trace.agent.test.server.http.TestHttpServer.httpServer
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
 
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
 import datadog.trace.api.Config
@@ -768,12 +769,6 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
 class Aws2ClientV0ForkedTest extends Aws2ClientTest {
 
   @Override
-  void configurePreAgent() {
-    super.configurePreAgent()
-    injectSysConfig("legacy.context-manager.enabled", "true")
-  }
-
-  @Override
   String expectedOperation(String awsService, String awsOperation) {
     "aws.http"
   }
@@ -824,6 +819,6 @@ class ContextSwapAws2ClientForkedTest extends Aws2ClientV0ForkedTest {
   @Override
   void configurePreAgent() {
     super.configurePreAgent()
-    injectSysConfig("legacy.context-manager.enabled", "false")
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
   }
 }
