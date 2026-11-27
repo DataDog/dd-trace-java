@@ -24,8 +24,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.tabletest.junit.TableTest;
 
 @ExtendWith(LegacyContextTestingExtension.class)
 abstract class MongoPendingSpanTest extends DDJavaSpecification {
@@ -142,8 +141,11 @@ abstract class MongoPendingSpanTest extends DDJavaSpecification {
     assertTrue(span.isFinished());
   }
 
-  @ParameterizedTest
-  @ValueSource(booleans = {false, true})
+  @TableTest({
+    "scenario                                    | sameOperationName",
+    "caller has an unrelated operation name      | false            ",
+    "caller already has the Mongo operation name | true             "
+  })
   void commandListenerWithoutPendingSpanCreatesAChildOfTheCaller(boolean sameOperationName)
       throws Exception {
     if (sameOperationName) {

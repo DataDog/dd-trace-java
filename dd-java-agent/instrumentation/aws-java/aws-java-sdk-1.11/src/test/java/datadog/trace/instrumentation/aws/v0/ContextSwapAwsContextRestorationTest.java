@@ -8,13 +8,15 @@ import datadog.context.Context;
 import datadog.context.ContextHandle;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.test.junit.utils.config.WithConfig;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.tabletest.junit.TableTest;
 
 @WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
 class ContextSwapAwsContextRestorationTest extends AwsContextRestorationTest {
-  @ParameterizedTest
-  @ValueSource(booleans = {false, true})
+  @TableTest({
+    "scenario        | requestExecutor",
+    "AWSHttpClient   | false          ",
+    "RequestExecutor | true           "
+  })
   void restorationDoesNotRequireARequest(boolean requestExecutor) {
     Context parent = Context.current();
     Context.setCaptureEnabled(false);

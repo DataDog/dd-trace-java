@@ -23,8 +23,7 @@ import datadog.trace.test.util.DDJavaSpecification;
 import java.net.URI;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.tabletest.junit.TableTest;
 
 abstract class AwsContextRestorationTest extends DDJavaSpecification {
   private CoreTracer tracer;
@@ -60,8 +59,11 @@ abstract class AwsContextRestorationTest extends DDJavaSpecification {
     AgentTracer.forceRegister(previousTracer);
   }
 
-  @ParameterizedTest
-  @ValueSource(booleans = {false, true})
+  @TableTest({
+    "scenario        | requestExecutor",
+    "AWSHttpClient   | false          ",
+    "RequestExecutor | true           "
+  })
   void nestedRequestsRestoreTheirOwnContexts(boolean requestExecutor) {
     Context parent = Context.current();
     Context.setCaptureEnabled(false);
@@ -82,8 +84,11 @@ abstract class AwsContextRestorationTest extends DDJavaSpecification {
     finish(inner);
   }
 
-  @ParameterizedTest
-  @ValueSource(booleans = {false, true})
+  @TableTest({
+    "scenario        | requestExecutor",
+    "AWSHttpClient   | false          ",
+    "RequestExecutor | true           "
+  })
   void requestFailureRestoresTheParentAndFinishesTheRequestSpan(boolean requestExecutor) {
     Context parent = Context.current();
     Request<?> request = request();
@@ -100,8 +105,11 @@ abstract class AwsContextRestorationTest extends DDJavaSpecification {
     assertTrue(span.isError());
   }
 
-  @ParameterizedTest
-  @ValueSource(booleans = {false, true})
+  @TableTest({
+    "scenario        | requestExecutor",
+    "AWSHttpClient   | false          ",
+    "RequestExecutor | true           "
+  })
   void failureBeforeTheHandlerLeavesTheCallerContextIntact(boolean requestExecutor) {
     Context parent = Context.current();
     Context.setCaptureEnabled(false);
