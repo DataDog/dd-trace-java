@@ -76,6 +76,11 @@ public abstract class CoverageWindow {
     return closed;
   }
 
+  /** Whether this is the innermost window open on its thread. Called by that thread. */
+  final boolean isInnermost() {
+    return threadProbes.isInnermost(this);
+  }
+
   /**
    * Makes the window, while it is open, the owner of the code that runs under any span of its
    * test's trace, as under the test's own context. A span can be in the test's trace without the

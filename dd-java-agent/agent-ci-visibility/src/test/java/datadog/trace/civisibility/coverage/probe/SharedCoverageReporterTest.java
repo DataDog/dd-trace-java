@@ -71,7 +71,7 @@ class SharedCoverageReporterTest {
     // the initializer runs with no window open
     Class<?> workload = Class.forName(WORKLOAD, true, new FixtureLoader(null, FIXTURES));
     Object suite = new Object();
-    SuiteSetupWindow.open(suite, null, true);
+    SuiteSetupWindow.open(suite, null, true, false);
     workload.getMethod("setUp").invoke(null);
     SuiteSetupWindow.finish(suite);
     workload.getMethod("tearDown").invoke(null);
