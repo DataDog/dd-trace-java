@@ -227,6 +227,7 @@ public final class ProbeRecorder {
       if (threadProbes == null) {
         threadProbes = register(thread, threadId);
       }
+      ProbeCatchUp.runPending(threadProbes);
       return threadProbes.take(classId);
     } catch (Throwable e) {
       // instrumented code must never see an exception from the recorder; nothing reads the method
