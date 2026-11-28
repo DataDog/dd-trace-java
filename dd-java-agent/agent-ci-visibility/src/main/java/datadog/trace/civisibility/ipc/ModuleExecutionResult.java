@@ -22,6 +22,7 @@ public class ModuleExecutionResult extends ModuleSignal {
   private final boolean testManagementEnabled;
   private final boolean hasFailedTestReplayTests;
   private final long testsSkippedTotal;
+  private final long coverageErrors;
   private final Collection<TestFramework> testFrameworks;
 
   public ModuleExecutionResult(
@@ -34,6 +35,7 @@ public class ModuleExecutionResult extends ModuleSignal {
       boolean testManagementEnabled,
       boolean hasFailedTestReplayTests,
       long testsSkippedTotal,
+      long coverageErrors,
       Collection<TestFramework> testFrameworks) {
     super(sessionId, moduleId);
     this.coverageEnabled = coverageEnabled;
@@ -43,6 +45,7 @@ public class ModuleExecutionResult extends ModuleSignal {
     this.testManagementEnabled = testManagementEnabled;
     this.hasFailedTestReplayTests = hasFailedTestReplayTests;
     this.testsSkippedTotal = testsSkippedTotal;
+    this.coverageErrors = coverageErrors;
     this.testFrameworks = testFrameworks;
   }
 
@@ -74,6 +77,11 @@ public class ModuleExecutionResult extends ModuleSignal {
     return testsSkippedTotal;
   }
 
+  /** Errors of per-test code coverage that were caught so that they did not affect a test. */
+  public long getCoverageErrors() {
+    return coverageErrors;
+  }
+
   public Collection<TestFramework> getTestFrameworks() {
     return testFrameworks;
   }
@@ -94,6 +102,7 @@ public class ModuleExecutionResult extends ModuleSignal {
         && testSkippingEnabled == that.testSkippingEnabled
         && hasFailedTestReplayTests == that.hasFailedTestReplayTests
         && testsSkippedTotal == that.testsSkippedTotal
+        && coverageErrors == that.coverageErrors
         && Objects.equals(testFrameworks, that.testFrameworks);
   }
 
@@ -106,6 +115,7 @@ public class ModuleExecutionResult extends ModuleSignal {
         testSkippingEnabled,
         hasFailedTestReplayTests,
         testsSkippedTotal,
+        coverageErrors,
         testFrameworks);
   }
 
@@ -124,6 +134,8 @@ public class ModuleExecutionResult extends ModuleSignal {
         + testSkippingEnabled
         + ", itrTestsSkipped="
         + testsSkippedTotal
+        + ", coverageErrors="
+        + coverageErrors
         + '}';
   }
 
@@ -160,6 +172,7 @@ public class ModuleExecutionResult extends ModuleSignal {
     s.write(flags);
 
     s.write(testsSkippedTotal);
+    s.write(coverageErrors);
     s.write(testFrameworks, TestFramework::serialize);
 
     return s.flush();
@@ -178,6 +191,7 @@ public class ModuleExecutionResult extends ModuleSignal {
     boolean hasFailedTestReplayTests = (flags & HAS_FAILED_TEST_REPLAY_TESTS_FLAG) != 0;
 
     long testsSkippedTotal = Serializer.readLong(buffer);
+    long coverageErrors = Serializer.readLong(buffer);
     Collection<TestFramework> testFrameworks =
         Serializer.readList(buffer, TestFramework::deserialize);
 
@@ -191,6 +205,7 @@ public class ModuleExecutionResult extends ModuleSignal {
         testManagementEnabled,
         hasFailedTestReplayTests,
         testsSkippedTotal,
+        coverageErrors,
         testFrameworks);
   }
 }

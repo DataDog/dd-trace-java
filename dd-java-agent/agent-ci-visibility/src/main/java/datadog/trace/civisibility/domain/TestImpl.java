@@ -13,6 +13,7 @@ import datadog.trace.api.civisibility.config.LibraryCapability;
 import datadog.trace.api.civisibility.config.TestIdentifier;
 import datadog.trace.api.civisibility.coverage.CoveragePerTestBridge;
 import datadog.trace.api.civisibility.coverage.CoverageStore;
+import datadog.trace.api.civisibility.coverage.NoOpCoverageStore;
 import datadog.trace.api.civisibility.domain.TestContext;
 import datadog.trace.api.civisibility.execution.TestStatus;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityCountMetric;
@@ -42,6 +43,7 @@ import datadog.trace.bootstrap.instrumentation.api.TagContext;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.civisibility.codeowners.Codeowners;
 import datadog.trace.civisibility.config.ConfigurationErrors;
+import datadog.trace.civisibility.coverage.CoverageErrors;
 import datadog.trace.civisibility.decorator.TestDecorator;
 import datadog.trace.civisibility.source.LinesResolver;
 import datadog.trace.civisibility.source.SourcePathResolver;
@@ -103,8 +105,20 @@ public class TestImpl implements DDTest {
     this.onSpanFinish = onSpanFinish;
 
     this.identifier = new TestIdentifier(testSuiteName, testName, testParameters);
-    CoverageStore coverageStore = coverageStoreFactory.create(identifier);
-    CoveragePerTestBridge.setThreadLocalCoverageProbes(coverageStore.getProbes());
+    CoverageStore coverageStore = null;
+    String coverageCollector;
+    Throwable coverageStartError = null;
+    try {
+      coverageStore = coverageStoreFactory.create(identifier);
+      coverageCollector = coverageStore.getCollectorName();
+      CoveragePerTestBridge.setThreadLocalCoverageProbes(coverageStore.getProbes());
+    } catch (Throwable error) {
+      // coverage must never break the test, which runs without it
+      coverageStartError = error;
+      discardAfterFailedStart(coverageStore);
+      coverageStore = NoOpCoverageStore.INSTANCE;
+      coverageCollector = null;
+    }
 
     this.context = new TestContextImpl(coverageStore);
 
@@ -124,7 +138,11 @@ public class TestImpl implements DDTest {
     }
 
     span = spanBuilder.start();
-    coverageStore.setTestTraceId(span.getTraceId());
+    try {
+      coverageStore.setTestTraceId(span.getTraceId());
+    } catch (Throwable error) {
+      coverageStartError = error;
+    }
 
     activateSpanWithoutScope(span);
 
@@ -159,9 +177,11 @@ public class TestImpl implements DDTest {
       span.setTag(capability.asTag(), capability.getVersion());
     }
 
-    String coverageCollector = coverageStore.getCollectorName();
     if (coverageCollector != null) {
       span.setTag(Tags.TEST_CODE_COVERAGE_COLLECTOR, coverageCollector);
+    }
+    if (coverageStartError != null) {
+      onCoverageError("start code coverage", coverageStartError);
     }
 
     testDecorator.afterStart(span);
@@ -260,6 +280,33 @@ public class TestImpl implements DDTest {
     return context;
   }
 
+  /** Closes the window of a store whose start failed, so that it takes no code of later tests. */
+  private static void discardAfterFailedStart(@Nullable CoverageStore coverageStore) {
+    if (coverageStore != null) {
+      try {
+        coverageStore.discard();
+      } catch (Throwable ignored) {
+        // the error that failed the start is the one recorded
+      }
+    }
+  }
+
+  /**
+   * Records an error of the test's coverage, which was caught so that it could not affect the test:
+   * names it on the test and counts it for the module and session. Never throws.
+   *
+   * @param action what failed, such as "report code coverage"
+   */
+  public void onCoverageError(String action, Throwable error) {
+    try {
+      CoverageErrors.log(action, identifier, error);
+      executionResults.incrementCoverageErrors();
+      span.setTag(Tags.TEST_CODE_COVERAGE_ERROR, error.getClass().getName());
+    } catch (Throwable ignored) {
+      // recording the error must not affect the test either
+    }
+  }
+
   @Override
   public void end(@Nullable Long endTime) {
     closeOutstandingSpans();
@@ -284,18 +331,22 @@ public class TestImpl implements DDTest {
 
     InstrumentationTestBridge.fireBeforeTestEnd(context);
 
-    CoveragePerTestBridge.removeThreadLocalCoverageProbes();
-
-    // coverage reports of skipped tests are processed only by stores that ask for them
     CoverageStore coverageStore = context.getCoverageStore();
-    if (span.getTag(Tags.TEST_STATUS) != TestStatus.skip || coverageStore.reportsSkippedTests()) {
-      boolean coveragesGathered = coverageStore.report(sessionId, suiteId, span.getSpanId());
-      if (!coveragesGathered && !TestStatus.skip.equals(span.getTag(Tags.TEST_STATUS))) {
-        // test is not skipped, but no coverages were gathered
-        metricCollector.add(CiVisibilityCountMetric.CODE_COVERAGE_IS_EMPTY, 1);
+    try {
+      CoveragePerTestBridge.removeThreadLocalCoverageProbes();
+      // coverage reports of skipped tests are processed only by stores that ask for them
+      if (span.getTag(Tags.TEST_STATUS) != TestStatus.skip || coverageStore.reportsSkippedTests()) {
+        boolean coveragesGathered = coverageStore.report(sessionId, suiteId, span.getSpanId());
+        if (!coveragesGathered && !TestStatus.skip.equals(span.getTag(Tags.TEST_STATUS))) {
+          // test is not skipped, but no coverages were gathered
+          metricCollector.add(CiVisibilityCountMetric.CODE_COVERAGE_IS_EMPTY, 1);
+        }
+      } else {
+        coverageStore.discard();
       }
-    } else {
-      coverageStore.discard();
+    } catch (Throwable error) {
+      // coverage must never fail the test, or keep its span from finishing
+      onCoverageError("report code coverage", error);
     }
 
     boolean debugInfoCaptured = span.getTag(Tags.ERROR_DEBUG_INFO_CAPTURED) != null;

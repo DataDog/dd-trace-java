@@ -102,6 +102,7 @@ public class HeadlessTestSession extends AbstractTestSession implements TestFram
         TagMergeSpec.of(Tags.TEST_ITR_TESTS_SKIPPING_ENABLED),
         TagMergeSpec.of(Tags.TEST_ITR_TESTS_SKIPPING_TYPE),
         TagMergeSpec.of(Tags.TEST_ITR_TESTS_SKIPPING_COUNT),
+        TagMergeSpec.of(Tags.TEST_CODE_COVERAGE_ERRORS, Long::sum),
         TagMergeSpec.of(Tags.TEST_EARLY_FLAKE_ENABLED),
         TagMergeSpec.of(Tags.TEST_EARLY_FLAKE_ABORT_REASON),
         TagMergeSpec.of(DDTags.CI_ITR_TESTS_SKIPPED),

@@ -166,6 +166,11 @@ public class HeadlessTestModule extends AbstractTestModule implements TestFramew
       setTag(DDTags.TEST_HAS_FAILED_TEST_REPLAY, true);
     }
 
+    long coverageErrors = executionResults.getCoverageErrors();
+    if (coverageErrors > 0) {
+      setTag(Tags.TEST_CODE_COVERAGE_ERRORS, coverageErrors);
+    }
+
     coverageStoreFactory.reportShared(span.getTraceId());
     super.end(endTime);
   }
