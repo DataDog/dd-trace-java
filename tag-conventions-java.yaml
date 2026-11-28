@@ -380,6 +380,19 @@ mixins:
     tags:
       - { dd-name: _dd.ci.code_coverage.collector, type: string, required: optional }
 
+  # A per-test coverage error that the tracer caught so that the test was not affected: on the test
+  # whose coverage was dropped, the class of the error.
+  code_coverage_error:
+    applies: [ test ]
+    tags:
+      - { dd-name: _dd.ci.code_coverage.error, type: string, required: optional }
+
+  # How many per-test coverage errors the tracer caught in the tests of a session or module.
+  code_coverage_errors:
+    applies: [ test.session, test.module ]
+    tags:
+      - { dd-name: _dd.ci.code_coverage.errors, type: long, required: optional }
+
 tags:
   - { dd-name: resource.name,     type: string }
   - { dd-name: span.type,         type: string }

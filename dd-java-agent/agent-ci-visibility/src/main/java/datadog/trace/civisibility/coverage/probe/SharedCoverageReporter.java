@@ -53,6 +53,7 @@ final class SharedCoverageReporter {
       // sends the Shared records before any later test adds its record to their payload
       tracer.flush();
     } catch (Throwable e) {
+      PatcherStats.count("probes: Shared coverage reports that could not be built or sent");
       log.warn("Could not report the coverage that no test owns", e);
     }
   }
