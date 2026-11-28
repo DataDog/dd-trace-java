@@ -44,9 +44,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * An error of a test's coverage, linkage errors included, leaves the test as it was: the test's
- * span finishes with the test's own status, nothing is thrown to the test framework, and the error
- * is named on the test and counted for the module.
+ * A coverage error, linkage errors included, leaves the test's status and span unchanged, and is
+ * named on the test and counted for the module.
  */
 class CoverageErrorTest {
 
@@ -88,6 +87,8 @@ class CoverageErrorTest {
     verify(span, never()).setTag(Tags.TEST_STATUS, TestStatus.fail);
     verify(span).setTag(Tags.TEST_CODE_COVERAGE_ERROR, NoClassDefFoundError.class.getName());
     assertEquals(1, executionResults.getCoverageErrors());
+    // the store whose report failed is discarded, so that its window takes no code of later tests
+    verify(store).discard();
   }
 
   @Test
