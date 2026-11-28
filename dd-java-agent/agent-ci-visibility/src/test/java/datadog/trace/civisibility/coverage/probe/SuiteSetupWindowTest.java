@@ -21,9 +21,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
- * A suite's setup, up to the start of its first child, is credited to every test in the suite,
- * nested suites included, and to the suite setup part of Shared; what the suite runs after its
- * first child started is not, and goes to the unowned part.
+ * A suite's setup, up to the hand-over to its first child, is credited to every test in the suite,
+ * nested suites included, and to the suite setup part of Shared. A test's own preparation is that
+ * test's only, the first test's included, and what the suite runs after its children started goes
+ * to the unowned part.
  */
 @ExtendWith(NoDroppedEntries.class)
 class SuiteSetupWindowTest {
@@ -46,7 +47,6 @@ class SuiteSetupWindowTest {
     SuiteSetupWindow.open(suite, null, true);
     run(loader, 0);
     SuiteSetupWindow.handOver(suite);
-    SuiteSetupWindow.childStarts(suite);
     SuiteSetupWindow.open(nested, suite, false);
     SuiteSetupWindow.handOver(nested);
 
@@ -73,7 +73,6 @@ class SuiteSetupWindowTest {
     SuiteSetupWindow.open(suite, null, true);
     run(loader, 0);
     SuiteSetupWindow.handOver(suite);
-    SuiteSetupWindow.childStarts(suite);
     SuiteSetupWindow.open(nested, suite, true);
     run(loader, 1);
     SuiteSetupWindow.handOver(nested);
@@ -102,7 +101,7 @@ class SuiteSetupWindowTest {
   }
 
   @Test
-  void theFirstTestsPreparationIsSetupOfEveryTest() {
+  void theFirstTestsPreparationIsItsOwn() {
     FixtureLoader loader = new FixtureLoader(null, FIXTURES);
     Object suite = new Object();
     SuiteSetupWindow.open(suite, null, true);
@@ -115,13 +114,12 @@ class SuiteSetupWindowTest {
     SuiteSetupWindow.finish(suite);
 
     assertEquals(union(WORKER_LINES.get(0), WORKER_LINES.get(1)), firstTestLines);
-    assertEquals(
-        union(WORKER_LINES.get(0), WORKER_LINES.get(1), WORKER_LINES.get(2)), secondTestLines);
-    assertSuiteSetupOnly(union(WORKER_LINES.get(0), WORKER_LINES.get(1)), loader);
+    assertEquals(union(WORKER_LINES.get(0), WORKER_LINES.get(2)), secondTestLines);
+    assertSuiteSetupOnly(WORKER_LINES.get(0), loader);
   }
 
   @Test
-  void aTestOfAnotherSuiteThatRunsFirstEndsTheSetup() {
+  void aTestOfAnotherSuiteOnTheSameThreadGetsNoneOfTheSetup() {
     FixtureLoader loader = new FixtureLoader(null, FIXTURES);
     Object suite = new Object();
     Object otherSuite = new Object();
@@ -153,14 +151,9 @@ class SuiteSetupWindowTest {
    */
   private static Map<String, BitSet> runTest(
       ClassLoader loader, Object suite, int preparationWorker, int worker) {
-    if (!SuiteSetupWindow.coversPreparation(suite)) {
-      TestPreparationWindow.open(suite);
-    }
+    TestPreparationWindow.open(suite);
     if (preparationWorker >= 0) {
       run(loader, preparationWorker);
-    }
-    if (SuiteSetupWindow.childStarts(suite)) {
-      TestPreparationWindow.open(suite);
     }
     TestPreparationWindow preparation = TestPreparationWindow.detach();
     TestWindow test = new TestWindow(preparation);
