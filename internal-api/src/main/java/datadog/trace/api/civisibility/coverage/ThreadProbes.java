@@ -242,6 +242,7 @@ final class ThreadProbes {
         return probes;
       }
     }
+    ProbeCatchUp.runPending(this);
     return handOut(classId);
   }
 

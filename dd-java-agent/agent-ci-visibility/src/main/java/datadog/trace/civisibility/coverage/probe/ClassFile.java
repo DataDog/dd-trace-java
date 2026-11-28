@@ -169,6 +169,19 @@ final class ClassFile {
     return true;
   }
 
+  /** Whether a class constant names the class with the given ASCII internal name. */
+  boolean referencesClass(String internalName) {
+    for (int i = 1; i < constantCount; i++) {
+      int offset = constantOffset[i];
+      if (offset != 0
+          && (bytes[offset] & 0xFF) == CONSTANT_CLASS
+          && utf8Equals(readUnsignedShort(offset + 1), internalName)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   String utf8(int index) {
     int offset = constantOffset[index];
     return decodeUtf8(offset + 3, readUnsignedShort(offset + 1));
