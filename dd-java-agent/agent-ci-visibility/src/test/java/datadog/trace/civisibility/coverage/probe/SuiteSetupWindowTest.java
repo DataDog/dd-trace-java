@@ -1,6 +1,8 @@
 package datadog.trace.civisibility.coverage.probe;
 
 import static datadog.trace.civisibility.coverage.probe.ConcurrentWorkloads.FIXTURES;
+import static datadog.trace.civisibility.coverage.probe.ConcurrentWorkloads.await;
+import static datadog.trace.civisibility.coverage.probe.ConcurrentWorkloads.join;
 import static datadog.trace.civisibility.coverage.probe.ConcurrentWorkloads.referenceLinesOfEachWorker;
 import static datadog.trace.civisibility.coverage.probe.ConcurrentWorkloads.run;
 import static datadog.trace.civisibility.coverage.probe.TestWindow.sharedLines;
@@ -16,15 +18,15 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
- * A suite's setup, up to the hand-over to its first child, is credited to every test in the suite,
- * nested suites included, and to the suite setup part of Shared. A test's own preparation is that
- * test's only, the first test's included, and what the suite runs after its children started goes
- * to the unowned part.
+ * How {@link SuiteSetupWindow} credits a suite's setup, its tests' preparation and, with {@link
+ * SuiteSetupWindow#ENUMERATION_PROPERTY}, a test template's enumeration.
  */
 @ExtendWith(NoDroppedEntries.class)
 class SuiteSetupWindowTest {
@@ -44,10 +46,10 @@ class SuiteSetupWindowTest {
     Object suite = new Object();
     // a suite without setup of its own passes on the setup of the suite around it
     Object nested = new Object();
-    SuiteSetupWindow.open(suite, null, true);
+    SuiteSetupWindow.open(suite, null, true, false);
     run(loader, 0);
     SuiteSetupWindow.handOver(suite);
-    SuiteSetupWindow.open(nested, suite, false);
+    SuiteSetupWindow.open(nested, suite, false, false);
     SuiteSetupWindow.handOver(nested);
 
     List<Map<String, BitSet>> testLines = new ArrayList<>();
@@ -70,10 +72,10 @@ class SuiteSetupWindowTest {
     FixtureLoader loader = new FixtureLoader(null, FIXTURES);
     Object suite = new Object();
     Object nested = new Object();
-    SuiteSetupWindow.open(suite, null, true);
+    SuiteSetupWindow.open(suite, null, true, false);
     run(loader, 0);
     SuiteSetupWindow.handOver(suite);
-    SuiteSetupWindow.open(nested, suite, true);
+    SuiteSetupWindow.open(nested, suite, true, false);
     run(loader, 1);
     SuiteSetupWindow.handOver(nested);
 
@@ -89,7 +91,7 @@ class SuiteSetupWindowTest {
   void aSuiteThatStartsNoChildGivesItsLinesToSharedOnly() {
     FixtureLoader loader = new FixtureLoader(null, FIXTURES);
     Object suite = new Object();
-    SuiteSetupWindow.open(suite, null, true);
+    SuiteSetupWindow.open(suite, null, true, false);
     run(loader, 0);
     SuiteSetupWindow.finish(suite);
 
@@ -104,7 +106,7 @@ class SuiteSetupWindowTest {
   void theFirstTestsPreparationIsItsOwn() {
     FixtureLoader loader = new FixtureLoader(null, FIXTURES);
     Object suite = new Object();
-    SuiteSetupWindow.open(suite, null, true);
+    SuiteSetupWindow.open(suite, null, true, false);
     run(loader, 0);
     SuiteSetupWindow.handOver(suite);
 
@@ -123,7 +125,7 @@ class SuiteSetupWindowTest {
     FixtureLoader loader = new FixtureLoader(null, FIXTURES);
     Object suite = new Object();
     Object otherSuite = new Object();
-    SuiteSetupWindow.open(suite, null, true);
+    SuiteSetupWindow.open(suite, null, true, false);
     run(loader, 0);
     SuiteSetupWindow.handOver(suite);
 
@@ -135,6 +137,144 @@ class SuiteSetupWindowTest {
     assertEquals(WORKER_LINES.get(1), otherTestLines);
     assertEquals(union(WORKER_LINES.get(0), WORKER_LINES.get(2)), testLines);
     assertSuiteSetupOnly(WORKER_LINES.get(0), loader);
+  }
+
+  @Test
+  void withoutTheSwitchATemplateGivesItsLaterEnumerationToNoRow() {
+    FixtureLoader loader = new FixtureLoader(null, FIXTURES);
+    Object template = new Object();
+    SuiteSetupWindow.open(template, null, true, true);
+    run(loader, 0);
+    SuiteSetupWindow.handOver(template);
+    Map<String, BitSet> firstRowLines = runTest(loader, template, -1, 2);
+    run(loader, 1);
+    SuiteSetupWindow.handOver(template);
+    Map<String, BitSet> secondRowLines = runTest(loader, template, -1, 2);
+    SuiteSetupWindow.endEnumeration();
+    SuiteSetupWindow.finish(template);
+
+    Map<String, BitSet> expected = union(WORKER_LINES.get(0), WORKER_LINES.get(2));
+    assertEquals(expected, firstRowLines);
+    assertEquals(expected, secondRowLines);
+    assertEquals(WORKER_LINES.get(0), sharedLines(loader, SharedPart.SUITE_SETUP));
+    assertEquals(WORKER_LINES.get(1), sharedLines(loader, SharedPart.UNOWNED));
+  }
+
+  @Test
+  void eachRowGetsTheEnumerationThatRanBeforeItReported() {
+    withEnumerationCredited(
+        () -> {
+          FixtureLoader loader = new FixtureLoader(null, FIXTURES);
+          Object template = new Object();
+          SuiteSetupWindow.open(template, null, true, true);
+          run(loader, 0);
+          SuiteSetupWindow.handOver(template);
+          // one at a time, a row reports before the template yields the next one
+          Map<String, BitSet> firstRowLines = runTest(loader, template, -1, 2);
+          run(loader, 1);
+          SuiteSetupWindow.handOver(template);
+          Map<String, BitSet> secondRowLines = runTest(loader, template, -1, 2);
+          SuiteSetupWindow.endEnumeration();
+          SuiteSetupWindow.finish(template);
+
+          assertEquals(union(WORKER_LINES.get(0), WORKER_LINES.get(2)), firstRowLines);
+          assertEquals(
+              union(WORKER_LINES.get(0), WORKER_LINES.get(1), WORKER_LINES.get(2)), secondRowLines);
+          assertSuiteSetupOnly(union(WORKER_LINES.get(0), WORKER_LINES.get(1)), loader);
+        });
+  }
+
+  @Test
+  void rowsThatReportAfterTheEnumerationGetAllOfIt() {
+    withEnumerationCredited(
+        () -> {
+          FixtureLoader loader = new FixtureLoader(null, FIXTURES);
+          Object template = new Object();
+          CountDownLatch enumerated = new CountDownLatch(1);
+          SuiteSetupWindow.open(template, null, true, true);
+          run(loader, 0);
+          SuiteSetupWindow.handOver(template);
+          // run concurrently, the rows report once the template yielded them all
+          ConcurrentRow firstRow = new ConcurrentRow(template, enumerated);
+          run(loader, 1);
+          SuiteSetupWindow.handOver(template);
+          ConcurrentRow secondRow = new ConcurrentRow(template, enumerated);
+          run(loader, 2);
+          SuiteSetupWindow.endEnumeration();
+          enumerated.countDown();
+
+          Map<String, BitSet> enumeration =
+              union(WORKER_LINES.get(0), WORKER_LINES.get(1), WORKER_LINES.get(2));
+          assertEquals(enumeration, firstRow.lines());
+          assertEquals(enumeration, secondRow.lines());
+          SuiteSetupWindow.finish(template);
+          assertSuiteSetupOnly(enumeration, loader);
+        });
+  }
+
+  @Test
+  void aSuiteThatStartsOnTheThreadEndsTheEnumeration() {
+    withEnumerationCredited(
+        () -> {
+          FixtureLoader loader = new FixtureLoader(null, FIXTURES);
+          Object template = new Object();
+          Object otherSuite = new Object();
+          SuiteSetupWindow.open(template, null, true, true);
+          SuiteSetupWindow.handOver(template);
+          // a thread that waits for the rows can run another suite meanwhile
+          SuiteSetupWindow.open(otherSuite, null, true, false);
+          run(loader, 1);
+          SuiteSetupWindow.handOver(otherSuite);
+          Map<String, BitSet> otherTestLines = runTest(loader, otherSuite, -1, -1);
+          SuiteSetupWindow.finish(otherSuite);
+          Map<String, BitSet> rowLines = runTest(loader, template, -1, 2);
+          SuiteSetupWindow.finish(template);
+
+          assertEquals(WORKER_LINES.get(1), otherTestLines);
+          assertEquals(WORKER_LINES.get(2), rowLines);
+          assertSuiteSetupOnly(WORKER_LINES.get(1), loader);
+        });
+  }
+
+  @Test
+  void aSuiteThatStartsInsideARowLeavesTheEnumerationOpen() {
+    withEnumerationCredited(
+        () -> {
+          FixtureLoader loader = new FixtureLoader(null, FIXTURES);
+          Object template = new Object();
+          Object nestedSuite = new Object();
+          SuiteSetupWindow.open(template, null, true, true);
+          SuiteSetupWindow.handOver(template);
+          // the row runs a test engine, whose suite starts inside the row's window
+          TestPreparationWindow.open(template);
+          TestPreparationWindow preparation = TestPreparationWindow.detach();
+          TestWindow row = new TestWindow(preparation);
+          SuiteSetupWindow.open(nestedSuite, null, true, false);
+          run(loader, 2);
+          SuiteSetupWindow.finish(nestedSuite);
+          Map<String, BitSet> firstRowLines = report(row, preparation);
+          run(loader, 1);
+          SuiteSetupWindow.handOver(template);
+          Map<String, BitSet> secondRowLines = runTest(loader, template, -1, -1);
+          SuiteSetupWindow.endEnumeration();
+          SuiteSetupWindow.finish(template);
+
+          assertEquals(WORKER_LINES.get(2), firstRowLines);
+          assertEquals(WORKER_LINES.get(1), secondRowLines);
+          assertSuiteSetupOnly(WORKER_LINES.get(1), loader);
+        });
+  }
+
+  /** Runs a test with the enumeration of test templates credited to their rows. */
+  private static void withEnumerationCredited(Runnable test) {
+    System.setProperty(SuiteSetupWindow.ENUMERATION_PROPERTY, "true");
+    TestPreparationWindow.enable();
+    try {
+      test.run();
+    } finally {
+      System.clearProperty(SuiteSetupWindow.ENUMERATION_PROPERTY);
+      TestPreparationWindow.enable();
+    }
   }
 
   /** Shared has {@code setupLines} in its suite setup part and nothing in its unowned part. */
@@ -157,21 +297,53 @@ class SuiteSetupWindowTest {
     }
     TestPreparationWindow preparation = TestPreparationWindow.detach();
     TestWindow test = new TestWindow(preparation);
-    Map<String, BitSet> ownLines;
+    Map<String, BitSet> lines;
     try {
       if (worker >= 0) {
         run(loader, worker);
       }
     } finally {
-      ownLines = test.closeAndCollect();
+      lines = report(test, preparation);
     }
+    return lines;
+  }
+
+  /** Closes a test's window: its own lines and the setup lines it is credited with. */
+  private static Map<String, BitSet> report(TestWindow test, TestPreparationWindow preparation) {
     List<Map<String, BitSet>> parts = new ArrayList<>();
-    parts.add(ownLines);
-    for (SuiteSetupWindow.Hits setup = preparation.suiteSetupHits();
-        setup != null;
-        setup = setup.outer) {
+    parts.add(test.closeAndCollect());
+    SuiteSetupWindow.Hits suiteSetupHits = preparation.suiteSetupHits();
+    for (SuiteSetupWindow.Hits setup = suiteSetupHits; setup != null; setup = setup.outer) {
       parts.add(TestWindow.lines(setup.hits));
     }
+    parts.add(TestWindow.lines(SuiteSetupWindow.enumerationHits(suiteSetupHits)));
     return union(parts);
+  }
+
+  /** A row prepared on a thread of its own, which reports once {@code release} opens. */
+  private static final class ConcurrentRow {
+    private final AtomicReference<Map<String, BitSet>> lines = new AtomicReference<>();
+    private final Thread thread;
+
+    ConcurrentRow(Object template, CountDownLatch release) {
+      CountDownLatch prepared = new CountDownLatch(1);
+      thread =
+          new Thread(
+              () -> {
+                TestPreparationWindow.open(template);
+                TestPreparationWindow preparation = TestPreparationWindow.detach();
+                TestWindow test = new TestWindow(preparation);
+                prepared.countDown();
+                await(release);
+                lines.set(report(test, preparation));
+              });
+      thread.start();
+      await(prepared);
+    }
+
+    Map<String, BitSet> lines() {
+      join(thread);
+      return lines.get();
+    }
   }
 }

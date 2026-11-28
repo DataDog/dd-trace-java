@@ -23,11 +23,12 @@ import org.junit.platform.engine.support.descriptor.MethodSource;
  * engine (Jupiter, Spock 2) do outside a test's own run: a test's preparation, where Jupiter builds
  * the test instance before it reports the test started, and a suite's setup, where a class runs its
  * {@code @BeforeAll} methods and a test template computes its first arguments, up to the hand-over
- * to its first child.
+ * to its first child. A test template's later arguments are setup too when its rows are credited
+ * with its whole enumeration (see {@link SuiteSetupWindow#ENUMERATION_PROPERTY}).
  */
 @AutoService(InstrumenterModule.class)
 public class JUnit5TestPreparationInstrumentation extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
 
   public JUnit5TestPreparationInstrumentation() {
     super("ci-visibility", "junit-5");
@@ -39,8 +40,12 @@ public class JUnit5TestPreparationInstrumentation extends InstrumenterModule.CiV
   }
 
   @Override
-  public String instrumentedType() {
-    return "org.junit.platform.engine.support.hierarchical.NodeTestTask";
+  public String[] knownMatchingTypes() {
+    return new String[] {
+      "org.junit.platform.engine.support.hierarchical.NodeTestTask",
+      // absent from JUnit Platform 1.3, which waits for dynamic children in NodeTestTask itself
+      "org.junit.platform.engine.support.hierarchical.NodeTestTask$DefaultDynamicTestExecutor"
+    };
   }
 
   @Override
@@ -72,6 +77,9 @@ public class JUnit5TestPreparationInstrumentation extends InstrumenterModule.CiV
     transformer.applyAdvice(
         named("setParentContext").and(takesArguments(1)),
         JUnit5TestPreparationInstrumentation.class.getName() + "$HandOverAdvice");
+    transformer.applyAdvice(
+        named("awaitFinished").and(takesNoArguments()),
+        JUnit5TestPreparationInstrumentation.class.getName() + "$AwaitAdvice");
   }
 
   public static class PrepareAdvice {
@@ -96,10 +104,10 @@ public class JUnit5TestPreparationInstrumentation extends InstrumenterModule.CiV
       Optional<TestDescriptor> parent = testDescriptor.getParent();
       Optional<TestSource> source = testDescriptor.getSource();
       // classes and test templates run setup for their tests; engines and other containers do not
-      boolean hasSetup =
-          source.isPresent()
-              && (source.get() instanceof ClassSource || source.get() instanceof MethodSource);
-      SuiteSetupWindow.open(testDescriptor, parent.isPresent() ? parent.get() : null, hasSetup);
+      boolean yieldsTests = source.isPresent() && source.get() instanceof MethodSource;
+      boolean hasSetup = yieldsTests || (source.isPresent() && source.get() instanceof ClassSource);
+      SuiteSetupWindow.open(
+          testDescriptor, parent.isPresent() ? parent.get() : null, hasSetup, yieldsTests);
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -124,6 +132,14 @@ public class JUnit5TestPreparationInstrumentation extends InstrumenterModule.CiV
       if (parent.isPresent()) {
         SuiteSetupWindow.handOver(parent.get());
       }
+    }
+  }
+
+  /** A node yielded its dynamic children and waits for them, on the node's thread. */
+  public static class AwaitAdvice {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static void endEnumeration() {
+      SuiteSetupWindow.endEnumeration();
     }
   }
 }
