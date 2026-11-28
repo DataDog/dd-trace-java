@@ -342,18 +342,17 @@ class ProbeClassCacheTest {
     List<Thread> writers = new ArrayList<>();
     for (int t = 0; t < 8; t++) {
       Thread writer =
-          new Thread(
-              () -> {
-                try {
-                  start.await();
-                } catch (InterruptedException e) {
-                  Thread.currentThread().interrupt();
-                  return;
-                }
-                for (int k = 0; k < 50; k++) {
-                  cache.write(file, source, NAME, emptyList(), patched);
-                }
-              });
+          new Thread(() -> {
+            try {
+              start.await();
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+              return;
+            }
+            for (int k = 0; k < 50; k++) {
+              cache.write(file, source, NAME, emptyList(), patched);
+            }
+          });
       writer.start();
       writers.add(writer);
     }
