@@ -7,6 +7,7 @@ public class ExecutionResults {
 
   private final LongAdder testsSkippedByItr = new LongAdder();
   private final AtomicBoolean hasFailedTestReplayTests = new AtomicBoolean();
+  private final LongAdder coverageErrors = new LongAdder();
 
   public void incrementTestsSkippedByItr() {
     testsSkippedByItr.increment();
@@ -22,5 +23,14 @@ public class ExecutionResults {
 
   public boolean hasFailedTestReplayTests() {
     return hasFailedTestReplayTests.get();
+  }
+
+  /** Counts an error of per-test code coverage that was caught so that it did not affect a test. */
+  public void incrementCoverageErrors() {
+    coverageErrors.increment();
+  }
+
+  public long getCoverageErrors() {
+    return coverageErrors.sum();
   }
 }

@@ -234,6 +234,7 @@ public class BuildSystemSessionImpl<T extends CoverageProcessor> extends Abstrac
         TagMergeSpec.of(Tags.TEST_ITR_TESTS_SKIPPING_ENABLED, Boolean::logicalOr),
         TagMergeSpec.of(Tags.TEST_ITR_TESTS_SKIPPING_TYPE),
         TagMergeSpec.of(Tags.TEST_ITR_TESTS_SKIPPING_COUNT, Long::sum),
+        TagMergeSpec.of(Tags.TEST_CODE_COVERAGE_ERRORS, Long::sum),
         TagMergeSpec.of(DDTags.CI_ITR_TESTS_SKIPPED, Boolean::logicalOr),
         TagMergeSpec.of(Tags.TEST_TEST_MANAGEMENT_ENABLED, Boolean::logicalOr),
         TagMergeSpec.of(Tags.TEST_IS_ANDROID, Boolean::logicalOr),

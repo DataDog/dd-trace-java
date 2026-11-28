@@ -50,6 +50,7 @@ public class BuildSystemModuleImpl extends AbstractTestModule implements BuildSy
   private final BuildModuleSettings settings;
 
   private final LongAdder testsSkipped = new LongAdder();
+  private final LongAdder coverageErrors = new LongAdder();
 
   private volatile boolean testSkippingEnabled;
 
@@ -298,6 +299,7 @@ public class BuildSystemModuleImpl extends AbstractTestModule implements BuildSy
     }
 
     testsSkipped.add(result.getTestsSkippedTotal());
+    coverageErrors.add(result.getCoverageErrors());
 
     tagsPropagator.mergeTestFrameworks(result.getTestFrameworks());
 
@@ -324,6 +326,11 @@ public class BuildSystemModuleImpl extends AbstractTestModule implements BuildSy
       if (testSkippingEnabled) {
         setTag(Tags.TEST_CODE_COVERAGE_BACKFILLED, true);
       }
+    }
+
+    long coverageErrorsTotal = coverageErrors.sum();
+    if (coverageErrorsTotal > 0) {
+      setTag(Tags.TEST_CODE_COVERAGE_ERRORS, coverageErrorsTotal);
     }
 
     moduleSignalRouter.removeModuleHandlers(span.getSpanId());

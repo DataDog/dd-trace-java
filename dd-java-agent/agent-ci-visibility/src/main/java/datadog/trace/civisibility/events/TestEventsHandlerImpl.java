@@ -341,7 +341,13 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
       final @Nullable String reason,
       @Nullable TestExecutionTracker testExecutionTracker) {
     // a test skipped before it starts is credited with no lines, not even those of its preparation
-    TestPreparationWindow.discard();
+    Throwable preparationError = null;
+    try {
+      TestPreparationWindow.discard();
+    } catch (Throwable error) {
+      // coverage must never break the test; the error is recorded on the test once it starts
+      preparationError = error;
+    }
     onTestStart(
         suiteDescriptor,
         testDescriptor,
@@ -353,6 +359,12 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
         testSourceData,
         null,
         testExecutionTracker);
+    if (preparationError != null) {
+      TestImpl test = inProgressTests.get(testDescriptor);
+      if (test != null) {
+        test.onCoverageError("discard the coverage of the test's preparation", preparationError);
+      }
+    }
     onTestSkip(testDescriptor, reason);
     onTestFinish(testDescriptor, null, testExecutionTracker);
   }

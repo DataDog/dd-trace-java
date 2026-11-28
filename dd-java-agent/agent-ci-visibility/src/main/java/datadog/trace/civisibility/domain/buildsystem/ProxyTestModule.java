@@ -188,6 +188,7 @@ public class ProxyTestModule implements TestFrameworkModule {
               testManagementEnabled,
               hasFailedTestReplayTests,
               testsSkippedTotal,
+              executionResults.getCoverageErrors(),
               new TreeSet<>(testFrameworks)));
 
     } catch (Exception e) {
