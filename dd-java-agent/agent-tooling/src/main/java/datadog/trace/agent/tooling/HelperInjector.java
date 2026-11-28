@@ -4,6 +4,7 @@ import static datadog.trace.bootstrap.AgentClassLoading.INJECTING_HELPERS;
 import static java.util.Arrays.asList;
 
 import datadog.trace.api.InstrumenterConfig;
+import datadog.trace.api.civisibility.coverage.ProbeCatchUp;
 import datadog.trace.bootstrap.instrumentation.api.EagerHelper;
 import datadog.trace.util.JDK9ModuleAccess;
 import java.io.IOException;
@@ -137,6 +138,8 @@ public class HelperInjector implements Instrumenter.TransformingAdvice {
 
           final Map<String, byte[]> classnameToBytes = getHelperMap();
           final Collection<Class<?>> classes = injectClassLoader(classLoader, classnameToBytes);
+          // supertypes that the helpers loaded here, inside this transform, reached no transformer
+          ProbeCatchUp.helpersInjected(classes);
 
           // all datadog helper classes are in the unnamed module
           // and there's exactly one unnamed module per classloader
