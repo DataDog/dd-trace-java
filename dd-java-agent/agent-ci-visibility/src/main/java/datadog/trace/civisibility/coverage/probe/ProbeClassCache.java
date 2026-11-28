@@ -621,7 +621,7 @@ public final class ProbeClassCache {
       try {
         return MethodHandles.publicLookup()
             .findStatic(
-                Class.forName("java.lang.ProcessHandle"),
+                Class.forName("java.lang.ProcessHandle", false, null),
                 "of",
                 MethodType.methodType(Optional.class, long.class));
       } catch (Throwable e) {
