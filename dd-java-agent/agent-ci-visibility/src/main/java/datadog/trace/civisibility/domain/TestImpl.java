@@ -115,7 +115,7 @@ public class TestImpl implements DDTest {
     } catch (Throwable error) {
       // coverage must never break the test, which runs without it
       coverageStartError = error;
-      discardAfterFailedStart(coverageStore);
+      discardQuietly(coverageStore);
       coverageStore = NoOpCoverageStore.INSTANCE;
       coverageCollector = null;
     }
@@ -280,13 +280,16 @@ public class TestImpl implements DDTest {
     return context;
   }
 
-  /** Closes the window of a store whose start failed, so that it takes no code of later tests. */
-  private static void discardAfterFailedStart(@Nullable CoverageStore coverageStore) {
+  /**
+   * Closes the window of a store whose start or report failed, so that it takes no code of later
+   * tests.
+   */
+  private static void discardQuietly(@Nullable CoverageStore coverageStore) {
     if (coverageStore != null) {
       try {
         coverageStore.discard();
       } catch (Throwable ignored) {
-        // the error that failed the start is the one recorded
+        // the error that failed the start or the report is the one recorded
       }
     }
   }
@@ -346,6 +349,7 @@ public class TestImpl implements DDTest {
       }
     } catch (Throwable error) {
       // coverage must never fail the test, or keep its span from finishing
+      discardQuietly(coverageStore);
       onCoverageError("report code coverage", error);
     }
 
