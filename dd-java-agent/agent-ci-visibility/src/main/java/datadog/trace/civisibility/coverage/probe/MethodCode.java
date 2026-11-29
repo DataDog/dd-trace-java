@@ -362,14 +362,4 @@ final class MethodCode {
     int at = codeStart + offset[i];
     return rawOpcode(i) == LDC ? classFile.readByte(at + 1) : classFile.readUnsignedShort(at + 1);
   }
-
-  /** The constant pool index operand of a field, method, type or invokedynamic instruction. */
-  int constantOperand(int i) {
-    return classFile.readUnsignedShort(codeStart + offset[i] + 1);
-  }
-
-  /** Whether an INVOKESPECIAL instruction calls a constructor. */
-  boolean callsConstructor(int i) {
-    return classFile.utf8Equals(classFile.referenceName(constantOperand(i)), "<init>");
-  }
 }

@@ -192,12 +192,6 @@ final class ClassFile {
     return utf8(readUnsignedShort(constantOffset[index] + 1));
   }
 
-  /** The UTF8 index of the name of a field or method reference. */
-  int referenceName(int index) {
-    int nameAndType = readUnsignedShort(constantOffset[index] + 3);
-    return readUnsignedShort(constantOffset[nameAndType] + 1);
-  }
-
   /** Decodes modified UTF-8, as stored in class files. */
   String decodeUtf8(int offset, int length) {
     char[] chars = new char[length];

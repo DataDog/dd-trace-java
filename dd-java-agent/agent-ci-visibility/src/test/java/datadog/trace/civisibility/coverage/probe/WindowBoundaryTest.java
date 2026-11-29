@@ -23,8 +23,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * A method that keeps running while windows open and close keeps the owner it started with: its
- * lines go to that owner, or to Shared once that owner's window has reported. The methods it calls
- * after a change start with the owner after the change.
+ * lines go to that owner, or to Shared once that owner's window has reported. It stores the lines
+ * it has run before each call, so a window that closes during a call keeps the lines before it, and
+ * a store after the call adds them to Shared again. The methods it calls after a change start with
+ * the owner after the change.
  */
 @ExtendWith(NoDroppedEntries.class)
 class WindowBoundaryTest {
@@ -45,7 +47,7 @@ class WindowBoundaryTest {
     AtomicReference<Map<String, BitSet>> windowLines = new AtomicReference<>();
     around(loader, () -> windowLines.set(window.closeAndCollect()));
 
-    assertEquals(withoutWorkload(reference.get(0)), windowLines.get());
+    assertEquals(reference.get(0), windowLines.get());
     assertEquals(union(reference.get(1), workloadOnly(reference.get(0))), sharedLines(loader));
   }
 
@@ -75,7 +77,7 @@ class WindowBoundaryTest {
     ProbeRecorder.flushShared();
     Map<String, BitSet> windowLines = window.closeAndCollect();
 
-    assertEquals(withoutWorkload(reference.get(0)), windowLines);
+    assertEquals(reference.get(0), windowLines);
     assertEquals(union(reference.get(1), workloadOnly(reference.get(0))), sharedLines(loader));
   }
 

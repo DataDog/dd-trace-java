@@ -1,10 +1,8 @@
 package datadog.trace.civisibility.coverage.probe;
 
-import static datadog.trace.civisibility.coverage.probe.StackMapFrames.INTEGER;
 import static datadog.trace.civisibility.coverage.probe.StackMapFrames.NULL;
 import static datadog.trace.civisibility.coverage.probe.StackMapFrames.OBJECT_TAG;
 import static datadog.trace.civisibility.coverage.probe.StackMapFrames.TOP;
-import static datadog.trace.civisibility.coverage.probe.StackMapFrames.UNINITIALIZED_TAG;
 import static datadog.trace.civisibility.coverage.probe.StackMapFrames.UNINITIALIZED_THIS;
 import static datadog.trace.civisibility.coverage.probe.UnsupportedClassException.CODE_TOO_LONG;
 import static datadog.trace.civisibility.coverage.probe.UnsupportedClassException.SAME_FRAME_OFFSET;
@@ -18,26 +16,21 @@ import static org.objectweb.asm.Opcodes.GETSTATIC;
 import static org.objectweb.asm.Opcodes.GOTO;
 import static org.objectweb.asm.Opcodes.IALOAD;
 import static org.objectweb.asm.Opcodes.IASTORE;
-import static org.objectweb.asm.Opcodes.ICONST_0;
 import static org.objectweb.asm.Opcodes.ICONST_1;
 import static org.objectweb.asm.Opcodes.IDIV;
 import static org.objectweb.asm.Opcodes.IFNONNULL;
 import static org.objectweb.asm.Opcodes.IFNULL;
-import static org.objectweb.asm.Opcodes.ILOAD;
-import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.IOR;
 import static org.objectweb.asm.Opcodes.IREM;
 import static org.objectweb.asm.Opcodes.IRETURN;
 import static org.objectweb.asm.Opcodes.ISHL;
-import static org.objectweb.asm.Opcodes.ISTORE;
 import static org.objectweb.asm.Opcodes.LDC;
 import static org.objectweb.asm.Opcodes.LDIV;
 import static org.objectweb.asm.Opcodes.LOOKUPSWITCH;
 import static org.objectweb.asm.Opcodes.LREM;
 import static org.objectweb.asm.Opcodes.MONITORENTER;
 import static org.objectweb.asm.Opcodes.MONITOREXIT;
-import static org.objectweb.asm.Opcodes.NEW;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.SALOAD;
 import static org.objectweb.asm.Opcodes.SASTORE;
@@ -89,9 +82,6 @@ final class CodePatcher {
   /** The local variable holding the method's probe array, or -1 if the method has none. */
   private int probesLocal = -1;
 
-  /** The local variable holding the probe of the last code started that can throw, or -1. */
-  private int progressLocal = -1;
-
   /** The stack map frame at each original instruction, as full frames; null where there is none. */
   private int[][] frameLocals;
 
@@ -110,7 +100,6 @@ final class CodePatcher {
   private InsertedCode[] before;
   private InsertedCode[] after;
   private final InsertedCode tail = new InsertedCode();
-  private InsertedCode thrown;
 
   /**
    * Labels 0 to {@code count} stand for the label of each original instruction, then for the end of
@@ -158,7 +147,6 @@ final class CodePatcher {
 
   private int[] instructionOffset;
   private int[] instructionEnd;
-  private int thrownOffset;
   private int codeLength;
 
   CodePatcher(
@@ -199,23 +187,11 @@ final class CodePatcher {
     if (!initializer) {
       probesLocal = addLocal(patch.probesType());
     }
-    if (exceptionProbes) {
-      progressLocal = addLocal(INTEGER);
-    }
+    boolean[] storedWhole = exceptionProbes ? insertEagerStores() : null;
     for (int block = 0; block < blockCount; block++) {
-      if (reachable[block]) {
+      if (reachable[block] && (storedWhole == null || !storedWhole[block])) {
         insertBlockProbes(block);
       }
-    }
-    if (exceptionProbes) {
-      boolean[] uninitializedThis = "<init>".equals(code.name) ? findUninitializedThis() : null;
-      int[] recordings = handlerRecordings();
-      for (int block = 0; block < blockCount; block++) {
-        if (reachable[block]) {
-          insertProgressStores(block, uninitializedThis, recordings[block]);
-        }
-      }
-      addThrownHandler(uninitializedThis);
     }
     coverEdgeProbes();
     // before the first label, so that no jump or exception handler reaches it
@@ -223,10 +199,6 @@ final class CodePatcher {
     if (probesLocal >= 0) {
       takeProbes(prologue);
       prologue.variable(ASTORE, probesLocal);
-    }
-    if (progressLocal >= 0) {
-      prologue.opcode(ICONST_0);
-      prologue.variable(ISTORE, progressLocal);
     }
     return true;
   }
@@ -686,7 +658,6 @@ final class CodePatcher {
     for (int k = 0; k < size; k++) {
       int entry = entries[k];
       int h = entryOriginal[entry];
-      // the handler recording uncaught exceptions covers only code where no monitor is held
       int handlerDepth = h >= 0 ? handlerDepth(h) : 0;
       if (handlerDepth != depth) {
         return false;
@@ -731,7 +702,7 @@ final class CodePatcher {
       requireThrowAllowed(last, depthAt(last));
       insertReturnProbe(last, blockProbe(block));
     } else if (opcode == ATHROW) {
-      // recorded by the exception probes of the block
+      // stored by the eager stores of the block
     } else if (opcode == GOTO) {
       if (idom[successors[block][0]] != block) {
         requireThrowAllowed(last, depthAt(last));
@@ -946,152 +917,62 @@ final class CodePatcher {
     storeProbe(before(returnIndex), probe);
   }
 
-  /** See {@code MethodProbeInserter.insertProgressStores}. */
-  private void insertProgressStores(int block, boolean[] uninitializedThis, int recording) {
-    if (recording == -1) {
-      return;
-    }
-    if (recording >= 0) {
-      recordProgress(before(recording));
-    }
-    LineList lines = new LineList();
-    int segmentFirst = -1;
-    boolean segmentThrows = false;
-    for (int i = blockFirst[block]; i <= blockLast[block]; i++) {
-      if (lineOf[i] >= 0 && !lines.contains(lineOf[i])) {
-        if (segmentThrows) {
-          storeProgress(block, Math.max(segmentFirst, recording), lines);
+  /**
+   * Before each run of instructions that adds a line to a block and can throw, stores the probe of
+   * the lines the block has started so far, so that an exception leaving the run keeps them: see
+   * {@code MethodProbeInserter.insertEagerStores}.
+   *
+   * @return for each block, whether it stores the probe of the whole block, and so needs no probe
+   *     at its end
+   */
+  private boolean[] insertEagerStores() {
+    boolean[] storedWhole = new boolean[blockCount];
+    for (int block = 0; block < blockCount; block++) {
+      if (!reachable[block]) {
+        continue;
+      }
+      LineList lines = new LineList();
+      int segmentFirst = -1;
+      boolean segmentThrows = false;
+      for (int i = blockFirst[block]; i <= blockLast[block]; i++) {
+        if (lineOf[i] >= 0 && !lines.contains(lineOf[i])) {
+          if (segmentThrows) {
+            storeEagerly(block, segmentFirst, lines);
+          }
+          lines.add(lineOf[i]);
+          segmentFirst = -1;
+          segmentThrows = false;
         }
-        lines.add(lineOf[i]);
-        segmentFirst = -1;
-        segmentThrows = false;
+        if (segmentFirst < 0) {
+          segmentFirst = i;
+        }
+        segmentThrows |= mayThrow(i);
       }
-      if (uninitializedThis != null && uninitializedThis[i]) {
-        continue; // no handler covers code that runs before this is initialized
+      if (segmentThrows
+          && storeEagerly(block, segmentFirst, lines)
+          && lines.size() == blockLines[block].length) {
+        storedWhole[block] = true;
       }
-      if (segmentFirst < 0) {
-        segmentFirst = i;
-      }
-      segmentThrows |= mayThrow(i);
     }
-    if (segmentThrows) {
-      storeProgress(block, Math.max(segmentFirst, recording), lines);
-    }
+    return storedWhole;
   }
 
-  private void storeProgress(int block, int first, LineList lines) {
+  /**
+   * Stores the probe of these lines of a block right before instruction {@code first}.
+   *
+   * @return {@code false} if nothing was stored: no line started yet, or a store may not throw
+   *     there
+   */
+  private boolean storeEagerly(int block, int first, LineList lines) {
+    if (lines.size() == 0 || !throwAllowedAt(first, depthAt(first))) {
+      return false;
+    }
     int probe =
         lines.size() == blockLines[block].length
             ? blockProbe(block)
             : probes.newProbe(lines.toArray(), parentNode(block));
-    InsertedCode inserted = before(first);
-    pushWithoutLdc(inserted, probe);
-    inserted.variable(ISTORE, progressLocal);
-  }
-
-  /**
-   * For each block, where it records the probe stored before an exception as the first block of
-   * exception handlers: see {@code MethodProbeInserter.insertProgressStores}.
-   */
-  private int[] handlerRecordings() {
-    int[] recordings = new int[blockCount];
-    Arrays.fill(recordings, -2);
-    for (int h = 0; h < code.handlerCount; h++) {
-      int entry = code.handlerEntry[h];
-      if (recordings[blockOf[entry]] == -2) {
-        recordings[blockOf[entry]] = recordingPosition(entry);
-      }
-    }
-    return recordings;
-  }
-
-  /** See {@code MethodProbeInserter.recordingPosition}. */
-  private int recordingPosition(int entry) {
-    int block = blockOf[entry];
-    for (int i = entry; i <= blockLast[block]; i++) {
-      int depth = depthAt(i);
-      if (throwAllowedAt(i, depth)) {
-        return i;
-      }
-      if (depth < 0 || (canTrap(i, depth) && !reentersBlock(i, block, depth))) {
-        return -1;
-      }
-    }
-    return -1;
-  }
-
-  /** See {@code MethodProbeInserter.reentersBlock}. */
-  private boolean reentersBlock(int i, int block, int depth) {
-    for (int h = 0; h < code.handlerCount; h++) {
-      if (covers(h, i)) {
-        if (blockOf[code.handlerEntry[h]] != block || handlerDepth(h) != depth) {
-          return false;
-        }
-        if (catchesAll(h)) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
-  /**
-   * Adds the handler that records the stored probe when an exception leaves the method, last in the
-   * exception table so that the method's own handlers keep precedence, and rethrows the exception.
-   * It covers the method body except where {@code this} is not initialized yet or a monitor is
-   * held.
-   */
-  private void addThrownHandler(boolean[] uninitializedThis) {
-    int[] rangeFirst = new int[4];
-    int[] rangeLast = new int[4];
-    int ranges = 0;
-    int first = -1;
-    int last = -1;
-    for (int i = 0; i <= count; i++) {
-      boolean covered =
-          i < count
-              && (uninitializedThis == null || !uninitializedThis[i])
-              && (monitorDepths == null || monitorDepths[i] == 0);
-      if (covered) {
-        if (first < 0) {
-          first = i;
-        }
-        last = i;
-      } else if (first >= 0) {
-        if (ranges == rangeFirst.length) {
-          rangeFirst = Arrays.copyOf(rangeFirst, ranges * 2);
-          rangeLast = Arrays.copyOf(rangeLast, ranges * 2);
-        }
-        rangeFirst[ranges] = first;
-        rangeLast[ranges] = last;
-        ranges++;
-        first = -1;
-      }
-    }
-    if (ranges == 0) {
-      return;
-    }
-    int[] locals = new int[progressLocal + 1]; // all TOP
-    if (probesLocal >= 0) {
-      locals[probesLocal] = patch.probesType();
-    }
-    locals[progressLocal] = INTEGER;
-    int handler = newLabel(locals, new int[] {patch.throwableType()});
-    thrown = new InsertedCode();
-    thrown.label(handler);
-    recordProgress(thrown);
-    thrown.opcode(ATHROW);
-    for (int r = 0; r < ranges; r++) {
-      addEntry(8 * rangeFirst[r] + 2, 8 * rangeLast[r] + 4, handler, 0, -1);
-    }
-  }
-
-  /** Stores into the slot of the probe that the progress local holds. */
-  private void recordProgress(InsertedCode inserted) {
-    pushProbes(inserted);
-    inserted.variable(ILOAD, progressLocal);
-    inserted.opcode(ICONST_1);
-    inserted.opcode(BASTORE);
+    storeProbe(before(first), probe);
+    return true;
   }
 
   private int blockProbe(int block) {
@@ -1127,43 +1008,6 @@ final class CodePatcher {
       parent = blockNode[link];
     }
     return blockNode[block];
-  }
-
-  /**
-   * Marks the instructions of a constructor that run while {@code this} is uninitialized. Frames
-   * give the state wherever control flow merges, and the call that initializes {@code this} changes
-   * it.
-   */
-  private boolean[] findUninitializedThis() {
-    boolean[] uninitialized = new boolean[count];
-    boolean thisUninitialized = true;
-    int pendingNew = 0;
-    for (int i = 0; i < count; i++) {
-      if (frameLocals[i] != null) {
-        thisUninitialized = false;
-        for (int type : frameLocals[i]) {
-          thisUninitialized |= type == UNINITIALIZED_THIS;
-        }
-        pendingNew = 0;
-        for (int type : frameStack[i]) {
-          if (StackMapFrames.tag(type) == UNINITIALIZED_TAG) {
-            pendingNew++; // an object created by NEW and not yet initialized
-          }
-        }
-      }
-      uninitialized[i] = thisUninitialized;
-      int opcode = code.opcode[i];
-      if (opcode == NEW) {
-        pendingNew++;
-      } else if (opcode == INVOKESPECIAL && code.callsConstructor(i)) {
-        if (pendingNew > 0) {
-          pendingNew--;
-        } else {
-          thisUninitialized = false;
-        }
-      }
-    }
-    return uninitialized;
   }
 
   private void storeProbe(InsertedCode inserted, int probe) {
@@ -1370,10 +1214,6 @@ final class CodePatcher {
     }
     labelOffset[count] = at;
     at = tail.layout(at, labelOffset);
-    thrownOffset = at;
-    if (thrown != null) {
-      at = thrown.layout(at, labelOffset);
-    }
     if (at > Short.MAX_VALUE) {
       throw new UnsupportedClassException(CODE_TOO_LONG);
     }
@@ -1436,9 +1276,6 @@ final class CodePatcher {
       }
     }
     tail.write(out, labelOffset[count], labelOffset);
-    if (thrown != null) {
-      thrown.write(out, thrownOffset, labelOffset);
-    }
     if (out.length - codeStart != codeLength) {
       throw new IllegalStateException("Code laid out and written differ in " + code.name);
     }

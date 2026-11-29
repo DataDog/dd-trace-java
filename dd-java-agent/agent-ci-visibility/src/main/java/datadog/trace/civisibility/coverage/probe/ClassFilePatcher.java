@@ -39,7 +39,6 @@ final class ClassFilePatcher {
   private int probesMethod;
   private int probesField;
   private int probesType;
-  private int throwableType;
   private int stackMapTableName;
   private int classIdConstant;
 
@@ -248,13 +247,6 @@ final class ClassFilePatcher {
       probesType = StackMapFrames.object(constants.existingOrNewClass(PROBES_TYPE));
     }
     return probesType;
-  }
-
-  int throwableType() {
-    if (throwableType == 0) {
-      throwableType = StackMapFrames.object(constants.existingOrNewClass("java/lang/Throwable"));
-    }
-    return throwableType;
   }
 
   int thisType() {

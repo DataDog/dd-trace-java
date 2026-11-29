@@ -19,13 +19,10 @@ import static org.objectweb.asm.Opcodes.ICONST_1;
 import static org.objectweb.asm.Opcodes.IFEQ;
 import static org.objectweb.asm.Opcodes.IFNONNULL;
 import static org.objectweb.asm.Opcodes.IFNULL;
-import static org.objectweb.asm.Opcodes.ILOAD;
-import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.IOR;
 import static org.objectweb.asm.Opcodes.IRETURN;
 import static org.objectweb.asm.Opcodes.ISHL;
-import static org.objectweb.asm.Opcodes.ISTORE;
 import static org.objectweb.asm.Opcodes.JSR;
 import static org.objectweb.asm.Opcodes.LDC;
 import static org.objectweb.asm.Opcodes.MONITORENTER;
@@ -127,12 +124,6 @@ final class MethodProbeInserter {
   /** The local variable holding the method's probe array, or -1 if the method has none. */
   private int probesLocal = -1;
 
-  /**
-   * The local variable holding the probe of the last code started that can throw, or -1 if the
-   * method records no exceptions.
-   */
-  private int progressLocal = -1;
-
   private final InsnList tail = new InsnList();
 
   /** Probes placed after the method body on a jump edge, with the jump they belong to. */
@@ -210,31 +201,13 @@ final class MethodProbeInserter {
       if (!initializer) {
         probesLocal = addLocal(PROBES_TYPE);
       }
-      boolean constructor = "<init>".equals(method.name);
-      boolean recordsExceptions = exceptionProbes && (frames || !constructor);
-      if (recordsExceptions) {
-        progressLocal = addLocal(Opcodes.INTEGER);
-      }
+      boolean[] storedWhole = exceptionProbes ? insertEagerStores() : null;
       for (int block = 0; block < blockCount; block++) {
-        if (reachable[block]) {
+        if (reachable[block] && (storedWhole == null || !storedWhole[block])) {
           insertBlockProbes(block);
         }
       }
-      List<LabelNode[]> bodyRanges = null;
-      if (recordsExceptions) {
-        boolean[] uninitializedThis = constructor ? findUninitializedThis() : null;
-        int[] recordings = handlerRecordings();
-        for (int block = 0; block < blockCount; block++) {
-          if (reachable[block]) {
-            insertProgressStores(block, uninitializedThis, recordings[block]);
-          }
-        }
-        bodyRanges = coveredRanges(uninitializedThis);
-      }
       method.instructions.add(tail);
-      if (bodyRanges != null) {
-        addThrownHandler(bodyRanges);
-      }
       coverEdgeProbes();
       renameNewLabels();
       // before the first label, so that no jump or exception handler reaches it
@@ -242,10 +215,6 @@ final class MethodProbeInserter {
       if (probesLocal >= 0) {
         prologue.add(takeProbes());
         prologue.add(new VarInsnNode(ASTORE, probesLocal));
-      }
-      if (progressLocal >= 0) {
-        prologue.add(new InsnNode(ICONST_0));
-        prologue.add(new VarInsnNode(ISTORE, progressLocal));
       }
       method.instructions.insert(prologue);
     }
@@ -871,7 +840,6 @@ final class MethodProbeInserter {
     }
     for (TryCatchBlockNode handler : handlers) {
       Integer h = handlerIndex.get(handler);
-      // the handler recording uncaught exceptions covers only code where no monitor is held
       int handlerDepth = h != null ? handlerDepth(h) : 0;
       if (handlerDepth != depth) {
         return false;
@@ -1170,118 +1138,66 @@ final class MethodProbeInserter {
   }
 
   /**
-   * Before each run of instructions that adds a line to the block and can throw, stores the probe
-   * of the lines the block has started so far, for the handlers to record.
+   * Before each run of instructions that adds a line to a block and can throw, stores the probe of
+   * the lines the block has started so far. An exception that leaves the run midway then keeps
+   * those lines, and no handler is needed to record them. The lines of the runs after it are not
+   * stored, as they did not run.
    *
-   * @param recording where the block, as the first block of exception handlers, records the probe
-   *     stored before the exception, which no store may precede: -1 if the block cannot record it,
-   *     and then stores nothing; -2 if the block is no handler's first block
+   * @return for each block, whether it stores the probe of the whole block, and so needs no probe
+   *     at its end
    */
-  private void insertProgressStores(int block, boolean[] uninitializedThis, int recording) {
-    if (recording == -1) {
-      return;
-    }
-    if (recording >= 0) {
-      insertBeforeInstruction(insns[recording], recordProgress());
-    }
-    LineList lines = new LineList();
-    int segmentFirst = -1;
-    boolean segmentThrows = false;
-    for (int i = blockFirst[block]; i <= blockLast[block]; i++) {
-      AbstractInsnNode insn = insns[i];
-      if (insn.getOpcode() < 0) {
+  private boolean[] insertEagerStores() {
+    boolean[] storedWhole = new boolean[blockCount];
+    for (int block = 0; block < blockCount; block++) {
+      if (!reachable[block]) {
         continue;
       }
-      if (startsNewLine(i, lines)) {
-        if (segmentThrows) {
-          storeProgress(block, Math.max(segmentFirst, recording), lines);
+      LineList lines = new LineList();
+      int segmentFirst = -1;
+      boolean segmentThrows = false;
+      for (int i = blockFirst[block]; i <= blockLast[block]; i++) {
+        AbstractInsnNode insn = insns[i];
+        if (insn.getOpcode() < 0) {
+          continue;
         }
-        addLinesAt(i, lines);
-        segmentFirst = -1;
-        segmentThrows = false;
+        if (startsNewLine(i, lines)) {
+          if (segmentThrows) {
+            storeEagerly(block, segmentFirst, lines);
+          }
+          addLinesAt(i, lines);
+          segmentFirst = -1;
+          segmentThrows = false;
+        }
+        if (segmentFirst < 0) {
+          segmentFirst = i;
+        }
+        segmentThrows |= mayThrow(insn);
       }
-      if (uninitializedThis != null && uninitializedThis[i]) {
-        continue; // no handler covers code that runs before this is initialized
+      if (segmentThrows
+          && storeEagerly(block, segmentFirst, lines)
+          && lines.size() == blockLines[block].length) {
+        storedWhole[block] = true;
       }
-      if (segmentFirst < 0) {
-        segmentFirst = i;
-      }
-      segmentThrows |= mayThrow(insn);
     }
-    if (segmentThrows) {
-      storeProgress(block, Math.max(segmentFirst, recording), lines);
-    }
+    return storedWhole;
   }
 
-  private void storeProgress(int block, int first, LineList lines) {
+  /**
+   * Stores the probe of these lines of a block right before instruction {@code first}.
+   *
+   * @return {@code false} if nothing was stored: no line started yet, or a store may not throw
+   *     there
+   */
+  private boolean storeEagerly(int block, int first, LineList lines) {
+    if (lines.size() == 0 || !throwAllowedAt(first, depthAt(first))) {
+      return false;
+    }
     int probe =
         lines.size() == blockLines[block].length
             ? blockProbe(block)
             : probes.newProbe(lines.toArray(), parentNode(block));
-    InsnList code = pushWithoutLdc(probe);
-    code.add(new VarInsnNode(ISTORE, progressLocal));
-    insertBeforeInstruction(insns[first], code);
-  }
-
-  /**
-   * For each block, where it records the probe stored before an exception as the first block of
-   * exception handlers: see {@link #insertProgressStores}.
-   */
-  private int[] handlerRecordings() {
-    int[] recordings = new int[blockCount];
-    Arrays.fill(recordings, -2);
-    for (int entry : handlerEntry) {
-      if (entry < insns.length && recordings[blockOf[entry]] == -2) {
-        recordings[blockOf[entry]] = recordingPosition(entry);
-      }
-    }
-    return recordings;
-  }
-
-  /**
-   * Where a handler records the stored probe: its first instruction, or else the first one after it
-   * where inserted code may throw, if none before that one can throw other than back into the
-   * block; -1 if there is none. The first block of a handler entered with a monitor held releases
-   * it before code may throw there.
-   */
-  private int recordingPosition(int entry) {
-    int block = blockOf[entry];
-    for (int i = entry; i <= blockLast[block]; i++) {
-      if (insns[i].getOpcode() < 0) {
-        continue;
-      }
-      int depth = depthAt(i);
-      if (throwAllowedAt(i, depth)) {
-        return i;
-      }
-      if (depth < 0 || (canTrap(insns[i], depth) && !reentersBlock(i, block, depth))) {
-        return -1;
-      }
-    }
-    return -1;
-  }
-
-  /**
-   * Whether an exception that instruction {@code i} throws can only enter a handler that starts
-   * {@code block} with as many monitors held as at {@code i}, which runs the block again from its
-   * start. A handler that covers its own first instructions does that when another agent put a call
-   * before the store of the exception: the Kotlin compiler's handler of a {@code finally} covers
-   * that store, and the handler that releases the monitor of a {@code synchronized} block covers
-   * its code up to the release.
-   */
-  private boolean reentersBlock(int i, int block, int depth) {
-    for (int h = 0; h < handlerEntry.length; h++) {
-      if (handlerStart[h] < i && i < handlerEnd[h]) {
-        int entry = handlerEntry[h];
-        if (entry >= insns.length || blockOf[entry] != block || handlerDepth(h) != depth) {
-          return false;
-        }
-        if (handlerCatchesAll[h]) {
-          return true;
-        }
-      }
-    }
-    return false;
+    insertBeforeInstruction(insns[first], storeProbe(probe));
+    return true;
   }
 
   /**
@@ -1336,77 +1252,6 @@ final class MethodProbeInserter {
     }
   }
 
-  /**
-   * The ranges of the method body that the handler recording uncaught exceptions covers: all of it,
-   * except where {@code this} is not initialized yet or a monitor is held.
-   */
-  private List<LabelNode[]> coveredRanges(boolean[] uninitializedThis) {
-    List<LabelNode[]> ranges = new ArrayList<>();
-    int first = -1;
-    int last = -1;
-    for (int i = 0; i <= insns.length; i++) {
-      if (i < insns.length && insns[i].getOpcode() < 0) {
-        continue;
-      }
-      boolean covered =
-          i < insns.length
-              && (uninitializedThis == null || !uninitializedThis[i])
-              && (monitorDepths == null || monitorDepths[i] == 0);
-      if (covered) {
-        if (first < 0) {
-          first = i;
-        }
-        last = i;
-      } else if (first >= 0) {
-        LabelNode start = new LabelNode();
-        LabelNode end = new LabelNode();
-        method.instructions.insertBefore(insns[first], start);
-        method.instructions.insert(insns[last], end);
-        ranges.add(new LabelNode[] {start, end});
-        first = -1;
-      }
-    }
-    return ranges;
-  }
-
-  /**
-   * Adds the handler that records the stored probe when an exception leaves the method, last in the
-   * exception table so that the method's own handlers keep precedence, and rethrows the exception.
-   */
-  private void addThrownHandler(List<LabelNode[]> ranges) {
-    if (ranges.isEmpty()) {
-      return;
-    }
-    InsnList code = new InsnList();
-    LabelNode handler = new LabelNode();
-    code.add(handler);
-    if (frames) {
-      List<Object> locals = new ArrayList<>();
-      while (locals.size() < progressLocal) {
-        locals.add(locals.size() == probesLocal ? PROBES_TYPE : Opcodes.TOP);
-      }
-      locals.add(Opcodes.INTEGER);
-      code.add(
-          new FrameNode(
-              F_FULL, locals.size(), locals.toArray(), 1, new Object[] {"java/lang/Throwable"}));
-    }
-    code.add(recordProgress());
-    code.add(new InsnNode(ATHROW));
-    method.instructions.add(code);
-    for (LabelNode[] range : ranges) {
-      method.tryCatchBlocks.add(new TryCatchBlockNode(range[0], range[1], handler, null));
-    }
-  }
-
-  /** Stores into the slot of the probe that the progress local holds. */
-  private InsnList recordProgress() {
-    InsnList code = pushProbes();
-    code.add(new VarInsnNode(ILOAD, progressLocal));
-    code.add(new InsnNode(ICONST_1));
-    code.add(new InsnNode(BASTORE));
-    return code;
-  }
-
   private int blockProbe(int block) {
     if (blockProbe[block] < 0) {
       blockProbe[block] = probes.newProbe(blockLines[block], parentNode(block));
@@ -1440,44 +1285,6 @@ final class MethodProbeInserter {
       parent = blockNode[link];
     }
     return blockNode[block];
-  }
-
-  /**
-   * Marks the instructions of a constructor that run while {@code this} is uninitialized. No
-   * exception handler may cover them. Frames give the state wherever control flow merges, and the
-   * call that initializes {@code this} changes it.
-   */
-  private boolean[] findUninitializedThis() {
-    boolean[] uninitialized = new boolean[insns.length];
-    boolean thisUninitialized = true;
-    int pendingNew = 0;
-    for (int i = 0; i < insns.length; i++) {
-      AbstractInsnNode insn = insns[i];
-      if (insn instanceof FrameNode) {
-        FrameNode frame = (FrameNode) insn;
-        thisUninitialized = frame.local != null && frame.local.contains(UNINITIALIZED_THIS);
-        pendingNew = 0;
-        if (frame.stack != null) {
-          for (Object type : frame.stack) {
-            if (type instanceof LabelNode) {
-              pendingNew++; // an object created by NEW and not yet initialized
-            }
-          }
-        }
-      }
-      uninitialized[i] = thisUninitialized;
-      int opcode = insn.getOpcode();
-      if (opcode == NEW) {
-        pendingNew++;
-      } else if (opcode == INVOKESPECIAL && "<init>".equals(((MethodInsnNode) insn).name)) {
-        if (pendingNew > 0) {
-          pendingNew--;
-        } else {
-          thisUninitialized = false;
-        }
-      }
-    }
-    return uninitialized;
   }
 
   private InsnList storeProbe(int probe) {
