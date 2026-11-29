@@ -126,7 +126,16 @@ public final class ProbeClassTransformer implements ClassFileTransformer {
   @Nullable
   static byte[] instrument(
       byte[] source, ClassLoader loader, boolean frames, @Nullable ProbeClassCache cache) {
-    Instrumented instrumented = instrument(source, frames, cache);
+    return register(instrument(source, frames, cache), loader);
+  }
+
+  /**
+   * Registers the probes of an instrumented class.
+   *
+   * @return the instrumented class file, or {@code null} if {@code instrumented} is
+   */
+  @Nullable
+  static byte[] register(@Nullable Instrumented instrumented, ClassLoader loader) {
     if (instrumented == null) {
       return null;
     }

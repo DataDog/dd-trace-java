@@ -23,7 +23,7 @@ public final class CoverageFixture {
     staticCounter = 1;
   }
 
-  public static final int SCENARIOS = 48;
+  public static final int SCENARIOS = 50;
 
   public static Object run(int scenario) throws Exception {
     switch (scenario) {
@@ -123,6 +123,10 @@ public final class CoverageFixture {
         return catchAndRethrow();
       case 47:
         return Holder.LAZY + STATIC_LIST.size() + staticCounter;
+      case 48:
+        return synchronizedThrows();
+      case 49:
+        return finallyInsideSynchronized();
       default:
         throw new IllegalArgumentException("no scenario " + scenario);
     }
@@ -326,6 +330,27 @@ public final class CoverageFixture {
     int r;
     synchronized (lock) {
       r = n * 2;
+    }
+    return r;
+  }
+
+  static int synchronizedThrows() {
+    Object lock = new Object();
+    synchronized (lock) {
+      fail(true, "inside the lock");
+    }
+    return 1;
+  }
+
+  static int finallyInsideSynchronized() {
+    Object lock = new Object();
+    int r = 0;
+    synchronized (lock) {
+      try {
+        fail(true, "inside the try");
+      } finally {
+        r++;
+      }
     }
     return r;
   }

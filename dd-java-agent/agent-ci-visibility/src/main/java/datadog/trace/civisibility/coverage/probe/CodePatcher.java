@@ -1016,12 +1016,9 @@ final class CodePatcher {
 
   /** See {@code MethodProbeInserter.reentersBlock}. */
   private boolean reentersBlock(int i, int block, int depth) {
-    if (depth != 0) {
-      return false;
-    }
     for (int h = 0; h < code.handlerCount; h++) {
       if (covers(h, i)) {
-        if (blockOf[code.handlerEntry[h]] != block || handlerDepth(h) != 0) {
+        if (blockOf[code.handlerEntry[h]] != block || handlerDepth(h) != depth) {
           return false;
         }
         if (catchesAll(h)) {

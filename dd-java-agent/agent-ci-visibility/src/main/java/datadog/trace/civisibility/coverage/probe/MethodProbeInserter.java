@@ -1256,19 +1256,18 @@ final class MethodProbeInserter {
   }
 
   /**
-   * Whether an exception that instruction {@code i} throws with no monitor held can only enter a
-   * handler that starts {@code block}, which runs the block again from its start. A handler that
-   * covers its own first instructions does that when another agent put a call before the store of
-   * the exception, as the Kotlin compiler's handler of a {@code finally} covers that store.
+   * Whether an exception that instruction {@code i} throws can only enter a handler that starts
+   * {@code block} with as many monitors held as at {@code i}, which runs the block again from its
+   * start. A handler that covers its own first instructions does that when another agent put a call
+   * before the store of the exception: the Kotlin compiler's handler of a {@code finally} covers
+   * that store, and the handler that releases the monitor of a {@code synchronized} block covers
+   * its code up to the release.
    */
   private boolean reentersBlock(int i, int block, int depth) {
-    if (depth != 0) {
-      return false;
-    }
     for (int h = 0; h < handlerEntry.length; h++) {
       if (handlerStart[h] < i && i < handlerEnd[h]) {
         int entry = handlerEntry[h];
-        if (entry >= insns.length || blockOf[entry] != block || handlerDepth(h) != 0) {
+        if (entry >= insns.length || blockOf[entry] != block || handlerDepth(h) != depth) {
           return false;
         }
         if (handlerCatchesAll[h]) {

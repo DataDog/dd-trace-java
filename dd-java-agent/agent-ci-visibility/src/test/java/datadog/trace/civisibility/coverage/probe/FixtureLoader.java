@@ -3,27 +3,40 @@ package datadog.trace.civisibility.coverage.probe;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /** Defines classes of the given packages, instrumented by probes or by the given instrumenter. */
 final class FixtureLoader extends ClassLoader {
+  /** Inserts probes with the class file patcher, as the tracer does. */
+  static final BiFunction<byte[], ClassLoader, byte[]> PATCHER =
+      (bytes, loader) -> ProbeClassTransformer.instrument(bytes, loader, true);
+
+  /** Inserts probes with ASM, as the tracer does in classes the class file patcher leaves to it. */
+  static final BiFunction<byte[], ClassLoader, byte[]> ASM =
+      (bytes, loader) ->
+          ProbeClassTransformer.register(
+              ProbeClassTransformer.instrumentWithAsm(bytes, true, -1), loader);
+
   private final Function<byte[], byte[]> instrumenter;
-  private final boolean probesAfterInstrumenter;
+  private final BiFunction<byte[], ClassLoader, byte[]> probes;
   private final String[] packages;
 
   FixtureLoader(Function<byte[], byte[]> instrumenter, String... packages) {
-    this(instrumenter, false, packages);
+    this(instrumenter, instrumenter == null ? PATCHER : null, packages);
   }
 
   /**
-   * With {@code probesAfterInstrumenter}, the probes instrument what the instrumenter returns, as
-   * when another agent transforms a class before the tracer does.
+   * With both an instrumenter and {@code probes}, the probes instrument what the instrumenter
+   * returns, as when another agent transforms a class before the tracer does.
    */
   FixtureLoader(
-      Function<byte[], byte[]> instrumenter, boolean probesAfterInstrumenter, String... packages) {
+      Function<byte[], byte[]> instrumenter,
+      BiFunction<byte[], ClassLoader, byte[]> probes,
+      String... packages) {
     super(FixtureLoader.class.getClassLoader());
     this.instrumenter = instrumenter;
-    this.probesAfterInstrumenter = probesAfterInstrumenter;
+    this.probes = probes;
     this.packages = packages;
   }
 
@@ -51,8 +64,8 @@ final class FixtureLoader extends ClassLoader {
         byte[] instrumented = instrumenter.apply(bytes);
         bytes = instrumented != null ? instrumented : bytes;
       }
-      if (instrumenter == null || probesAfterInstrumenter) {
-        byte[] probed = ProbeClassTransformer.instrument(bytes, this, true);
+      if (probes != null) {
+        byte[] probed = probes.apply(bytes, this);
         bytes = probed != null ? probed : bytes;
       }
       return defineClass(name, bytes, 0, bytes.length);

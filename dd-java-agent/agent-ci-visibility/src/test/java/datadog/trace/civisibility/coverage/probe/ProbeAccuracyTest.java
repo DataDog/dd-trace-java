@@ -14,6 +14,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BiFunction;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -70,20 +71,36 @@ class ProbeAccuracyTest {
   @MethodSource("fixtureScenarios")
   void probesReportTheReferenceLinesOfJavaCodeAnotherAgentInstrumented(int scenario)
       throws Exception {
-    assertSameLinesUnderAnotherAgent(CoverageFixture.class, scenario, FIXTURES);
+    assertSameLinesUnderAnotherAgent(CoverageFixture.class, scenario, FixtureLoader.PATCHER);
   }
 
   @ParameterizedTest
   @MethodSource("kotlinScenarios")
   void probesReportTheReferenceLinesOfKotlinCodeAnotherAgentInstrumented(int scenario)
       throws Exception {
-    assertSameLinesUnderAnotherAgent(KotlinCoverageFixture.class, scenario, FIXTURES);
+    assertSameLinesUnderAnotherAgent(KotlinCoverageFixture.class, scenario, FixtureLoader.PATCHER);
+  }
+
+  /** The same, with the probes ASM inserts in classes the class file patcher leaves to it. */
+  @ParameterizedTest
+  @MethodSource("fixtureScenarios")
+  void asmProbesReportTheReferenceLinesOfJavaCodeAnotherAgentInstrumented(int scenario)
+      throws Exception {
+    assertSameLinesUnderAnotherAgent(CoverageFixture.class, scenario, FixtureLoader.ASM);
+  }
+
+  @ParameterizedTest
+  @MethodSource("kotlinScenarios")
+  void asmProbesReportTheReferenceLinesOfKotlinCodeAnotherAgentInstrumented(int scenario)
+      throws Exception {
+    assertSameLinesUnderAnotherAgent(KotlinCoverageFixture.class, scenario, FixtureLoader.ASM);
   }
 
   private static void assertSameLinesUnderAnotherAgent(
-      Class<?> workload, int scenario, String... instrumented) throws Exception {
+      Class<?> workload, int scenario, BiFunction<byte[], ClassLoader, byte[]> probes)
+      throws Exception {
     ReferenceLines.drain();
-    FixtureLoader loader = new FixtureLoader(ReferenceLines::instrument, true, instrumented);
+    FixtureLoader loader = new FixtureLoader(ReferenceLines::instrument, probes, FIXTURES);
     run(loader, workload, scenario);
     Map<String, BitSet> referenceLines = ReferenceLines.drain();
 
