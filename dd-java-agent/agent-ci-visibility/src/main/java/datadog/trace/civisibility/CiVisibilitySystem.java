@@ -108,7 +108,8 @@ public class CiVisibilitySystem {
           repoServices.executionSettingsFactory.create(
               JvmInfo.CURRENT_JVM, repoServices.moduleName);
       if (executionSettings.isCodeCoverageEnabled()) {
-        if (config.isCiVisibilityCoverageLineProbesEnabled() && startProbeRecorder(inst)) {
+        if (CiVisibilityCoverageServices.usesLineProbes(config, repoServices.repoRoot)
+            && startProbeRecorder(inst)) {
           Predicate<String> instrumentationFilter =
               createLineProbesInstrumentationFilter(services, repoServices);
           ProbeClassTransformer probeTransformer =

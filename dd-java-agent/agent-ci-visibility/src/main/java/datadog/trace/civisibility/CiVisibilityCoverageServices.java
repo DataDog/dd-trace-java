@@ -1,5 +1,6 @@
 package datadog.trace.civisibility;
 
+import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.config.TestIdentifier;
 import datadog.trace.api.civisibility.config.TestMetadata;
 import datadog.trace.api.civisibility.coverage.CoveragePercentageBridge;
@@ -19,12 +20,32 @@ import datadog.trace.civisibility.coverage.report.child.ChildProcessCoverageRepo
 import datadog.trace.civisibility.coverage.report.child.JacocoChildProcessCoverageReporter;
 import datadog.trace.civisibility.domain.buildsystem.ModuleSignalRouter;
 import java.util.Map;
+import javax.annotation.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Services that are related to per-test code coverage and coverage report uploads. The scope is
  * session/module.
  */
 public class CiVisibilityCoverageServices {
+
+  private static final Logger LOGGER = LoggerFactory.getLogger(CiVisibilityCoverageServices.class);
+
+  /**
+   * Whether per-test coverage uses line probes. They need the repository root: without it they find
+   * no source file for any class, so they would cover every class and drop every hit.
+   */
+  static boolean usesLineProbes(Config config, @Nullable String repoRoot) {
+    if (!config.isCiVisibilityCoverageLineProbesEnabled()) {
+      return false;
+    }
+    if (repoRoot == null) {
+      LOGGER.debug("Per-test line coverage is off because the repository root is unknown");
+      return false;
+    }
+    return true;
+  }
 
   /** Services used in the parent process (build system). */
   static class Parent {
@@ -78,7 +99,7 @@ public class CiVisibilityCoverageServices {
       CoverageStore.Factory factory;
       if (!services.config.isCiVisibilityCodeCoverageEnabled()) {
         factory = new NoOpCoverageStore.Factory();
-      } else if (services.config.isCiVisibilityCoverageLineProbesEnabled()
+      } else if (usesLineProbes(services.config, repoServices.repoRoot)
           && ProbeRecorder.isAvailable()) {
         // every test that runs is covered, so the factory is not skippable-aware; every test also
         // needs its own window, since a window resets the probes its test hit
