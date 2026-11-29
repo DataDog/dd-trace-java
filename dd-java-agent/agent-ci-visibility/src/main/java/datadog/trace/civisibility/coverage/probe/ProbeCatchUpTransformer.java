@@ -1,20 +1,27 @@
 package datadog.trace.civisibility.coverage.probe;
 
 import datadog.trace.api.civisibility.coverage.ProbeCatchUp;
+import datadog.trace.util.stacktrace.StackWalkerFactory;
+import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
 import java.util.ArrayDeque;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.annotation.Nullable;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,19 +33,22 @@ import org.slf4j.LoggerFactory;
  * adapters that the tracer's netty helpers extend.
  *
  * <p>The supertypes of each injection's helpers are queued when the helpers are defined, and the
- * next method entry that hands out a probe array retransforms them (see {@link ProbeCatchUp}).
- * Registered as a retransforming transformer after the tracer's own, this transformer acts on
- * queued classes only, and leaves a class that has probes as it is, so a queued class that got
- * probes when it loaded is retransformed once for nothing. A queued class that one of the tracer's
- * integrations matches gets that integration's instrumentation in the retransform too, which it
- * missed in the same way. A class whose initializer ran before its retransform keeps no probes in
- * the initializer.
+ * next method entry that hands out a probe array retransforms them (see {@link ProbeCatchUp}). Each
+ * retransform makes the JVM discard the JIT compilations in progress, so the queued classes that it
+ * would give no probes are dropped first: interfaces whose class file has no code. Registered as a
+ * retransforming transformer after the tracer's own, this transformer acts on queued classes only,
+ * and leaves a class that has probes as it is, so a queued class that got probes when it loaded is
+ * retransformed once for nothing. A queued class that one of the tracer's integrations matches gets
+ * that integration's instrumentation in the retransform too, which it missed in the same way. A
+ * class whose initializer ran before its retransform keeps no probes in the initializer.
  *
  * <p>A retransform that runs inside a transformer, as code that a transformer runs can make it,
  * reaches no transformer of the tracer either, and so would undo the tracer's instrumentation of
- * the classes it retransforms. So the queued classes are retransformed only once a retransform of
- * {@link Canary} on the same thread reached this transformer. Until then they stay queued, and each
- * try waits a little longer than the one before.
+ * the classes it retransforms. The JDK calls transformers from {@value #TRANSFORM_CLASS}.{@value
+ * #TRANSFORM_METHOD}, so the queued classes are retransformed only by a thread with no such call on
+ * its stack. Until then they stay queued, and each try waits a little longer than the one before.
+ * If the first call of this transformer does not find that call on its own stack, no class is
+ * queued.
  */
 public final class ProbeCatchUpTransformer implements ClassFileTransformer, ProbeCatchUp.Classes {
 
@@ -46,7 +56,12 @@ public final class ProbeCatchUpTransformer implements ClassFileTransformer, Prob
 
   private static final String RECORDER = "datadog/trace/api/civisibility/coverage/ProbeRecorder";
 
-  /** The wait after the first retransform that ran inside a transformer, and the longest wait. */
+  /** The class and method that the JDK calls transformers from. */
+  static final String TRANSFORM_CLASS = "sun.instrument.InstrumentationImpl";
+
+  static final String TRANSFORM_METHOD = "transform";
+
+  /** The wait after the first try that ran inside a transformer, and the longest wait. */
   static final long FIRST_WAIT_NANOS = TimeUnit.MILLISECONDS.toNanos(1);
 
   static final long LONGEST_WAIT_NANOS = TimeUnit.SECONDS.toNanos(1);
@@ -64,11 +79,11 @@ public final class ProbeCatchUpTransformer implements ClassFileTransformer, Prob
   /** Held by the thread that retransforms queued classes. */
   private final AtomicBoolean retransforming = new AtomicBoolean();
 
-  /** The thread that retransforms {@link Canary}, while it does. */
-  @Nullable private volatile Thread canaryThread;
-
-  /** Whether the last retransform of {@link Canary} reached this transformer on its thread. */
-  private volatile boolean canaryReached;
+  /**
+   * Whether a thread's stack shows the JDK's call of transformers, as found by the first call of
+   * {@link #transform}; {@code null} before it.
+   */
+  @Nullable private volatile Boolean stackShowsTransforms;
 
   /**
    * The wait after the last try that ran inside a transformer. Guarded by {@link #retransforming}.
@@ -101,6 +116,9 @@ public final class ProbeCatchUpTransformer implements ClassFileTransformer, Prob
 
   @Override
   public void helpersInjected(Collection<Class<?>> helpers) {
+    if (Boolean.FALSE.equals(stackShowsTransforms)) {
+      return;
+    }
     try {
       Deque<Class<?>> toExamine = new ArrayDeque<>();
       for (Class<?> helper : helpers) {
@@ -142,6 +160,15 @@ public final class ProbeCatchUpTransformer implements ClassFileTransformer, Prob
 
   @Override
   public void insertProbes() {
+    Boolean stackShowsTransforms = this.stackShowsTransforms;
+    if (stackShowsTransforms == null) {
+      return; // known at the next class load
+    }
+    if (!stackShowsTransforms) {
+      queued.clear();
+      ProbeCatchUp.setPending(false);
+      return;
+    }
     if (waiting && System.nanoTime() - retryAtNanos < 0) {
       return;
     }
@@ -154,7 +181,7 @@ public final class ProbeCatchUpTransformer implements ClassFileTransformer, Prob
         retransformQueued(classes);
       }
       ProbeCatchUp.setPending(false);
-      // classes that helpers queued meanwhile
+      // classes that stayed queued, or that helpers queued meanwhile
       if (!queued.isEmpty()) {
         ProbeCatchUp.setPending(true);
       }
@@ -164,19 +191,31 @@ public final class ProbeCatchUpTransformer implements ClassFileTransformer, Prob
   }
 
   private void retransformQueued(Class<?>[] classes) {
-    if (!retransformReachesThisTransformer()) {
+    if (insideTransformer()) {
       waitLonger();
       return;
     }
     waitNanos = 0;
     waiting = false;
+    List<Class<?>> toRetransform = new ArrayList<>(classes.length);
+    for (Class<?> type : classes) {
+      if (type.isInterface() && !hasCode(type)) {
+        queued.remove(type);
+        PatcherStats.count("catch-up: interfaces without code");
+      } else {
+        toRetransform.add(type);
+      }
+    }
+    if (toRetransform.isEmpty()) {
+      return;
+    }
     PatcherStats.count("catch-up: retransforms");
-    if (retransform(classes) == null) {
-      queued.removeAll(Arrays.asList(classes));
+    if (retransform(toRetransform.toArray(new Class<?>[0])) == null) {
+      queued.removeAll(toRetransform);
       return;
     }
     // a retransform changes all its classes or none: find the ones that fail
-    for (Class<?> type : classes) {
+    for (Class<?> type : toRetransform) {
       Throwable failure = retransform(type);
       queued.remove(type);
       if (failure != null) {
@@ -188,23 +227,53 @@ public final class ProbeCatchUpTransformer implements ClassFileTransformer, Prob
     }
   }
 
+  /** Whether a transformer runs on this thread, as the JDK's call of transformers shows. */
+  static boolean insideTransformer() {
+    return StackWalkerFactory.INSTANCE.walk(
+        frames -> frames.anyMatch(ProbeCatchUpTransformer::callsTransformers));
+  }
+
+  private static boolean callsTransformers(StackTraceElement frame) {
+    return TRANSFORM_METHOD.equals(frame.getMethodName())
+        && TRANSFORM_CLASS.equals(frame.getClassName());
+  }
+
   /**
-   * Whether a retransform on this thread reaches the tracer's transformers, which it does not while
-   * one of them runs on the thread.
+   * Whether a method of a class has code, as read from the class file that its loader finds. A
+   * class file that cannot be read counts as having code.
    */
-  private boolean retransformReachesThisTransformer() {
-    canaryReached = false;
-    canaryThread = Thread.currentThread();
-    Throwable failure;
-    try {
-      failure = retransform(Canary.class);
-    } finally {
-      canaryThread = null;
+  static boolean hasCode(Class<?> type) {
+    try (InputStream classFile = type.getResourceAsStream("/" + internalName(type) + ".class")) {
+      if (classFile == null) {
+        return true;
+      }
+      CodeFinder codeFinder = new CodeFinder();
+      new ClassReader(classFile)
+          .accept(
+              codeFinder, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+      return codeFinder.found;
+    } catch (Throwable e) {
+      return true;
     }
-    if (failure != null) {
-      log.debug("Could not retransform a class of the tracer", failure);
+  }
+
+  /** Finds a method with code: one that is neither abstract nor native. */
+  private static final class CodeFinder extends ClassVisitor {
+    boolean found;
+
+    CodeFinder() {
+      super(Opcodes.ASM9);
     }
-    return failure == null && canaryReached;
+
+    @Override
+    @Nullable
+    public MethodVisitor visitMethod(
+        int access, String name, String descriptor, String signature, String[] exceptions) {
+      if ((access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) == 0) {
+        found = true;
+      }
+      return null;
+    }
   }
 
   /** Retransforms classes, and returns what the retransform threw, or {@code null}. */
@@ -234,16 +303,10 @@ public final class ProbeCatchUpTransformer implements ClassFileTransformer, Prob
       Class<?> classBeingRedefined,
       ProtectionDomain protectionDomain,
       byte[] source) {
-    if (classBeingRedefined == null) {
-      return null;
+    if (stackShowsTransforms == null) {
+      findWhetherStackShowsTransforms();
     }
-    if (classBeingRedefined == Canary.class) {
-      if (Thread.currentThread() == canaryThread) {
-        canaryReached = true;
-      }
-      return null;
-    }
-    if (!queued.contains(classBeingRedefined)) {
+    if (classBeingRedefined == null || !queued.contains(classBeingRedefined)) {
       return null;
     }
     if (hasProbes(source)) {
@@ -253,6 +316,17 @@ public final class ProbeCatchUpTransformer implements ClassFileTransformer, Prob
     return probes.insertProbes(loader, className, source);
   }
 
+  /** Called inside a transform, so the JDK's call of transformers is on the stack if it shows. */
+  private void findWhetherStackShowsTransforms() {
+    boolean shows = insideTransformer();
+    if (!shows) {
+      log.debug(
+          "The stack does not show the JDK's call of transformers, so the supertypes of helpers"
+              + " get no probes");
+    }
+    stackShowsTransforms = shows;
+  }
+
   /** Whether a class file calls the recorder, as one with probes does. */
   static boolean hasProbes(byte[] source) {
     try {
@@ -260,14 +334,5 @@ public final class ProbeCatchUpTransformer implements ClassFileTransformer, Prob
     } catch (RuntimeException e) {
       return false; // inserting probes reports what is wrong with the class file
     }
-  }
-
-  /**
-   * Retransformed to find out whether a retransform on the current thread reaches this transformer.
-   * The tracer's transformers leave the tracer's own classes as they are, so its retransforms
-   * change nothing.
-   */
-  static final class Canary {
-    private Canary() {}
   }
 }
