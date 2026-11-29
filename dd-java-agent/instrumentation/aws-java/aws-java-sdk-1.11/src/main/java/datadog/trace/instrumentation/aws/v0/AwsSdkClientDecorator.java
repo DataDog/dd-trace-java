@@ -19,6 +19,7 @@ import datadog.trace.api.DDTags;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.datastreams.DataStreamsTags;
+import datadog.trace.api.datastreams.SnsTopicNames;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -157,11 +158,13 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<Request, Response
     String topicArn = access.getTopicArn(originalRequest);
     if (null != topicArn) {
       span.setTag(InstrumentationTags.AWS_TOPIC_ARN, topicArn);
-      topicName = topicArn.substring(topicArn.lastIndexOf(':') + 1);
-      span.setTag(InstrumentationTags.AWS_TOPIC_NAME, topicName);
-      span.setTag(InstrumentationTags.TOPIC_NAME, topicName);
-      bestPrecursor = InstrumentationTags.AWS_TOPIC_NAME;
-      bestPeerService = topicName;
+      topicName = SnsTopicNames.fromArn(topicArn);
+      if (null != topicName) {
+        span.setTag(InstrumentationTags.AWS_TOPIC_NAME, topicName);
+        span.setTag(InstrumentationTags.TOPIC_NAME, topicName);
+        bestPrecursor = InstrumentationTags.AWS_TOPIC_NAME;
+        bestPeerService = topicName;
+      }
     }
     String streamName = access.getStreamName(originalRequest);
     if (null != streamName) {
