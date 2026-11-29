@@ -37,7 +37,8 @@ import org.junit.jupiter.api.Test;
  * Each run of an OkHttp task belongs to the coverage owner of the code that scheduled it, and the
  * code that the runner's loop runs between tasks belongs to no test. Forked because the line-probe
  * switch is read once per process and task owners stay enabled for the rest of it. Outside {@code
- * datadog.trace}, whose classes the agent never transforms, so that the test's tasks get the advice.
+ * datadog.trace}, whose classes the agent never transforms, so that the test's tasks get the
+ * advice.
  */
 @WithConfig(key = CIVISIBILITY_ENABLED, value = "true")
 @WithConfig(key = CIVISIBILITY_CODE_COVERAGE_LINE_PROBES_ENABLED, value = "true")
