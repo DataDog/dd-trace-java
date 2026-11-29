@@ -393,6 +393,13 @@ mixins:
     tags:
       - { dd-name: _dd.ci.code_coverage.errors, type: long, required: optional }
 
+  # On a test template row credited with the whole run of its data source, the scope of that
+  # credit: theory-rows.
+  code_coverage_data_source_scope:
+    applies: [ test ]
+    tags:
+      - { dd-name: _dd.ci.code_coverage.data_source_scope, type: string, required: optional }
+
 tags:
   - { dd-name: resource.name,     type: string }
   - { dd-name: span.type,         type: string }
