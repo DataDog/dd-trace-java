@@ -12,9 +12,10 @@ import javax.annotation.Nullable;
  * <p>A window opens on the thread that creates it and closes in {@link #close()}. While it is the
  * innermost window open on that thread, it owns the code the thread starts. It also owns the code
  * other threads start while they carry the context of the test whose coverage store it is, or a
- * context of that test's trace (see {@link #bindTrace}). A thread moves what it hit to the window
- * when its owner changes (see {@link ThreadProbes}); closing the window ends what every thread runs
- * for it and collects what they moved.
+ * context of that test's trace (see {@link #bindTrace}), and the code of tasks that code it owned
+ * submitted (see {@link TaskOwner}), on threads with no window open. A thread moves what it hit to
+ * the window when its owner changes (see {@link ThreadProbes}); closing the window ends what every
+ * thread runs for it and collects what they moved.
  */
 public abstract class CoverageWindow {
 
@@ -32,6 +33,9 @@ public abstract class CoverageWindow {
 
   /** What threads moved to the window, one record per class; null once collected. */
   private List<ClassHits> hits = new ArrayList<>(); // guarded by lock
+
+  /** The owner of the tasks that code the window owns submits, once one was submitted. */
+  @Nullable private volatile TaskOwner taskOwner; // written under lock
 
   /**
    * The position in {@link #hits} of the record of each class, with linear probing: a slot holds
@@ -112,6 +116,30 @@ public abstract class CoverageWindow {
         otherThreads.add(other);
       }
       return true;
+    }
+  }
+
+  /**
+   * The owner of the tasks that code this window owns submits, or {@link TaskOwner#SHARED} once the
+   * window has closed. The window's one owner object loses the window when the window closes.
+   */
+  final TaskOwner taskOwner() {
+    TaskOwner owner = taskOwner;
+    return owner != null ? owner : newTaskOwner();
+  }
+
+  private TaskOwner newTaskOwner() {
+    synchronized (lock) {
+      if (otherThreads == null) {
+        // closed
+        return TaskOwner.SHARED;
+      }
+      TaskOwner owner = taskOwner;
+      if (owner == null) {
+        owner = new TaskOwner(this);
+        taskOwner = owner;
+      }
+      return owner;
     }
   }
 
@@ -209,12 +237,17 @@ public abstract class CoverageWindow {
       ProbeRecorder.unbindTrace(bound, this);
     }
     List<ThreadProbes> others;
+    TaskOwner owner;
     synchronized (lock) {
       others = otherThreads;
       otherThreads = null;
+      owner = taskOwner;
     }
     if (others == null) {
       return Collections.emptyList();
+    }
+    if (owner != null) {
+      owner.clear();
     }
     threadProbes.close(this);
     for (ThreadProbes other : others) {

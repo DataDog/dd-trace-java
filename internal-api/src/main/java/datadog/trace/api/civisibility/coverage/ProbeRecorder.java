@@ -412,6 +412,71 @@ public final class ProbeRecorder {
     }
   }
 
+  /**
+   * The owner of a task that the current thread submits now: the window that owns the code the
+   * thread runs, or {@link TaskOwner#SHARED}. Call it while {@link TaskOwner#isEnabled}.
+   *
+   * @return null if the owner could not be found; the task then runs as without line probes
+   */
+  @Nullable
+  public static TaskOwner taskOwner() {
+    try {
+      ThreadProbes threadProbes = registeredFor(ThreadIds.of(Thread.currentThread()));
+      CoverageWindow window;
+      if (threadProbes == null) {
+        // the current thread has run no instrumented code, so no window is open on it
+        window = contextWindow();
+        if (window == null) {
+          Object handed = CREATOR.get();
+          if (handed instanceof CoverageWindow && !((CoverageWindow) handed).isClosed()) {
+            window = (CoverageWindow) handed;
+          }
+        }
+      } else {
+        boolean wasBusy = threadProbes.enter();
+        try {
+          window = threadProbes.ownerForSubmission();
+        } finally {
+          threadProbes.exit(wasBusy);
+        }
+      }
+      return window != null ? window.taskOwner() : TaskOwner.SHARED;
+    } catch (Throwable e) {
+      // submitting a task must never fail because of the recorder
+      return null;
+    }
+  }
+
+  /**
+   * A task that was submitted with {@code taskOwner} starts on the current thread.
+   *
+   * @return what to pass to {@link #endTask} when the task ends
+   */
+  @Nullable
+  public static TaskOwner startTask(TaskOwner taskOwner) {
+    try {
+      return threadProbes().startTask(taskOwner);
+    } catch (Throwable e) {
+      // running a task must never fail because of the recorder
+      return null;
+    }
+  }
+
+  /**
+   * The task that {@link #startTask} returned {@code previous} for ends on the current thread,
+   * normally or by a throw.
+   */
+  public static void endTask(@Nullable TaskOwner previous) {
+    try {
+      ThreadProbes threadProbes = registeredFor(ThreadIds.of(Thread.currentThread()));
+      if (threadProbes != null) {
+        threadProbes.endTask(previous);
+      }
+    } catch (Throwable e) {
+      // running a task must never fail because of the recorder
+    }
+  }
+
   /** Whether the current thread is creating the worker thread of a pool. */
   private static boolean createsPoolWorker() {
     // the walk stops at the first match, which for a pool is a few frames below the constructor

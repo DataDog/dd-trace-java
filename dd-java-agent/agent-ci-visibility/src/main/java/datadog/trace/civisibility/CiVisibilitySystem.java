@@ -13,6 +13,7 @@ import datadog.trace.api.civisibility.config.LibraryCapability;
 import datadog.trace.api.civisibility.coverage.CoveragePerTestBridge;
 import datadog.trace.api.civisibility.coverage.ProbeRecorder;
 import datadog.trace.api.civisibility.coverage.ProbeScopeListener;
+import datadog.trace.api.civisibility.coverage.TaskOwner;
 import datadog.trace.api.civisibility.coverage.TestPreparationWindow;
 import datadog.trace.api.civisibility.events.BuildEventsHandler;
 import datadog.trace.api.civisibility.events.TestEventsHandler;
@@ -117,6 +118,7 @@ public class CiVisibilitySystem {
           inst.addTransformer(probeTransformer);
           ProbeCatchUpTransformer.install(inst, probeTransformer);
           TestPreparationWindow.enable();
+          TaskOwner.enable();
           WithGlobalTracer.registerOrExecute(new ProbeScopeListener());
         } else if (!config.isCiVisibilityCoverageLinesEnabled()) {
           // lines coverage is built on top of Jacoco,

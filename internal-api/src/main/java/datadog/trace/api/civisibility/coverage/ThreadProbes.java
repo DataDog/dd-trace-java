@@ -10,18 +10,20 @@ import javax.annotation.Nullable;
 
 /**
  * The probe arrays of one thread, and the owner of the code the thread runs: the innermost window
- * open on the thread; with none open, the open window of the test whose trace the thread's context
- * is in, or else the window the thread was handed when it was created, while that window is open;
- * else Shared. A new thread is handed the window that owns the code of the thread that creates it,
- * unless it is the worker thread of a pool. While a scope whose context carries another test is
- * active on a thread with a window open, the owner is that test's window, or Shared once that
- * window has closed.
+ * open on the thread; with none open, the owner of the task the thread runs, taken when the task
+ * was submitted (see {@link TaskOwner}); with no such task, the open window of the test whose trace
+ * the thread's context is in, or else the window the thread was handed when it was created, while
+ * that window is open; else Shared. A task whose window has closed runs as Shared. A new thread is
+ * handed the window that owns the code of the thread that creates it, unless it is the worker
+ * thread of a pool. While a scope whose context carries another test is active on a thread with a
+ * window open, the owner is that test's window, or Shared once that window has closed.
  *
  * <p>With no window open, the thread looks up its owner again only after its context or its windows
- * change: when a scope becomes active or closes on it, or when its owner's window closes. A scope
- * whose span is not valid, such as the no-op span that stops the context from propagating, is not a
- * change. The tracer does not tell scope listeners about a scope without a span, or about a swap to
- * no scope; after one, the thread keeps its owner until the next change.
+ * change: when a scope becomes active or closes on it, when a task starts or ends on it, or when
+ * its owner's window closes. A scope whose span is not valid, such as the no-op span that stops the
+ * context from propagating, is not a change. The tracer does not tell scope listeners about a scope
+ * without a span, or about a swap to no scope; after one, the thread keeps its owner until the next
+ * change.
  *
  * <p>Only the thread stores into its arrays. A method takes its array at entry and keeps it until
  * it returns, and what an array holds belongs to the owner it was handed out to: a method's lines
@@ -144,6 +146,12 @@ final class ThreadProbes {
   @Nullable private CoverageWindow handed;
 
   /**
+   * The owner of the task the thread runs, taken when the task was submitted, or null while the
+   * thread runs no task that has one. Used by the thread.
+   */
+  @Nullable private TaskOwner task;
+
+  /**
    * Whether the owner comes from the context of the active scope rather than from the innermost
    * window. Written under the lock, read by the thread without it when a scope starts or ends.
    */
@@ -215,7 +223,43 @@ final class ThreadProbes {
    */
   @Nullable
   CoverageWindow currentOwner() {
-    return innermost != null ? owner : contextOrHandedWindow();
+    return innermost != null ? owner : ownerWithNoWindow();
+  }
+
+  /**
+   * The window that owns a task the thread submits now, or null for Shared: what owns the code the
+   * thread runs, as the thread's next method would find it. Called by the thread.
+   */
+  @Nullable
+  CoverageWindow ownerForSubmission() {
+    if (innermost != null) {
+      return owner;
+    }
+    if (task == null && !ownerOutdated) {
+      CoverageWindow kept = owner;
+      return kept != null && !kept.isClosed() ? kept : null;
+    }
+    return ownerWithNoWindow();
+  }
+
+  /**
+   * A task starts on the thread. With no window open, its code belongs to {@code taskOwner}. Called
+   * by the thread.
+   *
+   * @return the owner of the task that was running, to pass to {@link #endTask}
+   */
+  @Nullable
+  TaskOwner startTask(TaskOwner taskOwner) {
+    TaskOwner previous = task;
+    task = taskOwner;
+    ownerOutdated = true;
+    return previous;
+  }
+
+  /** The task that {@link #startTask} returned {@code previous} for ends. Called by the thread. */
+  void endTask(@Nullable TaskOwner previous) {
+    task = previous;
+    ownerOutdated = true;
   }
 
   /**
@@ -256,7 +300,7 @@ final class ThreadProbes {
     try {
       // cleared first, so that a change during the lookup makes the next method look up again
       ownerOutdated = false;
-      CoverageWindow window = contextOrHandedWindow();
+      CoverageWindow window = ownerWithNoWindow();
       if (window != owner) {
         followContext(window);
         if (owner != null) {
@@ -284,7 +328,7 @@ final class ThreadProbes {
     findingOwner = true;
     try {
       CoverageWindow kept = owner;
-      if (contextOrHandedWindow() != kept && (kept == null || !kept.isClosed())) {
+      if (ownerWithNoWindow() != kept && (kept == null || !kept.isClosed())) {
         staleOwnerEntries++;
       }
     } finally {
@@ -293,11 +337,16 @@ final class ThreadProbes {
   }
 
   /**
-   * With no window open on the thread: the open window of the test whose trace the thread's context
-   * is in, or else the window the thread was handed, while it is open.
+   * With no window open on the thread: the window of the task it runs while that window is open, or
+   * null for Shared; with no such task, the open window of the test whose trace the thread's
+   * context is in, or else the window the thread was handed, while it is open.
    */
   @Nullable
-  private CoverageWindow contextOrHandedWindow() {
+  private CoverageWindow ownerWithNoWindow() {
+    TaskOwner running = task;
+    if (running != null) {
+      return running.window();
+    }
     CoverageWindow window = ProbeRecorder.contextWindow();
     return window != null ? window : handedWindow();
   }
