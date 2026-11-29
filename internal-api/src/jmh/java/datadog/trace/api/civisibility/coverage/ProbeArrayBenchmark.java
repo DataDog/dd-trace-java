@@ -16,8 +16,9 @@ import org.openjdk.jmh.annotations.Warmup;
 
 /**
  * What instrumented code pays at method entry to get its probe array on a thread that is not the
- * primary one: with a window open on the thread, and with none, where the thread looks up its owner
- * from its context at every entry. No tracer is registered, so the context lookup finds no span.
+ * primary one: with a window open on the thread; with none, where the thread keeps the owner it
+ * found in its context; and with none right after a scope closed, where it looks the owner up
+ * again. No tracer is registered, so the lookup finds no span.
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
@@ -60,6 +61,12 @@ public class ProbeArrayBenchmark {
 
   @Benchmark
   public boolean[] withNoWindow() {
+    return ProbeRecorder.probes(CLASS_ID);
+  }
+
+  @Benchmark
+  public boolean[] withNoWindowAfterAScopeCloses() {
+    ProbeRecorder.scopeClosed();
     return ProbeRecorder.probes(CLASS_ID);
   }
 

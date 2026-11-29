@@ -9,6 +9,10 @@ import datadog.trace.api.civisibility.coverage.NoOpProbes;
 import datadog.trace.api.civisibility.coverage.ProbeRecorder;
 import datadog.trace.api.civisibility.coverage.SharedPart;
 import datadog.trace.api.civisibility.coverage.TestReport;
+import datadog.trace.api.gateway.RequestContextSlot;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.civisibility.domain.TestContextImpl;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashMap;
@@ -47,6 +51,15 @@ final class TestWindow extends CoverageWindow implements CoverageStore {
   @Override
   public void setTestTraceId(DDTraceId testTraceId) {
     bindTrace(testTraceId);
+  }
+
+  /** Starts the span of a test whose coverage store is this window. */
+  AgentSpan startTestSpan(AgentTracer.TracerAPI tracer) {
+    return tracer
+        .buildSpan("test", "test")
+        .ignoreActiveSpan()
+        .withRequestContextData(RequestContextSlot.CI_VISIBILITY, new TestContextImpl(this))
+        .start();
   }
 
   /** Closes the window: the lines it collected, by source path. */

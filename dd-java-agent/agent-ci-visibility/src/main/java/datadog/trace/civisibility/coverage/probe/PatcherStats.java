@@ -63,6 +63,9 @@ final class PatcherStats {
           ProbeRecorder.getNoWindowEntryCount()
               + "\tprobes: methods started with no window open\n");
       writer.write(
+          ProbeRecorder.getStaleOwnerEntryCount()
+              + "\tprobes: methods started with no window open under an owner the context no longer gives\n");
+      writer.write(
           ProbeRecorder.getCreatedThreadProbesCount() + "\tprobes: threads given probe arrays\n");
       writer.write(
           ProbeRecorder.getRegisteredThreadProbesCount()

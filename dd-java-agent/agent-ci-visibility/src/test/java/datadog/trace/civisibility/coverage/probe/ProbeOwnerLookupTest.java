@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.ContextScope;
 import datadog.trace.api.civisibility.coverage.CoverageStore;
+import datadog.trace.api.civisibility.coverage.ProbeScopeListener;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -49,6 +50,7 @@ class ProbeOwnerLookupTest {
     original = AgentTracer.get();
     tracer = CoreTracer.builder().writer(new ListWriter()).build();
     AgentTracer.forceRegister(tracer);
+    new ProbeScopeListener().withTracer(tracer);
   }
 
   @AfterAll

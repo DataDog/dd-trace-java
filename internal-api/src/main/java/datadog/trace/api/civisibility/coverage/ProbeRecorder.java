@@ -128,6 +128,7 @@ public final class ProbeRecorder {
   private static long createdThreadProbes;
   private static long droppedEntriesOfRemovedThreads;
   private static long noWindowEntriesOfRemovedThreads;
+  private static long staleOwnerEntriesOfRemovedThreads;
 
   /**
    * The primary thread while a window is open on it, else null. Read without a lock: a thread can
@@ -176,8 +177,8 @@ public final class ProbeRecorder {
   }
 
   /**
-   * Methods that threads started with no window open, which look up their owner; counted only if
-   * {@link #STATS_DIRECTORY_PROPERTY} is set. Exact for threads that are not running.
+   * Methods that threads started with no window open; counted only if {@link
+   * #STATS_DIRECTORY_PROPERTY} is set. Exact for threads that are not running.
    */
   public static long getNoWindowEntryCount() {
     synchronized (LOCK) {
@@ -185,6 +186,23 @@ public final class ProbeRecorder {
       for (ThreadProbes threadProbes : registered) {
         if (threadProbes != null) {
           count += threadProbes.noWindowEntries();
+        }
+      }
+      return count;
+    }
+  }
+
+  /**
+   * Methods that threads started with no window open under an owner that a lookup from their
+   * context would have changed, such as after a scope without a span became active; counted only if
+   * {@link #STATS_DIRECTORY_PROPERTY} is set. Exact for threads that are not running.
+   */
+  public static long getStaleOwnerEntryCount() {
+    synchronized (LOCK) {
+      long count = staleOwnerEntriesOfRemovedThreads;
+      for (ThreadProbes threadProbes : registered) {
+        if (threadProbes != null) {
+          count += threadProbes.staleOwnerEntries();
         }
       }
       return count;
@@ -444,16 +462,20 @@ public final class ProbeRecorder {
   }
 
   /**
-   * Called after a scope becomes active on the current thread. On a thread with a window open, the
+   * Called after a scope becomes active on the current thread. On a thread with no window open, the
+   * owner follows the new context from the next method entry. On a thread with a window open, the
    * code that a scope carrying another test's context runs belongs to that test while its window is
-   * open, and to Shared after it closed. A scope that carries no test leaves the owner as it is.
+   * open, and to Shared after it closed; a scope that carries no test leaves the owner as it is.
    */
   static void scopeActivated() {
     ThreadProbes threadProbes = registeredFor(ThreadIds.of(Thread.currentThread()));
-    if (threadProbes != null && threadProbes.hasOpenWindow() && !threadProbes.isBusy()) {
-      CoverageWindow window = testWindow();
-      if (window != null) {
-        threadProbes.scopeActivated(window);
+    if (threadProbes != null) {
+      threadProbes.contextChanged();
+      if (threadProbes.hasOpenWindow() && !threadProbes.isBusy()) {
+        CoverageWindow window = testWindow();
+        if (window != null) {
+          threadProbes.scopeActivated(window);
+        }
       }
     }
   }
@@ -461,8 +483,11 @@ public final class ProbeRecorder {
   /** Called after a scope closes on the current thread. */
   static void scopeClosed() {
     ThreadProbes threadProbes = registeredFor(ThreadIds.of(Thread.currentThread()));
-    if (threadProbes != null && !threadProbes.isBusy()) {
-      threadProbes.scopeClosed();
+    if (threadProbes != null) {
+      threadProbes.contextChanged();
+      if (!threadProbes.isBusy()) {
+        threadProbes.scopeClosed();
+      }
     }
   }
 
@@ -554,9 +579,16 @@ public final class ProbeRecorder {
       if (found) {
         registered = rebuilt;
         registeredCount--;
-        droppedEntriesOfRemovedThreads += threadProbes.droppedEntries();
+        keepCounts(threadProbes);
       }
     }
+  }
+
+  /** Keeps the counts of arrays removed from the table. Holds {@link #LOCK}. */
+  private static void keepCounts(ThreadProbes removed) {
+    droppedEntriesOfRemovedThreads += removed.droppedEntries();
+    noWindowEntriesOfRemovedThreads += removed.noWindowEntries();
+    staleOwnerEntriesOfRemovedThreads += removed.staleOwnerEntries();
   }
 
   /** The arrays registered for the thread with the given id, or null. */
@@ -618,8 +650,7 @@ public final class ProbeRecorder {
       if (candidate.isThreadAlive()) {
         alive[aliveCount++] = candidate;
       } else {
-        droppedEntriesOfRemovedThreads += candidate.droppedEntries();
-        noWindowEntriesOfRemovedThreads += candidate.noWindowEntries();
+        keepCounts(candidate);
         if (dead == null) {
           dead = new ThreadProbes[registeredCount];
         }

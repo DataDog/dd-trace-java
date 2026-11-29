@@ -17,11 +17,9 @@ import datadog.context.ContextScope;
 import datadog.trace.api.civisibility.coverage.InstrumentedClass;
 import datadog.trace.api.civisibility.coverage.ProbeRecorder;
 import datadog.trace.api.civisibility.coverage.ProbeScopeListener;
-import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.civisibility.coverage.probe.fixtures.ConcurrentWorkload;
-import datadog.trace.civisibility.domain.TestContextImpl;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import java.util.ArrayList;
@@ -72,7 +70,7 @@ class ProbeScopeTest {
     FinishedTest registering = runTestThatCaptures(() -> run(loader, 0));
 
     TestWindow opening = new TestWindow();
-    AgentSpan openingSpan = testSpan(opening);
+    AgentSpan openingSpan = opening.startTestSpan(tracer);
     Map<String, BitSet> openingLines;
     try (ContextScope scope = tracer.activateSpan(openingSpan)) {
       try (ContextScope resumed = registering.continuation.resume()) {
@@ -101,7 +99,7 @@ class ProbeScopeTest {
   void codeAContinuationRunsForAnotherOpenTestGoesToThatTest() throws Exception {
     FixtureLoader loader = new FixtureLoader(null, FIXTURES);
     TestWindow first = new TestWindow();
-    AgentSpan firstSpan = testSpan(first);
+    AgentSpan firstSpan = first.startTestSpan(tracer);
     AtomicReference<Map<String, BitSet>> secondLines = new AtomicReference<>();
     Map<String, BitSet> firstLines;
     try (ContextScope scope = tracer.activateSpan(firstSpan)) {
@@ -110,7 +108,7 @@ class ProbeScopeTest {
       Thread second =
           new Thread(() -> {
             TestWindow window = new TestWindow();
-            AgentSpan span = testSpan(window);
+            AgentSpan span = window.startTestSpan(tracer);
             try (ContextScope secondScope = tracer.activateSpan(span)) {
               try (ContextScope resumed = continuation.resume()) {
                 run(loader, 2);
@@ -137,7 +135,7 @@ class ProbeScopeTest {
   void aScopeUnderTheContextOfTheWindowsOwnTestKeepsTheOwner() {
     FixtureLoader loader = new FixtureLoader(null, FIXTURES);
     TestWindow window = new TestWindow();
-    AgentSpan span = testSpan(window);
+    AgentSpan span = window.startTestSpan(tracer);
     Map<String, BitSet> lines;
     try (ContextScope scope = tracer.activateSpan(span)) {
       run(loader, 1);
@@ -191,7 +189,7 @@ class ProbeScopeTest {
     ContextContinuation continuation = runTestThatCaptures(() -> {}).continuation;
 
     TestWindow opening = new TestWindow();
-    AgentSpan openingSpan = testSpan(opening);
+    AgentSpan openingSpan = opening.startTestSpan(tracer);
     try (ContextScope scope = tracer.activateSpan(openingSpan)) {
       run(loader, 1);
       int classId = classId(loader, ConcurrentWorkload.class);
@@ -248,7 +246,7 @@ class ProbeScopeTest {
         });
     creator.start();
     TestWindow window = new TestWindow();
-    span.set(testSpan(window));
+    span.set(window.startTestSpan(tracer));
     Map<String, BitSet> lines;
     try {
       opened.countDown();
@@ -276,7 +274,7 @@ class ProbeScopeTest {
   /** Runs a test that runs a body and then captures its context, and ends the test. */
   private static FinishedTest runTestThatCaptures(Runnable body) {
     TestWindow window = new TestWindow();
-    AgentSpan span = testSpan(window);
+    AgentSpan span = window.startTestSpan(tracer);
     ContextContinuation continuation;
     Map<String, BitSet> lines;
     try (ContextScope scope = tracer.activateSpan(span)) {
@@ -287,14 +285,6 @@ class ProbeScopeTest {
       lines = window.closeAndCollect();
     }
     return new FinishedTest(continuation, lines);
-  }
-
-  private static AgentSpan testSpan(TestWindow window) {
-    return tracer
-        .buildSpan("test", "test")
-        .ignoreActiveSpan()
-        .withRequestContextData(RequestContextSlot.CI_VISIBILITY, new TestContextImpl(window))
-        .start();
   }
 
   /** What instrumentation captures to run code later under the active context. */

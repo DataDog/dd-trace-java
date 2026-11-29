@@ -18,11 +18,9 @@ import datadog.context.ContextScope;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.civisibility.InstrumentationTestBridge;
 import datadog.trace.api.civisibility.coverage.ProbeScopeListener;
-import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
-import datadog.trace.civisibility.domain.TestContextImpl;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.propagation.ExtractedContext;
@@ -287,12 +285,7 @@ class ProbeTraceTest {
   }
 
   private static AgentSpan testSpan(TestWindow window) {
-    AgentSpan span =
-        tracer
-            .buildSpan("test", "test")
-            .ignoreActiveSpan()
-            .withRequestContextData(RequestContextSlot.CI_VISIBILITY, new TestContextImpl(window))
-            .start();
+    AgentSpan span = window.startTestSpan(tracer);
     window.setTestTraceId(span.getTraceId());
     return span;
   }

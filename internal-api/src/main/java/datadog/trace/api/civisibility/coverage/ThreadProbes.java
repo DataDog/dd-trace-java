@@ -17,6 +17,11 @@ import javax.annotation.Nullable;
  * active on a thread with a window open, the owner is that test's window, or Shared once that
  * window has closed.
  *
+ * <p>With no window open, the thread looks up its owner again only after its context or its windows
+ * change: when a scope becomes active or closes on it, or when its owner's window closes. The
+ * tracer does not tell scope listeners about a scope without a span, or about a swap to no scope;
+ * after one, the thread keeps its owner until the next change.
+ *
  * <p>Only the thread stores into its arrays. A method takes its array at entry and keeps it until
  * it returns, and what an array holds belongs to the owner it was handed out to: a method's lines
  * go to the owner of the code when the method started, or to Shared once that owner's window has
@@ -76,6 +81,13 @@ final class ThreadProbes {
   private boolean findingOwner;
 
   /**
+   * Whether the thread must look up its owner from its context before it next starts a method with
+   * no window open. Set when the context or the windows change, by the thread or by the thread that
+   * closes a window, and cleared by the thread when it looks up.
+   */
+  private volatile boolean ownerOutdated = true;
+
+  /**
    * Whether the arrays are being moved to their owners. Guarded by this, so only the moving thread
    * sees it set.
    */
@@ -98,6 +110,16 @@ final class ThreadProbes {
       value = "AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE",
       justification = "written by the thread only; a count read at exit can miss the last entries")
   private long noWindowEntries;
+
+  /**
+   * Methods started with no window open, when {@link ProbeRecorder#COUNTING_ENTRIES}, under an
+   * owner that a lookup from the context would have changed. Written by the thread, read without
+   * the lock at exit.
+   */
+  @SuppressFBWarnings(
+      value = "AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE",
+      justification = "written by the thread only; a count read at exit can miss the last entries")
+  private long staleOwnerEntries;
 
   /**
    * The arrays handed out since the last change, by class id. The thread reads it without the lock:
@@ -187,8 +209,8 @@ final class ThreadProbes {
 
   /**
    * The owner of the code the thread runs now, or null for Shared. With no window open, the owner
-   * follows the context only when the thread next takes an array; this reads it as it is now.
-   * Called by the thread.
+   * follows the context only when the thread next takes an array after a change; this reads it as
+   * it is now. Called by the thread.
    */
   @Nullable
   CoverageWindow currentOwner() {
@@ -207,9 +229,11 @@ final class ThreadProbes {
     }
     if (innermost == null && !findingOwner) {
       if (ProbeRecorder.COUNTING_ENTRIES) {
-        noWindowEntries++;
+        countNoWindowEntry();
       }
-      findOwner();
+      if (ownerOutdated) {
+        findOwner();
+      }
     }
     boolean[][] handedOut = table;
     if (classId < handedOut.length) {
@@ -228,12 +252,38 @@ final class ThreadProbes {
   private void findOwner() {
     findingOwner = true;
     try {
+      // cleared first, so that a change during the lookup makes the next method look up again
+      ownerOutdated = false;
       CoverageWindow window = contextOrHandedWindow();
       if (window != owner) {
         followContext(window);
         if (owner != null) {
           ProbeRecorder.keepCreatorEntry();
         }
+      }
+    } catch (Throwable e) {
+      ownerOutdated = true;
+      throw e;
+    } finally {
+      findingOwner = false;
+    }
+  }
+
+  /**
+   * Counts a method started with no window open, and whether the owner the thread keeps differs
+   * from the one a lookup finds now. A window that is closing still owns the code until it tells
+   * the thread, which is not counted.
+   */
+  private void countNoWindowEntry() {
+    noWindowEntries++;
+    if (ownerOutdated) {
+      return;
+    }
+    findingOwner = true;
+    try {
+      CoverageWindow kept = owner;
+      if (contextOrHandedWindow() != kept && (kept == null || !kept.isClosed())) {
+        staleOwnerEntries++;
       }
     } finally {
       findingOwner = false;
@@ -321,6 +371,18 @@ final class ThreadProbes {
     return noWindowEntries;
   }
 
+  long staleOwnerEntries() {
+    return staleOwnerEntries;
+  }
+
+  /**
+   * The context of the thread changed: the next method that starts with no window open looks up the
+   * owner again. Called by the thread.
+   */
+  void contextChanged() {
+    ownerOutdated = true;
+  }
+
   /** Whether a window is open on the thread. Called by the thread. */
   boolean hasOpenWindow() {
     return innermost != null;
@@ -386,11 +448,17 @@ final class ThreadProbes {
   }
 
   private synchronized void followContext(@Nullable CoverageWindow window) {
-    if (innermost != null || window == owner || moving) {
+    if (innermost != null || window == owner) {
+      return;
+    }
+    if (moving) {
+      // code the move runs keeps the owner; the thread looks up again after the move
+      ownerOutdated = true;
       return;
     }
     if (window != null && !window.addOtherThread(this)) {
-      // it closed meanwhile
+      // it closed meanwhile, which can leave the handed window as the owner
+      ownerOutdated = true;
       if (owner == null) {
         return;
       }
@@ -456,6 +524,8 @@ final class ThreadProbes {
       next = next.outer();
     }
     changeOwner(next);
+    // set before the thread can see no window open, which another thread's close makes it see
+    ownerOutdated = true;
     innermost = next;
     ownerFromScope = false;
     if (primary && next == null) {
@@ -466,6 +536,7 @@ final class ThreadProbes {
   /** A window that this thread ran code for through its test's context closes. */
   synchronized void leave(CoverageWindow window) {
     if (owner == window) {
+      ownerOutdated = true;
       changeOwner(null);
     }
   }
@@ -474,6 +545,7 @@ final class ThreadProbes {
   synchronized void flushShared() {
     CoverageWindow current = owner;
     if (current == null || current.isClosed()) {
+      ownerOutdated = true;
       changeOwner(null);
     } else {
       moveRetiredHits();
