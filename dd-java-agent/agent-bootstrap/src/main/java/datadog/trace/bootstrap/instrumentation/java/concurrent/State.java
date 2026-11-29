@@ -4,6 +4,8 @@ import static datadog.trace.bootstrap.instrumentation.java.concurrent.Continuati
 
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
+import datadog.trace.api.civisibility.coverage.ProbeRecorder;
+import datadog.trace.api.civisibility.coverage.TaskOwner;
 import datadog.trace.api.profiling.Timing;
 import datadog.trace.bootstrap.ContextStore;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
@@ -23,6 +25,12 @@ public final class State {
       AtomicReferenceFieldUpdater.newUpdater(State.class, Timing.class, "timing");
 
   private volatile Timing timing = null;
+
+  private static final AtomicReferenceFieldUpdater<State, TaskOwner> COVERAGE_OWNER =
+      AtomicReferenceFieldUpdater.newUpdater(State.class, TaskOwner.class, "coverageOwner");
+
+  /** The coverage owner that the latest submission of the task took, until the task runs. */
+  @Nullable private volatile TaskOwner coverageOwner = null;
 
   private State() {}
 
@@ -73,6 +81,23 @@ public final class State {
       return null;
     }
     return CONTINUATION.compareAndSet(this, continuation, null) ? continuation : null;
+  }
+
+  /**
+   * Keeps the coverage owner of the code that submits the task now; a later submission replaces it.
+   * Call it while {@link TaskOwner#isEnabled}.
+   */
+  public void captureCoverageOwner() {
+    coverageOwner = ProbeRecorder.taskOwner();
+  }
+
+  /**
+   * Takes the coverage owner for a run of the task, so that a later run of the same task object
+   * does not reuse the owner of an earlier submission.
+   */
+  @Nullable
+  public TaskOwner takeCoverageOwner() {
+    return coverageOwner != null ? COVERAGE_OWNER.getAndSet(this, null) : null;
   }
 
   public void setTiming(Timing timing) {

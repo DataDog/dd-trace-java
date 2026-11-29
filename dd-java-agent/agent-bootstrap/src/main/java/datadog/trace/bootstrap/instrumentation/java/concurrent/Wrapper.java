@@ -6,7 +6,10 @@ import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFil
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
+import datadog.trace.api.civisibility.coverage.ProbeRecorder;
+import datadog.trace.api.civisibility.coverage.TaskOwner;
 import java.util.concurrent.RunnableFuture;
+import javax.annotation.Nullable;
 
 public class Wrapper<T extends Runnable> implements Runnable, AutoCloseable {
 
@@ -19,13 +22,16 @@ public class Wrapper<T extends Runnable> implements Runnable, AutoCloseable {
       return task;
     }
     ContextContinuation continuation = Context.current().capture();
-    if (continuation.context() != Context.root()) {
+    boolean propagate = continuation.context() != Context.root();
+    TaskOwner owner = TaskOwner.isEnabled() ? ProbeRecorder.taskOwner() : null;
+    if (propagate || owner != null) {
+      ContextContinuation carried = propagate ? continuation : null;
       if (task instanceof Comparable) {
-        return new ComparableRunnable(task, continuation);
+        return new ComparableRunnable(task, carried, owner);
       }
-      return new Wrapper<>(task, continuation);
+      return new Wrapper<>(task, carried, owner);
     }
-    // don't wrap unless there is scope to propagate
+    // don't wrap unless there is scope to propagate or a coverage owner to carry
     return task;
   }
 
@@ -36,9 +42,17 @@ public class Wrapper<T extends Runnable> implements Runnable, AutoCloseable {
   protected final T delegate;
   private final ContextContinuation continuation;
 
+  /** The coverage owner the submission took, or null when line coverage is off. */
+  @Nullable private final TaskOwner coverageOwner;
+
   public Wrapper(T delegate, ContextContinuation continuation) {
+    this(delegate, continuation, null);
+  }
+
+  Wrapper(T delegate, ContextContinuation continuation, @Nullable TaskOwner coverageOwner) {
     this.delegate = delegate;
     this.continuation = continuation;
+    this.coverageOwner = coverageOwner;
   }
 
   @Override
@@ -59,7 +73,8 @@ public class Wrapper<T extends Runnable> implements Runnable, AutoCloseable {
   }
 
   private ContextScope activate() {
-    return null == continuation ? null : continuation.resume();
+    ContextScope scope = null == continuation ? null : continuation.resume();
+    return CoverageTaskScope.start(scope, coverageOwner);
   }
 
   @Override

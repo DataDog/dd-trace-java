@@ -4,6 +4,7 @@ import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtil
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.ExcludeType;
 
 import datadog.context.Context;
+import datadog.trace.api.civisibility.coverage.TaskOwner;
 import datadog.trace.bootstrap.ContextStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,7 +15,8 @@ public final class ExecutorInstrumentationUtils {
   private static final Logger log = LoggerFactory.getLogger(ExecutorInstrumentationUtils.class);
 
   /**
-   * Checks if given task should get state attached.
+   * Checks if given task should get state attached: when the context should be propagated, or while
+   * line coverage is on, to carry the coverage owner of the submitting code.
    *
    * @param task task object
    * @param context active context
@@ -27,11 +29,13 @@ public final class ExecutorInstrumentationUtils {
     if (ExcludeFilter.exclude(ExcludeType.EXECUTOR, task)) {
       return false;
     }
-    return shouldCapture(context);
+    return shouldCapture(context) || TaskOwner.isEnabled();
   }
 
   /**
-   * Create task state given current context.
+   * Create task state given current context. While line coverage is on, the state also keeps the
+   * coverage owner of the submitting code, and captures the context only if it should be
+   * propagated.
    *
    * @param contextStore context storage
    * @param task task instance
@@ -42,11 +46,17 @@ public final class ExecutorInstrumentationUtils {
   public static <T> State setupState(
       final ContextStore<T, State> contextStore, final T task, final Context context) {
     final State state = contextStore.getOrCreate(task, State.FACTORY);
-    if (!state.captureAndSetContinuation(context)) {
+    final boolean takeOwner = TaskOwner.isEnabled();
+    // shouldAttachStateToTask accepted the context unless line coverage is on
+    final boolean propagate = !takeOwner || shouldCapture(context);
+    if (propagate && !state.captureAndSetContinuation(context)) {
       log.debug(
           "continuation was already set for {} in context {}, no continuation captured.",
           task,
           context);
+    }
+    if (takeOwner) {
+      state.captureCoverageOwner();
     }
     return state;
   }

@@ -70,4 +70,10 @@ tasks.withType(Test).configureEach {
     JavaVersion.VERSION_11,
     ['--add-opens', 'jdk.jfr/jdk.jfr.events=ALL-UNNAMED'] // for JfrEventHolderInitForkedTest
     )
+  conditionalJvmArgs(
+    it,
+    JavaVersion.VERSION_1_9,
+    // for TaskScopeWithLineCoverageOnForkedTest: the line probes' recorder reads thread ids through the JDK's internal Unsafe
+    ['--add-exports', 'java.base/jdk.internal.misc=ALL-UNNAMED']
+    )
 }
