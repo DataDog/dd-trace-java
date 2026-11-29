@@ -107,10 +107,12 @@ public class TestImpl implements DDTest {
     this.identifier = new TestIdentifier(testSuiteName, testName, testParameters);
     CoverageStore coverageStore = null;
     String coverageCollector;
+    String dataSourceScope;
     Throwable coverageStartError = null;
     try {
       coverageStore = coverageStoreFactory.create(identifier);
       coverageCollector = coverageStore.getCollectorName();
+      dataSourceScope = coverageStore.getDataSourceScope();
       CoveragePerTestBridge.setThreadLocalCoverageProbes(coverageStore.getProbes());
     } catch (Throwable error) {
       // coverage must never break the test, which runs without it
@@ -118,6 +120,7 @@ public class TestImpl implements DDTest {
       discardQuietly(coverageStore);
       coverageStore = NoOpCoverageStore.INSTANCE;
       coverageCollector = null;
+      dataSourceScope = null;
     }
 
     this.context = new TestContextImpl(coverageStore);
@@ -179,6 +182,9 @@ public class TestImpl implements DDTest {
 
     if (coverageCollector != null) {
       span.setTag(Tags.TEST_CODE_COVERAGE_COLLECTOR, coverageCollector);
+    }
+    if (dataSourceScope != null) {
+      span.setTag(Tags.TEST_CODE_COVERAGE_DATA_SOURCE_SCOPE, dataSourceScope);
     }
     if (coverageStartError != null) {
       onCoverageError("start code coverage", coverageStartError);

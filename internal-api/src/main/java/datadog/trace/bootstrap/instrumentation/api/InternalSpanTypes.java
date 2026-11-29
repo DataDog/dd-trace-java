@@ -44,8 +44,8 @@ public class InternalSpanTypes {
       UTF8BytesString.create(DDSpanTypes.TEST_SESSION_END);
 
   /**
-   * A span that carries a part of a process's Shared coverage to the coverage payload. Only that
-   * payload writes it.
+   * A span that carries a coverage record that no test span carries to the coverage payload, such
+   * as a part of a process's Shared coverage. Only that payload writes it.
    */
   public static final UTF8BytesString TEST_SHARED_COVERAGE =
       UTF8BytesString.create("test_shared_coverage");

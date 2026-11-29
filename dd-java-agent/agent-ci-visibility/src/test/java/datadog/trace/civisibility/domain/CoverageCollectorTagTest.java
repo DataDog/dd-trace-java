@@ -2,6 +2,7 @@ package datadog.trace.civisibility.domain;
 
 import static java.util.Collections.emptyList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -58,6 +59,8 @@ class CoverageCollectorTagTest {
     CoverageStore store = factory.create(null);
     try {
       assertEquals(collectorName, store.getCollectorName());
+      // a test outside a test template is credited with no data source
+      assertNull(store.getDataSourceScope());
     } finally {
       store.discard();
     }
@@ -81,6 +84,36 @@ class CoverageCollectorTagTest {
     AgentSpan span = startTest(new NoOpCoverageStore.Factory());
 
     verify(span, never()).setTag(eq(Tags.TEST_CODE_COVERAGE_COLLECTOR), anyString());
+    verify(span, never()).setTag(eq(Tags.TEST_CODE_COVERAGE_DATA_SOURCE_SCOPE), anyString());
+  }
+
+  @Test
+  void testNamesTheScopeOfTheDataSourcesItIsCreditedWith() throws Exception {
+    AgentSpan span = startTest(factoryOf(storeWithScope("theory-rows")));
+
+    verify(span).setTag(Tags.TEST_CODE_COVERAGE_DATA_SOURCE_SCOPE, "theory-rows");
+  }
+
+  @Test
+  void testCreditedWithNoDataSourceNamesNoScope() throws Exception {
+    AgentSpan span = startTest(factoryOf(storeWithScope(null)));
+
+    verify(span).setTag(Tags.TEST_CODE_COVERAGE_COLLECTOR, "probes");
+    verify(span, never()).setTag(eq(Tags.TEST_CODE_COVERAGE_DATA_SOURCE_SCOPE), anyString());
+  }
+
+  private static CoverageStore storeWithScope(String dataSourceScope) {
+    CoverageStore store = mock(CoverageStore.class);
+    when(store.getProbes()).thenReturn(NoOpProbes.INSTANCE);
+    when(store.getCollectorName()).thenReturn("probes");
+    when(store.getDataSourceScope()).thenReturn(dataSourceScope);
+    return store;
+  }
+
+  private static CoverageStore.Factory factoryOf(CoverageStore store) {
+    CoverageStore.Factory factory = mock(CoverageStore.Factory.class);
+    when(factory.create(any())).thenReturn(store);
+    return factory;
   }
 
   private static AgentSpan startTest(CoverageStore.Factory coverageStoreFactory) throws Exception {
