@@ -118,8 +118,9 @@ public class TracingIterator implements Iterator<ConsumerRecord<?, ?>> {
 
           // Only build the DSM tags and context when DSM is on: with it off the checkpoint is a
           // no-op, but the arguments were still built (hashed tags, strings) for every record.
-          // Records read by Kafka Streams never get here: the streams instrumentation unwraps the
-          // record collections and sets the one consume checkpoint per record per hop itself.
+          // Records read by Kafka Streams never get here (the streams instrumentation unwraps the
+          // record collections it hands to its tasks, and see StreamsPollPhase): it sets the one
+          // consume checkpoint per record per hop itself.
           // Internal topics of a topology (repartition, changelog) are skipped, as there.
           if (traceConfig().isDataStreamsEnabled()
               && !StreamingContext.STREAMING_CONTEXT.isInternalTopic(val.topic())) {

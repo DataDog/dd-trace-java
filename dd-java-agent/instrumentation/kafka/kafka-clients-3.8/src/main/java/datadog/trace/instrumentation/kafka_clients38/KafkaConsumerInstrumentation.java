@@ -56,6 +56,7 @@ public final class KafkaConsumerInstrumentation extends InstrumenterModule.Traci
       packageName + ".KafkaConsumerInstrumentationHelper",
       packageName + ".KafkaDecorator",
       packageName + ".TextMapExtractAdapter",
+      "datadog.trace.instrumentation.kafka_common.StreamsPollPhase",
       "datadog.trace.instrumentation.kafka_common.TracingIterableDelegator",
       packageName + ".TracingIterable",
       packageName + ".TracingIterator",

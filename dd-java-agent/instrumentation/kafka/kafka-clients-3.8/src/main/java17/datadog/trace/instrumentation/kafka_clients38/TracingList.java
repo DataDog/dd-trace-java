@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
+import datadog.trace.instrumentation.kafka_common.StreamsPollPhase;
 import datadog.trace.instrumentation.kafka_common.TracingIterableDelegator;
 import java.util.Collection;
 import java.util.Iterator;
@@ -139,6 +140,11 @@ public class TracingList implements List<ConsumerRecord<?, ?>>, TracingIterableD
 
   @Override
   public ListIterator<ConsumerRecord<?, ?>> listIterator(final int index) {
+    if (StreamsPollPhase.isActive()) {
+      // Kafka Streams reading the records for its own bookkeeping: the streams instrumentation
+      // traces these records when they are processed
+      return delegate.listIterator(index);
+    }
     // every iteration will add spans. Not only the very first one
     return new TracingListIterator(
         delegate.listIterator(index), operationName, decorator, group, clusterId, bootstrapServers);

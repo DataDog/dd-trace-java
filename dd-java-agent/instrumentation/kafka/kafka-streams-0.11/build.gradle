@@ -57,10 +57,11 @@ dependencies {
   }
 }
 
-tasks.named("compileKafka38TestGroovy", GroovyCompile) {
+tasks.named("compileKafka38TestJava", JavaCompile) {
   configureCompiler(it, JavaVersion.VERSION_17)
 }
 
+// kafka38ForkedTest, which runs the suite's *ForkedTest classes, inherits these constraints
 tasks.named("kafka38Test", Test) {
   testJvmConstraints {
     minJavaVersion = JavaVersion.VERSION_17

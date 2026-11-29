@@ -6,6 +6,7 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.api.datastreams.DataStreamsContext.create;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.INBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
+import static datadog.trace.api.datastreams.DataStreamsTransactionExtractor.Type.KAFKA_CONSUME_HEADERS;
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.DSM_CONCERN;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
@@ -13,6 +14,7 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfi
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.kafka_common.StreamingContext.STREAMING_CONTEXT;
+import static datadog.trace.instrumentation.kafka_common.Utils.DSM_TRANSACTION_SOURCE_READER;
 import static datadog.trace.instrumentation.kafka_common.Utils.computePayloadSizeBytes;
 import static datadog.trace.instrumentation.kafka_streams.KafkaStreamsDecorator.BROKER_DECORATE;
 import static datadog.trace.instrumentation.kafka_streams.KafkaStreamsDecorator.CONSUMER_DECORATE;
@@ -44,6 +46,7 @@ import datadog.trace.api.datastreams.DataStreamsContext;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.instrumentation.kafka_common.TracingIterableDelegator;
 import java.util.Map;
 import net.bytebuddy.asm.Advice;
@@ -349,8 +352,9 @@ public class KafkaStreamTaskInstrumentation extends InstrumenterModule.Tracing
 
       final long payloadSize =
           traceConfig().isDataStreamsEnabled() ? computePayloadSizeBytes(record.value) : 0;
-      // The one consume checkpoint for this record in this streams hop: UnwrapIterableAdvice keeps
-      // the kafka-clients instrumentation from setting another. Internal topics are skipped, they
+      // The one consume checkpoint for this record in this streams hop: UnwrapIterableAdvice and
+      // StreamsPollPhase keep the kafka-clients instrumentation from setting another (and from
+      // tracking the DSM transaction, done below). Internal topics are skipped, they
       // are an implementation detail of the topology. The pathway is also written into the record
       // headers, which Kafka Streams forwards to the records it produces downstream, so that the
       // produce checkpoint (and a hop on another instance) chains to this consume.
@@ -362,6 +366,12 @@ public class KafkaStreamTaskInstrumentation extends InstrumenterModule.Tracing
 
       CONSUMER_DECORATE.afterStart(span);
       CONSUMER_DECORATE.onConsume(span, record, node);
+      // The kafka-clients TracingIterator, which these records skip, extracts the DSM transaction
+      // of every consumed record
+      AgentTracer.get()
+          .getDataStreamsMonitoring()
+          .trackTransaction(
+              span, KAFKA_CONSUME_HEADERS, record.value.headers(), DSM_TRANSACTION_SOURCE_READER);
       ContextScope scope = activateSpan(span);
       if (null != queueSpan) {
         queueSpan.finish();
@@ -424,8 +434,9 @@ public class KafkaStreamTaskInstrumentation extends InstrumenterModule.Tracing
         payloadSize = metadata.serializedKeySize() + metadata.serializedValueSize();
       }
 
-      // The one consume checkpoint for this record in this streams hop: UnwrapIterableAdvice keeps
-      // the kafka-clients instrumentation from setting another. Internal topics are skipped, they
+      // The one consume checkpoint for this record in this streams hop: UnwrapIterableAdvice and
+      // StreamsPollPhase keep the kafka-clients instrumentation from setting another (and from
+      // tracking the DSM transaction, done below). Internal topics are skipped, they
       // are an implementation detail of the topology. The pathway is also written into the record
       // headers, which Kafka Streams forwards to the records it produces downstream, so that the
       // produce checkpoint (and a hop on another instance) chains to this consume.
@@ -437,6 +448,15 @@ public class KafkaStreamTaskInstrumentation extends InstrumenterModule.Tracing
 
       CONSUMER_DECORATE.afterStart(span);
       CONSUMER_DECORATE.onConsume(span, record, node);
+      // The kafka-clients TracingIterator, which these records skip, extracts the DSM transaction
+      // of every consumed record
+      AgentTracer.get()
+          .getDataStreamsMonitoring()
+          .trackTransaction(
+              span,
+              KAFKA_CONSUME_HEADERS,
+              ProcessorRecordContextHeadersAccess.headers(record),
+              DSM_TRANSACTION_SOURCE_READER);
       ContextScope scope = activateSpan(span);
       if (null != queueSpan) {
         queueSpan.finish();
