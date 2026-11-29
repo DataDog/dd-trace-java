@@ -32,6 +32,12 @@ dependencies {
   testImplementation(libs.okhttp3.mockwebserver)
 }
 
+tasks.named<Test>("forkedTest") {
+  // Under JNI checks, native calls work on copies of Java arrays, which exposes code that hands a
+  // native call the same array as input and output. GzippedRequestBodyForkedTest relies on it.
+  jvmArgs("-Xcheck:jni")
+}
+
 extra["minimumBranchCoverage"] = 0.5
 extra["minimumInstructionCoverage"] = 0.8
 extra["excludedClassesCoverage"] = listOf(
@@ -47,9 +53,10 @@ extra["excludedClassesCoverage"] = listOf(
   "datadog.communication.http.OkHttpUtils",
   "datadog.communication.http.OkHttpUtils.1",
   "datadog.communication.http.OkHttpUtils.ByteBufferRequestBody",
+  "datadog.communication.http.OkHttpUtils.CopyingSink",
   "datadog.communication.http.OkHttpUtils.CustomListener",
-  "datadog.communication.http.OkHttpUtils.GZipByteBufferRequestBody",
   "datadog.communication.http.OkHttpUtils.GZipRequestBodyDecorator",
+  "datadog.communication.http.OkHttpUtils.GzipStream",
   "datadog.communication.http.OkHttpUtils.JsonRequestBody",
   "datadog.communication.BackendApiFactory",
   "datadog.communication.BackendApiFactory.Intake",

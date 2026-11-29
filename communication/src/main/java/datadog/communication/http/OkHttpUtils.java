@@ -10,8 +10,10 @@ import datadog.common.socket.UnixDomainSocketFactory;
 import datadog.environment.SystemProperties;
 import datadog.trace.api.Config;
 import datadog.trace.util.AgentProxySelector;
+import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
@@ -20,6 +22,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.GZIPOutputStream;
 import javax.annotation.Nullable;
 import okhttp3.Call;
 import okhttp3.ConnectionPool;
@@ -35,9 +38,11 @@ import okhttp3.Protocol;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import okio.Buffer;
 import okio.BufferedSink;
-import okio.GzipSink;
 import okio.Okio;
+import okio.Sink;
+import okio.Timeout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -301,7 +306,7 @@ public final class OkHttpUtils {
   }
 
   public static RequestBody gzippedMsgpackRequestBodyOf(List<ByteBuffer> buffers) {
-    return new GZipByteBufferRequestBody(buffers);
+    return new GZipRequestBodyDecorator(new ByteBufferRequestBody(buffers));
   }
 
   public static RequestBody gzippedRequestBodyOf(RequestBody delegate) {
@@ -374,26 +379,6 @@ public final class OkHttpUtils {
     }
   }
 
-  private static final class GZipByteBufferRequestBody extends ByteBufferRequestBody {
-    private GZipByteBufferRequestBody(List<ByteBuffer> buffers) {
-      super(buffers);
-    }
-
-    @Override
-    public long contentLength() {
-      return -1;
-    }
-
-    @Override
-    public void writeTo(BufferedSink sink) throws IOException {
-      BufferedSink gzipSink = Okio.buffer(new GzipSink(sink));
-
-      super.writeTo(gzipSink);
-
-      gzipSink.close();
-    }
-  }
-
   private static final class GZipRequestBodyDecorator extends RequestBody {
     private final RequestBody delegate;
 
@@ -412,11 +397,81 @@ public final class OkHttpUtils {
       return -1;
     }
 
+    /**
+     * Writes the gzipped bytes of the delegate. The deflater only sees arrays owned by this call:
+     * Okio's {@code GzipSink} hands it segments of Okio's shared pool and recycles them while the
+     * deflater still holds them. A recycled segment can then come back as the deflater's output,
+     * and under {@code -Xcheck:jni}, where native calls work on copies of both arrays, the stale
+     * input copy is written back last and erases the compressed bytes.
+     */
     @Override
     public void writeTo(BufferedSink sink) throws IOException {
-      BufferedSink gzipSink = Okio.buffer(new GzipSink(sink));
-      delegate.writeTo(gzipSink);
-      gzipSink.close();
+      // never closed: that would close the sink, which belongs to the caller
+      GzipStream gzip = new GzipStream(sink.outputStream());
+      try {
+        BufferedSink uncompressed = Okio.buffer(new CopyingSink(gzip));
+        delegate.writeTo(uncompressed);
+        uncompressed.emit();
+        // only a complete body gets the gzip trailer
+        gzip.finish();
+      } finally {
+        gzip.endDeflater();
+      }
+    }
+  }
+
+  /** Size of the arrays the gzip writer copies through: one Okio segment. */
+  private static final int GZIP_BUFFER_SIZE = 8192;
+
+  /** A {@link GZIPOutputStream} whose deflater can be ended without closing the stream. */
+  private static final class GzipStream extends GZIPOutputStream {
+    private GzipStream(OutputStream out) throws IOException {
+      super(out, GZIP_BUFFER_SIZE);
+    }
+
+    private void endDeflater() {
+      def.end();
+    }
+  }
+
+  /**
+   * Writes to an output stream through an array it owns, so the stream never gets the arrays of
+   * Okio's segment pool.
+   */
+  private static final class CopyingSink implements Sink {
+    private final OutputStream out;
+    private final byte[] copy = new byte[GZIP_BUFFER_SIZE];
+
+    private CopyingSink(OutputStream out) {
+      this.out = out;
+    }
+
+    @Override
+    public void write(Buffer source, long byteCount) throws IOException {
+      long remaining = byteCount;
+      while (remaining > 0) {
+        int read = source.read(copy, 0, (int) Math.min(remaining, copy.length));
+        if (read < 0) {
+          throw new EOFException();
+        }
+        out.write(copy, 0, read);
+        remaining -= read;
+      }
+    }
+
+    @Override
+    public void flush() throws IOException {
+      out.flush();
+    }
+
+    @Override
+    public Timeout timeout() {
+      return Timeout.NONE;
+    }
+
+    @Override
+    public void close() throws IOException {
+      out.close();
     }
   }
 
