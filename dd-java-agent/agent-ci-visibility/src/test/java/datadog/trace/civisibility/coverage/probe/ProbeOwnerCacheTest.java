@@ -31,6 +31,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
  * On a thread with no window open, the owner of the code is looked up from the context again only
  * after a change: a scope becomes active or closes on the thread, the owner's window closes, or a
  * window that was open on the thread closes. Between changes, the thread keeps the owner it found.
+ * A scope whose span is not valid is not a change.
  */
 @ExtendWith(NoDroppedEntries.class)
 class ProbeOwnerCacheTest {
@@ -95,6 +96,40 @@ class ProbeOwnerCacheTest {
     assertEquals(union(WORKER_LINES.get(0), WORKER_LINES.get(2)), outerLines);
     assertEquals(WORKER_LINES.get(1), innerLines);
     assertEquals(WORKER_LINES.get(1), sharedLines(loader));
+  }
+
+  @Test
+  void aScopeWhoseSpanIsNotValidLeavesTheOwnerAsItIs() {
+    FixtureLoader loader = new FixtureLoader(null, FIXTURES);
+    CountDownLatch opened = new CountDownLatch(1);
+    AtomicReference<AgentSpan> span = new AtomicReference<>();
+    // created before the window opens, so it is handed none
+    Thread thread =
+        new Thread(() -> {
+          await(opened);
+          try (ContextScope scope = tracer.activateSpan(span.get())) {
+            run(loader, 0);
+            // the no-op span stops the context from propagating, as around caffeine's maintenance
+            try (ContextScope noop = tracer.activateSpan(AgentTracer.noopSpan())) {
+              run(loader, 1);
+            }
+            run(loader, 2);
+          }
+        });
+    thread.start();
+    TestWindow test = new TestWindow();
+    span.set(test.startTestSpan(tracer));
+    Map<String, BitSet> testLines;
+    try {
+      opened.countDown();
+      join(thread);
+    } finally {
+      span.get().finish();
+      testLines = test.closeAndCollect();
+    }
+
+    assertEquals(union(WORKER_LINES.get(0), WORKER_LINES.get(1), WORKER_LINES.get(2)), testLines);
+    assertTrue(sharedLines(loader).isEmpty());
   }
 
   @Test

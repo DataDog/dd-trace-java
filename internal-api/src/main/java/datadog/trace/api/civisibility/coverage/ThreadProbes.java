@@ -18,9 +18,10 @@ import javax.annotation.Nullable;
  * window has closed.
  *
  * <p>With no window open, the thread looks up its owner again only after its context or its windows
- * change: when a scope becomes active or closes on it, or when its owner's window closes. The
- * tracer does not tell scope listeners about a scope without a span, or about a swap to no scope;
- * after one, the thread keeps its owner until the next change.
+ * change: when a scope becomes active or closes on it, or when its owner's window closes. A scope
+ * whose span is not valid, such as the no-op span that stops the context from propagating, is not a
+ * change. The tracer does not tell scope listeners about a scope without a span, or about a swap to
+ * no scope; after one, the thread keeps its owner until the next change.
  *
  * <p>Only the thread stores into its arrays. A method takes its array at entry and keeps it until
  * it returns, and what an array holds belongs to the owner it was handed out to: a method's lines

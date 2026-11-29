@@ -439,7 +439,11 @@ public final class ProbeRecorder {
    */
   @Nullable
   private static CoverageWindow testWindow() {
-    AgentSpan span = activeSpan();
+    return testWindow(activeSpan());
+  }
+
+  @Nullable
+  private static CoverageWindow testWindow(@Nullable AgentSpan span) {
     if (span == null) {
       return null;
     }
@@ -466,16 +470,29 @@ public final class ProbeRecorder {
    * owner follows the new context from the next method entry. On a thread with a window open, the
    * code that a scope carrying another test's context runs belongs to that test while its window is
    * open, and to Shared after it closed; a scope that carries no test leaves the owner as it is.
+   *
+   * <p>A scope whose span is not valid, such as the no-op span that stops the context from
+   * propagating, leaves the owner as it is on every thread: the code it runs belongs to the context
+   * around it.
    */
   static void scopeActivated() {
     ThreadProbes threadProbes = registeredFor(ThreadIds.of(Thread.currentThread()));
-    if (threadProbes != null) {
+    if (threadProbes == null) {
+      return;
+    }
+    if (threadProbes.isBusy()) {
       threadProbes.contextChanged();
-      if (threadProbes.hasOpenWindow() && !threadProbes.isBusy()) {
-        CoverageWindow window = testWindow();
-        if (window != null) {
-          threadProbes.scopeActivated(window);
-        }
+      return;
+    }
+    AgentSpan span = activeSpan();
+    if (span != null && !span.isValid()) {
+      return;
+    }
+    threadProbes.contextChanged();
+    if (threadProbes.hasOpenWindow()) {
+      CoverageWindow window = testWindow(span);
+      if (window != null) {
+        threadProbes.scopeActivated(window);
       }
     }
   }
