@@ -1,0 +1,23 @@
+plugins {
+  id 'dd-trace-java.module.instrumentation'
+}
+
+muzzle {
+  pass {
+    group = "com.squareup.okhttp3"
+    module = "okhttp"
+    versions = "[4.3.0,)"
+    assertInverse = true
+  }
+}
+
+dependencies {
+  compileOnly group: 'com.squareup.okhttp3', name: 'okhttp', version: '4.3.0'
+
+  testImplementation group: 'com.squareup.okhttp3', name: 'okhttp', version: '4.3.0'
+}
+
+tasks.withType(Test).configureEach {
+  // the line probes' recorder reads thread ids through the JDK's internal Unsafe
+  conditionalJvmArgs(it, JavaVersion.VERSION_1_9, ['--add-exports', 'java.base/jdk.internal.misc=ALL-UNNAMED'])
+}
