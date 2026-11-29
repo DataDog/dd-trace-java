@@ -41,9 +41,9 @@ class GzippedRequestBodyForkedTest {
   }
 
   @TableTest({
-    "scenario                                  | body     ",
-    "gzipped msgpack buffers                   | MSGPACK  ",
-    "gzipped multipart body as coverage sends  | MULTIPART"
+    "scenario                                 | body     ",
+    "gzipped msgpack buffers                  | MSGPACK  ",
+    "gzipped multipart body as coverage sends | MULTIPART"
   })
   void gzippedBodyInflatesToTheBytesOfTheBodyItWraps(Body body) throws IOException {
     // payloads that compress to one to three Okio segments

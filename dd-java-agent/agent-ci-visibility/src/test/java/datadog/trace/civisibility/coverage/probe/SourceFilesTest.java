@@ -110,7 +110,7 @@ class SourceFilesTest {
     BitSet fileLines = lines.get("src/test/java/" + FIXTURE_DIRECTORY + "CoverageFixture.java");
     assertNotNull(fileLines, lines.keySet().toString());
     assertTrue(
-        fileLines.get(133) && fileLines.get(134) && fileLines.get(140), fileLines.toString());
+        fileLines.get(139) && fileLines.get(140) && fileLines.get(146), fileLines.toString());
   }
 
   @Test
