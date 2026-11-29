@@ -52,9 +52,9 @@ class ProbeCatchUpForkedTest {
   private static final String PLAIN_INTERFACE = PACKAGE + "PlainInterface";
   private static final String PROBED_BASE = PACKAGE + "ProbedBase";
   private static final String PROBED_HELPER = PACKAGE + "ProbedHelper";
+  private static final String PLAIN_HELPER = PACKAGE + "PlainHelper";
   private static final String EAGER_HELPER_CALLEE = PACKAGE + "EagerHelperCallee";
   private static final String EXCLUDED_PACKAGE = PACKAGE + "excluded.";
-  private static final String CANARY = ProbeCatchUpTransformer.Canary.class.getName();
 
   /** What the stand-in for an integration adds to the result of {@code ProbedBase.probed}. */
   private static final int INTEGRATION_ADDS = 100;
@@ -77,11 +77,14 @@ class ProbeCatchUpForkedTest {
   /** The lines that the helper's supertypes run, reported by reference instrumentation. */
   private static Map<String, BitSet> referenceLines;
 
+  private static Instrumentation instrumentation;
+  private static ProbeClassTransformer probes;
+
   @BeforeAll
   static void setUp() throws Exception {
     referenceLines = referenceLinesOfTheHelper();
-    Instrumentation instrumentation = ByteBuddyAgent.install();
-    ProbeClassTransformer probes =
+    instrumentation = ByteBuddyAgent.install();
+    probes =
         new ProbeClassTransformer(name ->
             name.startsWith(internalName(PACKAGE))
                 && !name.startsWith(internalName(EXCLUDED_PACKAGE)));
@@ -120,9 +123,10 @@ class ProbeCatchUpForkedTest {
     runTrigger(loader);
 
     assertEquals(
-        singletonList(names(HELPER_BASE, HELPER_INTERFACE, PLAIN_INTERFACE)),
+        singletonList(names(HELPER_BASE, HELPER_INTERFACE)),
         sortedRequests(),
-        "the queued supertypes: neither the helper, nor boot classes, nor excluded ones");
+        "the queued supertypes: neither the helper, nor boot classes, nor excluded ones, nor an"
+            + " interface without code");
     assertEquals(
         names(TRIGGER, HELPER_BASE, HELPER_INTERFACE),
         probedClasses(loader),
@@ -170,16 +174,14 @@ class ProbeCatchUpForkedTest {
     Class.forName(TRIGGER, true, loader);
 
     assertEquals(emptyList(), FAILURES);
-    assertEquals(
-        singletonList(singletonList(CANARY)), RETRANSFORMED, "requests inside the transform");
+    assertEquals(emptyList(), RETRANSFORMED, "requests inside the transform");
     assertEquals(singletonList(names(TRIGGER, EAGER_HELPER_CALLEE)), probedInside);
 
     // the next entry outside the transform, once the wait is over, gives the probes
     TimeUnit.NANOSECONDS.sleep(10 * ProbeCatchUpTransformer.FIRST_WAIT_NANOS);
     runTrigger(loader);
 
-    assertEquals(
-        singletonList(names(HELPER_BASE, HELPER_INTERFACE, PLAIN_INTERFACE)), sortedRequests());
+    assertEquals(singletonList(names(HELPER_BASE, HELPER_INTERFACE)), sortedRequests());
     assertEquals(
         names(TRIGGER, EAGER_HELPER_CALLEE, HELPER_BASE, HELPER_INTERFACE), probedClasses(loader));
     assertEquals(referenceLinesOf(CAUGHT_UP_SOURCES), linesOfTheHelper(loader));
@@ -201,7 +203,7 @@ class ProbeCatchUpForkedTest {
 
     assertEquals(emptyList(), FAILURES);
     assertEquals(4 + INTEGRATION_ADDS, probed(helper), "the integration's change was undone");
-    assertEquals(emptyList(), sortedRequests(), "requests inside the transform");
+    assertEquals(emptyList(), RETRANSFORMED, "requests inside the transform");
 
     TimeUnit.NANOSECONDS.sleep(10 * ProbeCatchUpTransformer.FIRST_WAIT_NANOS);
     runTrigger(loader);
@@ -228,6 +230,34 @@ class ProbeCatchUpForkedTest {
         1,
         ProbeRecorder.getDroppedEntryCount() - dropped,
         "entries that the recorder turned away while the catch-up ran");
+  }
+
+  @Test
+  void interfacesWithoutCodeAreNotRetransformed() throws Exception {
+    ClassLoader loader = fixtureLoader();
+    insideTransform = () -> inject(loader, PLAIN_HELPER);
+
+    Class.forName(TRIGGER, true, loader);
+    runTrigger(loader);
+
+    assertEquals(emptyList(), FAILURES);
+    assertEquals(emptyList(), RETRANSFORMED);
+    assertFalse(ProbeCatchUpTransformer.hasCode(Class.forName(PLAIN_INTERFACE, false, loader)));
+    assertTrue(ProbeCatchUpTransformer.hasCode(Class.forName(HELPER_INTERFACE, false, loader)));
+  }
+
+  @Test
+  void noClassIsQueuedIfTheFirstTransformDoesNotFindTheJdkCallOfTransformers() throws Exception {
+    ClassLoader loader = fixtureLoader();
+    ProbeCatchUpTransformer transformer =
+        new ProbeCatchUpTransformer(recordingRetransforms(instrumentation), probes);
+    // called here rather than by the JDK, the transformer finds no call of transformers
+    transformer.transform(loader, internalName(TRIGGER), null, null, new byte[0]);
+
+    transformer.helpersInjected(singletonList(Class.forName(HELPER, false, loader)));
+    transformer.insertProbes();
+
+    assertEquals(emptyList(), RETRANSFORMED);
   }
 
   private static int probed(Object helper) throws Exception {
@@ -388,13 +418,11 @@ class ProbeCatchUpForkedTest {
     return count;
   }
 
-  /** The requests to retransform queued classes, each sorted, without the canary's. */
+  /** The requests to retransform queued classes, each sorted. */
   private static List<Set<String>> sortedRequests() {
     List<Set<String>> requests = new ArrayList<>();
     for (List<String> request : RETRANSFORMED) {
-      if (!request.equals(singletonList(CANARY))) {
-        requests.add(new TreeSet<>(request));
-      }
+      requests.add(new TreeSet<>(request));
     }
     return requests;
   }
