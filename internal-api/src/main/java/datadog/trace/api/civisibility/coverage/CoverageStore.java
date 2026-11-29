@@ -40,6 +40,15 @@ public interface CoverageStore extends TestReportHolder {
     return null;
   }
 
+  /**
+   * The scope of the data sources whose run the store's test is credited with, which the test
+   * reports, or {@code null} if it reports none.
+   */
+  @Nullable
+  default String getDataSourceScope() {
+    return null;
+  }
+
   interface Factory extends Registry {
     CoverageStore create(@Nullable TestIdentifier testIdentifier);
 

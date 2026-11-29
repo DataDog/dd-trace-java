@@ -16,6 +16,7 @@ import datadog.trace.api.civisibility.telemetry.CiVisibilityCountMetric;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityDistributionMetric;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
 import datadog.trace.api.civisibility.telemetry.tag.CoverageErrorType;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.civisibility.coverage.CoverageErrors;
 import datadog.trace.civisibility.source.SourcePathResolver;
 import java.util.ArrayList;
@@ -25,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,15 +35,27 @@ import org.slf4j.LoggerFactory;
  * Line coverage of one test, collected by the probes that {@link ProbeClassTransformer} inserts.
  * The window opens when the store is created, taking over the window of the test's preparation (see
  * {@link TestPreparationWindow}), and closes when the test reports. The report adds the setup of
- * the suites the test runs in (see {@link SuiteSetupWindow}), and the part of their enumeration
- * that ran before the test reported, if credited. It is built later, on the thread that serializes
- * it.
+ * the suites the test runs in (see {@link SuiteSetupWindow}), and all of their enumeration, if
+ * credited. It is built later, on the thread that serializes it. The report of a test that waits
+ * for such an enumeration to end is carried by a span of its own (see {@link CoverageCarriers}),
+ * not by the test's span.
  */
 public final class ProbeCoverageStore extends CoverageWindow implements CoverageStore {
+
+  /** The data source scope of a test credited with all of its template's enumeration. */
+  static final String THEORY_ROWS = "theory-rows";
 
   private static final Logger log = LoggerFactory.getLogger(ProbeCoverageStore.class);
 
   private static final AtomicBoolean WARNED_NO_SOURCE_FILE_FOUND = new AtomicBoolean();
+
+  private static final SuiteSetupWindow.HeldReport.Sender HELD_REPORT_SENDER =
+      ProbeCoverageStore::sendHeldReports;
+
+  /** The reports held now, and the probe words of their tests' own hits. */
+  private static final AtomicLong HELD_REPORTS = new AtomicLong();
+
+  private static final AtomicLong HELD_WORDS = new AtomicLong();
 
   private final CiVisibilityMetricCollector metrics;
   private final SourceFiles sourceFiles;
@@ -56,6 +70,9 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
   private long testSpanId;
   private TestReport report;
   private boolean reportFailed;
+
+  /** Set if the report waited for enumerations to end; a carrier span then carries it. */
+  @Nullable private HeldTestReport heldReport;
 
   private ProbeCoverageStore(
       CiVisibilityMetricCollector metrics,
@@ -79,13 +96,23 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
     synchronized (reportLock) {
       if (hits == null) {
         hits = closedHits;
-        // the test is credited with what the enumeration of its suite ran until now
-        enumerationHits = SuiteSetupWindow.enumerationHits(suiteSetupHits);
         this.testSessionId = testSessionId;
         this.testSuiteId = testSuiteId;
         this.testSpanId = testSpanId;
+        if (SuiteSetupWindow.creditsEnumeration(suiteSetupHits)) {
+          HeldTestReport held = new HeldTestReport(this, closedHits);
+          if (SuiteSetupWindow.hold(suiteSetupHits, held)) {
+            heldReport = held;
+            held.count();
+          }
+        }
+        if (heldReport == null) {
+          // the enumerations the test is credited with, if any, ended
+          enumerationHits = SuiteSetupWindow.enumerationHits(suiteSetupHits);
+        }
       }
-      return hasLines();
+      // a held report gets the lines of its enumerations once they end
+      return heldReport != null || hasLines();
     }
   }
 
@@ -112,6 +139,16 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
     return "probes";
   }
 
+  /**
+   * A test skipped before it started has no setup hits, so it is not credited with an enumeration
+   * either.
+   */
+  @Nullable
+  @Override
+  public String getDataSourceScope() {
+    return SuiteSetupWindow.creditsEnumeration(suiteSetupHits) ? THEORY_ROWS : null;
+  }
+
   @Override
   public void setTestTraceId(DDTraceId testTraceId) {
     bindTrace(testTraceId);
@@ -132,7 +169,20 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
   @Override
   public TestReport getReport() {
     synchronized (reportLock) {
-      if (report == null && !reportFailed && testSessionId != null && hasLines()) {
+      // a held report is carried by a span of its own
+      return heldReport == null ? buildReportOnce() : null;
+    }
+  }
+
+  /** Holds {@link #reportLock}. */
+  @Nullable
+  private TestReport buildReportOnce() {
+    if (report == null && !reportFailed && testSessionId != null) {
+      if (heldReport != null) {
+        // the enumerations ended, so this is all of them
+        enumerationHits = SuiteSetupWindow.enumerationHits(suiteSetupHits);
+      }
+      if (hasLines()) {
         try {
           report = buildReport();
         } catch (Throwable error) {
@@ -146,8 +196,8 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
         hits = Collections.emptyList();
         enumerationHits = Collections.emptyList();
       }
-      return report;
     }
+    return report;
   }
 
   private TestReport buildReport() {
@@ -210,6 +260,78 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
     }
   }
 
+  /** Sends the reports that their enumerations released, in carrier traces. Never throws. */
+  private static void sendHeldReports(List<SuiteSetupWindow.HeldReport> released) {
+    try {
+      List<CoverageStore> carried = new ArrayList<>(released.size());
+      for (SuiteSetupWindow.HeldReport report : released) {
+        carried.add((HeldTestReport) report);
+      }
+      CoverageCarriers.write(AgentTracer.get(), "test_coverage", carried);
+    } catch (Throwable error) {
+      PatcherStats.add("probes: held coverage reports that could not be sent", released.size());
+      CoverageErrors.log("send the code coverage reports", released.size() + " tests", error);
+    }
+  }
+
+  /**
+   * The report of a test that waits for the enumerations it is credited with to end, and the store
+   * of the span that then carries it.
+   */
+  private static final class HeldTestReport extends SuiteSetupWindow.HeldReport
+      implements CoverageStore {
+
+    private final ProbeCoverageStore store;
+
+    /** The probe words of the test's own hits, which the store keeps until the report is built. */
+    private final long words;
+
+    private boolean countedAsHeld; // guarded by the store's reportLock
+
+    HeldTestReport(ProbeCoverageStore store, List<ClassHits> ownHits) {
+      super(HELD_REPORT_SENDER);
+      this.store = store;
+      long ownWords = 0;
+      for (ClassHits classHits : ownHits) {
+        ownWords += classHits.probes.length;
+      }
+      this.words = ownWords;
+    }
+
+    /** Counts the report as held, until it is built. Holds the store's reportLock. */
+    void count() {
+      countedAsHeld = true;
+      PatcherStats.count("probes: test reports held until their template's enumeration ended");
+      PatcherStats.max("probes: peak test reports held at once", HELD_REPORTS.incrementAndGet());
+      PatcherStats.max(
+          "probes: peak probe words of held test reports at once", HELD_WORDS.addAndGet(words));
+    }
+
+    @Override
+    public CoverageProbes getProbes() {
+      return NoOpProbes.INSTANCE;
+    }
+
+    @Override
+    public boolean report(DDTraceId testSessionId, Long testSuiteId, long testSpanId) {
+      return true;
+    }
+
+    @Nullable
+    @Override
+    public TestReport getReport() {
+      synchronized (store.reportLock) {
+        TestReport report = store.buildReportOnce();
+        if (countedAsHeld) {
+          countedAsHeld = false;
+          HELD_REPORTS.decrementAndGet();
+          HELD_WORDS.addAndGet(-words);
+        }
+        return report;
+      }
+    }
+  }
+
   /** Creates one store per test. */
   public static final class Factory implements CoverageStore.Factory {
 
@@ -229,6 +351,12 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
     @Override
     public void reportShared(DDTraceId testSessionId) {
       TestPreparationWindow.discardConstructionHits();
+      try {
+        int held = SuiteSetupWindow.endRunningEnumerations();
+        PatcherStats.add("probes: test reports held by enumerations that never ended", held);
+      } catch (Throwable error) {
+        CoverageErrors.log("send the held code coverage reports", "the session", error);
+      }
       SharedCoverageReporter.report(sourceFiles, testSessionId);
       try {
         ProbeLosses.warnOnce();

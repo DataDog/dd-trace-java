@@ -50,6 +50,13 @@ final class PatcherStats {
     }
   }
 
+  /** Keeps the largest value of a measure. */
+  static void max(String measure, long value) {
+    if (DIRECTORY != null) {
+      COUNTS.computeIfAbsent(measure, key -> new AtomicLong()).accumulateAndGet(value, Math::max);
+    }
+  }
+
   private static void write() {
     File file = new File(DIRECTORY, PidHelper.getPid() + ".txt");
     try (Writer writer = new OutputStreamWriter(new FileOutputStream(file), UTF_8)) {

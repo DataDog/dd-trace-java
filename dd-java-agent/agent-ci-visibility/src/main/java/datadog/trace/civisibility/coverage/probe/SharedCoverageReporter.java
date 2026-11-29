@@ -1,9 +1,8 @@
 package datadog.trace.civisibility.coverage.probe;
 
-import static datadog.trace.civisibility.Constants.CI_VISIBILITY_INSTRUMENTATION_NAME;
+import static java.util.Collections.singletonList;
 
 import datadog.trace.api.DDTraceId;
-import datadog.trace.api.civisibility.CIConstants;
 import datadog.trace.api.civisibility.coverage.CoverageProbes;
 import datadog.trace.api.civisibility.coverage.CoverageStore;
 import datadog.trace.api.civisibility.coverage.NoOpProbes;
@@ -11,12 +10,7 @@ import datadog.trace.api.civisibility.coverage.ProbeRecorder;
 import datadog.trace.api.civisibility.coverage.SharedPart;
 import datadog.trace.api.civisibility.coverage.TestReport;
 import datadog.trace.api.civisibility.coverage.TestReportFileEntry;
-import datadog.trace.api.gateway.RequestContextSlot;
-import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
-import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
-import datadog.trace.bootstrap.instrumentation.api.TagContext;
-import datadog.trace.civisibility.domain.TestContextImpl;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
@@ -29,8 +23,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Reports Shared: the lines that the process ran and that no test owns, as one record per part of
  * {@link SharedPart}. A record names its part in place of a span id. It is carried by a span that
- * only the coverage payload writes, and it is sent in a payload of its own, so that an intake that
- * rejects such records still takes the records of the tests.
+ * only the coverage payload writes (see {@link CoverageCarriers}), and it is sent in a payload of
+ * its own, so that an intake that rejects such records still takes the records of the tests.
  */
 final class SharedCoverageReporter {
 
@@ -48,7 +42,7 @@ final class SharedCoverageReporter {
       // sends the records of the tests that ran so far
       tracer.flush();
       for (TestReport report : reports) {
-        writeCarrierSpan(tracer, report);
+        CoverageCarriers.write(tracer, "shared_coverage", singletonList(new SharedReport(report)));
       }
       // sends the Shared records before any later test adds its record to their payload
       tracer.flush();
@@ -84,19 +78,6 @@ final class SharedCoverageReporter {
       }
     }
     return reports;
-  }
-
-  private static void writeCarrierSpan(AgentTracer.TracerAPI tracer, TestReport report) {
-    AgentSpan span =
-        tracer
-            .buildSpan(CI_VISIBILITY_INSTRUMENTATION_NAME, "shared_coverage")
-            .ignoreActiveSpan()
-            .asChildOf(new TagContext(CIConstants.CIAPP_TEST_ORIGIN, null))
-            .withRequestContextData(
-                RequestContextSlot.CI_VISIBILITY, new TestContextImpl(new SharedReport(report)))
-            .start();
-    span.setSpanType(InternalSpanTypes.TEST_SHARED_COVERAGE);
-    span.finish();
   }
 
   /** Gives the coverage payload the record that a carrier span carries. */

@@ -7,7 +7,9 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.annotation.Nullable;
 
 /**
@@ -19,10 +21,11 @@ import javax.annotation.Nullable;
  * teardown belongs to no test.
  *
  * <p>A suite that yields its tests while it runs, such as a JUnit 5 test template that computes the
- * arguments of each invocation from a data source, can also credit that whole enumeration to its
- * tests (see {@link #ENUMERATION_PROPERTY}). What the suite's thread runs from one hand-over to the
- * next is then setup too: it goes to the suite setup part of Shared, and each test of the suite is
- * credited with what the enumeration ran until the test reports.
+ * arguments of each invocation from a data source, also credits that whole enumeration to its
+ * tests, unless {@link #ENUMERATION_PROPERTY} turns that off. What the suite's thread runs from one
+ * hand-over to the next is then setup too: it goes to the suite setup part of Shared, and each test
+ * of the suite is credited with all of the enumeration. The report of a test that ends before the
+ * enumeration does waits for it (see {@link #hold}).
  *
  * <p>A framework integration calls {@link #open} when a suite starts, {@link #handOver} on the same
  * thread when the suite hands its context to a child, {@link #endEnumeration} once the suite
@@ -32,7 +35,8 @@ public final class SuiteSetupWindow extends CoverageWindow {
 
   /**
    * Whether the tests of a suite that yields them while it runs are credited with all of that
-   * enumeration, rather than with what the suite ran before its first test only.
+   * enumeration, rather than with what the suite ran before its first test only. On unless set to
+   * {@code false} or {@code 0}.
    */
   public static final String ENUMERATION_PROPERTY =
       "dd.civisibility.experiment.coverage.theory.rows";
@@ -44,6 +48,9 @@ public final class SuiteSetupWindow extends CoverageWindow {
 
   /** The setup hits that the tests of each running suite are credited with, by suite. */
   private static final Map<Object, Hits> HITS = new ConcurrentHashMap<>();
+
+  /** The enumerations that did not end yet, so that none keeps a report held for good. */
+  private static final Set<Enumeration> RUNNING = ConcurrentHashMap.newKeySet();
 
   static volatile boolean enabled;
 
@@ -61,7 +68,8 @@ public final class SuiteSetupWindow extends CoverageWindow {
 
   /** Called by {@link TestPreparationWindow#enable}. */
   static void enable() {
-    creditingEnumeration = Boolean.parseBoolean(SystemProperties.get(ENUMERATION_PROPERTY));
+    String crediting = SystemProperties.get(ENUMERATION_PROPERTY);
+    creditingEnumeration = !"false".equalsIgnoreCase(crediting) && !"0".equals(crediting);
     enabled = true;
   }
 
@@ -93,8 +101,8 @@ public final class SuiteSetupWindow extends CoverageWindow {
 
   /**
    * The suite hands its context to a child on this thread: its setup, if still open, ends. The
-   * child's own preparation is not setup. A suite that credits its enumeration to its tests gives
-   * them what it ran since the previous hand-over.
+   * child's own preparation is not setup. A suite that credits its enumeration to its tests adds
+   * what it ran since the previous hand-over to that enumeration.
    */
   public static void handOver(Object suite) {
     SuiteSetupWindow window = OPEN.get();
@@ -109,10 +117,12 @@ public final class SuiteSetupWindow extends CoverageWindow {
     EnumerationWindow enumerationWindow = OPEN_ENUMERATION.get();
     if (enumerationWindow != null && enumerationWindow.suite == suite) {
       OPEN_ENUMERATION.remove();
-      boolean innermost = enumerationWindow.isInnermost();
-      enumerationWindow.end();
-      if (innermost) {
+      if (enumerationWindow.isInnermost()) {
+        enumerationWindow.end();
         OPEN_ENUMERATION.set(new EnumerationWindow(suite, enumerationWindow.enumeration));
+      } else {
+        // a window opened after the enumeration's is still open, so the enumeration ends here
+        enumerationWindow.endEnumeration();
       }
     }
   }
@@ -129,11 +139,14 @@ public final class SuiteSetupWindow extends CoverageWindow {
     EnumerationWindow window = OPEN_ENUMERATION.get();
     if (window != null && window.isInnermost()) {
       OPEN_ENUMERATION.remove();
-      window.end();
+      window.endEnumeration();
     }
   }
 
-  /** The suite finished: its setup ends if no child started, and its hits are dropped. */
+  /**
+   * The suite finished: its setup ends if no child started, its enumeration ends if it still runs,
+   * as when the suite threw while it enumerated, and its hits are dropped.
+   */
   public static void finish(Object suite) {
     SuiteSetupWindow window = OPEN.get();
     if (window != null && window.suite == suite) {
@@ -141,12 +154,26 @@ public final class SuiteSetupWindow extends CoverageWindow {
       // no test ran after this setup
       ProbeRecorder.addSuiteSetupHits(window.close());
     }
+    HITS.remove(suite);
     EnumerationWindow enumerationWindow = OPEN_ENUMERATION.get();
     if (enumerationWindow != null && enumerationWindow.suite == suite) {
       OPEN_ENUMERATION.remove();
-      enumerationWindow.end();
+      enumerationWindow.endEnumeration();
     }
-    HITS.remove(suite);
+  }
+
+  /**
+   * Ends the enumerations that did not end, once all tests of the process ran, so that the reports
+   * they hold are sent with what they enumerated so far.
+   *
+   * @return how many reports they held
+   */
+  public static int endRunningEnumerations() {
+    int held = 0;
+    for (Enumeration enumeration : RUNNING) {
+      held += enumeration.end();
+    }
+    return held;
   }
 
   /** Whether {@code window} is the window of a suite's setup or enumeration. */
@@ -170,9 +197,36 @@ public final class SuiteSetupWindow extends CoverageWindow {
     return false;
   }
 
+  /** Whether a suite in {@code hits} credits its tests with its enumeration. */
+  public static boolean creditsEnumeration(@Nullable Hits hits) {
+    for (Hits suiteHits = hits; suiteHits != null; suiteHits = suiteHits.outer) {
+      if (suiteHits.enumeration != null) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /**
-   * What the enumerations of the suites in {@code hits} ran so far, which a test that reports now
-   * is credited with, one record per class and suite. The records do not change.
+   * Holds the report of a test credited with the enumerations of the suites in {@code hits} until
+   * the last of them that did not end yet ends, which then gives the report to its sender.
+   *
+   * @return whether the report is held; if not, those enumerations ended, and the report can be
+   *     built now with all of them (see {@link #enumerationHits})
+   */
+  public static boolean hold(@Nullable Hits hits, HeldReport report) {
+    for (Hits suiteHits = hits; suiteHits != null; suiteHits = suiteHits.outer) {
+      if (suiteHits.enumeration != null) {
+        suiteHits.enumeration.hold(report);
+      }
+    }
+    // an enumeration that ended meanwhile left the report to this call
+    return report.holders.decrementAndGet() > 0;
+  }
+
+  /**
+   * What the enumerations of the suites in {@code hits} ran so far, one record per class and suite:
+   * all of it once they ended. The records do not change.
    */
   public static List<ClassHits> enumerationHits(@Nullable Hits hits) {
     List<ClassHits> enumerated = Collections.emptyList();
@@ -200,7 +254,11 @@ public final class SuiteSetupWindow extends CoverageWindow {
   private Enumeration end() {
     List<ClassHits> hits = close();
     ProbeRecorder.addSuiteSetupHits(hits);
-    Enumeration enumeration = creditsEnumeration ? new Enumeration() : null;
+    Enumeration enumeration = null;
+    if (creditsEnumeration) {
+      enumeration = new Enumeration();
+      RUNNING.add(enumeration);
+    }
     Hits suiteHits =
         hits.isEmpty() && enumeration == null ? outerHits : new Hits(hits, outerHits, enumeration);
     if (suiteHits != null) {
@@ -224,6 +282,45 @@ public final class SuiteSetupWindow extends CoverageWindow {
     }
   }
 
+  /**
+   * The report of a test that waits until the enumerations it is credited with ended, so that it is
+   * credited with all of them.
+   */
+  public abstract static class HeldReport {
+
+    /** Gives the reports that their enumerations released to whoever sends them. */
+    public interface Sender {
+      /**
+       * Called with no lock held, on the thread that ended the last enumeration that held the
+       * reports. Must not throw.
+       */
+      void send(List<HeldReport> reports);
+    }
+
+    private final Sender sender;
+
+    /** The enumerations that hold the report, plus one until {@link #hold} returns. */
+    private final AtomicInteger holders = new AtomicInteger(1);
+
+    protected HeldReport(Sender sender) {
+      this.sender = sender;
+    }
+
+    /** Gives each run of reports that have the same sender to that sender in one call. */
+    static void send(List<HeldReport> reports) {
+      int start = 0;
+      while (start < reports.size()) {
+        Sender sender = reports.get(start).sender;
+        int end = start + 1;
+        while (end < reports.size() && reports.get(end).sender == sender) {
+          end++;
+        }
+        sender.send(reports.subList(start, end));
+        start = end;
+      }
+    }
+  }
+
   /** What a suite's thread runs between two hand-overs of the suite's enumeration. */
   private static final class EnumerationWindow extends CoverageWindow {
     final Object suite;
@@ -234,16 +331,24 @@ public final class SuiteSetupWindow extends CoverageWindow {
       this.enumeration = enumeration;
     }
 
+    /** Closes the window into the enumeration and into the suite setup part of Shared. */
     void end() {
       List<ClassHits> hits = close();
       ProbeRecorder.addSuiteSetupHits(hits);
       enumeration.add(hits);
     }
+
+    /** Closes the enumeration's last window, which ends the enumeration. */
+    void endEnumeration() {
+      end();
+      enumeration.end();
+    }
   }
 
   /**
-   * What a suite's enumeration ran so far, one record per class. The suite's thread adds to it; the
-   * suite's tests read it when they report, from any thread.
+   * What a suite's enumeration ran so far, one record per class, and the reports of its tests that
+   * wait for it to end. The suite's thread adds to it; the suite's tests read it when they report,
+   * from any thread.
    */
   static final class Enumeration {
     /** A record is not changed once it is in this list; a list is not changed once published. */
@@ -251,6 +356,9 @@ public final class SuiteSetupWindow extends CoverageWindow {
 
     /** The position in {@link #hits} of the record of each class. Used by the suite's thread. */
     private final Map<Integer, Integer> positions = new HashMap<>();
+
+    /** The reports held until the enumeration ends; null once it ended. Guarded by this. */
+    @Nullable private List<HeldReport> held = new ArrayList<>();
 
     /** Adds the records of a closed window, which nothing else changes. */
     void add(List<ClassHits> added) {
@@ -278,6 +386,41 @@ public final class SuiteSetupWindow extends CoverageWindow {
       if (next != null) {
         hits = next;
       }
+    }
+
+    /** Holds a report until the enumeration ends, unless it ended. */
+    synchronized void hold(HeldReport report) {
+      if (held != null) {
+        report.holders.incrementAndGet();
+        held.add(report);
+      }
+    }
+
+    /**
+     * Ends the enumeration, once its last window closed: a test that reports from now on is
+     * credited with all of it. Gives the reports it held that no other enumeration holds to their
+     * senders. Does nothing once it ended.
+     *
+     * @return how many reports it held
+     */
+    int end() {
+      List<HeldReport> taken;
+      synchronized (this) {
+        taken = held;
+        held = null;
+      }
+      if (taken == null) {
+        return 0;
+      }
+      RUNNING.remove(this);
+      List<HeldReport> released = new ArrayList<>(taken.size());
+      for (HeldReport report : taken) {
+        if (report.holders.decrementAndGet() == 0) {
+          released.add(report);
+        }
+      }
+      HeldReport.send(released);
+      return taken.size();
     }
 
     /** The union of two probe sets, or null if {@code added} has no probe {@code probes} lacks. */
