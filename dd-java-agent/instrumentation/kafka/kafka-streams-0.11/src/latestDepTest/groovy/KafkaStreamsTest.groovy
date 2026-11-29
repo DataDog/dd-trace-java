@@ -31,6 +31,8 @@ class KafkaStreamsTest extends InstrumentationSpecification {
   static final STREAM_PROCESSED = "test.processed"
   static final DSM_PENDING = "test.dsm.pending"
   static final DSM_PROCESSED = "test.dsm.processed"
+  static final DSM_APPLICATION_ID = "dsm-application"
+  static final DSM_SENDER_GROUP = "dsm-sender"
 
   @Shared
   private EmbeddedKafkaBroker embeddedKafka
@@ -301,11 +303,11 @@ class KafkaStreamsTest extends InstrumentationSpecification {
     def producerProps = KafkaTestUtils.producerProps(embeddedKafka.getBrokersAsString())
     def config = new Properties()
     config.putAll(producerProps)
-    config.put(StreamsConfig.APPLICATION_ID_CONFIG, "dsm-application")
+    config.put(StreamsConfig.APPLICATION_ID_CONFIG, DSM_APPLICATION_ID)
     config.put(StreamsConfig.DEFAULT_KEY_SERDE_CLASS_CONFIG, Serdes.String().getClass().getName())
     config.put(StreamsConfig.DEFAULT_VALUE_SERDE_CLASS_CONFIG, Serdes.String().getClass().getName())
 
-    def consumerFactory = new DefaultKafkaConsumerFactory<String, String>(KafkaTestUtils.consumerProps("dsm-sender", "false", embeddedKafka))
+    def consumerFactory = new DefaultKafkaConsumerFactory<String, String>(KafkaTestUtils.consumerProps(DSM_SENDER_GROUP, "false", embeddedKafka))
     def consumerContainer = new KafkaMessageListenerContainer<>(consumerFactory, new ContainerProperties(DSM_PROCESSED))
     def records = new LinkedBlockingQueue<ConsumerRecord<String, String>>()
     consumerContainer.setupMessageListener(new MessageListener<String, String>() {
@@ -345,15 +347,14 @@ class KafkaStreamsTest extends InstrumentationSpecification {
     TEST_DATA_STREAMS_WRITER.waitForGroups(4)
     // give any extra (duplicate) checkpoints a chance to be flushed too
     Thread.sleep(2000)
-    TEST_DATA_STREAMS_WRITER.waitForGroups(4)
-    def groups = TEST_DATA_STREAMS_WRITER.groups.findAll { it.tags.toString().contains("test.dsm.") || it.tags.toString().contains("dsm-application") }
+    def groups = TEST_DATA_STREAMS_WRITER.groups.findAll { it.tags.toString().contains("test.dsm.") || it.tags.toString().contains(DSM_APPLICATION_ID) }
     .unique(false) { [it.hash, it.parentHash] } // a pathway node can be flushed in several buckets
 
     then:
     received*.value() == ["one", "two", "three"]
 
     // no checkpoint uses the application id as the topic (swapped topic/group)
-    groups.every { !it.tags.hasAllTags("topic:dsm-application") && !it.tags.hasAllTags("group:" + DSM_PENDING) }
+    groups.every { !it.tags.hasAllTags("topic:" + DSM_APPLICATION_ID) && !it.tags.hasAllTags("group:" + DSM_PENDING) }
 
     def origin = groups.findAll { it.tags.hasAllTags("direction:out", "topic:" + DSM_PENDING) }
     origin.size() == 1
@@ -362,7 +363,7 @@ class KafkaStreamsTest extends InstrumentationSpecification {
     // exactly one consume checkpoint for the streams hop, chained to the upstream produce
     def streamsConsume = groups.findAll { it.tags.hasAllTags("direction:in", "topic:" + DSM_PENDING) }
     streamsConsume.size() == 1
-    streamsConsume[0].tags.hasAllTags("direction:in", "group:dsm-application", "topic:" + DSM_PENDING, "type:kafka")
+    streamsConsume[0].tags.hasAllTags("direction:in", "group:" + DSM_APPLICATION_ID, "topic:" + DSM_PENDING, "type:kafka")
     streamsConsume[0].parentHash == origin[0].hash
 
     // the streams produce chains to that consume
@@ -372,7 +373,7 @@ class KafkaStreamsTest extends InstrumentationSpecification {
 
     def finalConsume = groups.findAll { it.tags.hasAllTags("direction:in", "topic:" + DSM_PROCESSED) }
     finalConsume.size() == 1
-    finalConsume[0].tags.hasAllTags("group:dsm-sender")
+    finalConsume[0].tags.hasAllTags("group:" + DSM_SENDER_GROUP)
     finalConsume[0].parentHash == streamsProduce[0].hash
 
     // the streams consume carries the cluster id, like the plain kafka-clients consume

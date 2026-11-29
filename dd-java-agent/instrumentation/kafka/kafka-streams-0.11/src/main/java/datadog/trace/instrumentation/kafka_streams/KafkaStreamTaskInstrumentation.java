@@ -341,24 +341,24 @@ public class KafkaStreamTaskInstrumentation extends InstrumenterModule.Tracing
         // spans are written out together by TraceStructureWriter when running in strict mode
       }
 
-      String applicationId = null;
-      String clusterId = null;
-      if (streamTaskContext != null) {
-        applicationId = streamTaskContext.getApplicationId();
-        clusterId = streamTaskContext.getClusterId();
-      }
-      // The application id is the group id of the consumer reading the source topics
-      DataStreamsTags tags = create("kafka", INBOUND, record.topic(), applicationId, clusterId);
-
-      final long payloadSize =
-          traceConfig().isDataStreamsEnabled() ? computePayloadSizeBytes(record.value) : 0;
       // The one consume checkpoint for this record in this streams hop: UnwrapIterableAdvice and
       // StreamsPollPhase keep the kafka-clients instrumentation from setting another (and from
-      // tracking the DSM transaction, done below). Internal topics are skipped, they
-      // are an implementation detail of the topology. The pathway is also written into the record
+      // tracking the DSM transaction, done below). Internal topics are skipped, they are an
+      // implementation detail of the topology. The pathway is also written into the record
       // headers, which Kafka Streams forwards to the records it produces downstream, so that the
-      // produce checkpoint (and a hop on another instance) chains to this consume.
-      if (!STREAMING_CONTEXT.isInternalTopic(record.topic())) {
+      // produce checkpoint (and a hop on another instance) chains to this consume. With DSM off
+      // the propagator injects nothing, so skip building its tags and context.
+      if (traceConfig().isDataStreamsEnabled()
+          && !STREAMING_CONTEXT.isInternalTopic(record.topic())) {
+        String applicationId = null;
+        String clusterId = null;
+        if (streamTaskContext != null) {
+          applicationId = streamTaskContext.getApplicationId();
+          clusterId = streamTaskContext.getClusterId();
+        }
+        // The application id is the group id of the consumer reading the source topics
+        DataStreamsTags tags = create("kafka", INBOUND, record.topic(), applicationId, clusterId);
+        long payloadSize = computePayloadSizeBytes(record.value);
         Propagator dsmPropagator = Propagators.forConcern(DSM_CONCERN);
         DataStreamsContext dsmContext = create(tags, record.timestamp, payloadSize);
         dsmPropagator.inject(span.with(dsmContext), record, SR_SETTER);
@@ -417,30 +417,32 @@ public class KafkaStreamTaskInstrumentation extends InstrumenterModule.Tracing
         // spans are written out together by TraceStructureWriter when running in strict mode
       }
 
-      String applicationId = null;
-      String clusterId = null;
-      if (streamTaskContext != null) {
-        applicationId = streamTaskContext.getApplicationId();
-        clusterId = streamTaskContext.getClusterId();
-      }
-      // The application id is the group id of the consumer reading the source topics
-      DataStreamsTags tags = create("kafka", INBOUND, record.topic(), applicationId, clusterId);
-
-      long payloadSize = 0;
-      // we have to go through Object to get the RecordMetadata here because the class of `record`
-      // only implements it after 2.7 (and this class is only used if v >= 2.7)
-      if ((Object) record instanceof RecordMetadata) { // should always be true
-        RecordMetadata metadata = (RecordMetadata) (Object) record;
-        payloadSize = metadata.serializedKeySize() + metadata.serializedValueSize();
-      }
-
       // The one consume checkpoint for this record in this streams hop: UnwrapIterableAdvice and
       // StreamsPollPhase keep the kafka-clients instrumentation from setting another (and from
-      // tracking the DSM transaction, done below). Internal topics are skipped, they
-      // are an implementation detail of the topology. The pathway is also written into the record
+      // tracking the DSM transaction, done below). Internal topics are skipped, they are an
+      // implementation detail of the topology. The pathway is also written into the record
       // headers, which Kafka Streams forwards to the records it produces downstream, so that the
-      // produce checkpoint (and a hop on another instance) chains to this consume.
-      if (!STREAMING_CONTEXT.isInternalTopic(record.topic())) {
+      // produce checkpoint (and a hop on another instance) chains to this consume. With DSM off
+      // the propagator injects nothing, so skip building its tags and context.
+      if (traceConfig().isDataStreamsEnabled()
+          && !STREAMING_CONTEXT.isInternalTopic(record.topic())) {
+        String applicationId = null;
+        String clusterId = null;
+        if (streamTaskContext != null) {
+          applicationId = streamTaskContext.getApplicationId();
+          clusterId = streamTaskContext.getClusterId();
+        }
+        // The application id is the group id of the consumer reading the source topics
+        DataStreamsTags tags = create("kafka", INBOUND, record.topic(), applicationId, clusterId);
+
+        long payloadSize = 0;
+        // we have to go through Object to get the RecordMetadata here because the class of
+        // `record` only implements it after 2.7 (and this class is only used if v >= 2.7)
+        if ((Object) record instanceof RecordMetadata) { // should always be true
+          RecordMetadata metadata = (RecordMetadata) (Object) record;
+          payloadSize = metadata.serializedKeySize() + metadata.serializedValueSize();
+        }
+
         Propagator dsmPropagator = Propagators.forConcern(DSM_CONCERN);
         DataStreamsContext dsmContext = create(tags, record.timestamp(), payloadSize);
         dsmPropagator.inject(span.with(dsmContext), record, PR_SETTER);

@@ -1,5 +1,10 @@
+import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_ENABLED;
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.Arrays.asList;
+import static java.util.Collections.singletonList;
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
+import static java.util.stream.Collectors.toList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -21,28 +26,23 @@ import datadog.trace.api.sampling.SamplingRule.SpanSamplingRule;
 import datadog.trace.api.sampling.SamplingRule.TraceSamplingRule;
 import datadog.trace.api.time.SystemTimeSource;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
-import datadog.trace.common.metrics.EventListener;
-import datadog.trace.common.metrics.Sink;
+import datadog.trace.common.metrics.NoOpSink;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.datastreams.DefaultDataStreamsMonitoring;
 import datadog.trace.core.datastreams.StatsGroup;
 import datadog.trace.test.junit.utils.config.WithConfig;
-import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -64,13 +64,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.EmbeddedKafkaKraftBroker;
 
-/**
- * Kafka Streams 3.x with kafka-clients >= 3.8 (kafka-clients-3.8 instrumentation). The application
- * id is no longer a StreamTask constructor argument, the kafka-clients-3.8 record collections used
- * to escape the unwrapping done by the streams instrumentation, and StreamThread.pollPhase reads
- * every polled record before the tasks get it: both added consume checkpoints.
- */
-@WithConfig(key = "data.streams.enabled", value = "true")
+/** Data Streams Monitoring of Kafka Streams 3.x on kafka-clients >= 3.8. */
+@WithConfig(key = DATA_STREAMS_ENABLED, value = "true")
 class KafkaStreams38DataStreamsForkedTest extends AbstractInstrumentationTest {
   private static final String SOURCE = "dsm38.source";
   private static final String SINK = "dsm38.sink";
@@ -82,14 +77,17 @@ class KafkaStreams38DataStreamsForkedTest extends AbstractInstrumentationTest {
   private static final String TRANSACTION_APPLICATION_ID = "dsm38-transaction-application";
   private static final String TRANSACTION_HEADER = "x-transaction-id";
   private static final String TRANSACTION_CHECKPOINT = "kafka-streams-consume";
+  private static final String TRANSACTION_ID = "txn-789";
 
   private static final RecordingDatastreamsPayloadWriter dataStreamsWriter =
       new RecordingDatastreamsPayloadWriter();
   private static DefaultDataStreamsMonitoring dataStreamsMonitoring;
   private static EmbeddedKafkaBroker embeddedKafka;
 
-  // AbstractInstrumentationTest has no data streams support, so swap in a tracer whose data
-  // streams monitoring records the stats groups it flushes.
+  /**
+   * Swaps in a tracer whose data streams monitoring records the stats groups it flushes, as
+   * AbstractInstrumentationTest has no data streams support, and starts the broker.
+   */
   @BeforeAll
   static void setUp() {
     // real histograms, to count the checkpoints of each pathway node
@@ -99,12 +97,12 @@ class KafkaStreams38DataStreamsForkedTest extends AbstractInstrumentationTest {
         DDSketchHistograms.FACTORY);
     dataStreamsMonitoring =
         new DefaultDataStreamsMonitoring(
-            new NoopSink(),
+            NoOpSink.INSTANCE,
             new MockFeaturesDiscovery(true),
             SystemTimeSource.INSTANCE,
             new DataStreamsTraceConfig(),
             dataStreamsWriter,
-            TimeUnit.MILLISECONDS.toNanos(50));
+            MILLISECONDS.toNanos(50));
     CoreTracer coreTracer =
         CoreTracer.builder()
             .writer(writer)
@@ -139,16 +137,16 @@ class KafkaStreams38DataStreamsForkedTest extends AbstractInstrumentationTest {
     try (KafkaConsumer<String, String> consumer = newConsumer(SINK_GROUP);
         KafkaStreams streams = startPipeline(SOURCE, SINK, APPLICATION_ID, stateDir);
         KafkaProducer<String, String> producer = newProducer()) {
-      consumer.subscribe(Collections.singletonList(SINK));
+      consumer.subscribe(singletonList(SINK));
       // fetch the metadata first, so that every produce checkpoint carries the cluster id
       producer.partitionsFor(SOURCE);
 
       // several records, so the streams consume of one record cannot chain off another
-      for (String value : Arrays.asList("ONE", "TWO", "THREE")) {
+      for (String value : asList("ONE", "TWO", "THREE")) {
         producer.send(new ProducerRecord<>(SOURCE, value));
       }
       producer.flush();
-      assertEquals(Arrays.asList("one", "two", "three"), poll(consumer, 3));
+      assertEquals(asList("one", "two", "three"), poll(consumer, 3));
 
       dataStreamsWriter.waitForGroups(4, SECONDS.toMillis(10));
       // give any extra (duplicate) checkpoints a chance to be flushed too
@@ -201,7 +199,7 @@ class KafkaStreams38DataStreamsForkedTest extends AbstractInstrumentationTest {
                 TRANSACTION_SOURCE, TRANSACTION_SINK, TRANSACTION_APPLICATION_ID, stateDir);
         KafkaProducer<String, String> producer = newProducer()) {
       ProducerRecord<String, String> record = new ProducerRecord<>(TRANSACTION_SOURCE, "hello");
-      record.headers().add(TRANSACTION_HEADER, "txn-789".getBytes(UTF_8));
+      record.headers().add(TRANSACTION_HEADER, TRANSACTION_ID.getBytes(UTF_8));
       producer.send(record).get();
 
       // the kafka-clients instrumentation does not trace the records Kafka Streams reads, so the
@@ -221,13 +219,13 @@ class KafkaStreams38DataStreamsForkedTest extends AbstractInstrumentationTest {
   private static List<DDSpan> transactionSpans(List<List<DDSpan>> traces) {
     return traces.stream()
         .flatMap(List::stream)
-        .filter(span -> "txn-789".equals(span.getTag(Tags.DSM_TRANSACTION_ID)))
-        .collect(Collectors.toList());
+        .filter(span -> TRANSACTION_ID.equals(span.getTag(Tags.DSM_TRANSACTION_ID)))
+        .collect(toList());
   }
 
   /** The stats groups of the first test's pipeline, one per pathway node. */
   private static List<StatsGroup> pipelineGroups() {
-    List<String> names = Arrays.asList(SOURCE, SINK, APPLICATION_ID, SINK_GROUP);
+    List<String> names = asList(SOURCE, SINK, APPLICATION_ID, SINK_GROUP);
     // a pathway node can be flushed in several buckets
     Map<List<Long>, StatsGroup> nodes = new LinkedHashMap<>();
     for (StatsGroup group : dataStreamsWriter.getGroups()) {
@@ -239,7 +237,7 @@ class KafkaStreams38DataStreamsForkedTest extends AbstractInstrumentationTest {
               .anyMatch(name ->
                   ("topic:" + name).equals(topic) || ("group:" + name).equals(consumerGroup));
       if (inPipeline) {
-        nodes.putIfAbsent(Arrays.asList(group.getHash(), group.getParentHash()), group);
+        nodes.putIfAbsent(asList(group.getHash(), group.getParentHash()), group);
       }
     }
     return new ArrayList<>(nodes.values());
@@ -261,8 +259,7 @@ class KafkaStreams38DataStreamsForkedTest extends AbstractInstrumentationTest {
   }
 
   private static StatsGroup single(List<StatsGroup> groups, String... tags) {
-    List<StatsGroup> matching =
-        groups.stream().filter(group -> has(group, tags)).collect(Collectors.toList());
+    List<StatsGroup> matching = groups.stream().filter(group -> has(group, tags)).collect(toList());
     assertEquals(1, matching.size(), () -> Arrays.toString(tags) + " in " + groups);
     return matching.get(0);
   }
@@ -309,14 +306,6 @@ class KafkaStreams38DataStreamsForkedTest extends AbstractInstrumentationTest {
       }
     }
     return values;
-  }
-
-  private static final class NoopSink implements Sink {
-    @Override
-    public void accept(int messageCount, ByteBuffer buffer) {}
-
-    @Override
-    public void register(EventListener listener) {}
   }
 
   private static final class TransactionHeaderExtractor implements DataStreamsTransactionExtractor {
@@ -409,7 +398,7 @@ class KafkaStreams38DataStreamsForkedTest extends AbstractInstrumentationTest {
 
     @Override
     public List<DataStreamsTransactionExtractor> getDataStreamsTransactionExtractors() {
-      return Collections.singletonList(new TransactionHeaderExtractor());
+      return singletonList(new TransactionHeaderExtractor());
     }
   }
 }

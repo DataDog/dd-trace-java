@@ -1,11 +1,11 @@
 package datadog.trace.instrumentation.kafka_common;
 
+import static java.util.Arrays.asList;
 import static java.util.Collections.emptySet;
 import static java.util.Collections.singleton;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Arrays;
 import java.util.HashSet;
 import org.junit.jupiter.api.Test;
 
@@ -18,8 +18,8 @@ class StreamingContextTest {
 
     // sub-topology 1 reads source and writes through, sub-topology 2 reads through and writes sink
     context.registerTopics(
-        new HashSet<>(Arrays.asList("source", "through")),
-        new HashSet<>(Arrays.asList("through", "sink")),
+        new HashSet<>(asList("source", "through")),
+        new HashSet<>(asList("through", "sink")),
         singleton("app-store-changelog"));
 
     assertFalse(context.isInternalTopic("source"));
