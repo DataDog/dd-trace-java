@@ -16,6 +16,7 @@ import datadog.trace.api.civisibility.telemetry.CiVisibilityCountMetric;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityDistributionMetric;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
 import datadog.trace.api.civisibility.telemetry.tag.CoverageErrorType;
+import datadog.trace.civisibility.coverage.CoverageErrors;
 import datadog.trace.civisibility.source.SourcePathResolver;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -52,6 +53,7 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
   private Long testSuiteId;
   private long testSpanId;
   private TestReport report;
+  private boolean reportFailed;
 
   private ProbeCoverageStore(
       CiVisibilityMetricCollector metrics,
@@ -123,8 +125,16 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
   @Override
   public TestReport getReport() {
     synchronized (reportLock) {
-      if (report == null && testSessionId != null && hasLines()) {
-        report = buildReport();
+      if (report == null && !reportFailed && testSessionId != null && hasLines()) {
+        try {
+          report = buildReport();
+        } catch (Throwable error) {
+          // this runs where the test's span is written, which an error must not keep from the
+          // intake
+          reportFailed = true;
+          PatcherStats.count("probes: coverage reports that could not be built");
+          CoverageErrors.log("build the code coverage report", "test span " + testSpanId, error);
+        }
         // the report holds the lines, and the store lives until the test's span is written
         hits = Collections.emptyList();
       }
@@ -210,7 +220,11 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
     @Override
     public void reportShared(DDTraceId testSessionId) {
       SharedCoverageReporter.report(sourceFiles, testSessionId);
-      ProbeLosses.warnOnce();
+      try {
+        ProbeLosses.warnOnce();
+      } catch (Throwable ignored) {
+        // a warning that cannot be logged must not affect the build
+      }
     }
 
     @Override
