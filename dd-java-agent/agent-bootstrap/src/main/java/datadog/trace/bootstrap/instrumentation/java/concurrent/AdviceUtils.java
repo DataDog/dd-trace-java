@@ -6,6 +6,7 @@ import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.api.Tracer;
+import datadog.trace.api.civisibility.coverage.TaskOwner;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import javax.annotation.Nullable;
@@ -26,17 +27,27 @@ public class AdviceUtils {
     return startTaskScope(contextStore.get(task));
   }
 
+  /**
+   * Starts the scope of a task: activates the context its submission captured and, while line
+   * coverage is on, runs it for the coverage owner its submission took.
+   *
+   * @return the scope to close when the task ends, or null if there is nothing to end
+   */
   @Nullable
   public static ContextScope startTaskScope(State state) {
     if (state != null) {
+      ContextScope scope = null;
       final ContextContinuation continuation = state.getAndResetContinuation();
       if (continuation != null) {
-        final ContextScope scope = continuation.resume();
+        scope = continuation.resume();
         // important - stop timing after the scope has been activated so the time in the queue can
         // be attributed to the correct context without duplicating the propagated information
         state.stopTiming();
-        return scope;
       }
+      if (TaskOwner.isEnabled()) {
+        return CoverageTaskScope.start(scope, state.takeCoverageOwner());
+      }
+      return scope;
     }
     return null;
   }
@@ -51,6 +62,9 @@ public class AdviceUtils {
     State state = contextStore.get(task);
     if (null != state) {
       state.closeContinuation();
+      if (TaskOwner.isEnabled()) {
+        state.takeCoverageOwner();
+      }
     }
   }
 
@@ -71,15 +85,27 @@ public class AdviceUtils {
     return (span == null || span.isValid()) && isAsyncPropagationEnabled();
   }
 
+  /**
+   * Captures what a task's submission hands over: the current context, if it should be propagated,
+   * and, while line coverage is on, the coverage owner of the submitting code. A later submission
+   * of the same task replaces the owner.
+   */
   public static <T> void capture(ContextStore<T, State> contextStore, T task) {
     Context context = Context.current();
-    if (shouldCapture(context)) {
+    boolean propagate = shouldCapture(context);
+    boolean takeOwner = TaskOwner.isEnabled();
+    if (propagate || takeOwner) {
       State state = contextStore.get(task);
       if (null == state) {
         state = State.FACTORY.create();
         contextStore.put(task, state);
       }
-      state.captureAndSetContinuation(context);
+      if (propagate) {
+        state.captureAndSetContinuation(context);
+      }
+      if (takeOwner) {
+        state.captureCoverageOwner();
+      }
     }
   }
 }

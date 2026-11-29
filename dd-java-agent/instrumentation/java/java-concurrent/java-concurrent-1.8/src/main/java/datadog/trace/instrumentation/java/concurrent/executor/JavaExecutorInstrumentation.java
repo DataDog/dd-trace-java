@@ -7,6 +7,7 @@ import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import datadog.context.Context;
+import datadog.trace.api.civisibility.coverage.TaskOwner;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ExecutorInstrumentationUtils;
@@ -35,7 +36,8 @@ public final class JavaExecutorInstrumentation extends AbstractExecutorInstrumen
       // which calls ScheduledExecutorService.schedule (which we also instrument)
       // where all of this could be dodged the second time
       final Context context = currentContext();
-      if (context != rootContext()) {
+      // with line coverage on, a task submitted with no context still carries its coverage owner
+      if (context != rootContext() || TaskOwner.isEnabled()) {
         final Runnable newTask = RunnableWrapper.wrapIfNeeded(task);
         // It is important to check potentially wrapped task if we can instrument task in this
         // executor. Some executors do not support wrapped tasks.
