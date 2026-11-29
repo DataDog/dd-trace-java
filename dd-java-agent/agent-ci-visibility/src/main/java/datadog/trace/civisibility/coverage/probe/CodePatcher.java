@@ -770,8 +770,14 @@ final class CodePatcher {
         labels[k] = edge;
       }
     } else if (idom[block + 1] != block) {
-      requireThrowAllowed(last, depthAfter(last));
-      insertFallThroughProbe(block, blockProbe(block));
+      if (opcode == MONITORENTER && !throwAllowedAt(last, depthAfter(last))) {
+        // code inserted right after taking a monitor is outside the handler that releases it
+        requireThrowAllowed(last, depthAt(last));
+        storeProbe(before(last), blockProbe(block));
+      } else {
+        requireThrowAllowed(last, depthAfter(last));
+        insertFallThroughProbe(block, blockProbe(block));
+      }
     }
   }
 

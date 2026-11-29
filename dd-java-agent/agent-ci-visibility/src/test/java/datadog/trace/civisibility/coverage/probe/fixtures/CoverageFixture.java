@@ -23,7 +23,7 @@ public final class CoverageFixture {
     staticCounter = 1;
   }
 
-  public static final int SCENARIOS = 50;
+  public static final int SCENARIOS = 51;
 
   public static Object run(int scenario) throws Exception {
     switch (scenario) {
@@ -127,6 +127,8 @@ public final class CoverageFixture {
         return synchronizedThrows();
       case 49:
         return finallyInsideSynchronized();
+      case 50:
+        return retryInsideSynchronized();
       default:
         throw new IllegalArgumentException("no scenario " + scenario);
     }
@@ -353,6 +355,28 @@ public final class CoverageFixture {
       }
     }
     return r;
+  }
+
+  /** The shape of a wait loop: a handler inside the loop jumps back to its start. */
+  static int retryInsideSynchronized() {
+    Object lock = new Object();
+    int attempts = 0;
+    int waiting = 0;
+    boolean failed = false;
+    synchronized (lock) {
+      while (attempts < 2) {
+        waiting++;
+        try {
+          attempts++;
+          fail(attempts == 1, "first attempt");
+        } catch (IllegalStateException e) {
+          failed = true;
+        } finally {
+          waiting--;
+        }
+      }
+    }
+    return failed ? attempts + waiting : -1;
   }
 
   static int labeled(int n) {

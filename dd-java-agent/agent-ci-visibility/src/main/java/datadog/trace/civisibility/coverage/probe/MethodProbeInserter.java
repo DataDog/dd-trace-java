@@ -974,8 +974,14 @@ final class MethodProbeInserter {
         lookupSwitch.labels.set(i, switchEdge(block, lookupSwitch.labels.get(i), edges));
       }
     } else if (idom[block + 1] != block) {
-      requireThrowAllowed(last, depthAfter(last));
-      insertFallThroughProbe(block, blockProbe(block));
+      if (opcode == MONITORENTER && !throwAllowedAt(last, depthAfter(last))) {
+        // code inserted right after taking a monitor is outside the handler that releases it
+        requireThrowAllowed(last, depthAt(last));
+        method.instructions.insertBefore(end, storeProbe(blockProbe(block)));
+      } else {
+        requireThrowAllowed(last, depthAfter(last));
+        insertFallThroughProbe(block, blockProbe(block));
+      }
     }
   }
 
