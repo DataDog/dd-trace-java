@@ -201,7 +201,8 @@ abstract class SnsClientTest extends VersionedNamingTestBase {
     endpointArns.every { it.contains("endpoint/GCM/test-mobile-app/") }
     def publishSpans = TEST_WRITER.flatten().findAll { it.getTag("aws.operation") == "Publish" }
     publishSpans.size() == 3
-    publishSpans.every { it.getTag("aws.topic.name") == "test-mobile-app" }
+    // span tags keep the endpoint resource; only the DSM topic uses the application
+    publishSpans*.getTag("aws.topic.name").toSet() == endpointArns.collect { it.substring(it.lastIndexOf(':') + 1) }.toSet()
     if (isDataStreamsEnabled()) {
       new PollingConditions(timeout: 3).eventually {
         List<StatsGroup> roots = TEST_DATA_STREAMS_WRITER.groups.findAll { it.parentHash == 0 }

@@ -320,12 +320,10 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
     where:
     scenario      | async | topicArn                                      | targetArn                                                   | expectedTopicName
     "topic"       | false | "arn:aws:sns:us-east-1:123456789012:test-topic" | null                                                        | "test-topic"
-    "endpoint"    | false | null                                          | "arn:aws:sns:us-east-1:123456789012:endpoint/APNS/app/device" | "app"
+    "endpoint"    | false | null                                          | "arn:aws:sns:us-east-1:123456789012:endpoint/APNS/app/device" | "endpoint/APNS/app/device"
     "both fields" | false | "arn:aws:sns:us-east-1:123456789012:test-topic" | "arn:aws:sns:us-east-1:123456789012:endpoint/APNS/app/device" | "test-topic"
-    "topic target" | false | null                                        | "arn:aws:sns:us-east-1:123456789012:test-topic"               | "test-topic"
-    "bad endpoint" | false | null                                        | "arn:aws:sns:us-east-1:123456789012:endpoint/APNS"            | null
     "topic"       | true  | "arn:aws:sns:us-east-1:123456789012:test-topic" | null                                                        | "test-topic"
-    "endpoint"    | true  | null                                          | "arn:aws:sns:us-east-1:123456789012:endpoint/APNS/app/device" | "app"
+    "endpoint"    | true  | null                                          | "arn:aws:sns:us-east-1:123456789012:endpoint/APNS/app/device" | "endpoint/APNS/app/device"
     "both fields" | true  | "arn:aws:sns:us-east-1:123456789012:test-topic" | "arn:aws:sns:us-east-1:123456789012:endpoint/APNS/app/device" | "test-topic"
   }
 

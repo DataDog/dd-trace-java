@@ -1,6 +1,6 @@
 package datadog.trace.api.datastreams;
 
-/** Derives the topic name that DSM and span tags use for an SNS publish target. */
+/** Derives the DSM topic name of an SNS publish target. */
 public final class SnsTopicNames {
   private static final String PLATFORM_ENDPOINT_PREFIX = "endpoint/";
 

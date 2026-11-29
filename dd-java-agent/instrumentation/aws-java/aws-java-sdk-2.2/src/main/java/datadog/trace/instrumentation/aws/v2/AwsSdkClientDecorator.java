@@ -166,13 +166,13 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
         });
     request.getValueForField("QueueName", String.class).ifPresent(name -> setQueueName(span, name));
 
-    // SNS. TargetArn may identify a mobile platform endpoint, so only TopicArn is a topic ARN, and
-    // an endpoint maps to its platform application name rather than the per-device endpoint id.
+    // SNS. TargetArn may identify a mobile platform endpoint, so only TopicArn is a topic ARN.
     Optional<String> snsTopicArn = request.getValueForField("TopicArn", String.class);
     snsTopicArn.ifPresent(arn -> span.setTag(InstrumentationTags.AWS_TOPIC_ARN, arn));
     Optional<String> snsTargetArn =
         snsTopicArn.isPresent() ? snsTopicArn : request.getValueForField("TargetArn", String.class);
-    Optional<String> snsTopicName = snsTargetArn.map(SnsTopicNames::fromArn);
+    Optional<String> snsTopicName =
+        snsTargetArn.map(arn -> arn.substring(arn.lastIndexOf(':') + 1));
     snsTopicName.ifPresent(topic -> setTopicName(span, topic));
 
     // Kinesis
@@ -231,18 +231,21 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
               .getDataStreamsMonitoring()
               .setProduceCheckpoint("kinesis", kinesisStreamArn.get());
         }
-      } else if (snsTopicName.isPresent()
+      } else if (snsTargetArn.isPresent()
           && "sns".equalsIgnoreCase(awsServiceName)
           && SNS_PUBLISH_OPERATION_NAMES.contains(awsOperationName)) {
-        List entries =
-            request
-                .getValueForField("PublishBatchRequestEntries", List.class)
-                .orElse(Collections.singletonList(request));
+        // Unlike the span tags, the DSM topic of an endpoint is its application, not the endpoint
+        // id
+        String dsmTopicName = SnsTopicNames.fromArn(snsTargetArn.get());
+        if (dsmTopicName != null) {
+          List entries =
+              request
+                  .getValueForField("PublishBatchRequestEntries", List.class)
+                  .orElse(Collections.singletonList(request));
 
-        for (Object ignored : entries) {
-          AgentTracer.get()
-              .getDataStreamsMonitoring()
-              .setProduceCheckpoint("sns", snsTopicName.get());
+          for (Object ignored : entries) {
+            AgentTracer.get().getDataStreamsMonitoring().setProduceCheckpoint("sns", dsmTopicName);
+          }
         }
       }
     }
