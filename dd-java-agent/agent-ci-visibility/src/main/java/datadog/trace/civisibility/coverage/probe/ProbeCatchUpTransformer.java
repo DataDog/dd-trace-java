@@ -4,6 +4,7 @@ import datadog.trace.api.civisibility.coverage.InstrumentedClass;
 import datadog.trace.api.civisibility.coverage.ProbeCatchUp;
 import datadog.trace.api.civisibility.coverage.ProbeRecorder;
 import datadog.trace.util.stacktrace.StackWalkerFactory;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
@@ -93,6 +94,9 @@ public final class ProbeCatchUpTransformer implements ClassFileTransformer, Prob
   /**
    * The wait after the last try that ran inside a transformer. Guarded by {@link #retransforming}.
    */
+  @SuppressFBWarnings(
+      value = "AT_NONATOMIC_64BIT_PRIMITIVE",
+      justification = "Only the thread that set retransforming reads or writes it")
   private long waitNanos;
 
   /** Whether the next retransform waits until {@link #retryAtNanos}. */
