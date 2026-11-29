@@ -30,7 +30,7 @@ public final class TestPreparationWindow extends CoverageWindow {
    */
   public static void enable() {
     enabled = true;
-    SuiteSetupWindow.enabled = true;
+    SuiteSetupWindow.enable();
   }
 
   /**

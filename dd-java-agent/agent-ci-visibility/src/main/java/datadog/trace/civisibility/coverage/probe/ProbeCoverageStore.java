@@ -33,8 +33,9 @@ import org.slf4j.LoggerFactory;
  * Line coverage of one test, collected by the probes that {@link ProbeClassTransformer} inserts.
  * The window opens when the store is created, taking over the window of the test's preparation (see
  * {@link TestPreparationWindow}), and closes when the test reports. The report adds the setup of
- * the suites the test runs in (see {@link SuiteSetupWindow}). It is built later, on the thread that
- * serializes it.
+ * the suites the test runs in (see {@link SuiteSetupWindow}), and the part of their enumeration
+ * that ran before the test reported, if credited. It is built later, on the thread that serializes
+ * it.
  */
 public final class ProbeCoverageStore extends CoverageWindow implements CoverageStore {
 
@@ -49,6 +50,7 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
   // guards the fields below, which the test thread sets and the serializing thread reads
   private final Object reportLock = new Object();
   private List<ClassHits> hits;
+  private List<ClassHits> enumerationHits = Collections.emptyList();
   private DDTraceId testSessionId;
   private Long testSuiteId;
   private long testSpanId;
@@ -77,6 +79,8 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
     synchronized (reportLock) {
       if (hits == null) {
         hits = closedHits;
+        // the test is credited with what the enumeration of its suite ran until now
+        enumerationHits = SuiteSetupWindow.enumerationHits(suiteSetupHits);
         this.testSessionId = testSessionId;
         this.testSuiteId = testSuiteId;
         this.testSpanId = testSpanId;
@@ -87,8 +91,11 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
 
   /** Holds {@link #reportLock}. */
   private boolean hasLines() {
-    // setup hits are linked only when they are not empty; the hits are released once reported
-    return report != null || !hits.isEmpty() || suiteSetupHits != null;
+    // the hits are released once reported
+    return report != null
+        || !hits.isEmpty()
+        || !enumerationHits.isEmpty()
+        || SuiteSetupWindow.hasHits(suiteSetupHits);
   }
 
   /**
@@ -137,6 +144,7 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
         }
         // the report holds the lines, and the store lives until the test's span is written
         hits = Collections.emptyList();
+        enumerationHits = Collections.emptyList();
       }
       return report;
     }
@@ -150,6 +158,7 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
     for (SuiteSetupWindow.Hits setup = suiteSetupHits; setup != null; setup = setup.outer) {
       addLines(setup.hits, linesBySourcePath, classesNotInRepository);
     }
+    addLines(enumerationHits, linesBySourcePath, classesNotInRepository);
     if (!classesNotInRepository.isEmpty()) {
       metrics.add(
           CiVisibilityCountMetric.CODE_COVERAGE_ERRORS,
