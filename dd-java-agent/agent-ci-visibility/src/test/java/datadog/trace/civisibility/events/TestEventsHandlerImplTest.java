@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -34,6 +35,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 
 class TestEventsHandlerImplTest {
 
@@ -137,6 +139,51 @@ class TestEventsHandlerImplTest {
         Regular.INSTANCE);
     handler.onTestFinish(testKey, null, Regular.INSTANCE);
     verify(test, never()).setTag(eq(Tags.TEST_TEST_MANAGEMENT_ATTEMPT_TO_FIX_PASSED), any());
+  }
+
+  @Test
+  void finishStopsCreditingOtherThreadsBeforeTheTestEnds() {
+    TestFrameworkSession session = mock(TestFrameworkSession.class);
+    TestFrameworkModule module = mock(TestFrameworkModule.class);
+    TestSuiteImpl suite = mock(TestSuiteImpl.class);
+    TestImpl test = mock(TestImpl.class);
+    when(session.testModuleStart("module", null)).thenReturn(module);
+    when(module.testSuiteStart("suite", null, null, false, TestFrameworkInstrumentation.JUNIT4))
+        .thenReturn(suite);
+    when(suite.testStart("test", null, null, null)).thenReturn(test);
+    when(test.getIdentifier()).thenReturn(new TestIdentifier("suite", "test", null));
+    when(test.getContext()).thenReturn(mock(TestContext.class));
+    TestEventsHandlerImpl<Object, Object> handler = handler(() -> session);
+    Object suiteKey = new Object();
+    Object testKey = new Object();
+    handler.onTestSuiteStart(
+        suiteKey,
+        "suite",
+        null,
+        null,
+        null,
+        null,
+        false,
+        TestFrameworkInstrumentation.JUNIT4,
+        null);
+    handler.onTestStart(
+        suiteKey,
+        testKey,
+        "test",
+        null,
+        null,
+        null,
+        Collections.emptyList(),
+        TestSourceData.UNKNOWN,
+        null,
+        Regular.INSTANCE);
+    verify(test, never()).stopCreditingOtherThreads();
+
+    handler.onTestFinish(testKey, null, Regular.INSTANCE);
+
+    InOrder order = inOrder(test);
+    order.verify(test).stopCreditingOtherThreads();
+    order.verify(test).end(null);
   }
 
   @ParameterizedTest

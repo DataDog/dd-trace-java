@@ -291,6 +291,8 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
       log.debug("Ignoring finish event, could not find test {}", descriptor);
       return;
     }
+    // the framework finished the test: what other threads run from here on is not the test's
+    test.stopCreditingOtherThreads();
 
     TestStatus testStatus = test.getStatus() != null ? test.getStatus() : TestStatus.skip;
 

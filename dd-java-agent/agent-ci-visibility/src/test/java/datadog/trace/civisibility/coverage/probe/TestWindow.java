@@ -53,6 +53,11 @@ final class TestWindow extends CoverageWindow implements CoverageStore {
     bindTrace(testTraceId);
   }
 
+  @Override
+  public void stopCreditingOtherThreads() {
+    stopTakingOtherThreads();
+  }
+
   /** Starts the span of a test whose coverage store is this window. */
   AgentSpan startTestSpan(AgentTracer.TracerAPI tracer) {
     return tracer

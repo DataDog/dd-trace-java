@@ -310,6 +310,19 @@ public class TestImpl implements DDTest {
     }
   }
 
+  /**
+   * Stops crediting the test's coverage with the code that threads other than the test's own thread
+   * run from now on. Called when the test finishes, before the rest of its finish handling. Never
+   * throws.
+   */
+  public void stopCreditingOtherThreads() {
+    try {
+      context.getCoverageStore().stopCreditingOtherThreads();
+    } catch (Throwable error) {
+      onCoverageError("stop crediting other threads", error);
+    }
+  }
+
   @Override
   public void end(@Nullable Long endTime) {
     closeOutstandingSpans();

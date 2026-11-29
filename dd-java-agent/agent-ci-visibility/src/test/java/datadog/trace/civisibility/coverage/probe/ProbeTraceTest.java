@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import datadog.context.ContextScope;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.civisibility.InstrumentationTestBridge;
+import datadog.trace.api.civisibility.coverage.ProbeRecorder;
 import datadog.trace.api.civisibility.coverage.ProbeScopeListener;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
@@ -122,6 +123,29 @@ class ProbeTraceTest {
     }
 
     assertEquals(WORKER_LINES.get(0), lines);
+    assertEquals(WORKER_LINES.get(2), sharedLines(loader));
+  }
+
+  @Test
+  void codeAServerRunsForATestAfterItFinishedGoesToShared() {
+    FixtureLoader loader = new FixtureLoader(null, FIXTURES);
+    Map<String, BitSet> lines;
+    try (Server server = new Server()) {
+      TestWindow window = new TestWindow();
+      AgentSpan test = testSpan(window);
+      try (ContextScope scope = tracer.activateSpan(test)) {
+        server.call(() -> run(loader, 1));
+        window.stopCreditingOtherThreads();
+        server.call(() -> run(loader, 2));
+        // moves what the server's thread hit while the window is still open
+        ProbeRecorder.flushShared();
+      } finally {
+        test.finish();
+        lines = window.closeAndCollect();
+      }
+    }
+
+    assertEquals(WORKER_LINES.get(1), lines);
     assertEquals(WORKER_LINES.get(2), sharedLines(loader));
   }
 

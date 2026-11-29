@@ -302,11 +302,11 @@ final class ThreadProbes {
     return window != null ? window : handedWindow();
   }
 
-  /** The window the thread was handed when it was created, while it is open. */
+  /** The window the thread was handed when it was created, while it takes other threads. */
   @Nullable
   private CoverageWindow handedWindow() {
     CoverageWindow window = handed;
-    if (window != null && window.isClosed()) {
+    if (window != null && !window.takesOtherThreads()) {
       handed = window = null;
     }
     return window;
@@ -613,9 +613,10 @@ final class ThreadProbes {
         if (handedOutTo == null) {
           ProbeRecorder.addSharedHits(classId, hits);
         } else if (!handedOutTo.addHits(
+            this,
             Collections.singletonList(
                 new CoverageWindow.ClassHits(classId, instrumentedClass, hits)))) {
-          // the window reported: what the array gets from now on is Shared's
+          // the window takes no more hits from this thread: the array's later hits are Shared's
           retiredOwners[i] = null;
         }
         retiredIdleChanges[i] = 0;
@@ -679,7 +680,7 @@ final class ThreadProbes {
     }
     handedCount = 0;
     if (windowHits != null) {
-      target.addHits(windowHits);
+      target.addHits(this, windowHits);
     }
   }
 

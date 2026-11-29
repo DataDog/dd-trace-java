@@ -118,6 +118,11 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
   }
 
   @Override
+  public void stopCreditingOtherThreads() {
+    stopTakingOtherThreads();
+  }
+
+  @Override
   public void discard() {
     List<ClassHits> closedHits = close();
     synchronized (reportLock) {

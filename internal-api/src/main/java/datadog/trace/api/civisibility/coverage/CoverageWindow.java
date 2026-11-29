@@ -14,7 +14,8 @@ import javax.annotation.Nullable;
  * other threads start while they carry the context of the test whose coverage store it is, or a
  * context of that test's trace (see {@link #bindTrace}). A thread moves what it hit to the window
  * when its owner changes (see {@link ThreadProbes}); closing the window ends what every thread runs
- * for it and collects what they moved.
+ * for it and collects what they moved. The window can stop taking the code of other threads before
+ * it closes (see {@link #stopTakingOtherThreads}).
  */
 public abstract class CoverageWindow {
 
@@ -22,12 +23,18 @@ public abstract class CoverageWindow {
   @Nullable private final CoverageWindow outer;
   private volatile boolean closed;
 
+  /** Whether what other threads move to the window goes to Shared. */
+  private volatile boolean otherThreadsStopped;
+
   /** The id of the test's trace, once bound. */
   @Nullable private volatile DDTraceId traceId;
 
   private final Object lock = new Object();
 
-  /** Threads that ran code for the window through its test's context; null once it closed. */
+  /**
+   * Threads that ran code for the window through its test's context; null once it closed or stopped
+   * taking other threads.
+   */
   private List<ThreadProbes> otherThreads = new ArrayList<>(); // guarded by lock
 
   /** What threads moved to the window, one record per class; null once collected. */
@@ -76,6 +83,11 @@ public abstract class CoverageWindow {
     return closed;
   }
 
+  /** Whether the code that other threads run for the window's test is credited to the window. */
+  final boolean takesOtherThreads() {
+    return !closed && !otherThreadsStopped;
+  }
+
   /** Whether this is the innermost window open on its thread. Called by that thread. */
   final boolean isInnermost() {
     return threadProbes.isInnermost(this);
@@ -101,7 +113,7 @@ public abstract class CoverageWindow {
   /**
    * Registers a thread that runs code for this window through its test's context.
    *
-   * @return {@code false} if the window is closed
+   * @return {@code false} if the window is closed or stopped taking other threads
    */
   final boolean addOtherThread(ThreadProbes other) {
     synchronized (lock) {
@@ -129,13 +141,22 @@ public abstract class CoverageWindow {
   }
 
   /**
-   * Adds what a thread hit for the window. Once the window reported, the hits go to Shared.
-   *
-   * @return {@code false} if the window reported
+   * Adds what the window's own thread hit for it. Once the window closed, the hits go to Shared.
    */
-  final boolean addHits(List<ClassHits> moved) {
+  final void addHits(List<ClassHits> moved) {
+    addHits(threadProbes, moved);
+  }
+
+  /**
+   * Adds what a thread hit for the window. The hits go to Shared once the window closed, and so do
+   * those of another thread once the window stopped taking other threads.
+   *
+   * @param mover the thread whose arrays held the hits
+   * @return {@code false} if the hits went to Shared
+   */
+  final boolean addHits(ThreadProbes mover, List<ClassHits> moved) {
     synchronized (lock) {
-      if (hits != null) {
+      if (hits != null && (mover == threadProbes || !otherThreadsStopped)) {
         merge(moved);
         return true;
       }
@@ -198,32 +219,60 @@ public abstract class CoverageWindow {
   }
 
   /**
-   * Closes the window. Must be called once.
-   *
-   * @return the probes hit by the code the window owned, one entry per class
+   * Stops crediting the window with the code other threads run: they stop taking it as their owner,
+   * and what they move to it from now on goes to Shared. What they hit until now stays. The
+   * window's own thread is credited until the window closes.
    */
-  protected final List<ClassHits> close() {
-    closed = true;
-    DDTraceId bound = traceId;
-    if (bound != null) {
-      ProbeRecorder.unbindTrace(bound, this);
-    }
+  protected final void stopTakingOtherThreads() {
     List<ThreadProbes> others;
     synchronized (lock) {
       others = otherThreads;
       otherThreads = null;
     }
     if (others == null) {
-      return Collections.emptyList();
+      // closed, or stopped before
+      return;
     }
-    threadProbes.close(this);
+    unbindTrace();
     for (ThreadProbes other : others) {
       other.leave(this);
+    }
+    otherThreadsStopped = true;
+  }
+
+  /**
+   * Closes the window. Must be called once.
+   *
+   * @return the probes hit by the code the window owned, one entry per class
+   */
+  protected final List<ClassHits> close() {
+    List<ThreadProbes> others;
+    synchronized (lock) {
+      if (closed) {
+        return Collections.emptyList();
+      }
+      closed = true;
+      others = otherThreads;
+      otherThreads = null;
+    }
+    unbindTrace();
+    threadProbes.close(this);
+    if (others != null) {
+      for (ThreadProbes other : others) {
+        other.leave(this);
+      }
     }
     synchronized (lock) {
       List<ClassHits> collected = hits;
       hits = null;
       return collected;
+    }
+  }
+
+  private void unbindTrace() {
+    DDTraceId bound = traceId;
+    if (bound != null) {
+      ProbeRecorder.unbindTrace(bound, this);
     }
   }
 

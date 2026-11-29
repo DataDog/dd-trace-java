@@ -12,6 +12,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -42,6 +43,7 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 /**
  * A coverage error, linkage errors included, leaves the test's status and span unchanged, and is
@@ -145,6 +147,22 @@ class CoverageErrorTest {
     assertDoesNotThrow(() -> test.end(null));
 
     verify(store).report(any(), any(), anyLong());
+    verify(span).setTag(Tags.TEST_CODE_COVERAGE_ERROR, InjectedError.class.getName());
+    assertEquals(1, executionResults.getCoverageErrors());
+  }
+
+  @Test
+  void errorWhenTheTestFinishesIsCountedAndTheTestStillReports() {
+    CoverageStore store = store();
+    doThrow(new InjectedError()).when(store).stopCreditingOtherThreads();
+
+    TestImpl test = startTest(factoryOf(store));
+    assertDoesNotThrow(test::stopCreditingOtherThreads);
+    assertDoesNotThrow(() -> test.end(null));
+
+    InOrder order = inOrder(store);
+    order.verify(store).stopCreditingOtherThreads();
+    order.verify(store).report(any(), any(), anyLong());
     verify(span).setTag(Tags.TEST_CODE_COVERAGE_ERROR, InjectedError.class.getName());
     assertEquals(1, executionResults.getCoverageErrors());
   }

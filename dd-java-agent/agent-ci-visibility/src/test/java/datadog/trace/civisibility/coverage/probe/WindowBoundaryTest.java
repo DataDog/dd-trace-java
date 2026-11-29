@@ -1,10 +1,13 @@
 package datadog.trace.civisibility.coverage.probe;
 
+import static datadog.trace.civisibility.coverage.probe.ConcurrentWorkloads.await;
+import static datadog.trace.civisibility.coverage.probe.ConcurrentWorkloads.join;
 import static datadog.trace.civisibility.coverage.probe.TestWindow.sharedLines;
 import static datadog.trace.civisibility.coverage.probe.TestWindow.union;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.trace.api.civisibility.coverage.ProbeRecorder;
 import datadog.trace.api.civisibility.coverage.TestPreparationWindow;
 import datadog.trace.civisibility.coverage.probe.fixtures.CalledWork;
 import datadog.trace.civisibility.coverage.probe.fixtures.WindowSpanningWorkload;
@@ -13,6 +16,7 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,6 +46,36 @@ class WindowBoundaryTest {
     around(loader, () -> windowLines.set(window.closeAndCollect()));
 
     assertEquals(withoutWorkload(reference.get(0)), windowLines.get());
+    assertEquals(union(reference.get(1), workloadOnly(reference.get(0))), sharedLines(loader));
+  }
+
+  @Test
+  void aMethodRunningOnAnotherThreadWhenItsTestFinishesGivesItsLinesToShared() {
+    List<Map<String, BitSet>> reference = referenceAround();
+
+    FixtureLoader loader = new FixtureLoader(null, FIXTURES);
+    TestWindow window = new TestWindow();
+    CountDownLatch inMiddle = new CountDownLatch(1);
+    CountDownLatch testFinished = new CountDownLatch(1);
+    // created while the window is open, so the thread runs its code for the test
+    Thread thread =
+        new Thread(() ->
+            around(
+                loader,
+                () -> {
+                  inMiddle.countDown();
+                  await(testFinished);
+                }));
+    thread.start();
+    await(inMiddle);
+    window.stopCreditingOtherThreads();
+    testFinished.countDown();
+    join(thread);
+    // moves what the thread hit while the window is still open
+    ProbeRecorder.flushShared();
+    Map<String, BitSet> windowLines = window.closeAndCollect();
+
+    assertEquals(withoutWorkload(reference.get(0)), windowLines);
     assertEquals(union(reference.get(1), workloadOnly(reference.get(0))), sharedLines(loader));
   }
 

@@ -24,6 +24,13 @@ public interface CoverageStore extends TestReportHolder {
   default void setTestTraceId(DDTraceId testTraceId) {}
 
   /**
+   * Tells the store that its test finished, before {@link #report} or {@link #discard}. A store
+   * that follows the code each thread runs stops crediting the test with what threads other than
+   * the test's own thread run from now on.
+   */
+  default void stopCreditingOtherThreads() {}
+
+  /**
    * Whether {@link #report} is also called for a skipped test, so that a test that skipped itself
    * after it started reports the lines it ran.
    */

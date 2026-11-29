@@ -370,17 +370,18 @@ public final class ProbeRecorder {
 
   /**
    * The window of the test whose trace the current thread's context is in, if the test has one and
-   * it is open.
+   * it takes the code of threads other than its own. Called by threads with no window open.
    */
   @Nullable
   static CoverageWindow contextWindow() {
     CoverageWindow window = testWindow();
-    return window != null && !window.isClosed() ? window : null;
+    return window != null && window.takesOtherThreads() ? window : null;
   }
 
   /**
    * The window that a thread created by the current thread is handed: the window that owns the code
-   * of the current thread, unless it closed or the new thread is the worker thread of a pool.
+   * of the current thread, unless it no longer takes other threads or the new thread is the worker
+   * thread of a pool.
    *
    * @param creator the value of {@link #CREATOR} on the current thread
    */
@@ -400,7 +401,7 @@ public final class ProbeRecorder {
             window = (CoverageWindow) creator;
           }
         }
-        return window != null && !window.isClosed() && !createsPoolWorker() ? window : null;
+        return window != null && window.takesOtherThreads() && !createsPoolWorker() ? window : null;
       } finally {
         if (threadProbes != null) {
           threadProbes.exit(wasBusy);
