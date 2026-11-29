@@ -219,6 +219,56 @@ class SourceFilesTest {
   }
 
   @Test
+  void picksTheFileOfTheBazelPackageAJarWasBuiltFor() {
+    String file = "com/example/rules/TestHelpers.java";
+    String core = "domains/engine/libs/core/src/test/java/" + file;
+    String testUtils = "domains/engine/libs/core-test-utils/src/main/java/" + file;
+    List<String> sourcePaths = Arrays.asList(core, testUtils);
+
+    assertEquals(
+        testUtils,
+        SourceFiles.pickCompiledSourcePath(
+            sourcePaths,
+            "jar:file:/repo/bazel-out/k8-fastbuild/bin/domains/engine/libs/core-test-utils/"
+                + "libcore-test-utils.jar!/"));
+    assertEquals(
+        core,
+        SourceFiles.pickCompiledSourcePath(
+            sourcePaths,
+            "jar:file:/repo/bazel-out/k8-fastbuild/bin/domains/engine/libs/core/core_tests.jar!/"));
+    // in a test's runfiles, the test's own package comes first in the path
+    assertEquals(
+        testUtils,
+        SourceFiles.pickCompiledSourcePath(
+            sourcePaths,
+            "jar:file:/sandbox/execroot/_main/bazel-out/k8-fastbuild/bin/domains/engine/libs/core/"
+                + "core_tests.runfiles/_main/domains/engine/libs/core-test-utils/"
+                + "libcore-test-utils.jar!/"));
+  }
+
+  @Test
+  void picksTheFileOfABazelPackageWithoutASrcDirectory() {
+    List<String> sourcePaths =
+        Arrays.asList("java/com/example/Util.java", "javatests/com/example/Util.java");
+
+    assertEquals(
+        "javatests/com/example/Util.java",
+        SourceFiles.pickCompiledSourcePath(
+            sourcePaths,
+            "jar:file:/repo/bazel-out/k8-fastbuild/bin/javatests/com/example/util_test.jar!/"));
+  }
+
+  @Test
+  void ignoresAJarInAModuleDirectoryOutsideBazel() {
+    List<String> sourcePaths =
+        Arrays.asList(
+            "lib-a/src/main/java/com/example/Util.java",
+            "lib-b/src/main/java/com/example/Util.java");
+
+    assertNull(SourceFiles.pickCompiledSourcePath(sourcePaths, "jar:file:/repo/lib-b/lib-b.jar!/"));
+  }
+
+  @Test
   void picksNoFileWhenSeveralFitOrNoneDoes() {
     List<String> sourcePaths =
         Arrays.asList(

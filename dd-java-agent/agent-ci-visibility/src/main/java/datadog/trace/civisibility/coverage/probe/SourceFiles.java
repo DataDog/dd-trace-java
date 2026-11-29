@@ -201,9 +201,10 @@ final class SourceFiles {
   /**
    * Picks, among the repository files that share a class's file name, the one the class was
    * compiled from. A classpath entry is the build output of one module, so the file must be in the
-   * module whose build directory the entry is in. Where that module has several such files, it must
-   * be in the source set of the Kotlin multiplatform target the entry was built for: {@code
-   * jvmMain} for {@code build/classes/kotlin/jvm/main/} and for a jar named {@code <module>-jvm}.
+   * module whose build directory the entry is in, or, under Bazel, the package directory its jar
+   * was built for. Where that module has several such files, it must be in the source set of the
+   * Kotlin multiplatform target the entry was built for: {@code jvmMain} for {@code
+   * build/classes/kotlin/jvm/main/} and for a jar named {@code <module>-jvm}.
    *
    * @return {@code null} if no single file fits
    */
@@ -290,11 +291,31 @@ final class SourceFiles {
 
   /**
    * Whether a classpath entry is in the {@code build} or {@code target} directory of a module
-   * directory such as {@code /okhttp/}.
+   * directory such as {@code /okhttp/}, or is a jar that Bazel built for that directory as a
+   * package.
    */
   private static boolean isBuildOutputOf(String classpathEntry, String moduleDirectory) {
     return classpathEntry.contains(moduleDirectory + "build/")
-        || classpathEntry.contains(moduleDirectory + "target/");
+        || classpathEntry.contains(moduleDirectory + "target/")
+        || isBazelJarOf(classpathEntry, moduleDirectory);
+  }
+
+  /**
+   * Whether a classpath entry is a jar that Bazel built in a package directory such as {@code
+   * /libs/core/}: {@code .../bazel-out/k8-fastbuild/bin/libs/core/libcore.jar!/}, or the same jar
+   * in a test's runfiles, {@code .../core_test.runfiles/_main/libs/core/libcore.jar!/}. Bazel puts
+   * a package's jars directly in its directory, so the jar's directory must end with the package's.
+   */
+  private static boolean isBazelJarOf(String classpathEntry, String moduleDirectory) {
+    if (!classpathEntry.contains("/bazel-out/") && !classpathEntry.contains(".runfiles/")) {
+      return false;
+    }
+    int jarEnd = classpathEntry.lastIndexOf(".jar!/");
+    if (jarEnd < 0) {
+      return false;
+    }
+    int jarDirectoryEnd = classpathEntry.lastIndexOf('/', jarEnd) + 1;
+    return classpathEntry.startsWith(moduleDirectory, jarDirectoryEnd - moduleDirectory.length());
   }
 
   /**
