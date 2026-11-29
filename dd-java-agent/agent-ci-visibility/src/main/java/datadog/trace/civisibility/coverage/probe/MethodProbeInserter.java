@@ -1162,7 +1162,7 @@ final class MethodProbeInserter {
         }
         if (startsNewLine(i, lines)) {
           if (segmentThrows) {
-            storeEagerly(block, segmentFirst, lines);
+            storeEagerly(block, segmentFirst, i - 1, lines);
           }
           addLinesAt(i, lines);
           segmentFirst = -1;
@@ -1174,7 +1174,7 @@ final class MethodProbeInserter {
         segmentThrows |= mayThrow(insn);
       }
       if (segmentThrows
-          && storeEagerly(block, segmentFirst, lines)
+          && storeEagerly(block, segmentFirst, blockLast[block], lines)
           && lines.size() == blockLines[block].length) {
         storedWhole[block] = true;
       }
@@ -1183,21 +1183,66 @@ final class MethodProbeInserter {
   }
 
   /**
-   * Stores the probe of these lines of a block right before instruction {@code first}.
+   * Stores the probe of these lines of a block before instruction {@code first}, or else before the
+   * first later one up to {@code last} where a store may throw.
    *
-   * @return {@code false} if nothing was stored: no line started yet, or a store may not throw
-   *     there
+   * @return {@code false} if nothing was stored: no line started yet, or no place for a store
    */
-  private boolean storeEagerly(int block, int first, LineList lines) {
-    if (lines.size() == 0 || !throwAllowedAt(first, depthAt(first))) {
+  private boolean storeEagerly(int block, int first, int last, LineList lines) {
+    int at = lines.size() == 0 ? -1 : storePosition(block, first, last);
+    if (at < 0) {
       return false;
     }
     int probe =
         lines.size() == blockLines[block].length
             ? blockProbe(block)
             : probes.newProbe(lines.toArray(), parentNode(block));
-    insertBeforeInstruction(insns[first], storeProbe(probe));
+    insertBeforeInstruction(insns[at], storeProbe(probe));
     return true;
+  }
+
+  /**
+   * The first instruction from {@code first} to {@code last} where a store may throw, if none
+   * before it can throw other than back into the block; -1 if there is none. The first block of a
+   * handler entered with a monitor held releases it before a store may throw there.
+   */
+  private int storePosition(int block, int first, int last) {
+    for (int i = first; i <= last; i++) {
+      if (insns[i].getOpcode() < 0) {
+        continue;
+      }
+      int depth = depthAt(i);
+      if (throwAllowedAt(i, depth)) {
+        return i;
+      }
+      if (depth < 0 || (canTrap(insns[i], depth) && !reentersBlock(i, block, depth))) {
+        return -1;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Whether an exception that instruction {@code i} throws can only enter a handler that starts
+   * {@code block} with as many monitors held as at {@code i}, which runs the block again from its
+   * start. A handler that covers its own first instructions does that when another agent put a call
+   * before the store of the exception: the Kotlin compiler's handler of a {@code finally} covers
+   * that store, and the handler that releases the monitor of a {@code synchronized} block covers
+   * its code up to the release.
+   */
+  private boolean reentersBlock(int i, int block, int depth) {
+    for (int h = 0; h < handlerEntry.length; h++) {
+      if (handlerStart[h] < i && i < handlerEnd[h]) {
+        int entry = handlerEntry[h];
+        if (entry >= insns.length || blockOf[entry] != block || handlerDepth(h) != depth) {
+          return false;
+        }
+        if (handlerCatchesAll[h]) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /**

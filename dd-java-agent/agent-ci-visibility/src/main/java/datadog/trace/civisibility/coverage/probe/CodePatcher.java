@@ -937,7 +937,7 @@ final class CodePatcher {
       for (int i = blockFirst[block]; i <= blockLast[block]; i++) {
         if (lineOf[i] >= 0 && !lines.contains(lineOf[i])) {
           if (segmentThrows) {
-            storeEagerly(block, segmentFirst, lines);
+            storeEagerly(block, segmentFirst, i - 1, lines);
           }
           lines.add(lineOf[i]);
           segmentFirst = -1;
@@ -949,7 +949,7 @@ final class CodePatcher {
         segmentThrows |= mayThrow(i);
       }
       if (segmentThrows
-          && storeEagerly(block, segmentFirst, lines)
+          && storeEagerly(block, segmentFirst, blockLast[block], lines)
           && lines.size() == blockLines[block].length) {
         storedWhole[block] = true;
       }
@@ -957,22 +957,47 @@ final class CodePatcher {
     return storedWhole;
   }
 
-  /**
-   * Stores the probe of these lines of a block right before instruction {@code first}.
-   *
-   * @return {@code false} if nothing was stored: no line started yet, or a store may not throw
-   *     there
-   */
-  private boolean storeEagerly(int block, int first, LineList lines) {
-    if (lines.size() == 0 || !throwAllowedAt(first, depthAt(first))) {
+  /** See {@code MethodProbeInserter.storeEagerly}. */
+  private boolean storeEagerly(int block, int first, int last, LineList lines) {
+    int at = lines.size() == 0 ? -1 : storePosition(block, first, last);
+    if (at < 0) {
       return false;
     }
     int probe =
         lines.size() == blockLines[block].length
             ? blockProbe(block)
             : probes.newProbe(lines.toArray(), parentNode(block));
-    storeProbe(before(first), probe);
+    storeProbe(before(at), probe);
     return true;
+  }
+
+  /** See {@code MethodProbeInserter.storePosition}. */
+  private int storePosition(int block, int first, int last) {
+    for (int i = first; i <= last; i++) {
+      int depth = depthAt(i);
+      if (throwAllowedAt(i, depth)) {
+        return i;
+      }
+      if (depth < 0 || (canTrap(i, depth) && !reentersBlock(i, block, depth))) {
+        return -1;
+      }
+    }
+    return -1;
+  }
+
+  /** See {@code MethodProbeInserter.reentersBlock}. */
+  private boolean reentersBlock(int i, int block, int depth) {
+    for (int h = 0; h < code.handlerCount; h++) {
+      if (covers(h, i)) {
+        if (blockOf[code.handlerEntry[h]] != block || handlerDepth(h) != depth) {
+          return false;
+        }
+        if (catchesAll(h)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   private int blockProbe(int block) {
