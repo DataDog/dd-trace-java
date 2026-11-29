@@ -132,7 +132,7 @@ public final class ProbeClassTransformer implements ClassFileTransformer {
   /**
    * Registers the probes of an instrumented class.
    *
-   * @return the instrumented class file, or {@code null} if {@code instrumented} is
+   * @return the instrumented class file, or {@code null} if {@code instrumented} is {@code null}
    */
   @Nullable
   static byte[] register(@Nullable Instrumented instrumented, ClassLoader loader) {
