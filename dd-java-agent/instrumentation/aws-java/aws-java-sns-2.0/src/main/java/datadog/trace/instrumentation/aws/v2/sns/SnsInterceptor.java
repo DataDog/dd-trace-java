@@ -7,6 +7,7 @@ import datadog.context.Context;
 import datadog.trace.api.Config;
 import datadog.trace.api.datastreams.DataStreamsContext;
 import datadog.trace.api.datastreams.DataStreamsTags;
+import datadog.trace.api.datastreams.SnsTopicNames;
 import datadog.trace.bootstrap.InstanceStore;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -37,7 +38,8 @@ public class SnsInterceptor implements ExecutionInterceptor {
     Context context = executionAttributes.getAttribute(CONTEXT_ATTRIBUTE);
     StringBuilder jsonBuilder = new StringBuilder();
     jsonBuilder.append('{');
-    if (traceConfig().isDataStreamsEnabled()) {
+    // No DSM context without a topic name, but the trace context is still injected
+    if (snsTopicName != null && traceConfig().isDataStreamsEnabled()) {
       DataStreamsTags tags =
           DataStreamsTags.create("sns", DataStreamsTags.Direction.OUTBOUND, snsTopicName);
       DataStreamsContext dsmContext = DataStreamsContext.fromTags(tags);
@@ -69,7 +71,7 @@ public class SnsInterceptor implements ExecutionInterceptor {
           }
         }
 
-        String snsTopicName = snsTopicArn.substring(snsTopicArn.lastIndexOf(':') + 1);
+        String snsTopicName = SnsTopicNames.fromArn(snsTopicArn);
         Map<String, MessageAttributeValue> messageAttributes =
             withDatadogAttribute(
                 request.messageAttributes(),
@@ -80,8 +82,7 @@ public class SnsInterceptor implements ExecutionInterceptor {
     } else if (context.request() instanceof PublishBatchRequest) {
       PublishBatchRequest request = (PublishBatchRequest) context.request();
       // Get topic name for DSM
-      String snsTopicArn = request.topicArn();
-      String snsTopicName = snsTopicArn.substring(snsTopicArn.lastIndexOf(':') + 1);
+      String snsTopicName = SnsTopicNames.fromArn(request.topicArn());
       ArrayList<PublishBatchRequestEntry> entries = new ArrayList<>();
       SdkBytes value = this.getMessageAttributeValueToInject(executionAttributes, snsTopicName);
       for (PublishBatchRequestEntry entry : request.publishBatchRequestEntries()) {

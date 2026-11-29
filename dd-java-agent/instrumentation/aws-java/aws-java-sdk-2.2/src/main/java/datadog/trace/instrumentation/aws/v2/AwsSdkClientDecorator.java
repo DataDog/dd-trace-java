@@ -19,6 +19,7 @@ import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.datastreams.AgentDataStreamsMonitoring;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.api.datastreams.PathwayContext;
+import datadog.trace.api.datastreams.SnsTopicNames;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.bootstrap.InstanceStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -165,13 +166,13 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
         });
     request.getValueForField("QueueName", String.class).ifPresent(name -> setQueueName(span, name));
 
-    // SNS. TargetArn may identify a mobile platform endpoint, so only TopicArn is a topic ARN.
+    // SNS. TargetArn may identify a mobile platform endpoint, so only TopicArn is a topic ARN, and
+    // an endpoint maps to its platform application name rather than the per-device endpoint id.
     Optional<String> snsTopicArn = request.getValueForField("TopicArn", String.class);
     snsTopicArn.ifPresent(arn -> span.setTag(InstrumentationTags.AWS_TOPIC_ARN, arn));
     Optional<String> snsTargetArn =
         snsTopicArn.isPresent() ? snsTopicArn : request.getValueForField("TargetArn", String.class);
-    Optional<String> snsTopicName =
-        snsTargetArn.map(arn -> arn.substring(arn.lastIndexOf(':') + 1));
+    Optional<String> snsTopicName = snsTargetArn.map(SnsTopicNames::fromArn);
     snsTopicName.ifPresent(topic -> setTopicName(span, topic));
 
     // Kinesis

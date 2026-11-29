@@ -17,6 +17,7 @@ import software.amazon.awssdk.services.sns.model.PublishResponse
 import software.amazon.awssdk.services.sqs.SqsClient
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName
 import spock.lang.Shared
+import spock.util.concurrent.PollingConditions
 
 import java.time.Duration
 
@@ -175,6 +176,42 @@ abstract class SnsClientTest extends VersionedNamingTestBase {
     then:
     assert messageBody["Message"] == "sometext"
     assert  messageBody["MessageAttributes"] == null
+  }
+
+  def "publishes to mobile platform endpoints share the platform application's DSM topic"() {
+    setup:
+    def appArn = snsClient.createPlatformApplication {
+      it.name("test-mobile-app").platform("GCM").attributes(["PlatformCredential": "test-key"])
+    }.platformApplicationArn()
+    def endpointArns = (1..3).collect { idx ->
+      snsClient.createPlatformEndpoint { it.platformApplicationArn(appArn).token("device-token-" + idx) }.endpointArn()
+    }
+    TEST_WRITER.clear()
+    TEST_DATA_STREAMS_WRITER.clear()
+
+    when:
+    endpointArns.each { arn ->
+      snsClient.publish {
+        it.message("sometext").targetArn(arn)
+      }
+    }
+    TEST_WRITER.waitForTraces(3)
+
+    then:
+    endpointArns.every { it.contains("endpoint/GCM/test-mobile-app/") }
+    def publishSpans = TEST_WRITER.flatten().findAll { it.getTag("aws.operation") == "Publish" }
+    publishSpans.size() == 3
+    publishSpans.every { it.getTag("aws.topic.name") == "test-mobile-app" }
+    if (isDataStreamsEnabled()) {
+      new PollingConditions(timeout: 3).eventually {
+        List<StatsGroup> roots = TEST_DATA_STREAMS_WRITER.groups.findAll { it.parentHash == 0 }
+        // at least one point per publish: SnsInterceptor and AwsSdkClientDecorator both record SDK v2 publishes
+        assert roots.sum { it.pathwayLatency.count } >= 3
+        assert TEST_DATA_STREAMS_WRITER.groups.every { it.tags.hasAllTags("direction:out", "topic:test-mobile-app", "type:sns") }
+        // one edge for the application, not one per device endpoint
+        assert roots*.hash.toSet().size() == 1
+      }
+    }
   }
 
   def "SNS message to phone number doesn't leak exception"() {

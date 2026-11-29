@@ -16,6 +16,7 @@ import datadog.context.Context;
 import datadog.trace.api.Config;
 import datadog.trace.api.datastreams.DataStreamsContext;
 import datadog.trace.api.datastreams.DataStreamsTags;
+import datadog.trace.api.datastreams.SnsTopicNames;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -38,7 +39,8 @@ public class SnsInterceptor extends RequestHandler2 {
     StringBuilder jsonBuilder = new StringBuilder();
     jsonBuilder.append('{');
     Context context = span;
-    if (traceConfig().isDataStreamsEnabled()) {
+    // No DSM context without a topic name, but the trace context is still injected
+    if (snsTopicName != null && traceConfig().isDataStreamsEnabled()) {
       DataStreamsContext dsmContext = DataStreamsContext.fromTags(getTags(snsTopicName));
       context = context.with(dsmContext);
     }
@@ -71,7 +73,7 @@ public class SnsInterceptor extends RequestHandler2 {
           }
         }
 
-        topicName = topicName.substring(topicName.lastIndexOf(':') + 1);
+        topicName = SnsTopicNames.fromArn(topicName);
 
         HashMap<String, MessageAttributeValue> modifiedMessageAttributes =
             new HashMap<>(messageAttributes);
@@ -89,8 +91,7 @@ public class SnsInterceptor extends RequestHandler2 {
     } else if (request instanceof PublishBatchRequest) {
       PublishBatchRequest pmbRequest = (PublishBatchRequest) request;
       // Extract the topic name from the ARN for DSM
-      String topicName = pmbRequest.getTopicArn();
-      topicName = topicName.substring(topicName.lastIndexOf(':') + 1);
+      String topicName = SnsTopicNames.fromArn(pmbRequest.getTopicArn());
 
       final ByteBuffer bytebuffer = this.getMessageAttributeValueToInject(request, topicName);
       for (PublishBatchRequestEntry entry : pmbRequest.getPublishBatchRequestEntries()) {
