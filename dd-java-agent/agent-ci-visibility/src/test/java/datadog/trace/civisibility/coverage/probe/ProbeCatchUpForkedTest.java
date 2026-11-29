@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import datadog.trace.api.civisibility.coverage.InstrumentedClass;
 import datadog.trace.api.civisibility.coverage.ProbeCatchUp;
 import datadog.trace.api.civisibility.coverage.ProbeRecorder;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.InvocationTargetException;
@@ -140,7 +142,7 @@ class ProbeCatchUpForkedTest {
   }
 
   @Test
-  void queuedClassesThatGotProbesWhenTheyLoadedKeepThem() throws Exception {
+  void queuedClassesThatGotProbesWhenTheyLoadedAreNotRetransformed() throws Exception {
     ClassLoader loader = fixtureLoader();
     Class.forName(PROBED_BASE, false, loader);
     assertEquals(names(PROBED_BASE), probedClasses(loader));
@@ -150,12 +152,17 @@ class ProbeCatchUpForkedTest {
     runTrigger(loader);
 
     assertEquals(emptyList(), FAILURES);
-    assertEquals(singletonList(names(PROBED_BASE)), sortedRequests());
+    assertEquals(emptyList(), RETRANSFORMED);
     assertEquals(1, registrations(loader, PROBED_BASE), "the class got a second set of probes");
-    Object helper = Class.forName(PROBED_HELPER, true, loader).getConstructor().newInstance();
-    TestWindow window = new TestWindow();
-    helper.getClass().getMethod("probed", int.class).invoke(helper, 1);
-    assertFalse(window.closeAndCollect().isEmpty(), "the probes of the class stopped working");
+  }
+
+  @Test
+  void classFilesThatCallTheRecorderHaveProbes() throws Exception {
+    byte[] source = classFile(PROBED_BASE);
+
+    assertFalse(ProbeCatchUpTransformer.hasProbes(source));
+    assertTrue(
+        ProbeCatchUpTransformer.hasProbes(ProbeClassTransformer.instrument(source, true).bytes));
   }
 
   @Test
@@ -188,34 +195,34 @@ class ProbeCatchUpForkedTest {
   }
 
   @Test
-  void queuedClassesKeepTheirInstrumentationWhenTheCatchUpRunsInsideATransform() throws Exception {
+  void aClassThatLoadsInsideATransformGetsItsIntegrationAndProbesOutside() throws Exception {
     ClassLoader loader = fixtureLoader();
-    Object helper = Class.forName(PROBED_HELPER, true, loader).getConstructor().newInstance();
     Method callee = Class.forName(EAGER_HELPER_CALLEE, false, loader).getMethod("run", int.class);
-    assertEquals(4 + INTEGRATION_ADDS, probed(helper), "the stand-in for an integration");
+    List<Object> helpers = new ArrayList<>();
     insideTransform =
         () -> {
           inject(loader, PROBED_HELPER);
           callee.invoke(null, 1);
+          helpers.add(Class.forName(PROBED_HELPER, true, loader).getConstructor().newInstance());
         };
 
     Class.forName(TRIGGER, true, loader);
 
     assertEquals(emptyList(), FAILURES);
-    assertEquals(4 + INTEGRATION_ADDS, probed(helper), "the integration's change was undone");
     assertEquals(emptyList(), RETRANSFORMED, "requests inside the transform");
+    assertEquals(4, probed(helpers.get(0)), "the integration's change inside the transform");
 
     TimeUnit.NANOSECONDS.sleep(10 * ProbeCatchUpTransformer.FIRST_WAIT_NANOS);
     runTrigger(loader);
 
     assertEquals(singletonList(names(PROBED_BASE)), sortedRequests());
-    assertEquals(4 + INTEGRATION_ADDS, probed(helper), "the integration's change was undone");
+    assertEquals(4 + INTEGRATION_ADDS, probed(helpers.get(0)), "the integration's change");
+    assertEquals(names(TRIGGER, EAGER_HELPER_CALLEE, PROBED_BASE), probedClasses(loader));
   }
 
   @Test
   void probedCodeThatRunsDuringTheCatchUpDoesNotEnterTheRecorderAgain() throws Exception {
     ClassLoader loader = fixtureLoader();
-    Class.forName(PROBED_BASE, false, loader);
     Method callee = Class.forName(EAGER_HELPER_CALLEE, false, loader).getMethod("run", int.class);
     insideTransform = () -> inject(loader, PROBED_HELPER);
     Class.forName(TRIGGER, true, loader);
@@ -249,14 +256,19 @@ class ProbeCatchUpForkedTest {
   @Test
   void noClassIsQueuedIfTheFirstTransformDoesNotFindTheJdkCallOfTransformers() throws Exception {
     ClassLoader loader = fixtureLoader();
+    List<Class<?>> helpers = new ArrayList<>();
+    // loaded inside a transform, the helper's supertypes get no probes
+    insideTransform = () -> helpers.add(Class.forName(HELPER, false, loader));
+    Class.forName(TRIGGER, false, loader);
     ProbeCatchUpTransformer transformer =
         new ProbeCatchUpTransformer(recordingRetransforms(instrumentation), probes);
     // called here rather than by the JDK, the transformer finds no call of transformers
     transformer.transform(loader, internalName(TRIGGER), null, null, new byte[0]);
 
-    transformer.helpersInjected(singletonList(Class.forName(HELPER, false, loader)));
+    transformer.helpersInjected(helpers);
     transformer.insertProbes();
 
+    assertEquals(emptyList(), FAILURES);
     assertEquals(emptyList(), RETRANSFORMED);
   }
 
@@ -425,6 +437,19 @@ class ProbeCatchUpForkedTest {
       requests.add(new TreeSet<>(request));
     }
     return requests;
+  }
+
+  private static byte[] classFile(String className) throws Exception {
+    try (InputStream in =
+        ProbeCatchUpForkedTest.class.getResourceAsStream(
+            "/" + internalName(className) + ".class")) {
+      ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+      byte[] buffer = new byte[4096];
+      for (int read = in.read(buffer); read != -1; read = in.read(buffer)) {
+        bytes.write(buffer, 0, read);
+      }
+      return bytes.toByteArray();
+    }
   }
 
   private static Set<String> names(String... names) {

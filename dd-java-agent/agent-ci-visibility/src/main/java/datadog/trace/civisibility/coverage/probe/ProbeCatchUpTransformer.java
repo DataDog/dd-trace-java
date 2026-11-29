@@ -1,6 +1,8 @@
 package datadog.trace.civisibility.coverage.probe;
 
+import datadog.trace.api.civisibility.coverage.InstrumentedClass;
 import datadog.trace.api.civisibility.coverage.ProbeCatchUp;
+import datadog.trace.api.civisibility.coverage.ProbeRecorder;
 import datadog.trace.util.stacktrace.StackWalkerFactory;
 import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
@@ -11,7 +13,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -35,12 +40,12 @@ import org.slf4j.LoggerFactory;
  * <p>The supertypes of each injection's helpers are queued when the helpers are defined, and the
  * next method entry that hands out a probe array retransforms them (see {@link ProbeCatchUp}). Each
  * retransform makes the JVM discard the JIT compilations in progress, so the queued classes that it
- * would give no probes are dropped first: interfaces whose class file has no code. Registered as a
- * retransforming transformer after the tracer's own, this transformer acts on queued classes only,
- * and leaves a class that has probes as it is, so a queued class that got probes when it loaded is
- * retransformed once for nothing. A queued class that one of the tracer's integrations matches gets
- * that integration's instrumentation in the retransform too, which it missed in the same way. A
- * class whose initializer ran before its retransform keeps no probes in the initializer.
+ * would give no probes are dropped first: those that got probes when they loaded, and interfaces
+ * whose class file has no code. Registered as a retransforming transformer after the tracer's own,
+ * this transformer acts on queued classes only, and leaves a class that has probes as it is. A
+ * queued class that one of the tracer's integrations matches gets that integration's
+ * instrumentation in the retransform too, which it missed in the same way. A class whose
+ * initializer ran before its retransform keeps no probes in the initializer.
  *
  * <p>A retransform that runs inside a transformer, as code that a transformer runs can make it,
  * reaches no transformer of the tracer either, and so would undo the tracer's instrumentation of
@@ -197,9 +202,13 @@ public final class ProbeCatchUpTransformer implements ClassFileTransformer, Prob
     }
     waitNanos = 0;
     waiting = false;
+    Set<Class<?>> withProbes = classesWithProbes(classes);
     List<Class<?>> toRetransform = new ArrayList<>(classes.length);
     for (Class<?> type : classes) {
-      if (type.isInterface() && !hasCode(type)) {
+      if (withProbes.contains(type)) {
+        queued.remove(type);
+        PatcherStats.count("catch-up: classes that had probes");
+      } else if (type.isInterface() && !hasCode(type)) {
         queued.remove(type);
         PatcherStats.count("catch-up: interfaces without code");
       } else {
@@ -225,6 +234,30 @@ public final class ProbeCatchUpTransformer implements ClassFileTransformer, Prob
             failure);
       }
     }
+  }
+
+  /**
+   * The given classes that got probes when they loaded, found in one pass over the classes
+   * registered with the recorder. A class that shares its name with another of the given classes
+   * may be missed, and is then retransformed for nothing.
+   */
+  private static Set<Class<?>> classesWithProbes(Class<?>[] classes) {
+    Map<String, Class<?>> byName = new HashMap<>();
+    for (Class<?> type : classes) {
+      byName.put(internalName(type), type);
+    }
+    Set<Class<?>> withProbes = new HashSet<>();
+    int classCount = ProbeRecorder.getClassCount();
+    for (int classId = 0; classId < classCount; classId++) {
+      InstrumentedClass instrumentedClass = ProbeRecorder.getInstrumentedClass(classId);
+      if (instrumentedClass != null) {
+        Class<?> type = byName.get(instrumentedClass.name());
+        if (type != null && type.getClassLoader() == instrumentedClass.loader()) {
+          withProbes.add(type);
+        }
+      }
+    }
+    return withProbes;
   }
 
   /** Whether a transformer runs on this thread, as the JDK's call of transformers shows. */
@@ -310,7 +343,7 @@ public final class ProbeCatchUpTransformer implements ClassFileTransformer, Prob
       return null;
     }
     if (hasProbes(source)) {
-      PatcherStats.count("catch-up: classes that had probes");
+      PatcherStats.count("catch-up: retransformed classes that had probes");
       return null;
     }
     return probes.insertProbes(loader, className, source);
