@@ -1,6 +1,8 @@
 package datadog.trace.instrumentation.junit5.execution;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
+import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
 
@@ -9,6 +11,7 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.agent.tooling.muzzle.Reference;
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.coverage.CoverageWindow;
 import datadog.trace.api.civisibility.coverage.SuiteSetupWindow;
 import datadog.trace.api.civisibility.coverage.TestPreparationWindow;
 import java.util.Optional;
@@ -24,11 +27,16 @@ import org.junit.platform.engine.support.descriptor.MethodSource;
  * the test instance before it reports the test started, and a suite's setup, where a class runs its
  * {@code @BeforeAll} methods and a test template computes its first arguments, up to the hand-over
  * to its first child. A test template's later arguments are setup too when its rows are credited
- * with its whole enumeration (see {@link SuiteSetupWindow#ENUMERATION_PROPERTY}).
+ * with its whole enumeration (see {@link SuiteSetupWindow#ENUMERATION_PROPERTY}). A test template
+ * invocation's preparation also takes the construction of its descriptor, where Jupiter computes
+ * the invocation's display name from its arguments.
  */
 @AutoService(InstrumenterModule.class)
 public class JUnit5TestPreparationInstrumentation extends InstrumenterModule.CiVisibility
     implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
+
+  private static final String TEST_TEMPLATE_INVOCATION =
+      "org.junit.jupiter.engine.descriptor.TestTemplateInvocationTestDescriptor";
 
   public JUnit5TestPreparationInstrumentation() {
     super("ci-visibility", "junit-5");
@@ -44,7 +52,8 @@ public class JUnit5TestPreparationInstrumentation extends InstrumenterModule.CiV
     return new String[] {
       "org.junit.platform.engine.support.hierarchical.NodeTestTask",
       // absent from JUnit Platform 1.3, which waits for dynamic children in NodeTestTask itself
-      "org.junit.platform.engine.support.hierarchical.NodeTestTask$DefaultDynamicTestExecutor"
+      "org.junit.platform.engine.support.hierarchical.NodeTestTask$DefaultDynamicTestExecutor",
+      TEST_TEMPLATE_INVOCATION
     };
   }
 
@@ -80,6 +89,9 @@ public class JUnit5TestPreparationInstrumentation extends InstrumenterModule.CiV
     transformer.applyAdvice(
         named("awaitFinished").and(takesNoArguments()),
         JUnit5TestPreparationInstrumentation.class.getName() + "$AwaitAdvice");
+    transformer.applyAdvice(
+        isConstructor().and(isDeclaredBy(named(TEST_TEMPLATE_INVOCATION))),
+        JUnit5TestPreparationInstrumentation.class.getName() + "$ConstructionAdvice");
   }
 
   public static class PrepareAdvice {
@@ -88,8 +100,26 @@ public class JUnit5TestPreparationInstrumentation extends InstrumenterModule.CiV
         @Advice.FieldValue("testDescriptor") TestDescriptor testDescriptor) {
       if (testDescriptor.isTest()) {
         Optional<TestDescriptor> parent = testDescriptor.getParent();
-        TestPreparationWindow.open(parent.isPresent() ? parent.get() : null);
+        TestPreparationWindow.open(testDescriptor, parent.isPresent() ? parent.get() : null);
       }
+    }
+  }
+
+  /**
+   * Jupiter constructs the descriptor of a test template invocation, computing its display name
+   * from the invocation's arguments, on the template's thread. A constructor that throws leaves its
+   * window open until the template finishes.
+   */
+  public static class ConstructionAdvice {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static CoverageWindow openConstructionWindow() {
+      return TestPreparationWindow.openConstruction();
+    }
+
+    @Advice.OnMethodExit(suppress = Throwable.class)
+    public static void closeConstructionWindow(
+        @Advice.This Object testDescriptor, @Advice.Enter CoverageWindow window) {
+      TestPreparationWindow.closeConstruction(window, testDescriptor);
     }
   }
 
@@ -114,6 +144,7 @@ public class JUnit5TestPreparationInstrumentation extends InstrumenterModule.CiV
     public static void finishSuite(
         @Advice.FieldValue("testDescriptor") TestDescriptor testDescriptor) {
       if (!testDescriptor.isTest()) {
+        TestPreparationWindow.discardOpenConstruction();
         SuiteSetupWindow.finish(testDescriptor);
       }
     }

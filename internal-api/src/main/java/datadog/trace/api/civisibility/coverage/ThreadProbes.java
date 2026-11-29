@@ -395,6 +395,12 @@ final class ThreadProbes {
     return innermost == window;
   }
 
+  /** The innermost window open on the thread, if any. Called by the thread. */
+  @Nullable
+  CoverageWindow innermostWindow() {
+    return innermost;
+  }
+
   /**
    * A scope became active on the thread, and its context carries the test whose coverage store is
    * {@code window}. While a window is open on the thread, the code the scope runs belongs to {@code

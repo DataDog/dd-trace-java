@@ -228,6 +228,7 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
 
     @Override
     public void reportShared(DDTraceId testSessionId) {
+      TestPreparationWindow.discardConstructionHits();
       SharedCoverageReporter.report(sourceFiles, testSessionId);
       try {
         ProbeLosses.warnOnce();

@@ -149,6 +149,11 @@ public final class SuiteSetupWindow extends CoverageWindow {
     HITS.remove(suite);
   }
 
+  /** Whether {@code window} is the window of a suite's setup or enumeration. */
+  static boolean isSuiteWindow(CoverageWindow window) {
+    return window instanceof SuiteSetupWindow || window instanceof EnumerationWindow;
+  }
+
   /** The setup hits that a test in {@code suite} is credited with, or null if there are none. */
   @Nullable
   static Hits hitsOf(@Nullable Object suite) {

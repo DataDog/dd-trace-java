@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.junit5.execution;
 
 import datadog.trace.agent.tooling.muzzle.Reference;
+import datadog.trace.api.civisibility.coverage.TestPreparationWindow;
 import datadog.trace.instrumentation.junit5.JUnitPlatformUtils;
 import datadog.trace.util.MethodHandles;
 import datadog.trace.util.UnsafeUtils;
@@ -63,6 +64,10 @@ public class TestDescriptorHandle {
      * can be derived from the pristine state.
      */
     this.testDescriptor = copy(testDescriptor, UnaryOperator.identity());
+    if (this.testDescriptor != testDescriptor) {
+      // the copy never runs, so what its construction ran belongs to no test
+      TestPreparationWindow.discardConstructionHits(this.testDescriptor);
+    }
   }
 
   public TestDescriptor withIdSuffix(Map<String, Object> suffices) {

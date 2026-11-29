@@ -95,7 +95,7 @@ class SuiteSetupWindowTest {
     run(loader, 0);
     SuiteSetupWindow.finish(suite);
 
-    TestPreparationWindow.open(suite);
+    TestPreparationWindow.open(null, suite);
     TestPreparationWindow preparation = TestPreparationWindow.detach();
     assertNull(preparation.suiteSetupHits());
     new TestWindow(preparation).closeAndCollect();
@@ -242,7 +242,7 @@ class SuiteSetupWindowTest {
       SuiteSetupWindow.open(template, null, true, true);
       SuiteSetupWindow.handOver(template);
       // the row runs a test engine, whose suite starts inside the row's window
-      TestPreparationWindow.open(template);
+      TestPreparationWindow.open(null, template);
       TestPreparationWindow preparation = TestPreparationWindow.detach();
       TestWindow row = new TestWindow(preparation);
       SuiteSetupWindow.open(nestedSuite, null, true, false);
@@ -287,7 +287,7 @@ class SuiteSetupWindowTest {
    */
   private static Map<String, BitSet> runTest(
       ClassLoader loader, Object suite, int preparationWorker, int worker) {
-    TestPreparationWindow.open(suite);
+    TestPreparationWindow.open(null, suite);
     if (preparationWorker >= 0) {
       run(loader, preparationWorker);
     }
@@ -305,7 +305,7 @@ class SuiteSetupWindowTest {
   }
 
   /** Closes a test's window: its own lines and the setup lines it is credited with. */
-  private static Map<String, BitSet> report(TestWindow test, TestPreparationWindow preparation) {
+  static Map<String, BitSet> report(TestWindow test, TestPreparationWindow preparation) {
     List<Map<String, BitSet>> parts = new ArrayList<>();
     parts.add(test.closeAndCollect());
     SuiteSetupWindow.Hits suiteSetupHits = preparation.suiteSetupHits();
@@ -325,7 +325,7 @@ class SuiteSetupWindowTest {
       CountDownLatch prepared = new CountDownLatch(1);
       thread =
           new Thread(() -> {
-            TestPreparationWindow.open(template);
+            TestPreparationWindow.open(null, template);
             TestPreparationWindow preparation = TestPreparationWindow.detach();
             TestWindow test = new TestWindow(preparation);
             prepared.countDown();
