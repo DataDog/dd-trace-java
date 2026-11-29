@@ -89,15 +89,29 @@ public final class ProbeClassTransformer implements ClassFileTransformer {
       Class<?> classBeingRedefined,
       ProtectionDomain protectionDomain,
       byte[] source) {
-    if (loader == null
-        || loader == AGENT_CLASSLOADER
-        || className == null
-        || classBeingRedefined != null
-        || className.contains("$$Lambda")
-        || className.startsWith(RECORDER_PACKAGE)
-        || !instrumentationFilter.test(className)) {
+    if (classBeingRedefined != null || !accepts(loader, className)) {
       return null;
     }
+    return insertProbes(loader, className, source);
+  }
+
+  /** Whether a class of the given loader and internal name gets probes. */
+  boolean accepts(@Nullable ClassLoader loader, @Nullable String className) {
+    return loader != null
+        && loader != AGENT_CLASSLOADER
+        && className != null
+        && !className.contains("$$Lambda")
+        && !className.startsWith(RECORDER_PACKAGE)
+        && instrumentationFilter.test(className);
+  }
+
+  /**
+   * Inserts probes into a class that {@link #accepts} and registers them.
+   *
+   * @return the class file with probes, or {@code null} if the class gets none
+   */
+  @Nullable
+  byte[] insertProbes(ClassLoader loader, String className, byte[] source) {
     int majorVersion = ((source[6] & 0xFF) << 8) | (source[7] & 0xFF);
     if (majorVersion < Opcodes.V1_5) {
       ProbeLosses.classLost(className, "the class file is older than Java 5", null);
