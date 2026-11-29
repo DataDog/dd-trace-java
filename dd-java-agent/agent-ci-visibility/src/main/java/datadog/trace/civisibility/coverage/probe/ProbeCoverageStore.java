@@ -174,6 +174,15 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
     }
   }
 
+  /** The report that the span carrying the held report asks for. */
+  @Nullable
+  private TestReport buildHeldReport(HeldTestReport held) {
+    synchronized (reportLock) {
+      held.countAsBuilt();
+      return buildReportOnce();
+    }
+  }
+
   /** Holds {@link #reportLock}. */
   @Nullable
   private TestReport buildReportOnce() {
@@ -317,18 +326,19 @@ public final class ProbeCoverageStore extends CoverageWindow implements Coverage
       return true;
     }
 
+    /** Stops counting the report as held, once. Holds the store's reportLock. */
+    void countAsBuilt() {
+      if (countedAsHeld) {
+        countedAsHeld = false;
+        HELD_REPORTS.decrementAndGet();
+        HELD_WORDS.addAndGet(-words);
+      }
+    }
+
     @Nullable
     @Override
     public TestReport getReport() {
-      synchronized (store.reportLock) {
-        TestReport report = store.buildReportOnce();
-        if (countedAsHeld) {
-          countedAsHeld = false;
-          HELD_REPORTS.decrementAndGet();
-          HELD_WORDS.addAndGet(-words);
-        }
-        return report;
-      }
+      return store.buildHeldReport(this);
     }
   }
 
