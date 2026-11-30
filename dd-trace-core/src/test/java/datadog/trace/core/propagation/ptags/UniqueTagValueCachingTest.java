@@ -3,6 +3,7 @@ package datadog.trace.core.propagation.ptags;
 import static datadog.trace.core.propagation.PropagationTags.HeaderType.DATADOG;
 import static datadog.trace.core.propagation.PropagationTags.HeaderType.W3C;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
@@ -75,6 +76,34 @@ class UniqueTagValueCachingTest {
   private static LLMObsPropagationValues injected(String traceId, String parentId) {
     return new LLMObsPropagationValues(
         traceId, "chatbot", null, parentId + "1", null, parentId, null, null);
+  }
+
+  /**
+   * Through each header parser, not just {@link PTagsCodec#tagValue}: parsing the same header twice
+   * gives a fresh trace id but the cached ML app, so either parser reverting to {@code
+   * TagValue.from} for ids fails here.
+   */
+  @Test
+  void bothHeaderParsersSkipTheCacheForIdsOnly() {
+    String traceId = "0123456789abcdef0123456789abcdef";
+    assertParsedIdsAreNotCached(
+        DATADOG, "_dd.p.llmobs_trace_id=" + traceId + ",_dd.p.llmobs_ml_app=chatbot,_dd.p.dm=-1");
+    assertParsedIdsAreNotCached(
+        W3C, "dd=s:1;t.llmobs_trace_id:" + traceId + ";t.llmobs_ml_app:chatbot;t.dm:-1");
+  }
+
+  private static void assertParsedIdsAreNotCached(PropagationTags.HeaderType type, String header) {
+    LLMObsTagValues first = extracted(FACTORY.fromHeaderValue(type, header));
+    LLMObsTagValues second = extracted(FACTORY.fromHeaderValue(type, header));
+
+    assertNotNull(first.traceId, () -> type + ": trace id not extracted");
+    assertEquals(first.traceId, second.traceId, type::toString);
+    assertNotSame(first.traceId, second.traceId, type::toString);
+    assertSame(first.mlApp, second.mlApp, type::toString);
+  }
+
+  private static LLMObsTagValues extracted(PropagationTags tags) {
+    return ((PTagsFactory.PTags) tags).getExtractedLLMObsTagValues();
   }
 
   @Test

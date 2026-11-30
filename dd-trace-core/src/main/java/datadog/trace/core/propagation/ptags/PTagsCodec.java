@@ -35,8 +35,8 @@ abstract class PTagsCodec {
   protected static final TagKey LLMOBS_SAMPLING_DECISION_TAG = TagKey.from("llmobs_sd");
 
   /**
-   * The value of tag {@code key}, cached unless the key's values are unique to one trace or span.
-   * The LLM Observability root marker repeats, so it's cached under any key.
+   * The value of tag {@code key}, cached unless the key's values are high-cardinality ids. The LLM
+   * Observability root marker repeats, so it's cached under any key.
    */
   static TagValue tagValue(Encoding encoding, TagKey key, CharSequence s, int start, int end) {
     return hasUniqueValues(key) && !LLMObsTagValues.isRootMarker(s, start, end)
@@ -44,7 +44,7 @@ abstract class PTagsCodec {
         : TagValue.from(encoding, s, start, end);
   }
 
-  /** Whether values of {@code key} are unique to one trace or span, so not worth caching. */
+  /** Whether values of {@code key} are high-cardinality ids, so rarely worth caching. */
   private static boolean hasUniqueValues(TagKey key) {
     return LLMOBS_TRACE_ID_TAG.equals(key)
         || LLMOBS_PARENT_ID_TAG.equals(key)

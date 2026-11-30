@@ -12,6 +12,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpanContext;
+import datadog.trace.util.Strings;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -35,12 +36,15 @@ import org.openjdk.jmh.annotations.Threads;
 import org.openjdk.jmh.annotations.Warmup;
 
 /**
- * Injects one span context with an active LLM Observability scope, so both {@code x-datadog-tags}
- * and the {@code tracestate} {@code dd=} member carry the LLMObs propagation tags.
+ * Injects one span context with LLM Observability values, supplied through a synthetic propagation
+ * source that replaces the real one in setup. {@code styles} picks the headers: both {@code
+ * x-datadog-tags} and the {@code tracestate} {@code dd=} member, or just one of them.
  *
- * <p>Each injection moves to the next entry in a pool of {@value #POOL_SIZE} distinct LLMObs trace
- * and span ids, far more than the 128-entry tag value cache holds, as a service creating new LLMObs
- * spans would. A fixed set of ids would hit that cache on every injection and hide what per-span
+ * <p>The source hands out entries from a pool of {@value #POOL_SIZE} distinct LLMObs trace and span
+ * ids, far more than the 128-slot tag value cache holds, as a service creating new LLMObs spans
+ * would. {@code reuse} is how many injections share an entry before it advances: {@code 1} is a new
+ * span per request, and a larger value is one active span making several outbound requests, which
+ * reuses its ids. A fixed set of ids would hit the cache on every injection and hide what per-span
  * ids cost. The ML app, sample rate and sampling decision repeat across the pool, as they do in
  * practice. Both codecs of one injection see the same entry, as they would for one span.
  *
@@ -61,6 +65,10 @@ public class LLMObsInjectionBenchmark {
 
   @Param({"datadog,tracecontext", "datadog", "tracecontext"})
   String styles;
+
+  /** Injections per pool entry before it advances: 1 for a new span per request. */
+  @Param({"1", "4"})
+  int reuse;
 
   private static final LLMObsPropagationValues[] POOL = new LLMObsPropagationValues[POOL_SIZE];
 
@@ -89,8 +97,8 @@ public class LLMObsInjectionBenchmark {
     LLMObsInternal.setPropagationSource(context -> POOL[CURSOR.get()[0]]);
 
     Set<TracePropagationStyle> injectStyles = EnumSet.noneOf(TracePropagationStyle.class);
-    for (String style : styles.split(",")) {
-      injectStyles.add(TracePropagationStyle.valueOfDisplayName(style));
+    for (CharSequence style : Strings.split(styles, ',')) {
+      injectStyles.add(TracePropagationStyle.valueOfDisplayName(style.toString()));
     }
     injector = HttpCodec.createInjector(Config.get(), injectStyles, Collections.emptyMap());
 
@@ -113,6 +121,9 @@ public class LLMObsInjectionBenchmark {
     /** This thread's cursor, which the propagation source reads. */
     int[] cursor;
 
+    /** Injections left on the current entry. */
+    int remaining;
+
     @Setup(Level.Trial)
     public void setUp() {
       cursor = CURSOR.get();
@@ -121,8 +132,11 @@ public class LLMObsInjectionBenchmark {
 
   @Benchmark
   public Map<String, String> inject(Carrier carrier) {
-    int[] cursor = carrier.cursor;
-    cursor[0] = (cursor[0] + 1) & (POOL_SIZE - 1);
+    if (--carrier.remaining <= 0) {
+      int[] cursor = carrier.cursor;
+      cursor[0] = (cursor[0] + 1) & (POOL_SIZE - 1);
+      carrier.remaining = reuse;
+    }
     injector.inject(spanContext, carrier.headers, MAP_SETTER);
     return carrier.headers;
   }

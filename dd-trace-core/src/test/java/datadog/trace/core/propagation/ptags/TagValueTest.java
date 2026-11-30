@@ -85,12 +85,4 @@ class TagValueTest {
     assertEquals(cached.hashCode(), uncached.hashCode());
     assertEquals(cached.forType(Encoding.DATADOG), uncached.forType(Encoding.DATADOG));
   }
-
-  @Test
-  void repeatedValuesAreStillCached() {
-    TagValue first = TagValue.from(Encoding.DATADOG, "-4");
-    TagValue second = TagValue.from(Encoding.DATADOG, "-4");
-
-    assertSame(first, second);
-  }
 }

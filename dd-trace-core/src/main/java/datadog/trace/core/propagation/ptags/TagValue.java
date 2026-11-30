@@ -33,8 +33,9 @@ final class TagValue extends TagElement {
   }
 
   /**
-   * Like {@link #from(CharSequence)}, for a value unique to one trace or span, such as a span id.
-   * Caching those would never hit, and would evict values that do repeat.
+   * Like {@link #from(CharSequence)}, for a high-cardinality value such as a span id. It can repeat
+   * for a few requests (one span can make several outbound calls), but across spans caching it
+   * would rarely hit, and would evict values that do repeat.
    */
   static TagValue uncached(CharSequence s) {
     return uncached(Encoding.DATADOG, s, s == null ? -1 : 0, s == null ? -1 : s.length());

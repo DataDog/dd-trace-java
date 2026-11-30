@@ -193,7 +193,7 @@ public class W3CPTagsCodec extends PTagsCodec {
       } else if (keyLength == 1 && c == 'o') {
         origin = TagValue.from(Encoding.W3C, value, tagValuePos, tagValueEndsAt);
       } else if (keyLength == 1 && c == 'p') {
-        // a span id, so it never repeats
+        // a span id: high cardinality, so caching it would rarely hit
         lastParentId = TagValue.uncached(Encoding.W3C, value, tagValuePos, tagValueEndsAt);
       } else {
         TagKey tagKey = TagKey.from(Encoding.W3C, value, tagPos, tagKeyEndsAt);
