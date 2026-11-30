@@ -1,21 +1,26 @@
 package datadog.trace.agent.tooling;
 
+import static datadog.trace.agent.tooling.InstrumenterIndex.contextStoreActivationTypes;
+import static datadog.trace.agent.tooling.InstrumenterIndex.decodeModuleHasLazyContextStores;
 import static datadog.trace.agent.tooling.InstrumenterIndex.decodeModuleLazyLoadable;
 import static datadog.trace.agent.tooling.InstrumenterIndex.decodeModuleNeedsEarlyLoad;
 import static datadog.trace.agent.tooling.InstrumenterIndex.encodeModuleFlags;
 import static datadog.trace.agent.tooling.InstrumenterIndex.isLazyLoadable;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
-import static java.util.Collections.singletonMap;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.config.inversion.ConfigHelper;
 import datadog.trace.config.inversion.ConfigHelper.StrictnessPolicy;
 import datadog.trace.test.util.DDJavaSpecification;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.bytebuddy.description.type.TypeDescription;
@@ -143,16 +148,119 @@ class InstrumenterIndexTest extends DDJavaSpecification {
   }
 
   @Test
-  void moduleWithContextStoreIsNotLazyLoadable() {
-    InstrumenterModule module =
-        new TestModule(new SingleTypeMember()) {
+  void moduleWithContextStoreIsLazyLoadable() {
+    InstrumenterModule module = new StoreModule(new SingleTypeMember());
+
+    assertTrue(isLazyLoadable(module, false));
+    byte flags = encodeModuleFlags(module, false);
+    assertTrue(decodeModuleLazyLoadable(flags));
+    assertTrue(decodeModuleHasLazyContextStores(flags));
+  }
+
+  @Test
+  void moduleWithoutContextStoreHasNoLazyContextStores() {
+    byte flags = encodeModuleFlags(new TestModule(new SingleTypeMember()), false);
+
+    assertTrue(decodeModuleLazyLoadable(flags));
+    assertFalse(decodeModuleHasLazyContextStores(flags));
+  }
+
+  @Test
+  void moduleWithContextStoreAndItsOwnEnablementIsNotLazyLoadable() {
+    // the index can't tell where these modules' stores apply without running their code
+    InstrumenterModule ownClassLoaderMatcher =
+        new StoreModule(new SingleTypeMember()) {
           @Override
-          public Map<String, String> contextStore() {
-            return singletonMap("java.lang.Runnable", "java.lang.Object");
+          public ElementMatcher.Junction<ClassLoader> classLoaderMatcher() {
+            return ElementMatchers.any();
+          }
+        };
+    InstrumenterModule ownDefaultEnabled =
+        new StoreModule(new SingleTypeMember()) {
+          @Override
+          protected boolean defaultEnabled() {
+            return false;
+          }
+        };
+    InstrumenterModule ownIsEnabled =
+        new StoreModule(new SingleTypeMember()) {
+          @Override
+          public boolean isEnabled() {
+            return true;
           }
         };
 
-    assertFalse(isLazyLoadable(module, false));
+    assertFalse(isLazyLoadable(ownClassLoaderMatcher, false));
+    assertFalse(isLazyLoadable(ownDefaultEnabled, false));
+    assertFalse(isLazyLoadable(ownIsEnabled, false));
+  }
+
+  @Test
+  void moduleWithoutContextStoreMayHaveItsOwnEnablement() {
+    InstrumenterModule module =
+        new TestModule(new SingleTypeMember()) {
+          @Override
+          public ElementMatcher.Junction<ClassLoader> classLoaderMatcher() {
+            return ElementMatchers.any();
+          }
+        };
+
+    assertTrue(isLazyLoadable(module, false));
+  }
+
+  @Test
+  void contextStoresActivateWhereTheMembersTypesAre() {
+    InstrumenterModule module = new StoreModule(new SingleTypeMember(), new KnownTypesMember());
+
+    assertEquals(
+        asList("com.example.Single", "com.example.A", "com.example.B"),
+        new ArrayList<>(contextStoreActivationTypes(module)));
+  }
+
+  @Test
+  void contextStoresOfABootstrapMemberActivateEverywhere() {
+    InstrumenterModule module = new StoreModule(new SingleTypeMember(), new BootstrapMember());
+
+    assertNull(contextStoreActivationTypes(module));
+  }
+
+  @Test
+  void indexRecordsALazyModulesContextStores() {
+    InstrumenterModule eager = new TestModule(new HierarchyMember());
+    InstrumenterModule withStores = new StoreModule(new SingleTypeMember(), new KnownTypesMember());
+    InstrumenterModule bootstrapStores = new StoreModule(new BootstrapMember());
+    InstrumenterModule lazy = new TestModule(new KnownTypesMember());
+    InstrumenterModule lastEager = new TestModule(new HierarchyMember(), new HierarchyMember());
+    InstrumenterIndex index =
+        InstrumenterIndex.buildIndex(asList(eager, withStores, bootstrapStores, lazy, lastEager));
+
+    index.deferLazyModules();
+    for (InstrumenterModule ignored : index.modules()) {
+      // iterating records the lazy modules (these test modules can't be built by name)
+    }
+
+    Map<Integer, InstrumenterIndex.LazyModule> lazyModules = index.lazyModules();
+    assertEquals(3, lazyModules.size());
+    assertEquals(7, index.transformationCount());
+    // ids stay in step past the context stores recorded between modules
+    assertEquals(1, lazyModules.get(1).firstTransformationId);
+    assertEquals(2, lazyModules.get(1).transformationCount);
+    assertEquals(3, lazyModules.get(2).firstTransformationId);
+    assertEquals(4, lazyModules.get(3).firstTransformationId);
+    assertEquals(lazy.getClass().getName(), lazyModules.get(3).moduleName);
+
+    InstrumenterIndex.LazyContextStores stores = lazyModules.get(1).contextStores;
+    assertArrayEquals(
+        new String[] {"lazy-store-test", "lazy-store-alias"}, stores.integrationNames);
+    assertArrayEquals(new String[] {"java.lang.Runnable", "com.example.Key"}, stores.keyClassNames);
+    assertArrayEquals(
+        new String[] {"java.lang.Object", "com.example.Value"}, stores.contextClassNames);
+    assertArrayEquals(
+        new String[] {"com.example.Single", "com.example.A", "com.example.B"},
+        stores.activationTypes);
+    // no activation types: any class loader
+    assertArrayEquals(new String[0], lazyModules.get(2).contextStores.activationTypes);
+    assertNull(lazyModules.get(3).contextStores);
   }
 
   @Test
@@ -181,6 +289,37 @@ class InstrumenterIndexTest extends DDJavaSpecification {
     @Override
     public List<Instrumenter> typeInstrumentations() {
       return members;
+    }
+  }
+
+  /** A module with two context stores and default enablement, under two integration names. */
+  static class StoreModule extends InstrumenterModule {
+    private final List<Instrumenter> members;
+
+    StoreModule(Instrumenter... members) {
+      super("lazy-store-test", "lazy-store-alias");
+      this.members = asList(members);
+    }
+
+    @Override
+    public List<Instrumenter> typeInstrumentations() {
+      return members;
+    }
+
+    @Override
+    public Map<String, String> contextStore() {
+      Map<String, String> stores = new LinkedHashMap<>();
+      stores.put("java.lang.Runnable", "java.lang.Object");
+      stores.put("com.example.Key", "com.example.Value");
+      return stores;
+    }
+  }
+
+  static class BootstrapMember
+      implements Instrumenter, Instrumenter.ForSingleType, Instrumenter.ForBootstrap {
+    @Override
+    public String instrumentedType() {
+      return "java.lang.Thread";
     }
   }
 
