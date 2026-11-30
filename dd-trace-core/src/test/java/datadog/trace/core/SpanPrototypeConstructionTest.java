@@ -122,6 +122,87 @@ public class SpanPrototypeConstructionTest extends DDCoreJavaSpecification {
   }
 
   @Test
+  void singleSpanBuilderSeedsPrototype() {
+    DDSpan span = (DDSpan) tracer.singleSpanBuilder(prototype, null).start();
+    try {
+      assertEquals("proto.op", span.getOperationName().toString());
+      assertEquals("web", span.getSpanType());
+      assertEquals("test-component", span.getTags().get(COMPONENT));
+      assertEquals(SPAN_KIND_SERVER, span.getSpanKindString());
+    } finally {
+      span.finish();
+    }
+  }
+
+  @Test
+  void aReusedSingleSpanBuilderDropsThePrototype() {
+    // the thread's reusable builder carried a prototype for the first span; reset must clear it
+    tracer.singleSpanBuilder(prototype, null).start().finish();
+    DDSpan plain = (DDSpan) tracer.singleSpanBuilder("other-instr", "plain.op").start();
+    try {
+      assertNull(plain.getTags().get(COMPONENT));
+      assertNull(plain.getSpanType());
+    } finally {
+      plain.finish();
+    }
+  }
+
+  @Test
+  void applyOverwritingAfterStartStampsThePrototype() {
+    // the decorator path: start by name, then afterStart stamps the prototype over the span
+    DDSpan span = (DDSpan) tracer.startSpan("test-instr", "decorated.op");
+    try {
+      span.applyOverwriting(prototype);
+      assertEquals("web", span.getSpanType());
+      assertEquals("test-component", span.getTags().get(COMPONENT));
+      assertEquals(SPAN_KIND_SERVER, span.getTags().get(SPAN_KIND));
+      assertEquals(SPAN_KIND_SERVER, span.getSpanKindString());
+    } finally {
+      span.finish();
+    }
+  }
+
+  @Test
+  void applyOverwritingReplacesATagTheSpanAlreadyHas() {
+    DDSpan span = (DDSpan) tracer.startSpan("test-instr", "decorated.op");
+    try {
+      span.setTag(COMPONENT, "earlier");
+      span.applyOverwriting(prototype);
+      assertEquals("test-component", span.getTags().get(COMPONENT)); // the prototype wins
+      assertEquals(SPAN_KIND_SERVER, span.getSpanKindString());
+    } finally {
+      span.finish();
+    }
+  }
+
+  @Test
+  void aPrototypesCustomTagIsSeededAndOverwritten() {
+    SpanPrototype withCustom =
+        SpanPrototype.builder()
+            .initInstrumentationName("test-instr")
+            .initOperationName("proto.op")
+            .initKind(SPAN_KIND_SERVER)
+            .initTag("my.custom.constant", "custom-value")
+            .build();
+    DDSpan built = (DDSpan) tracer.buildSpan(withCustom, null).start();
+    try {
+      assertEquals("custom-value", built.getTags().get("my.custom.constant"));
+      assertEquals(SPAN_KIND_SERVER, built.getSpanKindString());
+    } finally {
+      built.finish();
+    }
+
+    DDSpan decorated = (DDSpan) tracer.startSpan("test-instr", "decorated.op");
+    try {
+      decorated.setTag("my.custom.constant", "earlier");
+      decorated.applyOverwriting(withCustom);
+      assertEquals("custom-value", decorated.getTags().get("my.custom.constant"));
+    } finally {
+      decorated.finish();
+    }
+  }
+
+  @Test
   void explicitBuilderTagOverridesPrototypeConstant() {
     // prototype seeds `component` just before the builder's own tags, so the explicit withTag wins
     DDSpan span = (DDSpan) tracer.buildSpan(prototype, null).withTag(COMPONENT, "override").start();
