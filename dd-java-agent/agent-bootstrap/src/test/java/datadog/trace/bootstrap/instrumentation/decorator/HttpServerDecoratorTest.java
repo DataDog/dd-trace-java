@@ -4,6 +4,7 @@ import static datadog.context.Context.root;
 import static datadog.trace.api.DDTags.HTTP_FRAGMENT;
 import static datadog.trace.api.DDTags.HTTP_QUERY;
 import static datadog.trace.api.config.AIGuardConfig.AI_GUARD_ENABLED;
+import static datadog.trace.api.config.LlmObsConfig.LLMOBS_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.HTTP_SERVER_DECODED_RESOURCE_PRESERVE_SPACES;
 import static datadog.trace.api.config.TraceInstrumentationConfig.HTTP_SERVER_RAW_QUERY_STRING;
 import static datadog.trace.api.config.TraceInstrumentationConfig.HTTP_SERVER_RAW_RESOURCE;
@@ -412,6 +413,33 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
     assertTagNotSet(span, HTTP_CLIENT_IP);
     assertTagNotSet(span, NETWORK_CLIENT_IP);
     assertTagNotSet(span, HTTP_FORWARDED_IP);
+  }
+
+  @Test
+  @WithConfig(key = LLMOBS_ENABLED, value = "true")
+  void enablingLlmObsCapturesClientIpDataWithoutTaggingTheSpanDuringRequestDecoration() {
+    ActiveSubsystems.APPSEC_ACTIVE = false;
+    AgentSpanContext.Extracted extracted = mock(AgentSpanContext.Extracted.class);
+    Context context = AgentSpan.fromSpanContext(extracted);
+    RequestContext requestContext = mock(RequestContext.class);
+    HttpServerDecorator<
+            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
+        decorator = newDecorator();
+    when(extracted.getXForwardedFor()).thenReturn("2.3.4.5");
+    when(span.getRequestContext()).thenReturn(requestContext);
+    when(requestContext.getClientIpAddressData()).thenReturn(null);
+
+    // when
+    decorator.onRequest(span, singletonMap("peerIp", "4.4.4.4"), null, context);
+
+    // then
+    verify(requestContext)
+        .setClientIpAddressData(
+            argThat(data ->
+                "4.4.4.4".equals(data.getPeerIp())
+                    && "2.3.4.5".equals(data.getInferredClientIp())));
+    assertTagNotSet(span, HTTP_CLIENT_IP);
+    assertTagNotSet(span, NETWORK_CLIENT_IP);
   }
 
   @Test
