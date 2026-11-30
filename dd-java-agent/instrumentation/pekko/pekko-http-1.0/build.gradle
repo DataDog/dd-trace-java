@@ -148,8 +148,3 @@ tasks.named("latestPekko2Test", Test) {
     minJavaVersion = JavaVersion.VERSION_17
   }
 }
-
-tasks.named("compileLatestPekko2TestGroovy", GroovyCompile) {
-  configureCompiler(it, JavaVersion.VERSION_17)
-  classpath += files(tasks.named('compileLatestPekko2TestScala').map { it.destinationDirectory })
-}
