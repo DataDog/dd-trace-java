@@ -5,6 +5,7 @@ import static datadog.trace.api.config.OtlpConfig.Protocol.HTTP_PROTOBUF;
 import static datadog.trace.core.DDSpanContext.SPAN_SAMPLING_MECHANISM_TAG;
 import static datadog.trace.core.monitor.HealthMetrics.NO_OP;
 import static datadog.trace.core.monitor.OtelExporterId.Signal.SPAN;
+import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
 import static java.util.stream.Collectors.toList;
@@ -39,7 +40,6 @@ import datadog.trace.core.otlp.sdk.OtelSdkSelfMonitoring;
 import datadog.trace.core.otlp.trace.OtlpTraceCollector;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -78,7 +78,7 @@ class OtlpPayloadDispatcherTest {
   @Test
   void sampledTraceForwardsAllSpans() {
     OtlpPayloadDispatcher dispatcher = dispatcher(HTTP_PROTOBUF, NO_OP);
-    List<CoreSpan<?>> trace = Arrays.asList(sampledSpan(), sampledSpan());
+    List<CoreSpan<?>> trace = asList(sampledSpan(), sampledSpan());
 
     dispatcher.addTrace(trace);
     assertEquals(collector.spansToExport, trace);
@@ -94,7 +94,7 @@ class OtlpPayloadDispatcherTest {
   void droppedTraceWithoutSingleSpanSamplingForwardsNothing() {
     OtlpPayloadDispatcher dispatcher = dispatcher(HTTP_PROTOBUF, NO_OP);
 
-    dispatcher.addTrace(Arrays.asList(droppedSpan(), droppedSpan()));
+    dispatcher.addTrace(asList(droppedSpan(), droppedSpan()));
     assertEquals(collector.spansToExport, emptyList());
     dispatcher.flush();
 
@@ -105,7 +105,7 @@ class OtlpPayloadDispatcherTest {
   void unsetPriorityTraceWithoutSingleSpanSamplingForwardsNothing() {
     OtlpPayloadDispatcher dispatcher = dispatcher(HTTP_PROTOBUF, NO_OP);
 
-    dispatcher.addTrace(Arrays.asList(unsetSpan(), unsetSpan()));
+    dispatcher.addTrace(asList(unsetSpan(), unsetSpan()));
     assertEquals(collector.spansToExport, emptyList());
     dispatcher.flush();
 
@@ -119,7 +119,7 @@ class OtlpPayloadDispatcherTest {
     CoreSpan<?> drop1 = droppedSpan();
     CoreSpan<?> drop2 = droppedSpan();
 
-    dispatcher.addTrace(Arrays.asList(drop1, keep, drop2));
+    dispatcher.addTrace(asList(drop1, keep, drop2));
     assertEquals(collector.spansToExport, singletonList(keep));
     dispatcher.flush();
 
@@ -207,7 +207,7 @@ class OtlpPayloadDispatcherTest {
     when(sender.send(any())).thenReturn(response);
     OtlpPayloadDispatcher dispatcher = dispatcher(HTTP_PROTOBUF, NO_OP);
 
-    dispatcher.addTrace(Arrays.asList(sampledSpan(), sampledSpan()));
+    dispatcher.addTrace(asList(sampledSpan(), sampledSpan()));
     dispatcher.flush();
 
     Map<String, OtlpTelemetry.OtlpMetric> metrics = drainTracesTelemetry();
@@ -222,7 +222,7 @@ class OtlpPayloadDispatcherTest {
     when(sender.send(any())).thenReturn(response);
     OtlpPayloadDispatcher dispatcher = dispatcher(HTTP_PROTOBUF, NO_OP);
 
-    dispatcher.addTrace(Arrays.asList(sampledSpan(), sampledSpan()));
+    dispatcher.addTrace(asList(sampledSpan(), sampledSpan()));
     dispatcher.flush();
 
     Map<String, OtlpTelemetry.OtlpMetric> metrics = drainTracesTelemetry();
@@ -270,7 +270,7 @@ class OtlpPayloadDispatcherTest {
     String host = "collector-ok-" + protocol.name().toLowerCase();
     OtlpPayloadDispatcher dispatcher = metricsDispatcher(protocol, host);
 
-    dispatcher.addTrace(Arrays.asList(sampledSpan(), sampledSpan(), droppedSpan()));
+    dispatcher.addTrace(asList(sampledSpan(), sampledSpan(), droppedSpan()));
     dispatcher.flush();
 
     OtelMetricCollector metrics = collect();
@@ -291,7 +291,7 @@ class OtlpPayloadDispatcherTest {
     when(sender.send(any())).thenReturn(RemoteApi.Response.failed(503));
     OtlpPayloadDispatcher dispatcher = metricsDispatcher(HTTP_PROTOBUF, host);
 
-    dispatcher.addTrace(Arrays.asList(sampledSpan(), sampledSpan()));
+    dispatcher.addTrace(asList(sampledSpan(), sampledSpan()));
     dispatcher.flush();
 
     OtelMetricCollector metrics = collect();

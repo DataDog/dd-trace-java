@@ -44,7 +44,6 @@ public final class OtlpTraceJsonCollector extends OtlpTraceCollector {
   private OtlpTraceJson.MetaWriter metaWriter;
 
   private boolean payloadStarted;
-  private boolean anySpanWritten;
 
   /** The spans written since the last collection. */
   private int spanCount;
@@ -121,7 +120,6 @@ public final class OtlpTraceJsonCollector extends OtlpTraceCollector {
     payloadStarted = false;
     payloadGlobalTags = null;
     traceGlobalTags = null;
-    anySpanWritten = false;
     spanCount = 0;
 
     writer = null;
@@ -201,7 +199,7 @@ public final class OtlpTraceJsonCollector extends OtlpTraceCollector {
     writer.endArray(); // resourceSpans
     writer.endObject(); // root
 
-    if (!anySpanWritten) {
+    if (spanCount == 0) {
       return OtlpPayload.EMPTY;
     }
 
@@ -241,7 +239,6 @@ public final class OtlpTraceJsonCollector extends OtlpTraceCollector {
       firstSpanInScope = false;
     }
     writeSpan(writer, currentSpan, metaWriter, currentSpanLinks);
-    anySpanWritten = true;
     spanCount++;
 
     // reset temporary elements for next span
