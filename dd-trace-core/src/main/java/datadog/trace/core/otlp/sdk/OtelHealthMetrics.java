@@ -125,6 +125,11 @@ final class OtelHealthMetrics extends HealthMetrics {
   }
 
   @Override
+  public boolean recordsExports() {
+    return true;
+  }
+
+  @Override
   public void onExportStart(OtelExporterId exporter, long itemCount) {
     exports.get(exporter.signal()).inflight.recordLong(itemCount, baseAttributes(exporter));
   }

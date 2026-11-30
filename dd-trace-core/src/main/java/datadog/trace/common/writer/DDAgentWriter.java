@@ -176,9 +176,9 @@ public class DDAgentWriter extends RemoteWriter {
       }
 
       final DDAgentMapperDiscovery mapperDiscovery = new DDAgentMapperDiscovery(featureDiscovery);
-      // only OTel SDK self-monitoring reports exports, so skip the per-send work otherwise
+      // skip building the exporter identity when the sink won't record exports
       final ExportRecorder exportRecorder =
-          Config.get().isOtelSdkSelfMonitoringMetricsActive()
+          healthMetrics.recordsExports()
               ? ExportRecorder.create(
                   healthMetrics,
                   new OtelExporterId(

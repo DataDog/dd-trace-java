@@ -2,8 +2,6 @@ package datadog.trace.common.writer;
 
 import static datadog.communication.http.OkHttpUtils.buildHttpClient;
 import static datadog.trace.agent.test.utils.OtelMetricCollector.collect;
-import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_ENABLED;
-import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED;
 import static datadog.trace.core.monitor.OtelExporterId.Signal.SPAN;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyMap;
@@ -44,7 +42,6 @@ import datadog.trace.core.monitor.HealthMetrics;
 import datadog.trace.core.monitor.OtelComponentId;
 import datadog.trace.core.monitor.OtelExporterId;
 import datadog.trace.core.otlp.sdk.OtelSdkSelfMonitoring;
-import datadog.trace.test.junit.utils.config.WithConfig;
 import java.net.ConnectException;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -166,8 +163,6 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
    * Observability track counts only the spans it sends.
    */
   @Test
-  @WithConfig(key = METRICS_OTEL_ENABLED, value = "true")
-  @WithConfig(key = TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED, value = "true")
   void intakeTracksAreExportersOfTheirOwn() {
     RemoteApi cycleApi = intakeApi("cycle-intake");
     RemoteApi llmObsApi = intakeApi("llmobs-intake");
@@ -206,45 +201,74 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
   }
 
   /**
-   * Without OTel SDK self-monitoring nothing reports exports, so the writers don't record them,
-   * even when handed a sink that would.
+   * The writers follow their sink, not the global config, so a tracer whose own config turns on
+   * self-monitoring gets the metrics even though the global config leaves it off here.
    */
   @Test
-  void writersRecordNoExportsWithoutSelfMonitoring() {
-    DDAgentApi agentApi = mock(DDAgentApi.class);
-    when(agentApi.sendSerializedTraces(any())).thenReturn(RemoteApi.Response.success(200));
+  void agentWriterRecordsExportsWhenItsSinkDoes() {
+    DDAgentApi api = agentApi("monitored-agent");
+    send(agentWriter(api, otelSink()));
+
+    DataPointEntry exported = onlyPoint(collect(), EXPORTED, HOST, "monitored-agent");
+    assertEquals(1L, exported.value.longValue());
+    assertEquals("datadog_agent_span_exporter", exported.attrs.get("otel.component.type"));
+  }
+
+  /**
+   * A sink that doesn't record exports, such as the DD health metrics alone, gets no recorder, so
+   * the writers don't build an exporter identity or time their sends.
+   */
+  @Test
+  void writersSkipExportsWhenTheirSinkDoesNotRecordThem() {
+    HealthMetrics sink = new HealthMetrics() {};
+    DDAgentApi agentApi = agentApi("unmonitored-agent");
     RemoteApi intakeApi = intakeApi("unmonitored-intake");
-    DDAgentWriter agentWriter =
-        DDAgentWriter.builder()
-            .agentApi(agentApi)
-            .featureDiscovery(agentFeatures())
-            .healthMetrics(otelSink())
-            .monitoring(MONITORING)
-            .flushIntervalMilliseconds(-1)
-            .build();
-    DDIntakeWriter intakeWriter =
+    send(agentWriter(agentApi, sink));
+    send(
         DDIntakeWriter.builder()
             .addTrack(TrackType.CITESTCYCLE, intakeApi)
             .wellKnownTags(WELL_KNOWN_TAGS)
-            .healthMetrics(otelSink())
+            .healthMetrics(sink)
             .monitoring(MONITORING)
             .flushIntervalMilliseconds(-1)
-            .build();
-    for (RemoteWriter writer : asList(agentWriter, intakeWriter)) {
-      writer.start();
-      try {
-        writer.write(asList(buildSpan(0L, "web", emptyMap())));
-        writer.flush();
-      } finally {
-        writer.close();
-      }
-    }
+            .build());
 
-    verify(agentApi).sendSerializedTraces(any());
-    verify(agentApi, never()).destination();
-    verify(intakeApi).sendSerializedTraces(any());
-    verify(intakeApi, never()).destination();
-    assertTrue(points(collect(), EXPORTED, HOST, "unmonitored-intake").isEmpty());
+    for (RemoteApi api : asList(agentApi, intakeApi)) {
+      verify(api).sendSerializedTraces(any());
+      verify(api, never()).destination();
+    }
+    OtelMetricCollector metrics = collect();
+    assertTrue(points(metrics, EXPORTED, HOST, "unmonitored-agent").isEmpty());
+    assertTrue(points(metrics, EXPORTED, HOST, "unmonitored-intake").isEmpty());
+  }
+
+  private static DDAgentWriter agentWriter(DDAgentApi api, HealthMetrics sink) {
+    return DDAgentWriter.builder()
+        .agentApi(api)
+        .featureDiscovery(agentFeatures())
+        .healthMetrics(sink)
+        .monitoring(MONITORING)
+        .flushIntervalMilliseconds(-1)
+        .build();
+  }
+
+  /** A mocked agent API whose destination host is {@code host}, accepting every payload. */
+  private static DDAgentApi agentApi(String host) {
+    DDAgentApi api = mock(DDAgentApi.class);
+    when(api.destination()).thenReturn(HttpUrl.get("http://" + host + ":8126"));
+    when(api.sendSerializedTraces(any())).thenReturn(RemoteApi.Response.success(200));
+    return api;
+  }
+
+  /** Writes one single-span trace through {@code writer}, then closes it. */
+  private void send(RemoteWriter writer) {
+    writer.start();
+    try {
+      writer.write(asList(buildSpan(0L, "web", emptyMap())));
+      writer.flush();
+    } finally {
+      writer.close();
+    }
   }
 
   /** Sends one payload of a trace of {@code spans} spans through a dispatcher over {@code api}. */

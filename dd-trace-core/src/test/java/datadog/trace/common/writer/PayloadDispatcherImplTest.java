@@ -378,6 +378,7 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
   /** A dispatcher reporting each send's span export to {@code healthMetrics}. */
   private static PayloadDispatcherImpl countingDispatcher(
       RemoteMapper mapper, RemoteApi api, HealthMetrics healthMetrics) {
+    when(healthMetrics.recordsExports()).thenReturn(true);
     OtelExporterId exporter =
         new OtelExporterId(SPAN, OtelComponentId.next("test_span_exporter"), null, false);
     return new PayloadDispatcherImpl(
