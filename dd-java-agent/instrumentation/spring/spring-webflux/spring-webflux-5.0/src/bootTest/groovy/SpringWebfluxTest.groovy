@@ -25,6 +25,8 @@ import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.server.ResponseStatusException
 import reactor.core.publisher.Mono
 
+import java.time.Duration
+
 import static datadog.trace.agent.test.base.HttpServerTest.websocketCloseSpan
 import static datadog.trace.agent.test.base.HttpServerTest.websocketReceiveSpan
 import static datadog.trace.agent.test.base.HttpServerTest.websocketSendSpan
@@ -45,6 +47,7 @@ class SpringWebfluxTest extends InstrumentationSpecification {
 
   static final String INNER_HANDLER_FUNCTION_CLASS_TAG_PREFIX = SpringWebFluxTestApplication.getName() + "\$"
   static final String SPRING_APP_CLASS_ANON_NESTED_CLASS_PREFIX = SpringWebFluxTestApplication.getSimpleName() + "\$"
+  private static final Duration HTTP_TIMEOUT = Duration.ofSeconds(30)
 
   @LocalServerPort
   int port
@@ -59,11 +62,11 @@ class SpringWebfluxTest extends InstrumentationSpecification {
     setup:
     String url = "http://localhost:$port$urlPath"
     when:
-    def response = client.get().uri(url).exchange().block()
+    def response = client.get().uri(url).exchange().block(HTTP_TIMEOUT)
 
     then:
     response.statusCode().value() == 200
-    response.body(BodyExtractors.toMono(String)).block() == expectedResponseBody
+    response.body(BodyExtractors.toMono(String)).block(HTTP_TIMEOUT) == expectedResponseBody
     assertTraces(2) {
       def traceParent
       sortSpansByStart()
@@ -142,11 +145,11 @@ class SpringWebfluxTest extends InstrumentationSpecification {
     setup:
     String url = "http://localhost:$port$urlPath"
     when:
-    def response = client.get().uri(url).exchange().block()
+    def response = client.get().uri(url).exchange().block(HTTP_TIMEOUT)
 
     then:
     response.statusCode().value() == 200
-    response.body(BodyExtractors.toMono(String)).block() == expectedResponseBody
+    response.body(BodyExtractors.toMono(String)).block(HTTP_TIMEOUT) == expectedResponseBody
     assertTraces(2) {
       sortSpansByStart()
       def traceParent
@@ -239,11 +242,11 @@ class SpringWebfluxTest extends InstrumentationSpecification {
     setup:
     String url = "http://localhost:$port$urlPath"
     when:
-    def response = client.get().uri(url).exchange().block()
+    def response = client.get().uri(url).exchange().block(HTTP_TIMEOUT)
 
     then:
     response.statusCode().value() == 200
-    response.body(BodyExtractors.toMono(String)).block() == expectedResponseBody
+    response.body(BodyExtractors.toMono(String)).block(HTTP_TIMEOUT) == expectedResponseBody
     assertTraces(2) {
       sortSpansByStart()
       def traceParent
@@ -288,7 +291,7 @@ class SpringWebfluxTest extends InstrumentationSpecification {
     String url = "http://localhost:$port/notfoundgreet"
 
     when:
-    def response = client.get().uri(url).exchange().block()
+    def response = client.get().uri(url).exchange().block(HTTP_TIMEOUT)
 
     then:
     response.statusCode().value() == 404
@@ -344,11 +347,15 @@ class SpringWebfluxTest extends InstrumentationSpecification {
     String url = "http://localhost:$port/echo"
 
     when:
-    def response = client.post().uri(url).body(BodyInserters.fromPublisher(Mono.just(echoString), String)).exchange().block()
+    def response = client.post()
+    .uri(url)
+    .body(BodyInserters.fromPublisher(Mono.just(echoString), String))
+    .exchange()
+    .block(HTTP_TIMEOUT)
 
     then:
     response.statusCode().value() == 202
-    response.body(BodyExtractors.toMono(String)).block() == echoString
+    response.body(BodyExtractors.toMono(String)).block(HTTP_TIMEOUT) == echoString
     assertTraces(2) {
       sortSpansByStart()
       def traceParent
@@ -412,7 +419,7 @@ class SpringWebfluxTest extends InstrumentationSpecification {
     String url = "http://localhost:$port$urlPath"
 
     when:
-    def response = client.get().uri(url).exchange().block()
+    def response = client.get().uri(url).exchange().block(HTTP_TIMEOUT)
 
     then:
     response.statusCode().value() == 500
@@ -502,7 +509,7 @@ class SpringWebfluxTest extends InstrumentationSpecification {
         return response.bodyToMono(Void).then(client.get().uri(URI.create("http://localhost:$port").resolve(redirectUrl)).exchange())
       }
       return Mono.just(response)
-    }).block()
+    }).block(HTTP_TIMEOUT)
 
     then:
     response.statusCode().value() == 200
@@ -611,11 +618,11 @@ class SpringWebfluxTest extends InstrumentationSpecification {
     def requestsCount = 50 // Should be more than 2x CPUs to fish out some bugs
     String url = "http://localhost:$port$urlPath"
     when:
-    def responses = (0..requestsCount - 1).collect { client.get().uri(url).exchange().block() }
+    def responses = (0..requestsCount - 1).collect { client.get().uri(url).exchange().block(HTTP_TIMEOUT) }
 
     then:
     responses.every { it.statusCode().value() == 200 }
-    responses.every { it.body(BodyExtractors.toMono(String)).block() == expectedResponseBody }
+    responses.every { it.body(BodyExtractors.toMono(String)).block(HTTP_TIMEOUT) == expectedResponseBody }
     assertTraces(responses.size() * 2) {
       sortSpansByStart()
       responses.eachWithIndex { def response, int i ->
