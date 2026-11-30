@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.mongodb.ConnectionString;
@@ -29,14 +30,20 @@ import datadog.trace.core.DDSpan;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.bson.BsonDocument;
+import org.bson.BsonDocumentWrapper;
 import org.bson.BsonInt32;
 import org.bson.BsonString;
+import org.bson.BsonWriter;
 import org.bson.Document;
+import org.bson.codecs.DocumentCodec;
+import org.bson.codecs.EncoderContext;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -158,6 +165,89 @@ abstract class AsyncMongoDbmTest extends AbstractInstrumentationTest {
       assertNotEquals(command.getSpanId(), work.getParentId());
       AgentSpan caller = listenerCaller.get();
       assertEquals(caller == null ? 0 : caller.getSpanId(), work.getParentId());
+      assertEquals(caller == null ? 0 : caller.getSpanId(), command.getParentId());
+      if (warmConnection) {
+        assertEquals(parent.getSpanId(), command.getParentId());
+      }
+    }
+  }
+
+  @Test
+  void failedCommentSerializationPreservesDriverFailure() throws Exception {
+    try (MongoClient client = MongoClients.create(mongo.getReplicaSetUrl())) {
+      MongoDatabase database = client.getDatabase("database");
+      CompletableFuture<Document> warmed = new CompletableFuture<>();
+      database.runCommand(new BsonDocument("ping", new BsonInt32(1)), callback(warmed));
+      warmed.get(20, TimeUnit.SECONDS);
+      tracer.flush();
+      writer.start();
+
+      AgentSpan parent = tracer.startSpan("test", "caller");
+      try (ContextScope ignored = tracer.activateSpan(parent)) {
+        CompletableFuture<Document> completed = new CompletableFuture<>();
+        database.runCommand(
+            new Document("ping", 1).append("invalid\u0000key", 1), callback(completed));
+        ExecutionException failure =
+            assertThrows(ExecutionException.class, () -> completed.get(20, TimeUnit.SECONDS));
+        assertTrue(failure.getCause().getMessage().contains("null character"));
+        assertSame(parent, AgentTracer.activeSpan());
+      } finally {
+        parent.finish();
+      }
+      writer.waitForTraces(1);
+      List<DDSpan> commands =
+          writer.stream()
+              .flatMap(List::stream)
+              .filter(span -> MongoDecorator.OPERATION_NAME.equals(span.getOperationName()))
+              .collect(toList());
+      assertEquals(1, commands.size());
+      DDSpan command = commands.get(0);
+      assertTrue(command.isFinished());
+      assertEquals(parent.getSpanId(), command.getParentId());
+    }
+  }
+
+  @Test
+  void commandEncodingRetainsCallerParenting() throws Exception {
+    AtomicReference<AgentSpan> encodingCaller = new AtomicReference<>();
+    AtomicReference<AgentSpan> encodingWork = new AtomicReference<>();
+    DocumentCodec codec =
+        new DocumentCodec() {
+          @Override
+          public void encode(BsonWriter bsonWriter, Document document, EncoderContext context) {
+            encodingCaller.set(AgentTracer.activeSpan());
+            AgentSpan work = tracer.startSpan("test", "command-encoding");
+            encodingWork.set(work);
+            try (ContextScope ignored = tracer.activateSpan(work)) {
+              super.encode(bsonWriter, document, context);
+            } finally {
+              work.finish();
+            }
+          }
+        };
+    try (MongoClient client = MongoClients.create(mongo.getReplicaSetUrl())) {
+      MongoDatabase database = client.getDatabase("database");
+      CompletableFuture<Document> warmed = new CompletableFuture<>();
+      database.runCommand(new BsonDocument("ping", new BsonInt32(1)), callback(warmed));
+      warmed.get(20, TimeUnit.SECONDS);
+      tracer.flush();
+      writer.start();
+
+      AgentSpan parent = tracer.startSpan("test", "caller");
+      try (ContextScope ignored = tracer.activateSpan(parent)) {
+        CompletableFuture<Document> completed = new CompletableFuture<>();
+        database.runCommand(
+            new BsonDocumentWrapper<>(new Document("ping", 1), codec), callback(completed));
+        assertNotNull(completed.get(20, TimeUnit.SECONDS));
+        assertSame(parent, AgentTracer.activeSpan());
+      } finally {
+        parent.finish();
+      }
+      writer.waitForTraces(1);
+      assertSame(parent, encodingCaller.get());
+      assertNotNull(encodingWork.get());
+      assertEquals(parent.getSpanId(), ((DDSpan) encodingWork.get()).getParentId());
+      assertEquals(3, writer.get(0).size());
     }
   }
 

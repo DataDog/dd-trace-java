@@ -29,15 +29,13 @@ public class MongoCommentInjector {
       return originalBsonDocument;
     }
 
-    BsonDocument command = originalBsonDocument;
-    if (!originalBsonDocument.getClass().equals(BsonDocument.class)) {
-      // Create a mutable copy by constructing a new BsonDocument and copying all entries
-      // This handles both regular BsonDocument and immutable RawBsonDocument/ByteBufBsonDocument
-      command = new BsonDocument();
-      command.putAll(originalBsonDocument);
-    }
-
     try {
+      BsonDocument command = originalBsonDocument;
+      if (!originalBsonDocument.getClass().equals(BsonDocument.class)) {
+        // Copying a lazy document can run application codecs and fail during serialization.
+        command = new BsonDocument();
+        command.putAll(originalBsonDocument);
+      }
       for (String commentKey : new String[] {"comment", "$comment"}) {
         if (command.containsKey(commentKey)) {
           BsonValue merged = mergeComment(command.get(commentKey), dbmComment);
