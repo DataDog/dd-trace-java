@@ -235,10 +235,6 @@ public class ProfilingAgent {
     subscribeToRemoteConfig(config, sco);
   }
 
-  @SuppressFBWarnings(
-      value = "USO_UNSAFE_STATIC_METHOD_SYNCHRONIZATION",
-      justification =
-          "Agent-internal class; Class object does not escape to app code and lock only guards one-time remote config registration.")
   private static synchronized void subscribeToRemoteConfig(
       Config config, SharedCommunicationObjects sco) {
     if (remoteConfigHandler != null) {
