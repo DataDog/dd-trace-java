@@ -33,6 +33,7 @@ class LogicalTasksForkedTest {
   @AfterEach
   void uninstall() {
     LogicalTasks.uninstall(engine);
+    trace.emitRoot(7L, "op", 0, 50L); // finishes this test's trace: no sampled trace stays live
   }
 
   @Test
@@ -94,6 +95,22 @@ class LogicalTasksForkedTest {
           public void onUnmount() {
             calls.add("unmount");
           }
+
+          @Override
+          public LogicalTask completingTask(LogicalTraceState trace) {
+            return null;
+          }
+
+          @Override
+          public LogicalTask beginWait() {
+            calls.add("beginWait");
+            return null;
+          }
+
+          @Override
+          public void endWait(LogicalTask waiting) {
+            calls.add("endWait");
+          }
         });
     LogicalTasks.onMount();
     LogicalTasks.install(engine);
@@ -102,6 +119,55 @@ class LogicalTasksForkedTest {
     LogicalTasks.onMount();
 
     assertEquals(asList("unmount", "mount"), calls);
+  }
+
+  @Test
+  void waitHooksReachTheBoundThreadHooksOnlyWhileASampledTraceIsLive() {
+    List<String> calls = new ArrayList<>();
+    LogicalTask waiting = trace.rootTask();
+    engine.bindThreadHooks(
+        new LogicalTasks.ThreadHooks() {
+          @Override
+          public void onMount() {}
+
+          @Override
+          public void onUnmount() {}
+
+          @Override
+          public LogicalTask completingTask(LogicalTraceState trace) {
+            return null;
+          }
+
+          @Override
+          public LogicalTask beginWait() {
+            calls.add("beginWait");
+            return waiting;
+          }
+
+          @Override
+          public void endWait(LogicalTask ended) {
+            calls.add(ended == waiting ? "endWait" : "endWait(other)");
+          }
+        });
+    LogicalTasks.install(engine);
+    assertTrue(LogicalTasks.hasLiveTraces(), "the trace of this test is live");
+
+    assertSame(waiting, LogicalTasks.beginWait());
+    LogicalTasks.endWait(waiting);
+    trace.emitRoot(7L, "op", 0, 50L);
+    assertEquals(0, LogicalTasks.liveTraces());
+    assertNull(LogicalTasks.beginWait(), "no live trace: the hooks are not reached");
+
+    assertEquals(asList("beginWait", "endWait"), calls);
+  }
+
+  @Test
+  void logicalTaskOfReturnsTheCarriedTask() {
+    Holder holder = new Holder(LogicalTask.pendingChild(trace.rootTask(), 11L));
+
+    assertSame(holder.task, LogicalTasks.logicalTaskOf(holder));
+    assertNull(LogicalTasks.logicalTaskOf(NoopContinuation.INSTANCE));
+    assertNull(LogicalTasks.logicalTaskOf(null));
   }
 
   @Test

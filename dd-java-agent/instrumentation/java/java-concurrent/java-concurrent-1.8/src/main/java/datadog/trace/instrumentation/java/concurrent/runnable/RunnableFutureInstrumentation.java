@@ -8,6 +8,7 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.notExcl
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.cancelTask;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.capture;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.endTaskScope;
+import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.endWait;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.startTaskScope;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.ExcludeType.RUNNABLE;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.ExcludeType.RUNNABLE_FUTURE;
@@ -25,6 +26,8 @@ import datadog.trace.agent.tooling.ExcludeFilterProvider;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.InstrumentationContext;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.State;
 import java.util.Arrays;
@@ -100,6 +103,9 @@ public final class RunnableFutureInstrumentation extends InstrumenterModule.Cont
     transformer.applyAdvice(
         isMethod().and(namedOneOf("set", "setException", "cancel")).and(not(nettyCancellation)),
         getClass().getName() + "$Cancel");
+    transformer.applyAdvice(
+        isMethod().and(named("get")).and(isDeclaredBy(named("java.util.concurrent.FutureTask"))),
+        getClass().getName() + "$Wait");
   }
 
   @Override
@@ -165,6 +171,22 @@ public final class RunnableFutureInstrumentation extends InstrumenterModule.Cont
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void close(@Advice.Enter ContextScope scope) {
       endTaskScope(scope);
+    }
+  }
+
+  /** A blocking {@code FutureTask.get}: see {@code AdviceUtils.endWait}. */
+  public static final class Wait {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static <T> LogicalTask enter(@Advice.This RunnableFuture<T> task) {
+      return LogicalTasks.hasLiveTraces() && !task.isDone() ? LogicalTasks.beginWait() : null;
+    }
+
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static <T> void exit(
+        @Advice.Enter LogicalTask waiting, @Advice.This RunnableFuture<T> task) {
+      if (waiting != null) {
+        endWait(InstrumentationContext.get(RunnableFuture.class, State.class), task, waiting);
+      }
     }
   }
 

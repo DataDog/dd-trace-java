@@ -5,8 +5,10 @@ import static datadog.trace.core.scopemanager.ContinuableScope.ITERATION;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import java.util.ArrayDeque;
+import java.util.Iterator;
 
 /**
  * The invariant is that the top of a non-empty stack is always active. Anytime a scope is closed,
@@ -28,6 +30,8 @@ final class ScopeStack {
   private long openSegmentStartTicks;
   private long openSegmentSpanId;
   private int profilerTaskId;
+  // the task blocked in a future wait on this stack: its segment stays closed until the wait ends
+  private LogicalTask waitingTask;
 
   ScopeStack(ProfilingContextIntegration profilingContextIntegration) {
     this.profilingContextIntegration = profilingContextIntegration;
@@ -168,6 +172,10 @@ final class ScopeStack {
     } else {
       segment = task != null && task.ownsSegments() ? task : null;
     }
+    if (segment != null && segment == waitingTask) {
+      // back on top mid-wait (a task run while waiting ended, or a remount): still blocked
+      segment = null;
+    }
     if (segment != openSegment) {
       long now = engine.currentTicks();
       endOpenSegment(now);
@@ -186,6 +194,69 @@ final class ScopeStack {
       engine.setCurrentTaskId(taskId);
       profilerTaskId = taskId;
     }
+  }
+
+  /**
+   * Ends the open segment before this stack's thread blocks; see {@link
+   * LogicalTasks.ThreadHooks#beginWait}. A nested wait, or one with no open segment, ends nothing.
+   */
+  LogicalTask beginWait() {
+    LogicalTask segment = openSegment;
+    if (segment == null || waitingTask != null) {
+      return null;
+    }
+    LogicalTasks engine = LogicalTasks.active();
+    if (engine == null) {
+      return null;
+    }
+    endOpenSegment(engine.currentTicks());
+    waitingTask = segment;
+    return segment;
+  }
+
+  /** Ends the wait that {@link #beginWait} returned {@code waiting} for: its segment reopens. */
+  void endWait(LogicalTask waiting) {
+    if (waiting != null && waiting == waitingTask) {
+      waitingTask = null;
+      syncLogicalTask();
+    }
+  }
+
+  /**
+   * Returns the innermost recorded task of {@code trace} on this stack (inline tasks run in the
+   * segment below them). A task of unknown readiness is a callback run inline by the task that
+   * completed its input, below it, which is credited: the callback's input edge is a registration
+   * stamp.
+   */
+  LogicalTask completingTask(LogicalTraceState trace) {
+    LogicalTask result = null;
+    LogicalTask inline = null;
+    ContinuableScope scope = top;
+    Iterator<ContinuableScope> below = null;
+    while (scope != null) {
+      LogicalTask task = LogicalTasks.taskOf(scope.context);
+      if (task == null || task.trace() != trace) {
+        break; // the thread left this trace's activations
+      }
+      if (task.isInline()) {
+        if (inline == null) {
+          inline = task;
+        }
+      } else if (task != result) {
+        result = task;
+        if (task.readyKnown()) {
+          break;
+        }
+      }
+      if (below == null) {
+        below = stack.iterator();
+      }
+      scope = below.hasNext() ? below.next() : null;
+    }
+    if (result == null && inline != null) {
+      return inline.recorded(); // no recorded activation below: its samples carry the parent id
+    }
+    return result;
   }
 
   /**

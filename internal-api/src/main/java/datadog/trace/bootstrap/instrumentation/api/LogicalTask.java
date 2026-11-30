@@ -65,7 +65,7 @@ public final class LogicalTask {
   }
 
   /** Returns the recorded task whose id {@link #id()} reports. */
-  LogicalTask recorded() {
+  public LogicalTask recorded() {
     return id == INLINE ? parent : this;
   }
 
@@ -88,7 +88,8 @@ public final class LogicalTask {
     return readyTicks;
   }
 
-  boolean readyKnown() {
+  /** Whether the ready time is known; unknown for a task that waited on inputs, not in a queue. */
+  public boolean readyKnown() {
     return readyTicks != READY_UNKNOWN;
   }
 

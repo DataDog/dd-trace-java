@@ -138,9 +138,19 @@ public final class LogicalTasks implements LogicalTaskApi {
     return windowCount.incrementAndGet() <= MAX_TRACES_PER_SECOND;
   }
 
-  /** Emits the root task's anchor when the local root span of {@code trace} finishes. */
+  /**
+   * Emits the root task's anchor when the local root span of {@code trace} finishes, with a
+   * COMPLETE edge into the root from the task that finished it on the calling thread, if not the
+   * root.
+   */
   public void onRootFinished(LogicalTraceState trace, long spanId, @Nullable CharSequence name) {
-    trace.emitRoot(spanId, name != null ? name.toString() : "", sink.currentTicks());
+    ThreadHooks hooks = threadHooks;
+    LogicalTask completer = hooks != null ? hooks.completingTask(trace) : null;
+    trace.emitRoot(
+        spanId,
+        name != null ? name.toString() : "",
+        completer != null ? completer.id() : 0,
+        sink.currentTicks());
   }
 
   /**
@@ -267,6 +277,39 @@ public final class LogicalTasks implements LogicalTaskApi {
     }
   }
 
+  /**
+   * Ends the calling thread's open task segment before it blocks on a future, so the wait is not
+   * active time. One branch while no sampled trace is live.
+   *
+   * @return the waiting task, to pass to {@link #endWait}, or {@code null} when nothing was ended
+   */
+  @Nullable
+  public static LogicalTask beginWait() {
+    if (!hasLiveTraces()) {
+      return null;
+    }
+    LogicalTasks engine = active;
+    ThreadHooks hooks = engine != null ? engine.threadHooks : null;
+    return hooks != null ? hooks.beginWait() : null;
+  }
+
+  /** Reopens the segment of {@code waiting} once its blocking wait returned or threw. */
+  public static void endWait(LogicalTask waiting) {
+    LogicalTasks engine = active();
+    ThreadHooks hooks = engine != null ? engine.threadHooks : null;
+    if (hooks != null) {
+      hooks.endWait(waiting);
+    }
+  }
+
+  /** Returns the task carried by {@code continuation}, or {@code null}. */
+  @Nullable
+  public static LogicalTask logicalTaskOf(@Nullable ContextContinuation continuation) {
+    return CONFIGURED && continuation instanceof LogicalTask.Holder
+        ? ((LogicalTask.Holder) continuation).logicalTask()
+        : null;
+  }
+
   /** Binds the context manager that tracks task segments per thread. */
   public void bindThreadHooks(ThreadHooks hooks) {
     this.threadHooks = hooks;
@@ -279,6 +322,20 @@ public final class LogicalTasks implements LogicalTaskApi {
 
     /** The calling (virtual) thread is about to unmount from its carrier. */
     void onUnmount();
+
+    /**
+     * Returns the recorded task of {@code trace} whose work the calling thread just finished, or
+     * {@code null} when the thread runs none of its tasks.
+     */
+    @Nullable
+    LogicalTask completingTask(LogicalTraceState trace);
+
+    /** Ends the calling thread's open segment; returns its task, or {@code null} if none. */
+    @Nullable
+    LogicalTask beginWait();
+
+    /** Ends the wait {@link #beginWait} returned {@code waiting} for and reopens its segment. */
+    void endWait(LogicalTask waiting);
   }
 
   /** Returns the stable, address-free type name recorded as {@code taskType}. */

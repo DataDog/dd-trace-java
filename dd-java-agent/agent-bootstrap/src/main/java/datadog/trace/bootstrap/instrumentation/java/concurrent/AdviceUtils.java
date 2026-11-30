@@ -6,7 +6,10 @@ import datadog.context.ContextScope;
 import datadog.trace.api.Tracer;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import java.util.concurrent.Future;
 import javax.annotation.Nullable;
 
 /** Helper utils for Runnable/Callable instrumentation */
@@ -43,6 +46,27 @@ public class AdviceUtils {
   public static void endTaskScope(final ContextScope scope) {
     if (null != scope) {
       scope.close();
+    }
+  }
+
+  /**
+   * Ends the CPA wait of {@code waiting} on {@code future}: a COMPLETE edge from the task that ran
+   * it into the waiting task, stamped at wake, then its segment reopens. No edge for a future of
+   * another trace, or one cancelled or not done (timeout, interrupt).
+   */
+  public static <T extends Future<?>> void endWait(
+      ContextStore<T, State> contextStore, final T future, final LogicalTask waiting) {
+    try {
+      State state = future.isDone() && !future.isCancelled() ? contextStore.get(future) : null;
+      LogicalTask producer = state != null ? state.logicalTask() : null;
+      if (producer != null && producer.trace() == waiting.trace()) {
+        int from = producer.id();
+        if (from != 0 && from != waiting.id()) {
+          waiting.trace().emitEdge(from, waiting.id(), LogicalTaskSink.COMPLETE);
+        }
+      }
+    } finally {
+      LogicalTasks.endWait(waiting);
     }
   }
 

@@ -171,6 +171,24 @@ public final class LogicalFutureState {
     return state != null ? state.simpleTaskIn(trace) : 0;
   }
 
+  /**
+   * Ends the CPA wait of {@code waiting} on {@code future}: the edges its state describes (one per
+   * join input, else one COMPLETE from its producer) into the waiting task, stamped at wake, then
+   * its segment reopens. No edge for a future without a known producer or not done (timeout).
+   */
+  public static void onWaitEnd(
+      ContextStore<CompletableFuture, LogicalFutureState> store,
+      CompletableFuture<?> future,
+      LogicalTask waiting) {
+    try {
+      if (isDone(future)) {
+        emitKnown(store, waiting.trace(), future, waiting.id(), COMPLETE, 0);
+      }
+    } finally {
+      LogicalTasks.endWait(waiting);
+    }
+  }
+
   /** Emits the edges from {@code input} into {@code toTaskId}, now or once the input completes. */
   static void emitInput(
       ContextStore<CompletableFuture, LogicalFutureState> store,

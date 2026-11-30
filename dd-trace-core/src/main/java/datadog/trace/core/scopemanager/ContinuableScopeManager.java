@@ -420,6 +420,21 @@ public final class ContinuableScopeManager implements LogicalTasks.ThreadHooks {
     scopeStack().suspendLogicalTask();
   }
 
+  @Override
+  public LogicalTask completingTask(LogicalTraceState trace) {
+    return scopeStack().completingTask(trace);
+  }
+
+  @Override
+  public LogicalTask beginWait() {
+    return scopeStack().beginWait();
+  }
+
+  @Override
+  public void endWait(LogicalTask waiting) {
+    scopeStack().endWait(waiting);
+  }
+
   public ContextContinuation capture(@Nonnull Context context) {
     if (context == Context.root()) {
       return ROOT_CONTINUATION;

@@ -6,6 +6,7 @@ import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.trace.api.profiling.Timing;
 import datadog.trace.bootstrap.ContextStore;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import javax.annotation.Nullable;
@@ -25,6 +26,9 @@ public final class State {
 
   private volatile Timing timing = null;
 
+  // the CPA task that runs this future's work, kept past the run for the source of wait edges
+  private volatile LogicalTask logicalTask = null;
+
   private State() {}
 
   public boolean captureAndSetContinuation(final Context context) {
@@ -43,7 +47,18 @@ public final class State {
 
   /** Names the CPA task of the captured continuation after the task it was captured for. */
   public void describeLogicalTask(final Object task) {
-    LogicalTasks.describe(CONTINUATION.get(this), task);
+    ContextContinuation continuation = CONTINUATION.get(this);
+    LogicalTasks.describe(continuation, task);
+    LogicalTask described = LogicalTasks.logicalTaskOf(continuation);
+    if (described != null) {
+      logicalTask = described;
+    }
+  }
+
+  /** Returns the CPA task that was captured to run this task's work, or {@code null}. */
+  @Nullable
+  public LogicalTask logicalTask() {
+    return logicalTask;
   }
 
   /** Returns the id of the CPA task of the captured continuation, or 0. */

@@ -71,8 +71,8 @@ class LogicalTasksTest {
     assertFalse(state.tryEmit(), "the last slot is reserved for the root anchor");
     assertFalse(state.isLive());
 
-    assertTrue(state.emitRoot(7L, "root.op", 50L));
-    assertFalse(state.emitRoot(7L, "root.op", 60L), "the root anchor is emitted once");
+    assertTrue(state.emitRoot(7L, "root.op", 0, 50L));
+    assertFalse(state.emitRoot(7L, "root.op", 0, 60L), "the root anchor is emitted once");
     assertEquals(1, sink.tasks.size());
     assertArrayEquals(
         new Object[] {LRS, 7L, 1, "root.op", "", 10L, 10L, 50L, ANCHOR_FLAGS}, sink.tasks.get(0));
@@ -87,7 +87,7 @@ class LogicalTasksTest {
     root.emitSegment(7L, 20L, 30L);
     root.emitSegment(7L, 40L, 50L);
     root.emitSegment(7L, 60L, 70L);
-    assertTrue(state.emitRoot(7L, "root.op", 80L));
+    assertTrue(state.emitRoot(7L, "root.op", 0, 80L));
 
     assertEquals(
         3, sink.tasks.size(), "the third segment is dropped: the last slot is the anchor's");
@@ -107,7 +107,7 @@ class LogicalTasksTest {
 
     assertFalse(state.isLive());
     assertFalse(state.tryEmit());
-    assertFalse(state.emitRoot(7L, "root.op", 50L));
+    assertFalse(state.emitRoot(7L, "root.op", 0, 50L));
     state.rootTask().emitSegment(7L, 20L, 30L);
     LogicalTask child = LogicalTask.pendingChild(state.rootTask(), 11L);
     child.resolve("op");
@@ -125,10 +125,10 @@ class LogicalTasksTest {
     LogicalTraceState expired = new LogicalTraceState(sink, LRS, System.nanoTime() - 1, 2000, 10L);
     assertEquals(before + 2, LogicalTasks.liveTraces());
 
-    assertTrue(live.emitRoot(7L, "root.op", 50L));
-    assertFalse(live.emitRoot(7L, "root.op", 60L));
+    assertTrue(live.emitRoot(7L, "root.op", 0, 50L));
+    assertFalse(live.emitRoot(7L, "root.op", 0, 60L));
     assertEquals(before + 1, LogicalTasks.liveTraces(), "a root finishes once");
-    assertFalse(expired.emitRoot(7L, "root.op", 50L));
+    assertFalse(expired.emitRoot(7L, "root.op", 0, 50L));
     assertEquals(before, LogicalTasks.liveTraces(), "an expired trace finishes too");
     assertFalse(LogicalTasks.hasLiveTraces(), "the gate stays shut while CPA is not configured");
   }
@@ -354,6 +354,55 @@ class LogicalTasksTest {
   }
 
   @Test
+  void rootFinishLinksTheCompletingTaskIntoTheRootBeforeTheAnchor() {
+    LogicalTasks engine = engine(1.0, 2000);
+    LogicalTraceState state = trace(2000);
+    LogicalTask stage = LogicalTask.pendingChild(state.rootTask(), 11L);
+    stage.resolve("stage");
+    engine.bindThreadHooks(new FixedCompleter(stage));
+
+    engine.onRootFinished(state, 7L, "servlet.request");
+
+    assertEquals(2, sink.edges.size(), "the FORK of the stage, then the sink edge");
+    assertArrayEquals(
+        new long[] {LRS, 2, LogicalTraceState.ROOT_TASK_ID, LogicalTaskSink.COMPLETE},
+        sink.edges.get(1));
+    assertEquals(1, sink.tasks.size());
+    assertEquals(ANCHOR_FLAGS, sink.tasks.get(0)[8]);
+  }
+
+  @Test
+  void rootFinishedByTheRootOrOffTaskHasNoSinkEdge() {
+    LogicalTasks engine = engine(1.0, 2000);
+    LogicalTraceState byRoot = trace(2000);
+    LogicalTraceState offTask = trace(2000);
+
+    engine.bindThreadHooks(new FixedCompleter(byRoot.rootTask()));
+    engine.onRootFinished(byRoot, 7L, "op");
+    engine.bindThreadHooks(new FixedCompleter(null));
+    engine.onRootFinished(offTask, 8L, "op");
+
+    assertTrue(sink.edges.isEmpty());
+    assertEquals(2, sink.tasks.size(), "both anchors");
+  }
+
+  @Test
+  void sinkEdgeBypassesTheBudgetLikeTheAnchorButNotTheDeadline() {
+    LogicalTraceState spent = trace(1);
+    LogicalTraceState expired = new LogicalTraceState(sink, LRS, System.nanoTime() - 1, 2000, 10L);
+    assertFalse(spent.tryEmit(), "the regular budget is spent");
+
+    assertTrue(spent.emitRoot(7L, "root.op", 5, 50L));
+    assertFalse(expired.emitRoot(7L, "root.op", 5, 50L));
+
+    assertEquals(1, sink.edges.size(), "the sink edge of the spent trace only");
+    assertArrayEquals(
+        new long[] {LRS, 5, LogicalTraceState.ROOT_TASK_ID, LogicalTaskSink.COMPLETE},
+        sink.edges.get(0));
+    assertEquals(1, sink.tasks.size());
+  }
+
+  @Test
   void lambdaTypesLoseTheirAddressSuffix() {
     Supplier<String> lambda = () -> "x";
     String type = LogicalTasks.taskType(lambda.getClass());
@@ -384,6 +433,7 @@ class LogicalTasksTest {
       assertSame(LogicalTaskApi.NOOP, LogicalTasks.api());
       LogicalTasks.onMount();
       LogicalTasks.onUnmount();
+      assertNull(LogicalTasks.beginWait());
       assertSame(Context.root(), LogicalTasks.taskContext(null, new Object(), Context.root()));
     } finally {
       LogicalTasks.uninstall(installed);
@@ -399,6 +449,34 @@ class LogicalTasksTest {
     AgentSpan span = mock(AgentSpan.class);
     when(span.spanContext()).thenReturn(spanContext);
     return Context.root().with(SPAN_KEY, span);
+  }
+
+  /** Thread hooks whose calling thread always finishes in {@code completer}. */
+  private static final class FixedCompleter implements LogicalTasks.ThreadHooks {
+    private final LogicalTask completer;
+
+    FixedCompleter(LogicalTask completer) {
+      this.completer = completer;
+    }
+
+    @Override
+    public void onMount() {}
+
+    @Override
+    public void onUnmount() {}
+
+    @Override
+    public LogicalTask completingTask(LogicalTraceState trace) {
+      return completer;
+    }
+
+    @Override
+    public LogicalTask beginWait() {
+      return null;
+    }
+
+    @Override
+    public void endWait(LogicalTask waiting) {}
   }
 
   private static final class TestForkJoinTask extends ForkJoinTask<Void> {

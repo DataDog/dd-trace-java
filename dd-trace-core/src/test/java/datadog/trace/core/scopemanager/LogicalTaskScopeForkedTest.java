@@ -498,6 +498,206 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
   }
 
   @Test
+  void rootFinishedByAForkedTaskGetsASinkEdgeFromThatTask() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    ContextContinuation task = scopeManager.capture(scopeManager.currentContext());
+    LogicalTasks.describe(task, new Work());
+    scope.close();
+
+    runOnWorker(() -> {
+      try (ContextScope ignored = task.resume()) {
+        root.finish();
+      }
+    });
+
+    List<long[]> sinkEdges = sink.edgesInto(LogicalTraceState.ROOT_TASK_ID);
+    assertEquals(1, sinkEdges.size());
+    assertEdge(sinkEdges.get(0), 2, LogicalTraceState.ROOT_TASK_ID, LogicalTaskSink.COMPLETE);
+    TaskEvent anchor = sink.anchors().get(0);
+    assertTrue(sinkEdges.get(0)[4] >= anchor.endTicks, "stamped when the root finished");
+    assertTrue(anchor.endTicks < sink.segmentsOf(2).get(0).endTicks, "inside the task");
+  }
+
+  @Test
+  void rootFinishedByAnInlineCallbackCreditsTheTaskThatRanIt() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    ContextContinuation stage = scopeManager.capture(scopeManager.currentContext());
+    LogicalTasks.describe(stage, new Work());
+    // a whenComplete callback on the stage's pending future: it waits on its input
+    ContextContinuation callback = scopeManager.capture(scopeManager.currentContext());
+    LogicalTasks.describe(callback, new Work());
+    LogicalTasks.deferReady(callback);
+    scope.close();
+
+    runOnWorker(() -> {
+      try (ContextScope ignored = stage.resume()) {
+        try (ContextScope nested = callback.resume()) {
+          assertEquals(3, LogicalTasks.taskOf(scopeManager.currentContext()).id());
+          root.finish();
+        }
+      }
+    });
+
+    List<long[]> sinkEdges = sink.edgesInto(LogicalTraceState.ROOT_TASK_ID);
+    assertEquals(1, sinkEdges.size());
+    assertEdge(sinkEdges.get(0), 2, LogicalTraceState.ROOT_TASK_ID, LogicalTaskSink.COMPLETE);
+    assertEquals(2, sink.segmentsOf(2).size(), "the callback still splits the stage");
+  }
+
+  @Test
+  void rootFinishedByATaskWithKnownReadinessNestedInAnotherCreditsItself() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    ContextContinuation outer = scopeManager.capture(scopeManager.currentContext());
+    ContextContinuation stolen = scopeManager.capture(scopeManager.currentContext());
+    LogicalTasks.describe(outer, new Work());
+    LogicalTasks.describe(stolen, new Work());
+    scope.close();
+
+    runOnWorker(() -> {
+      try (ContextScope ignored = outer.resume()) {
+        try (ContextScope nested = stolen.resume()) {
+          root.finish();
+        }
+      }
+    });
+
+    List<long[]> sinkEdges = sink.edgesInto(LogicalTraceState.ROOT_TASK_ID);
+    assertEquals(1, sinkEdges.size());
+    assertEdge(sinkEdges.get(0), 3, LogicalTraceState.ROOT_TASK_ID, LogicalTaskSink.COMPLETE);
+  }
+
+  @Test
+  void rootFinishedUnderAnInlineTaskCreditsTheTaskWhoseSegmentIsOpen() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    ContextContinuation owner = scopeManager.capture(scopeManager.currentContext());
+    LogicalTasks.describe(owner, new Work());
+    scope.close();
+
+    runOnWorker(() -> {
+      try (ContextScope ignored = owner.resume()) {
+        ContextContinuation subtask = scopeManager.capture(scopeManager.currentContext());
+        LogicalTasks.inline(subtask);
+        try (ContextScope nested = subtask.resume()) {
+          root.finish();
+        }
+      }
+    });
+
+    List<long[]> sinkEdges = sink.edgesInto(LogicalTraceState.ROOT_TASK_ID);
+    assertEquals(1, sinkEdges.size());
+    assertEdge(sinkEdges.get(0), 2, LogicalTraceState.ROOT_TASK_ID, LogicalTaskSink.COMPLETE);
+  }
+
+  @Test
+  void rootFinishedOnItsOwnThreadHasNoSinkEdge() {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    ContextContinuation nested = scopeManager.capture(scopeManager.currentContext());
+    LogicalTasks.describe(nested, new Work());
+    // an inline callback that the root ran itself resolves to the root
+    ContextContinuation callback = scopeManager.capture(scopeManager.currentContext());
+    LogicalTasks.describe(callback, new Work());
+    LogicalTasks.deferReady(callback);
+
+    nested.resume().close();
+    try (ContextScope ignored = callback.resume()) {
+      root.finish();
+    }
+    scope.close();
+
+    assertEquals(1, sink.anchors().size());
+    assertTrue(sink.edgesInto(LogicalTraceState.ROOT_TASK_ID).isEmpty());
+    assertEquals(2, sink.edges.size(), "the two FORK edges only");
+  }
+
+  @Test
+  @WithConfig(key = PROFILING_CPA_BUDGET, value = "4")
+  void sinkEdgeIsEmittedWithTheAnchorOnceTheBudgetIsSpent() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    ContextContinuation task = scopeManager.capture(scopeManager.currentContext());
+    LogicalTasks.describe(task, new Work());
+    List<ContextContinuation> others = new ArrayList<>();
+    for (int i = 0; i < 2; i++) {
+      others.add(scopeManager.capture(scopeManager.currentContext()));
+      LogicalTasks.describe(others.get(i), new Work());
+    }
+    scope.close();
+
+    runOnWorker(() -> {
+      try (ContextScope ignored = task.resume()) {
+        root.finish();
+      }
+    });
+    others.forEach(ContextContinuation::release);
+
+    assertEquals(3, sink.edgesOfKind(LogicalTaskSink.FORK), "the forks spent the budget");
+    assertTrue(sink.segmentsOf(2).isEmpty(), "regular events are dropped");
+    List<long[]> sinkEdges = sink.edgesInto(LogicalTraceState.ROOT_TASK_ID);
+    assertEquals(1, sinkEdges.size());
+    assertEdge(sinkEdges.get(0), 2, LogicalTraceState.ROOT_TASK_ID, LogicalTaskSink.COMPLETE);
+    assertEquals(1, sink.anchors().size());
+  }
+
+  @Test
+  void blockingWaitEndsTheSegmentAndReopensItOnReturn() {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+
+    LogicalTask waiting = LogicalTasks.beginWait();
+    assertNotNull(waiting);
+    assertEquals(LogicalTraceState.ROOT_TASK_ID, waiting.id());
+    assertNull(LogicalTasks.beginWait(), "a nested wait ends nothing");
+    long parked = sink.ticks.incrementAndGet();
+    LogicalTasks.endWait(waiting);
+    scope.close();
+    root.finish();
+
+    List<TaskEvent> segments = sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID);
+    assertEquals(2, segments.size());
+    assertTrue(segments.get(0).endTicks < parked, "ended before the thread parked");
+    assertTrue(segments.get(1).startTicks > parked, "reopened after the wait");
+    assertEquals(
+        asList(1, 1, 0), sink.idsOn(Thread.currentThread()), "the id is kept while it waits");
+  }
+
+  @Test
+  void taskRunDuringAWaitDoesNotReopenTheWaitingSegment() {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    ContextContinuation helped = scopeManager.capture(scopeManager.currentContext());
+    LogicalTasks.describe(helped, new Work());
+
+    LogicalTask waiting = LogicalTasks.beginWait();
+    helped.resume().close(); // e.g. a pool worker that runs another task while it waits
+    long beforeWake = sink.ticks.incrementAndGet();
+    LogicalTasks.endWait(waiting);
+    scope.close();
+    root.finish();
+
+    List<TaskEvent> segments = sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID);
+    assertEquals(2, segments.size());
+    assertTrue(segments.get(1).startTicks > beforeWake, "no root segment while it waits");
+    assertEquals(1, sink.segmentsOf(2).size());
+  }
+
+  @Test
+  void waitWithoutAnOpenSegmentEndsNothing() throws Exception {
+    AtomicReference<Object> waiting = new AtomicReference<>(new Object());
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+
+    runOnWorker(() -> waiting.set(LogicalTasks.beginWait()));
+    root.finish();
+
+    assertNull(waiting.get(), "a thread outside the trace has no segment to end");
+    assertTrue(sink.idsOn(WORKER).isEmpty(), "and makes no profiler call");
+  }
+
+  @Test
   @WithConfig(key = PROFILING_CPA_SAMPLE_RATE, value = "0")
   void unsampledTraceEmitsNothing() throws Exception {
     AgentSpan root = tracer.buildSpan("test", "root.op").start();
@@ -506,6 +706,7 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
     LogicalTasks.describe(continuation, new Work());
 
     runOnWorker(() -> continuation.resume().close());
+    assertNull(LogicalTasks.beginWait(), "an unsampled task has no segment to end");
     scope.close();
     root.finish();
 
@@ -689,7 +890,18 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
     @Override
     public synchronized void recordLogicalEdge(
         long localRootSpanId, int fromTaskId, int toTaskId, byte kind) {
-      edges.add(new long[] {localRootSpanId, fromTaskId, toTaskId, kind});
+      // the last tick read stamps the edge: the native side stamps it at the call
+      edges.add(new long[] {localRootSpanId, fromTaskId, toTaskId, kind, ticks.get()});
+    }
+
+    synchronized List<long[]> edgesInto(int taskId) {
+      List<long[]> into = new ArrayList<>();
+      for (long[] edge : edges) {
+        if (edge[2] == taskId && edge[3] != LogicalTaskSink.FORK) {
+          into.add(edge);
+        }
+      }
+      return into;
     }
 
     List<Integer> idsOn(Thread thread) {
@@ -710,6 +922,16 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
         }
       }
       return segments;
+    }
+
+    synchronized int edgesOfKind(byte kind) {
+      int count = 0;
+      for (long[] edge : edges) {
+        if (edge[3] == kind) {
+          count++;
+        }
+      }
+      return count;
     }
 
     synchronized List<TaskEvent> anchors() {

@@ -9,6 +9,7 @@ import static net.bytebuddy.matcher.ElementMatchers.not;
 
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.bootstrap.InstrumentationContext;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.LogicalFutureState;
 import java.util.concurrent.CompletableFuture;
@@ -19,7 +20,7 @@ import net.bytebuddy.asm.Advice;
  * {@link CompletableFutureUniCompletionInstrumentation}; these hooks only add COMPLETE / JOIN_AND /
  * JOIN_OR edges from their inputs, so nothing is counted twice and private relays stay hidden. An
  * input completed later reports its completer through a dependent, so {@code complete*} is not
- * hooked.
+ * hooked. Blocking {@code join} / {@code get} calls split the waiting task's segment.
  */
 public final class CompletableFutureCombinatorInstrumentation
     implements Instrumenter.ForBootstrap, Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
@@ -78,6 +79,9 @@ public final class CompletableFutureCombinatorInstrumentation
                     "runAfterEitherAsync")),
         name + "$EitherStage");
     transformer.applyAdvice(
+        isMethod().and(isPublic()).and(not(isStatic())).and(namedOneOf("join", "get")),
+        name + "$Wait");
+    transformer.applyAdvice(
         isMethod().and(isPublic()).and(isStatic()).and(namedOneOf("allOf")), name + "$AllOf");
     transformer.applyAdvice(
         isMethod().and(isPublic()).and(isStatic()).and(namedOneOf("anyOf")), name + "$AnyOf");
@@ -128,6 +132,28 @@ public final class CompletableFutureCombinatorInstrumentation
             other,
             dependent,
             false);
+      }
+    }
+  }
+
+  /**
+   * A blocking {@code join} / {@code get} on a pending future: the waiting task's segment ends
+   * before it parks and reopens after it returns, with edges from the future's producers.
+   */
+  public static final class Wait {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static LogicalTask enter(@Advice.This CompletableFuture<?> future) {
+      return LogicalTasks.hasLiveTraces() && !future.isDone() ? LogicalTasks.beginWait() : null;
+    }
+
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void exit(
+        @Advice.Enter LogicalTask waiting, @Advice.This CompletableFuture<?> future) {
+      if (waiting != null) {
+        LogicalFutureState.onWaitEnd(
+            InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
+            future,
+            waiting);
       }
     }
   }

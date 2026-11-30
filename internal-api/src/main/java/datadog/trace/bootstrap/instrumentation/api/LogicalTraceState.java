@@ -67,16 +67,21 @@ public final class LogicalTraceState {
 
   /**
    * Emits the root task's {@link LogicalTaskSink#ANCHOR} once, spanning local root span start to
-   * {@code endTicks}; its active time comes from its segments. The anchor is the critical-path
-   * sink, so it bypasses the regular budget but not the deadline.
+   * {@code endTicks}; its active time comes from its segments. A {@code completerTaskId} other than
+   * the root first gets a COMPLETE edge into the root. Anchor and edge are the critical-path sink,
+   * so they bypass the regular budget but not the deadline.
    */
-  boolean emitRoot(long spanId, String taskType, long endTicks) {
+  boolean emitRoot(long spanId, String taskType, int completerTaskId, long endTicks) {
     if (!rootEmitted.compareAndSet(false, true)) {
       return false;
     }
     LogicalTasks.onTraceFinished();
     if (System.nanoTime() >= deadlineNanos) {
       return false;
+    }
+    if (completerTaskId > ROOT_TASK_ID) {
+      sink.recordLogicalEdge(
+          localRootSpanId, completerTaskId, ROOT_TASK_ID, LogicalTaskSink.COMPLETE);
     }
     sink.recordLogicalTask(
         localRootSpanId,
