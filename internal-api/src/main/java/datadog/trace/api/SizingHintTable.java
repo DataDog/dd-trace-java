@@ -28,9 +28,11 @@ import javax.annotation.Nullable;
  * best-effort-max size update are lock-free and deliberately racy (the table is used from many
  * threads without synchronization): a lost size-counter update lets a lane slightly overshoot its
  * budget (still bounded by the backing array, whose full-table insert just fails), and two threads
- * minting the same operation at once may leave a shadowed, unreachable duplicate. Either only
- * mis-sizes an array (over/under-provision) for a span or two, never corrupts tag data (see {@link
- * FlatHashtable} and {@link SizingHint} for the rationale).
+ * minting the same operation at once may leave a duplicate. The table only ever returns one of the
+ * two, but a {@link datadog.trace.bootstrap.instrumentation.api.SpanPrototype} that cached the
+ * other keeps it for its lifetime, so the two hints tune independently. Either race only mis-sizes
+ * arrays (over/under-provision), never corrupts tag data (see {@link FlatHashtable} and {@link
+ * SizingHint} for the rationale).
  *
  * <p>Keyed by the operation name's {@code String} form. In practice every operation name we see is
  * a {@code String} or a {@link datadog.trace.bootstrap.instrumentation.api.UTF8BytesString}, whose

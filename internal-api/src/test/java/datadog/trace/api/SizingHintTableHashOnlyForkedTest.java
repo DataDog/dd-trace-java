@@ -1,12 +1,11 @@
 package datadog.trace.api;
 
+import static datadog.trace.api.LoadedClasses.isLoaded;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import java.lang.reflect.Method;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -36,24 +35,7 @@ class SizingHintTableHashOnlyForkedTest {
     store.recordSize();
 
     assertSame(HashIdStore.class, store.getClass());
-    assertEquals(SizingHintTable.SEED_SIZE, hint.size, "recordSize is a no-op on the hash store");
+    assertEquals(SizingHintTable.SEED_SIZE, hint.size(), "recordSize is a no-op on the hash store");
     assertFalse(isLoaded("datadog.trace.api.DenseIdStore"));
-  }
-
-  /** Whether {@code className} has been loaded by TagMap's class loader, without loading it. */
-  private static boolean isLoaded(String className) {
-    Method findLoadedClass;
-    try {
-      findLoadedClass = ClassLoader.class.getDeclaredMethod("findLoadedClass", String.class);
-      findLoadedClass.setAccessible(true);
-    } catch (RuntimeException | NoSuchMethodException e) {
-      assumeTrue(false, "cannot inspect loaded classes on this JVM: " + e);
-      return false;
-    }
-    try {
-      return findLoadedClass.invoke(TagMap.class.getClassLoader(), className) != null;
-    } catch (ReflectiveOperationException e) {
-      throw new AssertionError(e);
-    }
   }
 }

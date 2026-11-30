@@ -253,7 +253,7 @@ final class DenseIdStore extends IdStore {
     }
     this.hint = hint;
     if (hint != null) {
-      int cap = hint.size; // read the racy field once
+      int cap = hint.size(); // read the racy field once
       if (cap > 0) {
         this.serials = new char[cap];
         this.values = new Object[cap];
@@ -311,25 +311,17 @@ final class DenseIdStore extends IdStore {
 
   /** Grows the arrays to hold at least {@code minCapacity} slots. Rare, so kept out of line. */
   private void growTo(int minCapacity) {
-    int length = this.serials.length;
     int newCap =
-        length == 0
-            ? Math.max(minCapacity, INIT_CAP)
-            : Math.max(minCapacity, Math.min(length << 1, KnownTagCodec.serialLimit()));
+        Math.max(minCapacity, Math.min(this.serials.length << 1, KnownTagCodec.serialLimit()));
     this.serials = Arrays.copyOf(this.serials, newCap);
     this.values = Arrays.copyOf(this.values, newCap);
   }
 
   @Override
   public void recordSize() {
-    // Capped hints (the shared overflow) are fixed: unlike sharers mustn't grow them. Best-effort
-    // racy max; a benign plain-int write.
     SizingHint hint = this.hint;
-    if (hint != null && !hint.capped) {
-      int used = this.used;
-      if (used > hint.size) {
-        hint.size = used;
-      }
+    if (hint != null) {
+      hint.record(this.used); // a capped hint (the shared overflow) ignores it
     }
   }
 

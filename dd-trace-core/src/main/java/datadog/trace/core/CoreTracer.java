@@ -1414,14 +1414,10 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       // drops sampled-out traces by policy, a full queue drops anything), and an operation whose
       // traces are always dropped would otherwise never tune its hint. Serialization records again,
       // with the tags it adds.
-      if (IdStore.recordsSizes()) {
-        recordDenseSizes(writtenTrace);
-      }
+      recordDenseSizes(writtenTrace);
       writer.write(writtenTrace);
     } else {
-      if (IdStore.recordsSizes()) {
-        recordDenseSizes(writtenTrace);
-      }
+      recordDenseSizes(writtenTrace);
       // with span streaming this won't work - it needs to be changed
       // to track an effective sampling rate instead, however, tests
       // checking that a hard reference on a continuation prevents
@@ -1438,9 +1434,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
    * are recorded again when they're serialized, with every tag present. Done here rather than at
    * span finish: the early post-processors and the root's sampling decision add tags after a span
    * finishes, and a hint that missed them would leave every later span of the operation growing its
-   * store.
+   * store. A no-op with the dense store off.
    */
   private static void recordDenseSizes(List<DDSpan> trace) {
+    if (!IdStore.recordsSizes()) {
+      return;
+    }
     for (int i = 0; i < trace.size(); i++) {
       trace.get(i).spanContext().recordDenseSize();
     }

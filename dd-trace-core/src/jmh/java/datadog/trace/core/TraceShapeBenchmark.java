@@ -9,7 +9,6 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
-import datadog.trace.common.writer.Writer;
 import java.util.List;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
@@ -314,14 +313,12 @@ public class TraceShapeBenchmark {
    * {@code CoreTracer.write} records sizes before the writer too, but without the tags that
    * serialization adds; training first keeps the measured traces off the serialization path.
    */
-  static final class SizeRecordingWriter implements Writer {
-    private final Blackhole blackhole;
-
+  static final class SizeRecordingWriter extends DropWriter {
     /** Set during setup only; the measured iterations just drop their traces. */
     volatile boolean training;
 
     SizeRecordingWriter(Blackhole blackhole) {
-      this.blackhole = blackhole;
+      super(blackhole);
     }
 
     @Override
@@ -331,22 +328,8 @@ public class TraceShapeBenchmark {
           span.processTagsAndBaggage(MetadataConsumer.NO_OP, OWN_PROPAGATION_TAGS);
         }
       }
-      blackhole.consume(trace);
+      super.write(trace);
     }
-
-    @Override
-    public void start() {}
-
-    @Override
-    public boolean flush() {
-      return true;
-    }
-
-    @Override
-    public void close() {}
-
-    @Override
-    public void incrementDropCounts(int spanCount) {}
   }
 
   /** The advice's exit: activate around the call, then close and finish. */

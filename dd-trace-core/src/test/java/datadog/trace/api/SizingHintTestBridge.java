@@ -7,6 +7,6 @@ public final class SizingHintTestBridge {
   private SizingHintTestBridge() {}
 
   public static int sizeOf(SizingHint hint) {
-    return hint.size;
+    return hint.size();
   }
 }
