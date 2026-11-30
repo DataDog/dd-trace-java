@@ -35,7 +35,7 @@ dependencies {
   api(project(":utils:config-utils"))
   api(project(":utils:test-junit-utils"))
   api(project(":utils:test-junit-converter-utils"))
-  api(group = "commons-fileupload", name = "commons-fileupload", version = "1.5")
+  api("commons-fileupload:commons-fileupload:1.5")
 
   compileOnly(project(":components:annotations"))
   compileOnly(libs.junit.jupiter)

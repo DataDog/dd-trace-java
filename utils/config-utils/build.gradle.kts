@@ -5,8 +5,8 @@ plugins {
   id("dd-trace-java.module.internal-library")
 }
 
-val minimumBranchCoverage by extra(0.7)
-val minimumInstructionCoverage by extra(0.7)
+extra.set("minimumBranchCoverage", 0.7)
+extra.set("minimumInstructionCoverage", 0.7)
 
 extra["excludedClassesCoverage"] = listOf(
   "datadog.trace.api.ConfigCollector",
@@ -55,7 +55,7 @@ dependencies {
   implementation(project(":dd-trace-api"))
   api(project(":utils:filesystem-utils"))
   implementation(libs.slf4j)
-  implementation("org.snakeyaml", "snakeyaml-engine", "2.9")
+  implementation("org.snakeyaml:snakeyaml-engine:2.9")
 
   testFixturesImplementation(libs.junit.jupiter)
 

@@ -2,7 +2,7 @@ plugins {
   id("dd-trace-java.module.internal-library")
 }
 
-val minimumBranchCoverage by extra(0.8)
+extra.set("minimumBranchCoverage", 0.8)
 
 extra["excludedClassesCoverage"] = listOf(
   "datadog.trace.correlation.CorrelationIdInjectors",
