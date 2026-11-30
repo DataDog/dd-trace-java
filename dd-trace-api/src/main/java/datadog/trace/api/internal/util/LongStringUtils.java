@@ -12,6 +12,10 @@ import java.util.Locale;
 public class LongStringUtils {
   private static final long MAX_FIRST_PART = 0x1999999999999999L; // Max unsigned 64 bits / 10
 
+  // The most digits that always fit a signed long (whose max has 19), so a positive number this
+  // long can take the signed parser.
+  private static final int ALWAYS_SIGNED_DIGITS = 18;
+
   private LongStringUtils() {}
 
   /**
@@ -131,7 +135,7 @@ public class LongStringUtils {
         throw new NumberFormatException(
             String.format(Locale.ROOT, "Illegal leading minus sign on unsigned string %s.", s));
       } else {
-        if (len <= 18) { // Signed 64 bits max is 19 digits, so this always fits
+        if (len <= ALWAYS_SIGNED_DIGITS) {
           return Long.parseLong(s);
         }
         return parseLongUnsignedDigits(s, 0, len);
@@ -142,15 +146,17 @@ public class LongStringUtils {
   }
 
   /**
-   * {@link #parseUnsignedLong(String)} for the chars {@code [start, end)} of {@code s}: the same
-   * result, or a {@code NumberFormatException}, as for the same chars in a {@code String}, without
-   * making one.
+   * Parses the chars {@code [start, end)} of {@code s} as an unsigned long. The result or {@code
+   * NumberFormatException} matches {@link #parseUnsignedLong(String)} for the same chars.
+   * Successful parses read the range directly. A range outside {@code s} is a {@code
+   * NumberFormatException}, as in the hex parsers.
    */
   public static long parseUnsignedLong(CharSequence s, int start, int end)
       throws NumberFormatException {
     if (s == null) {
       throw new NumberFormatException("s can't be null");
     }
+    checkRange(s, start, end);
 
     int len = end - start;
     if (len > 0) {
@@ -162,7 +168,7 @@ public class LongStringUtils {
                 "Illegal leading minus sign on unsigned string %s.",
                 s.subSequence(start, end)));
       } else {
-        if (len <= 18) { // Signed 64 bits max is 19 digits, so this always fits
+        if (len <= ALWAYS_SIGNED_DIGITS) {
           return parseLong(s, start, end);
         }
         return parseLongUnsignedDigits(s, start, end);
@@ -206,13 +212,15 @@ public class LongStringUtils {
   /**
    * {@link Long#parseLong(String)} for the chars {@code [start, end)} of {@code s}, in base 10: the
    * same result, or a {@code NumberFormatException}, as for the same chars in a {@code String}.
-   * Java 8 has no range-based {@code CharSequence} overload.
+   * Java 8 has no range-based {@code CharSequence} overload. A range outside {@code s} is a {@code
+   * NumberFormatException}, as in the hex parsers.
    */
   public static long parseLong(CharSequence s, int start, int end) throws NumberFormatException {
     if (s == null) {
       throw new NumberFormatException("s can't be null");
     }
-    if (start >= end) {
+    checkRange(s, start, end);
+    if (start == end) {
       throw new NumberFormatException("Empty input string");
     }
     boolean negative = false;
@@ -261,6 +269,17 @@ public class LongStringUtils {
       throw forInput(s, start, end);
     }
     return (int) value;
+  }
+
+  /**
+   * Rejects a range outside {@code s}. Checked up front because some views' {@code charAt} reads
+   * past their own end into a backing string, and would otherwise parse chars outside the view.
+   */
+  private static void checkRange(CharSequence s, int start, int end) {
+    if (start < 0 || start > end || end > s.length()) {
+      throw new NumberFormatException(
+          "Range [" + start + ", " + end + ") out of bounds for length " + s.length());
+    }
   }
 
   private static NumberFormatException forInput(CharSequence s, int start, int end) {
