@@ -1,11 +1,11 @@
 package datadog.trace.bootstrap.instrumentation.api;
 
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * CPA state of one sampled local trace; unsampled traces have none. Emission stops once {@link
- * #budget} or {@link #deadlineNanos} runs out, bounding a trace whose context leaks.
+ * #budget} or {@link #deadlineNanos} runs out, bounding a trace whose context leaks; the trace
+ * stops counting as live when its root finishes or a sweep finds it expired or unreachable.
  */
 public final class LogicalTraceState {
   /** Task id of the local root span's task. */
@@ -29,7 +29,9 @@ public final class LogicalTraceState {
   final LogicalTaskSink sink;
   final long rootStartTicks;
   final LogicalTask rootTask;
-  private final AtomicBoolean rootEmitted = new AtomicBoolean();
+
+  /** Its entry in the live-trace registry; ending it also stops the root anchor. */
+  final LogicalTasks.LiveTrace liveTrace;
 
   LogicalTraceState(
       LogicalTaskSink sink,
@@ -43,12 +45,17 @@ public final class LogicalTraceState {
     this.budget = new AtomicInteger(budget);
     this.rootStartTicks = rootStartTicks;
     this.rootTask = LogicalTask.root(this);
-    LogicalTasks.onTraceStarted();
+    this.liveTrace = LogicalTasks.onTraceStarted(this);
   }
 
   /** Consumes one budget slot; returns whether the caller may emit one event. */
   boolean tryEmit() {
     return budget.decrementAndGet() > 0 && System.nanoTime() < deadlineNanos;
+  }
+
+  /** Whether the deadline passed: late events of the trace are dropped. */
+  boolean isExpired() {
+    return System.nanoTime() >= deadlineNanos;
   }
 
   /** Returns whether a later {@link #tryEmit()} can still succeed. */
@@ -69,14 +76,11 @@ public final class LogicalTraceState {
    * Emits the root task's {@link LogicalTaskSink#ANCHOR} once, spanning local root span start to
    * {@code endTicks}; its active time comes from its segments. A {@code completerTaskId} other than
    * the root first gets a COMPLETE edge into the root. Anchor and edge are the critical-path sink,
-   * so they bypass the regular budget but not the deadline.
+   * so they bypass the regular budget but not the deadline. Nothing is emitted for a trace a sweep
+   * already ended.
    */
   boolean emitRoot(long spanId, String taskType, int completerTaskId, long endTicks) {
-    if (!rootEmitted.compareAndSet(false, true)) {
-      return false;
-    }
-    LogicalTasks.onTraceFinished();
-    if (System.nanoTime() >= deadlineNanos) {
+    if (!liveTrace.end() || isExpired()) {
       return false;
     }
     if (completerTaskId > ROOT_TASK_ID) {

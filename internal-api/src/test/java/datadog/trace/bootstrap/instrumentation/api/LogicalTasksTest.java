@@ -329,6 +329,20 @@ class LogicalTasksTest {
   }
 
   @Test
+  void expiredTraceHasNoTaskForTheHooks() {
+    LogicalTraceState expired = new LogicalTraceState(sink, LRS, System.nanoTime() - 1, 2000, 10L);
+    LogicalTask child = LogicalTask.pendingChild(expired.rootTask(), 11L);
+    Context context = spanContext(expired).with(LogicalTask.CONTEXT_KEY, child);
+
+    assertSame(expired, LogicalTasks.traceOf(context));
+    assertNull(LogicalTasks.taskOf(context), "late work of an expired trace runs as unsampled");
+    try (ContextScope ignored = context.attach()) {
+      assertNull(LogicalTasks.currentTask());
+      assertEquals(0, engine(1.0, 2000).currentTaskId());
+    }
+  }
+
+  @Test
   void integrationHooksIgnoreUnsampledContexts() {
     LogicalTasks engine = engine(1.0, 2000);
     try (ContextScope ignored = spanContext(null).attach()) {

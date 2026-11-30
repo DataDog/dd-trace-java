@@ -810,6 +810,84 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
   }
 
   @Test
+  @WithConfig(key = PROFILING_CPA_TTL, value = "1")
+  void neverFinishedRootStopsCountingAfterItsTtl() throws Exception {
+    AgentSpan leaked = tracer.buildSpan("test", "metrics.report").start();
+    tracer.activateSpan(leaked).close(); // its scope closes, the span itself never finishes
+    assertTrue(LogicalTasks.hasLiveTraces());
+
+    awaitNoLiveTraces();
+
+    leaked.finish();
+    assertTrue(sink.anchors().isEmpty(), "a root finished past its TTL emits no anchor");
+    AgentSpan next = tracer.buildSpan("test", "root.op").start();
+    assertTrue(LogicalTasks.hasLiveTraces(), "the late finish did not uncount a trace twice");
+    next.finish();
+    assertFalse(LogicalTasks.hasLiveTraces());
+  }
+
+  @Test
+  @WithConfig(key = PROFILING_CPA_TTL, value = "1")
+  void leakedRootDoesNotKeepTheSampledTaskGateOnForAThreadRunningItsTask() throws Exception {
+    AgentSpan leaked = tracer.buildSpan("test", "metrics.report").start();
+    ContextContinuation continuation;
+    try (ContextScope ignored = tracer.activateSpan(leaked)) {
+      continuation = scopeManager.capture(scopeManager.currentContext());
+      LogicalTasks.describe(continuation, new Work());
+    }
+    CountDownLatch running = new CountDownLatch(1);
+    CountDownLatch expired = new CountDownLatch(1);
+    CountDownLatch checked = new CountDownLatch(1);
+    CountDownLatch otherLive = new CountDownLatch(1);
+    Map<String, Boolean> seen = new ConcurrentHashMap<>();
+    AtomicReference<Throwable> failure = new AtomicReference<>();
+    Thread worker =
+        new Thread(
+            () -> {
+              try (ContextScope ignored = continuation.resume()) {
+                seen.put("gateWhileLive", LogicalTasks.mayRunSampledTask());
+                running.countDown();
+                expired.await();
+                seen.put("gateAfterTtl", LogicalTasks.mayRunSampledTask());
+                checked.countDown();
+                otherLive.await(); // another sampled trace keeps the global gate on
+                AgentSpan child = tracer.buildSpan("test", "child.op").start();
+                try (ContextScope pushed = tracer.activateSpan(child)) {
+                  seen.put("countsAfterPush", scopeManager.scopeStack().countsAsSampledThread());
+                }
+                ContextHandle saved = scopeManager.swap(Context.root());
+                scopeManager.swap(saved);
+                seen.put("countsAfterSwap", scopeManager.scopeStack().countsAsSampledThread());
+                seen.put("gateAfterSwap", LogicalTasks.mayRunSampledTask());
+                child.finish();
+              } catch (Throwable t) {
+                failure.set(t);
+                running.countDown();
+                checked.countDown();
+              }
+            },
+            WORKER);
+    worker.start();
+    running.await();
+    awaitNoLiveTraces();
+    expired.countDown();
+    checked.await();
+    AgentSpan other = startSampledRootOnAnotherThread();
+    otherLive.countDown();
+    worker.join();
+    other.finish();
+    leaked.finish();
+
+    assertNull(failure.get());
+    assertTrue(seen.get("gateWhileLive"));
+    assertFalse(seen.get("gateAfterTtl"), "the expired trace no longer holds the gate on");
+    assertFalse(seen.get("countsAfterPush"), "a push stops counting the expired trace's task");
+    assertFalse(seen.get("countsAfterSwap"), "a swap back does not count it again");
+    assertFalse(seen.get("gateAfterSwap"));
+    assertTrue(sink.segmentsOf(2).isEmpty(), "the expired task's segment is dropped");
+  }
+
+  @Test
   void closingTheTracerUninstallsItsEngine() {
     assertNotNull(LogicalTasks.active());
     assertInstanceOf(LogicalTask.Holder.class, captureUnderRoot());
@@ -841,6 +919,15 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
     }
     assertNotNull(LogicalTasks.traceOf(span.get()));
     return span.get();
+  }
+
+  /** Waits for the tracer's sweep to end every sampled trace; a sweep runs once per second. */
+  private static void awaitNoLiveTraces() throws InterruptedException {
+    long deadline = System.nanoTime() + SECONDS.toNanos(10);
+    while (LogicalTasks.hasLiveTraces()) {
+      assertTrue(System.nanoTime() < deadline, "a sampled trace stayed live past its TTL");
+      Thread.sleep(20);
+    }
   }
 
   private static void runOnWorker(Runnable body) throws Exception {

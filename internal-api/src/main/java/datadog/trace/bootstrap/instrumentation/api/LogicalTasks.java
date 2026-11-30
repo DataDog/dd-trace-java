@@ -1,5 +1,6 @@
 package datadog.trace.bootstrap.instrumentation.api;
 
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 
 import datadog.context.Context;
@@ -7,9 +8,12 @@ import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.api.Config;
 import datadog.trace.api.GenericClassValue;
+import datadog.trace.util.AgentTaskScheduler;
+import java.lang.ref.WeakReference;
 import java.util.concurrent.ForkJoinTask;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.annotation.Nullable;
 
@@ -38,8 +42,25 @@ public final class LogicalTasks implements LogicalTaskApi {
           ForkJoinTask.class.isAssignableFrom(type)
               && type.getName().startsWith("java.util.stream."));
 
-  /** Sampled traces whose local root span has not finished; a root that never finishes stays. */
+  /**
+   * Sampled traces that have not ended: their root has not finished, their TTL has not passed when
+   * last swept, and their state is reachable. Its monitor guards the tracked-trace registry.
+   */
   private static final AtomicInteger LIVE_TRACES = new AtomicInteger();
+
+  /** Bound on tracked sampled traces; while all are live, new traces are not sampled. */
+  static final int MAX_TRACKED_TRACES = 1024;
+
+  /** Period of the sweep that ends sampled traces past their TTL or unreachable. */
+  static final long SWEEP_PERIOD_MILLIS = 1000;
+
+  private static final AgentTaskScheduler.Task<LogicalTasks> SWEEP =
+      engine -> sweep(System.nanoTime());
+
+  // tracked sampled traces in [0, registrySize), allocated by the first one; guarded by the
+  // LIVE_TRACES monitor
+  @Nullable private static LiveTrace[] registry;
+  private static int registrySize;
 
   /** Slots of {@link #SAMPLED_THREADS}, a power of two. */
   static final int SAMPLED_THREAD_SLOTS = 4096;
@@ -71,6 +92,7 @@ public final class LogicalTasks implements LogicalTaskApi {
   private final AtomicLong windowStart;
   private final AtomicInteger windowCount = new AtomicInteger();
   private volatile ThreadHooks threadHooks;
+  @Nullable private volatile AgentTaskScheduler.Scheduled<LogicalTasks> sweepTask;
 
   public LogicalTasks(LogicalTaskSink sink, double sampleRate, int budget, long ttlNanos) {
     this.sink = sink;
@@ -93,8 +115,9 @@ public final class LogicalTasks implements LogicalTaskApi {
   }
 
   /**
-   * Whether some sampled trace has not finished its local root span: one volatile read that lets
-   * hooks skip unsampled traffic. Work of a trace after its root finished is not recorded.
+   * Whether some sampled trace is live (its root has not finished, and no sweep found it past its
+   * TTL or unreachable): one volatile read that lets hooks skip unsampled traffic. Work of a trace
+   * after its root finished is not recorded.
    */
   public static boolean hasLiveTraces() {
     return CONFIGURED && LIVE_TRACES.get() > 0;
@@ -103,7 +126,8 @@ public final class LogicalTasks implements LogicalTaskApi {
   /**
    * Gate of the hooks that act on the calling thread's task: {@code false} means it runs no task of
    * a live sampled trace, without a context lookup. {@code true} can be spurious (a shared slot, a
-   * trace whose root finished); callers still look the task up ({@link #currentTask}).
+   * trace whose root finished or TTL passed); callers still look the task up ({@link
+   * #currentTask}).
    */
   public static boolean mayRunSampledTask() {
     return CONFIGURED && liveHint && SAMPLED_THREADS[currentThreadSlot()] != 0;
@@ -159,12 +183,51 @@ public final class LogicalTasks implements LogicalTaskApi {
     currentTaskLookups = lookups;
   }
 
-  static void onTraceStarted() {
-    updateLiveTraces(1);
+  /**
+   * Tracks and counts a new sampled trace. With the registry full of live traces, the entry starts
+   * ended and uncounted ({@link LiveTrace#tracked} false): the trace must not be sampled.
+   */
+  static LiveTrace onTraceStarted(LogicalTraceState trace) {
+    synchronized (LIVE_TRACES) {
+      if (registrySize == MAX_TRACKED_TRACES) {
+        sweepLocked(System.nanoTime());
+      }
+      if (registrySize == MAX_TRACKED_TRACES) {
+        return new LiveTrace(trace, false);
+      }
+      if (registry == null) {
+        registry = new LiveTrace[MAX_TRACKED_TRACES];
+      }
+      LiveTrace entry = new LiveTrace(trace, true);
+      registry[registrySize++] = entry;
+      updateLiveTraces(1);
+      return entry;
+    }
   }
 
-  static void onTraceFinished() {
-    updateLiveTraces(-1);
+  /**
+   * Ends the tracked traces whose deadline is at or before {@code nowNanos} or whose state is
+   * unreachable, and drops the entries of ended traces.
+   */
+  static void sweep(long nowNanos) {
+    synchronized (LIVE_TRACES) {
+      sweepLocked(nowNanos);
+    }
+  }
+
+  /** Swap-removes dropped entries, so the loop revisits index {@code i} after a removal. */
+  private static void sweepLocked(long nowNanos) {
+    int i = 0;
+    while (i < registrySize) {
+      LiveTrace entry = registry[i];
+      if (!entry.isEnded() && nowNanos < entry.deadlineNanos && entry.get() != null) {
+        i++;
+        continue;
+      }
+      entry.end(); // no-op when the root finish ended it first
+      registry[i] = registry[--registrySize];
+      registry[registrySize] = null;
+    }
   }
 
   /** The volatile write comes last: a thread that reads the count also sees the hint. */
@@ -184,11 +247,26 @@ public final class LogicalTasks implements LogicalTaskApi {
     active = engine;
   }
 
-  /** Uninstalls {@code engine} if it is still the installed one. */
+  /** Stops the sweep of {@code engine} and uninstalls it if it is still the installed one. */
   public static void uninstall(LogicalTasks engine) {
+    AgentTaskScheduler.Scheduled<LogicalTasks> sweep = engine.sweepTask;
+    if (sweep != null) {
+      sweep.cancel();
+    }
     if (active == engine) {
       active = null;
     }
+  }
+
+  /**
+   * Sweeps the sampled traces every {@link #SWEEP_PERIOD_MILLIS} on the agent scheduler until
+   * {@link #uninstall}, so a root that never finishes stops counting as live once its TTL passes.
+   */
+  public void startSweep() {
+    sweepTask =
+        AgentTaskScheduler.get()
+            .scheduleAtFixedRate(
+                SWEEP, this, SWEEP_PERIOD_MILLIS, SWEEP_PERIOD_MILLIS, MILLISECONDS);
   }
 
   public long currentTicks() {
@@ -214,8 +292,10 @@ public final class LogicalTasks implements LogicalTaskApi {
     if (draw >= sampleRate || !acquireRateSlot(nowNanos)) {
       return null;
     }
-    return new LogicalTraceState(
-        sink, localRootSpanId, nowNanos + ttlNanos, budget, sink.currentTicks());
+    LogicalTraceState trace =
+        new LogicalTraceState(
+            sink, localRootSpanId, nowNanos + ttlNanos, budget, sink.currentTicks());
+    return trace.liveTrace.tracked ? trace : null;
   }
 
   /** Fixed one-second window; a racing reset may admit a few extra traces, which is harmless. */
@@ -255,11 +335,15 @@ public final class LogicalTasks implements LogicalTaskApi {
     return LogicalTask.pendingChild(taskIn(context, trace).recorded(), sink.currentTicks());
   }
 
-  /** Returns the task {@code context} runs in, or {@code null} if its trace is not sampled. */
+  /**
+   * Returns the task {@code context} runs in, or {@code null} if its trace is not sampled or is
+   * past its deadline: hooks then treat an expired trace's work as unsampled, and a scope stack
+   * stops counting it at its next push, pop or swap.
+   */
   @Nullable
   public static LogicalTask taskOf(Context context) {
     LogicalTraceState trace = traceOf(context);
-    return trace != null ? taskIn(context, trace) : null;
+    return trace != null && !trace.isExpired() ? taskIn(context, trace) : null;
   }
 
   private static LogicalTask taskIn(Context context, LogicalTraceState trace) {
@@ -397,6 +481,42 @@ public final class LogicalTasks implements LogicalTaskApi {
     return CONFIGURED && continuation instanceof LogicalTask.Holder
         ? ((LogicalTask.Holder) continuation).logicalTask()
         : null;
+  }
+
+  /**
+   * Registry entry of a sampled trace. Weak, so a sweep ends a trace whose state became
+   * unreachable. Root finish and sweep race on {@link #end}; only its single winner uncounts the
+   * trace.
+   */
+  static final class LiveTrace extends WeakReference<LogicalTraceState> {
+    private static final AtomicIntegerFieldUpdater<LiveTrace> ENDED =
+        AtomicIntegerFieldUpdater.newUpdater(LiveTrace.class, "ended");
+
+    /** Whether the trace is in the registry and counted; an untracked one starts ended. */
+    final boolean tracked;
+
+    final long deadlineNanos;
+    private volatile int ended;
+
+    LiveTrace(LogicalTraceState trace, boolean tracked) {
+      super(trace);
+      this.tracked = tracked;
+      this.deadlineNanos = trace.deadlineNanos;
+      this.ended = tracked ? 0 : 1;
+    }
+
+    boolean isEnded() {
+      return ended != 0;
+    }
+
+    /** Ends the trace once; returns whether this call ended and uncounted it. */
+    boolean end() {
+      if (!ENDED.compareAndSet(this, 0, 1)) {
+        return false;
+      }
+      updateLiveTraces(-1);
+      return true;
+    }
   }
 
   /** Binds the context manager that tracks task segments per thread. */

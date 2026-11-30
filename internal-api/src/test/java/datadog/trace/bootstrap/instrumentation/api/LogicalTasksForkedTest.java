@@ -5,6 +5,7 @@ import static datadog.trace.bootstrap.instrumentation.api.InternalContextKeys.SP
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -19,6 +20,10 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -190,6 +195,106 @@ class LogicalTasksForkedTest {
   }
 
   @Test
+  void neverFinishedRootStopsCountingOnceSweptPastItsDeadline() {
+    trace.emitRoot(7L, "op", 0, 50L);
+    assertEquals(0, LogicalTasks.liveTraces(), "no other sampled trace is live");
+    long now = System.nanoTime();
+    LogicalTraceState leaked =
+        new LogicalTraceState(sink, 43L, now + SECONDS.toNanos(60), 2000, 10L);
+    assertTrue(LogicalTasks.hasLiveTraces());
+
+    LogicalTasks.sweep(now);
+    assertTrue(LogicalTasks.hasLiveTraces(), "a trace within its TTL stays live");
+    LogicalTasks.sweep(leaked.deadlineNanos);
+
+    assertFalse(LogicalTasks.hasLiveTraces(), "its root never finished but its TTL passed");
+    assertFalse(leaked.emitRoot(8L, "late", 0, 60L), "a late root finish emits nothing");
+    assertEquals(0, LogicalTasks.liveTraces(), "the trace is uncounted once");
+    assertEquals(1, sink.tasks.size(), "only the anchor of the finished trace");
+  }
+
+  @Test
+  void rootFinishRacingTheSweepUncountsTheTraceOnce() throws Exception {
+    trace.emitRoot(7L, "op", 0, 50L);
+    int anchorsBefore = sink.tasks.size();
+    int finishWins = 0;
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    try {
+      for (int i = 0; i < 500; i++) {
+        // the sweep sees the deadline passed, the finish does not: the anchor tells who won
+        LogicalTraceState racing =
+            new LogicalTraceState(sink, 44L, System.nanoTime() + SECONDS.toNanos(60), 2000, 10L);
+        CyclicBarrier start = new CyclicBarrier(2);
+        Future<Boolean> finish =
+            pool.submit(() -> {
+              start.await();
+              return racing.emitRoot(9L, "op", 0, 60L);
+            });
+        Future<?> sweep =
+            pool.submit(() -> {
+              start.await();
+              LogicalTasks.sweep(racing.deadlineNanos);
+              return null;
+            });
+        sweep.get();
+        if (finish.get()) {
+          finishWins++;
+        }
+        assertEquals(0, LogicalTasks.liveTraces(), "iteration " + i);
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+    assertEquals(finishWins, sink.tasks.size() - anchorsBefore, "a swept trace emits no anchor");
+  }
+
+  @Test
+  void unreachableTraceStopsCountingOnceSwept() throws Exception {
+    trace.emitRoot(7L, "op", 0, 50L);
+    LogicalTasks.LiveTrace entry = startUnreferencedTrace();
+    assertTrue(LogicalTasks.hasLiveTraces());
+
+    long deadline = System.nanoTime() + SECONDS.toNanos(30);
+    while (LogicalTasks.hasLiveTraces() && System.nanoTime() < deadline) {
+      System.gc();
+      LogicalTasks.sweep(System.nanoTime());
+      Thread.sleep(10);
+    }
+
+    assertNull(entry.get(), "the state was collected");
+    assertFalse(LogicalTasks.hasLiveTraces(), "the trace ended within its TTL, unreachable");
+  }
+
+  @Test
+  void registryFullOfLiveTracesStopsSamplingUntilOneEnds() {
+    List<LogicalTraceState> live = new ArrayList<>();
+    long deadline = System.nanoTime() + SECONDS.toNanos(60);
+    try {
+      LogicalTraceState untracked;
+      while ((untracked = new LogicalTraceState(sink, 45L, deadline, 2000, 10L))
+          .liveTrace
+          .tracked) {
+        live.add(untracked);
+      }
+      assertEquals(LogicalTasks.MAX_TRACKED_TRACES, LogicalTasks.liveTraces());
+      assertFalse(untracked.emitRoot(8L, "op", 0, 60L), "an untracked trace is not counted");
+      assertEquals(LogicalTasks.MAX_TRACKED_TRACES, LogicalTasks.liveTraces());
+      assertNull(engine.sampleRoot(46L, 0.0, System.nanoTime()), "no room: not sampled");
+
+      assertTrue(live.remove(0).emitRoot(8L, "op", 0, 60L));
+      LogicalTraceState sampled = engine.sampleRoot(47L, 0.0, System.nanoTime());
+
+      assertNotNull(sampled, "the ended entry is swept to make room");
+      live.add(sampled);
+      assertEquals(LogicalTasks.MAX_TRACKED_TRACES, LogicalTasks.liveTraces());
+    } finally {
+      for (LogicalTraceState state : live) {
+        state.emitRoot(8L, "op", 0, 60L);
+      }
+    }
+  }
+
+  @Test
   void sequentialThreadIdsGetDistinctSlots() {
     Set<Integer> slots = new HashSet<>();
     for (long id = 1; id <= 1024; id++) {
@@ -259,6 +364,12 @@ class LogicalTasksForkedTest {
     engine.onRootFinished(trace, 7L, null);
 
     assertEquals("", sink.tasks.get(0)[3]);
+  }
+
+  /** Starts a trace that only the registry references (weakly). */
+  private LogicalTasks.LiveTrace startUnreferencedTrace() {
+    return new LogicalTraceState(sink, 48L, System.nanoTime() + SECONDS.toNanos(60), 2000, 10L)
+        .liveTrace;
   }
 
   private static List<String> asList(String... values) {
