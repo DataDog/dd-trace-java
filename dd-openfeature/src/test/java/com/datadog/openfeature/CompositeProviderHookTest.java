@@ -7,14 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.openfeature.sdk.DefaultHookData;
+import dev.openfeature.sdk.EvaluationContext;
 import dev.openfeature.sdk.FlagEvaluationDetails;
 import dev.openfeature.sdk.FlagValueType;
 import dev.openfeature.sdk.Hook;
 import dev.openfeature.sdk.HookContext;
 import dev.openfeature.sdk.HookData;
 import dev.openfeature.sdk.MutableContext;
+import dev.openfeature.sdk.Value;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -118,7 +120,7 @@ class CompositeProviderHookTest {
     final Hook composite = optOutComposite();
     final MutableContext context = new MutableContext("user-1");
     context.add(CompositeProviderHook.OPT_OUT_PARAMETER, true);
-    final HookData data = new MapHookData();
+    final HookData data = new DefaultHookData();
 
     composite.before(hookContext(context, data), emptyMap());
     // An application hook removes the parameter after the provider's before hook has run.
@@ -133,11 +135,50 @@ class CompositeProviderHookTest {
     final Hook composite = optOutComposite();
     final MutableContext context = new MutableContext("user-1");
     context.add(CompositeProviderHook.OPT_OUT_PARAMETER, true);
-    final HookData data = new MapHookData();
+    final HookData data = new DefaultHookData();
 
     composite.error(hookContext(context, data), new RuntimeException("before failed"), emptyMap());
     finallyAfter(composite, hookContext(new MutableContext("user-1"), data));
     assertEquals(asList("exposure"), this.calls);
+  }
+
+  /**
+   * The opt-out lookup runs ahead of every hook at the final stage, so a context that throws on it
+   * must skip only telemetry: exposures and debug logging still run.
+   */
+  @Test
+  void aThrowingOptOutLookupSkipsTelemetryButNotTheOtherHooks() {
+    final Hook composite = optOutComposite();
+
+    assertDoesNotThrow(() -> finallyAfter(composite, hookContext(throwingContext())));
+    assertEquals(asList("exposure"), this.calls);
+  }
+
+  /** With no telemetry hooks, there's nothing to opt out of, so the parameter is never read. */
+  @Test
+  @SuppressWarnings("unchecked")
+  void withoutTelemetryHooksTheOptOutParameterIsNotRead() {
+    final Hook composite =
+        new CompositeProviderHook.Builder()
+            .add(new Recording("exposure"))
+            .optOutEnabled(true)
+            .build()
+            .get(0);
+    final HookContext<Object> context = hookContext(throwingContext());
+
+    assertDoesNotThrow(() -> composite.before(context, emptyMap()));
+    finallyAfter(composite, context);
+    assertEquals(asList("exposure"), this.calls);
+  }
+
+  /** A context whose every lookup throws, as an application-supplied one might. */
+  private static EvaluationContext throwingContext() {
+    return new MutableContext("user-1") {
+      @Override
+      public Value getValue(final String key) {
+        throw new IllegalStateException("lookup failure");
+      }
+    };
   }
 
   @Test
@@ -169,12 +210,12 @@ class CompositeProviderHookTest {
         context, FlagEvaluationDetails.<Object>builder().flagKey("flag").build(), emptyMap());
   }
 
-  private static HookContext<Object> hookContext(final MutableContext context) {
-    return hookContext(context, new MapHookData());
+  private static HookContext<Object> hookContext(final EvaluationContext context) {
+    return hookContext(context, new DefaultHookData());
   }
 
   private static HookContext<Object> hookContext(
-      final MutableContext context, final HookData data) {
+      final EvaluationContext context, final HookData data) {
     return HookContext.<Object>builder()
         .flagKey("flag")
         .type(FlagValueType.STRING)
@@ -197,25 +238,6 @@ class CompositeProviderHookTest {
         final FlagEvaluationDetails<Object> details,
         final Map<String, Object> hints) {
       CompositeProviderHookTest.this.calls.add(this.name);
-    }
-  }
-
-  private static final class MapHookData implements HookData {
-    private final Map<String, Object> values = new HashMap<>();
-
-    @Override
-    public void set(final String key, final Object value) {
-      this.values.put(key, value);
-    }
-
-    @Override
-    public Object get(final String key) {
-      return this.values.get(key);
-    }
-
-    @Override
-    public <T> T get(final String key, final Class<T> type) {
-      return type.cast(this.values.get(key));
     }
   }
 }

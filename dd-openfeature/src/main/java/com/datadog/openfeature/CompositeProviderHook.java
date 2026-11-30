@@ -18,8 +18,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p>On every evaluation, the OpenFeature SDK builds a list entry, a hook context and hook data for
  * each registered hook, then calls each hook at every stage. All of the provider's hooks only act
- * at the finally stage, so running them behind one hook pays that setup once, whatever the number
- * of hooks.
+ * at the final stage, so running them behind one hook pays that setup once, whatever the number of
+ * hooks.
  *
  * <p>It keeps what the SDK does for separate hooks: the hooks run in registration order, a hook is
  * skipped for a flag type it does not support, and a hook that throws is logged without stopping
@@ -27,7 +27,9 @@ import org.slf4j.LoggerFactory;
  * data keys they use must be distinct.
  *
  * <p>It also gates the evaluation telemetry hooks on the {@code dd_evaluation_telemetry_opt_out}
- * context parameter, deciding once per evaluation for all of them.
+ * context parameter, deciding once per evaluation for all of them. If reading that parameter throws
+ * at the final stage, the telemetry hooks are skipped and the others still run, as they did when
+ * each telemetry hook was gated separately.
  */
 final class CompositeProviderHook implements Hook<Object> {
   private static final Logger log = LoggerFactory.getLogger(CompositeProviderHook.class);
@@ -84,12 +86,17 @@ final class CompositeProviderHook implements Hook<Object> {
         return Collections.emptyList();
       }
       final boolean[] telemetry = new boolean[this.telemetry.size()];
+      boolean anyTelemetry = false;
       for (int i = 0; i < telemetry.length; i++) {
         telemetry[i] = this.telemetry.get(i);
+        anyTelemetry |= telemetry[i];
       }
+      // Without telemetry hooks (evaluation telemetry off), there's nothing for the opt-out to
+      // skip,
+      // so don't read the parameter on every evaluation.
       return Collections.<Hook>singletonList(
           new CompositeProviderHook(
-              this.hooks.toArray(new Hook[0]), telemetry, this.optOutEnabled));
+              this.hooks.toArray(new Hook[0]), telemetry, this.optOutEnabled && anyTelemetry));
     }
   }
 
@@ -126,10 +133,7 @@ final class CompositeProviderHook implements Hook<Object> {
       final HookContext<Object> context,
       final FlagEvaluationDetails<Object> details,
       final Map<String, Object> hints) {
-    final boolean optedOut =
-        this.optOutEnabled
-            && (Boolean.TRUE.equals(context.getHookData().get(OPT_OUT_DECISION))
-                || isOptedOut(context.getCtx()));
+    final boolean optedOut = this.optOutEnabled && optedOutAtFinal(context);
     final Hook<Object>[] hooks = this.hooks;
     for (int i = 0; i < hooks.length; i++) {
       final Hook<Object> hook = hooks[i];
@@ -142,6 +146,27 @@ final class CompositeProviderHook implements Hook<Object> {
         // As the SDK does for a failing finally hook: log it and run the rest.
         log.error("Unhandled exception when running finallyAfter hook {}", hook.getClass(), e);
       }
+    }
+  }
+
+  /**
+   * Whether this evaluation opted out of telemetry, as decided before or recomputed now. The lookup
+   * runs ahead of every hook, so a context that throws on it must not stop the exposure and debug
+   * hooks: the failure is logged and only telemetry is skipped.
+   */
+  private static boolean optedOutAtFinal(final HookContext<Object> context) {
+    if (Boolean.TRUE.equals(context.getHookData().get(OPT_OUT_DECISION))) {
+      return true;
+    }
+    try {
+      return isOptedOut(context.getCtx());
+    } catch (final Exception e) {
+      log.warn(
+          "Could not read the {} context parameter; skipping evaluation telemetry for this"
+              + " evaluation",
+          OPT_OUT_PARAMETER,
+          e);
+      return true;
     }
   }
 
