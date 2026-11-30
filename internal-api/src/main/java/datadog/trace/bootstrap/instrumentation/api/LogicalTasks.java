@@ -138,7 +138,7 @@ public final class LogicalTasks implements LogicalTaskApi {
     return windowCount.incrementAndGet() <= MAX_TRACES_PER_SECOND;
   }
 
-  /** Emits the root task when the local root span of {@code trace} finishes. */
+  /** Emits the root task's anchor when the local root span of {@code trace} finishes. */
   public void onRootFinished(LogicalTraceState trace, long spanId, @Nullable CharSequence name) {
     trace.emitRoot(spanId, name != null ? name.toString() : "", sink.currentTicks());
   }

@@ -7,6 +7,7 @@ import java.util.concurrent.atomic.AtomicLong;
 /** Records CPA events; every {@link #currentTicks()} call returns the next tick. */
 final class RecordingLogicalTaskSink implements LogicalTaskSink {
   final AtomicLong ticks = new AtomicLong(100);
+  // per event: localRootSpanId, spanId, taskId, taskType, poolId, ready, start, end, flags
   final List<Object[]> tasks = new ArrayList<>();
   final List<long[]> edges = new ArrayList<>();
   final List<Integer> taskIds = new ArrayList<>();
@@ -30,10 +31,11 @@ final class RecordingLogicalTaskSink implements LogicalTaskSink {
       String poolId,
       long readyTicks,
       long startTicks,
-      long endTicks) {
+      long endTicks,
+      byte flags) {
     tasks.add(
         new Object[] {
-          localRootSpanId, spanId, taskId, taskType, poolId, readyTicks, startTicks, endTicks
+          localRootSpanId, spanId, taskId, taskType, poolId, readyTicks, startTicks, endTicks, flags
         });
   }
 

@@ -7,6 +7,7 @@ import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.COMPLE
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.FORK;
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.JOIN_AND;
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.JOIN_OR;
+import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.READY_KNOWN;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -317,7 +318,9 @@ class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest
     long ready = stage.get(0)[0];
     assertTrue(ready > supplier.get(0)[1], "ready " + ready + " after the supplier started");
     assertTrue(ready < stage.get(0)[1], "ready " + ready + " before the stage started");
+    assertEquals(READY_KNOWN, stage.get(0)[4], "a dispatched stage's readiness is known");
     assertTrue(supplier.get(0)[0] != 0, "a supplier is dispatched when it is created");
+    assertEquals(READY_KNOWN, supplier.get(0)[4], "submitting to an executor makes it ready");
   }
 
   @Test
@@ -334,6 +337,7 @@ class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest
     List<long[]> stage = sink.segmentsOf(3);
     assertEquals(1, stage.size());
     assertEquals(0, stage.get(0)[0], "an inline stage waits on its input, not in a queue");
+    assertEquals(0, stage.get(0)[4], "without READY_KNOWN");
   }
 
   @Test
@@ -404,7 +408,7 @@ class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest
     private final AtomicLong ticks = new AtomicLong();
     final List<long[]> edges = new ArrayList<>();
     final List<Integer> segments = new ArrayList<>();
-    // per segment: readyTicks, startTicks, endTicks, taskId
+    // per segment: readyTicks, startTicks, endTicks, taskId, flags
     final List<long[]> segmentTicks = new ArrayList<>();
     final List<String> segmentPools = new ArrayList<>();
     final Set<String> taskTypes = new HashSet<>();
@@ -428,10 +432,11 @@ class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest
         String poolId,
         long readyTicks,
         long startTicks,
-        long endTicks) {
+        long endTicks,
+        byte flags) {
       if (taskId != 1) {
         segments.add(taskId);
-        segmentTicks.add(new long[] {readyTicks, startTicks, endTicks, taskId});
+        segmentTicks.add(new long[] {readyTicks, startTicks, endTicks, taskId, flags});
         segmentPools.add(poolId);
         taskTypes.add(taskType);
         poolIds.add(poolId);

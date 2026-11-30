@@ -64,7 +64,7 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
   }
 
   @Test
-  void rootTaskIsAnchoredAtRootSpanFinish() {
+  void rootTaskEmitsItsActiveSegmentAndOneAnchorAtRootSpanFinish() {
     AgentSpan root = tracer.buildSpan("test", "root.op").start();
     ContextScope scope = tracer.activateSpan(root);
     assertEquals(asList(1), sink.idsOn(Thread.currentThread()));
@@ -74,14 +74,87 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
 
     assertEquals(asList(1, 0), sink.idsOn(Thread.currentThread()));
     assertTrue(sink.edges.isEmpty());
-    assertEquals(1, sink.tasks.size());
-    TaskEvent anchor = sink.tasks.get(0);
+    assertEquals(2, sink.tasks.size());
+    List<TaskEvent> segments = sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID);
+    assertEquals(1, segments.size());
+    TaskEvent segment = segments.get(0);
+    assertEquals(LogicalTaskSink.READY_KNOWN, segment.flags);
+    assertEquals(root.getSpanId(), segment.localRootSpanId);
+    assertEquals(root.getSpanId(), segment.spanId);
+    assertEquals(Thread.currentThread().getName(), segment.thread);
+    List<TaskEvent> anchors = sink.anchors();
+    assertEquals(1, anchors.size());
+    TaskEvent anchor = anchors.get(0);
+    assertEquals(LogicalTaskSink.ANCHOR | LogicalTaskSink.READY_KNOWN, anchor.flags);
     assertEquals(root.getSpanId(), anchor.localRootSpanId);
     assertEquals(root.getSpanId(), anchor.spanId);
     assertEquals(LogicalTraceState.ROOT_TASK_ID, anchor.taskId);
     assertEquals("root.op", anchor.taskType);
     assertEquals(anchor.startTicks, anchor.readyTicks);
-    assertTrue(anchor.endTicks > anchor.startTicks);
+    assertEquals(anchor.startTicks, segment.readyTicks, "the root is ready when its span starts");
+    assertTrue(anchor.startTicks < segment.startTicks);
+    assertTrue(segment.startTicks < segment.endTicks);
+    assertTrue(segment.endTicks < anchor.endTicks);
+  }
+
+  @Test
+  void rootSpanActivatedOnAnotherThreadEmitsARootSegmentThere() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+
+    runOnWorker(() -> tracer.activateSpan(root).close());
+    scope.close();
+    root.finish();
+
+    List<TaskEvent> segments = sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID);
+    assertEquals(2, segments.size());
+    assertEquals(WORKER, segments.get(0).thread);
+    assertEquals(Thread.currentThread().getName(), segments.get(1).thread);
+    assertEquals(1, sink.anchors().size());
+    assertEquals(asList(1, 0), sink.idsOn(WORKER));
+  }
+
+  @Test
+  void nestedTaskSplitsTheRootSegment() {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    ContextContinuation nested = scopeManager.capture(scopeManager.currentContext());
+    LogicalTasks.describe(nested, new Work());
+
+    try (ContextScope ignored = nested.resume()) {
+      assertEquals(2, LogicalTasks.taskOf(scopeManager.currentContext()).id());
+    }
+    scope.close();
+    root.finish();
+
+    assertEquals(asList(1, 2, 1, 0), sink.idsOn(Thread.currentThread()));
+    List<TaskEvent> rootSegments = sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID);
+    List<TaskEvent> nestedSegments = sink.segmentsOf(2);
+    assertEquals(2, rootSegments.size());
+    assertEquals(1, nestedSegments.size());
+    assertEquals(rootSegments.get(0).endTicks, nestedSegments.get(0).startTicks);
+    assertEquals(nestedSegments.get(0).endTicks, rootSegments.get(1).startTicks);
+  }
+
+  @Test
+  void inlineSubtaskOfTheRootDoesNotSplitOrDuplicateTheRootSegment() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    ContextContinuation here = scopeManager.capture(scopeManager.currentContext());
+    ContextContinuation elsewhere = scopeManager.capture(scopeManager.currentContext());
+    LogicalTasks.inline(here);
+    LogicalTasks.inline(elsewhere);
+
+    try (ContextScope ignored = here.resume()) {
+      assertTrue(LogicalTasks.taskOf(scopeManager.currentContext()).isInline());
+    }
+    runOnWorker(OTHER_WORKER, () -> elsewhere.resume().close());
+    scope.close();
+    root.finish();
+
+    assertEquals(1, sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID).size());
+    assertEquals(asList(1, 0), sink.idsOn(OTHER_WORKER), "its samples carry the root's id");
+    assertEquals(asList(1, 1, 1, 0), sink.idsOn(Thread.currentThread()));
   }
 
   @Test
@@ -112,6 +185,7 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
     assertEquals(Work.class.getName(), segment.taskType);
     assertEquals("cpa-worker-", segment.poolId);
     assertEquals(WORKER, segment.thread);
+    assertEquals(LogicalTaskSink.READY_KNOWN, segment.flags, "ready when it was submitted");
     assertTrue(segment.readyTicks < segment.startTicks);
     assertTrue(segment.startTicks < segment.endTicks);
   }
@@ -220,8 +294,27 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
     assertEquals(1, stageSegments.size(), "the stage runs only where its executor runs it");
     assertEquals(OTHER_WORKER, stageSegments.get(0).thread);
     long ready = stageSegments.get(0).readyTicks;
+    assertEquals(LogicalTaskSink.READY_KNOWN, stageSegments.get(0).flags);
     assertTrue(ready > dispatchedAfter.get(), "ready " + ready + " is the dispatch time");
     assertTrue(ready < stageSegments.get(0).startTicks);
+  }
+
+  @Test
+  void deferredTaskRunWithoutDispatchHasUnknownReadiness() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    ContextContinuation stage = scopeManager.capture(scopeManager.currentContext());
+    LogicalTasks.describe(stage, new Work());
+    LogicalTasks.deferReady(stage);
+
+    runOnWorker(() -> stage.resume().close());
+    scope.close();
+    root.finish();
+
+    List<TaskEvent> stageSegments = sink.segmentsOf(2);
+    assertEquals(1, stageSegments.size());
+    assertEquals(0, stageSegments.get(0).flags, "it waited on its inputs, not in a queue");
+    assertEquals(0L, stageSegments.get(0).readyTicks);
   }
 
   @Test
@@ -317,9 +410,17 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
     root.finish();
 
     assertEquals(LogicalTraceState.ROOT_TASK_ID, other.get().id());
-    assertFalse(other.get().ownsSegments());
     assertEquals(asList(2, 1, 2, 0), sink.idsOn(WORKER));
     assertEquals(2, sink.segmentsOf(2).size(), "the other trace pauses the task");
+    TaskEvent otherRootSegment = null;
+    for (TaskEvent event : sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID)) {
+      if (event.thread.equals(WORKER)) {
+        assertNull(otherRootSegment, "one segment of the other root");
+        otherRootSegment = event;
+      }
+    }
+    assertNotNull(otherRootSegment);
+    assertTrue(otherRootSegment.localRootSpanId != root.getSpanId(), "it is the other trace's");
   }
 
   @Test
@@ -435,8 +536,9 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
     assertEquals(3, sink.edges.size());
     assertFalse(overBudget instanceof LogicalTask.Holder, "no child once the budget is spent");
     assertEquals(asList(1, 0), sink.idsOn(WORKER), "it runs under the root task");
-    assertEquals(1, sink.tasks.size(), "only the reserved root anchor");
+    assertEquals(1, sink.tasks.size(), "root segments are dropped, the reserved anchor is not");
     assertEquals(LogicalTraceState.ROOT_TASK_ID, sink.tasks.get(0).taskId);
+    assertEquals(LogicalTaskSink.ANCHOR | LogicalTaskSink.READY_KNOWN, sink.tasks.get(0).flags);
   }
 
   @Test
@@ -519,6 +621,7 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
     final long readyTicks;
     final long startTicks;
     final long endTicks;
+    final byte flags;
 
     TaskEvent(
         long localRootSpanId,
@@ -528,7 +631,8 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
         String poolId,
         long readyTicks,
         long startTicks,
-        long endTicks) {
+        long endTicks,
+        byte flags) {
       this.localRootSpanId = localRootSpanId;
       this.spanId = spanId;
       this.taskId = taskId;
@@ -537,6 +641,7 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
       this.readyTicks = readyTicks;
       this.startTicks = startTicks;
       this.endTicks = endTicks;
+      this.flags = flags;
     }
   }
 
@@ -566,10 +671,19 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
         String poolId,
         long readyTicks,
         long startTicks,
-        long endTicks) {
+        long endTicks,
+        byte flags) {
       tasks.add(
           new TaskEvent(
-              localRootSpanId, spanId, taskId, taskType, poolId, readyTicks, startTicks, endTicks));
+              localRootSpanId,
+              spanId,
+              taskId,
+              taskType,
+              poolId,
+              readyTicks,
+              startTicks,
+              endTicks,
+              flags));
     }
 
     @Override
@@ -587,14 +701,25 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
       return recorded != null ? recorded : emptyList();
     }
 
+    /** Returns the active segments of {@code taskId}, without the root anchors. */
     synchronized List<TaskEvent> segmentsOf(int taskId) {
       List<TaskEvent> segments = new ArrayList<>();
       for (TaskEvent event : tasks) {
-        if (event.taskId == taskId) {
+        if (event.taskId == taskId && (event.flags & LogicalTaskSink.ANCHOR) == 0) {
           segments.add(event);
         }
       }
       return segments;
+    }
+
+    synchronized List<TaskEvent> anchors() {
+      List<TaskEvent> anchors = new ArrayList<>();
+      for (TaskEvent event : tasks) {
+        if ((event.flags & LogicalTaskSink.ANCHOR) != 0) {
+          anchors.add(event);
+        }
+      }
+      return anchors;
     }
   }
 

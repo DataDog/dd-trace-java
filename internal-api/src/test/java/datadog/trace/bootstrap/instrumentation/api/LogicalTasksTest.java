@@ -22,6 +22,9 @@ class LogicalTasksTest {
   private static final long TTL = SECONDS.toNanos(60);
   private static final long LRS = 42L;
 
+  private static final byte ANCHOR_FLAGS =
+      (byte) (LogicalTaskSink.ANCHOR | LogicalTaskSink.READY_KNOWN);
+
   private final RecordingLogicalTaskSink sink = new RecordingLogicalTaskSink();
 
   private LogicalTasks engine(double rate, int budget) {
@@ -71,7 +74,31 @@ class LogicalTasksTest {
     assertTrue(state.emitRoot(7L, "root.op", 50L));
     assertFalse(state.emitRoot(7L, "root.op", 60L), "the root anchor is emitted once");
     assertEquals(1, sink.tasks.size());
-    assertArrayEquals(new Object[] {LRS, 7L, 1, "root.op", "", 10L, 10L, 50L}, sink.tasks.get(0));
+    assertArrayEquals(
+        new Object[] {LRS, 7L, 1, "root.op", "", 10L, 10L, 50L, ANCHOR_FLAGS}, sink.tasks.get(0));
+  }
+
+  @Test
+  void rootSegmentsSpendTheBudgetAndTheAnchorStillCloses() {
+    LogicalTraceState state = trace(3);
+    LogicalTask root = state.rootTask();
+    root.claimPool("http-");
+
+    root.emitSegment(7L, 20L, 30L);
+    root.emitSegment(7L, 40L, 50L);
+    root.emitSegment(7L, 60L, 70L);
+    assertTrue(state.emitRoot(7L, "root.op", 80L));
+
+    assertEquals(
+        3, sink.tasks.size(), "the third segment is dropped: the last slot is the anchor's");
+    assertArrayEquals(
+        new Object[] {LRS, 7L, 1, "", "http-", 10L, 20L, 30L, LogicalTaskSink.READY_KNOWN},
+        sink.tasks.get(0));
+    assertArrayEquals(
+        new Object[] {LRS, 7L, 1, "", "http-", 10L, 40L, 50L, LogicalTaskSink.READY_KNOWN},
+        sink.tasks.get(1));
+    assertArrayEquals(
+        new Object[] {LRS, 7L, 1, "root.op", "", 10L, 10L, 80L, ANCHOR_FLAGS}, sink.tasks.get(2));
   }
 
   @Test
@@ -81,6 +108,7 @@ class LogicalTasksTest {
     assertFalse(state.isLive());
     assertFalse(state.tryEmit());
     assertFalse(state.emitRoot(7L, "root.op", 50L));
+    state.rootTask().emitSegment(7L, 20L, 30L);
     LogicalTask child = LogicalTask.pendingChild(state.rootTask(), 11L);
     child.resolve("op");
 
@@ -119,8 +147,11 @@ class LogicalTasksTest {
     child.emitSegment(7L, 60L, 70L);
 
     assertEquals(11L, sink.tasks.get(0)[5]);
+    assertEquals(LogicalTaskSink.READY_KNOWN, sink.tasks.get(0)[8], "capture time is known");
     assertEquals(0L, sink.tasks.get(1)[5], "a deferred task's readiness is unknown");
+    assertEquals((byte) 0, sink.tasks.get(1)[8]);
     assertEquals(stamped, sink.tasks.get(2)[5], "stamped from the sink's clock");
+    assertEquals(LogicalTaskSink.READY_KNOWN, sink.tasks.get(2)[8]);
   }
 
   @Test
@@ -223,12 +254,24 @@ class LogicalTasksTest {
     child.emitSegment(5L, 20L, 30L);
     state.rootTask().emitSegment(5L, 20L, 30L);
 
-    assertEquals(1, sink.tasks.size(), "the root task is only emitted by its anchor");
+    assertEquals(2, sink.tasks.size());
     assertArrayEquals(
         new Object[] {
-          LRS, 5L, 2, LogicalTasksTest.class.getName(), "cpu-intensive-", 11L, 20L, 30L
+          LRS,
+          5L,
+          2,
+          LogicalTasksTest.class.getName(),
+          "cpu-intensive-",
+          11L,
+          20L,
+          30L,
+          LogicalTaskSink.READY_KNOWN
         },
         sink.tasks.get(0));
+    assertArrayEquals(
+        new Object[] {LRS, 5L, 1, "", "", 10L, 20L, 30L, LogicalTaskSink.READY_KNOWN},
+        sink.tasks.get(1),
+        "a root segment is ready at root start and is not the anchor");
   }
 
   @Test
@@ -307,6 +350,7 @@ class LogicalTasksTest {
     assertEquals(1, sink.tasks.size());
     assertEquals("servlet.request", sink.tasks.get(0)[3]);
     assertEquals(LogicalTraceState.ROOT_TASK_ID, sink.tasks.get(0)[2]);
+    assertEquals(ANCHOR_FLAGS, sink.tasks.get(0)[8]);
   }
 
   @Test

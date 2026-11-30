@@ -36,7 +36,8 @@ public final class LogicalTaskBridge {
           String.class,
           long.class,
           long.class,
-          long.class);
+          long.class,
+          byte.class);
   private static final MethodHandle RECORD_LOGICAL_EDGE =
       findVirtual(
           JavaProfiler.class,
@@ -90,7 +91,10 @@ public final class LogicalTaskBridge {
     }
   }
 
-  /** Records one active segment of a logical task. */
+  /**
+   * Records one active segment of a logical task; {@code flags} bit 0 marks the root's lifetime
+   * anchor instead, bit 1 that {@code readyTicks} is known.
+   */
   public void recordLogicalTask(
       long localRootSpanId,
       long spanId,
@@ -99,7 +103,8 @@ public final class LogicalTaskBridge {
       String poolId,
       long readyTicks,
       long startTicks,
-      long endTicks) {
+      long endTicks,
+      byte flags) {
     if (!isSupported()) {
       return;
     }
@@ -113,7 +118,8 @@ public final class LogicalTaskBridge {
           poolId,
           readyTicks,
           startTicks,
-          endTicks);
+          endTicks,
+          flags);
     } catch (Throwable t) {
       onFailure(t);
     }

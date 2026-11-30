@@ -33,9 +33,10 @@ final class DatadogLogicalTaskSink implements LogicalTaskSink {
       String poolId,
       long readyTicks,
       long startTicks,
-      long endTicks) {
+      long endTicks,
+      byte flags) {
     bridge.recordLogicalTask(
-        localRootSpanId, spanId, taskId, taskType, poolId, readyTicks, startTicks, endTicks);
+        localRootSpanId, spanId, taskId, taskType, poolId, readyTicks, startTicks, endTicks, flags);
   }
 
   @Override

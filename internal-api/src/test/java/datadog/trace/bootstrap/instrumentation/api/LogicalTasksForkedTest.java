@@ -4,6 +4,7 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
 import static datadog.trace.bootstrap.instrumentation.api.InternalContextKeys.SPAN_KEY;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -111,10 +112,11 @@ class LogicalTasksForkedTest {
     LogicalTasks.deferReady(deferred);
     LogicalTasks.deferReady(NoopContinuation.INSTANCE);
     assertSame(NoopScope.INSTANCE, LogicalTasks.resumeForDispatch(claimedElsewhere, false));
-    assertEquals(0L, deferred.task.readyTicks());
+    assertFalse(deferred.task.readyKnown());
     assertEquals(12L, claimedElsewhere.task.readyTicks(), "only a dispatching call stamps it");
 
     LogicalTasks.resumeForDispatch(deferred, true);
+    assertTrue(deferred.task.readyKnown());
     assertEquals(sink.ticks.get(), deferred.task.readyTicks());
     assertEquals(1, deferred.dispatches);
     assertEquals(1, claimedElsewhere.dispatches);

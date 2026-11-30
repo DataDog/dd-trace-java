@@ -17,13 +17,24 @@ public interface LogicalTaskSink {
   /** {@code LogicalEdge.kind}: the source task completed one input of an any-of join. */
   byte JOIN_OR = 4;
 
+  /** {@code LogicalTask.flags}: the root's lifetime anchor, spanning its whole local root span. */
+  byte ANCHOR = 1;
+
+  /** {@code LogicalTask.flags}: {@code readyTicks} is the task's ready time; unset, it is 0. */
+  byte READY_KNOWN = 2;
+
   /** Returns the profiler tick count that timestamps every CPA event. */
   long currentTicks();
 
   /** Sets the logical task id that samples taken on the calling thread carry; 0 clears it. */
   void setCurrentTaskId(int taskId);
 
-  /** Records one active segment of a logical task, attributed to the calling thread. */
+  /**
+   * Records one active segment of a logical task, attributed to the calling thread, or the root
+   * task's {@link #ANCHOR}.
+   *
+   * @param flags {@link #ANCHOR} and {@link #READY_KNOWN} bits
+   */
   void recordLogicalTask(
       long localRootSpanId,
       long spanId,
@@ -32,7 +43,8 @@ public interface LogicalTaskSink {
       String poolId,
       long readyTicks,
       long startTicks,
-      long endTicks);
+      long endTicks,
+      byte flags);
 
   /** Records a dependency edge between two tasks of the same local trace, timestamped now. */
   void recordLogicalEdge(long localRootSpanId, int fromTaskId, int toTaskId, byte kind);
@@ -56,7 +68,8 @@ public interface LogicalTaskSink {
             String poolId,
             long readyTicks,
             long startTicks,
-            long endTicks) {}
+            long endTicks,
+            byte flags) {}
 
         @Override
         public void recordLogicalEdge(

@@ -11,6 +11,10 @@ public final class LogicalTraceState {
   /** Task id of the local root span's task. */
   public static final int ROOT_TASK_ID = 1;
 
+  /** The anchor is ready when the local root span starts. */
+  private static final byte ANCHOR_FLAGS =
+      (byte) (LogicalTaskSink.ANCHOR | LogicalTaskSink.READY_KNOWN);
+
   public final long localRootSpanId;
 
   /** {@link System#nanoTime()} after which nothing is emitted. */
@@ -62,8 +66,9 @@ public final class LogicalTraceState {
   }
 
   /**
-   * Emits the root task once, spanning local root span start to {@code endTicks}. This is the
-   * critical-path sink, so it bypasses the regular budget but not the deadline.
+   * Emits the root task's {@link LogicalTaskSink#ANCHOR} once, spanning local root span start to
+   * {@code endTicks}; its active time comes from its segments. The anchor is the critical-path
+   * sink, so it bypasses the regular budget but not the deadline.
    */
   boolean emitRoot(long spanId, String taskType, long endTicks) {
     if (!rootEmitted.compareAndSet(false, true)) {
@@ -81,7 +86,8 @@ public final class LogicalTraceState {
         "",
         rootStartTicks,
         rootStartTicks,
-        endTicks);
+        endTicks,
+        ANCHOR_FLAGS);
     return true;
   }
 

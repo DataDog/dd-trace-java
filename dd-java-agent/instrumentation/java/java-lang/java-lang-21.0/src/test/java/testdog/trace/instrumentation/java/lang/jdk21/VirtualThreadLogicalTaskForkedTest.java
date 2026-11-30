@@ -82,6 +82,11 @@ class VirtualThreadLogicalTaskForkedTest extends AbstractInstrumentationTest {
     assertEquals(
         List.of(VirtualThreadLogicalTaskForkedTest.class.getName() + "$$Lambda"),
         PROFILING.typesOfTask2());
+    assertEquals(
+        List.of((int) LogicalTaskSink.READY_KNOWN),
+        PROFILING.flagsOfTask2(),
+        "ready when the thread was started");
+    assertEquals(1, PROFILING.anchors(), "one root anchor");
   }
 
   /** Records CPA events per calling thread. */
@@ -91,6 +96,8 @@ class VirtualThreadLogicalTaskForkedTest extends AbstractInstrumentationTest {
     private final List<List<Long>> edges = new ArrayList<>();
     private final List<Integer> segments = new ArrayList<>();
     private final List<String> types = new ArrayList<>();
+    private final List<Integer> flagsOfTask2 = new ArrayList<>();
+    private int anchors;
 
     private final LogicalTaskSink sink =
         new LogicalTaskSink() {
@@ -114,11 +121,19 @@ class VirtualThreadLogicalTaskForkedTest extends AbstractInstrumentationTest {
               String poolId,
               long readyTicks,
               long startTicks,
-              long endTicks) {
+              long endTicks,
+              byte flags) {
             synchronized (RecordingIntegration.this) {
+              if ((flags & LogicalTaskSink.ANCHOR) != 0) {
+                anchors++;
+                return;
+              }
               segments.add(taskId);
               if (taskId == 2 && !types.contains(taskType)) {
                 types.add(taskType);
+              }
+              if (taskId == 2 && !flagsOfTask2.contains((int) flags)) {
+                flagsOfTask2.add((int) flags);
               }
             }
           }
@@ -142,6 +157,8 @@ class VirtualThreadLogicalTaskForkedTest extends AbstractInstrumentationTest {
       edges.clear();
       segments.clear();
       types.clear();
+      flagsOfTask2.clear();
+      anchors = 0;
     }
 
     synchronized List<List<Long>> edges() {
@@ -165,6 +182,14 @@ class VirtualThreadLogicalTaskForkedTest extends AbstractInstrumentationTest {
 
     synchronized List<String> typesOfTask2() {
       return new ArrayList<>(types);
+    }
+
+    synchronized List<Integer> flagsOfTask2() {
+      return new ArrayList<>(flagsOfTask2);
+    }
+
+    synchronized int anchors() {
+      return anchors;
     }
   }
 }

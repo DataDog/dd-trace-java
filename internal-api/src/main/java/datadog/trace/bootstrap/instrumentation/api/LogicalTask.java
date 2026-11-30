@@ -21,6 +21,9 @@ public final class LogicalTask {
   private static final int PENDING = 0;
   private static final int INLINE = -1;
 
+  /** {@link #readyTicks} of a task that waits on inputs; a real tick count, 0 included, is not. */
+  private static final long READY_UNKNOWN = Long.MIN_VALUE;
+
   private static final AtomicIntegerFieldUpdater<LogicalTask> CHILDREN =
       AtomicIntegerFieldUpdater.newUpdater(LogicalTask.class, "children");
 
@@ -66,9 +69,9 @@ public final class LogicalTask {
     return id == INLINE ? parent : this;
   }
 
-  /** Whether this task's activations are emitted as its own segments; the root has an anchor. */
+  /** Whether this task's activations are emitted as its own segments: recorded, root included. */
   public boolean ownsSegments() {
-    return id > LogicalTraceState.ROOT_TASK_ID;
+    return id >= LogicalTraceState.ROOT_TASK_ID;
   }
 
   /** Whether this task runs under its parent's id and has no segments of its own. */
@@ -85,9 +88,13 @@ public final class LogicalTask {
     return readyTicks;
   }
 
-  /** Marks the readiness as unknown (0): the task waits on inputs, not in a queue. */
+  boolean readyKnown() {
+    return readyTicks != READY_UNKNOWN;
+  }
+
+  /** Marks the readiness as unknown: the task waits on inputs, not in a queue. */
   void deferReady() {
-    readyTicks = 0;
+    readyTicks = READY_UNKNOWN;
   }
 
   /** Stamps the readiness now, when the task is handed to its executor. */
@@ -169,22 +176,28 @@ public final class LogicalTask {
     }
   }
 
-  /** Emits one active segment {@code [startTicks, endTicks]} when the trace budget allows it. */
+  /**
+   * Emits one active segment {@code [startTicks, endTicks]} when the trace budget allows it; an
+   * unknown readiness is sent as 0 without {@link LogicalTaskSink#READY_KNOWN}.
+   */
   public void emitSegment(long spanId, long startTicks, long endTicks) {
     if (!ownsSegments() || !trace.tryEmit()) {
       return;
     }
     String type = taskType;
     String pool = poolId;
+    long ready = readyTicks;
+    boolean known = ready != READY_UNKNOWN;
     trace.sink.recordLogicalTask(
         trace.localRootSpanId,
         spanId,
         id,
         type != null ? type : "",
         pool != null ? pool : "",
-        readyTicks,
+        known ? ready : 0,
         startTicks,
-        endTicks);
+        endTicks,
+        known ? LogicalTaskSink.READY_KNOWN : 0);
   }
 
   /** Implemented by continuations that carry the task they will run. */

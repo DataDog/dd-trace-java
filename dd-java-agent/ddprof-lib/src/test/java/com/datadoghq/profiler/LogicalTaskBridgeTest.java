@@ -40,9 +40,9 @@ class LogicalTaskBridgeTest {
           + "    CALLS.add(\"task \" + id);\n"
           + "  }\n"
           + "  void recordLogicalTask(long r, long s, int t, String type, String pool,\n"
-          + "      long ready, long start, long end) {\n"
+          + "      long ready, long start, long end, byte flags) {\n"
           + "    CALLS.add(r + \"/\" + s + \"/\" + t + \"/\" + type + \"/\" + pool + \"/\"\n"
-          + "        + ready + \"/\" + start + \"/\" + end);\n"
+          + "        + ready + \"/\" + start + \"/\" + end + \"/\" + flags);\n"
           + "  }\n"
           + "  void recordLogicalEdge(long r, int from, int to, byte kind) {\n"
           + "    CALLS.add(r + \":\" + from + \"->\" + to + \"#\" + kind);\n"
@@ -56,7 +56,7 @@ class LogicalTaskBridgeTest {
           + "  public static final java.util.List<String> CALLS = new java.util.ArrayList<>();\n"
           + "  void setCurrentTaskId(int id) { setCurrentTaskId0(id); }\n"
           + "  void recordLogicalTask(long r, long s, int t, String type, String pool,\n"
-          + "      long ready, long start, long end) { CALLS.add(\"task\"); }\n"
+          + "      long ready, long start, long end, byte flags) { CALLS.add(\"task\"); }\n"
           + "  void recordLogicalEdge(long r, int from, int to, byte kind) { CALLS.add(\"edge\"); }\n"
           + "  private static native void setCurrentTaskId0(int id);\n"
           + "}\n";
@@ -66,6 +66,16 @@ class LogicalTaskBridgeTest {
       "package com.datadoghq.profiler;\n"
           + "public final class JavaProfiler {\n"
           + "  void setCurrentTaskId(long id) {}\n"
+          + "  void recordLogicalTask(long r, long s, int t, String type, String pool,\n"
+          + "      long ready, long start, long end, byte flags) {}\n"
+          + "  void recordLogicalEdge(long r, int from, int to, byte kind) {}\n"
+          + "}\n";
+
+  // the first CPA hooks, before recordLogicalTask gained its trailing flags byte
+  private static final String FLAGLESS_PROFILER =
+      "package com.datadoghq.profiler;\n"
+          + "public final class JavaProfiler {\n"
+          + "  void setCurrentTaskId(int id) {}\n"
           + "  void recordLogicalTask(long r, long s, int t, String type, String pool,\n"
           + "      long ready, long start, long end) {}\n"
           + "  void recordLogicalEdge(long r, int from, int to, byte kind) {}\n"
@@ -88,7 +98,7 @@ class LogicalTaskBridgeTest {
     second.reportIfUnsupported();
     // a null profiler would throw if any call reached a hook
     first.setCurrentTaskId(2);
-    first.recordLogicalTask(1L, 2L, 3, "type", "pool", 4L, 5L, 6L);
+    first.recordLogicalTask(1L, 2L, 3, "type", "pool", 4L, 5L, 6L, (byte) 3);
     first.recordLogicalEdge(1L, 1, 2, (byte) 1);
 
     assertEquals(singletonList(LogicalTaskBridge.MISSING_HOOKS), reports);
@@ -109,7 +119,7 @@ class LogicalTaskBridgeTest {
 
       assertEquals(
           java.util.Arrays.asList(
-              "task 7", "11/12/3/a.B$$Lambda/cpu-intensive-/4/5/6", "11:2->3#4"),
+              "task 7", "11/12/3/a.B$$Lambda/cpu-intensive-/4/5/6/3", "11:2->3#4"),
           calls(loader));
       assertTrue(reports.isEmpty());
     }
@@ -150,6 +160,18 @@ class LogicalTaskBridgeTest {
   @Test
   void hookWithAnotherSignatureDoesNotResolve() throws Exception {
     try (URLClassLoader loader = isolatedLoader(compileProfiler(MISMATCHED_PROFILER))) {
+      List<String> reports = new ArrayList<>();
+      Object bridge = newBridge(loader, newProfiler(loader), reports::add);
+
+      assertEquals(false, invoke(bridge, "isSupported"));
+      invoke(bridge, "reportIfUnsupported");
+      assertEquals(singletonList(LogicalTaskBridge.MISSING_HOOKS), reports);
+    }
+  }
+
+  @Test
+  void recordLogicalTaskWithoutFlagsDoesNotResolve() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(FLAGLESS_PROFILER))) {
       List<String> reports = new ArrayList<>();
       Object bridge = newBridge(loader, newProfiler(loader), reports::add);
 
@@ -225,8 +247,9 @@ class LogicalTaskBridgeTest {
             String.class,
             long.class,
             long.class,
-            long.class)
-        .invoke(bridge, 11L, 12L, 3, "a.B$$Lambda", "cpu-intensive-", 4L, 5L, 6L);
+            long.class,
+            byte.class)
+        .invoke(bridge, 11L, 12L, 3, "a.B$$Lambda", "cpu-intensive-", 4L, 5L, 6L, (byte) 3);
   }
 
   private static void recordLogicalEdge(Object bridge) throws Exception {
