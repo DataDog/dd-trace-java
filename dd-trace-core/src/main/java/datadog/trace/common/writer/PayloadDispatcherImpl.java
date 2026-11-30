@@ -43,7 +43,7 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
 
   /** The number of spans the buffer holds, which the next send exports. */
   @SuppressFBWarnings(
-      value = "AT_STALE_THREAD_WRITE_OF_PRIMITIVE",
+      value = "AT_NONATOMIC_64BIT_PRIMITIVE",
       justification = "confined to the one thread that encodes traces, which also runs the flushes")
   private long pendingSpanCount;
 
