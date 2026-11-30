@@ -540,13 +540,14 @@ tasks.register('verifyAgentJarContents') {
   description = 'Verify the agent jar contains required entries and meets structural invariants'
 
   def jarProvider = tasks.named('shadowJar', ShadowJar).flatMap { it.archiveFile }
-  def productPrefixes = includedProductPrefixes.get()
+  def productPrefixesProvider = includedProductPrefixes
   inputs.file(jarProvider)
   inputs.file(agentJarChecksProps)
-  inputs.property('productPrefixes', productPrefixes)
+  inputs.property('productPrefixes', productPrefixesProvider)
   outputs.file(project.layout.buildDirectory.file("tmp/${it.name}/.verified"))
 
   doLast {
+    def productPrefixes = productPrefixesProvider.get()
     def props = new Properties()
     agentJarChecksProps.withInputStream { props.load(it) }
 
