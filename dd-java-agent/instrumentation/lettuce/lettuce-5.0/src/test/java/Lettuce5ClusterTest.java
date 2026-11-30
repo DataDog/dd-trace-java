@@ -41,16 +41,14 @@ class Lettuce5ClusterTest extends AbstractInstrumentationTest {
   // client shutdown waits a 1s quiet period. The tests only write one key and set the read
   // preference on their own connection, so they can share both.
   private static GenericContainer<?> redisCluster;
-  private static int redisClusterMasterPort;
-  private static int redisClusterReplicaPort;
   private static RedisClusterClient redisClient;
 
   private StatefulRedisClusterConnection<String, String> connection;
 
   @BeforeAll
   static void startRedisCluster() {
-    redisClusterMasterPort = randomClusterPort(MAX_CLUSTER_DATA_PORT);
-    redisClusterReplicaPort = randomClusterPort(MAX_CLUSTER_DATA_PORT);
+    int redisClusterMasterPort = randomClusterPort(MAX_CLUSTER_DATA_PORT);
+    int redisClusterReplicaPort = randomClusterPort(MAX_CLUSTER_DATA_PORT);
     while (redisClusterMasterPort == redisClusterReplicaPort
         || redisClusterMasterPort + CLUSTER_BUS_PORT_OFFSET == redisClusterReplicaPort
         || redisClusterReplicaPort + CLUSTER_BUS_PORT_OFFSET == redisClusterMasterPort) {

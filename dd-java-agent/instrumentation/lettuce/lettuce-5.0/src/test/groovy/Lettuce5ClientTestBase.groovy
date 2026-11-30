@@ -35,8 +35,8 @@ abstract class Lettuce5ClientTestBase extends VersionedNamingTestBase {
   String embeddedDbUri
 
   // One server and one client per spec: starting a container per test cost ~2s each, and each
-  // client shutdown waits a 1s quiet period. Tests that stop the server call
-  // redisServerStopsDuringTest() so cleanup() replaces both.
+  // client shutdown waits a 1s quiet period. A server-stopping test discards the fixture
+  // so the next test can start Redis and create a client for its new port.
   @Shared
   RedisContainer redisServer = new RedisContainer(
   DockerImageName.parse(System.getProperty("test.redis.image"))
@@ -52,10 +52,6 @@ abstract class Lettuce5ClientTestBase extends VersionedNamingTestBase {
   RedisCommands<String, ?> syncCommands
 
   private boolean restartRedisServer
-
-  def setupSpec() {
-    redisServer.start()
-  }
 
   def cleanupSpec() {
     try {
@@ -76,12 +72,14 @@ abstract class Lettuce5ClientTestBase extends VersionedNamingTestBase {
     }
   }
 
-  /** Marks the current test as stopping the shared server, so cleanup() starts a fresh one. */
+  /** Marks the current test as stopping the shared server so cleanup discards the fixture. */
   protected void redisServerStopsDuringTest() {
     restartRedisServer = true
   }
 
   def setup() {
+    // Testcontainers returns immediately if the shared container is already started.
+    redisServer.start()
     println "Using redis: $redisServer.redisURI"
 
     port = redisServer.firstMappedPort
@@ -124,7 +122,6 @@ abstract class Lettuce5ClientTestBase extends VersionedNamingTestBase {
           shutdownRedisClient()
         } finally {
           redisServer.stop()
-          redisServer.start()
         }
       }
     }
