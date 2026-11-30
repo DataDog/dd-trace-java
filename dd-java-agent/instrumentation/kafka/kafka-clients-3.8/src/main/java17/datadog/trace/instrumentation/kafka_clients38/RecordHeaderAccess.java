@@ -5,6 +5,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import datadog.trace.api.datastreams.PathwayContext;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MutableCallSite;
 import java.nio.ByteBuffer;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.internals.RecordHeader;
@@ -15,8 +16,8 @@ import org.apache.kafka.common.header.internals.RecordHeader;
  */
 public final class RecordHeaderAccess {
   private static final Object INIT_LOCK = new Object();
-  private static final RecordHeaderAccess UNAVAILABLE =
-      new RecordHeaderAccess(null, null, null, null);
+  private static final RecordHeaderAccess AVAILABLE = new RecordHeaderAccess();
+  private static final RecordHeaderAccess UNAVAILABLE = new RecordHeaderAccess();
   private static volatile RecordHeaderAccess access;
 
   /**
@@ -37,18 +38,28 @@ public final class RecordHeaderAccess {
     KafkaDecorator.KAFKA_PRODUCED_KEY,
   };
 
-  private final MethodHandle key;
-  private final MethodHandle keyBuffer;
-  private final MethodHandle value;
-  private final MethodHandle valueBuffer;
+  /**
+   * Call sites whose targets {@link #initialize} sets to the field getters. They and their invokers
+   * are {@code static final}, allowing the JIT to inline the getter targets. Until set, each reads
+   * as an unset field.
+   */
+  private static final MutableCallSite KEY = unset(String.class);
 
-  private RecordHeaderAccess(
-      MethodHandle key, MethodHandle keyBuffer, MethodHandle value, MethodHandle valueBuffer) {
-    this.key = key;
-    this.keyBuffer = keyBuffer;
-    this.value = value;
-    this.valueBuffer = valueBuffer;
+  private static final MutableCallSite KEY_BUFFER = unset(ByteBuffer.class);
+  private static final MutableCallSite VALUE = unset(byte[].class);
+  private static final MutableCallSite VALUE_BUFFER = unset(ByteBuffer.class);
+
+  private static final MethodHandle KEY_GETTER = KEY.dynamicInvoker();
+  private static final MethodHandle KEY_BUFFER_GETTER = KEY_BUFFER.dynamicInvoker();
+  private static final MethodHandle VALUE_GETTER = VALUE.dynamicInvoker();
+  private static final MethodHandle VALUE_BUFFER_GETTER = VALUE_BUFFER.dynamicInvoker();
+
+  private static MutableCallSite unset(Class<?> type) {
+    return new MutableCallSite(
+        MethodHandles.dropArguments(MethodHandles.constant(type, null), 0, RecordHeader.class));
   }
+
+  private RecordHeaderAccess() {}
 
   public static boolean needsInitialization() {
     return access == null;
@@ -64,13 +75,18 @@ public final class RecordHeaderAccess {
       }
       try {
         Class<RecordHeader> owner = RecordHeader.class;
-        access =
-            new RecordHeaderAccess(
-                lookup.findGetter(owner, "key", String.class),
-                lookup.findGetter(owner, "keyBuffer", ByteBuffer.class),
-                lookup.findGetter(owner, "value", byte[].class),
-                lookup.findGetter(owner, "valueBuffer", ByteBuffer.class));
-      } catch (NoSuchFieldException | IllegalAccessException | SecurityException e) {
+        MethodHandle key = lookup.findGetter(owner, "key", String.class);
+        MethodHandle keyBuffer = lookup.findGetter(owner, "keyBuffer", ByteBuffer.class);
+        MethodHandle value = lookup.findGetter(owner, "value", byte[].class);
+        MethodHandle valueBuffer = lookup.findGetter(owner, "valueBuffer", ByteBuffer.class);
+        KEY.setTarget(key);
+        KEY_BUFFER.setTarget(keyBuffer);
+        VALUE.setTarget(value);
+        VALUE_BUFFER.setTarget(valueBuffer);
+        // every thread sees the getters before it can see them published
+        MutableCallSite.syncAll(new MutableCallSite[] {KEY, KEY_BUFFER, VALUE, VALUE_BUFFER});
+        access = AVAILABLE;
+      } catch (Throwable e) {
         access = UNAVAILABLE;
       }
     }
@@ -87,11 +103,11 @@ public final class RecordHeaderAccess {
    */
   String key(RecordHeader header) {
     try {
-      String key = (String) this.key.invokeExact(header);
+      String key = (String) KEY_GETTER.invokeExact(header);
       if (key != null) {
         return key;
       }
-      ByteBuffer buffer = (ByteBuffer) this.keyBuffer.invokeExact(header);
+      ByteBuffer buffer = (ByteBuffer) KEY_BUFFER_GETTER.invokeExact(header);
       if (buffer != null) {
         String known = knownKey(buffer);
         if (known != null) {
@@ -113,12 +129,12 @@ public final class RecordHeaderAccess {
    */
   String utf8Value(RecordHeader header) {
     try {
-      byte[] value = (byte[]) this.value.invokeExact(header);
+      byte[] value = (byte[]) VALUE_GETTER.invokeExact(header);
       if (value == null) {
-        ByteBuffer buffer = (ByteBuffer) this.valueBuffer.invokeExact(header);
+        ByteBuffer buffer = (ByteBuffer) VALUE_BUFFER_GETTER.invokeExact(header);
         if (buffer == null) {
           // no value, or value() ran in between and moved the buffer into the array
-          value = (byte[]) this.value.invokeExact(header);
+          value = (byte[]) VALUE_GETTER.invokeExact(header);
         } else if (buffer.hasArray()) {
           return new String(
               buffer.array(), buffer.arrayOffset() + buffer.position(), buffer.remaining(), UTF_8);
