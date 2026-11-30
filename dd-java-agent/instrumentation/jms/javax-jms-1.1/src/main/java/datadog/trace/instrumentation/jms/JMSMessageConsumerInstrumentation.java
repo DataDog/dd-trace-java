@@ -4,8 +4,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.ha
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.extractContextAndGetSpanContext;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateNext;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.closePrevious;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.jms.JMSDecorator.CONSUMER_DECORATE;
@@ -21,6 +19,7 @@ import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.jms.MessageConsumerState;
 import datadog.trace.bootstrap.instrumentation.jms.SessionState;
 import javax.jms.Message;
@@ -81,7 +80,7 @@ public final class JMSMessageConsumerInstrumentation
 
       boolean finishSpan = consumerState.getSessionState().isAutoAcknowledge();
       if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
-        closePrevious(finishSpan);
+        AgentTracer.get().closePrevious(finishSpan);
       } else {
         final AgentSpan previousSpan = spanFromContext(rootContext().swap());
         if (previousSpan != null) {
@@ -136,7 +135,8 @@ public final class JMSMessageConsumerInstrumentation
       CONSUMER_DECORATE.onError(span, throwable);
 
       if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
-        activateNext(span); // scope is left open until next message or it times out
+        // scope is left open until next message or it times out
+        AgentTracer.get().activateNext(span);
       } else {
         final AgentSpan previousSpan = spanFromContext(span.swap());
         if (previousSpan != null) {
@@ -166,7 +166,7 @@ public final class JMSMessageConsumerInstrumentation
       if (null != consumerState) {
         boolean finishSpan = consumerState.getSessionState().isAutoAcknowledge();
         if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
-          closePrevious(finishSpan);
+          AgentTracer.get().closePrevious(finishSpan);
         } else {
           final AgentSpan previousSpan = spanFromContext(rootContext().swap());
           if (previousSpan != null) {
