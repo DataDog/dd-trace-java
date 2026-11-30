@@ -318,6 +318,48 @@ public class JsonReader implements AutoCloseable {
     }
   }
 
+  public void skipValue() throws IOException {
+    switch (advanceUpToNextValueChar()) {
+      case '{':
+        beginObject();
+        while (nextName() != null) {
+          skipValue();
+        }
+        endObject();
+        return;
+      case '[':
+        beginArray();
+        while (hasNext()) {
+          skipValue();
+        }
+        endArray();
+        return;
+      case '"':
+        skipString();
+        return;
+      default:
+        nextValue();
+    }
+  }
+
+  private void skipString() throws IOException {
+    advance();
+    while (true) {
+      char c = peek();
+      if (c == '"') {
+        advance();
+        return;
+      }
+      if (c < ' ') {
+        throw syntaxError("Unterminated string");
+      }
+      advance();
+      if (c == '\\') {
+        advance();
+      }
+    }
+  }
+
   private char advanceUpToNextValueChar() throws IOException {
     consumeWhitespace();
     char c = peek();

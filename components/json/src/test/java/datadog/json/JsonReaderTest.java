@@ -222,6 +222,42 @@ class JsonReaderTest {
     }
   }
 
+  @Test
+  void testSkipValue() {
+    String json =
+        "{\"a\":{\"b\":[1,-2.5e3,true,false,null,\"x\\\"y\\\\\",{\"c\":\"\\u00C9\"}],\"d\":{}},\"e\":[],\"f\":\"z\",\"g\":\"kept\"}";
+    try (JsonReader reader = new JsonReader(json)) {
+      reader.beginObject();
+      assertEquals("a", reader.nextName());
+      reader.skipValue();
+      assertEquals("e", reader.nextName());
+      reader.skipValue();
+      assertEquals("f", reader.nextName());
+      reader.skipValue();
+      assertEquals("g", reader.nextName());
+      assertEquals("kept", reader.nextString());
+      assertNull(reader.nextName());
+      reader.endObject();
+    } catch (IOException e) {
+      fail("Failed to skip JSON values", e);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"{\"a\":\"unterminated", "{\"a\":[1,2}", "{\"a\":{\"b\":1]}"})
+  void testSkipInvalidValue(String json) {
+    assertThrows(
+        IOException.class,
+        () -> {
+          try (JsonReader reader = new JsonReader(json)) {
+            reader.beginObject();
+            reader.nextName();
+            reader.skipValue();
+          }
+        },
+        "Failed to detect invalid JSON while skipping");
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {
