@@ -13,6 +13,8 @@ addTestSuite('latestDepTest')
 
 addTestSuiteForDir('latestPekko10Test', 'latestDepTest')
 
+addTestSuite('latestPekko2Test')
+
 addTestSuite('iastTest')
 addTestSuiteForDir('latestDepIastTest', 'iastTest')
 
@@ -86,6 +88,10 @@ dependencies {
   latestDepTestImplementation group: 'org.apache.pekko', name: 'pekko-stream_2.13', version: '1.+'
   latestDepTestImplementation group: 'org.scala-lang.modules', name: 'scala-java8-compat_2.13', version: '1.+'
 
+  latestPekko2TestImplementation libs.scala213
+  latestPekko2TestImplementation group: 'org.apache.pekko', name: 'pekko-http_2.13', version: '2.+'
+  latestPekko2TestImplementation group: 'org.apache.pekko', name: 'pekko-stream_2.13', version: '2.+'
+
   latestDepIastTestImplementation libs.scala213
   // Limit version to 1.0+: https://datadoghq.atlassian.net/browse/APPSEC-53615
   latestDepIastTestImplementation group: 'org.apache.pekko', name: 'pekko-http_2.13', version: '1.0.+'
@@ -135,4 +141,15 @@ tasks.named("compileLatestDepTestGroovy", GroovyCompile) {
 
 tasks.named("compileLatestPekko10TestGroovy", GroovyCompile) {
   classpath += files(tasks.named('compileLatestDepTestScala').map { it.destinationDirectory })
+}
+
+tasks.named("latestPekko2Test", Test) {
+  testJvmConstraints {
+    minJavaVersion = JavaVersion.VERSION_17
+  }
+}
+
+tasks.named("compileLatestPekko2TestGroovy", GroovyCompile) {
+  configureCompiler(it, JavaVersion.VERSION_17)
+  classpath += files(tasks.named('compileLatestPekko2TestScala').map { it.destinationDirectory })
 }
