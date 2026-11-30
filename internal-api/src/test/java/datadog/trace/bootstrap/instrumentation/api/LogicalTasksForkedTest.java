@@ -1,0 +1,194 @@
+package datadog.trace.bootstrap.instrumentation.api;
+
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
+import static datadog.trace.bootstrap.instrumentation.api.InternalContextKeys.SPAN_KEY;
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+
+import datadog.context.Context;
+import datadog.context.ContextContinuation;
+import datadog.context.ContextScope;
+import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.junit.utils.config.WithConfigExtension;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+/** Forked: {@link LogicalTasks#CONFIGURED} is read once per JVM. */
+@ExtendWith(WithConfigExtension.class)
+@WithConfig(key = PROFILING_CPA_ENABLED, value = "true")
+class LogicalTasksForkedTest {
+  private final RecordingLogicalTaskSink sink = new RecordingLogicalTaskSink();
+  private final LogicalTasks engine = new LogicalTasks(sink, 1.0, 2000, SECONDS.toNanos(60));
+  private final LogicalTraceState trace =
+      new LogicalTraceState(sink, 42L, System.nanoTime() + SECONDS.toNanos(60), 2000, 10L);
+
+  @AfterEach
+  void uninstall() {
+    LogicalTasks.uninstall(engine);
+  }
+
+  @Test
+  void installedEngineIsActiveUntilUninstalled() {
+    assertTrue(LogicalTasks.CONFIGURED);
+    assertNull(LogicalTasks.active());
+    assertSame(LogicalTaskApi.NOOP, LogicalTasks.api());
+
+    LogicalTasks.install(engine);
+    LogicalTasks.uninstall(new LogicalTasks(sink, 1.0, 2000, 1));
+
+    assertSame(engine, LogicalTasks.active(), "only the installed engine uninstalls itself");
+    assertSame(engine, LogicalTasks.api());
+    LogicalTasks.uninstall(engine);
+    assertNull(LogicalTasks.active());
+  }
+
+  @Test
+  void continuationHooksActOnTheCarriedTask() {
+    Holder described = new Holder(LogicalTask.pendingChild(trace.rootTask(), 11L));
+    Holder inlined = new Holder(LogicalTask.pendingChild(trace.rootTask(), 12L));
+    ContextContinuation plain = new Holder(null);
+
+    LogicalTasks.describe(described, new Object());
+    LogicalTasks.inline(inlined);
+    LogicalTasks.inline(plain);
+    LogicalTasks.describe(plain, new Object());
+
+    assertEquals(2, LogicalTasks.taskIdOf(described));
+    assertEquals(LogicalTraceState.ROOT_TASK_ID, LogicalTasks.taskIdOf(inlined));
+    assertTrue(inlined.task.isInline());
+    assertEquals(0, LogicalTasks.taskIdOf(plain));
+    assertEquals(0, LogicalTasks.taskIdOf(NoopContinuation.INSTANCE));
+    assertEquals(1, sink.edges.size(), "only the described task is recorded");
+  }
+
+  @Test
+  void taskContextOnlyReplacesTheContextOfHolders() {
+    Holder holder = new Holder(LogicalTask.pendingChild(trace.rootTask(), 11L));
+    Context fallback = Context.root();
+
+    assertSame(holder.taskContext, LogicalTasks.taskContext(holder, new Object(), fallback));
+    assertEquals(2, holder.task.id(), "the task is named after the object before it runs");
+    assertSame(fallback, LogicalTasks.taskContext(NoopContinuation.INSTANCE, null, fallback));
+  }
+
+  @Test
+  void mountHooksReachTheBoundThreadHooksOfTheActiveEngine() {
+    List<String> calls = new ArrayList<>();
+    LogicalTasks.onMount();
+    engine.bindThreadHooks(
+        new LogicalTasks.ThreadHooks() {
+          @Override
+          public void onMount() {
+            calls.add("mount");
+          }
+
+          @Override
+          public void onUnmount() {
+            calls.add("unmount");
+          }
+        });
+    LogicalTasks.onMount();
+    LogicalTasks.install(engine);
+
+    LogicalTasks.onUnmount();
+    LogicalTasks.onMount();
+
+    assertEquals(asList("unmount", "mount"), calls);
+  }
+
+  @Test
+  void readinessHooksActOnTheCarriedTask() {
+    Holder deferred = new Holder(LogicalTask.pendingChild(trace.rootTask(), 11L));
+    Holder claimedElsewhere = new Holder(LogicalTask.pendingChild(trace.rootTask(), 12L));
+
+    LogicalTasks.deferReady(deferred);
+    LogicalTasks.deferReady(NoopContinuation.INSTANCE);
+    assertSame(NoopScope.INSTANCE, LogicalTasks.resumeForDispatch(claimedElsewhere, false));
+    assertEquals(0L, deferred.task.readyTicks());
+    assertEquals(12L, claimedElsewhere.task.readyTicks(), "only a dispatching call stamps it");
+
+    LogicalTasks.resumeForDispatch(deferred, true);
+    assertEquals(sink.ticks.get(), deferred.task.readyTicks());
+    assertEquals(1, deferred.dispatches);
+    assertEquals(1, claimedElsewhere.dispatches);
+  }
+
+  @Test
+  void spanWithoutContextIsNotSampled() {
+    AgentSpan span = mock(AgentSpan.class);
+
+    assertNull(LogicalTasks.traceOf(Context.root().with(SPAN_KEY, span)));
+    try (ContextScope ignored = Context.root().with(SPAN_KEY, span).attach()) {
+      assertEquals(0, engine.currentTaskId());
+    }
+  }
+
+  @Test
+  void rootAnchorWithoutOperationNameHasAnEmptyType() {
+    engine.onRootFinished(trace, 7L, null);
+
+    assertEquals("", sink.tasks.get(0)[3]);
+  }
+
+  private static List<String> asList(String... values) {
+    List<String> list = new ArrayList<>();
+    for (String value : values) {
+      list.add(value);
+    }
+    return list;
+  }
+
+  private static final class Holder implements ContextContinuation, LogicalTask.Holder {
+    final LogicalTask task;
+    final Context taskContext;
+    int dispatches;
+
+    Holder(LogicalTask task) {
+      this.task = task;
+      this.taskContext =
+          task != null ? Context.root().with(LogicalTask.CONTEXT_KEY, task) : Context.root();
+    }
+
+    @Override
+    public LogicalTask logicalTask() {
+      return task;
+    }
+
+    @Override
+    public Context taskContext() {
+      task.resolve("fallback");
+      return taskContext;
+    }
+
+    @Override
+    public ContextScope resumeForDispatch() {
+      dispatches++;
+      return NoopScope.INSTANCE;
+    }
+
+    @Override
+    public ContextScope resume() {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Context context() {
+      return Context.root();
+    }
+
+    @Override
+    public ContextContinuation hold() {
+      return this;
+    }
+
+    @Override
+    public void release() {}
+  }
+}

@@ -6,6 +6,7 @@ import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFil
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import java.util.concurrent.RunnableFuture;
 
 public class Wrapper<T extends Runnable> implements Runnable, AutoCloseable {
@@ -20,6 +21,7 @@ public class Wrapper<T extends Runnable> implements Runnable, AutoCloseable {
     }
     ContextContinuation continuation = Context.current().capture();
     if (continuation.context() != Context.root()) {
+      LogicalTasks.describe(continuation, task);
       if (task instanceof Comparable) {
         return new ComparableRunnable(task, continuation);
       }

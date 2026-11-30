@@ -1,0 +1,45 @@
+package datadog.trace.bootstrap.instrumentation.api;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+
+/** Records CPA events; every {@link #currentTicks()} call returns the next tick. */
+final class RecordingLogicalTaskSink implements LogicalTaskSink {
+  final AtomicLong ticks = new AtomicLong(100);
+  final List<Object[]> tasks = new ArrayList<>();
+  final List<long[]> edges = new ArrayList<>();
+  final List<Integer> taskIds = new ArrayList<>();
+
+  @Override
+  public long currentTicks() {
+    return ticks.incrementAndGet();
+  }
+
+  @Override
+  public synchronized void setCurrentTaskId(int taskId) {
+    taskIds.add(taskId);
+  }
+
+  @Override
+  public synchronized void recordLogicalTask(
+      long localRootSpanId,
+      long spanId,
+      int taskId,
+      String taskType,
+      String poolId,
+      long readyTicks,
+      long startTicks,
+      long endTicks) {
+    tasks.add(
+        new Object[] {
+          localRootSpanId, spanId, taskId, taskType, poolId, readyTicks, startTicks, endTicks
+        });
+  }
+
+  @Override
+  public synchronized void recordLogicalEdge(
+      long localRootSpanId, int fromTaskId, int toTaskId, byte kind) {
+    edges.add(new long[] {localRootSpanId, fromTaskId, toTaskId, kind});
+  }
+}

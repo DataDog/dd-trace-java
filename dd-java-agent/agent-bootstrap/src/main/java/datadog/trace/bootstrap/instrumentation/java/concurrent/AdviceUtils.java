@@ -6,6 +6,7 @@ import datadog.context.ContextScope;
 import datadog.trace.api.Tracer;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import javax.annotation.Nullable;
 
 /** Helper utils for Runnable/Callable instrumentation */
@@ -70,6 +71,14 @@ public class AdviceUtils {
   }
 
   public static <T> void capture(ContextStore<T, State> contextStore, T task) {
+    capture(contextStore, task, task);
+  }
+
+  /**
+   * Captures like {@link #capture(ContextStore, Object)}, naming the CPA task after {@code
+   * logicalTask} (e.g. the user callback that an internal wrapper task runs).
+   */
+  public static <T> void capture(ContextStore<T, State> contextStore, T task, Object logicalTask) {
     Context context = Context.current();
     if (shouldCapture(context)) {
       State state = contextStore.get(task);
@@ -77,7 +86,9 @@ public class AdviceUtils {
         state = State.FACTORY.create();
         contextStore.put(task, state);
       }
-      state.captureAndSetContinuation(context);
+      if (state.captureAndSetContinuation(context) && LogicalTasks.CONFIGURED) {
+        state.describeLogicalTask(logicalTask);
+      }
     }
   }
 }

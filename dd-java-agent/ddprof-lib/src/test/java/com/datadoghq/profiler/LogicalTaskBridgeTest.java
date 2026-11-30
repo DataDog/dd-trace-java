@@ -1,0 +1,243 @@
+package com.datadoghq.profiler;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.Collections.singletonList;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * Loads {@link LogicalTaskBridge} next to a {@code JavaProfiler} stub in its own class loader, so
+ * the bridge's per-JVM linkage state starts fresh in each test.
+ */
+class LogicalTaskBridgeTest {
+  private static final String JAVA_PROFILER = "com.datadoghq.profiler.JavaProfiler";
+
+  // pure-Java hooks: each call appends its arguments to a static log the test reads back
+  private static final String LINKED_PROFILER =
+      "package com.datadoghq.profiler;\n"
+          + "public final class JavaProfiler {\n"
+          + "  public static final java.util.List<String> CALLS = new java.util.ArrayList<>();\n"
+          + "  void setCurrentTaskId(int id) {\n"
+          + "    if (id < 0) throw new IllegalStateException(\"bad id\");\n"
+          + "    if (id == 99) throw new OutOfMemoryError(\"vm\");\n"
+          + "    CALLS.add(\"task \" + id);\n"
+          + "  }\n"
+          + "  void recordLogicalTask(long r, long s, int t, String type, String pool,\n"
+          + "      long ready, long start, long end) {\n"
+          + "    CALLS.add(r + \"/\" + s + \"/\" + t + \"/\" + type + \"/\" + pool + \"/\"\n"
+          + "        + ready + \"/\" + start + \"/\" + end);\n"
+          + "  }\n"
+          + "  void recordLogicalEdge(long r, int from, int to, byte kind) {\n"
+          + "    CALLS.add(r + \":\" + from + \"->\" + to + \"#\" + kind);\n"
+          + "  }\n"
+          + "}\n";
+
+  // every hook resolves, but setCurrentTaskId reaches a native that no library provides
+  private static final String UNLINKED_NATIVE_PROFILER =
+      "package com.datadoghq.profiler;\n"
+          + "public final class JavaProfiler {\n"
+          + "  public static final java.util.List<String> CALLS = new java.util.ArrayList<>();\n"
+          + "  void setCurrentTaskId(int id) { setCurrentTaskId0(id); }\n"
+          + "  void recordLogicalTask(long r, long s, int t, String type, String pool,\n"
+          + "      long ready, long start, long end) { CALLS.add(\"task\"); }\n"
+          + "  void recordLogicalEdge(long r, int from, int to, byte kind) { CALLS.add(\"edge\"); }\n"
+          + "  private static native void setCurrentTaskId0(int id);\n"
+          + "}\n";
+
+  // a hook with the wrong signature, as an unrelated older method of the same name would be
+  private static final String MISMATCHED_PROFILER =
+      "package com.datadoghq.profiler;\n"
+          + "public final class JavaProfiler {\n"
+          + "  void setCurrentTaskId(long id) {}\n"
+          + "  void recordLogicalTask(long r, long s, int t, String type, String pool,\n"
+          + "      long ready, long start, long end) {}\n"
+          + "  void recordLogicalEdge(long r, int from, int to, byte kind) {}\n"
+          + "}\n";
+
+  @TempDir Path tempDir;
+
+  @Test
+  void pinnedReleasedArtifactLacksTheHooksAndEveryCallIsANoOp() {
+    assertNull(
+        LogicalTaskBridge.findVirtual(
+            JavaProfiler.class, "setCurrentTaskId", void.class, int.class),
+        "update this test once the pinned ddprof ships the CPA hooks");
+    List<String> reports = new ArrayList<>();
+    LogicalTaskBridge first = new LogicalTaskBridge(null, reports::add);
+    LogicalTaskBridge second = new LogicalTaskBridge(null, reports::add);
+
+    assertFalse(first.isSupported());
+    first.reportIfUnsupported();
+    second.reportIfUnsupported();
+    // a null profiler would throw if any call reached a hook
+    first.setCurrentTaskId(2);
+    first.recordLogicalTask(1L, 2L, 3, "type", "pool", 4L, 5L, 6L);
+    first.recordLogicalEdge(1L, 1, 2, (byte) 1);
+
+    assertEquals(singletonList(LogicalTaskBridge.MISSING_HOOKS), reports);
+  }
+
+  @Test
+  void resolvedHooksReceiveTheirArguments() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(LINKED_PROFILER))) {
+      Object profiler = newProfiler(loader);
+      List<String> reports = new ArrayList<>();
+      Object bridge = newBridge(loader, profiler, reports::add);
+
+      assertEquals(true, invoke(bridge, "isSupported"));
+      invoke(bridge, "reportIfUnsupported");
+      setCurrentTaskId(bridge, 7);
+      recordLogicalTask(bridge);
+      recordLogicalEdge(bridge);
+
+      assertEquals(
+          java.util.Arrays.asList(
+              "task 7", "11/12/3/a.B$$Lambda/cpu-intensive-/4/5/6", "11:2->3#4"),
+          calls(loader));
+      assertTrue(reports.isEmpty());
+    }
+  }
+
+  @Test
+  void runtimeFailuresAndVmErrorsOfAHookAreSwallowed() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(LINKED_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      setCurrentTaskId(bridge, -1);
+      setCurrentTaskId(bridge, 99);
+      setCurrentTaskId(bridge, 5);
+
+      assertEquals(true, invoke(bridge, "isSupported"), "a failure that is not a link error");
+      assertEquals(singletonList("task 5"), calls(loader));
+    }
+  }
+
+  @Test
+  void hookWithoutNativeImplementationDisablesEveryHookAndReportsOnce() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(UNLINKED_NATIVE_PROFILER))) {
+      List<String> reports = new ArrayList<>();
+      Object bridge = newBridge(loader, newProfiler(loader), reports::add);
+      assertEquals(true, invoke(bridge, "isSupported"));
+
+      setCurrentTaskId(bridge, 2);
+      setCurrentTaskId(bridge, 3);
+      recordLogicalTask(bridge);
+      recordLogicalEdge(bridge);
+
+      assertEquals(false, invoke(bridge, "isSupported"));
+      assertEquals(singletonList(LogicalTaskBridge.MISSING_NATIVE), reports);
+      assertTrue(calls(loader).isEmpty(), "a disabled bridge no longer calls the profiler");
+    }
+  }
+
+  @Test
+  void hookWithAnotherSignatureDoesNotResolve() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(MISMATCHED_PROFILER))) {
+      List<String> reports = new ArrayList<>();
+      Object bridge = newBridge(loader, newProfiler(loader), reports::add);
+
+      assertEquals(false, invoke(bridge, "isSupported"));
+      invoke(bridge, "reportIfUnsupported");
+      assertEquals(singletonList(LogicalTaskBridge.MISSING_HOOKS), reports);
+    }
+  }
+
+  @Test
+  void failingReporterDoesNotReachTheCaller() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(UNLINKED_NATIVE_PROFILER))) {
+      Consumer<String> reporter =
+          reason -> {
+            throw new IllegalStateException("reporter failed");
+          };
+      Object bridge = newBridge(loader, newProfiler(loader), reporter);
+
+      setCurrentTaskId(bridge, 2);
+
+      assertEquals(false, invoke(bridge, "isSupported"));
+    }
+  }
+
+  private Path compileProfiler(String profilerSource) throws Exception {
+    JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+    assumeTrue(compiler != null, "Compiling the JavaProfiler stub requires a JDK");
+    Path source = tempDir.resolve("src/com/datadoghq/profiler/JavaProfiler.java");
+    Files.createDirectories(source.getParent());
+    Files.write(source, profilerSource.getBytes(UTF_8));
+    Path classes = Files.createDirectories(tempDir.resolve("classes"));
+    assertEquals(0, compiler.run(null, null, null, "-d", classes.toString(), source.toString()));
+    return classes;
+  }
+
+  /** Defines the bridge in the same loader and package as the given {@code JavaProfiler}. */
+  private static URLClassLoader isolatedLoader(Path profilerClasses) throws Exception {
+    URL bridgeClasses = LogicalTaskBridge.class.getProtectionDomain().getCodeSource().getLocation();
+    assertNotNull(bridgeClasses);
+    return new URLClassLoader(new URL[] {profilerClasses.toUri().toURL(), bridgeClasses}, null);
+  }
+
+  private static Object newProfiler(ClassLoader loader) throws Exception {
+    return loader.loadClass(JAVA_PROFILER).getDeclaredConstructor().newInstance();
+  }
+
+  private static Object newBridge(ClassLoader loader, Object profiler, Consumer<String> reporter)
+      throws Exception {
+    return loader
+        .loadClass(LogicalTaskBridge.class.getName())
+        .getConstructor(loader.loadClass(JAVA_PROFILER), Consumer.class)
+        .newInstance(profiler, reporter);
+  }
+
+  @SuppressWarnings("unchecked")
+  private static List<String> calls(ClassLoader loader) throws Exception {
+    return (List<String>) loader.loadClass(JAVA_PROFILER).getField("CALLS").get(null);
+  }
+
+  private static void setCurrentTaskId(Object bridge, int taskId) throws Exception {
+    bridge.getClass().getMethod("setCurrentTaskId", int.class).invoke(bridge, taskId);
+  }
+
+  private static void recordLogicalTask(Object bridge) throws Exception {
+    bridge
+        .getClass()
+        .getMethod(
+            "recordLogicalTask",
+            long.class,
+            long.class,
+            int.class,
+            String.class,
+            String.class,
+            long.class,
+            long.class,
+            long.class)
+        .invoke(bridge, 11L, 12L, 3, "a.B$$Lambda", "cpu-intensive-", 4L, 5L, 6L);
+  }
+
+  private static void recordLogicalEdge(Object bridge) throws Exception {
+    bridge
+        .getClass()
+        .getMethod("recordLogicalEdge", long.class, int.class, int.class, byte.class)
+        .invoke(bridge, 11L, 2, 3, (byte) 4);
+  }
+
+  private static Object invoke(Object bridge, String method) throws Exception {
+    Method target = bridge.getClass().getMethod(method);
+    return target.invoke(bridge);
+  }
+}

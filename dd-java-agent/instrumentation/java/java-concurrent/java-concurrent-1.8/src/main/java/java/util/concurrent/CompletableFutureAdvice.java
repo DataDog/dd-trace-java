@@ -8,7 +8,9 @@ import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.InstrumentationContext;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ConcurrentState;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.LogicalFutureState;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.SkipCompletableFutureContextCapture;
 import java.util.concurrent.CompletableFuture.UniCompletion;
 import net.bytebuddy.asm.Advice;
@@ -26,7 +28,30 @@ public final class CompletableFutureAdvice {
           && !(callback instanceof SkipCompletableFutureContextCapture)) {
         ContextStore<UniCompletion, ConcurrentState> contextStore =
             InstrumentationContext.get(UniCompletion.class, ConcurrentState.class);
-        ConcurrentState.captureContinuation(contextStore, zis, context);
+        ConcurrentState state = ConcurrentState.captureContinuation(contextStore, zis, context);
+        if (state != null && LogicalTasks.CONFIGURED) {
+          // the stage's CPA task is named after the callback and produces the dependent future
+          state.describeLogicalTask(callback);
+          int taskId = state.logicalTaskId();
+          if (taskId != 0) {
+            // a stage built on completed inputs is dispatched now; any other is stamped when
+            // tryFire dispatches it, or stays unknown (0) when it runs inline
+            boolean immediate =
+                zis.executor == null
+                    && zis.src != null
+                    && zis.src.result != null
+                    && (!(zis instanceof CompletableFuture.BiCompletion)
+                        || ((CompletableFuture.BiCompletion) zis).snd.result != null);
+            if (!immediate) {
+              state.deferLogicalTaskReadiness();
+            }
+            LogicalFutureState.recordStage(
+                InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
+                zis.dep,
+                taskId,
+                zis);
+          }
+        }
       }
     }
 
@@ -42,7 +67,17 @@ public final class CompletableFutureAdvice {
       if (zis.isLive() && context != rootContext()) {
         ContextStore<UniCompletion, ConcurrentState> contextStore =
             InstrumentationContext.get(UniCompletion.class, ConcurrentState.class);
-        ConcurrentState.captureContinuation(contextStore, zis, context);
+        ConcurrentState state = ConcurrentState.captureContinuation(contextStore, zis, context);
+        if (state != null && LogicalTasks.CONFIGURED) {
+          // callback-less relays (allOf, anyOf, thenCompose) are not CPA tasks of their own
+          state.inlineLogicalTask();
+          if (zis instanceof CompletableFuture.UniRelay && LogicalTasks.hasLiveTraces()) {
+            LogicalFutureState.recordRelay(
+                InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
+                zis.dep,
+                zis.src);
+          }
+        }
       }
     }
 
@@ -55,6 +90,7 @@ public final class CompletableFutureAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope enter(
         @Advice.This UniCompletion zis,
+        @Advice.Argument(0) int mode,
         @Advice.Local("hadExecutor") boolean hadExecutor,
         @Advice.Local("wasClaimed") boolean wasClaimed,
         @Advice.Local("wasLive") boolean wasLive) {
@@ -67,6 +103,20 @@ public final class CompletableFutureAdvice {
       }
       ContextStore<UniCompletion, ConcurrentState> contextStore =
           InstrumentationContext.get(UniCompletion.class, ConcurrentState.class);
+      if (LogicalTasks.CONFIGURED && mode != ASYNC) {
+        // JDK 8 fires a stage once at registration, while its inputs are still pending
+        boolean pending =
+            zis.src != null
+                && zis.src.result == null
+                && (!(zis instanceof CompletableFuture.BiCompletion)
+                    || ((CompletableFuture.BiCompletion) zis).snd == null
+                    || ((CompletableFuture.BiCompletion) zis).snd.result == null);
+        if (hadExecutor || wasClaimed || pending) {
+          // this call cannot run the callback, at most claim it and hand it to its executor
+          return ConcurrentState.activateForDispatch(
+              contextStore, zis, hadExecutor && !wasClaimed && !pending);
+        }
+      }
       return ConcurrentState.activateAndContinueContinuation(contextStore, zis);
     }
 

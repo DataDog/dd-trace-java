@@ -34,6 +34,8 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanLink;
 import datadog.trace.bootstrap.instrumentation.api.AttachableWrapper;
 import datadog.trace.bootstrap.instrumentation.api.ErrorPriorities;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
 import datadog.trace.bootstrap.instrumentation.api.ResourceNamePriorities;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.bootstrap.instrumentation.api.SpanWrapper;
@@ -179,11 +181,25 @@ public class DDSpan implements AgentSpan, CoreSpan<DDSpan>, AttachableWrapper, S
       }
       this.metrics.onSpanFinished();
       TraceCollector traceCollector = context.getTraceCollector();
+      if (LogicalTasks.CONFIGURED) {
+        finishLogicalRoot(traceCollector);
+      }
       traceCollector.onEnd();
       TraceCollector.PublishState publishState = traceCollector.onPublish(this);
       log.debug("Finished span ({}): {}", publishState, this);
     } else {
       log.debug("Already finished: {}", this);
+    }
+  }
+
+  /** Emits the CPA root task when this span is the local root of a CPA-sampled trace. */
+  private void finishLogicalRoot(TraceCollector traceCollector) {
+    LogicalTraceState state = traceCollector.getLogicalTraceState();
+    if (state != null && state.localRootSpanId == context.getSpanId()) {
+      LogicalTasks engine = LogicalTasks.active();
+      if (engine != null) {
+        engine.onRootFinished(state, context.getSpanId(), context.getOperationName());
+      }
     }
   }
 
@@ -275,6 +291,9 @@ public class DDSpan implements AgentSpan, CoreSpan<DDSpan>, AttachableWrapper, S
     }
     // Flip the negative bit of the result to allow verifying that publish() is only called once.
     if (DURATION_NANO_UPDATER.compareAndSet(this, 0, Math.max(1, durationNano) | Long.MIN_VALUE)) {
+      if (LogicalTasks.CONFIGURED) {
+        finishLogicalRoot(context.getTraceCollector());
+      }
       context.getTraceCollector().onEnd();
       log.debug("Finished span (PHASED): {}", this);
       return true;

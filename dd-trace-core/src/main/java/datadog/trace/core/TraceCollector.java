@@ -6,6 +6,7 @@ import datadog.trace.api.ProductTraceSource;
 import datadog.trace.api.sampling.PrioritySampling;
 import datadog.trace.api.time.TimeSource;
 import datadog.trace.bootstrap.instrumentation.api.AgentTraceCollector;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
 import datadog.trace.common.sampling.PrioritySampler;
 import java.util.concurrent.atomic.AtomicLongFieldUpdater;
 import javax.annotation.Nonnull;
@@ -31,6 +32,9 @@ public abstract class TraceCollector implements AgentTraceCollector {
   protected final CoreTracer.ConfigSnapshot traceConfig;
   protected final TimeSource timeSource;
 
+  // written once when the local root span starts, before the trace can reach another thread
+  private LogicalTraceState logicalTraceState;
+
   private volatile long endToEndStartTime;
   private static final AtomicLongFieldUpdater<TraceCollector> END_TO_END_START_TIME =
       AtomicLongFieldUpdater.newUpdater(TraceCollector.class, "endToEndStartTime");
@@ -44,6 +48,15 @@ public abstract class TraceCollector implements AgentTraceCollector {
 
   CoreTracer getTracer() {
     return tracer;
+  }
+
+  @Override
+  public LogicalTraceState getLogicalTraceState() {
+    return logicalTraceState;
+  }
+
+  void setLogicalTraceState(LogicalTraceState logicalTraceState) {
+    this.logicalTraceState = logicalTraceState;
   }
 
   CoreTracer.ConfigSnapshot getTraceConfig() {

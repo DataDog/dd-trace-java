@@ -13,9 +13,10 @@ import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
  * each continuation to avoid discarding traces.
  *
  * <p>This class must not be a nested class of ContinuableScope to avoid an unconstrained chain of
- * references (using too much memory).
+ * references (using too much memory). It is only extended by {@link LogicalScopeContinuation}, so
+ * that its own layout stays unchanged for unsampled traces.
  */
-final class ScopeContinuation implements ContextContinuation {
+class ScopeContinuation implements ContextContinuation {
   private static final AtomicIntegerFieldUpdater<ScopeContinuation> COUNT =
       AtomicIntegerFieldUpdater.newUpdater(ScopeContinuation.class, "count");
 
@@ -75,9 +76,14 @@ final class ScopeContinuation implements ContextContinuation {
 
   @Override
   public ContextScope resume() {
+    return resume(activationContext());
+  }
+
+  /** Activates {@code activation}, which carries this continuation's captured context. */
+  final ContextScope resume(final Context activation) {
     if (COUNT.incrementAndGet(this) > 0) {
       // speculative update succeeded, continuation can be activated
-      return scopeManager.continueSpan(this, context, source);
+      return scopeManager.continueSpan(this, activation, source);
     } else {
       // continuation cancelled or too many activations; rollback count
       COUNT.decrementAndGet(this);
@@ -87,6 +93,11 @@ final class ScopeContinuation implements ContextContinuation {
 
   @Override
   public Context context() {
+    return context;
+  }
+
+  /** Returns the context that resumed scopes activate; subclasses may add to the captured one. */
+  Context activationContext() {
     return context;
   }
 

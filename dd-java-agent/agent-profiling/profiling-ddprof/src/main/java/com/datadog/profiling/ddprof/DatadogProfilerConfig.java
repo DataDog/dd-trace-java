@@ -396,6 +396,16 @@ public class DatadogProfilerConfig {
         ProfilingConfig.PROFILING_ENDPOINT_COLLECTION_ENABLED_DEFAULT);
   }
 
+  public static boolean isCpaEnabled() {
+    return isCpaEnabled(ConfigProvider.getInstance());
+  }
+
+  public static boolean isCpaEnabled(ConfigProvider configProvider) {
+    // CPA never shipped under the legacy '.async.' naming, so read the key directly
+    return configProvider.getBoolean(
+        ProfilingConfig.PROFILING_CPA_ENABLED, ProfilingConfig.PROFILING_CPA_ENABLED_DEFAULT);
+  }
+
   public static boolean isQueueTimeEnabled() {
     return isQueueTimeEnabled(ConfigProvider.getInstance());
   }

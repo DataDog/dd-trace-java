@@ -3,6 +3,8 @@ package datadog.trace.core.scopemanager;
 import static datadog.trace.core.scopemanager.ContinuableScope.ITERATION;
 
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import java.util.ArrayDeque;
 
@@ -19,6 +21,13 @@ final class ScopeStack {
 
   // set by background task when a root iteration scope remains unclosed for too long
   volatile ContinuableScope overdueRootScope;
+
+  // CPA: the task whose active segment is open on this stack, and the task id this stack last
+  // sent to the profiler for the thread that runs it. Only touched by that thread.
+  private LogicalTask openSegment;
+  private long openSegmentStartTicks;
+  private long openSegmentSpanId;
+  private int profilerTaskId;
 
   ScopeStack(ProfilingContextIntegration profilingContextIntegration) {
     this.profilingContextIntegration = profilingContextIntegration;
@@ -67,6 +76,9 @@ final class ScopeStack {
         curScope.afterActivated();
       }
     }
+    if (LogicalTasks.CONFIGURED && (changedTop || top == null)) {
+      syncLogicalTask();
+    }
     if (top == null) {
       onBecomeEmpty();
     }
@@ -82,6 +94,9 @@ final class ScopeStack {
     }
     top = scope;
     scope.afterActivated();
+    if (LogicalTasks.CONFIGURED) {
+      syncLogicalTask();
+    }
   }
 
   /** Fast check to see if the expectedScope is on top */
@@ -129,6 +144,83 @@ final class ScopeStack {
   void clear() {
     stack.clear();
     top = null;
+  }
+
+  /**
+   * Makes the CPA segment and profiler task id follow the top scope: a task pushed over another (a
+   * stolen fork-join task, a nested callback) ends the outer segment, which restarts on pop.
+   */
+  void syncLogicalTask() {
+    // unsampled fast path; a segment or task id left from a finished trace still gets closed
+    if (openSegment == null && profilerTaskId == 0 && !LogicalTasks.hasLiveTraces()) {
+      return;
+    }
+    LogicalTasks engine = LogicalTasks.active();
+    if (engine == null) {
+      return;
+    }
+    ContinuableScope scope = top;
+    LogicalTask task = scope != null ? LogicalTasks.taskOf(scope.context) : null;
+    LogicalTask segment;
+    if (task != null && task.isInline()) {
+      // an inline task (stream subtask, relay, dispatch) has no segment: the open one continues
+      segment = openSegment;
+    } else {
+      segment = task != null && task.ownsSegments() ? task : null;
+    }
+    if (segment != openSegment) {
+      long now = engine.currentTicks();
+      endOpenSegment(now);
+      openSegment = segment;
+      openSegmentStartTicks = now;
+      openSegmentSpanId = 0;
+      if (segment != null) {
+        AgentSpan span = scope.span();
+        openSegmentSpanId = span != null ? span.getSpanId() : 0;
+        segment.claimPool(LogicalTasks.poolIdOf(Thread.currentThread()));
+      }
+    }
+    int taskId = task != null ? task.id() : 0;
+    // set while sampled even when unchanged: clearing the profiler context may reset it
+    if (taskId != 0 || profilerTaskId != 0) {
+      engine.setCurrentTaskId(taskId);
+      profilerTaskId = taskId;
+    }
+  }
+
+  /**
+   * Called on the thread that swaps {@code previous} out for this stack: closes the segment open on
+   * {@code previous} (a virtual thread unmounting ends its segment) and syncs this stack's top.
+   */
+  void takeOverLogicalTask(ScopeStack previous) {
+    LogicalTasks engine = LogicalTasks.active();
+    if (engine == null) {
+      return;
+    }
+    previous.endOpenSegment(engine.currentTicks());
+    profilerTaskId = previous.profilerTaskId;
+    previous.profilerTaskId = 0;
+    syncLogicalTask();
+  }
+
+  /** Called on a virtual thread about to unmount: ends its segment and clears the carrier's id. */
+  void suspendLogicalTask() {
+    LogicalTasks engine = LogicalTasks.active();
+    if (engine == null) {
+      return;
+    }
+    endOpenSegment(engine.currentTicks());
+    if (profilerTaskId != 0) {
+      engine.setCurrentTaskId(0);
+      profilerTaskId = 0;
+    }
+  }
+
+  private void endOpenSegment(long endTicks) {
+    if (openSegment != null) {
+      openSegment.emitSegment(openSegmentSpanId, openSegmentStartTicks, endTicks);
+      openSegment = null;
+    }
   }
 
   /** Notifies profiler that this thread has a context now */

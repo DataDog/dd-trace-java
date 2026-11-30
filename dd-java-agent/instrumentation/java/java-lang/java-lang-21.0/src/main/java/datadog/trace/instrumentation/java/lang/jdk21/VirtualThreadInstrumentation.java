@@ -22,6 +22,7 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.InstrumentationContext;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter;
 import datadog.trace.bootstrap.instrumentation.java.lang.VirtualThreadState;
 import java.util.Collection;
@@ -74,7 +75,10 @@ public final class VirtualThreadInstrumentation extends InstrumenterModule.Conte
   private static final String[] PRELOAD_CLASS_NAMES = {
     VIRTUAL_THREAD_STATE_CLASS_NAME,
     "datadog.trace.core.scopemanager.ScopeContext",
-    "datadog.trace.core.scopemanager.ScopeStack"
+    "datadog.trace.core.scopemanager.ScopeStack",
+    "datadog.trace.bootstrap.instrumentation.api.LogicalTasks",
+    "datadog.trace.bootstrap.instrumentation.api.LogicalTask",
+    "datadog.trace.bootstrap.instrumentation.api.LogicalTraceState"
   };
 
   public VirtualThreadInstrumentation() {
@@ -141,7 +145,12 @@ public final class VirtualThreadInstrumentation extends InstrumenterModule.Conte
       if (!VirtualThreadState.shouldPropagateContext(task)) {
         return;
       }
-      VirtualThreadState state = new VirtualThreadState(context, context.capture());
+      ContextContinuation continuation = context.capture();
+      if (LogicalTasks.CONFIGURED) {
+        // the virtual thread runs its own CPA task, forked from the creating thread's task
+        context = LogicalTasks.taskContext(continuation, task, context);
+      }
+      VirtualThreadState state = new VirtualThreadState(context, continuation);
       ContextStore<Object, Object> store =
           InstrumentationContext.get(VIRTUAL_THREAD_CLASS_NAME, VIRTUAL_THREAD_STATE_CLASS_NAME);
       store.put(virtualThread, state);

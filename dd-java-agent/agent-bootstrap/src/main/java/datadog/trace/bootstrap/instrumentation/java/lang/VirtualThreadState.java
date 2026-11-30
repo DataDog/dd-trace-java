@@ -9,6 +9,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.GenericClassValue;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 
 /**
@@ -22,8 +23,8 @@ import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
  * every mount/unmount is costly on the virtual-thread park/unpark hot path. On JDK 22 and later the
  * context is instead seeded once when the virtual thread starts running, then follows the thread
  * across park/unpark and carrier migration via its virtual-thread-aware {@code ThreadLocal} scope
- * stack. The profiler context, which is keyed by carrier thread, is rebound on mount and cleared on
- * unmount.
+ * stack. The profiler context and CPA task id, which are keyed by carrier thread, are rebound on
+ * mount and cleared on unmount.
  *
  * <p>JDK 21 retains the per-mount path because early update releases enter {@code run(Runnable)} on
  * the carrier thread before the first mount. Using one implementation for all JDK 21 updates avoids
@@ -90,10 +91,16 @@ public final class VirtualThreadState {
     if (profilingContext.isThreadContextBindingRequired()) {
       profilingContext.setContext(Context.current());
     }
+    if (LogicalTasks.CONFIGURED) {
+      LogicalTasks.onMount();
+    }
   }
 
   /** Clears carrier-local profiler state before the virtual thread unmounts. */
   public static void onUnmountWithoutStore() {
+    if (LogicalTasks.CONFIGURED) {
+      LogicalTasks.onUnmount();
+    }
     ProfilingContextIntegration profilingContext = AgentTracer.get().getProfilingContext();
     if (profilingContext.isThreadContextBindingRequired()) {
       profilingContext.setContext(Context.root());

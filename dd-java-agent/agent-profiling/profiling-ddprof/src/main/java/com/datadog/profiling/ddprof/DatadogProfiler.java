@@ -18,6 +18,7 @@ import static com.datadog.profiling.ddprof.DatadogProfilerConfig.getWallCollapsi
 import static com.datadog.profiling.ddprof.DatadogProfilerConfig.getWallContextFilter;
 import static com.datadog.profiling.ddprof.DatadogProfilerConfig.getWallInterval;
 import static com.datadog.profiling.ddprof.DatadogProfilerConfig.isAllocationProfilingEnabled;
+import static com.datadog.profiling.ddprof.DatadogProfilerConfig.isCpaEnabled;
 import static com.datadog.profiling.ddprof.DatadogProfilerConfig.isCpuProfilerEnabled;
 import static com.datadog.profiling.ddprof.DatadogProfilerConfig.isLiveHeapSizeTrackingEnabled;
 import static com.datadog.profiling.ddprof.DatadogProfilerConfig.isMemoryLeakProfilingEnabled;
@@ -44,11 +45,13 @@ import com.datadog.profiling.controller.OngoingRecording;
 import com.datadog.profiling.utils.ProfilingMode;
 import com.datadoghq.profiler.ContextSetter;
 import com.datadoghq.profiler.JavaProfiler;
+import com.datadoghq.profiler.LogicalTaskBridge;
 import datadog.environment.JavaVirtualMachine;
 import datadog.libs.ddprof.DdprofLibraryLoader;
 import datadog.trace.api.config.ProfilingConfig;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink;
 import datadog.trace.bootstrap.instrumentation.api.TaskWrapper;
 import datadog.trace.util.Strings;
 import datadog.trace.util.TempLocationManager;
@@ -505,6 +508,9 @@ public final class DatadogProfiler {
       if (interval != null && !interval.isEmpty()) {
         cmd.append('=').append(interval);
       }
+    }
+    if (isCpaEnabled(configProvider)) {
+      cmd.append(",cpa=true");
     }
     if (profilerOptions != null && !profilerOptions.isEmpty()) {
       String mergedOptions =
@@ -1019,6 +1025,22 @@ public final class DatadogProfiler {
 
   public void recordSetting(String name, String value, String unit) {
     profiler.recordSetting(name, value, unit);
+  }
+
+  /**
+   * Returns the CPA event sink, or {@link LogicalTaskSink#NOOP} when CPA is disabled or the loaded
+   * ddprof lacks the CPA hooks (reported once).
+   */
+  public LogicalTaskSink logicalTaskSink() {
+    if (!isCpaEnabled(configProvider)) {
+      return LogicalTaskSink.NOOP;
+    }
+    LogicalTaskBridge bridge =
+        new LogicalTaskBridge(profiler, reason -> log.warn(SEND_TELEMETRY, reason));
+    bridge.reportIfUnsupported();
+    return bridge.isSupported()
+        ? new DatadogLogicalTaskSink(profiler, bridge)
+        : LogicalTaskSink.NOOP;
   }
 
   public QueueTimeTracker newQueueTimeTracker() {

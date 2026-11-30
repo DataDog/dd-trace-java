@@ -43,6 +43,11 @@ public interface ProfilingContextIntegration extends Profiling, EndpointCheckpoi
     return Stateful.DEFAULT;
   }
 
+  /** Returns the sink for critical-path (CPA) events, or {@link LogicalTaskSink#NOOP}. */
+  default LogicalTaskSink logicalTaskSink() {
+    return LogicalTaskSink.NOOP;
+  }
+
   default int encode(CharSequence constant) {
     return 0;
   }

@@ -4,6 +4,7 @@ import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFil
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.ExcludeType.FORK_JOIN_TASK;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.ExcludeType.RUNNABLE;
 import static datadog.trace.instrumentation.java.completablefuture.AsyncTaskInstrumentation.CLASS_NAMES;
+import static datadog.trace.instrumentation.java.completablefuture.CompletableFutureUniCompletionInstrumentation.COMPLETABLE_FUTURE;
 import static datadog.trace.instrumentation.java.completablefuture.CompletableFutureUniCompletionInstrumentation.UNI_COMPLETION;
 import static java.util.Arrays.asList;
 
@@ -13,6 +14,7 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ConcurrentState;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.LogicalFutureState;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.State;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -33,6 +35,7 @@ public class CompletableFutureModule extends InstrumenterModule.ContextTracking
     final Map<String, String> context = new HashMap<>();
     context.put("java.util.concurrent.ForkJoinTask", State.class.getName());
     context.put(UNI_COMPLETION, ConcurrentState.class.getName());
+    context.put(COMPLETABLE_FUTURE, LogicalFutureState.class.getName());
     return context;
   }
 
@@ -97,6 +100,7 @@ public class CompletableFutureModule extends InstrumenterModule.ContextTracking
     return asList(
         new AsyncTaskInstrumentation(),
         new CompletableFutureUniCompletionInstrumentation(),
-        new CompletableFutureUniCompletionSubclassInstrumentation());
+        new CompletableFutureUniCompletionSubclassInstrumentation(),
+        new CompletableFutureCombinatorInstrumentation());
   }
 }

@@ -6,6 +6,10 @@ plugins {
   id 'dd-trace-java.module.internal-library'
 }
 
+// native-library loading glue, untested in this module before LogicalTaskBridgeTest enabled
+// coverage verification; profiler smoke tests exercise it
+excludedClassesCoverage += ['datadog.libs.ddprof.DdprofLibraryLoader*']
+
 dependencies {
   // This module provides the ddprof library as an api dependency
   // so that other modules can easily depend on it.

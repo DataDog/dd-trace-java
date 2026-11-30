@@ -1,0 +1,490 @@
+package completablefuture;
+
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.COMPLETE;
+import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.FORK;
+import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.JOIN_AND;
+import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.JOIN_OR;
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import datadog.context.ContextScope;
+import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.test.junit.utils.config.WithConfig;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Forked: {@link LogicalTasks#CONFIGURED} is read once per JVM. */
+@WithConfig(key = PROFILING_CPA_ENABLED, value = "true")
+class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest {
+  private final RecordingSink sink = new RecordingSink();
+  // typed Object: test class signatures must not name bootstrap classes
+  private Object engine;
+  private ExecutorService executor;
+  private ExecutorService stageExecutor;
+
+  @BeforeEach
+  void installEngine() {
+    assertTrue(LogicalTasks.CONFIGURED);
+    LogicalTasks installed = new LogicalTasks(sink, 1.0, 2000, SECONDS.toNanos(60));
+    LogicalTasks.install(installed);
+    engine = installed;
+    AtomicInteger threads = new AtomicInteger();
+    executor =
+        Executors.newFixedThreadPool(
+            4, r -> new Thread(r, "cpa-pool-" + threads.incrementAndGet()));
+    stageExecutor =
+        Executors.newFixedThreadPool(
+            2, r -> new Thread(r, "stage-pool-" + threads.incrementAndGet()));
+  }
+
+  @AfterEach
+  void uninstallEngine() {
+    LogicalTasks.uninstall((LogicalTasks) engine);
+    executor.shutdownNow();
+    stageExecutor.shutdownNow();
+  }
+
+  @Test
+  void asyncStageGetsOneTaskAndACompleteEdgeFromItsSource() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+
+    underRoot(() -> {
+      CompletableFuture<String> supplied = CompletableFuture.supplyAsync(await(release), executor);
+      CompletableFuture<Integer> applied = supplied.thenApplyAsync(String::length, executor);
+      release.countDown();
+      return applied;
+    });
+
+    assertEquals(2, sink.edgesOfKind(FORK).size(), "one task per stage, none twice");
+    assertEquals(edge(1, 2, FORK), sink.edgesOfKind(FORK).get(0));
+    assertEquals(edge(1, 3, FORK), sink.edgesOfKind(FORK).get(1));
+    assertEquals(listOf(edge(2, 3, COMPLETE)), sink.edgesOfKind(COMPLETE));
+    assertEquals(setOf(2, 3), sink.segmentTaskIds());
+    assertTrue(
+        sink.taskTypes.contains(
+            CompletableFutureLogicalTaskForkedTest.class.getName() + "$$Lambda"));
+    assertTrue(sink.poolIds.contains("cpa-pool-"));
+  }
+
+  @Test
+  void allOfJoinsEveryInputIntoTheDependentStage() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+
+    underRoot(() -> {
+      CompletableFuture<?>[] inputs = {
+        CompletableFuture.supplyAsync(await(release), executor),
+        CompletableFuture.supplyAsync(await(release), executor),
+        CompletableFuture.supplyAsync(await(release), executor)
+      };
+      CompletableFuture<String> joined =
+          CompletableFuture.allOf(inputs).thenApplyAsync(ignored -> "done", executor);
+      release.countDown();
+      return joined;
+    });
+
+    assertEquals(4, sink.edgesOfKind(FORK).size(), "relays of allOf are not tasks");
+    assertEquals(
+        listOf(edge(2, 5, JOIN_AND), edge(3, 5, JOIN_AND), edge(4, 5, JOIN_AND)),
+        sink.edgesOfKind(JOIN_AND));
+    assertTrue(sink.edgesOfKind(COMPLETE).isEmpty());
+  }
+
+  @Test
+  void anyOfJoinsEveryInputAsAnOrJoin() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+
+    underRoot(() -> {
+      CompletableFuture<String> first = CompletableFuture.supplyAsync(await(release), executor);
+      CompletableFuture<String> second = CompletableFuture.supplyAsync(await(release), executor);
+      CompletableFuture<String> joined =
+          CompletableFuture.anyOf(first, second).thenApplyAsync(String::valueOf, executor);
+      release.countDown();
+      return joined;
+    });
+
+    assertEquals(listOf(edge(2, 4, JOIN_OR), edge(3, 4, JOIN_OR)), sink.edgesOfKind(JOIN_OR));
+    assertEquals(3, sink.edgesOfKind(FORK).size());
+  }
+
+  @Test
+  void thenCombineJoinsBothInputs() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+
+    underRoot(() -> {
+      CompletableFuture<String> left = CompletableFuture.supplyAsync(await(release), executor);
+      CompletableFuture<String> right = CompletableFuture.supplyAsync(await(release), executor);
+      CompletableFuture<String> combined = left.thenCombineAsync(right, String::concat, executor);
+      release.countDown();
+      return combined;
+    });
+
+    assertEquals(listOf(edge(2, 4, JOIN_AND), edge(3, 4, JOIN_AND)), sink.edgesOfKind(JOIN_AND));
+    assertEquals(3, sink.edgesOfKind(FORK).size());
+  }
+
+  @Test
+  void alreadyCompletedInputIsAnExternalInput() throws Exception {
+    underRoot(
+        () -> CompletableFuture.completedFuture("x").thenApplyAsync(String::length, executor));
+
+    assertEquals(listOf(edge(1, 2, FORK)), sink.edgesOfKind(FORK));
+    assertEquals(listOf(edge(0, 2, COMPLETE)), sink.edgesOfKind(COMPLETE));
+  }
+
+  @Test
+  void applicationCompletedFutureNamesItsCompleter() throws Exception {
+    underRoot(() -> {
+      CompletableFuture<String> promise = new CompletableFuture<>();
+      CompletableFuture<Integer> applied = promise.thenApplyAsync(String::length, executor);
+      assertTrue(sink.edgesOfKind(COMPLETE).isEmpty(), "the completer is not known yet");
+      promise.complete("value");
+      return applied;
+    });
+
+    assertEquals(listOf(edge(1, 2, COMPLETE)), sink.edgesOfKind(COMPLETE));
+  }
+
+  @Test
+  void cancelledFutureReleasesItsWaitingDependents() throws Exception {
+    underRoot(() -> {
+      CompletableFuture<String> promise = new CompletableFuture<>();
+      CompletableFuture<Integer> applied = promise.thenApplyAsync(String::length, executor);
+      promise.cancel(false);
+      return applied.handleAsync((value, error) -> error, executor);
+    });
+
+    // the handle stage (task 3) adds its own COMPLETE edge from task 2
+    assertEquals(listOf(edge(1, 2, COMPLETE), edge(2, 3, COMPLETE)), sink.edgesOfKind(COMPLETE));
+  }
+
+  @Test
+  void inputCompletedByAJdkInternalPathStillGetsItsEdge() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+    // supplied outside any trace: no producer, and AsyncSupply completes it internally
+    CompletableFuture<String> shared = CompletableFuture.supplyAsync(await(release), executor);
+
+    underRoot(() -> {
+      CompletableFuture<Integer> applied = shared.thenApplyAsync(String::length, executor);
+      release.countDown();
+      return applied;
+    });
+
+    assertEquals(listOf(edge(1, 2, FORK)), sink.edgesOfKind(FORK));
+    assertEquals(listOf(edge(0, 2, COMPLETE)), sink.edgesOfKind(COMPLETE));
+  }
+
+  @Test
+  void composeOfACompletedFutureWaitsForTheReturnedFuture() throws Exception {
+    underRoot(() -> {
+      CompletableFuture<String> promise = new CompletableFuture<>();
+      // the compose callback runs inline, and a UniRelay completes the result from the promise
+      CompletableFuture<String> composed =
+          CompletableFuture.completedFuture("x").thenCompose(x -> promise);
+      CompletableFuture<Integer> applied = composed.thenApplyAsync(String::length, executor);
+      promise.complete("value");
+      return applied;
+    });
+
+    assertEquals(listOf(edge(1, 2, FORK)), sink.edgesOfKind(FORK));
+    assertEquals(listOf(edge(1, 2, COMPLETE)), sink.edgesOfKind(COMPLETE));
+  }
+
+  @Test
+  void composeEdgeComesFromTheProducerOfTheReturnedFuture() throws Exception {
+    CountDownLatch releaseFirst = new CountDownLatch(1);
+    CountDownLatch releaseInner = new CountDownLatch(1);
+    AtomicReference<CompletableFuture<String>> inner = new AtomicReference<>();
+
+    underRoot(() -> {
+      CompletableFuture<Integer> applied =
+          CompletableFuture.supplyAsync(await(releaseFirst), executor)
+              .thenCompose(x -> {
+                inner.set(CompletableFuture.supplyAsync(await(releaseInner), executor));
+                return inner.get();
+              })
+              .thenApplyAsync(String::length, executor);
+      releaseFirst.countDown();
+      // release the inner supplier once thenCompose relays its result from the inner future
+      long deadline = System.nanoTime() + SECONDS.toNanos(10);
+      while ((inner.get() == null || inner.get().getNumberOfDependents() == 0)
+          && System.nanoTime() < deadline) {
+        Thread.yield();
+      }
+      releaseInner.countDown();
+      return applied;
+    });
+
+    // tasks: 2 first supplier, 3 compose callback, 4 thenApplyAsync, 5 inner supplier
+    assertEquals(
+        listOf(edge(1, 2, FORK), edge(1, 3, FORK), edge(1, 4, FORK), edge(3, 5, FORK)),
+        sink.edgesOfKind(FORK));
+    assertEquals(listOf(edge(2, 3, COMPLETE), edge(5, 4, COMPLETE)), sink.edgesOfKind(COMPLETE));
+  }
+
+  @Test
+  void allOfWaitsForAPendingInputWithoutProducer() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+
+    underRoot(() -> {
+      CompletableFuture<String> promise = new CompletableFuture<>();
+      CompletableFuture<String> joined =
+          CompletableFuture.allOf(CompletableFuture.supplyAsync(await(release), executor), promise)
+              .thenApplyAsync(ignored -> "done", executor);
+      release.countDown();
+      promise.complete("late");
+      return joined;
+    });
+
+    // the promise is completed by the root task, after the join was built
+    assertEquals(listOf(edge(2, 3, JOIN_AND), edge(1, 3, JOIN_AND)), sink.edgesOfKind(JOIN_AND));
+  }
+
+  @Test
+  void nestedAllOfJoinsTheInnerInputs() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+
+    underRoot(() -> {
+      CompletableFuture<Void> inner =
+          CompletableFuture.allOf(
+              CompletableFuture.supplyAsync(await(release), executor),
+              CompletableFuture.supplyAsync(await(release), executor));
+      CompletableFuture<String> joined =
+          CompletableFuture.allOf(inner, CompletableFuture.supplyAsync(await(release), executor))
+              .thenApplyAsync(ignored -> "done", executor);
+      release.countDown();
+      return joined;
+    });
+
+    assertEquals(
+        listOf(edge(2, 5, JOIN_AND), edge(3, 5, JOIN_AND), edge(4, 5, JOIN_AND)),
+        sink.edgesOfKind(JOIN_AND));
+  }
+
+  @Test
+  void allOfBeyondTheRememberedInputsStillGetsOneEdgePerInput() throws Exception {
+    int inputs = 300; // above the inputs a join remembers
+    underRoot(() -> {
+      CompletableFuture<?>[] done = new CompletableFuture<?>[inputs];
+      for (int i = 0; i < inputs; i++) {
+        done[i] = CompletableFuture.completedFuture(i);
+      }
+      return CompletableFuture.allOf(done).thenApplyAsync(ignored -> "done", executor);
+    });
+
+    List<List<Long>> joins = sink.edgesOfKind(JOIN_AND);
+    assertEquals(inputs, joins.size());
+    assertTrue(joins.stream().allMatch(e -> e.get(0) == 0L && e.get(1) == 2L));
+  }
+
+  @Test
+  void deferredAsyncStageIsReadyWhenDispatchedAndRunsOnlyOnItsPool() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+
+    underRoot(() -> {
+      CompletableFuture<Integer> applied =
+          CompletableFuture.supplyAsync(await(release), executor)
+              .thenApplyAsync(String::length, stageExecutor);
+      release.countDown();
+      return applied;
+    });
+
+    List<long[]> supplier = sink.segmentsOf(2);
+    List<long[]> stage = sink.segmentsOf(3);
+    assertEquals(1, supplier.size());
+    assertEquals(1, stage.size(), "claiming the stage on the supplier thread is no segment");
+    assertEquals("stage-pool-", sink.poolOf(3));
+    // ready when the completing supplier dispatched it, not when it was registered
+    long ready = stage.get(0)[0];
+    assertTrue(ready > supplier.get(0)[1], "ready " + ready + " after the supplier started");
+    assertTrue(ready < stage.get(0)[1], "ready " + ready + " before the stage started");
+    assertTrue(supplier.get(0)[0] != 0, "a supplier is dispatched when it is created");
+  }
+
+  @Test
+  void inlineStageHasUnknownReadiness() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+
+    underRoot(() -> {
+      CompletableFuture<Integer> applied =
+          CompletableFuture.supplyAsync(await(release), executor).thenApply(String::length);
+      release.countDown();
+      return applied;
+    });
+
+    List<long[]> stage = sink.segmentsOf(3);
+    assertEquals(1, stage.size());
+    assertEquals(0, stage.get(0)[0], "an inline stage waits on its input, not in a queue");
+  }
+
+  @Test
+  void unsampledTraceGetsNoEdges() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+    CompletableFuture<?>[] inputs = {
+      CompletableFuture.supplyAsync(await(release), executor),
+      CompletableFuture.supplyAsync(await(release), executor)
+    };
+    CompletableFuture<String> joined =
+        CompletableFuture.allOf(inputs).thenApplyAsync(ignored -> "done", executor);
+    release.countDown();
+    joined.get(10, SECONDS);
+
+    assertTrue(sink.edges.isEmpty());
+    assertTrue(sink.segmentTaskIds().isEmpty());
+  }
+
+  private void underRoot(Supplier<CompletableFuture<?>> body) throws Exception {
+    AgentSpan root = startSpan("test", "root.op");
+    CompletableFuture<?> result;
+    try (ContextScope ignored = activateSpan(root)) {
+      result = body.get();
+    }
+    result.get(10, SECONDS);
+    // segments are emitted when the worker scope closes, which can trail the future's completion
+    sink.awaitSegmentsQuiet();
+    root.finish();
+  }
+
+  private static Supplier<String> await(CountDownLatch release) {
+    return () -> {
+      try {
+        release.await(10, SECONDS);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      return "v";
+    };
+  }
+
+  private static List<Long> edge(int from, int to, byte kind) {
+    List<Long> edge = new ArrayList<>();
+    edge.add((long) from);
+    edge.add((long) to);
+    edge.add((long) kind);
+    return edge;
+  }
+
+  @SafeVarargs
+  private static <T> List<T> listOf(T... values) {
+    List<T> list = new ArrayList<>();
+    for (T value : values) {
+      list.add(value);
+    }
+    return list;
+  }
+
+  private static Set<Integer> setOf(Integer... values) {
+    Set<Integer> set = new HashSet<>();
+    for (Integer value : values) {
+      set.add(value);
+    }
+    return set;
+  }
+
+  static final class RecordingSink implements LogicalTaskSink {
+    private final AtomicLong ticks = new AtomicLong();
+    final List<long[]> edges = new ArrayList<>();
+    final List<Integer> segments = new ArrayList<>();
+    // per segment: readyTicks, startTicks, endTicks, taskId
+    final List<long[]> segmentTicks = new ArrayList<>();
+    final List<String> segmentPools = new ArrayList<>();
+    final Set<String> taskTypes = new HashSet<>();
+    final Set<String> poolIds = new HashSet<>();
+    private volatile long lastSegmentNanos;
+
+    @Override
+    public long currentTicks() {
+      return ticks.incrementAndGet();
+    }
+
+    @Override
+    public void setCurrentTaskId(int taskId) {}
+
+    @Override
+    public synchronized void recordLogicalTask(
+        long localRootSpanId,
+        long spanId,
+        int taskId,
+        String taskType,
+        String poolId,
+        long readyTicks,
+        long startTicks,
+        long endTicks) {
+      if (taskId != 1) {
+        segments.add(taskId);
+        segmentTicks.add(new long[] {readyTicks, startTicks, endTicks, taskId});
+        segmentPools.add(poolId);
+        taskTypes.add(taskType);
+        poolIds.add(poolId);
+      }
+      lastSegmentNanos = System.nanoTime();
+    }
+
+    @Override
+    public synchronized void recordLogicalEdge(
+        long localRootSpanId, int fromTaskId, int toTaskId, byte kind) {
+      edges.add(new long[] {fromTaskId, toTaskId, kind});
+    }
+
+    synchronized List<List<Long>> edgesOfKind(byte kind) {
+      List<List<Long>> matching = new ArrayList<>();
+      for (long[] edge : edges) {
+        if (edge[2] == kind) {
+          matching.add(edge((int) edge[0], (int) edge[1], kind));
+        }
+      }
+      return matching;
+    }
+
+    synchronized List<long[]> segmentsOf(int taskId) {
+      List<long[]> matching = new ArrayList<>();
+      for (long[] segment : segmentTicks) {
+        if (segment[3] == taskId) {
+          matching.add(segment);
+        }
+      }
+      return matching;
+    }
+
+    synchronized String poolOf(int taskId) {
+      for (int i = 0; i < segmentTicks.size(); i++) {
+        if (segmentTicks.get(i)[3] == taskId) {
+          return segmentPools.get(i);
+        }
+      }
+      return null;
+    }
+
+    synchronized Set<Integer> segmentTaskIds() {
+      return new HashSet<>(segments);
+    }
+
+    void awaitSegmentsQuiet() throws InterruptedException {
+      Thread.sleep(100);
+      long deadline = System.nanoTime() + SECONDS.toNanos(5);
+      while (System.nanoTime() < deadline
+          && System.nanoTime() - lastSegmentNanos < SECONDS.toNanos(1) / 5) {
+        Thread.sleep(20);
+      }
+    }
+  }
+}

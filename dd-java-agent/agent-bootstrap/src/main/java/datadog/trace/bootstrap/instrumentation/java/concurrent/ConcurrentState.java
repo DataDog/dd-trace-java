@@ -7,6 +7,7 @@ import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.ContextStore;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import javax.annotation.Nullable;
 import org.slf4j.Logger;
@@ -59,6 +60,24 @@ public final class ConcurrentState {
     return state.activateAndContinueContinuation();
   }
 
+  /**
+   * Activates like {@link #activateAndContinueContinuation} for a call that cannot run the task,
+   * only claim it and hand it to its executor ({@code dispatching}), so no CPA segment opens.
+   */
+  @Nullable
+  public static <K> ContextScope activateForDispatch(
+      ContextStore<K, ConcurrentState> contextStore, K key, boolean dispatching) {
+    final ConcurrentState state = contextStore.get(key);
+    if (state == null) {
+      return null;
+    }
+    final ContextContinuation continuation = CONTINUATION.get(state);
+    if (continuation != null && continuation != CLAIMED) {
+      return LogicalTasks.resumeForDispatch(continuation, dispatching);
+    }
+    return null;
+  }
+
   public static <K> void closeScope(
       ContextStore<K, ConcurrentState> contextStore,
       K key,
@@ -86,6 +105,26 @@ public final class ConcurrentState {
       return;
     }
     state.cancelAndClearContinuation();
+  }
+
+  /** Names the CPA task of the captured continuation after the callback it will run. */
+  public void describeLogicalTask(final Object callback) {
+    LogicalTasks.describe(CONTINUATION.get(this), callback);
+  }
+
+  /** Returns the id of the CPA task of the captured continuation, or 0. */
+  public int logicalTaskId() {
+    return LogicalTasks.taskIdOf(CONTINUATION.get(this));
+  }
+
+  /** Marks the CPA task's readiness unknown: it waits on inputs and is stamped when dispatched. */
+  public void deferLogicalTaskReadiness() {
+    LogicalTasks.deferReady(CONTINUATION.get(this));
+  }
+
+  /** Runs the captured continuation's CPA task under its parent (internal relay completions). */
+  public void inlineLogicalTask() {
+    LogicalTasks.inline(CONTINUATION.get(this));
   }
 
   private boolean captureAndSetContinuation(final Context context) {

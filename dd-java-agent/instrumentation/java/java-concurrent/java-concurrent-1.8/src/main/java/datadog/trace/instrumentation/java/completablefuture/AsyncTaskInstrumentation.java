@@ -8,8 +8,12 @@ import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
+import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.InstrumentationContext;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.LogicalFutureState;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.State;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ForkJoinTask;
 import net.bytebuddy.asm.Advice;
 
@@ -41,8 +45,23 @@ public final class AsyncTaskInstrumentation
 
   public static class Construct {
     @Advice.OnMethodExit(suppress = Throwable.class)
-    public static void construct(@Advice.This ForkJoinTask<?> task) {
-      capture(InstrumentationContext.get(ForkJoinTask.class, State.class), task);
+    public static void construct(
+        @Advice.This ForkJoinTask<?> task,
+        @Advice.FieldValue("fn") Object callback,
+        @Advice.FieldValue("dep") CompletableFuture<?> future) {
+      ContextStore<ForkJoinTask, State> contextStore =
+          InstrumentationContext.get(ForkJoinTask.class, State.class);
+      // name the CPA task after the user callback, not the internal AsyncSupply/AsyncRun
+      capture(contextStore, task, callback);
+      if (LogicalTasks.CONFIGURED) {
+        State state = contextStore.get(task);
+        if (state != null) {
+          LogicalFutureState.recordProducer(
+              InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
+              future,
+              state.logicalTaskId());
+        }
+      }
     }
   }
 

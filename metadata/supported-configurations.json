@@ -2977,6 +2977,38 @@
         "aliases": []
       }
     ],
+    "DD_PROFILING_CPA_BUDGET": [
+      {
+        "version": "A",
+        "type": "int",
+        "default": "2000",
+        "aliases": []
+      }
+    ],
+    "DD_PROFILING_CPA_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
+    "DD_PROFILING_CPA_SAMPLE_RATE": [
+      {
+        "version": "A",
+        "type": "decimal",
+        "default": "0.05",
+        "aliases": []
+      }
+    ],
+    "DD_PROFILING_CPA_TTL": [
+      {
+        "version": "A",
+        "type": "int",
+        "default": "60",
+        "aliases": []
+      }
+    ],
     "DD_PROFILING_DDPROF_ALLOC_ENABLED": [
       {
         "version": "A",

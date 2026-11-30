@@ -5,6 +5,7 @@ import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFil
 
 import datadog.context.Context;
 import datadog.trace.bootstrap.ContextStore;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,6 +48,8 @@ public final class ExecutorInstrumentationUtils {
           "continuation was already set for {} in context {}, no continuation captured.",
           task,
           context);
+    } else if (LogicalTasks.CONFIGURED) {
+      state.describeLogicalTask(task);
     }
     return state;
   }

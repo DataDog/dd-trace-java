@@ -24,6 +24,9 @@ import datadog.trace.api.scopemanager.ScopeListener;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTraceCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
 import datadog.trace.bootstrap.instrumentation.api.NoopContinuation;
 import datadog.trace.bootstrap.instrumentation.api.NoopScope;
 import datadog.trace.bootstrap.instrumentation.api.ProfilerContext;
@@ -48,7 +51,7 @@ import org.slf4j.LoggerFactory;
  * from being reported even if all related spans are finished. It also delegates to other
  * ScopeInterceptors to provide additional functionality.
  */
-public final class ContinuableScopeManager {
+public final class ContinuableScopeManager implements LogicalTasks.ThreadHooks {
 
   static final Logger log = LoggerFactory.getLogger(ContinuableScopeManager.class);
   static final RatelimitedLogger ratelimitedLog = new RatelimitedLogger(log, 1, MINUTES);
@@ -400,8 +403,21 @@ public final class ContinuableScopeManager {
       newScope.beforeActivated();
       newScope.afterActivated();
     }
+    if (LogicalTasks.CONFIGURED && oldStack != newStack) {
+      newStack.takeOverLogicalTask(oldStack);
+    }
 
     return new ScopeContext(oldStack);
+  }
+
+  @Override
+  public void onMount() {
+    scopeStack().syncLogicalTask();
+  }
+
+  @Override
+  public void onUnmount() {
+    scopeStack().suspendLogicalTask();
   }
 
   public ContextContinuation capture(@Nonnull Context context) {
@@ -421,7 +437,20 @@ public final class ContinuableScopeManager {
     } else {
       traceCollector = AgentTracer.NoopAgentTraceCollector.INSTANCE;
     }
+    if (LogicalTasks.CONFIGURED) {
+      LogicalTask task = forkLogicalTask(context, traceCollector);
+      if (task != null) {
+        return new LogicalScopeContinuation(this, context, CONTEXT, traceCollector, task)
+            .register();
+      }
+    }
     return new ScopeContinuation(this, context, CONTEXT, traceCollector).register();
+  }
+
+  private static LogicalTask forkLogicalTask(Context context, AgentTraceCollector collector) {
+    LogicalTasks engine = LogicalTasks.active();
+    LogicalTraceState trace = engine != null ? collector.getLogicalTraceState() : null;
+    return trace != null ? engine.fork(context, trace) : null;
   }
 
   /** Saves a context and the caller's scope boundary for a later swap. */

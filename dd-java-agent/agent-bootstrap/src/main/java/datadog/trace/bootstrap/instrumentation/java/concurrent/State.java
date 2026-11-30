@@ -6,6 +6,7 @@ import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.trace.api.profiling.Timing;
 import datadog.trace.bootstrap.ContextStore;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import javax.annotation.Nullable;
 
@@ -38,6 +39,16 @@ public final class State {
       return true;
     }
     return false;
+  }
+
+  /** Names the CPA task of the captured continuation after the task it was captured for. */
+  public void describeLogicalTask(final Object task) {
+    LogicalTasks.describe(CONTINUATION.get(this), task);
+  }
+
+  /** Returns the id of the CPA task of the captured continuation, or 0. */
+  public int logicalTaskId() {
+    return LogicalTasks.taskIdOf(CONTINUATION.get(this));
   }
 
   public boolean setOrCancelContinuation(final ContextContinuation continuation) {

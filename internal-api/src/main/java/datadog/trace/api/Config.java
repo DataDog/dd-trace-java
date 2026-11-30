@@ -532,6 +532,14 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_VERY_OL
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_BACKPRESSURE_SAMPLE_LIMIT_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_BACKPRESSURE_SAMPLING_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_BACKPRESSURE_SAMPLING_ENABLED_DEFAULT;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET_DEFAULT;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED_DEFAULT;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE_DEFAULT;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_TTL;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_TTL_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_DEBUG_UPLOAD_COMPRESSION;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_DEBUG_UPLOAD_COMPRESSION_DEFAULT;
@@ -1144,6 +1152,10 @@ public class Config {
   private final boolean profilingExcludeAgentThreads;
   private final boolean profilingUploadSummaryOn413Enabled;
   private final boolean profilingRecordExceptionMessage;
+  private final boolean profilingCpaEnabled;
+  private final double profilingCpaSampleRate;
+  private final int profilingCpaBudget;
+  private final int profilingCpaTtl;
 
   private final boolean crashTrackingAgentless;
   private final Map<String, String> crashTrackingTags;
@@ -2619,6 +2631,14 @@ public class Config {
     profilingUploadSummaryOn413Enabled =
         configProvider.getBoolean(
             PROFILING_UPLOAD_SUMMARY_ON_413, PROFILING_UPLOAD_SUMMARY_ON_413_DEFAULT);
+
+    profilingCpaEnabled =
+        configProvider.getBoolean(PROFILING_CPA_ENABLED, PROFILING_CPA_ENABLED_DEFAULT);
+    profilingCpaSampleRate =
+        configProvider.getDouble(PROFILING_CPA_SAMPLE_RATE, PROFILING_CPA_SAMPLE_RATE_DEFAULT);
+    profilingCpaBudget =
+        configProvider.getInteger(PROFILING_CPA_BUDGET, PROFILING_CPA_BUDGET_DEFAULT);
+    profilingCpaTtl = configProvider.getInteger(PROFILING_CPA_TTL, PROFILING_CPA_TTL_DEFAULT);
 
     crashTrackingAgentless =
         configProvider.getBoolean(CRASH_TRACKING_AGENTLESS, CRASH_TRACKING_AGENTLESS_DEFAULT);
@@ -4386,6 +4406,23 @@ public class Config {
 
   public boolean isProfilingUploadSummaryOn413Enabled() {
     return profilingUploadSummaryOn413Enabled;
+  }
+
+  public boolean isProfilingCpaEnabled() {
+    return profilingCpaEnabled;
+  }
+
+  public double getProfilingCpaSampleRate() {
+    return profilingCpaSampleRate;
+  }
+
+  public int getProfilingCpaBudget() {
+    return profilingCpaBudget;
+  }
+
+  /** CPA per-trace time-to-live, in seconds. */
+  public int getProfilingCpaTtl() {
+    return profilingCpaTtl;
   }
 
   public boolean isProfilingRecordExceptionMessage() {
@@ -7143,6 +7180,14 @@ public class Config {
         + profilingExceptionHistogramMaxCollectionSize
         + ", profilingExcludeAgentThreads="
         + profilingExcludeAgentThreads
+        + ", profilingCpaEnabled="
+        + profilingCpaEnabled
+        + ", profilingCpaSampleRate="
+        + profilingCpaSampleRate
+        + ", profilingCpaBudget="
+        + profilingCpaBudget
+        + ", profilingCpaTtl="
+        + profilingCpaTtl
         + ", otelThreadContextEnabled="
         + otelThreadContextEnabled
         + ", crashTrackingTags="

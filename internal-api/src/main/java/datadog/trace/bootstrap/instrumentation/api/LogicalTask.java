@@ -1,0 +1,209 @@
+package datadog.trace.bootstrap.instrumentation.api;
+
+import datadog.context.Context;
+import datadog.context.ContextKey;
+import datadog.context.ContextScope;
+import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
+import javax.annotation.Nullable;
+
+/**
+ * A CPA task: the root span's task, or work forked from a task. A forked task stays pending until
+ * named ({@link #describe}) or first run ({@link #resolve}); then it gets an id and a FORK edge, or
+ * goes inline (stream subtask, child cap, spent trace) and runs under its parent's id.
+ */
+public final class LogicalTask {
+  /** Context key holding the task that the context's work belongs to. */
+  public static final ContextKey<LogicalTask> CONTEXT_KEY = ContextKey.named("dd-logical-task");
+
+  /** Recorded children per task; later children run inline so fan-out cannot drain the budget. */
+  static final int MAX_CHILDREN = 256;
+
+  private static final int PENDING = 0;
+  private static final int INLINE = -1;
+
+  private static final AtomicIntegerFieldUpdater<LogicalTask> CHILDREN =
+      AtomicIntegerFieldUpdater.newUpdater(LogicalTask.class, "children");
+
+  final LogicalTraceState trace;
+
+  /** The recorded task this one was forked from; {@code null} only for the root task. */
+  @Nullable final LogicalTask parent;
+
+  private volatile long readyTicks;
+  private volatile int id;
+  private volatile int children;
+  private volatile String taskType;
+  private volatile String poolId;
+
+  private LogicalTask(LogicalTraceState trace, LogicalTask parent, long readyTicks, int id) {
+    this.trace = trace;
+    this.parent = parent;
+    this.readyTicks = readyTicks;
+    this.id = id;
+  }
+
+  static LogicalTask root(LogicalTraceState trace) {
+    return new LogicalTask(trace, null, trace.rootStartTicks, LogicalTraceState.ROOT_TASK_ID);
+  }
+
+  /** Creates a pending child; {@code parent} must be a recorded (non-inline) task. */
+  static LogicalTask pendingChild(LogicalTask parent, long readyTicks) {
+    return new LogicalTask(parent.trace, parent, readyTicks, PENDING);
+  }
+
+  public LogicalTraceState trace() {
+    return trace;
+  }
+
+  /** Returns the id that samples carry while this task runs; 0 while still pending. */
+  public int id() {
+    int current = id;
+    return current == INLINE ? parent.id : current;
+  }
+
+  /** Returns the recorded task whose id {@link #id()} reports. */
+  LogicalTask recorded() {
+    return id == INLINE ? parent : this;
+  }
+
+  /** Whether this task's activations are emitted as its own segments; the root has an anchor. */
+  public boolean ownsSegments() {
+    return id > LogicalTraceState.ROOT_TASK_ID;
+  }
+
+  /** Whether this task runs under its parent's id and has no segments of its own. */
+  public boolean isInline() {
+    return id == INLINE;
+  }
+
+  /** Returns an inline task under this task's parent, for activations that run none of its work. */
+  public LogicalTask dispatchView() {
+    return new LogicalTask(trace, parent, 0, INLINE);
+  }
+
+  long readyTicks() {
+    return readyTicks;
+  }
+
+  /** Marks the readiness as unknown (0): the task waits on inputs, not in a queue. */
+  void deferReady() {
+    readyTicks = 0;
+  }
+
+  /** Stamps the readiness now, when the task is handed to its executor. */
+  void markReady() {
+    readyTicks = trace.sink.currentTicks();
+  }
+
+  String taskType() {
+    return taskType;
+  }
+
+  String poolId() {
+    return poolId;
+  }
+
+  /** Names the task from the forked object's class and records it, or inlines stream subtasks. */
+  void describe(@Nullable Class<?> type) {
+    if (id != PENDING || type == null) {
+      return;
+    }
+    synchronized (this) {
+      if (id == PENDING) {
+        if (LogicalTasks.runsInline(type)) {
+          id = INLINE;
+        } else {
+          taskType = LogicalTasks.taskType(type);
+          mint();
+        }
+      }
+    }
+  }
+
+  /** Makes a still-pending task run under its parent without being recorded. */
+  void inline() {
+    if (id != PENDING) {
+      return;
+    }
+    synchronized (this) {
+      if (id == PENDING) {
+        id = INLINE;
+      }
+    }
+  }
+
+  /** Records a task that no call site described, naming it {@code fallbackType}. */
+  public void resolve(String fallbackType) {
+    if (id != PENDING) {
+      return;
+    }
+    synchronized (this) {
+      if (id == PENDING) {
+        if (taskType == null) {
+          taskType = fallbackType;
+        }
+        mint();
+      }
+    }
+  }
+
+  /** Caller holds the monitor and saw {@code PENDING}. */
+  private void mint() {
+    if (trace.isLive() && parent.reserveChild()) {
+      int childId = trace.mintTaskId();
+      id = childId;
+      trace.emitEdge(parent.id, childId, LogicalTaskSink.FORK);
+    } else {
+      id = INLINE;
+    }
+  }
+
+  private boolean reserveChild() {
+    return CHILDREN.incrementAndGet(this) <= MAX_CHILDREN;
+  }
+
+  /** Sets the pool the task first ran on; later activations keep it. */
+  public void claimPool(String pool) {
+    if (poolId == null) {
+      poolId = pool;
+    }
+  }
+
+  /** Emits one active segment {@code [startTicks, endTicks]} when the trace budget allows it. */
+  public void emitSegment(long spanId, long startTicks, long endTicks) {
+    if (!ownsSegments() || !trace.tryEmit()) {
+      return;
+    }
+    String type = taskType;
+    String pool = poolId;
+    trace.sink.recordLogicalTask(
+        trace.localRootSpanId,
+        spanId,
+        id,
+        type != null ? type : "",
+        pool != null ? pool : "",
+        readyTicks,
+        startTicks,
+        endTicks);
+  }
+
+  /** Implemented by continuations that carry the task they will run. */
+  public interface Holder {
+    /** Returns the carried task, or {@code null}. */
+    LogicalTask logicalTask();
+
+    /** Returns the captured context with the carried task added, recording the task if needed. */
+    Context taskContext();
+
+    /**
+     * Resumes the captured context for a call that only hands the task to its executor: the task is
+     * inline there, so the calling thread's open segment continues and the task gets none.
+     */
+    ContextScope resumeForDispatch();
+  }
+
+  @Override
+  public String toString() {
+    return "LogicalTask{" + trace.localRootSpanId + "/" + id + " " + taskType + "}";
+  }
+}

@@ -264,6 +264,26 @@ public final class ProfilingConfig {
 
   public static final long PROFILING_QUEUEING_TIME_THRESHOLD_MILLIS_DEFAULT = 50;
 
+  /** Enables critical-path (CPA) logical task events and passes {@code cpa=true} to ddprof. */
+  public static final String PROFILING_CPA_ENABLED = "profiling.cpa.enabled";
+
+  public static final boolean PROFILING_CPA_ENABLED_DEFAULT = false;
+
+  /** Probability that a local root span starts a CPA-sampled trace. */
+  public static final String PROFILING_CPA_SAMPLE_RATE = "profiling.cpa.sample.rate";
+
+  public static final double PROFILING_CPA_SAMPLE_RATE_DEFAULT = 0.05;
+
+  /** Maximum number of CPA events emitted per sampled trace. */
+  public static final String PROFILING_CPA_BUDGET = "profiling.cpa.budget";
+
+  public static final int PROFILING_CPA_BUDGET_DEFAULT = 2000;
+
+  /** Seconds after which a sampled trace stops emitting CPA events. */
+  public static final String PROFILING_CPA_TTL = "profiling.cpa.ttl";
+
+  public static final int PROFILING_CPA_TTL_DEFAULT = 60;
+
   public static final String PROFILING_ULTRA_MINIMAL = "profiling.ultra.minimal";
 
   public static final String PROFILING_HEAP_HISTOGRAM_ENABLED = "profiling.heap.histogram.enabled";

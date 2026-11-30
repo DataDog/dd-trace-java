@@ -1,0 +1,386 @@
+package datadog.trace.bootstrap.instrumentation.java.concurrent;
+
+import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.COMPLETE;
+import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.JOIN_AND;
+import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.JOIN_OR;
+
+import datadog.context.Context;
+import datadog.trace.bootstrap.ContextStore;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
+import java.lang.ref.WeakReference;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
+import javax.annotation.Nullable;
+
+/**
+ * CPA view of a sampled {@link CompletableFuture}: the task of the stage that completes it, the
+ * future it relays ({@code thenCompose}), or the inputs of the join it stands for. A pending input
+ * that nothing describes gets its edge from whoever completes it, through any completion path.
+ */
+public final class LogicalFutureState {
+  public static final ContextStore.Factory<LogicalFutureState> FACTORY = LogicalFutureState::new;
+
+  /** Inputs remembered per join; later inputs still get an edge, from 0 (external). */
+  static final int MAX_INPUTS = 256;
+
+  /** Relays and joins resolved per edge; deeper inputs are external. */
+  private static final int MAX_DEPTH = 8;
+
+  private static final String UNI_COMPOSE = "java.util.concurrent.CompletableFuture$UniCompose";
+  private static final String UNI_COMPOSE_EXCEPTIONALLY = UNI_COMPOSE + "Exceptionally";
+
+  // all fields are guarded by this; contention is limited to the futures of sampled traces
+  private LogicalTraceState trace;
+  private int stageTaskId;
+  // a compose stage completes its future through the one its callback returns, known once it ran
+  private boolean composed;
+  private int relayTaskId;
+  // weak: a pending relayed future or join input holds dependents that lead back to this key
+  private WeakReference<CompletableFuture<?>> relay;
+  private int[] joinTasks;
+  private WeakReference<CompletableFuture<?>>[] joinRefs;
+  private int joinOverflow;
+  private byte joinKind;
+
+  private LogicalFutureState() {}
+
+  /** Records that the task {@code taskId} of the current trace completes {@code future}. */
+  public static void recordProducer(
+      ContextStore<CompletableFuture, LogicalFutureState> store,
+      CompletableFuture<?> future,
+      int taskId) {
+    recordStage(store, future, taskId, null);
+  }
+
+  /** Records that the stage {@code completion}, run by the task {@code taskId}, completes it. */
+  public static void recordStage(
+      ContextStore<CompletableFuture, LogicalFutureState> store,
+      CompletableFuture<?> future,
+      int taskId,
+      @Nullable Object completion) {
+    if (taskId == 0 || future == null) {
+      return;
+    }
+    LogicalTask current = LogicalTasks.taskOf(Context.current());
+    if (current != null) {
+      String type = completion != null ? completion.getClass().getName() : null;
+      boolean composed = UNI_COMPOSE.equals(type) || UNI_COMPOSE_EXCEPTIONALLY.equals(type);
+      store.getOrCreate(future, FACTORY).setStage(current.trace(), taskId, composed);
+    }
+  }
+
+  /** Records that {@code target} completes when {@code source} does ({@code UniRelay}). */
+  public static void recordRelay(
+      ContextStore<CompletableFuture, LogicalFutureState> store,
+      CompletableFuture<?> target,
+      CompletableFuture<?> source) {
+    if (target == null || source == null) {
+      return;
+    }
+    LogicalTask current = LogicalTasks.taskOf(Context.current());
+    if (current == null) {
+      return;
+    }
+    LogicalTraceState trace = current.trace();
+    int simple = simpleTaskIn(store, source, trace);
+    store
+        .getOrCreate(target, FACTORY)
+        .setRelay(trace, simple > 0 ? simple : 0, simple > 0 ? null : source);
+  }
+
+  /**
+   * Called when a combinator on {@code source} (and {@code other}, for two-input stages) returned
+   * {@code result}: emits one edge per input towards the task of the stage completing {@code
+   * result}. A stage that already ran inline in the caller has no task and gets no edge.
+   */
+  public static void onStage(
+      ContextStore<CompletableFuture, LogicalFutureState> store,
+      CompletableFuture<?> source,
+      Object other,
+      Object result,
+      boolean all) {
+    if (!(result instanceof CompletableFuture)) {
+      return;
+    }
+    LogicalTask current = LogicalTasks.taskOf(Context.current());
+    if (current == null) {
+      return;
+    }
+    LogicalTraceState trace = current.trace();
+    LogicalFutureState state = store.get((CompletableFuture<?>) result);
+    int stageTaskId = state != null ? state.stageTaskIn(trace) : 0;
+    if (stageTaskId == 0) {
+      return;
+    }
+    if (other == null) {
+      emitInput(store, trace, source, stageTaskId, COMPLETE, 0);
+    } else {
+      byte kind = all ? JOIN_AND : JOIN_OR;
+      emitInput(store, trace, source, stageTaskId, kind, 0);
+      emitInput(store, trace, other, stageTaskId, kind, 0);
+    }
+  }
+
+  /** Records {@code joined} as the AND ({@code allOf}) or OR ({@code anyOf}) join of inputs. */
+  @SuppressWarnings("unchecked")
+  public static void onJoin(
+      ContextStore<CompletableFuture, LogicalFutureState> store,
+      CompletableFuture<?>[] inputs,
+      CompletableFuture<?> joined,
+      boolean all) {
+    if (inputs == null || joined == null) {
+      return;
+    }
+    LogicalTask current = LogicalTasks.taskOf(Context.current());
+    if (current == null) {
+      return;
+    }
+    LogicalTraceState trace = current.trace();
+    int count = Math.min(inputs.length, MAX_INPUTS);
+    int[] tasks = new int[count];
+    WeakReference<CompletableFuture<?>>[] refs = null;
+    for (int i = 0; i < count; i++) {
+      CompletableFuture<?> input = inputs[i];
+      int simple = input != null ? simpleTaskIn(store, input, trace) : 0;
+      if (simple > 0) {
+        tasks[i] = simple;
+      } else if (simple < 0 || (input != null && !isDone(input))) {
+        // a relay, a nested join or a pending input: resolved when a stage depends on the join
+        if (refs == null) {
+          refs = new WeakReference[count];
+        }
+        refs[i] = new WeakReference<CompletableFuture<?>>(input);
+      } // else done with no producer in this trace: an external input (0)
+    }
+    store
+        .getOrCreate(joined, FACTORY)
+        .setJoin(trace, tasks, refs, inputs.length - count, all ? JOIN_AND : JOIN_OR);
+  }
+
+  /**
+   * Returns the task of the one stage known to complete {@code future} (> 0), -1 when a relay or
+   * join needs resolving later, and 0 when nothing in {@code trace} describes it.
+   */
+  private static int simpleTaskIn(
+      ContextStore<CompletableFuture, LogicalFutureState> store,
+      CompletableFuture<?> future,
+      LogicalTraceState trace) {
+    LogicalFutureState state = store.get(future);
+    return state != null ? state.simpleTaskIn(trace) : 0;
+  }
+
+  /** Emits the edges from {@code input} into {@code toTaskId}, now or once the input completes. */
+  static void emitInput(
+      ContextStore<CompletableFuture, LogicalFutureState> store,
+      LogicalTraceState trace,
+      @Nullable Object input,
+      int toTaskId,
+      byte kind,
+      int depth) {
+    if (!(input instanceof CompletableFuture) || depth > MAX_DEPTH) {
+      trace.emitEdge(0, toTaskId, kind); // a foreign CompletionStage is an external input
+      return;
+    }
+    CompletableFuture<?> future = (CompletableFuture<?>) input;
+    if (emitKnown(store, trace, future, toTaskId, kind, depth)) {
+      return;
+    }
+    if (isDone(future)) {
+      trace.emitEdge(0, toTaskId, kind);
+    } else {
+      Waiter.register(store, trace, future, toTaskId, kind, depth);
+    }
+  }
+
+  /** Emits the edges that the state of {@code future} describes; false if it describes none. */
+  private static boolean emitKnown(
+      ContextStore<CompletableFuture, LogicalFutureState> store,
+      LogicalTraceState trace,
+      CompletableFuture<?> future,
+      int toTaskId,
+      byte kind,
+      int depth) {
+    LogicalFutureState state = store.get(future);
+    if (state == null) {
+      return false;
+    }
+    int stage;
+    boolean composed;
+    int relayTask;
+    CompletableFuture<?> relayed;
+    int[] tasks;
+    WeakReference<CompletableFuture<?>>[] refs;
+    int overflow;
+    byte inputKind;
+    synchronized (state) {
+      if (state.trace != trace) {
+        return false;
+      }
+      stage = state.stageTaskId;
+      composed = state.composed;
+      relayTask = state.relayTaskId;
+      relayed = state.relay != null ? state.relay.get() : null;
+      tasks = state.joinTasks;
+      refs = state.joinRefs;
+      overflow = state.joinOverflow;
+      inputKind = state.joinKind;
+    }
+    if (tasks != null) {
+      // inputs of a nested join keep that join's kind, so an AND over ORs stays exact
+      for (int i = 0; i < tasks.length; i++) {
+        CompletableFuture<?> input = refs != null && refs[i] != null ? refs[i].get() : null;
+        if (input != null) {
+          emitInput(store, trace, input, toTaskId, inputKind, depth + 1);
+        } else {
+          trace.emitEdge(tasks[i], toTaskId, inputKind);
+        }
+      }
+      for (int i = 0; i < overflow; i++) {
+        trace.emitEdge(0, toTaskId, inputKind);
+      }
+      return true;
+    }
+    if (relayTask != 0) {
+      trace.emitEdge(relayTask, toTaskId, kind);
+      return true;
+    }
+    if (relayed != null) {
+      emitInput(store, trace, relayed, toTaskId, kind, depth + 1);
+      return true;
+    }
+    if (composed && !isDone(future)) {
+      return false; // the relayed future is unknown until the compose callback ran
+    }
+    if (stage != 0) {
+      trace.emitEdge(stage, toTaskId, kind);
+      return true;
+    }
+    return false;
+  }
+
+  /** {@code isDone()} that treats futures refusing it (JDK {@code MinimalStage}) as pending. */
+  private static boolean isDone(CompletableFuture<?> future) {
+    try {
+      return future.isDone();
+    } catch (UnsupportedOperationException e) {
+      return false;
+    }
+  }
+
+  /** Caller holds the monitor; a future reused by another trace forgets the previous one. */
+  private void reset(LogicalTraceState trace) {
+    if (this.trace != trace) {
+      this.trace = trace;
+      stageTaskId = 0;
+      composed = false;
+      relayTaskId = 0;
+      relay = null;
+      joinTasks = null;
+      joinRefs = null;
+      joinOverflow = 0;
+    }
+  }
+
+  private synchronized void setStage(LogicalTraceState trace, int taskId, boolean composed) {
+    reset(trace);
+    this.stageTaskId = taskId;
+    this.composed = composed;
+  }
+
+  private synchronized void setRelay(
+      LogicalTraceState trace, int taskId, @Nullable CompletableFuture<?> source) {
+    reset(trace);
+    this.relayTaskId = taskId;
+    this.relay = source != null ? new WeakReference<CompletableFuture<?>>(source) : null;
+  }
+
+  private synchronized void setJoin(
+      LogicalTraceState trace,
+      int[] tasks,
+      WeakReference<CompletableFuture<?>>[] refs,
+      int overflow,
+      byte kind) {
+    reset(trace);
+    this.joinTasks = tasks;
+    this.joinRefs = refs;
+    this.joinOverflow = overflow;
+    this.joinKind = kind;
+  }
+
+  private synchronized int stageTaskIn(LogicalTraceState expected) {
+    return trace == expected ? stageTaskId : 0;
+  }
+
+  private synchronized int simpleTaskIn(LogicalTraceState expected) {
+    if (trace != expected) {
+      return 0;
+    }
+    if (joinTasks != null || relay != null || composed) {
+      return -1;
+    }
+    return relayTaskId != 0 ? relayTaskId : stageTaskId;
+  }
+
+  /**
+   * Dependent of a pending input that nothing describes. It runs on the thread that completes the
+   * input, through a public {@code complete*} or a JDK-internal path, and names that thread's task
+   * as the source. It captures no context, so it is not a CPA task itself.
+   */
+  static final class Waiter
+      implements BiConsumer<Object, Throwable>, SkipCompletableFutureContextCapture {
+    private final ContextStore<CompletableFuture, LogicalFutureState> store;
+    private final LogicalTraceState trace;
+    private final CompletableFuture<?> future;
+    private final int toTaskId;
+    private final byte kind;
+    private final int depth;
+    // set while registering: a completion racing the registration is an already-done input
+    private volatile Thread registrar = Thread.currentThread();
+
+    private Waiter(
+        ContextStore<CompletableFuture, LogicalFutureState> store,
+        LogicalTraceState trace,
+        CompletableFuture<?> future,
+        int toTaskId,
+        byte kind,
+        int depth) {
+      this.store = store;
+      this.trace = trace;
+      this.future = future;
+      this.toTaskId = toTaskId;
+      this.kind = kind;
+      this.depth = depth;
+    }
+
+    static void register(
+        ContextStore<CompletableFuture, LogicalFutureState> store,
+        LogicalTraceState trace,
+        CompletableFuture<?> future,
+        int toTaskId,
+        byte kind,
+        int depth) {
+      Waiter waiter = new Waiter(store, trace, future, toTaskId, kind, depth);
+      try {
+        future.whenComplete(waiter);
+      } catch (RuntimeException e) {
+        trace.emitEdge(0, toTaskId, kind); // a subclass refusing dependents: an external input
+      } finally {
+        waiter.registrar = null;
+      }
+    }
+
+    @Override
+    public void accept(Object value, Throwable error) {
+      // a compose's relayed future is known by now
+      if (emitKnown(store, trace, future, toTaskId, kind, depth)) {
+        return;
+      }
+      LogicalTask completer =
+          registrar == Thread.currentThread() ? null : LogicalTasks.taskOf(Context.current());
+      trace.emitEdge(
+          completer != null && completer.trace() == trace ? completer.id() : 0, toTaskId, kind);
+    }
+  }
+}

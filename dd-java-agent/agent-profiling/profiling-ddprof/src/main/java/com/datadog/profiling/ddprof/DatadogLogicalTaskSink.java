@@ -1,0 +1,45 @@
+package com.datadog.profiling.ddprof;
+
+import com.datadoghq.profiler.JavaProfiler;
+import com.datadoghq.profiler.LogicalTaskBridge;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink;
+
+/** Writes CPA events through ddprof; ticks come from the clock ddprof stamps JFR events with. */
+final class DatadogLogicalTaskSink implements LogicalTaskSink {
+  private final JavaProfiler profiler;
+  private final LogicalTaskBridge bridge;
+
+  DatadogLogicalTaskSink(JavaProfiler profiler, LogicalTaskBridge bridge) {
+    this.profiler = profiler;
+    this.bridge = bridge;
+  }
+
+  @Override
+  public long currentTicks() {
+    return profiler.getCurrentTicks();
+  }
+
+  @Override
+  public void setCurrentTaskId(int taskId) {
+    bridge.setCurrentTaskId(taskId);
+  }
+
+  @Override
+  public void recordLogicalTask(
+      long localRootSpanId,
+      long spanId,
+      int taskId,
+      String taskType,
+      String poolId,
+      long readyTicks,
+      long startTicks,
+      long endTicks) {
+    bridge.recordLogicalTask(
+        localRootSpanId, spanId, taskId, taskType, poolId, readyTicks, startTicks, endTicks);
+  }
+
+  @Override
+  public void recordLogicalEdge(long localRootSpanId, int fromTaskId, int toTaskId, byte kind) {
+    bridge.recordLogicalEdge(localRootSpanId, fromTaskId, toTaskId, kind);
+  }
+}

@@ -1,0 +1,161 @@
+package com.datadoghq.profiler;
+
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+
+/**
+ * Bridge to the package-private CPA hooks of {@link JavaProfiler}, resolved once by name so older
+ * ddprof artifacts turn every call into a no-op. A {@link LinkageError} disables all hooks for the
+ * JVM; no call throws to its caller, since hooks run inside application scope activation.
+ */
+public final class LogicalTaskBridge {
+  /** Reported when CPA is requested but the loaded ddprof lacks one of the hook methods. */
+  public static final String MISSING_HOOKS =
+      "CPA is enabled but the loaded ddprof library does not provide the LogicalTask hooks;"
+          + " CPA events are disabled.";
+
+  /** Reported when a CPA hook exists but its native implementation fails to link. */
+  public static final String MISSING_NATIVE =
+      "A ddprof LogicalTask hook has no native implementation in the loaded ddprof library;"
+          + " CPA events are disabled.";
+
+  private static final MethodHandle SET_CURRENT_TASK_ID =
+      findVirtual(JavaProfiler.class, "setCurrentTaskId", void.class, int.class);
+  private static final MethodHandle RECORD_LOGICAL_TASK =
+      findVirtual(
+          JavaProfiler.class,
+          "recordLogicalTask",
+          void.class,
+          long.class,
+          long.class,
+          int.class,
+          String.class,
+          String.class,
+          long.class,
+          long.class,
+          long.class);
+  private static final MethodHandle RECORD_LOGICAL_EDGE =
+      findVirtual(
+          JavaProfiler.class,
+          "recordLogicalEdge",
+          void.class,
+          long.class,
+          int.class,
+          int.class,
+          byte.class);
+
+  // the native library is loaded once per JVM, so one linkage failure disables every bridge
+  private static volatile boolean linkageFailed;
+  private static final AtomicBoolean REPORTED = new AtomicBoolean();
+
+  private final JavaProfiler profiler;
+  private final Consumer<String> unsupportedReporter;
+
+  /**
+   * @param unsupportedReporter receives {@link #MISSING_HOOKS} or {@link #MISSING_NATIVE} at most
+   *     once per JVM across all bridge instances
+   */
+  public LogicalTaskBridge(JavaProfiler profiler, Consumer<String> unsupportedReporter) {
+    this.profiler = profiler;
+    this.unsupportedReporter = unsupportedReporter;
+  }
+
+  /** Returns whether all three CPA hooks resolved and none failed to link. */
+  public boolean isSupported() {
+    return !linkageFailed
+        && SET_CURRENT_TASK_ID != null
+        && RECORD_LOGICAL_TASK != null
+        && RECORD_LOGICAL_EDGE != null;
+  }
+
+  /** Reports {@link #MISSING_HOOKS} unless every hook resolved; call only when CPA is enabled. */
+  public void reportIfUnsupported() {
+    if (!isSupported()) {
+      report(MISSING_HOOKS);
+    }
+  }
+
+  /** Sets the task id that samples of the calling thread carry. */
+  public void setCurrentTaskId(int taskId) {
+    if (!isSupported()) {
+      return;
+    }
+    try {
+      SET_CURRENT_TASK_ID.invokeExact(profiler, taskId);
+    } catch (Throwable t) {
+      onFailure(t);
+    }
+  }
+
+  /** Records one active segment of a logical task. */
+  public void recordLogicalTask(
+      long localRootSpanId,
+      long spanId,
+      int taskId,
+      String taskType,
+      String poolId,
+      long readyTicks,
+      long startTicks,
+      long endTicks) {
+    if (!isSupported()) {
+      return;
+    }
+    try {
+      RECORD_LOGICAL_TASK.invokeExact(
+          profiler,
+          localRootSpanId,
+          spanId,
+          taskId,
+          taskType,
+          poolId,
+          readyTicks,
+          startTicks,
+          endTicks);
+    } catch (Throwable t) {
+      onFailure(t);
+    }
+  }
+
+  /** Records a dependency edge between two logical tasks. */
+  public void recordLogicalEdge(long localRootSpanId, int fromTaskId, int toTaskId, byte kind) {
+    if (!isSupported()) {
+      return;
+    }
+    try {
+      RECORD_LOGICAL_EDGE.invokeExact(profiler, localRootSpanId, fromTaskId, toTaskId, kind);
+    } catch (Throwable t) {
+      onFailure(t);
+    }
+  }
+
+  private void onFailure(Throwable t) {
+    if (t instanceof LinkageError) {
+      linkageFailed = true;
+      report(MISSING_NATIVE);
+    }
+    // any other failure, VM errors included, loses one event: it must not reach application code
+  }
+
+  private void report(String reason) {
+    if (REPORTED.compareAndSet(false, true)) {
+      try {
+        unsupportedReporter.accept(reason);
+      } catch (RuntimeException ignored) {
+        // reached from scope activation: a failing reporter must not reach application code
+      }
+    }
+  }
+
+  static MethodHandle findVirtual(
+      Class<?> targetClass, String methodName, Class<?> returnType, Class<?>... parameterTypes) {
+    try {
+      return MethodHandles.lookup()
+          .findVirtual(targetClass, methodName, MethodType.methodType(returnType, parameterTypes));
+    } catch (NoSuchMethodException | IllegalAccessException ignored) {
+      return null;
+    }
+  }
+}

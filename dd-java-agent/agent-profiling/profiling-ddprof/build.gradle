@@ -23,6 +23,8 @@ excludedClassesCoverage += [
   // although it is quite well covered jacoco complains about branch coverage due to exception handlers
   'com.datadog.profiling.ddprof.DatadogProfilerRecording',
   'com.datadog.profiling.ddprof.DatadogProfilerRecordingData',
+  // only built over a ddprof that ships the CPA hooks, which the pinned release does not
+  'com.datadog.profiling.ddprof.DatadogLogicalTaskSink',
 ]
 
 // TODO: Cover these classes, then remove them from the coverage baseline (APMLP-2263)

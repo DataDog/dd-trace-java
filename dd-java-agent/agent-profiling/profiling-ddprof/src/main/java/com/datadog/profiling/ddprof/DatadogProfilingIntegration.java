@@ -7,6 +7,7 @@ import datadog.trace.api.profiling.ProfilingContextAttribute;
 import datadog.trace.api.profiling.ProfilingScope;
 import datadog.trace.api.profiling.Timing;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink;
 import datadog.trace.bootstrap.instrumentation.api.ProfilerContext;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 
@@ -60,6 +61,11 @@ public class DatadogProfilingIntegration implements ProfilingContextIntegration 
   @Override
   public Stateful newScopeState(ProfilerContext profilerContext) {
     return contextManager;
+  }
+
+  @Override
+  public LogicalTaskSink logicalTaskSink() {
+    return DDPROF.logicalTaskSink();
   }
 
   @Override

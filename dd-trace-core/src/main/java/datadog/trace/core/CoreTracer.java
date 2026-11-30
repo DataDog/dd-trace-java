@@ -73,6 +73,9 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpanLink;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import datadog.trace.bootstrap.instrumentation.api.BlackHoleSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.bootstrap.instrumentation.api.SpanAttributes;
 import datadog.trace.bootstrap.instrumentation.api.SpanLink;
@@ -248,6 +251,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   private final boolean disableSamplingMechanismValidation;
   private final TimeSource timeSource;
   private final ProfilingContextIntegration profilingContextIntegration;
+  private final LogicalTasks logicalTasks;
   private final boolean injectBaggageAsTags;
   private final boolean injectLinksAsTags;
   private final boolean flushOnClose;
@@ -330,6 +334,41 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
         requestContext.close();
       } catch (IOException e) {
         log.warn("Error closing request context data", e);
+      }
+    }
+  }
+
+  /** Installs the CPA engine when configured and the profiler provides the CPA hooks. */
+  private static LogicalTasks installLogicalTasks(
+      Config config,
+      ProfilingContextIntegration profilingContextIntegration,
+      ContinuableScopeManager scopeManager) {
+    if (!LogicalTasks.CONFIGURED) {
+      return null;
+    }
+    LogicalTaskSink sink = profilingContextIntegration.logicalTaskSink();
+    if (sink == LogicalTaskSink.NOOP) {
+      log.debug("CPA is enabled but the profiler does not provide the CPA hooks");
+      return null;
+    }
+    LogicalTasks engine =
+        new LogicalTasks(
+            sink,
+            config.getProfilingCpaSampleRate(),
+            config.getProfilingCpaBudget(),
+            SECONDS.toNanos(config.getProfilingCpaTtl()));
+    engine.bindThreadHooks(scopeManager);
+    LogicalTasks.install(engine);
+    return engine;
+  }
+
+  /** Samples a new local trace for CPA; must run before the root span is visible elsewhere. */
+  void startLogicalTrace(DDSpan root, DDSpanContext rootContext) {
+    LogicalTasks engine = LogicalTasks.active();
+    if (engine != null) {
+      LogicalTraceState state = engine.sampleRoot(root.getSpanId());
+      if (state != null) {
+        rootContext.getTraceCollector().setLogicalTraceState(state);
       }
     }
   }
@@ -938,6 +977,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
     this.profilingContextIntegration = profilingContextIntegration;
     this.injectBaggageAsTags = injectBaggageAsTags;
+    this.logicalTasks = installLogicalTasks(config, profilingContextIntegration, scopeManager);
     this.injectLinksAsTags = injectLinksAsTags;
     this.flushOnClose = flushOnClose;
     this.allowInferredServices = SpanNaming.instance().namingSchema().allowInferredServices();
@@ -1568,6 +1608,9 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   @Override
   public void close() {
+    if (logicalTasks != null) {
+      LogicalTasks.uninstall(logicalTasks);
+    }
     for (Runnable shutdownListener : shutdownListeners) {
       try {
         shutdownListener.run();
@@ -1781,6 +1824,9 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
         DDSpanContext spanContext) {
       DDSpan span = DDSpan.create(instrumentationName, timestampMicro, spanContext, links);
       if (span.isLocalRootSpan()) {
+        if (LogicalTasks.CONFIGURED) {
+          tracer.startLogicalTrace(span, spanContext);
+        }
         EndpointTracker tracker = tracer.onRootSpanStarted(span);
         if (tracker != null) {
           span.setEndpointTracker(tracker);
