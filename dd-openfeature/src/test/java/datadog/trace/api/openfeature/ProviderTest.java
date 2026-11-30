@@ -66,7 +66,6 @@ class ProviderTest {
     // run behind one composite hook, whose toString names them.
     final Set<String> hooks = new HashSet<>();
     for (final Hook<?> hook : provider.getProviderHooks()) {
-      hooks.add(hook.getClass().getSimpleName());
       hooks.add(hook.toString());
     }
     final String names = hooks.toString();

@@ -126,8 +126,7 @@ public class Provider extends EventProvider implements Metadata {
     // Precompute the immutable hook list once so getProviderHooks() (called on every evaluation)
     // allocates nothing, including when the gate is off.
     // The hooks all act at the finally stage, so they run behind one composite hook: the SDK sets
-    // up
-    // a hook context for each registered hook on every evaluation.
+    // up a hook context for each registered hook on every evaluation.
     final CompositeProviderHook.Builder hooks = new CompositeProviderHook.Builder();
     if (flagEvalMetricsHook != null) {
       hooks.addTelemetry(flagEvalMetricsHook);

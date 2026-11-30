@@ -6,6 +6,7 @@ import dev.openfeature.sdk.Hook;
 import dev.openfeature.sdk.HookContext;
 import dev.openfeature.sdk.Value;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -102,9 +103,7 @@ final class CompositeProviderHook implements Hook<Object> {
 
   /** The hooks behind this one, in the order they run. */
   List<Hook<Object>> hooks() {
-    final List<Hook<Object>> list = new ArrayList<>(this.hooks.length);
-    Collections.addAll(list, this.hooks);
-    return Collections.unmodifiableList(list);
+    return Collections.unmodifiableList(Arrays.asList(this.hooks));
   }
 
   @Override
@@ -170,7 +169,7 @@ final class CompositeProviderHook implements Hook<Object> {
     }
   }
 
-  static boolean isOptedOut(final EvaluationContext context) {
+  private static boolean isOptedOut(final EvaluationContext context) {
     final Value value = context == null ? null : context.getValue(OPT_OUT_PARAMETER);
     return value != null && value.isBoolean() && Boolean.TRUE.equals(value.asBoolean());
   }
