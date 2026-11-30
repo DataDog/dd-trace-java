@@ -2,18 +2,32 @@ plugins {
   id 'dd-trace-java.module.instrumentation'
 }
 
-// TODO (IDM): This temporary mirror unblocks master. Once a stable Maven repository serves
-// Restlet artifacts and version metadata, remove the override and re-enable local builds and
-// version-range Muzzle checks.
-def restletRepositoryDir = providers.gradleProperty('restletRepositoryDir')
+def baselineRestletVersion = '2.2.0'
+def latestRestletVersion = '2.4.4'
+
+muzzle {
+  [baselineRestletVersion, latestRestletVersion].each { version ->
+    pass {
+      group = 'org.restlet.jse'
+      module = 'org.restlet'
+      versions = version
+    }
+  }
+}
 
 repositories {
-  maven {
-    name = restletRepositoryDir.isPresent() ? 'restlet-mirror' : 'talend-restlet'
-    url = uri(restletRepositoryDir.getOrElse('https://maven.restlet.talend.com/'))
-    content {
-      includeModule 'org.restlet.jse', 'org.restlet'
-      includeModule 'org.restlet.jse', 'org.restlet.parent'
+  exclusiveContent {
+    forRepository {
+      maven {
+        name = 'vendored-restlet'
+        url = layout.projectDirectory.dir('vendor/maven').asFile
+        metadataSources {
+          artifact()
+        }
+      }
+    }
+    filter {
+      includeModule('org.restlet.jse', 'org.restlet')
     }
   }
 }
@@ -29,12 +43,12 @@ tasks.named("test", Test) {
 }
 
 dependencies {
-  compileOnly group: 'org.restlet.jse', name: 'org.restlet', version: '2.2.0'
+  compileOnly group: 'org.restlet.jse', name: 'org.restlet', version: baselineRestletVersion
 
-  testImplementation group: 'org.restlet.jse', name: 'org.restlet', version: '2.2.0'
+  testImplementation group: 'org.restlet.jse', name: 'org.restlet', version: baselineRestletVersion
 
   baseForkedTestImplementation sourceSets.test.output
 
-  latestDepTestImplementation group: 'org.restlet.jse', name: 'org.restlet', version: '2.4+'
+  latestDepTestImplementation group: 'org.restlet.jse', name: 'org.restlet', version: latestRestletVersion
   latestDepTestImplementation sourceSets.test.output
 }
