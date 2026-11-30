@@ -2,7 +2,6 @@ package datadog.trace.agent.tooling;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.ANY_CLASS_LOADER;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.hasClassNamed;
-import static datadog.trace.util.CollectionUtils.arrayContains;
 
 import datadog.trace.agent.tooling.context.FieldBackedContextMatcher;
 import java.util.BitSet;
@@ -160,9 +159,23 @@ abstract class MatchRecorder {
       // - we must re-transform those to preserve the original structural change
       if (matches.get(id)
           && null != classBeingRedefined
-          && !arrayContains(classBeingRedefined.getInterfaces(), structuralChangeMarker)) {
+          && !declaresMarker(classBeingRedefined.getInterfaces())) {
         matches.clear(id);
       }
+    }
+
+    /**
+     * Compares by name: a marker that isn't on the bootstrap class path is injected into the
+     * instrumented class's loader, so the class implements a copy, not the agent's marker class.
+     */
+    private boolean declaresMarker(Class<?>[] interfaces) {
+      String markerName = structuralChangeMarker.getName();
+      for (Class<?> declared : interfaces) {
+        if (markerName.equals(declared.getName())) {
+          return true;
+        }
+      }
+      return false;
     }
   }
 

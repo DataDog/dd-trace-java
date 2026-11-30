@@ -299,4 +299,140 @@ class FieldAccessorsTest {
             .newInstance(null, 0, 0L, new byte[0]);
     assertNull(((SampleFields) instance).$$DD$$__name());
   }
+
+  public interface WideName {
+    Object $$DD$$__name();
+  }
+
+  public interface NarrowName {
+    String $$DD$$__name();
+  }
+
+  /**
+   * Inherits two declarations that differ only in return type: the class must implement both, or a
+   * call through the wider one throws AbstractMethodError.
+   */
+  public interface BothNames extends WideName, NarrowName {}
+
+  @Test
+  void implementsEachInheritedReturnType() throws ReflectiveOperationException {
+    FieldAccessors accessors = new FieldAccessors(BothNames.class);
+    assertEquals(1, accessors.muzzleReference("Sample").fields.length);
+    Object instance = newSample(redefine(accessors));
+
+    assertEquals("n", ((NarrowName) instance).$$DD$$__name());
+    assertEquals("n", ((WideName) instance).$$DD$$__name());
+  }
+
+  public interface NumberName {
+    Number $$DD$$__name();
+  }
+
+  public interface DefaultName {
+    default String $$DD$$__name() {
+      return "default";
+    }
+  }
+
+  /**
+   * An interface extending {@code superinterfaces}, built without javac, which rejects the shapes
+   * below; separately compiled interfaces can still end up that way.
+   */
+  private static Class<?> extending(Class<?>... superinterfaces) {
+    return new ByteBuddy()
+        .makeInterface(superinterfaces)
+        .make()
+        .load(FieldAccessorsTest.class.getClassLoader(), ClassLoadingStrategy.Default.CHILD_FIRST)
+        .getLoaded();
+  }
+
+  @Test
+  void rejectsGettersOfOneFieldWithUnrelatedTypes() {
+    Class<?> unrelated = extending(NumberName.class, NarrowName.class);
+    assertThrows(IllegalArgumentException.class, () -> new FieldAccessors(unrelated));
+  }
+
+  @Test
+  void rejectsAGetterThatIsAlsoADefaultMethodOfAnUnrelatedInterface() {
+    // the JVM would choose between the two, and a generated getter would override both
+    Class<?> abstractAndDefault = extending(NarrowName.class, DefaultName.class);
+    assertThrows(IllegalArgumentException.class, () -> new FieldAccessors(abstractAndDefault));
+  }
+
+  /** Declares a method with a getter's name, as a library class could. */
+  public static class DeclaresGetterName {
+    private final String name;
+
+    public DeclaresGetterName(String name) {
+      this.name = name;
+    }
+
+    public String label() {
+      return "own " + name;
+    }
+  }
+
+  public interface LabelField {
+    @Field("name")
+    String label();
+  }
+
+  /** A different return type is still a collision: reflection could find either. */
+  public interface ObjectLabelField {
+    @Field("name")
+    Object label();
+  }
+
+  /** Inherits a method with a getter's name. */
+  public static class InheritsGetterName extends DeclaresGetterName {
+    private final String name;
+
+    public InheritsGetterName(String name) {
+      super(name);
+      this.name = name;
+    }
+  }
+
+  /** Inherits a method with a getter's name from an interface's default method. */
+  public interface HasLabel {
+    default String label() {
+      return "interface";
+    }
+  }
+
+  public static class InheritsDefaultGetterName implements HasLabel {
+    private final String name;
+
+    public InheritsDefaultGetterName(String name) {
+      this.name = name;
+    }
+  }
+
+  @Test
+  void leavesAClassWithAMethodOfAGettersNameAlone() throws ReflectiveOperationException {
+    for (Class<?> type :
+        new Class<?>[] {
+          DeclaresGetterName.class, InheritsGetterName.class, InheritsDefaultGetterName.class
+        }) {
+      for (Class<?> accessor : new Class<?>[] {LabelField.class, ObjectLabelField.class}) {
+        FieldAccessors accessors = new FieldAccessors(accessor);
+        assertFalse(
+            accessors.appliesTo(TypeDescription.ForLoadedType.of(type)), type + " " + accessor);
+        Object instance = redefine(type, accessors).getConstructor(String.class).newInstance("n");
+        assertFalse(accessor.isInstance(instance), type + " " + accessor);
+      }
+    }
+  }
+
+  /** A getter named like an {@code Object} method. */
+  public interface HashCodeField {
+    @Field("count")
+    int hashCode();
+  }
+
+  @Test
+  void leavesAClassAloneWhenAGetterWouldOverrideAnObjectMethod() {
+    FieldAccessors accessors = new FieldAccessors(HashCodeField.class);
+    assertFalse(accessors.appliesTo(TypeDescription.ForLoadedType.of(Sample.class)));
+  }
 }

@@ -304,20 +304,39 @@ public final class CombiningTransformerBuilder
   }
 
   /**
-   * Also injects the accessor interface into the instrumented class's loader, unless it's on the
-   * bootstrap class path or already one of the module's helpers. The injection is added to the same
-   * advice stack, just ahead of the accessors, so the interface is defined before the class that
-   * implements it, wherever the structural change ends up.
+   * Also injects the accessor interface into the instrumented class's loader, with the
+   * superinterfaces it needs from the module, unless they're on the bootstrap class path or already
+   * the module's helpers. The injection is added to the same advice stack, just ahead of the
+   * accessors, so the interfaces are defined before the class that implements them, wherever the
+   * structural change ends up. Skipped for a module with advice shading, which the build already
+   * rejects: the injected interface would be renamed, and the class would name the original.
    */
   @Override
   public void installFieldAccessors(Class<?> accessorInterface) {
-    if (accessorInterface.getClassLoader() != null
-        && !moduleHelperClassNames.contains(accessorInterface.getName())) {
+    if (adviceShader != null) {
+      return;
+    }
+    List<String> toInject = new ArrayList<>();
+    addModuleInterfaces(accessorInterface, toInject);
+    if (!toInject.isEmpty()) {
       advice.add(
           new HelperTransformer(
-              useAgentCodeSource, adviceShader, requestingName, accessorInterface.getName()));
+              useAgentCodeSource, adviceShader, requestingName, toInject.toArray(new String[0])));
     }
     applyAdvice(new FieldAccessors(accessorInterface));
+  }
+
+  /** Adds {@code type} and its superinterfaces that need injecting, superinterfaces first. */
+  private void addModuleInterfaces(Class<?> type, List<String> toInject) {
+    if (type.getClassLoader() == null
+        || moduleHelperClassNames.contains(type.getName())
+        || toInject.contains(type.getName())) {
+      return;
+    }
+    for (Class<?> superinterface : type.getInterfaces()) {
+      addModuleInterfaces(superinterface, toInject);
+    }
+    toInject.add(type.getName());
   }
 
   @Override

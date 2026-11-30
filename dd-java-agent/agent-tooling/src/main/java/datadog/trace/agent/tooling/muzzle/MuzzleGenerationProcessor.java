@@ -42,8 +42,8 @@ public final class MuzzleGenerationProcessor implements AdviceProcessor {
    * instruments, found by recording the module's type advice. Muzzle's bytecode scan can't see
    * them: the accessors are generated into the library class, not read by advice. Also checks that
    * each instrumentation installing accessors is a structural change marked by the accessor
-   * interface, which retransformation relies on, so a misdeclared module fails the build rather
-   * than an application.
+   * interface, which retransformation relies on, and that the module doesn't shade its advice, so a
+   * misdeclared module fails the build rather than an application.
    */
   static List<Reference> fieldAccessorReferences(InstrumenterModule module) {
     List<Reference> references = new ArrayList<>();
@@ -71,12 +71,28 @@ public final class MuzzleGenerationProcessor implements AdviceProcessor {
                   if (typeVisitor instanceof FieldAccessors) {
                     FieldAccessors accessors = (FieldAccessors) typeVisitor;
                     requireMarker(instrumenter, accessors);
+                    rejectShading(module, accessors);
                     references.add(anyOf(accessors, types));
                   }
                 }
               });
     }
     return references;
+  }
+
+  /**
+   * Advice shading renames the module's helpers as they're injected, but not the accessor interface
+   * the instrumented class is made to implement, so the two wouldn't match. Nothing needs both yet,
+   * so the build rejects the combination (and the installer skips it).
+   */
+  private static void rejectShading(InstrumenterModule module, FieldAccessors accessors) {
+    if (module.adviceShading() != null) {
+      throw new IllegalStateException(
+          module.getClass().getName()
+              + " installs field accessors "
+              + accessors.accessorInterfaceName()
+              + " and declares adviceShading(), which field accessors don't support");
+    }
   }
 
   private static void requireMarker(Instrumenter instrumenter, FieldAccessors accessors) {

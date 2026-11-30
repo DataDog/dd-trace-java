@@ -1,5 +1,6 @@
 package datadog.trace.agent.tooling.muzzle;
 
+import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -9,6 +10,7 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -132,5 +134,42 @@ class FieldAccessorMuzzleReferencesTest {
             IllegalStateException.class,
             () -> MuzzleGenerationProcessor.fieldAccessorReferences(new UnmarkedModule()));
     assertTrue(e.getMessage().contains("structuralChangeMarker"), e.getMessage());
+  }
+
+  /** Shades its advice, which would rename the injected accessor interface. */
+  static final class ShadedModule extends InstrumenterModule.Tracing
+      implements Instrumenter.ForSingleType, Instrumenter.WithStructuralChange {
+    ShadedModule() {
+      super("test-accessors-shaded");
+    }
+
+    @Override
+    public Map<String, String> adviceShading() {
+      return singletonMap("javax.jms", "jakarta.jms");
+    }
+
+    @Override
+    public Class<?> structuralChangeMarker() {
+      return SampleFields.class;
+    }
+
+    @Override
+    public String instrumentedType() {
+      return "com.example.Sample";
+    }
+
+    @Override
+    public void typeAdvice(TypeTransformer transformer) {
+      transformer.installFieldAccessors(SampleFields.class);
+    }
+  }
+
+  @Test
+  void aModuleThatShadesItsAdviceFailsTheBuild() {
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class,
+            () -> MuzzleGenerationProcessor.fieldAccessorReferences(new ShadedModule()));
+    assertTrue(e.getMessage().contains("adviceShading"), e.getMessage());
   }
 }

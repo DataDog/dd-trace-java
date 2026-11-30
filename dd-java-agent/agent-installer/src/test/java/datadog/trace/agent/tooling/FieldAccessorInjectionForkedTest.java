@@ -32,6 +32,8 @@ class FieldAccessorInjectionForkedTest {
 
   private static final String TARGET_CLASS_NAME =
       "datadog.trace.agent.tooling.FieldAccessorInjectionForkedTest$Target";
+  private static final String COVARIANT_TARGET_CLASS_NAME =
+      "datadog.trace.agent.tooling.FieldAccessorInjectionForkedTest$CovariantTarget";
 
   /** The accessor interface, a class of the "module" rather than of agent-bootstrap. */
   public interface TargetFields {
@@ -49,28 +51,84 @@ class FieldAccessorInjectionForkedTest {
     }
   }
 
+  /** A wider getter, which {@code NarrowFields} redeclares. */
+  public interface WideFields {
+    Object $$DD$$__name();
+  }
+
+  /** An accessor interface with a superinterface of the module: both must be injected. */
+  public interface NarrowFields extends WideFields {
+    @Override
+    String $$DD$$__name();
+  }
+
+  /** Another library class, never referenced as a class literal. */
+  public static class CovariantTarget {
+    private final String name;
+
+    public CovariantTarget(String name) {
+      this.name = name;
+    }
+  }
+
   @Test
   void injectsTheAccessorInterfaceIntoTheInstrumentedClassesLoader() throws Exception {
     Instrumentation instrumentation = ByteBuddyAgent.install();
     ClassInjector.enableClassInjection(instrumentation); // as the agent does at startup
-    ClassFileTransformer transformer = installTransformer(instrumentation, new AccessorModule());
+    ClassFileTransformer transformer =
+        installTransformer(
+            instrumentation, new AccessorModule(TARGET_CLASS_NAME, TargetFields.class));
     try {
-      // a loader with only the bootstrap loader as parent: TargetFields isn't visible to it
-      ClassLoader isolated =
-          new ByteArrayClassLoader(
-              null, Collections.singletonMap(TARGET_CLASS_NAME, classBytes(TARGET_CLASS_NAME)));
-      Class<?> target = isolated.loadClass(TARGET_CLASS_NAME);
+      Class<?> target = loadIsolated(TARGET_CLASS_NAME);
 
       assertEquals(1, target.getInterfaces().length);
       Class<?> injected = target.getInterfaces()[0];
       assertEquals(TargetFields.class.getName(), injected.getName());
-      assertSame(isolated, injected.getClassLoader());
+      assertSame(target.getClassLoader(), injected.getClassLoader());
       assertNotSame(TargetFields.class, injected);
       Object instance = target.getConstructor(String.class).newInstance("n");
+      assertEquals("n", injected.getMethod("$$DD$$__name").invoke(instance));
+
+      // the class implements the injected copy of the marker, not the module's: retransforming
+      // must still find it, or the transformation would drop the interface and the JVM would
+      // reject the change
+      instrumentation.retransformClasses(target);
+      assertSame(injected, target.getInterfaces()[0]);
       assertEquals("n", injected.getMethod("$$DD$$__name").invoke(instance));
     } finally {
       instrumentation.removeTransformer(transformer);
     }
+  }
+
+  @Test
+  void injectsTheAccessorsSuperinterfacesToo() throws Exception {
+    Instrumentation instrumentation = ByteBuddyAgent.install();
+    ClassInjector.enableClassInjection(instrumentation);
+    ClassFileTransformer transformer =
+        installTransformer(
+            instrumentation, new AccessorModule(COVARIANT_TARGET_CLASS_NAME, NarrowFields.class));
+    try {
+      Class<?> target = loadIsolated(COVARIANT_TARGET_CLASS_NAME);
+
+      Class<?> narrow = target.getInterfaces()[0];
+      assertEquals(NarrowFields.class.getName(), narrow.getName());
+      Class<?> wide = narrow.getInterfaces()[0];
+      assertEquals(WideFields.class.getName(), wide.getName());
+      assertSame(target.getClassLoader(), wide.getClassLoader());
+      Object instance = target.getConstructor(String.class).newInstance("n");
+      assertEquals("n", narrow.getMethod("$$DD$$__name").invoke(instance));
+      assertEquals("n", wide.getMethod("$$DD$$__name").invoke(instance));
+    } finally {
+      instrumentation.removeTransformer(transformer);
+    }
+  }
+
+  /** Loads {@code className} in a loader whose parent is the bootstrap loader. */
+  private static Class<?> loadIsolated(String className) throws Exception {
+    // the module's accessor interfaces aren't visible to it, so they can only come from injection
+    ClassLoader isolated =
+        new ByteArrayClassLoader(null, Collections.singletonMap(className, classBytes(className)));
+    return isolated.loadClass(className);
   }
 
   private static byte[] classBytes(String className) throws IOException {
@@ -113,23 +171,28 @@ class FieldAccessorInjectionForkedTest {
   private static final class AccessorModule extends InstrumenterModule.Tracing
       implements Instrumenter.ForSingleType, Instrumenter.WithStructuralChange {
 
-    private AccessorModule() {
+    private final String targetClassName;
+    private final Class<?> accessorInterface;
+
+    private AccessorModule(String targetClassName, Class<?> accessorInterface) {
       super("field-accessor-injection-test");
+      this.targetClassName = targetClassName;
+      this.accessorInterface = accessorInterface;
     }
 
     @Override
     public String instrumentedType() {
-      return TARGET_CLASS_NAME;
+      return targetClassName;
     }
 
     @Override
     public void typeAdvice(TypeTransformer transformer) {
-      transformer.installFieldAccessors(TargetFields.class);
+      transformer.installFieldAccessors(accessorInterface);
     }
 
     @Override
     public Class<?> structuralChangeMarker() {
-      return TargetFields.class;
+      return accessorInterface;
     }
 
     public static class Muzzle {

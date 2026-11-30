@@ -7,13 +7,23 @@ import datadog.trace.bootstrap.instrumentation.api.Field;
 import java.io.Serializable;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import net.bytebuddy.asm.AsmVisitorWrapper;
 import net.bytebuddy.description.field.FieldDescription;
 import net.bytebuddy.description.field.FieldList;
+import net.bytebuddy.description.method.MethodDescription;
 import net.bytebuddy.description.method.MethodList;
+import net.bytebuddy.description.type.TypeDefinition;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.implementation.Implementation;
 import net.bytebuddy.jar.asm.ClassVisitor;
@@ -50,7 +60,10 @@ import net.bytebuddy.utility.OpenedClassReader;
  * interface as a helper, or use {@code injectHelperDependencies()}). Each of the interface's
  * abstract methods is a getter taking no arguments: {@code $$DD$$__foo()} returns field {@code
  * foo}, and a {@link Field} annotation names a field the getter's name doesn't. The {@code
- * $$DD$$__} prefix also keeps getters from colliding with the class's own methods.
+ * $$DD$$__} prefix also keeps getters from colliding with the class's own methods; a class that
+ * declares or inherits a method taking no arguments with a getter's name is left alone. A getter
+ * may be redeclared with a narrower return type, or inherited from several superinterfaces with
+ * different ones: every return type is implemented, and the field's type is the narrowest.
  *
  * <p>Adding an interface and methods changes a {@code Serializable} class's default {@code
  * serialVersionUID}, so a class that declares none gets its original value pinned as a field, as
@@ -62,9 +75,13 @@ import net.bytebuddy.utility.OpenedClassReader;
  */
 public final class FieldAccessors implements AsmVisitorWrapper {
   private final String accessorInterface;
-  private final String[] methods;
+  // the fields read, each once and sorted, with its type: the most specific getter return type
   private final String[] fields;
-  private final String[] descriptors;
+  private final String[] fieldDescriptors;
+  // the getters generated: one per name and return type the interface leaves abstract
+  private final String[] getters;
+  private final String[] getterDescriptors;
+  private final int[] getterFields;
 
   /** The getter-name prefix that names a getter's field by convention. */
   public static final String GETTER_PREFIX = "$$DD$$__";
@@ -79,41 +96,119 @@ public final class FieldAccessors implements AsmVisitorWrapper {
       throw new IllegalArgumentException(accessorInterface + " is not an interface");
     }
     this.accessorInterface = Type.getInternalName(accessorInterface);
-    List<Method> getters = new ArrayList<>();
-    for (Method method : accessorInterface.getMethods()) {
-      if (method.isDefault() || Modifier.isStatic(method.getModifiers())) {
-        continue;
-      }
-      // only a no-argument getter is generated, so a method taking arguments would be left
-      // unimplemented and throw AbstractMethodError when called (a covariant redeclaration is
-      // fine: javac bridges it with a default method)
-      if (method.getParameterCount() != 0) {
-        throw new IllegalArgumentException(method + " takes arguments");
-      }
-      if (method.getReturnType() == void.class) {
-        throw new IllegalArgumentException(method + " returns nothing");
-      }
-      getters.add(method);
-    }
-    if (getters.isEmpty()) {
+    List<Method> generated = abstractGetters(accessorInterface);
+    if (generated.isEmpty()) {
       throw new IllegalArgumentException(accessorInterface + " declares no getters");
     }
-    // a stable order, so the generated getters and muzzle references don't depend on reflection
-    getters.sort(Comparator.comparing(Method::getName));
-    int count = getters.size();
-    this.methods = new String[count];
-    this.fields = new String[count];
-    this.descriptors = new String[count];
-    for (int i = 0; i < count; i++) {
-      Method getter = getters.get(i);
-      if (i > 0 && getter.getName().equals(this.methods[i - 1])) {
-        // two abstract declarations of one name: only one could be generated
-        throw new IllegalArgumentException(getter + " is declared more than once");
+    // each field's type is the getter return type that every other getter of it accepts
+    Map<String, Class<?>> fieldTypes = new TreeMap<>(); // sorted, for a stable order
+    for (Method getter : generated) {
+      String field = fieldName(getter);
+      Class<?> known = fieldTypes.get(field);
+      Class<?> type = getter.getReturnType();
+      if (known == null || known.isAssignableFrom(type)) {
+        fieldTypes.put(field, type);
+      } else if (!type.isAssignableFrom(known)) {
+        throw new IllegalArgumentException(
+            "getters of field " + field + " return unrelated types " + known + " and " + type);
       }
-      this.methods[i] = getter.getName();
-      this.fields[i] = fieldName(getter);
-      this.descriptors[i] = Type.getDescriptor(getter.getReturnType());
     }
+    this.fields = fieldTypes.keySet().toArray(new String[0]);
+    this.fieldDescriptors = new String[fields.length];
+    for (int i = 0; i < fields.length; i++) {
+      fieldDescriptors[i] = Type.getDescriptor(fieldTypes.get(fields[i]));
+    }
+    int count = generated.size();
+    this.getters = new String[count];
+    this.getterDescriptors = new String[count];
+    this.getterFields = new int[count];
+    for (int i = 0; i < count; i++) {
+      Method getter = generated.get(i);
+      getters[i] = getter.getName();
+      getterDescriptors[i] = Type.getMethodDescriptor(getter);
+      getterFields[i] = Arrays.binarySearch(fields, fieldName(getter));
+    }
+  }
+
+  /**
+   * Every getter the class must implement: one per name and descriptor that the interface or a
+   * superinterface declares abstract, unless a default method of a subinterface covers it, as
+   * javac's bridge for a covariant redeclaration does. {@code Class.getMethods()} isn't enough: it
+   * keeps only the most specific of the declarations inherited from unrelated superinterfaces, and
+   * the JVM still needs the others implemented.
+   */
+  private static List<Method> abstractGetters(Class<?> accessorInterface) {
+    Map<String, List<Method>> abstracts = new TreeMap<>(); // sorted, for a stable order
+    Map<String, List<Method>> defaults = new HashMap<>();
+    for (Class<?> type : withSuperinterfaces(accessorInterface)) {
+      for (Method method : type.getDeclaredMethods()) {
+        boolean isAbstract = Modifier.isAbstract(method.getModifiers());
+        if (!isAbstract && !method.isDefault()) {
+          continue; // static or private
+        }
+        if (method.getParameterCount() != 0) {
+          if (isAbstract) {
+            // only no-argument getters are generated, so this would be left unimplemented and
+            // throw AbstractMethodError when called
+            throw new IllegalArgumentException(method + " takes arguments");
+          }
+          continue;
+        }
+        if (isAbstract && method.getReturnType() == void.class) {
+          throw new IllegalArgumentException(method + " returns nothing");
+        }
+        String key = method.getName() + Type.getMethodDescriptor(method);
+        (isAbstract ? abstracts : defaults)
+            .computeIfAbsent(key, unused -> new ArrayList<>())
+            .add(method);
+      }
+    }
+    List<Method> getters = new ArrayList<>();
+    for (Map.Entry<String, List<Method>> entry : abstracts.entrySet()) {
+      List<Method> declarations = entry.getValue();
+      List<Method> candidates = defaults.get(entry.getKey());
+      if (candidates == null) {
+        getters.add(declarations.get(0));
+      } else if (!anyCovers(candidates, declarations)) {
+        // which declaration the JVM picks isn't something a generated getter should decide
+        throw new IllegalArgumentException(
+            declarations.get(0) + " is abstract in one interface and default in another");
+      }
+    }
+    return getters;
+  }
+
+  /** The interface and all its superinterfaces, each once. */
+  private static Set<Class<?>> withSuperinterfaces(Class<?> type) {
+    Set<Class<?>> all = new LinkedHashSet<>(); // in a stable order, for stable error messages
+    Deque<Class<?>> pending = new ArrayDeque<>();
+    pending.add(type);
+    while (!pending.isEmpty()) {
+      Class<?> next = pending.poll();
+      if (all.add(next)) {
+        pending.addAll(Arrays.asList(next.getInterfaces()));
+      }
+    }
+    return all;
+  }
+
+  /**
+   * Whether a default method overrides every abstract declaration: its interface extends theirs.
+   */
+  private static boolean anyCovers(List<Method> defaults, List<Method> declarations) {
+    for (Method candidate : defaults) {
+      boolean coversAll = true;
+      for (Method declaration : declarations) {
+        if (!declaration.getDeclaringClass().isAssignableFrom(candidate.getDeclaringClass())) {
+          coversAll = false;
+          break;
+        }
+      }
+      if (coversAll) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static String fieldName(Method getter) {
@@ -136,34 +231,36 @@ public final class FieldAccessors implements AsmVisitorWrapper {
 
   /**
    * A muzzle reference requiring {@code className} to have every named field, non-static, with its
-   * getter's return type. The muzzle generator adds it for each {@code installFieldAccessors} call,
-   * so muzzle checks the fields against every library version in the instrumentation's range, and
-   * skips the instrumentation where they're missing. Muzzle also accepts a field the class
-   * inherits, which {@link #appliesTo} doesn't: a version that moved a field to a superclass passes
-   * muzzle, and the class is then left without the accessor.
+   * getters' most specific return type. The muzzle generator adds it for each {@code
+   * installFieldAccessors} call, so muzzle checks the fields against every library version in the
+   * instrumentation's range, and skips the instrumentation where they're missing. Muzzle also
+   * accepts a field the class inherits, which {@link #appliesTo} doesn't: a version that moved a
+   * field to a superclass passes muzzle, and the class is then left without the accessor.
    */
   public Reference muzzleReference(String className) {
     Reference.Builder builder = new Reference.Builder(className);
-    for (int i = 0; i < this.fields.length; i++) {
-      builder.withField(new String[0], Reference.EXPECTS_NON_STATIC, fields[i], descriptors[i]);
+    for (int i = 0; i < fields.length; i++) {
+      builder.withField(
+          new String[0], Reference.EXPECTS_NON_STATIC, fields[i], fieldDescriptors[i]);
     }
     return builder.build();
   }
 
   /**
    * Whether the accessors would be installed on {@code type}: it declares every named field,
-   * non-static, with its getter's return type.
+   * non-static, with its getters' most specific return type, and neither declares nor inherits a
+   * method taking no arguments with a getter's name.
    */
   public boolean appliesTo(TypeDescription type) {
-    return hasFields(type.getDeclaredFields());
+    return hasFields(type.getDeclaredFields()) && !hasGetterNames(type);
   }
 
   private boolean hasFields(FieldList<FieldDescription.InDefinedShape> declared) {
-    for (int i = 0; i < this.fields.length; i++) {
+    for (int i = 0; i < fields.length; i++) {
       boolean found = false;
       for (FieldDescription.InDefinedShape field : declared) {
-        if (field.getName().equals(this.fields[i])) {
-          found = !field.isStatic() && field.getDescriptor().equals(this.descriptors[i]);
+        if (field.getName().equals(fields[i])) {
+          found = !field.isStatic() && field.getDescriptor().equals(fieldDescriptors[i]);
           break;
         }
       }
@@ -172,6 +269,49 @@ public final class FieldAccessors implements AsmVisitorWrapper {
       }
     }
     return true;
+  }
+
+  /**
+   * Whether {@code type}, a superclass or any of their interfaces declares a method taking no
+   * arguments with a getter's name, whatever it returns. A generated getter would then be a
+   * duplicate method (rejected by the JVM), override an inherited method, or be found by reflection
+   * in its place; so the class is left alone, which includes a class that already implements the
+   * accessor interface. A type that can't be resolved counts as a match, to be safe.
+   */
+  private boolean hasGetterNames(TypeDescription type) {
+    try {
+      Set<String> visited = new HashSet<>();
+      Deque<TypeDefinition> pending = new ArrayDeque<>();
+      pending.add(type);
+      while (!pending.isEmpty()) {
+        TypeDescription next = pending.poll().asErasure();
+        if (!visited.add(next.getName())) {
+          continue;
+        }
+        for (MethodDescription.InDefinedShape method : next.getDeclaredMethods()) {
+          if (method.getParameters().isEmpty() && isGetterName(method.getInternalName())) {
+            return true;
+          }
+        }
+        TypeDefinition superClass = next.getSuperClass();
+        if (superClass != null) {
+          pending.add(superClass);
+        }
+        pending.addAll(next.getInterfaces());
+      }
+      return false;
+    } catch (RuntimeException unresolved) {
+      return true;
+    }
+  }
+
+  private boolean isGetterName(String name) {
+    for (String getter : getters) {
+      if (getter.equals(name)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   @Override
@@ -194,13 +334,14 @@ public final class FieldAccessors implements AsmVisitorWrapper {
       MethodList<?> methods,
       int writerFlags,
       int readerFlags) {
-    return hasFields(fields) ? new AddAccessors(classVisitor, instrumentedType) : classVisitor;
+    return appliesTo(instrumentedType)
+        ? new AddAccessors(classVisitor, instrumentedType)
+        : classVisitor;
   }
 
   private final class AddAccessors extends ClassVisitor {
     private final TypeDescription instrumentedType;
     private final String className;
-    private boolean added;
     // fed the class's original structure, to pin its default serialVersionUID (null if not needed)
     private SerialVersionUIDInjector serialVersionUIDInjector;
 
@@ -221,12 +362,6 @@ public final class FieldAccessors implements AsmVisitorWrapper {
       if (interfaces == null) {
         interfaces = new String[0]; // ASM passes null for a class with no interfaces
       }
-      for (String existing : interfaces) {
-        if (accessorInterface.equals(existing)) {
-          super.visit(version, access, name, signature, superName, interfaces);
-          return;
-        }
-      }
       if (InstrumenterConfig.get().isSerialVersionUIDFieldInjection()
           && instrumentedType.isAssignableTo(Serializable.class)) {
         serialVersionUIDInjector = new SerialVersionUIDInjector();
@@ -238,7 +373,6 @@ public final class FieldAccessors implements AsmVisitorWrapper {
       if (signature != null) {
         signature += 'L' + accessorInterface + ';';
       }
-      added = true;
       super.visit(version, access, name, signature, superName, withAccessor);
     }
 
@@ -270,27 +404,27 @@ public final class FieldAccessors implements AsmVisitorWrapper {
 
     @Override
     public void visitEnd() {
-      if (added) {
-        for (int i = 0; i < methods.length; i++) {
-          // synthetic, so tooling that filters synthetic members passes over them
-          MethodVisitor mv =
-              cv.visitMethod(
-                  Opcodes.ACC_PUBLIC | Opcodes.ACC_SYNTHETIC,
-                  methods[i],
-                  "()" + descriptors[i],
-                  null,
-                  null);
-          mv.visitCode();
-          mv.visitVarInsn(Opcodes.ALOAD, 0);
-          mv.visitFieldInsn(Opcodes.GETFIELD, className, fields[i], descriptors[i]);
-          mv.visitInsn(Type.getType(descriptors[i]).getOpcode(Opcodes.IRETURN));
-          mv.visitMaxs(Type.getType(descriptors[i]).getSize(), 1);
-          mv.visitEnd();
-        }
-        if (serialVersionUIDInjector != null) {
-          serialVersionUIDInjector.injectSerialVersionUID(instrumentedType, cv);
-          serialVersionUIDInjector = null;
-        }
+      for (int i = 0; i < getters.length; i++) {
+        // synthetic, so tooling that filters synthetic members passes over them
+        MethodVisitor mv =
+            cv.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_SYNTHETIC,
+                getters[i],
+                getterDescriptors[i],
+                null,
+                null);
+        // a getter whose return type is wider than the field's returns the field as it is
+        String fieldDescriptor = fieldDescriptors[getterFields[i]];
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, className, fields[getterFields[i]], fieldDescriptor);
+        mv.visitInsn(Type.getReturnType(getterDescriptors[i]).getOpcode(Opcodes.IRETURN));
+        mv.visitMaxs(Type.getType(fieldDescriptor).getSize(), 1);
+        mv.visitEnd();
+      }
+      if (serialVersionUIDInjector != null) {
+        serialVersionUIDInjector.injectSerialVersionUID(instrumentedType, cv);
+        serialVersionUIDInjector = null;
       }
       super.visitEnd();
     }
