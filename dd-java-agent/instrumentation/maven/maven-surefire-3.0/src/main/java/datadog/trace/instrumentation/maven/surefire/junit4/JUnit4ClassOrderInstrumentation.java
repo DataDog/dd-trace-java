@@ -1,6 +1,10 @@
 package datadog.trace.instrumentation.maven.surefire.junit4;
 
+import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.hasClassNamed;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static net.bytebuddy.matcher.ElementMatchers.returns;
+import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
+import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -17,11 +21,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import net.bytebuddy.asm.Advice;
+import net.bytebuddy.matcher.ElementMatcher;
 import org.apache.maven.surefire.api.util.TestsToRun;
 
 @AutoService(InstrumenterModule.class)
 public class JUnit4ClassOrderInstrumentation extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
   public JUnit4ClassOrderInstrumentation() {
     super("ci-visibility", "maven", "surefire", "junit4");
   }
@@ -32,11 +37,13 @@ public class JUnit4ClassOrderInstrumentation extends InstrumenterModule.CiVisibi
   }
 
   @Override
-  public String[] knownMatchingTypes() {
-    return new String[] {
-      "org.apache.maven.surefire.junit4.JUnit4Provider",
-      "org.apache.maven.surefire.junitcore.JUnitCoreProvider",
-    };
+  public ElementMatcher.Junction<ClassLoader> classLoaderMatcher() {
+    return hasClassNamed("org.junit.Test");
+  }
+
+  @Override
+  public String instrumentedType() {
+    return "org.apache.maven.surefire.api.util.DefaultRunOrderCalculator";
   }
 
   @Override
@@ -52,32 +59,48 @@ public class JUnit4ClassOrderInstrumentation extends InstrumenterModule.CiVisibi
 
   @Override
   public void methodAdvice(MethodTransformer transformer) {
+    String testsToRunType = "org.apache.maven.surefire.api.util.TestsToRun";
     transformer.applyAdvice(
-        named("setTestsToRun"),
-        JUnit4ClassOrderInstrumentation.class.getName() + "$TestsToRunAdvice");
+        named("orderTestClasses")
+            .and(takesArguments(1))
+            .and(takesArgument(0, named(testsToRunType)))
+            .and(returns(named(testsToRunType))),
+        JUnit4ClassOrderInstrumentation.class.getName() + "$OrderTestClassesAdvice");
   }
 
-  public static class TestsToRunAdvice {
+  public static class OrderTestClassesAdvice {
+    @SuppressWarnings("bytebuddy-exception-suppression")
     @SuppressFBWarnings(
         value = "UC_USELESS_OBJECT",
-        justification = "testsToRun is the field value modified by the advice")
+        justification = "testsToRun is the return value modified by the advice")
     @Advice.OnMethodExit
-    public static void onSetTestsToRun(
-        @Advice.FieldValue(value = "testsToRun", readOnly = false) TestsToRun testsToRun) {
+    public static void onOrderTestClasses(@Advice.Return(readOnly = false) TestsToRun testsToRun) {
+      if (testsToRun == null) {
+        return;
+      }
+
       String testOrder = Config.get().getCiVisibilityTestOrder();
       if (!CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(testOrder)) {
         throw new IllegalArgumentException("Unknown test order: " + testOrder);
       }
 
       List<Class<?>> testClasses = new ArrayList<>();
+      boolean hasJUnit4Tests = false;
 
       for (Class<?> testClass : testsToRun) {
         testClasses.add(testClass);
-        TestFrameworkInstrumentation framework = JUnit4Utils.classToFramework(testClass);
-        if (framework == TestFrameworkInstrumentation.JUNIT4) {
-          TestEventsHandlerHolder.start(framework, JUnit4Utils.capabilities(true));
+        if (!hasJUnit4Tests
+            && !JUnit4FailFastClassOrderer.getOrderableTestMethods(testClass).isEmpty()) {
+          hasJUnit4Tests = true;
         }
       }
+
+      if (!hasJUnit4Tests) {
+        return;
+      }
+
+      TestEventsHandlerHolder.start(
+          TestFrameworkInstrumentation.JUNIT4, JUnit4Utils.capabilities(true));
 
       testClasses.sort(
           new JUnit4FailFastClassOrderer(

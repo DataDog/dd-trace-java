@@ -390,7 +390,10 @@ public abstract class JUnit4Utils {
   }
 
   public static TestFrameworkInstrumentation runnerToFramework(Runner runner) {
-    String runnerClassName = runner.getClass().getName();
+    return runnerClassNameToFramework(runner.getClass().getName());
+  }
+
+  private static TestFrameworkInstrumentation runnerClassNameToFramework(String runnerClassName) {
     if ("datadog.trace.agent.test.SpockRunner".equals(runnerClassName)) {
       return TestFrameworkInstrumentation.SPOCK;
     } else if (runnerClassName.startsWith("com.intuit.karate")) {
@@ -405,8 +408,11 @@ public abstract class JUnit4Utils {
   }
 
   public static TestFrameworkInstrumentation classToFramework(Class<?> testClass) {
-    Runner runner = Request.aClass(testClass).getRunner();
-    return runnerToFramework(runner);
+    RunWith runWith = testClass.getAnnotation(RunWith.class);
+    if (runWith == null) {
+      return TestFrameworkInstrumentation.JUNIT4;
+    }
+    return runnerClassNameToFramework(runWith.value().getName());
   }
 
   public static List<Description> getClassChildren(Class<?> testClass) {
