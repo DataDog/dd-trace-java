@@ -1,6 +1,6 @@
 import datadog.trace.agent.test.AbstractInstrumentationTest
 import datadog.trace.agent.test.assertions.SpanMatcher.span
-import datadog.trace.agent.test.assertions.TagsMatcher.{defaultTags, tag}
+import datadog.trace.agent.test.assertions.TagsMatcher.{defaultTags, error, tag}
 import datadog.trace.agent.test.assertions.TraceMatcher.trace
 import datadog.trace.agent.test.utils.OkHttpUtils
 import datadog.trace.api.DDSpanTypes.HTTP_SERVER
@@ -65,6 +65,43 @@ abstract class AbstractPekkoHttp2ServerInstrumentationTest(binder: PekkoHttp2Tes
             tag(Tags.HTTP_HOSTNAME, is("localhost")),
             tag(Tags.HTTP_METHOD, is("GET")),
             tag(Tags.HTTP_STATUS, is(Integer.valueOf(200))),
+            tag(Tags.HTTP_URL, is(url.toString)),
+            tag(Tags.HTTP_USER_AGENT, isNonNull())
+          )
+      )
+    )
+  }
+
+  @Test
+  def tracesThrownHandlerException(): Unit = {
+    val url     = server.address().resolve("/exception").toURL
+    val request = new Request.Builder()
+      .url(url)
+      .get()
+      .build()
+
+    val response = client.newCall(request).execute()
+    try {
+      assertEquals(500, response.code())
+    } finally {
+      response.close()
+    }
+
+    assertTraces(
+      trace(
+        span()
+          .root()
+          .operationName(OperationName)
+          .`type`(HTTP_SERVER)
+          .error(true)
+          .tags(
+            defaultTags(),
+            error(classOf[Exception], "controller exception"),
+            tag(Tags.COMPONENT, matches(ComponentName)),
+            tag(Tags.SPAN_KIND, is(Tags.SPAN_KIND_SERVER)),
+            tag(Tags.HTTP_HOSTNAME, is("localhost")),
+            tag(Tags.HTTP_METHOD, is("GET")),
+            tag(Tags.HTTP_STATUS, is(Integer.valueOf(500))),
             tag(Tags.HTTP_URL, is(url.toString)),
             tag(Tags.HTTP_USER_AGENT, isNonNull())
           )
