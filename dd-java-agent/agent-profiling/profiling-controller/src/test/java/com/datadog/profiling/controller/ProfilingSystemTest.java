@@ -103,6 +103,9 @@ public class ProfilingSystemTest {
 
   private final AgentTaskScheduler scheduler = new AgentTaskScheduler(PROFILER_RECORDING_SCHEDULER);
 
+  /** Threads a test leaves running, joined after it. */
+  private final List<Thread> backgroundThreads = new ArrayList<>();
+
   @Mock private ThreadLocalRandom threadLocalRandom;
   @Mock private ConfigProvider configProvider;
   @Mock private Controller controller;
@@ -134,7 +137,11 @@ public class ProfilingSystemTest {
   }
 
   @AfterEach
-  public void tearDown() {
+  public void tearDown() throws InterruptedException {
+    // a stop left running would report a product change in the telemetry of a later test
+    for (Thread thread : backgroundThreads) {
+      thread.join(SECONDS.toMillis(10));
+    }
     scheduler.shutdown(5, SECONDS);
     ((ch.qos.logback.classic.Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME))
         .detachAppender(mockedAppender);
@@ -1531,6 +1538,110 @@ public class ProfilingSystemTest {
     inOrder.verify(controller).reconfigure(any(), any());
   }
 
+  /**
+   * A shutdown without snapshot, as from a shutdown hook, doesn't wait for a restart that waits for
+   * the previous recording to be stopped: nothing runs then, and the restart doesn't start after
+   * it.
+   */
+  @Test
+  public void testShutdownWithoutSnapshotDoesNotWaitForARestartWaitingForTheRecordingStop()
+      throws Exception {
+    final CountDownLatch snapshotting = new CountDownLatch(1);
+    final CountDownLatch snapshotDone = new CountDownLatch(1);
+    when(recording.snapshot(any(), any()))
+        .thenAnswer(invocation -> {
+          snapshotting.countDown();
+          awaitUninterruptibly(snapshotDone);
+          return recordingData;
+        });
+    final List<Runnable> snapshotCallbacks = new ArrayList<>();
+    final ProfilingSystem system = systemWithCapturedSnapshotCallbacks(snapshotCallbacks);
+    system.start();
+    final Thread snapshot = new Thread(snapshotCallbacks.get(0), "test-snapshot");
+    snapshot.setDaemon(true);
+    final Thread restart =
+        new Thread(
+            () -> {
+              try {
+                system.reconfigure(configProvider, emptyMap());
+                system.start();
+              } catch (Exception ignored) {
+                // the outcome is checked below
+              }
+            },
+            "test-restart");
+    restart.setDaemon(true);
+    try {
+      snapshot.start();
+      assertTrue(snapshotting.await(REASONABLE_TIMEOUT, MILLISECONDS), "snapshot in progress");
+      system.stop(false);
+      restart.start();
+      await()
+          .atMost(REASONABLE_TIMEOUT, MILLISECONDS)
+          .until(() -> restart.getState() == Thread.State.TIMED_WAITING);
+
+      assertTimeoutPreemptively(Duration.ofSeconds(1), () -> system.shutdown(false));
+    } finally {
+      snapshotDone.countDown();
+    }
+    restart.join(REASONABLE_TIMEOUT);
+    snapshot.join(REASONABLE_TIMEOUT);
+
+    assertFalse(system.isRunning(), "the restart doesn't start after the shutdown");
+    verify(controller, times(1)).createRecording(any(), any());
+  }
+
+  /**
+   * An action waiting for the previous recording to be stopped, e.g. a restart to retry, runs once
+   * it is, on a new thread rather than the one stopping it.
+   */
+  @Test
+  public void testActionRunsOnceThePreviousRecordingIsStopped() throws Exception {
+    final CountDownLatch snapshotting = new CountDownLatch(1);
+    final CountDownLatch snapshotDone = new CountDownLatch(1);
+    when(recording.snapshot(any(), any()))
+        .thenAnswer(invocation -> {
+          snapshotting.countDown();
+          awaitUninterruptibly(snapshotDone);
+          return recordingData;
+        });
+    final List<Runnable> snapshotCallbacks = new ArrayList<>();
+    final ProfilingSystem system = systemWithCapturedSnapshotCallbacks(snapshotCallbacks);
+    system.start();
+    final Thread snapshot = new Thread(snapshotCallbacks.get(0), "test-snapshot");
+    snapshot.setDaemon(true);
+    final CountDownLatch ran = new CountDownLatch(1);
+    final AtomicReference<String> ranOn = new AtomicReference<>();
+    try {
+      snapshot.start();
+      assertTrue(snapshotting.await(REASONABLE_TIMEOUT, MILLISECONDS), "snapshot in progress");
+      system.stop(false);
+
+      assertTrue(
+          system.whenPreviousRecordingStopped(() -> {
+            ranOn.set(Thread.currentThread().getName());
+            ran.countDown();
+          }));
+      assertFalse(ran.await(100, MILLISECONDS), "not before the recording is stopped");
+    } finally {
+      snapshotDone.countDown();
+    }
+
+    assertTrue(ran.await(REASONABLE_TIMEOUT, MILLISECONDS), "once the recording is stopped");
+    verify(recording).close();
+    assertTrue(ranOn.get().startsWith("dd-agent-startup-datadog-profiler"), ranOn.get());
+    snapshot.join(REASONABLE_TIMEOUT);
+  }
+
+  @Test
+  public void testNoActionWithoutAPreviousRecordingBeingStopped() throws Exception {
+    final ProfilingSystem system = systemWithCapturedSnapshotCallbacks(new ArrayList<>());
+    system.start();
+    system.stop(false);
+
+    assertFalse(system.whenPreviousRecordingStopped(() -> fail("nothing to wait for")));
+  }
+
   /** A restart doesn't wait without bound for a recording that is still being stopped. */
   @Test
   public void testReconfigureFailsWhileTheRecordingIsStillBeingStopped() throws Exception {
@@ -1690,6 +1801,7 @@ public class ProfilingSystemTest {
     startProfilingSystem(system);
     Thread stoppingThread = new Thread(() -> stopping.accept(system), "test-stop");
     stoppingThread.setDaemon(true);
+    backgroundThreads.add(stoppingThread);
     stoppingThread.start();
     assertTrue(uploading.await(REASONABLE_TIMEOUT, MILLISECONDS), "the stop is uploading");
     return system;

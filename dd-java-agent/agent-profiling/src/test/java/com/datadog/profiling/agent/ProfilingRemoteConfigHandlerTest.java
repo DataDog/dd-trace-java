@@ -31,7 +31,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -70,6 +72,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 
 class ProfilingRemoteConfigHandlerTest {
   private static final String ALL_FEATURES_DISABLED =
@@ -168,7 +171,7 @@ class ProfilingRemoteConfigHandlerTest {
     verify(recording).stop();
     verify(controller).reconfigure(localConfig, appliedOverrides.get(1));
     verify(controller, times(2)).createRecording(any(), any());
-    assertEquals(true, appliedOverrides.get(1).get(WALL));
+    assertEquals(false, appliedOverrides.get(1).get(WALL));
   }
 
   @Test
@@ -216,14 +219,14 @@ class ProfilingRemoteConfigHandlerTest {
   @Test
   void configurationsAreMergedFeatureByFeature() throws Exception {
     RemoteConfigurationStack stack = new RemoteConfigurationStack();
-    stack.push(configKey("general"), 0, config("\"cpuTime\":true,\"wallTime\":false"));
-    stack.push(configKey("specific"), 2001, config("\"wallTime\":true"));
+    stack.push(configKey("general"), 0, config("\"cpuTime\":false,\"wallTime\":false"));
+    stack.push(configKey("specific"), 2001, config("\"cpuTime\":true"));
 
     handler().onConfigsChanged(stack);
 
     Map<ProfilingMode, Boolean> applied = appliedOverrides.get(0);
-    assertEquals(true, applied.get(CPU), "from the general configuration");
-    assertEquals(true, applied.get(WALL), "from the specific configuration");
+    assertEquals(true, applied.get(CPU), "from the specific configuration");
+    assertEquals(false, applied.get(WALL), "from the general configuration");
   }
 
   // The tests below use the real check of what the merged values enable, which tells that all the
@@ -968,6 +971,50 @@ class ProfilingRemoteConfigHandlerTest {
             config(remoteProfilers), ConfigProvider.withPropertiesOverride(properties)));
   }
 
+  /**
+   * A restart that fails while the previous recording is still being stopped is retried once it is,
+   * since remote config doesn't send the configs again while they don't change.
+   */
+  @Test
+  void restartFailingWhileThePreviousRecordingIsStoppingIsRetriedOnceItIs() throws Exception {
+    ProfilingSystem system = mock(ProfilingSystem.class);
+    doThrow(new ProfilingSystem.PreviousRecordingStillStoppingException())
+        .doNothing()
+        .when(system)
+        .reconfigure(any(), any());
+    ArgumentCaptor<Runnable> retry = ArgumentCaptor.forClass(Runnable.class);
+    when(system.whenPreviousRecordingStopped(retry.capture())).thenReturn(true);
+    ProfilingRemoteConfigHandler handler = handler(system);
+
+    handler.onConfigsChanged(enabledConfig());
+
+    verify(system).reconfigure(any(), any());
+    verify(system, never()).start(anyBoolean());
+
+    // once the previous recording is stopped
+    retry.getValue().run();
+
+    verify(system, times(2)).reconfigure(any(), any());
+    verify(system).start(anyBoolean());
+  }
+
+  @Test
+  void restartFailingWhileThePreviousRecordingIsStoppingIsRetriedWhenItIsAlreadyStopped()
+      throws Exception {
+    ProfilingSystem system = mock(ProfilingSystem.class);
+    doThrow(new ProfilingSystem.PreviousRecordingStillStoppingException())
+        .doNothing()
+        .when(system)
+        .reconfigure(any(), any());
+    // stopped since the restart failed
+    when(system.whenPreviousRecordingStopped(any())).thenReturn(false);
+
+    handler(system).onConfigsChanged(enabledConfig());
+
+    verify(system, times(2)).reconfigure(any(), any());
+    verify(system).start(anyBoolean());
+  }
+
   /** The default local configuration. */
   private static ConfigProvider localConfig() {
     return ConfigProvider.withPropertiesOverride(new Properties());
@@ -994,8 +1041,12 @@ class ProfilingRemoteConfigHandlerTest {
     return stackOf("\"cpuTime\":true");
   }
 
+  /**
+   * Another configuration enabling profiling. It disables wall clock profiling, which remote config
+   * can do on every JVM, while it can't enable it where it is disabled unless opted in, e.g. on J9.
+   */
   private static RemoteConfigurationStack otherEnabledConfig() {
-    return stackOf("\"cpuTime\":true,\"wallTime\":true");
+    return stackOf("\"cpuTime\":true,\"wallTime\":false");
   }
 
   private static RemoteConfigurationStack disabledConfig() {

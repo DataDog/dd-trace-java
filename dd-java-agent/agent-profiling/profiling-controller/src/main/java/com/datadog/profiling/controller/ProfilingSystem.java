@@ -20,6 +20,8 @@ import static datadog.environment.OperatingSystem.isMacOs;
 import static datadog.environment.OperatingSystem.isWindows;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.util.AgentThreadFactory.AgentThread.PROFILER_RECORDING_SCHEDULER;
+import static datadog.trace.util.AgentThreadFactory.AgentThread.PROFILER_STARTUP;
+import static datadog.trace.util.AgentThreadFactory.newAgentThread;
 
 import com.datadog.profiling.utils.ProfilingMode;
 import datadog.environment.JavaVirtualMachine;
@@ -36,9 +38,11 @@ import datadog.trace.util.AgentTaskScheduler;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
@@ -137,12 +141,12 @@ public final class ProfilingSystem {
    * e.g. one that was being created or snapshot, so that a restart waits for it: the profiler(s)
    * can't be reconfigured, nor start a new recording, while it runs.
    */
-  private volatile CountDownLatch pendingRecordingStop;
+  private volatile CompletableFuture<Void> pendingRecordingStop;
 
   /** A recording left to another thread to stop, see {@link #abandonedRecording}. */
   private static final class AbandonedRecording {
     final OngoingRecording recording;
-    final CountDownLatch stopped = new CountDownLatch(1);
+    final CompletableFuture<Void> stopped = new CompletableFuture<>();
 
     AbandonedRecording(OngoingRecording recording) {
       this.recording = recording;
@@ -160,7 +164,7 @@ public final class ProfilingSystem {
    * system was stopped meanwhile, stopped, so that a stop can wait for the latter without holding
    * {@link #recordingLock}. Guarded by {@link #recordingLock}.
    */
-  private CountDownLatch recordingCreation;
+  private CompletableFuture<Void> recordingCreation;
 
   /**
    * Constructor.
@@ -327,7 +331,7 @@ public final class ProfilingSystem {
    * that thread.
    */
   private void startProfilingRecording(final AgentTaskScheduler scheduler) {
-    final CountDownLatch creation = new CountDownLatch(1);
+    final CompletableFuture<Void> creation = new CompletableFuture<>();
     synchronized (recordingLock) {
       if (scheduler.isShutdown()) {
         // stopped before the recording was created
@@ -405,7 +409,7 @@ public final class ProfilingSystem {
         }
       }
     } finally {
-      creation.countDown();
+      creation.complete(null);
     }
   }
 
@@ -497,7 +501,7 @@ public final class ProfilingSystem {
     // the scheduler is shut down, so after this the scheduler thread can't publish a recording,
     // even if it didn't terminate in time
     final SnapshotRecording snapshotRecording;
-    final CountDownLatch creation;
+    final CompletableFuture<Void> creation;
     synchronized (recordingLock) {
       snapshotRecording = this.snapshotRecording;
       this.snapshotRecording = null;
@@ -569,7 +573,7 @@ public final class ProfilingSystem {
           try {
             stopRecording(abandoned.recording);
           } finally {
-            abandoned.stopped.countDown();
+            abandoned.stopped.complete(null);
           }
         }
       } finally {
@@ -591,21 +595,36 @@ public final class ProfilingSystem {
   /**
    * @return whether the recording being created, if any, is published or stopped
    */
-  private boolean awaitRecordingCreation(final CountDownLatch creation) {
+  private boolean awaitRecordingCreation(final CompletableFuture<Void> creation) {
     if (creation == null) {
       return true;
     }
+    if (!await(creation)) {
+      log.debug(
+          "Profiling recording still being created or stopped after {}ms, not waiting for it",
+          terminationTimeoutMillis);
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Waits for the future to complete, at most {@link #terminationTimeoutMillis}.
+   *
+   * @return whether it completed
+   */
+  private boolean await(final CompletableFuture<Void> future) {
     try {
-      if (!creation.await(terminationTimeoutMillis, TimeUnit.MILLISECONDS)) {
-        log.debug(
-            "Profiling recording still being created or stopped after {}ms, not waiting for it",
-            terminationTimeoutMillis);
-        return false;
-      }
+      future.get(terminationTimeoutMillis, TimeUnit.MILLISECONDS);
       return true;
+    } catch (TimeoutException e) {
+      return false;
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return false;
+    } catch (ExecutionException e) {
+      // only completed normally, see where it is completed
+      return true;
     }
   }
 
@@ -616,20 +635,51 @@ public final class ProfilingSystem {
    * @return whether no such recording is still running
    */
   private boolean awaitPendingRecordingStop() {
-    final CountDownLatch pending = pendingRecordingStop;
+    final CompletableFuture<Void> pending = pendingRecordingStop;
     if (pending == null) {
       return true;
     }
+    // counted like a stop, so that a shutdown without snapshot, e.g. from a shutdown hook, doesn't
+    // wait for it: nothing runs then, and the shutdown keeps a restart from starting after it
+    pendingStops.incrementAndGet();
     try {
-      if (!pending.await(terminationTimeoutMillis, TimeUnit.MILLISECONDS)) {
+      if (!await(pending)) {
         return false;
       }
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      return false;
+    } finally {
+      pendingStops.decrementAndGet();
     }
     pendingRecordingStop = null;
     return true;
+  }
+
+  /**
+   * Runs the action once the recording that the last stop left to another thread to stop is
+   * stopped, e.g. to retry a restart that failed with {@link
+   * PreviousRecordingStillStoppingException}. It runs on a new thread, since the thread that stops
+   * that recording may be one that the restart must not run on, e.g. a scheduler thread.
+   *
+   * @return whether there is such a recording, and so whether the action will run
+   */
+  public boolean whenPreviousRecordingStopped(final Runnable action) {
+    final CompletableFuture<Void> pending = pendingRecordingStop;
+    if (pending == null) {
+      return false;
+    }
+    pending.whenComplete((ignored, failure) -> newAgentThread(PROFILER_STARTUP, action).start());
+    return true;
+  }
+
+  /**
+   * Thrown by {@link #reconfigure} while the recording that the last stop left to another thread to
+   * stop is still running: the profiler(s) can't be reconfigured until it is stopped, see {@link
+   * #whenPreviousRecordingStopped}.
+   */
+  public static final class PreviousRecordingStillStoppingException extends IllegalStateException {
+    public PreviousRecordingStillStoppingException() {
+      super(
+          "Profiling system can't be reconfigured: the previous recording is still being stopped");
+    }
   }
 
   private static void stopRecording(final OngoingRecording recording) {
@@ -668,8 +718,7 @@ public final class ProfilingSystem {
         throw new IllegalStateException("Profiling system can't be reconfigured while running");
       }
       if (!awaitPendingRecordingStop()) {
-        throw new IllegalStateException(
-            "Profiling system can't be reconfigured: the previous recording is still being stopped");
+        throw new PreviousRecordingStillStoppingException();
       }
       init();
       controller.reconfigure(configProvider, modeOverrides);

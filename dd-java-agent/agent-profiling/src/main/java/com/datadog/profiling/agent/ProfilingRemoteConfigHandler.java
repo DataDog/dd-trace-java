@@ -140,6 +140,12 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
   private final AtomicBoolean applying = new AtomicBoolean();
 
   /**
+   * The last configs received, kept after they are applied, unlike {@link #latestStack}, to retry
+   * applying them, see {@link #retryLastReceivedConfigs()}.
+   */
+  private volatile RemoteConfigurationStack lastReceivedStack;
+
+  /**
    * Whether remote config overrides were reported to telemetry, so that it is told the local values
    * back. Only accessed while applying, by one thread at a time.
    */
@@ -209,6 +215,7 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
       log.debug("Profiling is shut down, ignoring APM_PROFILING remote config");
       return;
     }
+    lastReceivedStack = stack;
     latestStack.set(stack);
     if (profilingSystem == null) {
       log.debug(
@@ -319,11 +326,32 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
       appliedConfiguration = remote;
       stateKnown = true;
       reportToTelemetry(overrides);
+    } catch (ProfilingSystem.PreviousRecordingStillStoppingException e) {
+      stateKnown = false;
+      // remote config doesn't send the configs again while they don't change, so retry once the
+      // previous recording is stopped
+      if (profilingSystem.whenPreviousRecordingStopped(this::retryLastReceivedConfigs)) {
+        log.debug("Applying APM_PROFILING remote config once the previous recording is stopped");
+      } else {
+        // stopped meanwhile
+        retryLastReceivedConfigs();
+      }
     } catch (UnsupportedEnvironmentException | RuntimeException e) {
       // the profiler may have been stopped before the failure, so its state isn't the one of the
       // last applied configuration anymore: apply the next one even if it is the same
       stateKnown = false;
       log.warn(SEND_TELEMETRY, "Failed to apply APM_PROFILING remote config", e);
+    }
+  }
+
+  /**
+   * Applies the last received configs again, e.g. after a restart failed while the previous
+   * recording was still being stopped: if newer configs were applied meanwhile, it changes nothing.
+   */
+  private void retryLastReceivedConfigs() {
+    final RemoteConfigurationStack stack = lastReceivedStack;
+    if (stack != null) {
+      onConfigsChanged(stack);
     }
   }
 
