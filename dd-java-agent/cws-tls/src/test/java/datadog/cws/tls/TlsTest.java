@@ -3,10 +3,9 @@ package datadog.cws.tls;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import datadog.trace.api.DD128bTraceId;
-import datadog.trace.test.util.DDJavaSpecification;
 import org.junit.jupiter.api.Test;
 
-class TlsTest extends DDJavaSpecification {
+class TlsTest {
 
   @Test
   void trackSpanScopeListener() {

@@ -7,10 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.sun.jna.Pointer;
 import datadog.trace.api.DD128bTraceId;
-import datadog.trace.test.util.DDJavaSpecification;
 import org.junit.jupiter.api.Test;
 
-class ErpcTlsTest extends DDJavaSpecification {
+class ErpcTlsTest {
 
   @Test
   void registerTraceAndSpanToTls() {
