@@ -39,7 +39,7 @@ import org.junit.runners.Parameterized;
 @WithConfig(
     key = CiVisibilityConfig.CIVISIBILITY_TEST_ORDER,
     value = CIConstants.FAIL_FAST_TEST_ORDER)
-class JUnit4ClassOrderInstrumentationForkedTest extends AbstractInstrumentationTest {
+class JUnit4ClassOrderInstrumentationTest extends AbstractInstrumentationTest {
 
   private Map<String, Integer> priorities;
   private AtomicInteger factoryCalls;
