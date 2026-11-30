@@ -1,6 +1,7 @@
 package datadog.trace.civisibility;
 
 import static datadog.trace.civisibility.CiVisibilitySystem.getLineProbesIncludedPackages;
+import static datadog.trace.civisibility.CiVisibilitySystem.runsNoUserCode;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -37,5 +38,21 @@ class CiVisibilitySystemTest {
     String[] includedPackages = {"com/example/"};
 
     assertSame(includedPackages, getLineProbesIncludedPackages(includedPackages));
+  }
+
+  @Test
+  void byteBuddysAttachHelperRunsNoUserCode() {
+    assertTrue(runsNoUserCode("net.bytebuddy.agent.Attacher"));
+  }
+
+  @Test
+  void otherOrUnknownMainClassesMayRunUserCode() {
+    assertFalse(runsNoUserCode(null));
+    assertFalse(runsNoUserCode(""));
+    assertFalse(runsNoUserCode("org.gradle.process.internal.worker.GradleWorkerMain"));
+    assertFalse(runsNoUserCode("org.apache.maven.surefire.booter.ForkedBooter"));
+    assertFalse(runsNoUserCode("net.bytebuddy.agent.Installer"));
+    assertFalse(runsNoUserCode("net.bytebuddy.agent.AttacherTest"));
+    assertFalse(runsNoUserCode("com.example.net.bytebuddy.agent.Attacher"));
   }
 }

@@ -56,6 +56,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 import javax.annotation.Nullable;
@@ -65,6 +67,14 @@ import org.slf4j.LoggerFactory;
 public class CiVisibilitySystem {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(CiVisibilitySystem.class);
+
+  /**
+   * Main classes of helper JVMs that run no user code, so they have no per-test coverage to
+   * collect. A test JVM that cannot attach an agent to itself starts Byte Buddy's Attacher to do
+   * it, and waits for it to exit.
+   */
+  private static final Set<String> MAIN_CLASSES_THAT_RUN_NO_USER_CODE =
+      Collections.singleton("net.bytebuddy.agent.Attacher");
 
   public static void start(Instrumentation inst, SharedCommunicationObjects sco) {
     Config config = Config.get();
@@ -108,7 +118,10 @@ public class CiVisibilitySystem {
       ExecutionSettings executionSettings =
           repoServices.executionSettingsFactory.create(
               JvmInfo.CURRENT_JVM, repoServices.moduleName);
-      if (executionSettings.isCodeCoverageEnabled()) {
+      String mainClass = JavaVirtualMachine.getMainClass();
+      if (runsNoUserCode(mainClass)) {
+        LOGGER.debug("Per-test coverage is not set up: main class {} runs no user code", mainClass);
+      } else if (executionSettings.isCodeCoverageEnabled()) {
         if (CiVisibilityCoverageServices.usesLineProbes(config, repoServices.repoRoot)
             && startProbeRecorder(inst)) {
           Predicate<String> instrumentationFilter =
@@ -169,6 +182,11 @@ public class CiVisibilitySystem {
     LOGGER.warn(
         "Line probes cannot read thread ids on this JVM, so the stock coverage collector is used");
     return false;
+  }
+
+  /** Whether a JVM with this main class runs no user code; {@code null} means it is unknown. */
+  static boolean runsNoUserCode(@Nullable String mainClass) {
+    return mainClass != null && MAIN_CLASSES_THAT_RUN_NO_USER_CODE.contains(mainClass);
   }
 
   private static Path getCurrentPath() {
