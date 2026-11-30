@@ -45,7 +45,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
         with:
           repository: bric3/restlet-maven
-          ref: main
+          ref: 1a31919c723f645f3392d24ab5493dae9e5c15e5
           fetch-depth: 1
           path: .restlet-maven
           persist-credentials: false
