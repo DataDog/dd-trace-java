@@ -1,8 +1,15 @@
 package datadog.trace.util;
 
+import static datadog.trace.util.HashingUtils.hashSpread;
+
+import datadog.trace.api.internal.VisibleForTesting;
+
 /**
  * Shares one {@code String} instance per distinct text within one scope, typically one parse, so a
  * document that repeats a key, an id or a value thousands of times keeps a single copy of it.
+ * Sharing is best effort: the bounds below can return a text unshared, and growing the table can
+ * drop an entry, so a later repeat of it gets a new instance. The result is always equal to the
+ * text.
  *
  * <p>Long-lived parsed state, such as a configuration that stays in the old generation until the
  * next one replaces it, pays for each duplicate in memory and in marking work for as long as it
@@ -18,8 +25,8 @@ package datadog.trace.util;
  *   <li><b>Entries:</b> at most {@code maxEntries} texts are shared. The table holds each one until
  *       the parse ends, including values the parser has already discarded, so without this bound a
  *       document of many distinct short values would grow it without limit. Once full, texts
- *       already shared still are; new ones are returned unshared.
- *   <li><b>Probes:</b> a lookup gives up and returns an unshared copy after comparing {@link
+ *       already shared still are; new ones are returned unshared, even when a slot is free.
+ *   <li><b>Probes:</b> a lookup gives up and returns the text unshared after comparing {@link
  *       #MAX_EQUAL_HASH_PROBES} strings with its hash code, or after {@link #MAX_PROBES} slots in
  *       all. Strings with equal hash codes are easy to construct, and each one costs a string
  *       comparison, so without the first bound, input made of them would compare every lookup
@@ -29,7 +36,8 @@ package datadog.trace.util;
  *
  * <p>Either way, the result is equal to the text, so giving up only costs sharing. The table is
  * open-addressed over parallel arrays of strings and their hashes, spread with {@link
- * HashingUtils#hashSpread}, and grown when half full. Not thread-safe.
+ * HashingUtils#hashSpread}, and grown when half full. Growing re-places each entry within {@link
+ * #MAX_PROBES} slots, like a lookup, and drops one that doesn't fit. Not thread-safe.
  */
 public final class StringCanonicalizer {
   /** The default longest text that is shared. */
@@ -42,10 +50,10 @@ public final class StringCanonicalizer {
   public static final int DEFAULT_MAX_ENTRIES = 1 << 16;
 
   /** The most strings with a lookup's hash code that it compares before giving up. */
-  static final int MAX_EQUAL_HASH_PROBES = 16;
+  @VisibleForTesting static final int MAX_EQUAL_HASH_PROBES = 16;
 
   /** The most slots a lookup probes before giving up. */
-  static final int MAX_PROBES = 256;
+  private static final int MAX_PROBES = 256;
 
   private static final int INITIAL_CAPACITY = 256;
 
@@ -67,7 +75,7 @@ public final class StringCanonicalizer {
    * Creates a canonicalizer that shares up to {@link #DEFAULT_MAX_ENTRIES} texts of up to {@code
    * maxLength} chars.
    *
-   * @param maxLength the longest text to share; longer texts are copied but not shared.
+   * @param maxLength the longest text to share; longer texts are returned unshared.
    */
   public StringCanonicalizer(final int maxLength) {
     this(maxLength, DEFAULT_MAX_ENTRIES);
@@ -77,8 +85,8 @@ public final class StringCanonicalizer {
    * Creates a canonicalizer that shares up to {@code maxEntries} texts of up to {@code maxLength}
    * chars.
    *
-   * @param maxLength the longest text to share; longer texts are copied but not shared.
-   * @param maxEntries the most texts to share; once that many are, new texts are not shared.
+   * @param maxLength the longest text to share; longer texts are returned unshared.
+   * @param maxEntries the most texts to share; once that many are, new texts are returned unshared.
    */
   public StringCanonicalizer(final int maxLength, final int maxEntries) {
     if (maxLength < 0) {
@@ -100,7 +108,8 @@ public final class StringCanonicalizer {
    * @param offset the index of the first character.
    * @param length the number of characters.
    * @return a {@code String} equal to the text: the shared instance, or an unshared copy when the
-   *     text is longer than {@code maxLength} or the lookup gave up.
+   *     text is longer than {@code maxLength}, the lookup gave up, or {@code maxEntries} texts are
+   *     already shared.
    * @throws IndexOutOfBoundsException if the range is not within {@code chars}, as {@code new
    *     String(chars, offset, length)} would, whatever the table holds.
    */
@@ -119,7 +128,7 @@ public final class StringCanonicalizer {
       hash = 31 * hash + chars[offset + i];
     }
     final int mask = strings.length - 1;
-    int slot = HashingUtils.hashSpread(hash) & mask;
+    int slot = hashSpread(hash) & mask;
     int equalHashes = 0;
     for (int probes = 0; probes < MAX_PROBES; probes++, slot = (slot + 1) & mask) {
       final String existing = strings[slot];
@@ -142,8 +151,8 @@ public final class StringCanonicalizer {
    * Returns the shared instance equal to {@code text}, recording {@code text} itself on a miss.
    *
    * @param text the text, as a parser that hands out strings produces it.
-   * @return the shared instance, or {@code text} itself when it is longer than {@code maxLength} or
-   *     the lookup gave up.
+   * @return the shared instance, or {@code text} itself, unshared, when it is longer than {@code
+   *     maxLength}, the lookup gave up, or {@code maxEntries} texts are already shared.
    */
   public String canonical(final String text) {
     if (text.length() > maxLength) {
@@ -151,7 +160,7 @@ public final class StringCanonicalizer {
     }
     final int hash = text.hashCode();
     final int mask = strings.length - 1;
-    int slot = HashingUtils.hashSpread(hash) & mask;
+    int slot = hashSpread(hash) & mask;
     int equalHashes = 0;
     for (int probes = 0; probes < MAX_PROBES; probes++, slot = (slot + 1) & mask) {
       final String existing = strings[slot];
@@ -170,12 +179,9 @@ public final class StringCanonicalizer {
     return text;
   }
 
-  /**
-   * Gets the number of distinct texts shared so far.
-   *
-   * @return the number of shared instances.
-   */
-  public int size() {
+  /** The number of texts the table holds now: growth can have dropped some shared earlier. */
+  @VisibleForTesting
+  int size() {
     return size;
   }
 
@@ -202,7 +208,7 @@ public final class StringCanonicalizer {
         // The new table is a quarter full, so a free slot is normally near. Rehashing still stops
         // where a lookup would, so the insert that triggers growth costs at most MAX_PROBES per
         // entry: an entry with no slot that close is dropped, which only costs sharing it.
-        int slot = HashingUtils.hashSpread(oldHashes[i]) & mask;
+        int slot = hashSpread(oldHashes[i]) & mask;
         int probes = 0;
         while (strings[slot] != null && ++probes < MAX_PROBES) {
           slot = (slot + 1) & mask;

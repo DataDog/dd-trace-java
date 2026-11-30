@@ -70,12 +70,15 @@ class StringCanonicalizerTest {
   void keepsSharingAcrossGrowth() {
     final StringCanonicalizer strings = new StringCanonicalizer();
     final List<String> firsts = new ArrayList<>();
-    for (int i = 0; i < 10_000; i++) {
-      firsts.add(strings.canonical(String.format("scale-bulk-%05d", i).toCharArray(), 0, 16));
+    final int keyCount = 10_000;
+    final String keyPattern = "scale-bulk-%05d";
+    for (int i = 0; i < keyCount; i++) {
+      final char[] key = Strings.format(keyPattern, i).toCharArray();
+      firsts.add(strings.canonical(key, 0, key.length));
     }
-    assertEquals(10_000, strings.size());
-    for (int i = 0; i < 10_000; i++) {
-      assertSame(firsts.get(i), strings.canonical(String.format("scale-bulk-%05d", i)));
+    assertEquals(keyCount, strings.size());
+    for (int i = 0; i < keyCount; i++) {
+      assertSame(firsts.get(i), strings.canonical(Strings.format(keyPattern, i)));
     }
   }
 
@@ -140,6 +143,8 @@ class StringCanonicalizerTest {
         strings.canonical(shared.toCharArray(), 0, shared.length()));
     final String late = colliding.get(colliding.size() - 1);
     assertTrue(late.equals(strings.canonical(late)));
+    // canonical(String) has its own probe loop, so check it held the same limit
+    assertEquals(StringCanonicalizer.MAX_EQUAL_HASH_PROBES, strings.size());
   }
 
   private static void collide(final String prefix, final int blocks, final List<String> out) {

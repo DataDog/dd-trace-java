@@ -24,10 +24,9 @@ import org.openjdk.jmh.infra.Blackhole;
  * per parse.
  *
  * <ul>
- *   <li>{@code newString}: one {@code String} per token, as a parser does without sharing. The
- *       baseline for time; it retains a copy of every repeat.
+ *   <li>{@code newString}: the time and allocation baseline, creating a {@code String} per token.
  *   <li>{@code canonicalizer}: {@link StringCanonicalizer#canonical(char[], int, int)}, which
- *       allocates only on the first occurrence of a text.
+ *       allocates on a miss and reuses cached instances on a hit.
  *   <li>{@code hashMap}: {@code new String} plus a {@code HashMap.putIfAbsent}, the usual
  *       hand-rolled interner, which allocates a string per token and a node per distinct text.
  *   <li>{@code original}: dd-openfeature's first version (PR #13553), copied here as {@link
