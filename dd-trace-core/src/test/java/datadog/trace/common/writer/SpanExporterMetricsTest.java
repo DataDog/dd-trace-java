@@ -1,6 +1,9 @@
 package datadog.trace.common.writer;
 
+import static datadog.communication.http.OkHttpUtils.buildHttpClient;
 import static datadog.trace.agent.test.utils.OtelMetricCollector.collect;
+import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_ENABLED;
+import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED;
 import static datadog.trace.core.monitor.OtelExporterId.Signal.SPAN;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyMap;
@@ -14,10 +17,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
-import datadog.communication.http.OkHttpUtils;
 import datadog.metrics.api.Histograms;
 import datadog.metrics.api.Monitoring;
 import datadog.metrics.api.statsd.StatsDClient;
@@ -40,6 +44,7 @@ import datadog.trace.core.monitor.HealthMetrics;
 import datadog.trace.core.monitor.OtelComponentId;
 import datadog.trace.core.monitor.OtelExporterId;
 import datadog.trace.core.otlp.sdk.OtelSdkSelfMonitoring;
+import datadog.trace.test.junit.utils.config.WithConfig;
 import java.net.ConnectException;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -129,11 +134,7 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
   void theDestinationIsTheApiUrl() {
     DDAgentApi agent =
         new DDAgentApi(
-            OkHttpUtils.buildHttpClient(AGENT_URL, 1_000),
-            AGENT_URL,
-            agentFeatures(),
-            MONITORING,
-            false);
+            buildHttpClient(AGENT_URL, 1_000), AGENT_URL, agentFeatures(), MONITORING, false);
     DDIntakeApi intake =
         DDIntakeApi.builder()
             .hostUrl(HttpUrl.get("https://intake-host"))
@@ -154,7 +155,7 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
   })
   // spotless:on
   void localSocketsHaveNoDestination(String socket, String pipe) {
-    OkHttpClient client = OkHttpUtils.buildHttpClient(true, socket, pipe, 1_000);
+    OkHttpClient client = buildHttpClient(true, socket, pipe, 1_000);
     DDAgentApi api = new DDAgentApi(client, AGENT_URL, agentFeatures(), MONITORING, false);
 
     assertNull(api.destination());
@@ -165,6 +166,8 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
    * Observability track counts only the spans it sends.
    */
   @Test
+  @WithConfig(key = METRICS_OTEL_ENABLED, value = "true")
+  @WithConfig(key = TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED, value = "true")
   void intakeTracksAreExportersOfTheirOwn() {
     RemoteApi cycleApi = intakeApi("cycle-intake");
     RemoteApi llmObsApi = intakeApi("llmobs-intake");
@@ -200,6 +203,48 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
     }
     assertNotEquals(cycle.attrs.get(NAME), llmObs.attrs.get(NAME));
     assertTrue(points(metrics, EXPORTED, HOST, "coverage-intake").isEmpty());
+  }
+
+  /**
+   * Without OTel SDK self-monitoring nothing reports exports, so the writers don't record them,
+   * even when handed a sink that would.
+   */
+  @Test
+  void writersRecordNoExportsWithoutSelfMonitoring() {
+    DDAgentApi agentApi = mock(DDAgentApi.class);
+    when(agentApi.sendSerializedTraces(any())).thenReturn(RemoteApi.Response.success(200));
+    RemoteApi intakeApi = intakeApi("unmonitored-intake");
+    DDAgentWriter agentWriter =
+        DDAgentWriter.builder()
+            .agentApi(agentApi)
+            .featureDiscovery(agentFeatures())
+            .healthMetrics(otelSink())
+            .monitoring(MONITORING)
+            .flushIntervalMilliseconds(-1)
+            .build();
+    DDIntakeWriter intakeWriter =
+        DDIntakeWriter.builder()
+            .addTrack(TrackType.CITESTCYCLE, intakeApi)
+            .wellKnownTags(WELL_KNOWN_TAGS)
+            .healthMetrics(otelSink())
+            .monitoring(MONITORING)
+            .flushIntervalMilliseconds(-1)
+            .build();
+    for (RemoteWriter writer : asList(agentWriter, intakeWriter)) {
+      writer.start();
+      try {
+        writer.write(asList(buildSpan(0L, "web", emptyMap())));
+        writer.flush();
+      } finally {
+        writer.close();
+      }
+    }
+
+    verify(agentApi).sendSerializedTraces(any());
+    verify(agentApi, never()).destination();
+    verify(intakeApi).sendSerializedTraces(any());
+    verify(intakeApi, never()).destination();
+    assertTrue(points(collect(), EXPORTED, HOST, "unmonitored-intake").isEmpty());
   }
 
   /** Sends one payload of a trace of {@code spans} spans through a dispatcher over {@code api}. */

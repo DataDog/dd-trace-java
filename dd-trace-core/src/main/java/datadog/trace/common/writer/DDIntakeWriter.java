@@ -143,8 +143,9 @@ public class DDIntakeWriter extends RemoteWriter {
       RemoteApi intakeApi = e.getValue();
       DDIntakeMapperDiscovery mapperDiscovery =
           new DDIntakeMapperDiscovery(trackType, wellKnownTags, intakeApi.isCompressionEnabled());
+      // only OTel SDK self-monitoring reports exports, so skip the per-send work otherwise
       ExportRecorder exportRecorder =
-          sendsSpans(trackType)
+          sendsSpans(trackType) && Config.get().isOtelSdkSelfMonitoringMetricsActive()
               ? ExportRecorder.create(
                   healthMetrics,
                   new OtelExporterId(

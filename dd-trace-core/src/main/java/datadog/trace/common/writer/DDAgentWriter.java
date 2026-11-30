@@ -176,14 +176,17 @@ public class DDAgentWriter extends RemoteWriter {
       }
 
       final DDAgentMapperDiscovery mapperDiscovery = new DDAgentMapperDiscovery(featureDiscovery);
+      // only OTel SDK self-monitoring reports exports, so skip the per-send work otherwise
       final ExportRecorder exportRecorder =
-          ExportRecorder.create(
-              healthMetrics,
-              new OtelExporterId(
-                  SPAN,
-                  OtelComponentId.next("datadog_agent_span_exporter"),
-                  agentApi.destination(),
-                  false));
+          Config.get().isOtelSdkSelfMonitoringMetricsActive()
+              ? ExportRecorder.create(
+                  healthMetrics,
+                  new OtelExporterId(
+                      SPAN,
+                      OtelComponentId.next("datadog_agent_span_exporter"),
+                      agentApi.destination(),
+                      false))
+              : ExportRecorder.NO_OP;
       final PayloadDispatcher dispatcher =
           new PayloadDispatcherImpl(
               mapperDiscovery, agentApi, healthMetrics, monitoring, exportRecorder);
