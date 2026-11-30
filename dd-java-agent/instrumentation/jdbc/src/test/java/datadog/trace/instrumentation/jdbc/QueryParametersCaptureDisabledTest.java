@@ -1,11 +1,13 @@
 package datadog.trace.instrumentation.jdbc;
 
-import static java.util.Collections.emptyList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
+import java.lang.reflect.Field;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 
@@ -25,14 +27,19 @@ class QueryParametersCaptureDisabledTest extends QueryParametersTestSupport {
   }
 
   @Test
-  void statementsGetNoCaptureState() throws SQLException {
-    assertFalse(
-        new PreparedStatementInstrumentation()
-            .contextStore()
-            .containsKey("java.sql.PreparedStatement"));
-    try (PreparedStatement statement = h2.prepareStatement("SELECT 1")) {
-      // the DBQueryInfo field is on the parent class, which implements Statement
-      assertEquals(emptyList(), injectedContextFields(statement.getClass()));
+  void statementsGetNoCaptureState() throws Exception {
+    try (PreparedStatement statement = h2.prepareStatement("SELECT * FROM orders WHERE id = ?")) {
+      statement.setLong(1, 48213L);
+      statement.executeQuery().close();
+
+      // the advice is always installed, but records nothing while the capture is off
+      List<String> fields = injectedContextFields(statement.getClass());
+      assertFalse(fields.isEmpty());
+      for (String name : fields) {
+        Field field = statement.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        assertNull(field.get(statement), name);
+      }
     }
   }
 }

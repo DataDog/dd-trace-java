@@ -6,6 +6,7 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
+import static datadog.trace.instrumentation.jdbc.JDBCDecorator.CAPTURE_QUERY_PARAMETERS;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.not;
@@ -15,7 +16,6 @@ import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
-import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -78,9 +78,7 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
     Map<String, String> contextStore = new HashMap<>(4);
     contextStore.put("java.sql.Statement", DBQueryInfo.class.getName());
     contextStore.put("java.sql.Connection", JDBCConnectionContext.class.getName());
-    if (InstrumenterConfig.get().isJdbcCaptureQueryParameters()) {
-      contextStore.put("java.sql.PreparedStatement", QueryParameters.class.getName());
-    }
+    contextStore.put("java.sql.PreparedStatement", QueryParameters.class.getName());
     return contextStore;
   }
 
@@ -88,48 +86,43 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
   public void methodAdvice(MethodTransformer transformer) {
     ElementMatcher.Junction<MethodDescription> execute =
         nameStartsWith("execute").and(takesArguments(0)).and(isPublic());
-    if (!InstrumenterConfig.get().isJdbcCaptureQueryParameters()) {
-      transformer.applyAdvice(
-          execute,
-          AbstractPreparedStatementInstrumentation.class.getName() + "$PreparedStatementAdvice");
-    } else {
-      // values are not captured for batches, which run several sets of values
-      transformer.applyAdvices(
-          execute.and(nameEndsWith("Batch")),
-          AbstractPreparedStatementInstrumentation.class.getName() + "$PreparedStatementAdvice",
-          AbstractPreparedStatementInstrumentation.class.getName()
-              + "$InvalidateQueryParametersAdvice");
-      transformer.applyAdvices(
-          execute.and(not(nameEndsWith("Batch"))),
-          AbstractPreparedStatementInstrumentation.class.getName()
-              + "$CaptureQueryParametersAdvice",
-          AbstractPreparedStatementInstrumentation.class.getName()
-              + "$InvalidateOutParametersAdvice");
-      // index for PreparedStatement, name for CallableStatement
-      ElementMatcher.Junction<MethodDescription> parameterSetter =
-          isPublic().and(takesArgument(0, int.class).or(takesArgument(0, String.class)));
-      transformer.applyAdvice(
-          parameterSetter.and(
-              namedOneOf(VALUE_SETTERS)
-                  .and(takesArguments(2).or(takesArguments(3)))
-                  .or(named("setObject").and(takesArguments(2)))),
-          AbstractPreparedStatementInstrumentation.class.getName() + "$SetParameterAdvice");
-      transformer.applyAdvice(
-          parameterSetter
-              .and(named("setObject"))
-              .and(takesArguments(3).or(takesArguments(4)))
-              .and(takesArgument(2, int.class).or(takesArgument(2, named("java.sql.SQLType")))),
-          AbstractPreparedStatementInstrumentation.class.getName() + "$SetObjectWithSqlTypeAdvice");
-      transformer.applyAdvice(
-          parameterSetter.and(named("setNull")).and(takesArgument(1, int.class)),
-          AbstractPreparedStatementInstrumentation.class.getName() + "$SetNullAdvice");
-      transformer.applyAdvice(
-          parameterSetter.and(named("registerOutParameter")),
-          AbstractPreparedStatementInstrumentation.class.getName() + "$RegisterOutParameterAdvice");
-      transformer.applyAdvice(
-          isPublic().and(named("clearParameters")).and(takesArguments(0)),
-          AbstractPreparedStatementInstrumentation.class.getName() + "$ClearParametersAdvice");
-    }
+    // The advice is always installed: it checks CAPTURE_QUERY_PARAMETERS itself, so the helpers it
+    // uses are found at build time whatever the configuration.
+    // values are not captured for batches, which run several sets of values
+    transformer.applyAdvices(
+        execute.and(nameEndsWith("Batch")),
+        AbstractPreparedStatementInstrumentation.class.getName() + "$PreparedStatementAdvice",
+        AbstractPreparedStatementInstrumentation.class.getName()
+            + "$InvalidateQueryParametersAdvice");
+    transformer.applyAdvices(
+        execute.and(not(nameEndsWith("Batch"))),
+        AbstractPreparedStatementInstrumentation.class.getName() + "$CaptureQueryParametersAdvice",
+        AbstractPreparedStatementInstrumentation.class.getName()
+            + "$InvalidateOutParametersAdvice");
+    // index for PreparedStatement, name for CallableStatement
+    ElementMatcher.Junction<MethodDescription> parameterSetter =
+        isPublic().and(takesArgument(0, int.class).or(takesArgument(0, String.class)));
+    transformer.applyAdvice(
+        parameterSetter.and(
+            namedOneOf(VALUE_SETTERS)
+                .and(takesArguments(2).or(takesArguments(3)))
+                .or(named("setObject").and(takesArguments(2)))),
+        AbstractPreparedStatementInstrumentation.class.getName() + "$SetParameterAdvice");
+    transformer.applyAdvice(
+        parameterSetter
+            .and(named("setObject"))
+            .and(takesArguments(3).or(takesArguments(4)))
+            .and(takesArgument(2, int.class).or(takesArgument(2, named("java.sql.SQLType")))),
+        AbstractPreparedStatementInstrumentation.class.getName() + "$SetObjectWithSqlTypeAdvice");
+    transformer.applyAdvice(
+        parameterSetter.and(named("setNull")).and(takesArgument(1, int.class)),
+        AbstractPreparedStatementInstrumentation.class.getName() + "$SetNullAdvice");
+    transformer.applyAdvice(
+        parameterSetter.and(named("registerOutParameter")),
+        AbstractPreparedStatementInstrumentation.class.getName() + "$RegisterOutParameterAdvice");
+    transformer.applyAdvice(
+        isPublic().and(named("clearParameters")).and(takesArguments(0)),
+        AbstractPreparedStatementInstrumentation.class.getName() + "$ClearParametersAdvice");
   }
 
   public static class PreparedStatementAdvice {
@@ -180,7 +173,7 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
       if (null == span) {
         return null;
       }
-      if (statement instanceof PreparedStatement) {
+      if (CAPTURE_QUERY_PARAMETERS && statement instanceof PreparedStatement) {
         final QueryParameters queryParameters =
             InstrumentationContext.get(PreparedStatement.class, QueryParameters.class)
                 .get((PreparedStatement) statement);
@@ -214,6 +207,9 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
   public static class SetParameterAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static int onEnter() {
+      if (!CAPTURE_QUERY_PARAMETERS) {
+        return -1;
+      }
       return CallDepthThreadLocalMap.incrementCallDepth(QueryParameters.class);
     }
 
@@ -225,6 +221,9 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
         @Advice.Argument(value = 1, typing = Assigner.Typing.DYNAMIC) final Object value,
         @Advice.Origin("#m") final String setter,
         @Advice.Thrown final Throwable throwable) {
+      if (depth < 0) {
+        return;
+      }
       CallDepthThreadLocalMap.decrementCallDepth(QueryParameters.class);
       if (depth > 0 || null != throwable) {
         return;
@@ -238,6 +237,9 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
   public static class SetObjectWithSqlTypeAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static int onEnter() {
+      if (!CAPTURE_QUERY_PARAMETERS) {
+        return -1;
+      }
       return CallDepthThreadLocalMap.incrementCallDepth(QueryParameters.class);
     }
 
@@ -249,6 +251,9 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
         @Advice.Argument(1) final Object value,
         @Advice.Argument(value = 2, typing = Assigner.Typing.DYNAMIC) final Object sqlType,
         @Advice.Thrown final Throwable throwable) {
+      if (depth < 0) {
+        return;
+      }
       CallDepthThreadLocalMap.decrementCallDepth(QueryParameters.class);
       if (depth > 0 || null != throwable) {
         return;
@@ -262,6 +267,9 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
   public static class SetNullAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static int onEnter() {
+      if (!CAPTURE_QUERY_PARAMETERS) {
+        return -1;
+      }
       return CallDepthThreadLocalMap.incrementCallDepth(QueryParameters.class);
     }
 
@@ -272,6 +280,9 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
         @Advice.Argument(value = 0, typing = Assigner.Typing.DYNAMIC) final Object key,
         @Advice.Argument(1) final int sqlType,
         @Advice.Thrown final Throwable throwable) {
+      if (depth < 0) {
+        return;
+      }
       CallDepthThreadLocalMap.decrementCallDepth(QueryParameters.class);
       if (depth > 0 || null != throwable) {
         return;
@@ -286,6 +297,9 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
   public static class InvalidateQueryParametersAdvice {
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void onExit(@Advice.This final Statement statement) {
+      if (!CAPTURE_QUERY_PARAMETERS) {
+        return;
+      }
       if (statement instanceof PreparedStatement) {
         final QueryParameters queryParameters =
             InstrumentationContext.get(PreparedStatement.class, QueryParameters.class)
@@ -301,6 +315,9 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
   public static class InvalidateOutParametersAdvice {
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void onExit(@Advice.This final Statement statement) {
+      if (!CAPTURE_QUERY_PARAMETERS) {
+        return;
+      }
       if (statement instanceof PreparedStatement) {
         final QueryParameters queryParameters =
             InstrumentationContext.get(PreparedStatement.class, QueryParameters.class)
@@ -315,6 +332,9 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
   public static class RegisterOutParameterAdvice {
     @Advice.OnMethodExit(suppress = Throwable.class)
     public static void onExit(@Advice.This final Statement statement) {
+      if (!CAPTURE_QUERY_PARAMETERS) {
+        return;
+      }
       if (statement instanceof PreparedStatement) {
         QueryParameters.getOrCreate(
                 InstrumentationContext.get(PreparedStatement.class, QueryParameters.class),
@@ -327,6 +347,9 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
   public static class ClearParametersAdvice {
     @Advice.OnMethodExit(suppress = Throwable.class)
     public static void onExit(@Advice.This final PreparedStatement statement) {
+      if (!CAPTURE_QUERY_PARAMETERS) {
+        return;
+      }
       final QueryParameters queryParameters =
           InstrumentationContext.get(PreparedStatement.class, QueryParameters.class).get(statement);
       if (null != queryParameters) {
