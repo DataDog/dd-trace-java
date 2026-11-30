@@ -29,7 +29,7 @@ public final class CompletableFutureAdvice {
         ContextStore<UniCompletion, ConcurrentState> contextStore =
             InstrumentationContext.get(UniCompletion.class, ConcurrentState.class);
         ConcurrentState state = ConcurrentState.captureContinuation(contextStore, zis, context);
-        if (state != null && LogicalTasks.CONFIGURED) {
+        if (LogicalTasks.CONFIGURED && state != null && state.carriesLogicalTask()) {
           // the stage's CPA task is named after the callback and produces the dependent future
           state.describeLogicalTask(callback);
           int taskId = state.logicalTaskId();
@@ -68,7 +68,7 @@ public final class CompletableFutureAdvice {
         ContextStore<UniCompletion, ConcurrentState> contextStore =
             InstrumentationContext.get(UniCompletion.class, ConcurrentState.class);
         ConcurrentState state = ConcurrentState.captureContinuation(contextStore, zis, context);
-        if (state != null && LogicalTasks.CONFIGURED) {
+        if (LogicalTasks.CONFIGURED && state != null && state.carriesLogicalTask()) {
           // callback-less relays (allOf, anyOf, thenCompose) are not CPA tasks of their own
           state.inlineLogicalTask();
           if (zis instanceof CompletableFuture.UniRelay && LogicalTasks.hasLiveTraces()) {
@@ -103,7 +103,15 @@ public final class CompletableFutureAdvice {
       }
       ContextStore<UniCompletion, ConcurrentState> contextStore =
           InstrumentationContext.get(UniCompletion.class, ConcurrentState.class);
-      if (LogicalTasks.CONFIGURED && mode != ASYNC) {
+      if (!LogicalTasks.CONFIGURED || mode == ASYNC) {
+        return ConcurrentState.activateAndContinueContinuation(contextStore, zis);
+      }
+      ConcurrentState state = contextStore.get(zis);
+      if (state == null) {
+        return null;
+      }
+      // only a CPA task needs the dispatch check: other continuations resume either way
+      if (state.carriesLogicalTask()) {
         // JDK 8 fires a stage once at registration, while its inputs are still pending
         boolean pending =
             zis.src != null
@@ -113,11 +121,10 @@ public final class CompletableFutureAdvice {
                     || ((CompletableFuture.BiCompletion) zis).snd.result == null);
         if (hadExecutor || wasClaimed || pending) {
           // this call cannot run the callback, at most claim it and hand it to its executor
-          return ConcurrentState.activateForDispatch(
-              contextStore, zis, hadExecutor && !wasClaimed && !pending);
+          return state.activateForDispatch(hadExecutor && !wasClaimed && !pending);
         }
       }
-      return ConcurrentState.activateAndContinueContinuation(contextStore, zis);
+      return state.activateAndContinueContinuation();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

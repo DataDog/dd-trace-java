@@ -16,7 +16,10 @@ import datadog.context.ContextScope;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -159,6 +162,59 @@ class LogicalTasksForkedTest {
     assertNull(LogicalTasks.beginWait(), "no live trace: the hooks are not reached");
 
     assertEquals(asList("beginWait", "endWait"), calls);
+  }
+
+  @Test
+  void sampledTaskGateNeedsALiveTraceAndACountedSlotOfTheCallingThread() {
+    int slot = LogicalTasks.currentThreadSlot();
+    assertTrue(LogicalTasks.hasLiveTraces(), "the trace of this test is live");
+    assertEquals(0, LogicalTasks.sampledThreadsIn(slot));
+    assertFalse(LogicalTasks.mayRunSampledTask(), "live trace elsewhere, nothing counted here");
+
+    LogicalTasks.enterSampledThread(slot);
+    assertTrue(LogicalTasks.mayRunSampledTask());
+    LogicalTasks.enterSampledThread(slot); // a second stack of a thread sharing the slot
+    LogicalTasks.exitSampledThread(slot);
+    assertTrue(LogicalTasks.mayRunSampledTask(), "the slot still counts one stack");
+    LogicalTasks.exitSampledThread(slot);
+    assertFalse(LogicalTasks.mayRunSampledTask());
+    assertEquals(0, LogicalTasks.sampledThreadsIn(slot));
+
+    LogicalTasks.enterSampledThread(slot);
+    trace.emitRoot(7L, "op", 0, 50L);
+    try {
+      assertFalse(LogicalTasks.mayRunSampledTask(), "no live trace: the slot is not read");
+    } finally {
+      LogicalTasks.exitSampledThread(slot);
+    }
+  }
+
+  @Test
+  void sequentialThreadIdsGetDistinctSlots() {
+    Set<Integer> slots = new HashSet<>();
+    for (long id = 1; id <= 1024; id++) {
+      int slot = LogicalTasks.slotOf(id);
+      assertTrue(slot >= 0 && slot < LogicalTasks.SAMPLED_THREAD_SLOTS);
+      slots.add(slot);
+    }
+    assertEquals(1024, slots.size());
+    assertEquals(
+        LogicalTasks.slotOf(Thread.currentThread().getId()), LogicalTasks.currentThreadSlot());
+  }
+
+  @Test
+  void currentTaskLookupsAreCountedOnlyWhileTheSeamIsSet() {
+    AtomicInteger lookups = new AtomicInteger();
+    LogicalTasks.countCurrentTaskLookups(lookups);
+    try {
+      assertNull(LogicalTasks.currentTask());
+      assertEquals(0, engine.currentTaskId());
+    } finally {
+      LogicalTasks.countCurrentTaskLookups(null);
+    }
+    assertNull(LogicalTasks.currentTask());
+
+    assertEquals(2, lookups.get());
   }
 
   @Test

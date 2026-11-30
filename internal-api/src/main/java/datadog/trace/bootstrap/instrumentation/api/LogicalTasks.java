@@ -16,9 +16,9 @@ import javax.annotation.Nullable;
 /**
  * CPA engine: samples local traces and forks their tasks. The tracer installs it when {@code
  * dd.profiling.cpa.enabled} is set and ddprof has the hooks; with CPA off, {@link #CONFIGURED} is a
- * constant {@code false}. While no sampled trace is live, a hook costs one volatile read ({@link
- * #hasLiveTraces}); otherwise an unsampled trace costs it a context lookup and a {@code null}
- * check.
+ * constant {@code false}. A hook on a thread that runs no sampled task costs one plain static read
+ * while no sampled trace is live, and a read of its thread's slot otherwise ({@link
+ * #mayRunSampledTask}); only a thread that may run one looks its context up.
  */
 public final class LogicalTasks implements LogicalTaskApi {
   /** Whether CPA is configured on; read once so disabled call sites fold away. */
@@ -40,6 +40,27 @@ public final class LogicalTasks implements LogicalTaskApi {
 
   /** Sampled traces whose local root span has not finished; a root that never finishes stays. */
   private static final AtomicInteger LIVE_TRACES = new AtomicInteger();
+
+  /** Slots of {@link #SAMPLED_THREADS}, a power of two. */
+  static final int SAMPLED_THREAD_SLOTS = 4096;
+
+  /**
+   * Per thread-id slot, the scope stacks whose top runs a sampled task (shared slots: non-zero
+   * means "maybe"). Written under its monitor, read plainly: a thread sees its own count, which any
+   * racing write still includes. {@code null} with CPA off.
+   */
+  @Nullable
+  private static final int[] SAMPLED_THREADS = CONFIGURED ? new int[SAMPLED_THREAD_SLOTS] : null;
+
+  /**
+   * Plain copy of {@code LIVE_TRACES > 0} for {@link #mayRunSampledTask}. A thread that got the
+   * context of a sampled trace saw the trace start, so it reads {@code true} while that trace
+   * lives.
+   */
+  private static boolean liveHint;
+
+  // test seam: counts currentTask() lookups while set
+  @Nullable private static volatile AtomicInteger currentTaskLookups;
 
   private static volatile LogicalTasks active;
 
@@ -79,12 +100,80 @@ public final class LogicalTasks implements LogicalTaskApi {
     return CONFIGURED && LIVE_TRACES.get() > 0;
   }
 
+  /**
+   * Gate of the hooks that act on the calling thread's task: {@code false} means it runs no task of
+   * a live sampled trace, without a context lookup. {@code true} can be spurious (a shared slot, a
+   * trace whose root finished); callers still look the task up ({@link #currentTask}).
+   */
+  public static boolean mayRunSampledTask() {
+    return CONFIGURED && liveHint && SAMPLED_THREADS[currentThreadSlot()] != 0;
+  }
+
+  /** Returns the {@link #mayRunSampledTask} slot of the calling thread, for a scope stack. */
+  public static int currentThreadSlot() {
+    return slotOf(Thread.currentThread().getId());
+  }
+
+  /**
+   * Counts one scope stack running a sampled task in {@code slot}; see {@link #currentThreadSlot}.
+   */
+  public static void enterSampledThread(int slot) {
+    synchronized (SAMPLED_THREADS) {
+      SAMPLED_THREADS[slot]++;
+    }
+  }
+
+  /** Undoes one {@link #enterSampledThread} of {@code slot}. */
+  public static void exitSampledThread(int slot) {
+    synchronized (SAMPLED_THREADS) {
+      SAMPLED_THREADS[slot]--;
+    }
+  }
+
+  static int sampledThreadsIn(int slot) {
+    synchronized (SAMPLED_THREADS) {
+      return SAMPLED_THREADS[slot];
+    }
+  }
+
+  /** Sequential thread ids land in distinct slots until they wrap around the table. */
+  static int slotOf(long threadId) {
+    return (int) threadId & (SAMPLED_THREAD_SLOTS - 1);
+  }
+
+  /**
+   * Returns the task the calling thread's current context runs in, or {@code null}: the context
+   * lookup that {@link #mayRunSampledTask} guards.
+   */
+  @Nullable
+  public static LogicalTask currentTask() {
+    AtomicInteger lookups = currentTaskLookups;
+    if (lookups != null) {
+      lookups.incrementAndGet();
+    }
+    return taskOf(Context.current());
+  }
+
+  /** Test seam: counts {@link #currentTask} calls into {@code lookups}; {@code null} stops it. */
+  public static void countCurrentTaskLookups(@Nullable AtomicInteger lookups) {
+    currentTaskLookups = lookups;
+  }
+
   static void onTraceStarted() {
-    LIVE_TRACES.incrementAndGet();
+    updateLiveTraces(1);
   }
 
   static void onTraceFinished() {
-    LIVE_TRACES.decrementAndGet();
+    updateLiveTraces(-1);
+  }
+
+  /** The volatile write comes last: a thread that reads the count also sees the hint. */
+  private static void updateLiveTraces(int delta) {
+    synchronized (LIVE_TRACES) {
+      int live = LIVE_TRACES.get() + delta;
+      liveHint = live > 0;
+      LIVE_TRACES.set(live);
+    }
   }
 
   static int liveTraces() {
@@ -375,7 +464,7 @@ public final class LogicalTasks implements LogicalTaskApi {
 
   @Override
   public int currentTaskId() {
-    LogicalTask task = taskOf(Context.current());
+    LogicalTask task = currentTask();
     return task != null ? task.id() : 0;
   }
 

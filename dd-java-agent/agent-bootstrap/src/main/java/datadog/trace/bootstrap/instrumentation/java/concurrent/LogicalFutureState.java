@@ -4,7 +4,6 @@ import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.COMPLE
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.JOIN_AND;
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.JOIN_OR;
 
-import datadog.context.Context;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
@@ -63,7 +62,7 @@ public final class LogicalFutureState {
     if (taskId == 0 || future == null) {
       return;
     }
-    LogicalTask current = LogicalTasks.taskOf(Context.current());
+    LogicalTask current = LogicalTasks.currentTask();
     if (current != null) {
       String type = completion != null ? completion.getClass().getName() : null;
       boolean composed = UNI_COMPOSE.equals(type) || UNI_COMPOSE_EXCEPTIONALLY.equals(type);
@@ -79,7 +78,7 @@ public final class LogicalFutureState {
     if (target == null || source == null) {
       return;
     }
-    LogicalTask current = LogicalTasks.taskOf(Context.current());
+    LogicalTask current = LogicalTasks.currentTask();
     if (current == null) {
       return;
     }
@@ -104,7 +103,7 @@ public final class LogicalFutureState {
     if (!(result instanceof CompletableFuture)) {
       return;
     }
-    LogicalTask current = LogicalTasks.taskOf(Context.current());
+    LogicalTask current = LogicalTasks.currentTask();
     if (current == null) {
       return;
     }
@@ -133,7 +132,7 @@ public final class LogicalFutureState {
     if (inputs == null || joined == null) {
       return;
     }
-    LogicalTask current = LogicalTasks.taskOf(Context.current());
+    LogicalTask current = LogicalTasks.currentTask();
     if (current == null) {
       return;
     }
@@ -396,7 +395,7 @@ public final class LogicalFutureState {
         return;
       }
       LogicalTask completer =
-          registrar == Thread.currentThread() ? null : LogicalTasks.taskOf(Context.current());
+          registrar == Thread.currentThread() ? null : LogicalTasks.currentTask();
       trace.emitEdge(
           completer != null && completer.trace() == trace ? completer.id() : 0, toTaskId, kind);
     }

@@ -20,7 +20,9 @@ import net.bytebuddy.asm.Advice;
  * {@link CompletableFutureUniCompletionInstrumentation}; these hooks only add COMPLETE / JOIN_AND /
  * JOIN_OR edges from their inputs, so nothing is counted twice and private relays stay hidden. An
  * input completed later reports its completer through a dependent, so {@code complete*} is not
- * hooked. Blocking {@code join} / {@code get} calls split the waiting task's segment.
+ * hooked. Blocking {@code join} / {@code get} calls split the waiting task's segment. Each advice
+ * only holds the {@link LogicalTasks#mayRunSampledTask} gate inline, so a thread that runs no
+ * sampled task skips the context lookup and the combinators stay small enough for C2 to inline.
  */
 public final class CompletableFutureCombinatorInstrumentation
     implements Instrumenter.ForBootstrap, Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
@@ -91,7 +93,7 @@ public final class CompletableFutureCombinatorInstrumentation
     @Advice.OnMethodExit(suppress = Throwable.class)
     public static void exit(
         @Advice.This CompletableFuture<?> source, @Advice.Return Object dependent) {
-      if (LogicalTasks.hasLiveTraces()) {
+      if (LogicalTasks.mayRunSampledTask()) {
         LogicalFutureState.onStage(
             InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
             source,
@@ -108,7 +110,7 @@ public final class CompletableFutureCombinatorInstrumentation
         @Advice.This CompletableFuture<?> source,
         @Advice.Argument(0) Object other,
         @Advice.Return Object dependent) {
-      if (LogicalTasks.hasLiveTraces()) {
+      if (LogicalTasks.mayRunSampledTask()) {
         LogicalFutureState.onStage(
             InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
             source,
@@ -125,7 +127,7 @@ public final class CompletableFutureCombinatorInstrumentation
         @Advice.This CompletableFuture<?> source,
         @Advice.Argument(0) Object other,
         @Advice.Return Object dependent) {
-      if (LogicalTasks.hasLiveTraces()) {
+      if (LogicalTasks.mayRunSampledTask()) {
         LogicalFutureState.onStage(
             InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
             source,
@@ -143,7 +145,7 @@ public final class CompletableFutureCombinatorInstrumentation
   public static final class Wait {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static LogicalTask enter(@Advice.This CompletableFuture<?> future) {
-      return LogicalTasks.hasLiveTraces() && !future.isDone() ? LogicalTasks.beginWait() : null;
+      return LogicalTasks.mayRunSampledTask() && !future.isDone() ? LogicalTasks.beginWait() : null;
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -163,7 +165,7 @@ public final class CompletableFutureCombinatorInstrumentation
     public static void exit(
         @Advice.Argument(0) CompletableFuture<?>[] inputs,
         @Advice.Return CompletableFuture<?> joined) {
-      if (LogicalTasks.hasLiveTraces()) {
+      if (LogicalTasks.mayRunSampledTask()) {
         LogicalFutureState.onJoin(
             InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
             inputs,
@@ -178,7 +180,7 @@ public final class CompletableFutureCombinatorInstrumentation
     public static void exit(
         @Advice.Argument(0) CompletableFuture<?>[] inputs,
         @Advice.Return CompletableFuture<Object> joined) {
-      if (LogicalTasks.hasLiveTraces()) {
+      if (LogicalTasks.mayRunSampledTask()) {
         LogicalFutureState.onJoin(
             InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
             inputs,

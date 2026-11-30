@@ -53,7 +53,8 @@ public final class AsyncTaskInstrumentation
           InstrumentationContext.get(ForkJoinTask.class, State.class);
       // name the CPA task after the user callback, not the internal AsyncSupply/AsyncRun
       capture(contextStore, task, callback);
-      if (LogicalTasks.CONFIGURED) {
+      // a task is only forked on a thread that runs a sampled task: skip the lookup elsewhere
+      if (LogicalTasks.mayRunSampledTask()) {
         State state = contextStore.get(task);
         if (state != null) {
           LogicalFutureState.recordProducer(

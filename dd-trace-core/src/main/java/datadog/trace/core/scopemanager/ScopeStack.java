@@ -32,6 +32,8 @@ final class ScopeStack {
   private int profilerTaskId;
   // the task blocked in a future wait on this stack: its segment stays closed until the wait ends
   private LogicalTask waitingTask;
+  // the LogicalTasks.mayRunSampledTask slot this stack counts in while its top runs a sampled task
+  private int sampledSlot = -1;
 
   ScopeStack(ProfilingContextIntegration profilingContextIntegration) {
     this.profilingContextIntegration = profilingContextIntegration;
@@ -148,6 +150,9 @@ final class ScopeStack {
   void clear() {
     stack.clear();
     top = null;
+    if (LogicalTasks.CONFIGURED) {
+      trackSampledSlot(-1);
+    }
   }
 
   /**
@@ -156,15 +161,20 @@ final class ScopeStack {
    */
   void syncLogicalTask() {
     // unsampled fast path; a segment or task id left from a finished trace still gets closed
-    if (openSegment == null && profilerTaskId == 0 && !LogicalTasks.hasLiveTraces()) {
+    if (openSegment == null
+        && profilerTaskId == 0
+        && sampledSlot < 0
+        && !LogicalTasks.hasLiveTraces()) {
       return;
     }
     LogicalTasks engine = LogicalTasks.active();
     if (engine == null) {
+      trackSampledSlot(-1);
       return;
     }
     ContinuableScope scope = top;
     LogicalTask task = scope != null ? LogicalTasks.taskOf(scope.context) : null;
+    trackSampledSlot(task != null ? LogicalTasks.currentThreadSlot() : -1);
     LogicalTask segment;
     if (task != null && task.isInline()) {
       // an inline task (stream subtask, relay, dispatch) has no segment: the open one continues
@@ -269,6 +279,7 @@ final class ScopeStack {
       return;
     }
     previous.endOpenSegment(engine.currentTicks());
+    previous.trackSampledSlot(-1);
     profilerTaskId = previous.profilerTaskId;
     previous.profilerTaskId = 0;
     syncLogicalTask();
@@ -281,10 +292,32 @@ final class ScopeStack {
       return;
     }
     endOpenSegment(engine.currentTicks());
+    trackSampledSlot(-1);
     if (profilerTaskId != 0) {
       engine.setCurrentTaskId(0);
       profilerTaskId = 0;
     }
+  }
+
+  /**
+   * Moves this stack's count to {@code slot} (-1: none), so a hook on a thread whose stack runs no
+   * sampled task skips its context lookup; see {@link LogicalTasks#mayRunSampledTask}.
+   */
+  private void trackSampledSlot(int slot) {
+    if (slot != sampledSlot) {
+      if (sampledSlot >= 0) {
+        LogicalTasks.exitSampledThread(sampledSlot);
+      }
+      if (slot >= 0) {
+        LogicalTasks.enterSampledThread(slot);
+      }
+      sampledSlot = slot;
+    }
+  }
+
+  /** Whether this stack counts in a {@link LogicalTasks#mayRunSampledTask} slot (for tests). */
+  boolean countsAsSampledThread() {
+    return sampledSlot >= 0;
   }
 
   private void endOpenSegment(long endTicks) {

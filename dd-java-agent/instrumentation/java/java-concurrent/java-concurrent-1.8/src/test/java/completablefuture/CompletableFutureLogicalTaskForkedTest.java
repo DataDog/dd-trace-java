@@ -10,6 +10,7 @@ import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.JOIN_O
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.READY_KNOWN;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.ContextScope;
@@ -354,6 +355,78 @@ class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest
 
     assertTrue(sink.edges.isEmpty());
     assertTrue(sink.segmentTaskIds().isEmpty());
+  }
+
+  @Test
+  void threadOutsideTheLiveSampledTraceSkipsTheContextLookup() throws Exception {
+    LogicalTasks.uninstall((LogicalTasks) engine);
+    AgentSpan unsampled = startSpan("test", "unsampled.op"); // no engine: its trace is unsampled
+    LogicalTasks.install((LogicalTasks) engine);
+    AgentSpan root = startSpan("test", "root.op");
+    AtomicInteger lookups = new AtomicInteger();
+    LogicalTasks.countCurrentTaskLookups(lookups);
+    try (ContextScope ignored = activateSpan(root)) {
+      assertTrue(LogicalTasks.hasLiveTraces());
+      runOnThread(this::useEveryCombinator);
+      Object unsampledSpan = unsampled; // a lambda capturing AgentSpan names it in its signature
+      runOnThread(() -> {
+        try (ContextScope traced = activateSpan((AgentSpan) unsampledSpan)) {
+          useEveryCombinator();
+        }
+      });
+      assertEquals(0, lookups.get(), "no context lookup outside the sampled trace");
+      assertTrue(sink.edges.isEmpty());
+      assertTrue(sink.segmentTaskIds().isEmpty());
+
+      CompletableFuture.completedFuture(1).thenApply(x -> x + 1);
+      assertTrue(lookups.get() > 0, "the thread of the sampled trace still looks its task up");
+    } finally {
+      LogicalTasks.countCurrentTaskLookups(null);
+      root.finish();
+      unsampled.finish();
+    }
+  }
+
+  private void useEveryCombinator() {
+    CompletableFuture<Integer> done = CompletableFuture.completedFuture(1);
+    CompletableFuture<Integer> pending = new CompletableFuture<>();
+    CompletableFuture<Integer> applied = pending.thenApply(x -> x + 1);
+    CompletableFuture<Integer> combined = pending.thenCombine(done, Integer::sum);
+    CompletableFuture<Integer> either = pending.applyToEither(new CompletableFuture<>(), x -> x);
+    CompletableFuture<Integer> composed = pending.thenCompose(x -> done);
+    CompletableFuture<Void> all = CompletableFuture.allOf(pending, done);
+    CompletableFuture<Object> any = CompletableFuture.anyOf(pending, new CompletableFuture<>());
+    CompletableFuture<Integer> supplied =
+        CompletableFuture.supplyAsync(() -> 2, executor).thenApplyAsync(x -> x, executor);
+    done.thenApply(x -> x + 1).join();
+    executor.execute(() -> pending.complete(1)); // join below may wait on a pending future
+    assertEquals(2, (int) applied.join());
+    assertEquals(2, (int) combined.join());
+    assertEquals(1, (int) either.join());
+    assertEquals(1, (int) composed.join());
+    all.join();
+    assertEquals(1, any.join());
+    assertEquals(2, (int) supplied.join());
+  }
+
+  private static void runOnThread(Runnable body) throws Exception {
+    AtomicReference<Throwable> failure = new AtomicReference<>();
+    Thread thread =
+        new Thread(
+            () -> {
+              try {
+                body.run();
+              } catch (Throwable t) {
+                failure.set(t);
+              }
+            },
+            "outside-sampled-trace");
+    thread.start();
+    thread.join(SECONDS.toMillis(10));
+    if (failure.get() != null) {
+      throw new AssertionError("thread failed", failure.get());
+    }
+    assertFalse(thread.isAlive(), "thread finished");
   }
 
   private void underRoot(Supplier<CompletableFuture<?>> body) throws Exception {

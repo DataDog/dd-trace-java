@@ -7,6 +7,7 @@ import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.ContextStore;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import javax.annotation.Nullable;
@@ -61,21 +62,21 @@ public final class ConcurrentState {
   }
 
   /**
-   * Activates like {@link #activateAndContinueContinuation} for a call that cannot run the task,
+   * Activates like {@link #activateAndContinueContinuation()} for a call that cannot run the task,
    * only claim it and hand it to its executor ({@code dispatching}), so no CPA segment opens.
    */
   @Nullable
-  public static <K> ContextScope activateForDispatch(
-      ContextStore<K, ConcurrentState> contextStore, K key, boolean dispatching) {
-    final ConcurrentState state = contextStore.get(key);
-    if (state == null) {
-      return null;
-    }
-    final ContextContinuation continuation = CONTINUATION.get(state);
+  public ContextScope activateForDispatch(boolean dispatching) {
+    final ContextContinuation continuation = CONTINUATION.get(this);
     if (continuation != null && continuation != CLAIMED) {
       return LogicalTasks.resumeForDispatch(continuation, dispatching);
     }
     return null;
+  }
+
+  /** Whether the captured continuation carries a CPA task: only its trace is sampled. */
+  public boolean carriesLogicalTask() {
+    return CONTINUATION.get(this) instanceof LogicalTask.Holder;
   }
 
   public static <K> void closeScope(
@@ -136,7 +137,8 @@ public final class ConcurrentState {
     return false;
   }
 
-  private ContextScope activateAndContinueContinuation() {
+  @Nullable
+  public ContextScope activateAndContinueContinuation() {
     final ContextContinuation continuation = CONTINUATION.get(this);
     if (continuation != null && continuation != CLAIMED) {
       return continuation.resume();

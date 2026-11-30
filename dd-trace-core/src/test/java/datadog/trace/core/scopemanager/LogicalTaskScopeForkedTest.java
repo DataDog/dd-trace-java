@@ -6,6 +6,7 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_TTL;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -498,6 +499,55 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
   }
 
   @Test
+  void threadCountsForTheSampledTaskGateOnlyWhileItsTopRunsASampledTask() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    assertFalse(scopeManager.scopeStack().countsAsSampledThread());
+    ContextScope scope = tracer.activateSpan(root);
+    ContextContinuation continuation = scopeManager.capture(scopeManager.currentContext());
+    LogicalTasks.describe(continuation, new Work());
+    assertTrue(scopeManager.scopeStack().countsAsSampledThread());
+    assertTrue(LogicalTasks.mayRunSampledTask());
+
+    runOnWorker(() -> {
+      assertFalse(LogicalTasks.mayRunSampledTask(), "a live trace elsewhere does not count here");
+      try (ContextScope ignored = continuation.resume()) {
+        ScopeStack stack = scopeManager.scopeStack();
+        assertTrue(stack.countsAsSampledThread());
+        ContextHandle saved = scopeManager.swap(Context.root());
+        assertFalse(stack.countsAsSampledThread(), "a swapped-out stack stops counting");
+        assertFalse(LogicalTasks.mayRunSampledTask());
+        scopeManager.swap(saved);
+        assertTrue(LogicalTasks.mayRunSampledTask());
+        LogicalTasks.onUnmount();
+        assertFalse(LogicalTasks.mayRunSampledTask(), "an unmounted thread stops counting");
+        LogicalTasks.onMount();
+        assertTrue(LogicalTasks.mayRunSampledTask());
+      }
+      assertFalse(scopeManager.scopeStack().countsAsSampledThread());
+      assertFalse(LogicalTasks.mayRunSampledTask());
+    });
+    scope.close();
+    assertFalse(scopeManager.scopeStack().countsAsSampledThread());
+    assertFalse(LogicalTasks.mayRunSampledTask());
+    root.finish();
+  }
+
+  @Test
+  @WithConfig(key = PROFILING_CPA_SAMPLE_RATE, value = "0")
+  void unsampledTraceDoesNotCountForTheSampledTaskGate() throws Exception {
+    AgentSpan sampled = startSampledRootOnAnotherThread();
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    try (ContextScope ignored = tracer.activateSpan(root)) {
+      assertTrue(LogicalTasks.hasLiveTraces(), "a sampled trace is live elsewhere");
+      assertFalse(scopeManager.scopeStack().countsAsSampledThread());
+      assertFalse(LogicalTasks.mayRunSampledTask());
+    } finally {
+      root.finish();
+      sampled.finish();
+    }
+  }
+
+  @Test
   void rootFinishedByAForkedTaskGetsASinkEdgeFromThatTask() throws Exception {
     AgentSpan root = tracer.buildSpan("test", "root.op").start();
     ContextScope scope = tracer.activateSpan(root);
@@ -776,6 +826,21 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
     } finally {
       root.finish(); // keeps no trace live for the tests of the unsampled fast path
     }
+  }
+
+  /** Samples a root on another engine of the same JVM, whose trace stays live until finished. */
+  private AgentSpan startSampledRootOnAnotherThread() throws Exception {
+    LogicalTasks other = new LogicalTasks(sink, 1.0, 2000, SECONDS.toNanos(60));
+    LogicalTasks current = LogicalTasks.active();
+    AtomicReference<AgentSpan> span = new AtomicReference<>();
+    LogicalTasks.install(other);
+    try {
+      runOnWorker(() -> span.set(tracer.buildSpan("test", "sampled.op").start()));
+    } finally {
+      LogicalTasks.install(current);
+    }
+    assertNotNull(LogicalTasks.traceOf(span.get()));
+    return span.get();
   }
 
   private static void runOnWorker(Runnable body) throws Exception {
