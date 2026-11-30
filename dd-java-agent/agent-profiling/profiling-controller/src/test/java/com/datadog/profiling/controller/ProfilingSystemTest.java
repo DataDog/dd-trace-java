@@ -1581,6 +1581,9 @@ public class ProfilingSystemTest {
           .until(() -> restart.getState() == Thread.State.TIMED_WAITING);
 
       assertTimeoutPreemptively(Duration.ofSeconds(1), () -> system.shutdown(false));
+      // the shutdown also ends the wait of the restart, even if it began before it was counted
+      restart.join(1_000);
+      assertFalse(restart.isAlive(), "the restart stops waiting once the shutdown begins");
     } finally {
       snapshotDone.countDown();
     }
@@ -1640,6 +1643,58 @@ public class ProfilingSystemTest {
     system.stop(false);
 
     assertFalse(system.whenPreviousRecordingStopped(() -> fail("nothing to wait for")));
+  }
+
+  /**
+   * A start waiting for the previous recording to be stopped doesn't start the profiler once a
+   * shutdown has begun: the shutdown ends the wait, and may not wait for the start, so nothing
+   * would stop it.
+   */
+  @Test
+  public void testStartWaitingForTheRecordingStopDoesNotStartAfterAShutdown() throws Exception {
+    final CountDownLatch snapshotting = new CountDownLatch(1);
+    final CountDownLatch snapshotDone = new CountDownLatch(1);
+    when(recording.snapshot(any(), any()))
+        .thenAnswer(invocation -> {
+          snapshotting.countDown();
+          awaitUninterruptibly(snapshotDone);
+          return recordingData;
+        });
+    final List<Runnable> snapshotCallbacks = new ArrayList<>();
+    final ProfilingSystem system = systemWithCapturedSnapshotCallbacks(snapshotCallbacks);
+    system.start();
+    final Thread snapshot = new Thread(snapshotCallbacks.get(0), "test-snapshot");
+    snapshot.setDaemon(true);
+    final Thread start =
+        new Thread(
+            () -> {
+              try {
+                system.start(true);
+              } catch (Exception ignored) {
+                // the outcome is checked below
+              }
+            },
+            "test-start");
+    start.setDaemon(true);
+    try {
+      snapshot.start();
+      assertTrue(snapshotting.await(REASONABLE_TIMEOUT, MILLISECONDS), "snapshot in progress");
+      system.stop(false);
+      start.start();
+      await()
+          .atMost(REASONABLE_TIMEOUT, MILLISECONDS)
+          .until(() -> start.getState() == Thread.State.TIMED_WAITING);
+
+      assertTimeoutPreemptively(Duration.ofSeconds(1), () -> system.shutdown(false));
+      start.join(REASONABLE_TIMEOUT);
+      assertFalse(start.isAlive());
+    } finally {
+      snapshotDone.countDown();
+    }
+    snapshot.join(REASONABLE_TIMEOUT);
+
+    assertFalse(system.isRunning(), "not started after the shutdown");
+    verify(controller, times(1)).createRecording(any(), any());
   }
 
   /** A restart doesn't wait without bound for a recording that is still being stopped. */

@@ -146,6 +146,12 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
   private volatile RemoteConfigurationStack lastReceivedStack;
 
   /**
+   * Put in {@link #latestStack} to apply the {@link #lastReceivedStack} again, read only once it is
+   * applied, see {@link #retryLastReceivedConfigs()}.
+   */
+  private static final RemoteConfigurationStack RETRY = new RemoteConfigurationStack();
+
+  /**
    * Whether remote config overrides were reported to telemetry, so that it is told the local values
    * back. Only accessed while applying, by one thread at a time.
    */
@@ -238,7 +244,11 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
         && latestStack.get() != null
         && applying.compareAndSet(false, true)) {
       try {
-        final RemoteConfigurationStack stack = latestStack.getAndSet(null);
+        RemoteConfigurationStack stack = latestStack.getAndSet(null);
+        if (stack == RETRY) {
+          // the newest configs received, which are at least as recent as any applied
+          stack = lastReceivedStack;
+        }
         if (stack != null) {
           applyConfigs(stack);
         }
@@ -346,13 +356,16 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
 
   /**
    * Applies the last received configs again, e.g. after a restart failed while the previous
-   * recording was still being stopped: if newer configs were applied meanwhile, it changes nothing.
+   * recording was still being stopped. It goes through the serialized apply, which reads the last
+   * received configs once it applies them, so that it never applies configs older than those, and
+   * leaves configs received meanwhile, which are applied anyway, in place.
    */
   private void retryLastReceivedConfigs() {
-    final RemoteConfigurationStack stack = lastReceivedStack;
-    if (stack != null) {
-      onConfigsChanged(stack);
+    if (closed) {
+      return;
     }
+    latestStack.compareAndSet(null, RETRY);
+    applyLatestConfigs();
   }
 
   /** The local settings that each mode overrides, as reported to config telemetry. */

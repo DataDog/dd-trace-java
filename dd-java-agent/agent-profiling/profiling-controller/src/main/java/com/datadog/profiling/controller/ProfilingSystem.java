@@ -108,6 +108,13 @@ public final class ProfilingSystem {
   private volatile boolean closed = false;
 
   /**
+   * Completed once a shutdown begins, before it takes {@link #lock}, so that a wait for the
+   * previous recording to be stopped, which holds the lock, ends right away, see {@link
+   * #awaitPendingRecordingStop()}.
+   */
+  private final CompletableFuture<Void> closing = new CompletableFuture<>();
+
+  /**
    * Guards the lifecycle: init, start, stop, reconfigure and shutdown. A lock rather than a
    * monitor, so that a shutdown without snapshot can tell that a stop holds it instead of waiting
    * for it.
@@ -292,6 +299,11 @@ public final class ProfilingSystem {
         // starting a recording fails while the previous one runs, which is reported as such
         log.debug("Starting profiling while the previous recording is still being stopped");
       }
+      // a shutdown ends that wait, and may not wait for this start, so nothing would stop it
+      if (closed) {
+        log.debug("Profiling system is shut down, not starting it");
+        return;
+      }
 
       final AgentTaskScheduler scheduler = schedulerFactory.get();
       this.scheduler = scheduler;
@@ -467,6 +479,8 @@ public final class ProfilingSystem {
   public void shutdown(boolean snapshot) {
     // set before taking the lock, so that a start racing with the in-progress stop is refused
     closed = true;
+    // and a restart waiting for the previous recording to be stopped stops waiting
+    closing.complete(null);
     if (snapshot) {
       // waits for a stop in progress, and is waited for by a shutdown without snapshot
       countedStop(true, false);
@@ -613,7 +627,7 @@ public final class ProfilingSystem {
    *
    * @return whether it completed
    */
-  private boolean await(final CompletableFuture<Void> future) {
+  private boolean await(final CompletableFuture<?> future) {
     try {
       future.get(terminationTimeoutMillis, TimeUnit.MILLISECONDS);
       return true;
@@ -643,11 +657,13 @@ public final class ProfilingSystem {
     // wait for it: nothing runs then, and the shutdown keeps a restart from starting after it
     pendingStops.incrementAndGet();
     try {
-      if (!await(pending)) {
-        return false;
-      }
+      // a shutdown that began before this was counted can't tell that it waits, so it ends it
+      await(CompletableFuture.anyOf(pending, closing));
     } finally {
       pendingStops.decrementAndGet();
+    }
+    if (!pending.isDone()) {
+      return false;
     }
     pendingRecordingStop = null;
     return true;

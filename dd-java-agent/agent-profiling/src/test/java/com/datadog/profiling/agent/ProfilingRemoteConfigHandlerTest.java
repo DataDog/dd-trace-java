@@ -540,11 +540,12 @@ class ProfilingRemoteConfigHandlerTest {
   void higherPriorityConfigEnablingAFeatureStartsTheProfilerAgain() throws Exception {
     RemoteConfigurationStack stack = new RemoteConfigurationStack();
     stack.push(configKey("general"), 0, config(ALL_FEATURES_DISABLED));
-    stack.push(configKey("specific"), 3001, config("\"wallTime\":true"));
+    // not wall clock profiling, which remote config can't enable on J9 unless opted in locally
+    stack.push(configKey("specific"), 3001, config("\"cpuTime\":true"));
 
     handlerWithRealFeatureCheck().onConfigsChanged(stack);
 
-    // only the wall time is enabled in the merged configuration
+    // only the cpu time is enabled in the merged configuration
     assertTrue(profilingSystem.isRunning());
     verify(controller).createRecording(any(), any());
   }
@@ -996,6 +997,32 @@ class ProfilingRemoteConfigHandlerTest {
 
     verify(system, times(2)).reconfigure(any(), any());
     verify(system).start(anyBoolean());
+  }
+
+  /**
+   * A retry that runs after newer configs were applied leaves them in effect. The retry reads the
+   * configs to apply only once it applies them, in the serialized apply, so newer configs received
+   * while it waits can't be overwritten by the ones whose restart failed either.
+   */
+  @Test
+  void retryAfterNewerConfigsLeavesThemInEffect() throws Exception {
+    ProfilingSystem system = mock(ProfilingSystem.class);
+    doThrow(new ProfilingSystem.PreviousRecordingStillStoppingException())
+        .doNothing()
+        .when(system)
+        .reconfigure(any(), any());
+    ArgumentCaptor<Runnable> retry = ArgumentCaptor.forClass(Runnable.class);
+    when(system.whenPreviousRecordingStopped(retry.capture())).thenReturn(true);
+    ProfilingRemoteConfigHandler handler = handler(system);
+    handler.onConfigsChanged(enabledConfig());
+    // newer configs, which disable profiling, are applied before the retry runs
+    handler.onConfigsChanged(stackOf(ALL_FEATURES_DISABLED));
+
+    retry.getValue().run();
+
+    // the enabling configs whose restart failed are not applied again
+    verify(system, times(1)).reconfigure(any(), any());
+    verify(system, never()).start(anyBoolean());
   }
 
   @Test
