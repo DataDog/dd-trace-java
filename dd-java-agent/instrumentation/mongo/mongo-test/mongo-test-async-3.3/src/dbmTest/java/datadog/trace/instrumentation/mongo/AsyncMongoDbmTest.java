@@ -126,6 +126,7 @@ abstract class AsyncMongoDbmTest extends AbstractInstrumentationTest {
         writer.start();
       }
       AgentSpan parent = tracer.startSpan("test", "caller");
+      parent.setTag("peer.service", "unrelated-backend");
       try (ContextScope ignored = tracer.activateSpan(parent)) {
         CompletableFuture<Document> completed = new CompletableFuture<>();
         database.runCommand(
@@ -149,6 +150,7 @@ abstract class AsyncMongoDbmTest extends AbstractInstrumentationTest {
       assertTrue(command.isFinished());
       assertFalse(command.isError());
       assertNotNull(commandComment.get());
+      assertFalse(commandComment.get().contains("ddprs='unrelated-backend'"));
       assertTrue(
           commandComment.get().contains("traceparent='" + W3CTraceParent.from(command) + "'"));
       DDSpan work = (DDSpan) listenerWork.get();

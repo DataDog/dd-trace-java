@@ -79,7 +79,8 @@ public class MongoCommentInjector {
             : null;
 
     // Use shared comment builder directly
-    return SharedDBCommenter.buildComment(dbService, "mongodb", hostname, dbName, traceParent);
+    return SharedDBCommenter.buildComment(
+        dbService, "mongodb", hostname, dbName, traceParent, dbSpan);
   }
 
   /** Merge comment with existing comment values */
