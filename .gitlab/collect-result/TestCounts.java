@@ -9,7 +9,24 @@ record TestCounts(long tests, long failures, long errors, long skipped) {
         skipped + other.skipped);
   }
 
-  String asLine() {
-    return tests + " " + failures + " " + errors + " " + skipped;
+  static final class Accumulator {
+    private long tests;
+    private long failures;
+    private long errors;
+    private long skipped;
+
+    void countElement(String localName) {
+      switch (localName) {
+        case "testcase" -> tests++;
+        case "failure" -> failures++;
+        case "error" -> errors++;
+        case "skipped" -> skipped++;
+        default -> {}
+      }
+    }
+
+    TestCounts totals() {
+      return new TestCounts(tests, failures, errors, skipped);
+    }
   }
 }

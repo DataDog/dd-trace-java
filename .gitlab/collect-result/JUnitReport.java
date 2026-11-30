@@ -180,22 +180,13 @@ final class JUnitReport {
   }
 
   TestCounts counts() {
-    long tests = 0;
-    long failures = 0;
-    long errors = 0;
-    long skipped = 0;
+    var counts = new TestCounts.Accumulator();
     var elements = document.getElementsByTagName("*");
     for (int i = 0, length = elements.getLength(); i < length; i++) {
       var name = elements.item(i).getNodeName();
-      switch (name.substring(name.indexOf(':') + 1)) {
-        case "testcase" -> tests++;
-        case "failure" -> failures++;
-        case "error" -> errors++;
-        case "skipped" -> skipped++;
-        default -> {}
-      }
+      counts.countElement(name.substring(name.indexOf(':') + 1));
     }
-    return new TestCounts(tests, failures, errors, skipped);
+    return counts.totals();
   }
 
   void write(Path xmlFile) throws Exception {

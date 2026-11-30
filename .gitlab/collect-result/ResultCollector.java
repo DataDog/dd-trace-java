@@ -17,6 +17,7 @@ final class ResultCollector {
   private final List<Path> searchDirs;
   private final boolean continueOnFailure;
   private final SourceFileResolver sourceFileResolver;
+  private final Map<Path, TestCounts> countsByTarget = new HashMap<>();
 
   ResultCollector(
       Path resultsDir, Path workspaceDir, List<Path> searchDirs, boolean continueOnFailure) {
@@ -27,7 +28,8 @@ final class ResultCollector {
     this.sourceFileResolver = new SourceFileResolver(workspaceDir);
   }
 
-  Map<Path, TestCounts> collect(boolean countTests) throws Exception {
+  void collect(boolean countTests) throws Exception {
+    countsByTarget.clear();
     Files.createDirectories(resultsDir);
     Files.createDirectories(workspaceDir);
 
@@ -39,7 +41,6 @@ final class ResultCollector {
       System.err.println("CONTINUE_ON_FAILURE=true: reporting all tests as skip");
     }
 
-    Map<Path, TestCounts> countsByTarget = countTests ? new HashMap<>() : Map.of();
     System.err.println("Saving test results:");
     for (var sourceXml : findXmlFiles(testResultDirs)) {
       var targetXml = resultsDir.resolve(aggregatedFileName(sourceXml));
@@ -49,15 +50,20 @@ final class ResultCollector {
         countsByTarget.put(targetXml, report.counts());
       }
     }
-    return countsByTarget;
   }
 
-  TestCounts countTests(Map<Path, TestCounts> countsByTarget) throws Exception {
+  TestCounts countTests(boolean verbose) throws Exception {
     var total = TestCounts.ZERO;
-    for (var path : findXmlFiles(List.of(resultsDir))) {
+    var reports = findXmlFiles(List.of(resultsDir));
+    for (var path : reports) {
+      if (verbose) {
+        System.err.println("[count_tests] Processing file: " + path);
+      }
       var counts = countsByTarget.get(path);
-      // Read pre-existing XML with the same parser used by the standalone counter.
       total = total.plus(counts != null ? counts : CountTests.count(path));
+    }
+    if (verbose) {
+      System.err.println("[count_tests] Processed " + reports.size() + " XML files");
     }
     return total;
   }
