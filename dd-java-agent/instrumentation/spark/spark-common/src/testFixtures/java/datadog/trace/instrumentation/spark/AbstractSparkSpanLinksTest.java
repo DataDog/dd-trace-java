@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -54,6 +55,8 @@ import org.apache.spark.util.AccumulatorV2;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** Versioned behavior coverage for independent Spark application traces. */
 @WithConfig(key = DATA_JOBS_ENABLED, value = "true")
@@ -275,6 +278,98 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     assertNotEquals(
         onlySpan(first, "spark.application").getTraceId(),
         onlySpan(second, "spark.application").getTraceId());
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "job-1234-run-5678-Job_cluster, , 5678",
+    "analytics-shared-spark-prod, ,",
+    "job-2468-run-5678, ,",
+    "analytics-shared-spark-prod, 5678, 5678"
+  })
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
+  void taskScopedJobGroupsSeparateSiblings(
+      String clusterName, String parentRunId, String expectedJobRunId) throws Exception {
+    SparkSession spark = newDatabricksSession("sibling-tasks-with-ambiguous-run-id");
+    setDatabricksTask(spark, "1234", parentRunId, "5678", null);
+    spark
+        .sparkContext()
+        .setLocalProperty("spark.databricks.clusterUsageTags.clusterName", clusterName);
+    for (String taskRunId : Arrays.asList("9012", "3456")) {
+      spark
+          .sparkContext()
+          .setLocalProperty(
+              "spark.jobGroup.id", "scheduler_job-1234-run-" + taskRunId + "-action-1");
+      TestSparkComputation.generateTestSparkComputation(spark);
+    }
+    stopCurrentSession();
+
+    writer.waitForTraces(2);
+    assertEquals(2, writer.size());
+    DDSpan firstRoot = onlySpan(writer.get(0), "spark.application");
+    DDSpan secondRoot = onlySpan(writer.get(1), "spark.application");
+    assertNotEquals(firstRoot.getTraceId(), secondRoot.getTraceId());
+    List<String> taskRuns = new ArrayList<>();
+    for (List<DDSpan> trace : writer) {
+      DDSpan root = onlySpan(trace, "spark.application");
+      String taskRunId = (String) root.getTag("databricks_task_run_id");
+      assertNotNull(taskRunId);
+      taskRuns.add(taskRunId);
+      assertEquals(expectedJobRunId, root.getTag("databricks_job_run_id"));
+      DatabricksParentContext external =
+          new DatabricksParentContext("1234", expectedJobRunId, taskRunId, 0);
+      assertLink(root, external.getTraceId(), external.getSpanId());
+      DDSpan job = onlySpan(trace, "spark.job");
+      assertEquals(root.getSpanId(), job.getParentId());
+      assertTrue(job.getLinks().isEmpty());
+    }
+    Collections.sort(taskRuns);
+    assertEquals(Arrays.asList("3456", "9012"), taskRuns);
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "1234, , 9012, ,", // No task-scoped data on a job cluster
+    "1234, , 5678, scheduler_job-2468-run-9012-action-1,",
+    "1234, , 5678, scheduler_job-1234-run-prod-action-1, 01-1234-9012-extra",
+    "1234, , 5678, scheduler_job-1234-run-9012-action-1, 01-1234-3456",
+    "1234, 5678, 9012, scheduler_job-1234-run-3456-action-1,",
+    "1234, , 5678, , 01-1234-9223372036854775808",
+    "1234, prod, 9012, ,",
+    "1234, 5678, 5678, ,",
+    "0, , 5678, scheduler_job-1234-run-9012-action-1,"
+  })
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
+  void ambiguousDatabricksWorkStaysOnDriver(
+      String jobId, String parentRunId, String runId, String jobGroupId, String workloadId)
+      throws Exception {
+    SparkSession spark = newDatabricksSession("ambiguous-databricks-task");
+    setDatabricksTask(spark, jobId, parentRunId, runId, null);
+    spark.sparkContext().setLocalProperty("spark.jobGroup.id", jobGroupId);
+    spark.sparkContext().setLocalProperty("spark.databricks.workload.id", workloadId);
+    TestSparkComputation.generateTestSparkComputation(spark);
+    stopCurrentSession();
+
+    List<DDSpan> trace = waitForSingleTrace();
+    DDSpan root = onlySpan(trace, "spark.application");
+    DDSpan job = onlySpan(trace, "spark.job");
+    assertEquals(root.getSpanId(), job.getParentId());
+    assertTrue(root.getLinks().isEmpty());
+    assertTrue(job.getLinks().isEmpty());
+    assertNull(job.getTag("databricks_task_run_id"));
+  }
+
+  @Test
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
+  void acceptsAValidatedDatabricksWorkloadWithoutJobGroupOrExplicitJobId() throws Exception {
+    SparkSession spark = newDatabricksSession("databricks-workload-fallback");
+    spark.sparkContext().setLocalProperty("spark.databricks.workload.id", "01-1234-9012");
+    TestSparkComputation.generateTestSparkComputation(spark);
+    stopCurrentSession();
+
+    List<DDSpan> trace = waitForSingleTrace();
+    assertTaskTrace(trace, new DatabricksParentContext("1234", "5678", "9012", 0));
+    assertEquals("9012", onlySpan(trace, "spark.application").getTag("databricks_task_run_id"));
   }
 
   @Test

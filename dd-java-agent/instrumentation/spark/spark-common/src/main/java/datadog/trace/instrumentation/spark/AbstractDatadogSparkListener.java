@@ -41,6 +41,8 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.spark.ExceptionFailure;
 import org.apache.spark.SparkConf;
@@ -572,21 +574,14 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     }
 
     captureJobParameters(builder, properties);
-    if (properties != null) {
-      String jobId = getDatabricksJobId(properties);
-      String jobRunId = getDatabricksJobRunId(properties, databricksClusterName);
-      String taskRunId = getDatabricksTaskRunId(properties, jobRunId);
-      tagDatabricksExecution(builder, jobId, jobRunId, taskRunId);
-      if (jobId != null && !jobId.isEmpty() && taskRunId != null && !taskRunId.isEmpty()) {
-        DatabricksTaskTraces.TaskRun task =
-            new DatabricksTaskTraces.TaskRun(
-                jobId, jobRunId, taskRunId, getDatabricksJobRunAttempt(properties));
-        AgentSpan span =
-            databricksTaskTraces.startEntry(
-                task, time, builder, () -> startDatabricksTaskRoot(task, properties, time));
-        if (span != null) {
-          return span;
-        }
+    DatabricksTaskTraces.TaskRun task = resolveDatabricksTaskRun(properties);
+    if (task != null) {
+      tagDatabricksExecution(builder, task.jobId, task.jobRunId, task.taskRunId);
+      AgentSpan span =
+          databricksTaskTraces.startEntry(
+              task, time, builder, () -> startDatabricksTaskRoot(task, properties, time));
+      if (span != null) {
+        return span;
       }
     }
 
@@ -1346,6 +1341,93 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   private long stageSpanKey(int stageId, int attemptId) {
     return ((long) stageId << 32) + attemptId;
+  }
+
+  private static final Pattern DATABRICKS_JOB_GROUP =
+      Pattern.compile("[^_]+_job-([0-9]+)-run-([0-9]+)-action-.+");
+  private static final Pattern DATABRICKS_WORKLOAD = Pattern.compile("[0-9]+-([0-9]+)-([0-9]+)");
+  private static final Pattern DATABRICKS_JOB_CLUSTER =
+      Pattern.compile("job-([0-9]+)-run-([0-9]+)(?:-.+)?");
+
+  private DatabricksTaskTraces.TaskRun resolveDatabricksTaskRun(Properties properties) {
+    if (properties == null) {
+      return null;
+    }
+
+    Matcher jobGroup =
+        matchDatabricksIds(DATABRICKS_JOB_GROUP, properties.getProperty("spark.jobGroup.id"));
+    Matcher workload =
+        matchDatabricksIds(
+            DATABRICKS_WORKLOAD, properties.getProperty("spark.databricks.workload.id"));
+    if (jobGroup != null
+        && workload != null
+        && (!jobGroup.group(1).equals(workload.group(1))
+            || !jobGroup.group(2).equals(workload.group(2)))) {
+      return null;
+    }
+    Matcher task = jobGroup != null ? jobGroup : workload;
+    String jobId = properties.getProperty("spark.databricks.job.id");
+    if (jobId == null && task != null) {
+      jobId = task.group(1);
+    }
+    if (!isDatabricksId(jobId) || (task != null && !jobId.equals(task.group(1)))) {
+      return null;
+    }
+
+    String jobRunId = properties.getProperty("spark.databricks.job.parentRunId");
+    String taskRunId = task != null ? task.group(2) : null;
+    if (jobRunId != null) {
+      if (!isDatabricksId(jobRunId)) {
+        return null;
+      }
+      // A distinct runId with an explicit parent identifies a task. If the scoped metadata
+      // identifies a different task, neither is safe to link.
+      String runId = properties.getProperty("spark.databricks.job.runId");
+      if (isDatabricksId(runId) && !runId.equals(jobRunId)) {
+        if (taskRunId != null && !taskRunId.equals(runId)) {
+          return null;
+        }
+        taskRunId = runId;
+      }
+    } else if (taskRunId != null) {
+      // A job cluster name can supply the job run, but cannot identify a task on a shared driver.
+      Matcher cluster =
+          matchDatabricksIds(
+              DATABRICKS_JOB_CLUSTER,
+              properties.getProperty(
+                  "spark.databricks.clusterUsageTags.clusterName", databricksClusterName));
+      if (cluster != null && jobId.equals(cluster.group(1))) {
+        jobRunId = cluster.group(2);
+      }
+    }
+    return isDatabricksId(taskRunId) && !taskRunId.equals(jobRunId)
+        ? new DatabricksTaskTraces.TaskRun(
+            jobId, jobRunId, taskRunId, getDatabricksJobRunAttempt(properties))
+        : null;
+  }
+
+  private static Matcher matchDatabricksIds(Pattern pattern, String property) {
+    if (property == null) {
+      return null;
+    }
+    Matcher matcher = pattern.matcher(property);
+    return matcher.matches() && isDatabricksId(matcher.group(1)) && isDatabricksId(matcher.group(2))
+        ? matcher
+        : null;
+  }
+
+  private static boolean isDatabricksId(String id) {
+    // Jobs API IDs are positive int64s. Keep the canonical decimal string for hashing.
+    if (id == null || id.isEmpty() || id.length() > 19 || id.charAt(0) == '0') {
+      return false;
+    }
+    for (int i = 0; i < id.length(); i++) {
+      char c = id.charAt(i);
+      if (c < '0' || c > '9') {
+        return false;
+      }
+    }
+    return id.length() < 19 || id.compareTo("9223372036854775807") <= 0;
   }
 
   @SuppressForbidden // split with one-char String use a fast-path without regex usage
