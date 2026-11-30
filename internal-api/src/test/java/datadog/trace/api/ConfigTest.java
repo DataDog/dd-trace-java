@@ -48,6 +48,7 @@ import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_ENABL
 import static datadog.trace.api.config.GeneralConfig.API_KEY;
 import static datadog.trace.api.config.GeneralConfig.API_KEY_FILE;
 import static datadog.trace.api.config.GeneralConfig.CONFIGURATION_FILE;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS;
 import static datadog.trace.api.config.GeneralConfig.ENV;
 import static datadog.trace.api.config.GeneralConfig.GLOBAL_TAGS;
@@ -4128,6 +4129,25 @@ class ConfigTest {
     }
 
     assertEquals(expected, newConfig().isDataJobsSparkSpanLinksEnabled());
+  }
+
+  @TableTest({
+    "scenario                  | property | env | expected",
+    "unset                     |          |     | 30      ",
+    "configured in environment |          | 2   | 2       ",
+    "property takes precedence | 7        | 2   | 7       ",
+    "nonpositive uses default  | 0        |     | 30      ",
+    "malformed uses default    | bogus    |     | 30      "
+  })
+  void dataJobsSparkDatabricksTaskIdleTimeout(String property, String env, int expected)
+      throws Exception {
+    if (property != null) {
+      System.setProperty(PREFIX + DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS, property);
+    }
+    if (env != null) {
+      setEnv("DD_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS", env);
+    }
+    assertEquals(expected, newConfig().getDataJobsSparkDatabricksTaskIdleTimeoutSeconds());
   }
 
   /** Reads a private {@link Config} field that has no getter. */

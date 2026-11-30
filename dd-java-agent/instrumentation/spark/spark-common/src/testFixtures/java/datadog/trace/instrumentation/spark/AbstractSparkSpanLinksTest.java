@@ -3,10 +3,12 @@ package datadog.trace.instrumentation.spark;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_OPENLINEAGE_ENABLED;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -130,7 +132,8 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
 
     assertEquals(0, application.getParentId());
     assertEquals(application.getSpanId(), job.getParentId());
-    assertLink(job, external.getTraceId(), external.getSpanId());
+    assertLink(application, external.getTraceId(), external.getSpanId());
+    assertTrue(job.getLinks().isEmpty());
   }
 
   @Test
@@ -203,42 +206,104 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
 
   @Test
   @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
-  void keepsSharedDatabricksTaskLinksIsolated() throws Exception {
+  void tracesEachDatabricksTaskRunSeparately() throws Exception {
     SparkSession spark = newDatabricksSession("shared-databricks-driver");
 
     setDatabricksTask(spark, "1234", "5678", "9012", null);
     TestSparkComputation.generateTestSparkComputation(spark);
+    spark.range(4).collectAsList();
     setDatabricksTask(spark, "1234", "5678", "3456", null);
     TestSparkComputation.generateTestSparkComputation(spark);
     stopCurrentSession();
 
-    List<DDSpan> trace = waitForSingleTrace();
-    DDSpan application = onlySpan(trace, "spark.application");
-    List<DDSpan> jobs = spans(trace, "spark.job");
-    assertEquals(2, jobs.size());
-    assertTrue(application.getLinks().isEmpty());
-
-    assertDatabricksJobLink(jobs, "9012", new DatabricksParentContext("1234", "5678", "9012", 0));
-    assertDatabricksJobLink(jobs, "3456", new DatabricksParentContext("1234", "5678", "3456", 0));
-    assertTrue(jobs.stream().allMatch(job -> job.getParentId() == application.getSpanId()));
+    writer.waitForTraces(2);
+    assertEquals(2, writer.size());
+    List<DDSpan> roots = spans(allReportedSpans(), "spark.application");
+    assertEquals(2, roots.size());
+    assertNotEquals(roots.get(0).getTraceId(), roots.get(1).getTraceId());
+    for (List<DDSpan> trace : writer) {
+      DDSpan root = onlySpan(trace, "spark.application");
+      String taskRunId = (String) root.getTag("databricks_task_run_id");
+      assertTrue("9012".equals(taskRunId) || "3456".equals(taskRunId));
+      assertTaskTrace(trace, new DatabricksParentContext("1234", "5678", taskRunId, 0));
+      if ("9012".equals(taskRunId)) {
+        DDSpan sql = onlySpan(trace, "spark.sql");
+        assertEquals(root.getSpanId(), sql.getParentId());
+        List<DDSpan> jobs = spans(trace, "spark.job");
+        assertEquals(2, jobs.size());
+        assertTrue(jobs.stream().anyMatch(job -> job.getParentId() == sql.getSpanId()));
+        assertTrue(jobs.stream().anyMatch(job -> job.getParentId() == root.getSpanId()));
+      } else {
+        assertEquals(root.getSpanId(), onlySpan(trace, "spark.job").getParentId());
+      }
+    }
   }
 
   @Test
   @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
   void linksRepairedDatabricksAttemptWithoutReusingItsTraceId() throws Exception {
     SparkSession spark = newDatabricksSession("repaired-databricks-run");
+    setDatabricksTask(spark, "1234", "5678", "3456", null);
+    TestSparkComputation.generateTestSparkComputation(spark);
     setDatabricksTask(spark, "1234", "5678", "3456", encodedRepairAttempt(1));
     TestSparkComputation.generateTestSparkComputation(spark);
     stopCurrentSession();
 
-    List<DDSpan> trace = waitForSingleTrace();
-    DDSpan application = onlySpan(trace, "spark.application");
-    DDSpan job = onlySpan(trace, "spark.job");
+    writer.waitForTraces(2);
+    assertEquals(2, writer.size());
+    DatabricksParentContext original = new DatabricksParentContext("1234", "5678", "3456", 0);
     DatabricksParentContext repaired = new DatabricksParentContext("1234", "5678", "3456", 1);
+    List<DDSpan> first = writer.get(0);
+    List<DDSpan> second = writer.get(1);
+    if (onlySpan(first, "spark.application")
+        .getLinks()
+        .get(0)
+        .traceId()
+        .equals(repaired.getTraceId())) {
+      first = writer.get(1);
+      second = writer.get(0);
+    }
+    assertTaskTrace(first, original);
+    assertTaskTrace(second, repaired);
+    assertNotEquals(
+        onlySpan(first, "spark.application").getTraceId(),
+        onlySpan(second, "spark.application").getTraceId());
+  }
 
-    assertNotEquals(repaired.getTraceId(), application.getTraceId());
-    assertEquals(application.getSpanId(), job.getParentId());
-    assertLink(job, repaired.getTraceId(), repaired.getSpanId());
+  @Test
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS, value = "1")
+  void idleSchedulerFinishesAtLastWorkAndLateJobsKeepTheParentIds() throws Exception {
+    newDatabricksSession("idle-databricks-task");
+    AbstractDatadogSparkListener listener = AbstractDatadogSparkListener.listener;
+    assertNotNull(listener);
+    Properties task = new Properties();
+    task.setProperty("spark.databricks.job.id", "1234");
+    task.setProperty("spark.databricks.job.parentRunId", "5678");
+    task.setProperty("spark.databricks.job.runId", "9012");
+
+    long start = System.currentTimeMillis() - 100;
+    listener.onJobStart(jobStart(9001, start, task));
+    listener.onJobEnd(new SparkListenerJobEnd(9001, start + 20, JobSucceeded$.MODULE$));
+
+    List<DDSpan> trace = waitForSingleTrace();
+    DDSpan root = onlySpan(trace, "spark.application");
+    assertEquals(MILLISECONDS.toNanos(20), root.getDurationNano());
+    assertTaskTrace(trace, new DatabricksParentContext("1234", "5678", "9012", 0));
+
+    long lateStart = System.currentTimeMillis();
+    listener.onJobStart(jobStart(9002, lateStart, task));
+    listener.onJobEnd(new SparkListenerJobEnd(9002, lateStart + 20, JobSucceeded$.MODULE$));
+    stopCurrentSession();
+
+    writer.waitForTraces(2);
+    assertEquals(2, writer.size());
+    List<DDSpan> late = writer.get(1);
+    assertEquals(1, late.size());
+    DDSpan job = onlySpan(late, "spark.job");
+    assertEquals(root.getTraceId(), job.getTraceId());
+    assertEquals(root.getSpanId(), job.getParentId());
+    assertTrue(job.getLinks().isEmpty());
   }
 
   @Test
@@ -354,17 +419,19 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     assertEquals(spanId, link.spanId());
   }
 
-  private static void assertDatabricksJobLink(
-      List<DDSpan> jobs, String taskRunId, DatabricksParentContext expected) {
-    DDSpan job =
-        jobs.stream()
-            .filter(span -> taskRunId.equals(span.getTag("databricks_task_run_id")))
-            .findFirst()
-            .orElseThrow(
-                () -> new AssertionError("missing job span for Databricks task " + taskRunId));
-    assertEquals("1234", job.getTag("databricks_job_id"));
-    assertEquals("5678", job.getTag("databricks_job_run_id"));
-    assertLink(job, expected.getTraceId(), expected.getSpanId());
+  private static void assertTaskTrace(List<DDSpan> trace, DatabricksParentContext expected) {
+    DDSpan root = onlySpan(trace, "spark.application");
+    assertEquals(0, root.getParentId());
+    assertNotEquals(expected.getTraceId(), root.getTraceId());
+    assertEquals("1234", root.getTag("databricks_job_id"));
+    assertEquals("5678", root.getTag("databricks_job_run_id"));
+    assertLink(root, expected.getTraceId(), expected.getSpanId());
+    for (DDSpan span : trace) {
+      assertEquals(root.getTraceId(), span.getTraceId());
+      if (span != root) {
+        assertTrue(span.getLinks().isEmpty());
+      }
+    }
   }
 
   private static void setDatabricksTask(
@@ -388,6 +455,10 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   }
 
   private static SparkListenerJobStart jobStart(int jobId) {
+    return jobStart(jobId, System.currentTimeMillis(), new Properties());
+  }
+
+  private static SparkListenerJobStart jobStart(int jobId, long time, Properties properties) {
     // Spark changed this constructor from scala.collection.Seq to immutable.Seq in Scala 2.13.
     // Reflection keeps this shared fixture binary-compatible with both Scala versions.
     try {
@@ -395,10 +466,7 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
         if (constructor.getParameterCount() == 4) {
           return (SparkListenerJobStart)
               constructor.newInstance(
-                  jobId,
-                  System.currentTimeMillis(),
-                  scala.collection.immutable.Nil$.MODULE$,
-                  new Properties());
+                  jobId, time, scala.collection.immutable.Nil$.MODULE$, properties);
         }
       }
     } catch (ReflectiveOperationException e) {

@@ -1164,6 +1164,14 @@
         "aliases": []
       }
     ],
+    "DD_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS": [
+      {
+        "version": "A",
+        "type": "int",
+        "default": "30",
+        "aliases": []
+      }
+    ],
     "DD_DATA_JOBS_OPENLINEAGE_ENABLED": [
       {
         "version": "A",

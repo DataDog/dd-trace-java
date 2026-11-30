@@ -464,7 +464,7 @@ abstract class AbstractSparkTest extends InstrumentationSpecification {
     sparkSession.stop()
   }
 
-  def "span links mode keeps Databricks direct jobs in the application trace"() {
+  def "span links mode links the Databricks task root above direct jobs"() {
     setup:
     injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS, "true")
     def sparkSession = SparkSession.builder()
@@ -490,15 +490,15 @@ abstract class AbstractSparkTest extends InstrumentationSpecification {
           operationName "spark.application"
           spanType "spark"
           parent()
-          assert !span.tags.containsKey(SPAN_LINKS)
+          links({
+            link(externalContext.traceId, externalContext.spanId)
+          })
         }
         span {
           operationName "spark.job"
           spanType "spark"
           childOf(span(0))
-          links({
-            link(externalContext.traceId, externalContext.spanId)
-          })
+          assert !span.tags.containsKey(SPAN_LINKS)
         }
         span {
           operationName "spark.stage"
@@ -517,7 +517,7 @@ abstract class AbstractSparkTest extends InstrumentationSpecification {
     sparkSession?.stop()
   }
 
-  def "span links mode links Databricks SQL entries and keeps their jobs local"() {
+  def "span links mode links the Databricks task root above SQL and its jobs"() {
     setup:
     injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS, "true")
     def sparkSession = SparkSession.builder()
@@ -543,15 +543,15 @@ abstract class AbstractSparkTest extends InstrumentationSpecification {
           operationName "spark.application"
           spanType "spark"
           parent()
-          assert !span.tags.containsKey(SPAN_LINKS)
+          links({
+            link(externalContext.traceId, externalContext.spanId)
+          })
         }
         span {
           operationName "spark.sql"
           spanType "spark"
           childOf(span(0))
-          links({
-            link(externalContext.traceId, externalContext.spanId)
-          })
+          assert !span.tags.containsKey(SPAN_LINKS)
         }
         span {
           operationName "spark.job"
