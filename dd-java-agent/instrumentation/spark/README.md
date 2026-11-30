@@ -18,8 +18,9 @@ the Databricks execution; its SQL and direct-job descendants use local parentage
 open after its known descendants finish (default: 30 seconds). The root ends at the last
 observed work timestamp, or is finalized when the driver terminates. The listener retains only
 parent IDs for finished tasks in a bounded cache: late work can reuse those IDs while cached
-and can start another root after eviction. Unidentified work, or new tasks beyond the live
-root limit, uses the driver application trace without a Databricks link.
+and can start another root after eviction. The cache is cleared when the driver ends.
+Unidentified work or new entries that exceed a tracking limit use the driver application trace
+without a Databricks link. Explicit driver failures remain on a separate driver application trace.
 
 Structured Streaming and mixed batch/streaming drivers are not part of this rollout. The optional
 `spark-executor` instrumentation also remains separate and does not join executor diagnostic

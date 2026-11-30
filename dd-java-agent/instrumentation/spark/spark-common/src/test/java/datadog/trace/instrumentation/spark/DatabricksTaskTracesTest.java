@@ -4,6 +4,7 @@ import static datadog.trace.instrumentation.spark.DatabricksTaskTraces.NO_IDLE_R
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.anyLong;
@@ -15,15 +16,18 @@ import static org.mockito.Mockito.when;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer.NoopAgentTraceCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.SpanBuilder;
 import datadog.trace.instrumentation.spark.DatabricksTaskTraces.TaskRun;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class DatabricksTaskTracesTest {
+  private static final long IDLE_NANOS = 30;
+
   @Test
   void waitsForEveryKnownDescendantAndAFullIdleInterval() {
-    DatabricksTaskTraces traces = new DatabricksTaskTraces(2, 30);
+    DatabricksTaskTraces traces = new DatabricksTaskTraces(2, IDLE_NANOS);
     AgentSpan root = root(1);
     AgentSpan sql = traces.startEntry(task("3"), 100, entryBuilder(), () -> root);
     AgentSpan job = mock(AgentSpan.class);
@@ -36,9 +40,9 @@ class DatabricksTaskTracesTest {
     verify(root, never()).finish(anyLong());
 
     // A task completion timestamp can be newer than the stage completion timestamp.
-    traces.recordWork(stage, 150);
+    traces.recordWork(stage, 185);
     assertTrue(traces.finishChild(stage, 145, 201));
-    assertEquals(1, traces.finishIdle(230));
+    assertEquals(1, traces.finishIdle(200 + IDLE_NANOS));
     verify(root, never()).finish(anyLong());
 
     AgentSpan resumed =
@@ -51,14 +55,14 @@ class DatabricksTaskTracesTest {
             });
     assertEquals(NO_IDLE_ROOTS, traces.finishIdle(300));
     assertTrue(traces.finishChild(resumed, 180, 301));
-    assertEquals(1, traces.finishIdle(330));
-    assertEquals(NO_IDLE_ROOTS, traces.finishIdle(331));
-    verify(root).finish(180_000);
+    assertEquals(1, traces.finishIdle(300 + IDLE_NANOS));
+    assertEquals(NO_IDLE_ROOTS, traces.finishIdle(301 + IDLE_NANOS));
+    verify(root).finish(185_000);
   }
 
   @Test
   void keepsOtherIdleDeadlinesWhenSeveralRootsShareOneSweep() {
-    DatabricksTaskTraces traces = new DatabricksTaskTraces(2, 30);
+    DatabricksTaskTraces traces = new DatabricksTaskTraces(2, IDLE_NANOS);
     AgentSpan firstRoot = root(1);
     AgentSpan secondRoot = root(2);
     AgentSpan first = traces.startEntry(task("3"), 100, entryBuilder(), () -> firstRoot);
@@ -66,16 +70,16 @@ class DatabricksTaskTracesTest {
     assertTrue(traces.finishChild(first, 110, 1));
     assertTrue(traces.finishChild(second, 220, 11));
 
-    assertEquals(10, traces.finishIdle(31));
+    assertEquals(10, traces.finishIdle(1 + IDLE_NANOS));
     verify(firstRoot).finish(110_000);
     verify(secondRoot, never()).finish(anyLong());
-    assertEquals(NO_IDLE_ROOTS, traces.finishIdle(41));
+    assertEquals(NO_IDLE_ROOTS, traces.finishIdle(11 + IDLE_NANOS));
     verify(secondRoot).finish(220_000);
   }
 
   @Test
   void boundsBothLiveRootsAndRetainedFinishedContexts() {
-    DatabricksTaskTraces traces = new DatabricksTaskTraces(1, 30);
+    DatabricksTaskTraces traces = new DatabricksTaskTraces(1, IDLE_NANOS);
     AgentSpan firstRoot = root(1);
     TaskRun firstTask = task("3");
     TaskRun secondTask = task("4");
@@ -97,7 +101,7 @@ class DatabricksTaskTracesTest {
             () -> {
               throw new AssertionError("root limit should prevent creation");
             }));
-    traces.finishIdle(30);
+    traces.finishIdle(IDLE_NANOS);
 
     SpanBuilder lateBuilder = entryBuilder();
     AgentSpan late =
@@ -112,13 +116,13 @@ class DatabricksTaskTracesTest {
     verify(lateBuilder).asChildOf(parent.capture());
     assertEquals(firstRoot.getTraceId(), parent.getValue().getTraceId());
     assertEquals(firstRoot.getSpanId(), parent.getValue().getSpanId());
-    assertNull(parent.getValue().getTraceCollector());
-    assertFalse(traces.finishChild(late, 130, 31));
+    assertSame(NoopAgentTraceCollector.INSTANCE, parent.getValue().getTraceCollector());
+    assertFalse(traces.finishChild(late, 130, 1 + IDLE_NANOS));
 
     AgentSpan secondRoot = root(2);
     AgentSpan second = traces.startEntry(secondTask, 140, entryBuilder(), () -> secondRoot);
-    assertTrue(traces.finishChild(second, 150, 32));
-    traces.finishIdle(62);
+    assertTrue(traces.finishChild(second, 150, 2 + IDLE_NANOS));
+    traces.finishIdle(2 + 2 * IDLE_NANOS);
 
     AgentSpan replacement = root(3);
     SpanBuilder afterEviction = entryBuilder();
@@ -126,6 +130,7 @@ class DatabricksTaskTracesTest {
     verify(afterEviction).asChildOf(replacement.spanContext());
     traces.close();
     verify(replacement).finish(160_000);
+    assertNull(traces.startEntry(secondTask, 170, entryBuilder(), () -> replacement));
   }
 
   private static SpanBuilder entryBuilder() {

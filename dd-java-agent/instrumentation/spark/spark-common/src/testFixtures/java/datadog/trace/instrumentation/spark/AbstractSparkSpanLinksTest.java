@@ -13,10 +13,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.api.DDTags;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.bootstrap.InstanceStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -221,10 +223,15 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     List<DDSpan> roots = spans(allReportedSpans(), "spark.application");
     assertEquals(2, roots.size());
     assertNotEquals(roots.get(0).getTraceId(), roots.get(1).getTraceId());
+    assertEquals(
+        Arrays.asList("3456", "9012"),
+        roots.stream()
+            .map(root -> (String) root.getTag("databricks_task_run_id"))
+            .sorted()
+            .collect(Collectors.toList()));
     for (List<DDSpan> trace : writer) {
       DDSpan root = onlySpan(trace, "spark.application");
       String taskRunId = (String) root.getTag("databricks_task_run_id");
-      assertTrue("9012".equals(taskRunId) || "3456".equals(taskRunId));
       assertTaskTrace(trace, new DatabricksParentContext("1234", "5678", taskRunId, 0));
       if ("9012".equals(taskRunId)) {
         DDSpan sql = onlySpan(trace, "spark.sql");
@@ -277,10 +284,7 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     newDatabricksSession("idle-databricks-task");
     AbstractDatadogSparkListener listener = AbstractDatadogSparkListener.listener;
     assertNotNull(listener);
-    Properties task = new Properties();
-    task.setProperty("spark.databricks.job.id", "1234");
-    task.setProperty("spark.databricks.job.parentRunId", "5678");
-    task.setProperty("spark.databricks.job.runId", "9012");
+    Properties task = databricksTaskProperties();
 
     long start = System.currentTimeMillis() - 100;
     listener.onJobStart(jobStart(9001, start, task));
@@ -304,6 +308,72 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     assertEquals(root.getTraceId(), job.getTraceId());
     assertEquals(root.getSpanId(), job.getParentId());
     assertTrue(job.getLinks().isEmpty());
+  }
+
+  @Test
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS, value = "1")
+  void taskTraceFinishesWhenAnOpenLineageJobEndCallbackThrows() throws Exception {
+    SparkSession spark = newDatabricksSession("throwing-openlineage-listener");
+    spark.sparkContext().listenerBus().waitUntilEmpty(10_000);
+    AbstractDatadogSparkListener listener = AbstractDatadogSparkListener.listener;
+    assertNotNull(listener);
+    listener.openLineageSparkListener =
+        new SparkListener() {
+          @Override
+          public void onJobEnd(SparkListenerJobEnd jobEnd) {
+            throw new IllegalStateException("test OpenLineage failure");
+          }
+        };
+    long start = System.currentTimeMillis() - 100;
+    listener.onJobStart(jobStart(9001, start, databricksTaskProperties()));
+    SparkListenerJobEnd end = new SparkListenerJobEnd(9001, start + 20, JobSucceeded$.MODULE$);
+    assertThrows(IllegalStateException.class, () -> listener.onJobEnd(end));
+
+    // The idle flush must publish both spans without waiting for the Spark context to stop.
+    List<DDSpan> trace = waitForSingleTrace();
+    DDSpan root = onlySpan(trace, "spark.application");
+    assertEquals(root.getSpanId(), onlySpan(trace, "spark.job").getParentId());
+    assertEquals(MILLISECONDS.toNanos(20), root.getDurationNano());
+  }
+
+  @Test
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
+  void reportsDriverFailureSeparatelyFromTheDatabricksTaskTrace() throws Exception {
+    SparkSession spark = newDatabricksSession("failed-databricks-driver");
+    spark.sparkContext().listenerBus().waitUntilEmpty(10_000);
+    AbstractDatadogSparkListener listener = AbstractDatadogSparkListener.listener;
+    assertNotNull(listener);
+    long start = System.currentTimeMillis() - 100;
+    listener.onJobStart(jobStart(9001, start, databricksTaskProperties()));
+    listener.onJobEnd(new SparkListenerJobEnd(9001, start + 20, JobSucceeded$.MODULE$));
+    listener.finishApplication(
+        System.currentTimeMillis(), new IllegalStateException("test driver failure"), 0, null);
+    stopCurrentSession();
+
+    writer.waitForTraces(2);
+    assertEquals(2, writer.size());
+    List<DDSpan> roots = spans(allReportedSpans(), "spark.application");
+    assertEquals(2, roots.size());
+    DDSpan driver =
+        roots.stream()
+            .filter(root -> root.getLinks().isEmpty())
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("missing the driver failure span"));
+    assertTrue(driver.isError());
+    assertEquals("test driver failure", driver.getTag(DDTags.ERROR_MSG));
+    DDSpan task = roots.stream().filter(root -> root != driver).findFirst().get();
+    assertFalse(task.isError());
+    DatabricksParentContext external = new DatabricksParentContext("1234", "5678", "9012", 0);
+    assertLink(task, external.getTraceId(), external.getSpanId());
+  }
+
+  private static Properties databricksTaskProperties() {
+    Properties task = new Properties();
+    task.setProperty("spark.databricks.job.id", "1234");
+    task.setProperty("spark.databricks.job.parentRunId", "5678");
+    task.setProperty("spark.databricks.job.runId", "9012");
+    return task;
   }
 
   @Test
