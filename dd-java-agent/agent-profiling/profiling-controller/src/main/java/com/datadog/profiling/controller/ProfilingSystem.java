@@ -29,6 +29,8 @@ import datadog.trace.api.profiling.ProfilingSnapshot;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.api.profiling.RecordingDataListener;
 import datadog.trace.api.profiling.RecordingType;
+import datadog.trace.api.telemetry.ProductChange;
+import datadog.trace.api.telemetry.ProductChangeCollector;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.util.AgentTaskScheduler;
 import java.time.Duration;
@@ -350,6 +352,9 @@ public final class ProfilingSystem {
               uploadPeriod.toMillis(),
               TimeUnit.MILLISECONDS);
           started = true;
+          // under the lock, which a stop takes before it reports the profiler stopped, so that the
+          // changes are reported in order
+          reportProfilerChange(true);
         }
       }
       if (!published) {
@@ -518,7 +523,11 @@ public final class ProfilingSystem {
     }
 
     final OngoingRecording recording = this.recording;
+    final boolean wasStarted = started;
     started = false;
+    if (wasStarted) {
+      reportProfilerChange(false);
+    }
     if (recording == null) {
       return;
     }
@@ -567,6 +576,16 @@ public final class ProfilingSystem {
         snapshotLock.unlock();
       }
     }
+  }
+
+  /**
+   * Reports to telemetry that the profiler started or stopped recording: only a recording that
+   * started counts, not a start waiting for the startup delay, nor one that failed.
+   */
+  private static void reportProfilerChange(boolean enabled) {
+    ProductChangeCollector.get()
+        .update(
+            new ProductChange().productType(ProductChange.ProductType.PROFILER).enabled(enabled));
   }
 
   /**

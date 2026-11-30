@@ -17,7 +17,10 @@ package com.datadog.profiling.controller;
 
 import static datadog.trace.api.profiling.RecordingType.CONTINUOUS;
 import static datadog.trace.util.AgentThreadFactory.AgentThread.PROFILER_RECORDING_SCHEDULER;
+import static java.util.Arrays.asList;
+import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
+import static java.util.Collections.singletonList;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.awaitility.Awaitility.await;
@@ -52,6 +55,8 @@ import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.profiling.ProfilingSnapshot;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.api.profiling.RecordingDataListener;
+import datadog.trace.api.telemetry.ProductChange;
+import datadog.trace.api.telemetry.ProductChangeCollector;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.util.AgentTaskScheduler;
 import java.lang.management.ManagementFactory;
@@ -1561,6 +1566,76 @@ public class ProfilingSystemTest {
     // once it is stopped
     system.reconfigure(configProvider, emptyMap());
     verify(controller).reconfigure(any(), any());
+  }
+
+  @Test
+  public void testStartAndStopAreReportedToTelemetry() throws Exception {
+    final ProfilingSystem system = systemWithCapturedSnapshotCallbacks(new ArrayList<>());
+    profilerChanges();
+
+    system.start();
+    assertEquals(singletonList(true), profilerChanges(), "started");
+
+    system.stop(false);
+    assertEquals(singletonList(false), profilerChanges(), "stopped");
+  }
+
+  @Test
+  public void testRestartIsReportedToTelemetryInOrder() throws Exception {
+    final ProfilingSystem system = systemWithCapturedSnapshotCallbacks(new ArrayList<>());
+    profilerChanges();
+
+    system.start();
+    system.stop(false);
+    system.start();
+    system.shutdown(false);
+
+    assertEquals(asList(true, false, true, false), profilerChanges());
+  }
+
+  /** Only a recording that started counts: not a start that is still waiting for its delay. */
+  @Test
+  public void testStopDuringTheStartupDelayIsNotReportedToTelemetry() throws Exception {
+    final ProfilingSystem system =
+        new ProfilingSystem(
+            configProvider,
+            controllerFactory,
+            listener,
+            Duration.ofHours(1),
+            Duration.ZERO,
+            Duration.ofMillis(300),
+            false,
+            () -> scheduler,
+            threadLocalRandom);
+    profilerChanges();
+
+    system.start(false);
+    system.stop(false);
+
+    assertEquals(emptyList(), profilerChanges());
+  }
+
+  @Test
+  public void testFailedStartIsNotReportedToTelemetry() throws Exception {
+    when(controller.createRecording(any(), any())).thenThrow(new IllegalArgumentException("boom"));
+    final ProfilingSystem system = systemWithCapturedSnapshotCallbacks(new ArrayList<>());
+    profilerChanges();
+
+    assertThrows(RuntimeException.class, system::start);
+    system.stop(false);
+
+    assertEquals(emptyList(), profilerChanges());
+  }
+
+  /** The profiler changes reported to telemetry since the last call, whether it was enabled. */
+  private static List<Boolean> profilerChanges() {
+    final List<Boolean> changes = new ArrayList<>();
+    for (ProductChange change : ProductChangeCollector.get().drain()) {
+      if (change.getProductType() == ProductChange.ProductType.PROFILER) {
+        changes.add(change.isEnabled());
+      }
+    }
+    return changes;
   }
 
   /** A recording that isn't being snapshot is stopped by the stop itself. */
