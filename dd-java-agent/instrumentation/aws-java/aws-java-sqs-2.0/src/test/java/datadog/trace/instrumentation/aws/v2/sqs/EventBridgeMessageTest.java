@@ -133,6 +133,26 @@ class EventBridgeMessageTest {
   }
 
   @Test
+  void returnsNullForEnvelopesWithUnexpectedTypes() {
+    assertNull(
+        EventBridgeMessage.tryParseFrom(
+            Message.builder()
+                .body(
+                    "{\"detail-type\":1,\"detail\":{\"_datadog\":{\"x-datadog-trace-id\":\"123\"}}}")
+                .build()));
+    assertNull(
+        EventBridgeMessage.tryParseFrom(
+            Message.builder()
+                .body("{\"detail-type\":\"order.created\",\"detail\":[\"_datadog\"]}")
+                .build()));
+    assertNull(
+        EventBridgeMessage.tryParseFrom(
+            Message.builder()
+                .body("{\"detail-type\":\"order.created\",\"detail\":{\"_datadog\":\"123\"}}")
+                .build()));
+  }
+
+  @Test
   void returnsNullForBodiesWithoutEventBridgeContext() {
     assertNull(EventBridgeMessage.tryParseFrom(Message.builder().body(null).build()));
     assertNull(EventBridgeMessage.tryParseFrom(Message.builder().body("").build()));

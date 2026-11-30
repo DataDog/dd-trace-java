@@ -2,8 +2,9 @@ package datadog.trace.instrumentation.aws.v2.sqs;
 
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.INBOUND;
 
-import datadog.json.JsonMapper;
+import datadog.json.JsonReader;
 import datadog.trace.api.datastreams.DataStreamsTags;
+import java.io.IOException;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,24 +60,47 @@ final class EventBridgeMessage {
           "Skipping EventBridge envelope with JSON nesting deeper than {}", MAX_NESTING_DEPTH);
       return null;
     }
-    try {
-      Map<String, Object> envelope = JsonMapper.fromJsonToMap(body);
-      Object detailType = envelope.get(DETAIL_TYPE_KEY);
-      Object detail = envelope.get(DETAIL_KEY);
-      if (!(detailType instanceof String) || !(detail instanceof Map)) {
+    try (JsonReader reader = new JsonReader(body)) {
+      String detailType = null;
+      Map<String, ?> datadog = null;
+      reader.beginObject();
+      String name;
+      while ((name = reader.nextName()) != null) {
+        if (DETAIL_TYPE_KEY.equals(name)) {
+          detailType = reader.nextString();
+        } else if (DETAIL_KEY.equals(name)) {
+          datadog = readDatadogAttribute(reader);
+        } else {
+          reader.skipValue();
+        }
+      }
+      if (null == detailType || null == datadog || datadog.isEmpty()) {
         return null;
       }
-      Object datadog = ((Map<?, ?>) detail).get(DATADOG_KEY);
-      if (!(datadog instanceof Map) || ((Map<?, ?>) datadog).isEmpty()) {
-        return null;
-      }
-      Object resourceName = ((Map<?, ?>) datadog).get(RESOURCE_NAME_KEY);
+      Object resourceName = datadog.get(RESOURCE_NAME_KEY);
       String eventBusName = resourceName instanceof String ? (String) resourceName : null;
-      return new EventBridgeMessage((Map<String, ?>) datadog, eventBusName, (String) detailType);
+      return new EventBridgeMessage(datadog, eventBusName, detailType);
     } catch (Exception | StackOverflowError e) {
       log.debug("Unable to parse EventBridge envelope from SQS message body", e);
       return null;
     }
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, ?> readDatadogAttribute(JsonReader reader) throws IOException {
+    Map<String, ?> datadog = null;
+    reader.beginObject();
+    String name;
+    while ((name = reader.nextName()) != null) {
+      if (DATADOG_KEY.equals(name)) {
+        Object value = reader.nextValue();
+        datadog = value instanceof Map ? (Map<String, ?>) value : null;
+      } else {
+        reader.skipValue();
+      }
+    }
+    reader.endObject();
+    return datadog;
   }
 
   DataStreamsTags consumeTags() {
