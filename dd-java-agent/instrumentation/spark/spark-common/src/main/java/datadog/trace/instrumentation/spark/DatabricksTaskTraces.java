@@ -13,18 +13,23 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTraceCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.NoopAgentTraceCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.SpanBuilder;
 import datadog.trace.util.AgentTaskScheduler;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Tracks task lifetimes without making the shared scheduler wait for Spark callbacks. */
 final class DatabricksTaskTraces {
+  private static final Logger log = LoggerFactory.getLogger(DatabricksTaskTraces.class);
   static final long NO_IDLE_ROOTS = Long.MAX_VALUE;
   private static final long MAX_WAKE_DELAY_NANOS = SECONDS.toNanos(30);
 
@@ -122,19 +127,31 @@ final class DatabricksTaskTraces {
             .schedule(this::runIdleCheck, Math.min(delayNanos, MAX_WAKE_DELAY_NANOS), NANOSECONDS);
   }
 
-  private synchronized void runIdleCheck() {
-    idleCheck = null;
-    if (!closed) {
-      long delay = finishIdle(System.nanoTime());
+  private void runIdleCheck() {
+    List<Root> expired = new ArrayList<>();
+    synchronized (this) {
+      idleCheck = null;
+      long delay = detachExpiredRoots(System.nanoTime(), expired);
       if (delay != NO_IDLE_ROOTS) {
         scheduleIdleCheck(delay);
       }
     }
+    finishRoots(expired);
   }
 
   /** Finishes expired roots and returns the delay until the next idle root expires. */
   @VisibleForTesting
-  synchronized long finishIdle(long nowNanos) {
+  long finishIdle(long nowNanos) {
+    List<Root> expired = new ArrayList<>();
+    long delay;
+    synchronized (this) {
+      delay = detachExpiredRoots(nowNanos, expired);
+    }
+    finishRoots(expired);
+    return delay;
+  }
+
+  private long detachExpiredRoots(long nowNanos, List<Root> expired) {
     // Roots enter this set in deadline order since they share one idle timeout.
     Iterator<Root> entries = idleRoots.iterator();
     while (entries.hasNext()) {
@@ -146,24 +163,36 @@ final class DatabricksTaskTraces {
       entries.remove();
       roots.remove(root.task);
       finished.put(root.task, new FinishedContext(root.span.getTraceId(), root.span.getSpanId()));
-      root.finish();
+      expired.add(root);
     }
     return NO_IDLE_ROOTS;
   }
 
-  synchronized void close() {
-    closed = true;
-    if (idleCheck != null) {
-      idleCheck.cancel();
-      idleCheck = null;
-    }
-    try {
-      roots.values().forEach(Root::finish);
-    } finally {
+  void close() {
+    List<Root> remaining;
+    synchronized (this) {
+      closed = true;
+      if (idleCheck != null) {
+        idleCheck.cancel();
+        idleCheck = null;
+      }
+      remaining = new ArrayList<>(roots.values());
       roots.clear();
       idleRoots.clear();
       children.clear();
       finished.clear();
+    }
+    finishRoots(remaining);
+  }
+
+  private static void finishRoots(List<Root> roots) {
+    // Trace publication can call user interceptors. Do not hold the tracker lock here.
+    for (Root root : roots) {
+      try {
+        root.finish();
+      } catch (RuntimeException e) {
+        log.debug("Could not finish a Databricks task trace", e);
+      }
     }
   }
 

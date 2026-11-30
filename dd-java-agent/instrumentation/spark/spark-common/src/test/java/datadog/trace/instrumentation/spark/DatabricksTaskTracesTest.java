@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -65,6 +66,13 @@ class DatabricksTaskTracesTest {
     DatabricksTaskTraces traces = new DatabricksTaskTraces(2, IDLE_NANOS);
     AgentSpan firstRoot = root(1);
     AgentSpan secondRoot = root(2);
+    doAnswer(
+            ignored -> {
+              assertFalse(Thread.holdsLock(traces), "trace publication must not hold the lock");
+              return null;
+            })
+        .when(firstRoot)
+        .finish(110_000);
     AgentSpan first = traces.startEntry(task("3"), 100, entryBuilder(), () -> firstRoot);
     AgentSpan second = traces.startEntry(task("4"), 200, entryBuilder(), () -> secondRoot);
     assertTrue(traces.finishChild(first, 110, 1));
