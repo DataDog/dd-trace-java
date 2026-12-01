@@ -1,4 +1,5 @@
 import datadog.trace.agent.test.InstrumentationSpecification
+import datadog.trace.instrumentation.kafka_common.ConnectInternalTopics
 import datadog.trace.instrumentation.kafka_connect.SpawningSourceConnector
 import datadog.trace.instrumentation.kafka_connect.SpawningSourceTask
 import datadog.trace.core.datastreams.StatsGroup
@@ -45,13 +46,24 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
   private static final String NORMAL_TOPIC = 'normal-test-topic'
   private static final String STATUS_TOPIC = 'test-cluster-status'
   private static final String LOG_TOPIC = 'orders-connector-offsets'
+  private static final String CALLBACK_INTERNAL_TOPIC = 'mm2-offset-syncs.callback.internal'
+  private static final String MARKER_TOPIC = 'marker-test-topic'
+  private static final String CALLBACK_INPUT_TOPIC = 'callback-input-topic'
   // MirrorMaker 2 topics written by task producers, matched by name
   private static final List<String> NAMED_INTERNAL_TOPICS = ['mm2-offset-syncs.source.internal', 'source.checkpoints.internal']
   // Topics that only look internal, so they keep their checkpoints
   private static final List<String> KEPT_TOPICS = [NORMAL_TOPIC, 'heartbeats', 'source.heartbeats', '_connect-offsets']
 
   @Shared
-  EmbeddedKafkaBroker embeddedKafka = new EmbeddedKafkaBroker(1, false, 1, [SOURCE_TOPIC, SINK_TOPIC, SPAWNED_TOPIC, LOG_TOPIC] + NAMED_INTERNAL_TOPICS + KEPT_TOPICS as String[])
+  EmbeddedKafkaBroker embeddedKafka = new EmbeddedKafkaBroker(1, false, 1, [
+    SOURCE_TOPIC,
+    SINK_TOPIC,
+    SPAWNED_TOPIC,
+    LOG_TOPIC,
+    CALLBACK_INTERNAL_TOPIC,
+    MARKER_TOPIC,
+    CALLBACK_INPUT_TOPIC
+  ] + NAMED_INTERNAL_TOPICS + KEPT_TOPICS as String[])
 
   def setupSpec() {
     embeddedKafka.afterPropertiesSet() // Initializes the broker
@@ -352,6 +364,59 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
 
     cleanup:
     log?.stop()
+  }
+
+  def "test a send to an internal topic from a callback does not repeat the earlier point"() {
+    // MirrorMaker 2 replicates a consumed record, then sends an offset sync with a second producer
+    // from that send's callback. Both sends share the consumed record's pathway.
+    String bootstrapServers = embeddedKafka.getBrokersAsString()
+    ConnectInternalTopics.register(CALLBACK_INTERNAL_TOPIC)
+    Properties producerProps = new Properties()
+    producerProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
+    producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringSerializer")
+    producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringSerializer")
+    Properties consumerProps = new Properties()
+    consumerProps.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
+    consumerProps.put(ConsumerConfig.GROUP_ID_CONFIG, "callback-consumer")
+    consumerProps.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
+    consumerProps.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringDeserializer")
+    consumerProps.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringDeserializer")
+    KafkaProducer<String, String> producer = new KafkaProducer<>(producerProps)
+    KafkaProducer<String, String> syncProducer = new KafkaProducer<>(producerProps)
+    KafkaConsumer<String, String> consumer = new KafkaConsumer<>(consumerProps)
+    producer.send(new ProducerRecord<>(CALLBACK_INPUT_TOPIC, "key", "seed")).get(10, TimeUnit.SECONDS)
+    consumer.subscribe([CALLBACK_INPUT_TOPIC])
+    CountDownLatch internalSent = new CountDownLatch(1)
+
+    when:
+    boolean replicated = false
+    for (int i = 0; i < 20 && !replicated; i++) {
+      // The consume span is active while the loop body runs
+      for (ConsumerRecord<String, String> record : consumer.poll(Duration.ofSeconds(1))) {
+        producer.send(new ProducerRecord<>(NORMAL_TOPIC, "key", record.value()), { metadata, error ->
+          syncProducer.send(new ProducerRecord<>(CALLBACK_INTERNAL_TOPIC, "key", "sync"), { m, e ->
+            internalSent.countDown()
+          } as org.apache.kafka.clients.producer.Callback)
+        } as org.apache.kafka.clients.producer.Callback)
+        replicated = true
+      }
+    }
+    assert replicated
+    assert internalSent.await(10, TimeUnit.SECONDS)
+    // A later point flushes the points recorded so far
+    producer.send(new ProducerRecord<>(MARKER_TOPIC, "key", "marker")).get(10, TimeUnit.SECONDS)
+
+    then:
+    waitForGroup(null, "direction:out", "topic:" + MARKER_TOPIC, "type:kafka")
+    TEST_DATA_STREAMS_WRITER.groups.findAll {
+      it.tags.hasAllTags("direction:out", "topic:" + NORMAL_TOPIC)
+    }.sum { it.pathwayLatency.count } == 1
+    TEST_DATA_STREAMS_WRITER.groups.findAll { it.tags.hasAllTags("topic:" + CALLBACK_INTERNAL_TOPIC) }.isEmpty()
+
+    cleanup:
+    consumer?.close()
+    syncProducer?.close()
+    producer?.close()
   }
 
   private static String getClusterId(String bootstrapServers) {
