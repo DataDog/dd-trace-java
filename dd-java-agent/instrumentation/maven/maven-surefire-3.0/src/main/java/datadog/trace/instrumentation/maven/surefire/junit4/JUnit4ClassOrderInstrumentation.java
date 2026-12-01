@@ -69,11 +69,10 @@ public class JUnit4ClassOrderInstrumentation extends InstrumenterModule.CiVisibi
   }
 
   public static class OrderTestClassesAdvice {
-    @SuppressWarnings("bytebuddy-exception-suppression")
     @SuppressFBWarnings(
         value = "UC_USELESS_OBJECT",
         justification = "testsToRun is the return value modified by the advice")
-    @Advice.OnMethodExit
+    @Advice.OnMethodExit(suppress = Throwable.class)
     public static void onOrderTestClasses(@Advice.Return(readOnly = false) TestsToRun testsToRun) {
       if (testsToRun == null) {
         return;

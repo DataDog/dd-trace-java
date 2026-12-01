@@ -3,6 +3,7 @@ package datadog.trace.instrumentation.maven.surefire.junit4;
 import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -16,6 +17,9 @@ import datadog.trace.api.config.CiVisibilityConfig;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.instrumentation.junit4.TestEventsHandlerHolder;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -33,7 +37,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
 import org.junit.runners.Parameterized;
+import org.junit.runners.model.InitializationError;
 
 @WithConfig(key = CiVisibilityConfig.CIVISIBILITY_ENABLED, value = "true")
 @WithConfig(
@@ -133,11 +139,85 @@ class JUnit4ClassOrderInstrumentationTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void preservesOrderWhenJupiterClassHasMissingRunWithRunner() throws Exception {
+    Class<?> jupiterWithMissingRunner =
+        loadWithoutRunner(JUnit5WithMissingRunner.class, MissingCustomRunner.class);
+    assertThrows(
+        TypeNotPresentException.class,
+        () -> jupiterWithMissingRunner.getAnnotation(RunWith.class).value());
+
+    List<Class<?>> ordered = order(asList(JUnit5OnlyTestB.class, jupiterWithMissingRunner));
+
+    assertEquals(asList(JUnit5OnlyTestB.class, jupiterWithMissingRunner), ordered);
+    assertEquals(0, factoryCalls.get());
+    assertNull(TestEventsHandlerHolder.HANDLERS.get(TestFrameworkInstrumentation.JUNIT4));
+  }
+
+  @Test
+  void preservesJUnit4OrderingWhenAnotherClassHasMissingRunWithRunner() throws Exception {
+    Class<?> junit4WithMissingRunner =
+        loadWithoutRunner(JUnit4WithMissingRunner.class, MissingCustomRunner.class);
+    assertThrows(
+        TypeNotPresentException.class,
+        () -> junit4WithMissingRunner.getAnnotation(RunWith.class).value());
+
+    priorities.put(JUnit4TestA.class.getName(), -1);
+    priorities.put(JUnit4TestB.class.getName(), 10);
+
+    List<Class<?>> ordered =
+        order(asList(JUnit4TestA.class, junit4WithMissingRunner, JUnit4TestB.class));
+
+    assertEquals(asList(JUnit4TestB.class, junit4WithMissingRunner, JUnit4TestA.class), ordered);
+    assertEquals(1, factoryCalls.get());
+  }
+
+  @Test
   void handlesEmptyTestsToRun() {
     List<Class<?>> ordered = order(Collections.emptyList());
 
     assertTrue(ordered.isEmpty());
     assertEquals(0, factoryCalls.get());
+  }
+
+  private static Class<?> loadWithoutRunner(Class<?> testClass, Class<?> hiddenRunner)
+      throws Exception {
+    String testClassName = testClass.getName();
+    String hiddenRunnerName = hiddenRunner.getName();
+    byte[] bytecode = readClassBytes(testClass);
+    ClassLoader loader =
+        new ClassLoader(testClass.getClassLoader()) {
+          @Override
+          protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            if (hiddenRunnerName.equals(name)) {
+              throw new ClassNotFoundException(name);
+            }
+            if (testClassName.equals(name)) {
+              Class<?> loaded = findLoadedClass(name);
+              if (loaded == null) {
+                loaded = defineClass(name, bytecode, 0, bytecode.length);
+              }
+              if (resolve) {
+                resolveClass(loaded);
+              }
+              return loaded;
+            }
+            return super.loadClass(name, resolve);
+          }
+        };
+    return Class.forName(testClassName, false, loader);
+  }
+
+  private static byte[] readClassBytes(Class<?> clazz) throws IOException {
+    String resource = clazz.getName().replace('.', '/') + ".class";
+    try (InputStream in = clazz.getClassLoader().getResourceAsStream(resource)) {
+      ByteArrayOutputStream out = new ByteArrayOutputStream();
+      byte[] buffer = new byte[4096];
+      int read;
+      while ((read = in.read(buffer)) != -1) {
+        out.write(buffer, 0, read);
+      }
+      return out.toByteArray();
+    }
   }
 
   private static List<Class<?>> order(List<Class<?>> input) {
@@ -190,5 +270,23 @@ class JUnit4ClassOrderInstrumentationTest extends AbstractInstrumentationTest {
   private static class JUnit5OnlyTestB {
     @Test
     void testB() {}
+  }
+
+  public static class MissingCustomRunner extends BlockJUnit4ClassRunner {
+    public MissingCustomRunner(Class<?> klass) throws InitializationError {
+      super(klass);
+    }
+  }
+
+  @RunWith(MissingCustomRunner.class)
+  private static class JUnit5WithMissingRunner {
+    @Test
+    void testJupiter() {}
+  }
+
+  @RunWith(MissingCustomRunner.class)
+  public static class JUnit4WithMissingRunner {
+    @org.junit.Test
+    public void testJUnit4() {}
   }
 }

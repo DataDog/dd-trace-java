@@ -407,12 +407,17 @@ public abstract class JUnit4Utils {
     }
   }
 
+  @Nullable
   public static TestFrameworkInstrumentation classToFramework(Class<?> testClass) {
-    RunWith runWith = testClass.getAnnotation(RunWith.class);
-    if (runWith == null) {
-      return TestFrameworkInstrumentation.JUNIT4;
+    try {
+      RunWith runWith = testClass.getAnnotation(RunWith.class);
+      if (runWith == null) {
+        return TestFrameworkInstrumentation.JUNIT4;
+      }
+      return runnerClassNameToFramework(runWith.value().getName());
+    } catch (TypeNotPresentException | LinkageError e) {
+      return null;
     }
-    return runnerClassNameToFramework(runWith.value().getName());
   }
 
   public static List<Description> getClassChildren(Class<?> testClass) {

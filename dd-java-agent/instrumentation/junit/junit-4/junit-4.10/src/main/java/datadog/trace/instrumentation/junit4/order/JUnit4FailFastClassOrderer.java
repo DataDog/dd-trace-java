@@ -23,10 +23,18 @@ public class JUnit4FailFastClassOrderer implements Comparator<Class<?>> {
   }
 
   public static List<Method> getOrderableTestMethods(Class<?> clazz) {
-    if (JUnit4Utils.classToFramework(clazz) != TestFrameworkInstrumentation.JUNIT4) {
+    try {
+      List<Method> testMethods = JUnit4Utils.getTestMethods(clazz);
+      if (testMethods.isEmpty()) {
+        return Collections.emptyList();
+      }
+      if (JUnit4Utils.classToFramework(clazz) != TestFrameworkInstrumentation.JUNIT4) {
+        return Collections.emptyList();
+      }
+      return testMethods;
+    } catch (TypeNotPresentException | LinkageError e) {
       return Collections.emptyList();
     }
-    return JUnit4Utils.getTestMethods(clazz);
   }
 
   public int classExecutionPriority(Class<?> clazz) {
