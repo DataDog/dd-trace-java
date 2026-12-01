@@ -1,112 +1,112 @@
 package datadog.trace.instrumentation.googlehttpclient;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.instrumentation.googlehttpclient.GoogleHttpClientDecorator.DECORATE;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.google.api.client.http.GenericUrl;
+import com.google.api.client.http.HttpHeaders;
 import com.google.api.client.http.HttpRequest;
+import com.google.api.client.http.HttpResponse;
 import com.google.api.client.http.HttpResponseException;
-import com.google.api.client.http.javanet.NetHttpTransport;
-import com.sun.net.httpserver.HttpServer;
-import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.core.DDSpan;
-import java.io.IOException;
-import java.io.OutputStream;
-import java.net.InetSocketAddress;
-import java.util.List;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Collectors;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Checks how the Google HTTP client span is tagged when the server answers with a non-2xx status
- * and {@code HttpRequest.execute()} throws {@link HttpResponseException}, which is the default
- * behavior ({@code throwExceptionOnExecuteError = true}).
+ * Checks how the Google HTTP client span is tagged when the server answers with a non-2xx status,
+ * with the default configuration: only 4xx statuses are client errors. The span must be the same
+ * whether {@code HttpRequest.execute()} throws {@link HttpResponseException}, which is the default
+ * behavior ({@code throwExceptionOnExecuteError = true}), or returns the response.
  */
-class GoogleHttpClientErrorStatusCodeTest extends AbstractInstrumentationTest {
-
-  private static final AtomicInteger RESPONSE_STATUS = new AtomicInteger();
-
-  private static HttpServer server;
-
-  @BeforeAll
-  static void startServer() throws IOException {
-    server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
-    server.createContext(
-        "/",
-        exchange -> {
-          byte[] body = "{\"error\":\"mocked error\"}".getBytes(UTF_8);
-          exchange.getResponseHeaders().add("Content-Type", "application/json");
-          exchange.sendResponseHeaders(RESPONSE_STATUS.get(), body.length);
-          try (OutputStream out = exchange.getResponseBody()) {
-            out.write(body);
-          }
-        });
-    server.start();
-  }
-
-  @AfterAll
-  static void stopServer() {
-    if (server != null) {
-      server.stop(0);
-    }
-  }
+class GoogleHttpClientErrorStatusCodeTest extends AbstractGoogleHttpClientErrorTest {
 
   @ParameterizedTest
-  @ValueSource(ints = {400, 401, 403, 404, 409, 429, 500, 502, 503, 504})
-  void executeErrorSetsHttpStatusCode(int status) throws Exception {
+  @CsvSource({
+    "400, true",
+    "401, true",
+    "403, true",
+    "404, true",
+    "409, true",
+    "429, true",
+    "500, true",
+    "502, true",
+    "503, true",
+    "504, true",
+    "404, false",
+    "500, false",
+    "503, false"
+  })
+  void executeTagsStatusAndFollowsClientErrorStatuses(int status, boolean throwOnError)
+      throws Exception {
     RESPONSE_STATUS.set(status);
-    HttpRequest request = buildRequest();
+    HttpRequest request = buildRequest(throwOnError);
 
-    HttpResponseException thrown = assertThrows(HttpResponseException.class, request::execute);
-    assertEquals(status, thrown.getStatusCode());
+    if (throwOnError) {
+      HttpResponseException thrown = assertThrows(HttpResponseException.class, request::execute);
+      assertEquals(status, thrown.getStatusCode());
+    } else {
+      HttpResponse response = request.execute();
+      assertEquals(status, response.getStatusCode());
+      response.disconnect();
+    }
 
-    assertClientSpan(status);
+    assertClientSpan(status, throwOnError);
   }
 
   @ParameterizedTest
   @ValueSource(ints = {404, 500})
-  void executeAsyncErrorSetsHttpStatusCode(int status) throws Exception {
+  void executeAsyncTagsStatusAndFollowsClientErrorStatuses(int status) throws Exception {
     RESPONSE_STATUS.set(status);
-    HttpRequest request = buildRequest();
+    HttpRequest request = buildRequest(true);
 
     ExecutionException thrown =
         assertThrows(ExecutionException.class, () -> request.executeAsync().get());
     assertInstanceOf(HttpResponseException.class, thrown.getCause());
     assertEquals(status, ((HttpResponseException) thrown.getCause()).getStatusCode());
 
-    assertClientSpan(status);
+    assertClientSpan(status, true);
   }
 
-  private static HttpRequest buildRequest() throws IOException {
-    GenericUrl url = new GenericUrl("http://localhost:" + server.getAddress().getPort() + "/error");
-    return new NetHttpTransport().createRequestFactory().buildGetRequest(url);
+  @Test
+  void statusIsReadFromTheCauseOfAnExecutionException() {
+    HttpResponseException cause =
+        new HttpResponseException.Builder(500, "Server Error", new HttpHeaders()).build();
+    AgentSpan span = startSpan("test", "test");
+    try {
+      DECORATE.onError(span, new ExecutionException(cause));
+    } finally {
+      span.finish();
+    }
+
+    assertEquals(500, ((DDSpan) span).getHttpStatusCode(), "http.status_code");
   }
 
-  private static void assertClientSpan(int status) throws Exception {
-    writer.waitForTraces(1);
-    List<DDSpan> spans =
-        writer.get(0).stream()
-            .filter(span -> "google-http-client".equals(String.valueOf(span.getTag("component"))))
-            .collect(Collectors.toList());
-    assertEquals(1, spans.size(), "expected a single google-http-client span, got " + writer);
-    DDSpan span = spans.get(0);
+  private static void assertClientSpan(int status, boolean thrown) throws Exception {
+    boolean clientError = status >= 400 && status < 500;
+    DDSpan span = clientSpan();
     assertAll(
         () -> assertEquals("GET /error", span.getResourceName().toString()),
-        () -> assertTrue(span.isError(), "span should be marked as error"),
-        () ->
+        () -> assertEquals(status, span.getHttpStatusCode(), "http.status_code"),
+        () -> assertEquals(clientError, span.isError(), "error"),
+        () -> {
+          if (clientError && thrown) {
             assertEquals(
                 HttpResponseException.class.getName(),
                 String.valueOf(span.getTag("error.type")),
-                "error.type"),
-        () -> assertEquals(status, span.getHttpStatusCode(), "http.status_code"));
+                "error.type");
+          } else {
+            assertNull(span.getTag("error.type"), "error.type");
+          }
+        },
+        () -> assertFalse(span.getTags().containsKey("test.request_id"), "response header tag"));
   }
 }
