@@ -10,15 +10,21 @@ import net.bytebuddy.description.annotation.AnnotationList;
 import net.bytebuddy.description.field.FieldDescription;
 import net.bytebuddy.description.type.TypeDescription;
 
-/** Provides an outline of a field; its name, descriptor, and modifiers. */
+/**
+ * Provides an outline of a field; its name, descriptor, and modifiers.
+ *
+ * <p>An outline can be re-pointed at another field with {@link #point}, so one instance can serve
+ * as a flyweight while matching the fields of a type. A flyweight is only valid during the visit
+ * that passed it; matchers must not retain it.
+ */
 final class FieldOutline extends FieldDescription.InDefinedShape.AbstractBase {
   private static final int ALLOWED_FIELD_MODIFIERS = 0x0000ffff;
 
   private final TypeDescription declaringType;
 
-  private final int modifiers;
-  private final String name;
-  private final String descriptor;
+  private int modifiers;
+  private String name;
+  private String descriptor;
 
   private List<AnnotationDescription> declaredAnnotations;
 
@@ -27,6 +33,20 @@ final class FieldOutline extends FieldDescription.InDefinedShape.AbstractBase {
     this.modifiers = access & ALLOWED_FIELD_MODIFIERS;
     this.name = name;
     this.descriptor = descriptor;
+  }
+
+  FieldOutline(TypeDescription declaringType, datadog.instrument.classmatch.FieldOutline field) {
+    this.declaringType = declaringType;
+    point(field);
+  }
+
+  /** Points this outline at the given field of the same declaring type. */
+  FieldOutline point(datadog.instrument.classmatch.FieldOutline field) {
+    this.modifiers = field.access & ALLOWED_FIELD_MODIFIERS;
+    this.name = field.fieldName;
+    this.descriptor = field.descriptor;
+    this.declaredAnnotations = null;
+    return this;
   }
 
   @Override
