@@ -113,6 +113,11 @@ final class StreamShape {
       this.desc = desc;
       this.shortCircuit = shortCircuit;
     }
+
+    /** Descriptor of the terminal's argument, or null when it takes none. */
+    String argDesc() {
+      return desc.startsWith("()") ? null : desc.substring(1, desc.indexOf(')'));
+    }
   }
 
   final Source source;

@@ -1,5 +1,7 @@
 package datadog.trace.agent.tooling.jit.stream;
 
+import datadog.trace.agent.tooling.jit.stream.StreamShape.Terminal;
+import datadog.trace.bootstrap.jit.StreamFusion;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
@@ -44,24 +46,9 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
   private static final AtomicInteger SITE_IDS = new AtomicInteger();
 
   static final AtomicLong FUSED_PIPELINES = new AtomicLong();
-  static final AtomicLong REWRITTEN_CLASSES = new AtomicLong();
-  static final AtomicLong SKIPPED_FOR_FRAMES = new AtomicLong();
-  static final AtomicLong FAILED_CLASSES = new AtomicLong();
 
   private static final byte[] STREAM_PACKAGE =
       "java/util/stream/".getBytes(StandardCharsets.US_ASCII);
-
-  private static final Set<String> TERMINALS =
-      new HashSet<>(
-          Arrays.asList(
-              "collect",
-              "anyMatch",
-              "allMatch",
-              "noneMatch",
-              "findFirst",
-              "findAny",
-              "forEach",
-              "sum"));
 
   private static final String[] EXCLUDED_PREFIXES = {
     "java/", "jdk/", "sun/", "com/sun/", "datadog/", "com/datadog/", "net/bytebuddy/"
@@ -87,7 +74,6 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
     try {
       return rewrite(loader, name, bytes);
     } catch (Throwable e) {
-      FAILED_CLASSES.incrementAndGet();
       log.debug("Stream fusion skipped {} after an unexpected failure", name, e);
       return null;
     }
@@ -162,18 +148,19 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
         ClassReader.SKIP_FRAMES);
 
     Map<String, MethodNode> rewritten = new HashMap<>();
+    List<StreamPipelines.PendingSite> pending = new ArrayList<>();
     List<String> fusedSites = new ArrayList<>();
     int fused = 0;
     for (Map.Entry<String, MethodNode> entry : trees.entrySet()) {
       MethodNode method = entry.getValue();
       List<String> sites = new ArrayList<>();
-      int count = StreamPipelines.rewrite(header, method, sites);
+      List<StreamPipelines.PendingSite> methodSites = new ArrayList<>();
+      int count = StreamPipelines.rewrite(header, method, sites, methodSites);
       if (count == 0) {
         continue;
       }
       MethodNode framed = withFrames(header, method, loader);
       if (null == framed) {
-        SKIPPED_FOR_FRAMES.addAndGet(count);
         log.debug(
             "Stream fusion skipped {}.{}: a type for its frames can't be resolved",
             name,
@@ -181,6 +168,7 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
         continue;
       }
       rewritten.put(entry.getKey(), framed);
+      pending.addAll(methodSites);
       fused += count;
       fusedSites.addAll(sites);
     }
@@ -205,8 +193,11 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
         },
         0);
     byte[] result = writer.toByteArray();
+    // only now is the rewrite certain to be used, so only now are its site classes registered
+    for (StreamPipelines.PendingSite site : pending) {
+      StreamFusion.register(loader, site.id, site.binaryName, site.bytes);
+    }
     FUSED_PIPELINES.addAndGet(fused);
-    REWRITTEN_CLASSES.incrementAndGet();
     if (log.isDebugEnabled()) {
       log.debug("Stream fusion rewrote {}: {}", name, fusedSites);
     }
@@ -214,10 +205,12 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
   }
 
   static boolean isTerminal(String owner, String name) {
-    return TERMINALS.contains(name)
-        && (owner.equals("java/util/stream/Stream")
-            || owner.equals("java/util/stream/IntStream")
-            || owner.equals("java/util/stream/LongStream"));
+    for (Terminal terminal : Terminal.values()) {
+      if (terminal.name.equals(name) && terminal.in.owner.equals(owner)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Constant-pool walk: is there a method reference to a stream terminal? */
@@ -300,6 +293,11 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
   static final class StrictFrameWriter extends ClassWriter {
     private final ClassLoader loader;
 
+    /** Super name and access of each class file read, so each is read at most once. */
+    private final Map<String, String> superNames = new HashMap<>();
+
+    private final Map<String, Integer> accessFlags = new HashMap<>();
+
     StrictFrameWriter(ClassLoader loader) {
       super(COMPUTE_FRAMES);
       this.loader = loader;
@@ -323,23 +321,33 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
       return "java/lang/Object";
     }
 
-    private ClassReader read(String name) {
+    private void read(String name) {
+      if (accessFlags.containsKey(name)) {
+        return;
+      }
       try (InputStream in = loader.getResourceAsStream(name + ".class")) {
         if (null == in) {
           throw new UnresolvableType(name);
         }
-        return new ClassReader(in);
+        ClassReader reader = new ClassReader(in);
+        superNames.put(name, reader.getSuperName());
+        accessFlags.put(name, reader.getAccess());
       } catch (IOException e) {
         throw new UnresolvableType(name);
       }
     }
 
     private String superName(String name) {
-      return name.equals("java/lang/Object") ? null : read(name).getSuperName();
+      if (name.equals("java/lang/Object")) {
+        return null;
+      }
+      read(name);
+      return superNames.get(name);
     }
 
     private boolean isInterface(String name) {
-      return (read(name).getAccess() & Opcodes.ACC_INTERFACE) != 0;
+      read(name);
+      return (accessFlags.get(name) & Opcodes.ACC_INTERFACE) != 0;
     }
   }
 }

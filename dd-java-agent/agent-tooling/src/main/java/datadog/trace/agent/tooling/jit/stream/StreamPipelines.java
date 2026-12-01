@@ -103,16 +103,21 @@ final class StreamPipelines {
     StreamShape shape;
   }
 
-  /** Returns the number of pipelines rewritten in this method. */
-  static int rewrite(ClassNode cn, MethodNode mn, List<String> log) {
-    boolean any = false;
-    for (AbstractInsnNode in = mn.instructions.getFirst(); in != null; in = in.getNext())
-      if (in instanceof MethodInsnNode
-          && ((MethodInsnNode) in).owner.startsWith("java/util/stream/")) {
-        any = true;
-        break;
-      }
-    if (!any) return 0;
+  /** A generated site class, registered only once the whole class has been rewritten. */
+  static final class PendingSite {
+    final int id;
+    final String binaryName;
+    final byte[] bytes;
+
+    PendingSite(int id, String binaryName, byte[] bytes) {
+      this.id = id;
+      this.binaryName = binaryName;
+      this.bytes = bytes;
+    }
+  }
+
+  /** Returns the number of pipelines rewritten in this method; their site classes go to pending. */
+  static int rewrite(ClassNode cn, MethodNode mn, List<String> log, List<PendingSite> pending) {
     Recorder rec = new Recorder();
     Frame<SourceValue>[] frames;
     try {
@@ -128,7 +133,7 @@ final class StreamPipelines {
       if (m != null) matches.add(m);
     }
     for (Match m : matches) {
-      apply(cn, mn, m);
+      apply(cn, mn, m, pending);
       log.add(cn.name + "." + mn.name + " " + m.shape);
     }
     return matches.size();
@@ -191,7 +196,7 @@ final class StreamPipelines {
     List<Op> ops = new ArrayList<>();
     for (MethodInsnNode oi : m.opInsns) {
       Op op = op(oi);
-      if (op.in != k || !op.in.owner.equals(oi.owner)) return null;
+      if (op.in != k) return null;
       ops.add(op);
       k = op.out;
     }
@@ -231,7 +236,7 @@ final class StreamPipelines {
     return null;
   }
 
-  private static void apply(ClassNode cn, MethodNode mn, Match m) {
+  private static void apply(ClassNode cn, MethodNode mn, Match m, List<PendingSite> pending) {
     InsnList insns = mn.instructions;
     int tmp = mn.maxLocals;
     mn.maxLocals += 1;
@@ -280,7 +285,7 @@ final class StreamPipelines {
     int id = StreamFusionTransformer.nextSiteId();
     String siteName = cn.name + "$$DDStreamFuse$" + id;
     byte[] site = StreamSiteGenerator.generate(siteName, m.shape);
-    datadog.trace.bootstrap.jit.StreamFusion.register(id, siteName.replace('/', '.'), site);
+    pending.add(new PendingSite(id, siteName.replace('/', '.'), site));
     Handle bsm =
         new Handle(
             Opcodes.H_INVOKESTATIC,
