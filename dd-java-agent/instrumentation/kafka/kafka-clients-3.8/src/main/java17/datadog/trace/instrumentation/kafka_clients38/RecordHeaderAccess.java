@@ -135,7 +135,9 @@ public final class RecordHeaderAccess {
         return key;
       }
       ByteBuffer buffer = (ByteBuffer) KEY_BUFFER_GETTER.invokeExact(header);
-      if (buffer != null) {
+      // Kafka 4.4 adds support for concurrent header reads. Use key() for direct/read-only buffers
+      // so Kafka's synchronization protects their temporary position changes during decoding.
+      if (buffer != null && buffer.hasArray()) {
         String known = knownKey(buffer);
         if (known != null) {
           return known;
