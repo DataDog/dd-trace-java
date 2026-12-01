@@ -1,3 +1,4 @@
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -13,10 +14,8 @@ import datadog.trace.api.Config;
 import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDSpanTypes;
 import datadog.trace.api.config.GeneralConfig;
-import datadog.trace.api.config.TraceInstrumentationConfig;
 import datadog.trace.api.config.TracerConfig;
 import datadog.trace.api.naming.SpanNaming;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.InstrumentationTags;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.DDSpan;
@@ -536,7 +535,7 @@ class SqsClientV0DataStreamsTest extends SqsClientV0TestBase {
 }
 
 @WithConfig(key = GeneralConfig.DATA_STREAMS_ENABLED, value = "false")
-@WithConfig(key = TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
+@WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
 class SqsClientV0ContextSwapForkedTest extends SqsClientV0TestBase {}
 
 @WithConfig(key = TracerConfig.TRACE_SPAN_ATTRIBUTE_SCHEMA, value = "v1")
@@ -596,7 +595,7 @@ abstract class SqsClientReceiveIterationTestBase extends AbstractInstrumentation
   @BeforeEach
   void setUpAwsCredentials() {
     if (closePreviousBeforeTest()) {
-      AgentTracer.closePrevious(true);
+      tracer.closePrevious(true);
     }
     System.setProperty(SdkSystemSetting.AWS_ACCESS_KEY_ID.property(), "my-access-key");
     System.setProperty(SdkSystemSetting.AWS_SECRET_ACCESS_KEY.property(), "my-secret-key");
@@ -765,7 +764,7 @@ class SqsClientV0ReceiveIterationTest extends SqsClientV0ReceiveIterationTestBas
 class SqsClientV0DataStreamsReceiveIterationTest extends SqsClientV0ReceiveIterationTestBase {}
 
 @WithConfig(key = GeneralConfig.DATA_STREAMS_ENABLED, value = "false")
-@WithConfig(key = TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
+@WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
 class SqsClientV0ContextSwapReceiveIterationForkedTest extends SqsClientV0ReceiveIterationTestBase {
   @Override
   boolean closePreviousBeforeTest() {
