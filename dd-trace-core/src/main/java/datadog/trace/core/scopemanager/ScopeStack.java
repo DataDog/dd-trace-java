@@ -209,16 +209,12 @@ final class ScopeStack {
 
   /**
    * Returns {@code context}, about to be pushed, with the CPA task its activation runs in when it
-   * names none. Over a task of the same trace it is that task's work (a stored request context
-   * re-attached by a callback the task runs), as for a span activated over it. With {@link
-   * LogicalTasks#INLINE_DETACHED}, a non-root span of a sampled trace activated while this stack
-   * runs no sampled task runs inline under the root: no root segment.
+   * names none. With {@link LogicalTasks#INLINE_DETACHED}, a non-root span of a sampled trace
+   * activated while this stack runs no sampled task runs inline under the root: no root segment.
    */
   Context withLogicalTask(Context context) {
-    if (sampledSlot >= 0) {
-      return inheritRunningTask(context);
-    }
-    if (!LogicalTasks.INLINE_DETACHED
+    if (sampledSlot >= 0
+        || !LogicalTasks.INLINE_DETACHED
         || !LogicalTasks.hasLiveTraces()
         || context.get(LogicalTask.CONTEXT_KEY) != null) {
       return context;
@@ -229,18 +225,6 @@ final class ScopeStack {
       return context;
     }
     return context.with(LogicalTask.CONTEXT_KEY, trace.rootInlineView());
-  }
-
-  /** A top without a task key runs its trace's root, which a context without one maps to too. */
-  private Context inheritRunningTask(Context context) {
-    ContinuableScope current = top;
-    LogicalTask running = current != null ? current.context.get(LogicalTask.CONTEXT_KEY) : null;
-    if (running == null
-        || context.get(LogicalTask.CONTEXT_KEY) != null
-        || running.trace() != LogicalTasks.traceOf(context)) {
-      return context;
-    }
-    return context.with(LogicalTask.CONTEXT_KEY, running);
   }
 
   /**
