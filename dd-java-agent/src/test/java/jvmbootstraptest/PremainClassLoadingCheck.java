@@ -26,7 +26,7 @@ public final class PremainClassLoadingCheck implements InvocationHandler {
                 PremainClassLoadingCheck.class.getClassLoader(),
                 new Class<?>[] {Instrumentation.class},
                 check);
-    check.assertNoGuardedClassesLoaded();
+    check.assertNoGuardedClassesLoaded("premain entry");
 
     // The real agent is on the classpath, preserving its JAR code source and normal bootstrap path.
     AgentPreCheck.premain(null, observed);
@@ -39,7 +39,7 @@ public final class PremainClassLoadingCheck implements InvocationHandler {
       String transformer = args[0].getClass().getName();
       registeringTransformer = transformer.startsWith("datadog.trace.agent.tooling.bytebuddy.");
       if (registeringTransformer) {
-        assertNoGuardedClassesLoaded();
+        assertNoGuardedClassesLoaded("transformer registration");
       }
     }
     try {
@@ -53,13 +53,13 @@ public final class PremainClassLoadingCheck implements InvocationHandler {
     }
   }
 
-  private void assertNoGuardedClassesLoaded() {
+  private void assertNoGuardedClassesLoaded(String checkpoint) {
     for (Class<?> type : instrumentation.getAllLoadedClasses()) {
       String name = type.getName();
       if (name.startsWith("java.util.concurrent.CompletableFuture")
           || name.equals("java.net.InetAddress")
           || name.startsWith("java.lang.ProcessBuilder")) {
-        throw new AssertionError("Class loaded before transformer registration: " + name);
+        throw new AssertionError("Class loaded before " + checkpoint + ": " + name);
       }
     }
   }
