@@ -1577,6 +1577,8 @@ create_key:
 
 validate_supported_configurations_v2_local_file:
   extends: .validate_supported_configurations_v2_local_file
+  # Validation requires no build jobs because it reads metadata from the checkout.
+  needs: []
   variables:
     LOCAL_JSON_PATH: "metadata/supported-configurations.json"
     BACKFILLED: "false"
