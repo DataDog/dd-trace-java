@@ -82,6 +82,9 @@ variables:
   SKIP_BUILD_CACHE:
     description: "Run Gradle tasks without build-cache or up-to-date reuse"
     value: "false"
+  RERUN_TESTS:
+    description: "Run Gradle test tasks without build-cache or up-to-date reuse, as on master"
+    value: "false"
 
   # One pipeline injection package size ratchet
   OCI_PACKAGE_MAX_SIZE_BYTES: 40_000_000
@@ -112,6 +115,7 @@ workflow:
       - "17"
       - "21"
       - "25"
+      - "28" # TODO(JDK-28-EA): remove after GA (tip will move to 28)
       - "oracle8"
       - "zulu8"
       - "semeru8"
@@ -193,7 +197,7 @@ default:
 
 .tier_l:
   variables: &tier_l_variables
-    GRADLE_WORKERS: 6
+    GRADLE_WORKERS: 8
     GRADLE_MEMORY_MIN: 1G
     GRADLE_MEMORY_MAX: 6G
     KUBERNETES_CPU_REQUEST: 10
@@ -288,6 +292,12 @@ default:
       }; then
         export GRADLE_ARGS="$GRADLE_ARGS --no-build-cache --rerun-tasks"
       fi
+    # Rerun test tasks like master for RERUN_TESTS=true or [ci: RERUN_TESTS]; other tasks keep cache reuse.
+    - |
+      if [ "$RERUN_TESTS" = "true" ] ||
+        printf '%s\n' "${CI_COMMIT_MESSAGE:-}" | grep -E '\[ci:[^]]*\bRERUN_TESTS\b[^]]*\]' > /dev/null; then
+        export GRADLE_ARGS="$GRADLE_ARGS -Prerun.tests"
+      fi
     - *normalize_node_index
     # GitLab's cache helper restores .gradle as root, but we run as non-root-user (uid 1001),
     # and Gradle does `chmod 700 .gradle` on startup which requires user ownership.
@@ -381,6 +391,7 @@ build:
 
 build_tests:
   extends: .gradle_build
+  needs: []
   variables:
     <<: *tier_xl_variables
     DEPENDENCY_CACHE_POLICY: pull
@@ -804,7 +815,8 @@ muzzle-dep-report:
     CONTINUE_ON_FAILURE: "false"
     TEST_JVM_ARGS: ""
     TESTCONTAINERS_CHECKS_DISABLE: "true"
-    TESTCONTAINERS_RYUK_DISABLED: "true"
+    # Set the disable flag to false so Ryuk handles cleanup without competing Docker prune requests.
+    TESTCONTAINERS_RYUK_DISABLED: "false"
     TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: "registry.ddbuild.io/images/mirror/"
     # CI pull policy: allow slow image fetching without overriding local file-based settings.
     TESTCONTAINERS_PULL_TIMEOUT: "240"
@@ -818,7 +830,7 @@ muzzle-dep-report:
       export PROFILER_COMMAND="-XX:StartFlightRecording=settings=profile,filename=/tmp/${CI_JOB_NAME_SLUG}.jfr,dumponexit=true";
       fi
     - *prepare_test_env
-    - export GRADLE_OPTS="-Dorg.gradle.jvmargs='$TEST_JVM_ARGS -Xms$GRADLE_MEMORY_MIN -Xmx$GRADLE_MEMORY_MAX $PROFILER_COMMAND -XX:ErrorFile=/tmp/hs_err_pid%p.log -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp -Djava.util.prefs.userRoot=/tmp/.java/.userPrefs-${CI_JOB_ID}' -Ddatadog.forkedMinHeapSize=128M -Ddatadog.forkedMaxHeapSize=1024M"
+    - export GRADLE_OPTS="-Dorg.gradle.jvmargs='$TEST_JVM_ARGS -Xms$GRADLE_MEMORY_MIN -Xmx$GRADLE_MEMORY_MAX $PROFILER_COMMAND -XX:ErrorFile=/tmp/hs_err_pid%p.log -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp -Djava.util.prefs.userRoot=/tmp/.java/.userPrefs-${CI_JOB_ID}' -Ddatadog.forkedMinHeapSize=128M -Ddatadog.forkedMaxHeapSize=768M"
     - ./gradlew --version
     - ./gradlew $GRADLE_TARGET $GRADLE_PARAMS -PtestJvm=$testJvm -Pslot=$CI_NODE_INDEX/$CI_NODE_TOTAL $GRADLE_ARGS --continue
   after_script:
@@ -1037,6 +1049,7 @@ test_inst:
   needs: *needs_build_tests_inst
   variables:
     <<: *tier_l_variables
+    DOCKER_LOOPBACK_SIZE: "40G"
     GRADLE_TARGET: ":instrumentationTest"
     CACHE_TYPE: "inst"
   parallel:
@@ -1066,11 +1079,12 @@ test_inst_latest:
             CACHE_TYPE: "latestdep"
   variables:
     <<: *tier_l_variables
+    DOCKER_LOOPBACK_SIZE: "40G"
     GRADLE_TARGET: ":instrumentationLatestDepTest"
     CACHE_TYPE: "latestdep"
   parallel:
     matrix:
-      - testJvm: ["8", "17", "21", "25", "tip"]
+      - testJvm: ["8", "17", "21", "25", "28", "tip"] # TODO(JDK-28-EA): remove 28 after GA (tip will move to 28)
         # Gitlab doesn't support "parallel" and "parallel:matrix" at the same time
         # This emulates "parallel" by including it in the matrix
         CI_SPLIT: [ "1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]
@@ -1083,7 +1097,7 @@ test_inst_latest_arm64:
     CACHE_TYPE: "latestdep"
   parallel:
     matrix:
-      - testJvm: ["17", "21", "25", "tip"]
+      - testJvm: ["17", "21", "25", "28", "tip"] # TODO(JDK-28-EA): remove 28 after GA (tip will move to 28)
         # Gitlab doesn't support "parallel" and "parallel:matrix" at the same time
         # This emulates "parallel" by including it in the matrix
         CI_SPLIT: [ "1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]
@@ -1563,6 +1577,8 @@ create_key:
 
 validate_supported_configurations_v2_local_file:
   extends: .validate_supported_configurations_v2_local_file
+  # Validation requires no build jobs because it reads metadata from the checkout.
+  needs: []
   variables:
     LOCAL_JSON_PATH: "metadata/supported-configurations.json"
     BACKFILLED: "false"

@@ -797,9 +797,9 @@
     ],
     "DD_CIVISIBILITY_JACOCO_PLUGIN_VERSION": [
       {
-        "version": "B",
+        "version": "C",
         "type": "string",
-        "default": "0.8.15",
+        "default": "0.8.16",
         "aliases": []
       }
     ],
@@ -4316,6 +4316,14 @@
         "aliases": []
       }
     ],
+    "DD_TEST_OPTIMIZATION_RUNTIME_TAGS": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": null,
+        "aliases": []
+      }
+    ],
     "DD_TEST_SESSION_NAME": [
       {
         "version": "A",
@@ -5012,6 +5020,14 @@
         "aliases": ["DD_TRACE_INTEGRATION_AWS_LAMBDA_ENABLED", "DD_INTEGRATION_AWS_LAMBDA_ENABLED"]
       }
     ],
+    "DD_TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_TRACE_AWS_PROPAGATION_ENABLED": [
       {
         "version": "A",
@@ -5242,6 +5258,45 @@
         "type": "boolean",
         "default": "true",
         "aliases": ["DD_TRACE_INTEGRATION_CAFFEINE_ENABLED", "DD_INTEGRATION_CAFFEINE_ENABLED"]
+      }
+    ],
+    "DD_TRACE_CAMEL_4_2_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_CAMEL_4_2_ENABLED", "DD_INTEGRATION_CAMEL_4_2_ENABLED"]
+      }
+    ],
+    "DD_TRACE_CAMEL_ANALYTICS_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": [
+          "DD_CAMEL_ANALYTICS_ENABLED"
+        ]
+      }
+    ],
+    "DD_TRACE_CAMEL_ANALYTICS_SAMPLE_RATE": [
+      {
+        "version": "A",
+        "type": "decimal",
+        "default": "1.0",
+        "aliases": [
+          "DD_CAMEL_ANALYTICS_SAMPLE_RATE"
+        ]
+      }
+    ],
+    "DD_TRACE_CAMEL_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": [
+          "DD_TRACE_INTEGRATION_CAMEL_ENABLED",
+          "DD_INTEGRATION_CAMEL_ENABLED"
+        ]
       }
     ],
     "DD_TRACE_CASSANDRA_ANALYTICS_ENABLED": [
@@ -9522,6 +9577,14 @@
         "type": "boolean",
         "default": "true",
         "aliases": ["DD_TRACE_INTEGRATION_R2DBC_ENABLED", "DD_INTEGRATION_R2DBC_ENABLED"]
+      }
+    ],
+    "DD_TRACE_RDS_TAGS_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": []
       }
     ],
     "DD_TRACE_REACTIVE_STREAMS_1_ENABLED": [
