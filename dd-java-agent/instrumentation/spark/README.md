@@ -7,10 +7,12 @@ instrumentation must still be enabled separately. The effective mode is captured
 listener is constructed, so rollback requires disabling both flags and restarting the driver.
 
 In enabled mode, one `spark.application` root represents the lifetime of a non-streaming Spark
-application. OpenLineage execution context is linked from that root. Databricks task context is
-read per job and linked from each non-streaming `spark.sql` entry, or from the direct `spark.job`
-entry when there is no SQL span. This placement is important for shared drivers, where task
-identity changes while the Spark application remains the same.
+application. OpenLineage execution context is linked from that root.
+
+Databricks drivers are not part of this rollout: with either flag enabled they keep the existing
+topology, where Spark spans are parented to the Databricks task and no `spark.application` span is
+emitted. A shared Databricks driver runs many task runs, so task-level traces are introduced
+separately.
 
 Structured Streaming and mixed batch/streaming drivers are not part of this rollout. The optional
 `spark-executor` instrumentation also remains separate and does not join executor diagnostic

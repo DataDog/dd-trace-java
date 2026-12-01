@@ -21,12 +21,9 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanLink;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
-import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Constructor;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
@@ -115,22 +112,24 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
   @WithConfig(key = DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, value = "false")
   void listenerKeepsItsConstructionTimeMode() throws Exception {
-    SparkSession spark = newDatabricksSession("fixed-listener-mode");
+    SparkSession spark = newSession("fixed-listener-mode", false, true);
+    OpenlineageParentContext external =
+        OpenlineageParentContext.from(spark.sparkContext().getConf())
+            .orElseThrow(AssertionError::new);
     injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS, "false");
     injectSysConfig(DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, "false");
 
-    setDatabricksTask(spark, "1234", "5678", "9012", null);
     TestSparkComputation.generateTestSparkComputation(spark);
     stopCurrentSession();
 
     List<DDSpan> trace = waitForSingleTrace();
     DDSpan application = onlySpan(trace, "spark.application");
     DDSpan job = onlySpan(trace, "spark.job");
-    DatabricksParentContext external = new DatabricksParentContext("1234", "5678", "9012", 0);
 
     assertEquals(0, application.getParentId());
+    assertNotEquals(external.getTraceId(), application.getTraceId());
+    assertLink(application, external.getTraceId(), external.getSpanId());
     assertEquals(application.getSpanId(), job.getParentId());
-    assertLink(job, external.getTraceId(), external.getSpanId());
   }
 
   @Test
@@ -203,42 +202,21 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
 
   @Test
   @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
-  void keepsSharedDatabricksTaskLinksIsolated() throws Exception {
-    SparkSession spark = newDatabricksSession("shared-databricks-driver");
-
+  @WithConfig(key = DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, value = "true")
+  void databricksKeepsLegacyTopologyWhenSpanLinksAreEnabled() throws Exception {
+    SparkSession spark = newSession("databricks-legacy-topology", true, true);
     setDatabricksTask(spark, "1234", "5678", "9012", null);
     TestSparkComputation.generateTestSparkComputation(spark);
-    setDatabricksTask(spark, "1234", "5678", "3456", null);
-    TestSparkComputation.generateTestSparkComputation(spark);
     stopCurrentSession();
 
     List<DDSpan> trace = waitForSingleTrace();
-    DDSpan application = onlySpan(trace, "spark.application");
-    List<DDSpan> jobs = spans(trace, "spark.job");
-    assertEquals(2, jobs.size());
-    assertTrue(application.getLinks().isEmpty());
-
-    assertDatabricksJobLink(jobs, "9012", new DatabricksParentContext("1234", "5678", "9012", 0));
-    assertDatabricksJobLink(jobs, "3456", new DatabricksParentContext("1234", "5678", "3456", 0));
-    assertTrue(jobs.stream().allMatch(job -> job.getParentId() == application.getSpanId()));
-  }
-
-  @Test
-  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
-  void linksRepairedDatabricksAttemptWithoutReusingItsTraceId() throws Exception {
-    SparkSession spark = newDatabricksSession("repaired-databricks-run");
-    setDatabricksTask(spark, "1234", "5678", "3456", encodedRepairAttempt(1));
-    TestSparkComputation.generateTestSparkComputation(spark);
-    stopCurrentSession();
-
-    List<DDSpan> trace = waitForSingleTrace();
-    DDSpan application = onlySpan(trace, "spark.application");
     DDSpan job = onlySpan(trace, "spark.job");
-    DatabricksParentContext repaired = new DatabricksParentContext("1234", "5678", "3456", 1);
+    DatabricksParentContext external = new DatabricksParentContext("1234", "5678", "9012", 0);
 
-    assertNotEquals(repaired.getTraceId(), application.getTraceId());
-    assertEquals(application.getSpanId(), job.getParentId());
-    assertLink(job, repaired.getTraceId(), repaired.getSpanId());
+    assertTrue(spans(allReportedSpans(), "spark.application").isEmpty());
+    assertEquals(external.getTraceId(), job.getTraceId());
+    assertEquals(external.getSpanId(), job.getParentId());
+    assertTrue(allReportedSpans().stream().allMatch(span -> span.getLinks().isEmpty()));
   }
 
   @Test
@@ -287,10 +265,6 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
       assertEquals(external.getTraceId(), application.getTraceId());
       assertTrue(application.getLinks().isEmpty());
     }
-  }
-
-  private SparkSession newDatabricksSession(String appName) {
-    return newSession(appName, true, false);
   }
 
   private SparkSession newSession(String appName, boolean databricks, boolean openLineage) {
@@ -354,37 +328,12 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     assertEquals(spanId, link.spanId());
   }
 
-  private static void assertDatabricksJobLink(
-      List<DDSpan> jobs, String taskRunId, DatabricksParentContext expected) {
-    DDSpan job =
-        jobs.stream()
-            .filter(span -> taskRunId.equals(span.getTag("databricks_task_run_id")))
-            .findFirst()
-            .orElseThrow(
-                () -> new AssertionError("missing job span for Databricks task " + taskRunId));
-    assertEquals("1234", job.getTag("databricks_job_id"));
-    assertEquals("5678", job.getTag("databricks_job_run_id"));
-    assertLink(job, expected.getTraceId(), expected.getSpanId());
-  }
-
   private static void setDatabricksTask(
       SparkSession spark, String jobId, String jobRunId, String taskRunId, String repairPayload) {
     spark.sparkContext().setLocalProperty("spark.databricks.job.id", jobId);
     spark.sparkContext().setLocalProperty("spark.databricks.job.parentRunId", jobRunId);
     spark.sparkContext().setLocalProperty("spark.databricks.job.runId", taskRunId);
     spark.sparkContext().setLocalProperty("unity.scope.data", repairPayload);
-  }
-
-  private static String encodedRepairAttempt(int attempt) {
-    byte[] key = "jobRunAttemptNum".getBytes(StandardCharsets.UTF_8);
-    byte[] value = Integer.toString(attempt).getBytes(StandardCharsets.UTF_8);
-    ByteArrayOutputStream payload = new ByteArrayOutputStream();
-    payload.write(key, 0, key.length);
-    payload.write(0x74);
-    payload.write((value.length >>> 8) & 0xff);
-    payload.write(value.length & 0xff);
-    payload.write(value, 0, value.length);
-    return Base64.getEncoder().encodeToString(payload.toByteArray());
   }
 
   private static SparkListenerJobStart jobStart(int jobId) {
