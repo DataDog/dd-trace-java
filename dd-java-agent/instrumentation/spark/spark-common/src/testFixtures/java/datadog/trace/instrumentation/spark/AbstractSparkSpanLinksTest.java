@@ -205,7 +205,7 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   @WithConfig(key = DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, value = "true")
   void databricksKeepsLegacyTopologyWhenSpanLinksAreEnabled() throws Exception {
     SparkSession spark = newSession("databricks-legacy-topology", true, true);
-    setDatabricksTask(spark, "1234", "5678", "9012", null);
+    setDatabricksTask(spark, "1234", "5678", "9012");
     TestSparkComputation.generateTestSparkComputation(spark);
     stopCurrentSession();
 
@@ -329,11 +329,10 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   }
 
   private static void setDatabricksTask(
-      SparkSession spark, String jobId, String jobRunId, String taskRunId, String repairPayload) {
+      SparkSession spark, String jobId, String jobRunId, String taskRunId) {
     spark.sparkContext().setLocalProperty("spark.databricks.job.id", jobId);
     spark.sparkContext().setLocalProperty("spark.databricks.job.parentRunId", jobRunId);
     spark.sparkContext().setLocalProperty("spark.databricks.job.runId", taskRunId);
-    spark.sparkContext().setLocalProperty("unity.scope.data", repairPayload);
   }
 
   private static SparkListenerJobStart jobStart(int jobId) {
