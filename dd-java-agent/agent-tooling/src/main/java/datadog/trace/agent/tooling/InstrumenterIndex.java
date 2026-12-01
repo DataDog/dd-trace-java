@@ -234,6 +234,15 @@ final class InstrumenterIndex {
     }
   }
 
+  /**
+   * Drops the modules built so far. Their classes live in a class loader that the agent holds only
+   * weakly, so they can be unloaded once installation is done; keeping this index for lazy loading
+   * mustn't keep them alive. Lazy loads build their modules afresh.
+   */
+  void releaseModules() {
+    java.util.Arrays.fill(modules, null);
+  }
+
   /** Modules recorded for lazy loading, keyed by instrumentation id. */
   Map<Integer, LazyModule> lazyModules() {
     return null != lazyModules ? lazyModules : java.util.Collections.emptyMap();
