@@ -150,10 +150,11 @@ class DDAgentWriterTest extends DDCoreJavaSpecification {
   }
 
   @TableTest({
-    "scenario                      | publishResult                      ",
-    "buffer overflow               | DROPPED_BUFFER_OVERFLOW            ",
-    "buffer overflow (sampled out) | DROPPED_BUFFER_OVERFLOW_SAMPLED_OUT",
-    "dropped by policy             | DROPPED_BY_POLICY                  "
+    "scenario                       | publishResult                      ",
+    "buffer overflow                | DROPPED_BUFFER_OVERFLOW            ",
+    "buffer overflow (sampled out)  | DROPPED_BUFFER_OVERFLOW_SAMPLED_OUT",
+    "dropped by policy              | DROPPED_BY_POLICY                  ",
+    "single span candidate overflow | DROPPED_BUFFER_OVERFLOW_SINGLE_SPAN"
   })
   void testWriterWritePublishFails(PublishResult publishResult) {
     List<DDSpan> trace =
