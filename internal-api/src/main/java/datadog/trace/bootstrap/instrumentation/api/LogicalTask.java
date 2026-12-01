@@ -157,7 +157,7 @@ public final class LogicalTask {
 
   /** Caller holds the monitor and saw {@code PENDING}. */
   private void mint() {
-    if (trace.isLive() && parent.reserveChild()) {
+    if (trace.admitsTask() && parent.reserveChild()) {
       int childId = trace.mintTaskId();
       id = childId;
       trace.emitEdge(parent.id, childId, LogicalTaskSink.FORK);

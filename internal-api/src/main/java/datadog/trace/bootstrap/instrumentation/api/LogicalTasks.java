@@ -330,7 +330,7 @@ public final class LogicalTasks implements LogicalTaskApi {
    */
   @Nullable
   public LogicalTask fork(Context context, LogicalTraceState trace) {
-    if (!trace.isLive()) {
+    if (!trace.admitsTask()) {
       return null;
     }
     return LogicalTask.pendingChild(taskIn(context, trace).recorded(), sink.currentTicks());

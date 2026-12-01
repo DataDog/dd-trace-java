@@ -95,6 +95,12 @@ class LogicalTaskBridgeTest {
           + "  void recordLogicalEdge(long r, int from, int to, byte kind) {}\n"
           + "}\n";
 
+  // LINKED_PROFILER plus the constant a ddprof that accepts the budget-exhausted flag declares
+  private static final String BUDGET_FLAG_PROFILER =
+      LINKED_PROFILER.replace(
+          "public final class JavaProfiler {\n",
+          "public final class JavaProfiler {\n  static final byte FLAG_BUDGET_EXHAUSTED = 4;\n");
+
   @TempDir Path tempDir;
 
   @Test
@@ -236,6 +242,55 @@ class LogicalTaskBridgeTest {
 
       assertEquals(false, invoke(bridge, "isSupported"));
     }
+  }
+
+  @Test
+  void rootAnchorOmitsTheBudgetFlagForADdprofThatLacksIt() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(LINKED_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      recordRootAnchor(bridge, true);
+      recordRootAnchor(bridge, false);
+
+      assertEquals(false, invokeStatic(bridge, "isBudgetFlagSupported"));
+      assertEquals(
+          java.util.Arrays.asList("11/12/1/root.op//5/5/6/3", "11/12/1/root.op//5/5/6/3"),
+          calls(loader),
+          "the anchor still arrives, without the flag the ddprof would reject");
+    }
+  }
+
+  @Test
+  void rootAnchorCarriesTheBudgetFlagForADdprofThatDeclaresIt() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(BUDGET_FLAG_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      recordRootAnchor(bridge, true);
+      recordRootAnchor(bridge, false);
+
+      assertEquals(true, invokeStatic(bridge, "isBudgetFlagSupported"));
+      assertEquals(
+          java.util.Arrays.asList("11/12/1/root.op//5/5/6/7", "11/12/1/root.op//5/5/6/3"),
+          calls(loader));
+    }
+  }
+
+  private static void recordRootAnchor(Object bridge, boolean budgetExhausted) throws Exception {
+    bridge
+        .getClass()
+        .getMethod(
+            "recordRootAnchor",
+            long.class,
+            long.class,
+            String.class,
+            long.class,
+            long.class,
+            boolean.class)
+        .invoke(bridge, 11L, 12L, "root.op", 5L, 6L, budgetExhausted);
+  }
+
+  private static Object invokeStatic(Object bridge, String method) throws Exception {
+    return bridge.getClass().getMethod(method).invoke(null);
   }
 
   private Path compileProfiler(String profilerSource) throws Exception {

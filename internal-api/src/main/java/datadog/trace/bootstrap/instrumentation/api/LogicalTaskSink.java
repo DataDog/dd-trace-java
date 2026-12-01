@@ -23,6 +23,12 @@ public interface LogicalTaskSink {
   /** {@code LogicalTask.flags}: {@code readyTicks} is the task's ready time; unset, it is 0. */
   byte READY_KNOWN = 2;
 
+  /**
+   * {@code LogicalTask.flags}, on the root's {@link #ANCHOR} only: the trace ran out of event
+   * budget, so it dropped events or ran tasks inline without recording them.
+   */
+  byte BUDGET_EXHAUSTED = 4;
+
   /** Returns the profiler tick count that timestamps every CPA event. */
   long currentTicks();
 
@@ -57,6 +63,30 @@ public interface LogicalTaskSink {
       long startTicks,
       long endTicks,
       byte flags);
+
+  /**
+   * Records the root task's {@link #ANCHOR} over {@code [startTicks, endTicks]}; {@code
+   * budgetExhausted} asks for {@link #BUDGET_EXHAUSTED}. The default records the anchor without
+   * that flag, for a sink whose event format lacks it.
+   */
+  default void recordRootAnchor(
+      long localRootSpanId,
+      long spanId,
+      String taskType,
+      long startTicks,
+      long endTicks,
+      boolean budgetExhausted) {
+    recordLogicalTask(
+        localRootSpanId,
+        spanId,
+        LogicalTraceState.ROOT_TASK_ID,
+        taskType,
+        "",
+        startTicks,
+        startTicks,
+        endTicks,
+        (byte) (ANCHOR | READY_KNOWN));
+  }
 
   /** Records a dependency edge between two tasks of the same local trace, timestamped now. */
   void recordLogicalEdge(long localRootSpanId, int fromTaskId, int toTaskId, byte kind);

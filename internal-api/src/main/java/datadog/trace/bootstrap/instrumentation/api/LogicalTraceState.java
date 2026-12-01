@@ -11,10 +11,6 @@ public final class LogicalTraceState {
   /** Task id of the local root span's task. */
   public static final int ROOT_TASK_ID = 1;
 
-  /** The anchor is ready when the local root span starts. */
-  private static final byte ANCHOR_FLAGS =
-      (byte) (LogicalTaskSink.ANCHOR | LogicalTaskSink.READY_KNOWN);
-
   public final long localRootSpanId;
 
   /** {@link System#nanoTime()} after which nothing is emitted. */
@@ -22,6 +18,9 @@ public final class LogicalTraceState {
 
   /** Remaining events; the root anchor uses a reserved slot so a full budget still closes. */
   final AtomicInteger budget;
+
+  /** Set once the budget refused an event or a task; flags the root anchor. */
+  private volatile boolean budgetExhausted;
 
   /** Last minted task id; ids are per-trace and monotonic from {@link #ROOT_TASK_ID}. */
   final AtomicInteger nextTaskId = new AtomicInteger(ROOT_TASK_ID);
@@ -50,7 +49,11 @@ public final class LogicalTraceState {
 
   /** Consumes one budget slot; returns whether the caller may emit one event. */
   boolean tryEmit() {
-    return budget.decrementAndGet() > 0 && System.nanoTime() < deadlineNanos;
+    if (budget.decrementAndGet() <= 0) {
+      budgetExhausted = true;
+      return false;
+    }
+    return System.nanoTime() < deadlineNanos;
   }
 
   /** Whether the deadline passed: late events of the trace are dropped. */
@@ -61,6 +64,22 @@ public final class LogicalTraceState {
   /** Returns whether a later {@link #tryEmit()} can still succeed. */
   boolean isLive() {
     return budget.get() > 1 && System.nanoTime() < deadlineNanos;
+  }
+
+  /** {@link #isLive()} for a new task, which is not recorded when this returns {@code false}. */
+  boolean admitsTask() {
+    if (isLive()) {
+      return true;
+    }
+    if (budget.get() <= 1) {
+      budgetExhausted = true;
+    }
+    return false;
+  }
+
+  /** Whether the budget refused an event or a task; a refusal past the deadline does not count. */
+  boolean budgetExhausted() {
+    return budgetExhausted;
   }
 
   int mintTaskId() {
@@ -76,8 +95,9 @@ public final class LogicalTraceState {
    * Emits the root task's {@link LogicalTaskSink#ANCHOR} once, spanning local root span start to
    * {@code endTicks}; its active time comes from its segments. A {@code completerTaskId} other than
    * the root first gets a COMPLETE edge into the root. Anchor and edge are the critical-path sink,
-   * so they bypass the regular budget but not the deadline. Nothing is emitted for a trace a sweep
-   * already ended.
+   * so they bypass the regular budget but not the deadline; the anchor carries {@link
+   * LogicalTaskSink#BUDGET_EXHAUSTED} once the budget refused anything. Nothing is emitted for a
+   * trace a sweep already ended.
    */
   boolean emitRoot(long spanId, String taskType, int completerTaskId, long endTicks) {
     if (!liveTrace.end() || isExpired()) {
@@ -87,16 +107,8 @@ public final class LogicalTraceState {
       sink.recordLogicalEdge(
           localRootSpanId, completerTaskId, ROOT_TASK_ID, LogicalTaskSink.COMPLETE);
     }
-    sink.recordLogicalTask(
-        localRootSpanId,
-        spanId,
-        ROOT_TASK_ID,
-        taskType,
-        "",
-        rootStartTicks,
-        rootStartTicks,
-        endTicks,
-        ANCHOR_FLAGS);
+    sink.recordRootAnchor(
+        localRootSpanId, spanId, taskType, rootStartTicks, endTicks, budgetExhausted);
     return true;
   }
 

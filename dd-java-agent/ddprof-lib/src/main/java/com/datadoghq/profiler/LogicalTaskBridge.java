@@ -54,6 +54,15 @@ public final class LogicalTaskBridge {
   private static final MethodHandle RESUME_ACTIVE_ROOT =
       findVirtual(JavaProfiler.class, "resumeActiveRoot", void.class);
 
+  private static final byte FLAG_ANCHOR = 1;
+  private static final byte FLAG_READY_KNOWN = 2;
+  private static final byte FLAG_BUDGET_EXHAUSTED = 4;
+  private static final int ROOT_TASK_ID = 1;
+
+  // a ddprof that accepts the flag declares this constant; an older one rejects an anchor with it
+  private static final boolean BUDGET_FLAG_SUPPORTED =
+      declaresField(JavaProfiler.class, "FLAG_BUDGET_EXHAUSTED");
+
   // the native library is loaded once per JVM, so one linkage failure disables every bridge
   private static volatile boolean linkageFailed;
   private static final AtomicBoolean REPORTED = new AtomicBoolean();
@@ -166,6 +175,38 @@ public final class LogicalTaskBridge {
     }
   }
 
+  /** Whether the loaded ddprof accepts the root anchor's budget-exhausted flag. */
+  public static boolean isBudgetFlagSupported() {
+    return BUDGET_FLAG_SUPPORTED;
+  }
+
+  /**
+   * Records the root task's anchor; {@code budgetExhausted} sets flags bit 2 only if {@link
+   * #isBudgetFlagSupported()}, so an older ddprof still receives the anchor.
+   */
+  public void recordRootAnchor(
+      long localRootSpanId,
+      long spanId,
+      String taskType,
+      long startTicks,
+      long endTicks,
+      boolean budgetExhausted) {
+    int flags = FLAG_ANCHOR | FLAG_READY_KNOWN;
+    if (budgetExhausted && BUDGET_FLAG_SUPPORTED) {
+      flags |= FLAG_BUDGET_EXHAUSTED;
+    }
+    recordLogicalTask(
+        localRootSpanId,
+        spanId,
+        ROOT_TASK_ID,
+        taskType,
+        "",
+        startTicks,
+        startTicks,
+        endTicks,
+        (byte) flags);
+  }
+
   /** Records a dependency edge between two logical tasks. */
   public void recordLogicalEdge(long localRootSpanId, int fromTaskId, int toTaskId, byte kind) {
     if (!isSupported()) {
@@ -193,6 +234,15 @@ public final class LogicalTaskBridge {
       } catch (RuntimeException ignored) {
         // reached from scope activation: a failing reporter must not reach application code
       }
+    }
+  }
+
+  static boolean declaresField(Class<?> targetClass, String fieldName) {
+    try {
+      targetClass.getDeclaredField(fieldName);
+      return true;
+    } catch (NoSuchFieldException | SecurityException ignored) {
+      return false;
     }
   }
 

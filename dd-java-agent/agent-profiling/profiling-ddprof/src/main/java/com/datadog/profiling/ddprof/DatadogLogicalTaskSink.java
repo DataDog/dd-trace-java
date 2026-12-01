@@ -50,6 +50,18 @@ final class DatadogLogicalTaskSink implements LogicalTaskSink {
   }
 
   @Override
+  public void recordRootAnchor(
+      long localRootSpanId,
+      long spanId,
+      String taskType,
+      long startTicks,
+      long endTicks,
+      boolean budgetExhausted) {
+    bridge.recordRootAnchor(
+        localRootSpanId, spanId, taskType, startTicks, endTicks, budgetExhausted);
+  }
+
+  @Override
   public void recordLogicalEdge(long localRootSpanId, int fromTaskId, int toTaskId, byte kind) {
     bridge.recordLogicalEdge(localRootSpanId, fromTaskId, toTaskId, kind);
   }
