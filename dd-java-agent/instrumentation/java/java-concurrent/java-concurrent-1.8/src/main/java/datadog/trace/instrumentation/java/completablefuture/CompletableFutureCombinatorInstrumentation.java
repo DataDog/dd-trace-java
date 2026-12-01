@@ -23,9 +23,9 @@ import net.bytebuddy.matcher.ElementMatcher;
  * {@link CompletableFutureUniCompletionInstrumentation}; these hooks only add COMPLETE / JOIN_AND /
  * JOIN_OR edges from their inputs, so nothing is counted twice and private relays stay hidden. An
  * input completed later reports its completer through a dependent, so {@code complete*} is not
- * hooked. Blocking {@code join} / {@code get} calls split the waiting task's segment. Each advice
- * only holds the {@link LogicalTasks#mayRunSampledTask} gate inline, so a thread that runs no
- * sampled task skips the context lookup and the combinators stay small enough for C2 to inline.
+ * hooked. Blocking {@code join} / {@code get} calls split the waiting task's segment. Each stage
+ * advice only holds the {@link LogicalTasks#mayRunSampledTask} gate inline, so a thread that runs
+ * no sampled task skips the context lookup and the combinators stay small enough for C2 to inline.
  * Non-async stages on inputs done at entry skip the gate too ({@code CompletableFutureAdvice}).
  */
 public final class CompletableFutureCombinatorInstrumentation
@@ -126,25 +126,26 @@ public final class CompletableFutureCombinatorInstrumentation
 
   /**
    * A blocking {@code join} / {@code get} on a pending future: the waiting task's segment ends
-   * before it parks and reopens after it returns, with edges from the future's producers.
+   * before it parks and reopens after it returns, with edges from the future's producers. A traced
+   * platform thread is not counted in its root's {@code activeCount} meanwhile.
    */
   public static final class Wait {
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static LogicalTask enter(@Advice.This CompletableFuture<?> future) {
-      // a done future returns at once: check it before the costlier thread gate
-      return LogicalTasks.CONFIGURED && !future.isDone() && LogicalTasks.mayRunSampledTask()
-          ? LogicalTasks.beginWait()
-          : null;
+    public static Object enter(@Advice.This CompletableFuture<?> future) {
+      // a done future returns at once: check it before any thread lookup
+      return LogicalTasks.CONFIGURED && !future.isDone() ? LogicalTasks.enterWait() : null;
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
-    public static void exit(
-        @Advice.Enter LogicalTask waiting, @Advice.This CompletableFuture<?> future) {
-      if (waiting != null) {
-        LogicalFutureState.onWaitEnd(
-            InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
-            future,
-            waiting);
+    public static void exit(@Advice.Enter Object wait, @Advice.This CompletableFuture<?> future) {
+      if (wait != null) {
+        LogicalTasks.exitWait(wait);
+        if (wait instanceof LogicalTask) {
+          LogicalFutureState.onWaitEnd(
+              InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
+              future,
+              (LogicalTask) wait);
+        }
       }
     }
   }

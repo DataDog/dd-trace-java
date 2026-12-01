@@ -6,6 +6,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
+import datadog.environment.ThreadSupport;
 import datadog.trace.api.Config;
 import datadog.trace.api.GenericClassValue;
 import datadog.trace.util.AgentTaskScheduler;
@@ -464,6 +465,48 @@ public final class LogicalTasks implements LogicalTaskApi {
     LogicalTasks engine = active;
     ThreadHooks hooks = engine != null ? engine.threadHooks : null;
     return hooks != null ? hooks.beginWait() : null;
+  }
+
+  /** {@link #enterWait} token of a wait that uncounted its thread but ended no task segment. */
+  public static final Object UNCOUNTED_WAIT = new Object();
+
+  /**
+   * Starts a blocking wait on a pending future, right before the calling thread may park: ends its
+   * sampled task segment ({@link #beginWait}) and, on a traced platform thread, stops counting it
+   * in its root's {@code activeCount}. Virtual threads are skipped: unmount clears their context.
+   * An untraced thread that runs no sampled task pays one context lookup.
+   *
+   * @return the token to pass to {@link #exitWait} on every exit of the wait: the waiting task,
+   *     {@link #UNCOUNTED_WAIT}, or {@code null} when nothing was changed
+   */
+  @Nullable
+  public static Object enterWait() {
+    LogicalTasks engine = active();
+    if (engine == null) {
+      return null;
+    }
+    LogicalTask waiting = mayRunSampledTask() ? beginWait() : null;
+    if (waiting == null && AgentSpan.fromContext(Context.current()) == null) {
+      return null;
+    }
+    if (ThreadSupport.isVirtual()) {
+      return waiting;
+    }
+    engine.sink.suspendActiveRoot();
+    return waiting != null ? waiting : UNCOUNTED_WAIT;
+  }
+
+  /**
+   * Ends the wait {@link #enterWait} returned the non-null {@code token} for: counts the thread
+   * again if the wait uncounted it. The caller then ends the wait of a task token with its
+   * future-specific edges, which reopen the segment ({@link #endWait}).
+   */
+  public static void exitWait(Object token) {
+    LogicalTasks engine = active();
+    // a virtual thread stays virtual, so a task token of one was never uncounted
+    if (engine != null && (token == UNCOUNTED_WAIT || !ThreadSupport.isVirtual())) {
+      engine.sink.resumeActiveRoot();
+    }
   }
 
   /** Reopens the segment of {@code waiting} once its blocking wait returned or threw. */

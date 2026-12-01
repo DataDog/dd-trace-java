@@ -25,6 +25,16 @@ final class DatadogLogicalTaskSink implements LogicalTaskSink {
   }
 
   @Override
+  public void suspendActiveRoot() {
+    bridge.suspendActiveRoot();
+  }
+
+  @Override
+  public void resumeActiveRoot() {
+    bridge.resumeActiveRoot();
+  }
+
+  @Override
   public void recordLogicalTask(
       long localRootSpanId,
       long spanId,

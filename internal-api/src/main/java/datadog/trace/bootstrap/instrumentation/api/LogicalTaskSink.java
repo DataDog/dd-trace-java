@@ -30,6 +30,18 @@ public interface LogicalTaskSink {
   void setCurrentTaskId(int taskId);
 
   /**
+   * Stops counting the calling thread in the {@code activeCount} of its local root span until the
+   * matching {@link #resumeActiveRoot}: it is about to block on other threads of its request. Calls
+   * nest; the default does nothing.
+   */
+  default void suspendActiveRoot() {}
+
+  /**
+   * Ends the wait of the matching {@link #suspendActiveRoot}; call it on every exit of the wait.
+   */
+  default void resumeActiveRoot() {}
+
+  /**
    * Records one active segment of a logical task, attributed to the calling thread, or the root
    * task's {@link #ANCHOR}.
    *

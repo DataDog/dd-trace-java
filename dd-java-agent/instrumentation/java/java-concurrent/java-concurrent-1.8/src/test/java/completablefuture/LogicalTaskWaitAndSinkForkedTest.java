@@ -189,6 +189,10 @@ class LogicalTaskWaitAndSinkForkedTest extends AbstractInstrumentationTest {
         listOf(edge(2, ROOT, JOIN_AND), edge(3, ROOT, JOIN_AND), edge(4, ROOT, JOIN_AND)),
         PROFILING.edgesInto(ROOT));
     assertWaitSplitsTheRootAround(2, 3, 4);
+    assertEquals(
+        listOf("suspend", "resume"),
+        PROFILING.waitsOn(Thread.currentThread().getName()),
+        "a sampled waiter is uncounted too");
   }
 
   @Test
@@ -216,6 +220,7 @@ class LogicalTaskWaitAndSinkForkedTest extends AbstractInstrumentationTest {
     assertEquals(listOf(edge(ROOT, 2, FORK)), PROFILING.edgesOfKind(FORK));
     assertEquals(listOf(edge(2, ROOT, COMPLETE)), PROFILING.edgesInto(ROOT));
     assertWaitSplitsTheRootAround(2);
+    assertEquals(listOf("suspend", "resume"), PROFILING.waitsOn(Thread.currentThread().getName()));
   }
 
   @Test
@@ -282,6 +287,7 @@ class LogicalTaskWaitAndSinkForkedTest extends AbstractInstrumentationTest {
 
     assertTrue(PROFILING.edges().isEmpty(), "edges: " + PROFILING.edges());
     assertTrue(PROFILING.idsOn("cpa-outside").isEmpty(), "no profiler call on that thread");
+    assertTrue(PROFILING.waitsOn("cpa-outside").isEmpty(), "an untraced waiter stays counted");
     assertEquals(1, PROFILING.anchors());
   }
 
@@ -378,6 +384,8 @@ class LogicalTaskWaitAndSinkForkedTest extends AbstractInstrumentationTest {
   static final class RecordingIntegration extends TestProfilingContextIntegration {
     private final AtomicLong ticks = new AtomicLong();
     private final Map<String, List<Integer>> ids = new ConcurrentHashMap<>();
+    // "suspend" / "resume" wait hook calls per thread name
+    private final Map<String, List<String>> waits = new ConcurrentHashMap<>();
     // per edge: from, to, kind, ticks
     private final List<long[]> edges = new ArrayList<>();
     // per segment: startTicks, endTicks, taskId
@@ -397,6 +405,20 @@ class LogicalTaskWaitAndSinkForkedTest extends AbstractInstrumentationTest {
           public void setCurrentTaskId(int taskId) {
             ids.computeIfAbsent(Thread.currentThread().getName(), k -> new ArrayList<>())
                 .add(taskId);
+          }
+
+          @Override
+          public void suspendActiveRoot() {
+            waits
+                .computeIfAbsent(Thread.currentThread().getName(), k -> new ArrayList<>())
+                .add("suspend");
+          }
+
+          @Override
+          public void resumeActiveRoot() {
+            waits
+                .computeIfAbsent(Thread.currentThread().getName(), k -> new ArrayList<>())
+                .add("resume");
           }
 
           @Override
@@ -437,6 +459,7 @@ class LogicalTaskWaitAndSinkForkedTest extends AbstractInstrumentationTest {
 
     synchronized void reset() {
       ids.clear();
+      waits.clear();
       edges.clear();
       segments.clear();
       pools.clear();
@@ -520,6 +543,11 @@ class LogicalTaskWaitAndSinkForkedTest extends AbstractInstrumentationTest {
         }
       }
       return null;
+    }
+
+    List<String> waitsOn(String thread) {
+      List<String> recorded = waits.get(thread);
+      return recorded != null ? new ArrayList<>(recorded) : new ArrayList<>();
     }
 
     List<Integer> idsOn(String thread) {

@@ -174,21 +174,27 @@ public final class RunnableFutureInstrumentation extends InstrumenterModule.Cont
     }
   }
 
-  /** A blocking {@code FutureTask.get}: see {@code AdviceUtils.endWait}. */
+  /**
+   * A blocking {@code FutureTask.get}: see {@code AdviceUtils.endWait}; a traced platform thread is
+   * not counted in its root's {@code activeCount} meanwhile ({@code LogicalTasks.enterWait}).
+   */
   public static final class Wait {
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static <T> LogicalTask enter(@Advice.This RunnableFuture<T> task) {
-      // a done task returns at once: check it before the costlier thread gate
-      return LogicalTasks.CONFIGURED && !task.isDone() && LogicalTasks.mayRunSampledTask()
-          ? LogicalTasks.beginWait()
-          : null;
+    public static <T> Object enter(@Advice.This RunnableFuture<T> task) {
+      // a done task returns at once: check it before any thread lookup
+      return LogicalTasks.CONFIGURED && !task.isDone() ? LogicalTasks.enterWait() : null;
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
-    public static <T> void exit(
-        @Advice.Enter LogicalTask waiting, @Advice.This RunnableFuture<T> task) {
-      if (waiting != null) {
-        endWait(InstrumentationContext.get(RunnableFuture.class, State.class), task, waiting);
+    public static <T> void exit(@Advice.Enter Object wait, @Advice.This RunnableFuture<T> task) {
+      if (wait != null) {
+        LogicalTasks.exitWait(wait);
+        if (wait instanceof LogicalTask) {
+          endWait(
+              InstrumentationContext.get(RunnableFuture.class, State.class),
+              task,
+              (LogicalTask) wait);
+        }
       }
     }
   }

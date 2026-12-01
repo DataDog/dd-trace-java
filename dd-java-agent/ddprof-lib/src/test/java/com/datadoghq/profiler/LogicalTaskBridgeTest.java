@@ -47,6 +47,20 @@ class LogicalTaskBridgeTest {
           + "  void recordLogicalEdge(long r, int from, int to, byte kind) {\n"
           + "    CALLS.add(r + \":\" + from + \"->\" + to + \"#\" + kind);\n"
           + "  }\n"
+          + "  void suspendActiveRoot() { CALLS.add(\"suspend\"); }\n"
+          + "  void resumeActiveRoot() { CALLS.add(\"resume\"); }\n"
+          + "}\n";
+
+  // the first CPA hooks only, before the wait hooks
+  private static final String WAITLESS_PROFILER =
+      "package com.datadoghq.profiler;\n"
+          + "public final class JavaProfiler {\n"
+          + "  public static final java.util.List<String> CALLS = new java.util.ArrayList<>();\n"
+          + "  void setCurrentTaskId(int id) { CALLS.add(\"task \" + id); }\n"
+          + "  void recordLogicalTask(long r, long s, int t, String type, String pool,\n"
+          + "      long ready, long start, long end, byte flags) {}\n"
+          + "  void recordLogicalEdge(long r, int from, int to, byte kind) {}\n"
+          + "  void suspendActiveRoot() { CALLS.add(\"suspend\"); }\n"
           + "}\n";
 
   // every hook resolves, but setCurrentTaskId reaches a native that no library provides
@@ -100,7 +114,10 @@ class LogicalTaskBridgeTest {
     first.setCurrentTaskId(2);
     first.recordLogicalTask(1L, 2L, 3, "type", "pool", 4L, 5L, 6L, (byte) 3);
     first.recordLogicalEdge(1L, 1, 2, (byte) 1);
+    first.suspendActiveRoot();
+    first.resumeActiveRoot();
 
+    assertFalse(first.isActiveRootWaitSupported());
     assertEquals(singletonList(LogicalTaskBridge.MISSING_HOOKS), reports);
   }
 
@@ -116,11 +133,36 @@ class LogicalTaskBridgeTest {
       setCurrentTaskId(bridge, 7);
       recordLogicalTask(bridge);
       recordLogicalEdge(bridge);
+      assertEquals(true, invoke(bridge, "isActiveRootWaitSupported"));
+      invoke(bridge, "suspendActiveRoot");
+      invoke(bridge, "resumeActiveRoot");
 
       assertEquals(
           java.util.Arrays.asList(
-              "task 7", "11/12/3/a.B$$Lambda/cpu-intensive-/4/5/6/3", "11:2->3#4"),
+              "task 7",
+              "11/12/3/a.B$$Lambda/cpu-intensive-/4/5/6/3",
+              "11:2->3#4",
+              "suspend",
+              "resume"),
           calls(loader));
+      assertTrue(reports.isEmpty());
+    }
+  }
+
+  @Test
+  void waitHooksNeedBothMethodsAndLeaveTheOtherHooksEnabled() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(WAITLESS_PROFILER))) {
+      List<String> reports = new ArrayList<>();
+      Object bridge = newBridge(loader, newProfiler(loader), reports::add);
+
+      assertEquals(true, invoke(bridge, "isSupported"));
+      assertEquals(false, invoke(bridge, "isActiveRootWaitSupported"));
+      invoke(bridge, "reportIfUnsupported");
+      invoke(bridge, "suspendActiveRoot");
+      invoke(bridge, "resumeActiveRoot");
+      setCurrentTaskId(bridge, 4);
+
+      assertEquals(singletonList("task 4"), calls(loader), "no unmatched suspend reaches it");
       assertTrue(reports.isEmpty());
     }
   }

@@ -9,16 +9,19 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.mock;
 
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
+import datadog.environment.ThreadSupport;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -167,6 +170,112 @@ class LogicalTasksForkedTest {
     assertNull(LogicalTasks.beginWait(), "no live trace: the hooks are not reached");
 
     assertEquals(asList("beginWait", "endWait"), calls);
+  }
+
+  @Test
+  void waitNeedsAnInstalledEngine() {
+    try (ContextScope ignored = tracedScope()) {
+      assertNull(LogicalTasks.enterWait());
+    }
+    assertTrue(sink.waits.isEmpty());
+  }
+
+  @Test
+  void waitOfAnUntracedThreadChangesNothing() {
+    LogicalTasks.install(engine);
+    assertNull(LogicalTasks.enterWait());
+    assertTrue(sink.waits.isEmpty());
+  }
+
+  @Test
+  void tracedPlatformThreadIsUncountedUntilItsWaitExits() {
+    LogicalTasks.install(engine);
+    try (ContextScope ignored = tracedScope()) {
+      Object token = LogicalTasks.enterWait();
+      assertSame(LogicalTasks.UNCOUNTED_WAIT, token, "an unsampled trace still uncounts");
+      assertEquals(asList("suspend"), sink.waits);
+      LogicalTasks.exitWait(token);
+    }
+    assertEquals(asList("suspend", "resume"), sink.waits);
+  }
+
+  @Test
+  void nestedWaitsPairEachEnterWithItsOwnExit() {
+    LogicalTasks.install(engine);
+    try (ContextScope ignored = tracedScope()) {
+      Object outer = LogicalTasks.enterWait();
+      Object inner = LogicalTasks.enterWait();
+      LogicalTasks.exitWait(inner);
+      LogicalTasks.exitWait(outer);
+    }
+    assertEquals(asList("suspend", "suspend", "resume", "resume"), sink.waits);
+  }
+
+  @Test
+  void waitExitAfterTheEngineIsUninstalledMakesNoCall() {
+    LogicalTasks.install(engine);
+    Object token;
+    try (ContextScope ignored = tracedScope()) {
+      token = LogicalTasks.enterWait();
+    }
+    LogicalTasks.uninstall(engine);
+    LogicalTasks.exitWait(token);
+    assertEquals(asList("suspend"), sink.waits);
+  }
+
+  @Test
+  void sampledWaitEndsTheSegmentAndUncountsThePlatformThread() {
+    WaitHooks hooks = new WaitHooks(trace.rootTask());
+    engine.bindThreadHooks(hooks);
+    LogicalTasks.install(engine);
+    int slot = LogicalTasks.currentThreadSlot();
+    LogicalTasks.enterSampledThread(slot);
+    try {
+      // the sampled task needs no span lookup: its trace is traced
+      Object token = LogicalTasks.enterWait();
+      assertSame(trace.rootTask(), token);
+      LogicalTasks.exitWait(token);
+    } finally {
+      LogicalTasks.exitSampledThread(slot);
+    }
+    assertEquals(asList("suspend", "resume"), sink.waits);
+    assertEquals(asList("beginWait"), hooks.calls, "the caller reopens the segment");
+  }
+
+  @Test
+  void virtualThreadWaitIsNeverUncounted() throws Exception {
+    Optional<ExecutorService> virtualThreads = ThreadSupport.newVirtualThreadPerTaskExecutor();
+    assumeTrue(virtualThreads.isPresent(), "virtual threads need JDK 21+");
+    WaitHooks hooks = new WaitHooks(trace.rootTask());
+    engine.bindThreadHooks(hooks);
+    LogicalTasks.install(engine);
+    ExecutorService executor = virtualThreads.get();
+    try {
+      List<Object> tokens =
+          executor
+              .submit(() -> {
+                List<Object> result = new ArrayList<>();
+                try (ContextScope ignored = tracedScope()) {
+                  result.add(LogicalTasks.enterWait());
+                  int slot = LogicalTasks.currentThreadSlot();
+                  LogicalTasks.enterSampledThread(slot);
+                  try {
+                    Object sampled = LogicalTasks.enterWait();
+                    result.add(sampled);
+                    LogicalTasks.exitWait(sampled);
+                  } finally {
+                    LogicalTasks.exitSampledThread(slot);
+                  }
+                }
+                return result;
+              })
+              .get(10, SECONDS);
+      assertNull(tokens.get(0), "traced, unsampled: nothing to do on a virtual thread");
+      assertSame(trace.rootTask(), tokens.get(1), "the sampled segment still ends");
+    } finally {
+      executor.shutdownNow();
+    }
+    assertTrue(sink.waits.isEmpty(), "waits: " + sink.waits);
   }
 
   @Test
@@ -378,6 +487,42 @@ class LogicalTasksForkedTest {
       list.add(value);
     }
     return list;
+  }
+
+  private static ContextScope tracedScope() {
+    return Context.root().with(SPAN_KEY, mock(AgentSpan.class)).attach();
+  }
+
+  /** Thread hooks whose {@code beginWait} returns {@code waiting}; records the wait calls. */
+  private static final class WaitHooks implements LogicalTasks.ThreadHooks {
+    final List<String> calls = new ArrayList<>();
+    private final LogicalTask waiting;
+
+    WaitHooks(LogicalTask waiting) {
+      this.waiting = waiting;
+    }
+
+    @Override
+    public void onMount() {}
+
+    @Override
+    public void onUnmount() {}
+
+    @Override
+    public LogicalTask completingTask(LogicalTraceState trace) {
+      return null;
+    }
+
+    @Override
+    public synchronized LogicalTask beginWait() {
+      calls.add("beginWait");
+      return waiting;
+    }
+
+    @Override
+    public synchronized void endWait(LogicalTask ended) {
+      calls.add("endWait");
+    }
   }
 
   private static final class Holder implements ContextContinuation, LogicalTask.Holder {

@@ -11,6 +11,8 @@ final class RecordingLogicalTaskSink implements LogicalTaskSink {
   final List<Object[]> tasks = new ArrayList<>();
   final List<long[]> edges = new ArrayList<>();
   final List<Integer> taskIds = new ArrayList<>();
+  // "suspend" / "resume" per wait hook call
+  final List<String> waits = new ArrayList<>();
 
   @Override
   public long currentTicks() {
@@ -20,6 +22,16 @@ final class RecordingLogicalTaskSink implements LogicalTaskSink {
   @Override
   public synchronized void setCurrentTaskId(int taskId) {
     taskIds.add(taskId);
+  }
+
+  @Override
+  public synchronized void suspendActiveRoot() {
+    waits.add("suspend");
+  }
+
+  @Override
+  public synchronized void resumeActiveRoot() {
+    waits.add("resume");
   }
 
   @Override

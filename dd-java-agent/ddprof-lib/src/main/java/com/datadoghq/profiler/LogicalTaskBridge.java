@@ -48,6 +48,12 @@ public final class LogicalTaskBridge {
           int.class,
           byte.class);
 
+  // optional: a ddprof that ships only the first CPA hooks lacks them
+  private static final MethodHandle SUSPEND_ACTIVE_ROOT =
+      findVirtual(JavaProfiler.class, "suspendActiveRoot", void.class);
+  private static final MethodHandle RESUME_ACTIVE_ROOT =
+      findVirtual(JavaProfiler.class, "resumeActiveRoot", void.class);
+
   // the native library is loaded once per JVM, so one linkage failure disables every bridge
   private static volatile boolean linkageFailed;
   private static final AtomicBoolean REPORTED = new AtomicBoolean();
@@ -72,6 +78,14 @@ public final class LogicalTaskBridge {
         && RECORD_LOGICAL_EDGE != null;
   }
 
+  /**
+   * Returns whether the wait hooks resolved too; without them {@link #suspendActiveRoot} and {@link
+   * #resumeActiveRoot} are no-ops.
+   */
+  public boolean isActiveRootWaitSupported() {
+    return isSupported() && SUSPEND_ACTIVE_ROOT != null && RESUME_ACTIVE_ROOT != null;
+  }
+
   /** Reports {@link #MISSING_HOOKS} unless every hook resolved; call only when CPA is enabled. */
   public void reportIfUnsupported() {
     if (!isSupported()) {
@@ -86,6 +100,33 @@ public final class LogicalTaskBridge {
     }
     try {
       SET_CURRENT_TASK_ID.invokeExact(profiler, taskId);
+    } catch (Throwable t) {
+      onFailure(t);
+    }
+  }
+
+  /**
+   * Stops counting the calling thread in its root's {@code activeCount} until the matching {@link
+   * #resumeActiveRoot}; call right before it may block on other threads of its request.
+   */
+  public void suspendActiveRoot() {
+    if (!isActiveRootWaitSupported()) {
+      return;
+    }
+    try {
+      SUSPEND_ACTIVE_ROOT.invokeExact(profiler);
+    } catch (Throwable t) {
+      onFailure(t);
+    }
+  }
+
+  /** Ends the wait of the matching {@link #suspendActiveRoot}; call on every exit of the wait. */
+  public void resumeActiveRoot() {
+    if (!isActiveRootWaitSupported()) {
+      return;
+    }
+    try {
+      RESUME_ACTIVE_ROOT.invokeExact(profiler);
     } catch (Throwable t) {
       onFailure(t);
     }
