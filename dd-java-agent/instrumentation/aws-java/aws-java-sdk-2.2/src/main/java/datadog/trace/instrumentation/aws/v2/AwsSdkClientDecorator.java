@@ -231,12 +231,12 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
               .getDataStreamsMonitoring()
               .setProduceCheckpoint("kinesis", kinesisStreamArn.get());
         }
-      } else if (snsTargetArn.isPresent()
+      } else if (snsTopicName.isPresent()
           && "sns".equalsIgnoreCase(awsServiceName)
           && SNS_PUBLISH_OPERATION_NAMES.contains(awsOperationName)) {
         // Unlike the span tags, the DSM topic of an endpoint is its application, not the endpoint
         // id
-        String dsmTopicName = SnsTopicNames.fromArn(snsTargetArn.get());
+        String dsmTopicName = SnsTopicNames.fromTopicName(snsTopicName.get());
         if (dsmTopicName != null) {
           List entries =
               request

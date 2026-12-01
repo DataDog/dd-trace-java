@@ -24,4 +24,17 @@ class SnsTopicNamesTest {
   void topicNameFromArn(String arn, String expectedTopicName) {
     assertEquals(expectedTopicName, SnsTopicNames.fromArn(arn));
   }
+
+  @TableTest({
+    "Scenario             | Topic Name                  | Expected Topic Name",
+    "topic                | orders                      | orders             ",
+    "APNS endpoint        | 'endpoint/APNS/my-app/1a2b' | my-app             ",
+    "endpoint without app | 'endpoint/APNS'             |                    ",
+    "endpoint without id  | 'endpoint/APNS/my-app'      |                    ",
+    "empty                | ''                          |                    ",
+    "no topic name        |                             |                    "
+  })
+  void dsmTopicNameFromTopicName(String topicName, String expectedTopicName) {
+    assertEquals(expectedTopicName, SnsTopicNames.fromTopicName(topicName));
+  }
 }

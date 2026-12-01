@@ -34,15 +34,18 @@ public class SnsInterceptor extends RequestHandler2 {
   }
 
   private ByteBuffer getMessageAttributeValueToInject(
-      AmazonWebServiceRequest request, String snsTopicName) {
+      AmazonWebServiceRequest request, String snsTopicArn) {
     final AgentSpan span = newSpan(request);
     StringBuilder jsonBuilder = new StringBuilder();
     jsonBuilder.append('{');
     Context context = span;
-    // No DSM context without a topic name, but the trace context is still injected
-    if (snsTopicName != null && traceConfig().isDataStreamsEnabled()) {
-      DataStreamsContext dsmContext = DataStreamsContext.fromTags(getTags(snsTopicName));
-      context = context.with(dsmContext);
+    if (traceConfig().isDataStreamsEnabled()) {
+      // No DSM context without a topic name, but the trace context is still injected
+      String snsTopicName = SnsTopicNames.fromArn(snsTopicArn);
+      if (snsTopicName != null) {
+        DataStreamsContext dsmContext = DataStreamsContext.fromTags(getTags(snsTopicName));
+        context = context.with(dsmContext);
+      }
     }
     defaultPropagator().inject(context, jsonBuilder, SETTER);
     jsonBuilder.setLength(jsonBuilder.length() - 1); // Remove the last comma
@@ -64,16 +67,14 @@ public class SnsInterceptor extends RequestHandler2 {
       // 10 messageAttributes is a limit from SQS, which is often used as a subscriber, therefore
       // the limit still applies here
       if (messageAttributes.size() < 10) {
-        // Extract the topic name from the ARN for DSM
-        String topicName = pRequest.getTopicArn();
-        if (null == topicName) {
-          topicName = pRequest.getTargetArn();
-          if (null == topicName) {
+        // The topic or endpoint ARN, from which DSM takes its topic name
+        String topicArn = pRequest.getTopicArn();
+        if (null == topicArn) {
+          topicArn = pRequest.getTargetArn();
+          if (null == topicArn) {
             return request; // request is to phone number, ignore for DSM
           }
         }
-
-        topicName = SnsTopicNames.fromArn(topicName);
 
         HashMap<String, MessageAttributeValue> modifiedMessageAttributes =
             new HashMap<>(messageAttributes);
@@ -84,16 +85,14 @@ public class SnsInterceptor extends RequestHandler2 {
                     "Binary") // Use Binary since SNS subscription filter policies fail silently
                 // with JSON strings
                 // https://github.com/DataDog/datadog-lambda-js/pull/269
-                .withBinaryValue(this.getMessageAttributeValueToInject(request, topicName)));
+                .withBinaryValue(this.getMessageAttributeValueToInject(request, topicArn)));
 
         pRequest.setMessageAttributes(modifiedMessageAttributes);
       }
     } else if (request instanceof PublishBatchRequest) {
       PublishBatchRequest pmbRequest = (PublishBatchRequest) request;
-      // Extract the topic name from the ARN for DSM
-      String topicName = SnsTopicNames.fromArn(pmbRequest.getTopicArn());
-
-      final ByteBuffer bytebuffer = this.getMessageAttributeValueToInject(request, topicName);
+      final ByteBuffer bytebuffer =
+          this.getMessageAttributeValueToInject(request, pmbRequest.getTopicArn());
       for (PublishBatchRequestEntry entry : pmbRequest.getPublishBatchRequestEntries()) {
         Map<String, MessageAttributeValue> messageAttributes = entry.getMessageAttributes();
         if (messageAttributes.size() < 10) {
