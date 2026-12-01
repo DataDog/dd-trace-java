@@ -124,6 +124,72 @@ public final class Memoizer {
     }
   }
 
+  /**
+   * The memo that memoized matchers consult for {@code type}: a memoized matcher matches the type
+   * exactly when its id is set here.
+   */
+  public static BitSet memoOf(TypeDescription type) {
+    String name = type.getName();
+    if (noMatchFilter.contains(name) || "java.lang.Object".equals(name) || type.isPrimitive()) {
+      return NO_MATCH;
+    }
+    return doMemoize(type, localMemosHolder.get());
+  }
+
+  /**
+   * Memo ids at least one of which is set in the memo of any type {@code matcher} matches; {@code
+   * null} if that isn't known. Understands memoized matchers and ByteBuddy {@code and}/{@code or}
+   * combinations of them; the internal ids (set for nearly every class) don't count.
+   */
+  @SuppressWarnings("unchecked")
+  public static int[] necessaryMemoIds(ElementMatcher<?> matcher) {
+    BitSet ids = necessaryIds(matcher);
+    return null != ids ? ids.stream().toArray() : null;
+  }
+
+  private static BitSet necessaryIds(ElementMatcher<?> matcher) {
+    if (matcher instanceof MemoizingMatcher) {
+      int matcherId = ((MemoizingMatcher) matcher).matcherId;
+      if (matcherId < INTERNAL_MATCHERS) {
+        return null;
+      }
+      BitSet ids = new BitSet();
+      ids.set(matcherId);
+      return ids;
+    } else if (matcher instanceof ElementMatcher.Junction.Conjunction) {
+      BitSet best = null; // any one conjunct's requirement is enough: take the smallest
+      for (ElementMatcher<?> child : junctionParts(matcher)) {
+        BitSet ids = necessaryIds(child);
+        if (null != ids && (null == best || ids.cardinality() < best.cardinality())) {
+          best = ids;
+        }
+      }
+      return best;
+    } else if (matcher instanceof ElementMatcher.Junction.Disjunction) {
+      BitSet union = new BitSet(); // every alternative needs a requirement
+      for (ElementMatcher<?> child : junctionParts(matcher)) {
+        BitSet ids = necessaryIds(child);
+        if (null == ids) {
+          return null;
+        }
+        union.or(ids);
+      }
+      return union;
+    }
+    return null;
+  }
+
+  @SuppressWarnings("unchecked")
+  private static List<ElementMatcher<?>> junctionParts(ElementMatcher<?> junction) {
+    try {
+      java.lang.reflect.Field field = junction.getClass().getDeclaredField("matchers");
+      field.setAccessible(true);
+      return (List<ElementMatcher<?>>) field.get(junction);
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      return java.util.Collections.singletonList(ElementMatchers.any()); // unknown
+    }
+  }
+
   /** Immutable view of the matchers and their kinds. */
   private static final class Snapshot {
     final ElementMatcher[] matchers;

@@ -4,6 +4,7 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.
 import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.hasClassNamed;
 import static datadog.trace.util.CollectionUtils.arrayContains;
 
+import datadog.trace.agent.tooling.bytebuddy.memoize.Memoizer;
 import datadog.trace.agent.tooling.context.FieldBackedContextMatcher;
 import java.util.BitSet;
 import net.bytebuddy.description.type.TypeDescription;
@@ -54,11 +55,15 @@ abstract class MatchRecorder {
     private final ElementMatcher<ClassLoader> hintMatcher;
     private final ElementMatcher<TypeDescription> typeMatcher;
 
+    // prototype: memo ids one of which a matched type must have (see Memoizer.necessaryMemoIds)
+    final int[] necessaryMemoIds;
+
     ForHierarchy(int id, Instrumenter.ForTypeHierarchy instrumenter) {
       super(id);
       String hint = instrumenter.hierarchyMarkerType();
       this.hintMatcher = null != hint ? hasClassNamed(hint) : ANY_CLASS_LOADER;
       this.typeMatcher = instrumenter.hierarchyMatcher();
+      this.necessaryMemoIds = Memoizer.necessaryMemoIds(typeMatcher);
     }
 
     @Override

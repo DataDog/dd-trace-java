@@ -96,7 +96,13 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
       Memoizer.observeHierarchy(target);
     }
 
-    for (MatchRecorder matcher : currentMatchers(ids)) {
+    MatchRecorder[] current = currentMatchers(ids);
+    BitSet skip = MEMO_DISPATCH ? skippable(current, target) : null;
+    for (int i = 0; i < current.length; i++) {
+      if (null != skip && skip.get(i)) {
+        continue; // a hierarchy matcher this type's memo rules out
+      }
+      MatchRecorder matcher = current[i];
       try {
         matcher.record(target, classLoader, classBeingRedefined, ids);
       } catch (Throwable e) {
@@ -109,6 +115,85 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
     InstrumenterMetrics.matchType(fromTick);
 
     return !ids.isEmpty();
+  }
+
+  /** Prototype switch: dispatch hierarchy matchers through the type's memo. */
+  private static final boolean MEMO_DISPATCH = Boolean.getBoolean("dd.prototype.memo.dispatch");
+
+  private static final ThreadLocal<BitSet> SKIP = ThreadLocal.withInitial(BitSet::new);
+
+  /** Hierarchy matchers indexed by the memo ids they need, for one array of matchers. */
+  private static final class Dispatch {
+    final MatchRecorder[] matchers;
+    final BitSet prunable = new BitSet(); // positions of hierarchy matchers with known memo ids
+    int[][] positionsByMemoId = new int[0][];
+
+    Dispatch(MatchRecorder[] matchers) {
+      this.matchers = matchers;
+      for (int i = 0; i < matchers.length; i++) {
+        if (matchers[i] instanceof MatchRecorder.ForHierarchy) {
+          int[] memoIds = ((MatchRecorder.ForHierarchy) matchers[i]).necessaryMemoIds;
+          if (null != memoIds && memoIds.length > 0) {
+            prunable.set(i);
+            for (int memoId : memoIds) {
+              add(memoId, i);
+            }
+          }
+        }
+      }
+    }
+
+    private void add(int memoId, int position) {
+      if (memoId >= positionsByMemoId.length) {
+        positionsByMemoId = java.util.Arrays.copyOf(positionsByMemoId, memoId + 1);
+      }
+      int[] positions = positionsByMemoId[memoId];
+      if (null == positions) {
+        positionsByMemoId[memoId] = new int[] {position};
+      } else {
+        positions = java.util.Arrays.copyOf(positions, positions.length + 1);
+        positions[positions.length - 1] = position;
+        positionsByMemoId[memoId] = positions;
+      }
+    }
+  }
+
+  private volatile Dispatch dispatch;
+
+  /**
+   * The positions of hierarchy matchers that can't match {@code target}: each needs one of a set of
+   * memo ids, and the target's memo has none of them. A memoized matcher matches exactly when its
+   * id is in that memo, so skipping these changes no result. {@code null} if nothing is skipped.
+   */
+  private BitSet skippable(MatchRecorder[] current, TypeDescription target) {
+    Dispatch d = dispatch;
+    if (null == d || d.matchers != current) {
+      dispatch = d = new Dispatch(current);
+    }
+    if (d.prunable.isEmpty()) {
+      return null;
+    }
+    BitSet memo;
+    try {
+      memo = Memoizer.memoOf(target);
+    } catch (Throwable e) {
+      return null; // unknown: run every matcher
+    }
+    BitSet skip = SKIP.get();
+    skip.clear();
+    skip.or(d.prunable);
+    int[][] positionsByMemoId = d.positionsByMemoId;
+    for (int memoId = memo.nextSetBit(0);
+        memoId >= 0 && memoId < positionsByMemoId.length;
+        memoId = memo.nextSetBit(memoId + 1)) {
+      int[] positions = positionsByMemoId[memoId];
+      if (null != positions) {
+        for (int position : positions) {
+          skip.clear(position);
+        }
+      }
+    }
+    return skip;
   }
 
   /**
