@@ -1,21 +1,28 @@
 package datadog.trace.instrumentation.kafka_common;
 
+import static datadog.trace.instrumentation.kafka_common.ConnectInternalTopics.isInternal;
+import static datadog.trace.instrumentation.kafka_common.ConnectInternalTopics.markConnectWorker;
+import static datadog.trace.instrumentation.kafka_common.ConnectInternalTopics.register;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ConnectInternalTopicsTest {
-  private static final String[] INTERNAL_NAMES = {
-    "mm2-offset-syncs.source.internal",
-    "mm2-configs.source.internal",
-    "mm2-offsets.target.internal",
-    "mm2-status.target.internal",
-    "source.checkpoints.internal"
-  };
+
+  static Stream<String> mirrorMakerInternalNames() {
+    return Stream.of(
+        "mm2-offset-syncs.source.internal",
+        "mm2-configs.source.internal",
+        "mm2-offsets.target.internal",
+        "mm2-status.target.internal",
+        "source.checkpoints.internal");
+  }
 
   @AfterEach
   void reset() {
@@ -23,18 +30,17 @@ class ConnectInternalTopicsTest {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "mm2-offset-syncs.source.internal",
-        "mm2-configs.source.internal",
-        "mm2-offsets.target.internal",
-        "mm2-status.target.internal",
-        "source.checkpoints.internal"
-      })
+  @MethodSource("mirrorMakerInternalNames")
   void skipsMirrorMakerNamesInAConnectWorker(String topic) {
-    ConnectInternalTopics.markConnectWorker();
+    markConnectWorker();
 
-    assertTrue(ConnectInternalTopics.isInternal(topic));
+    assertTrue(isInternal(topic));
+  }
+
+  @ParameterizedTest
+  @MethodSource("mirrorMakerInternalNames")
+  void keepsMirrorMakerNamesOutsideAConnectWorker(String topic) {
+    assertFalse(isInternal(topic));
   }
 
   @ParameterizedTest
@@ -52,38 +58,31 @@ class ConnectInternalTopicsTest {
         "source.orders"
       })
   void keepsApplicationTopicsInAConnectWorker(String topic) {
-    ConnectInternalTopics.markConnectWorker();
+    markConnectWorker();
 
-    assertFalse(ConnectInternalTopics.isInternal(topic));
+    assertFalse(isInternal(topic));
   }
 
   @Test
   void skipsRegisteredTopics() {
-    ConnectInternalTopics.register("connect-offsets");
-    ConnectInternalTopics.register("connect-configs");
-    ConnectInternalTopics.register("connect-status");
-    ConnectInternalTopics.register("orders-connector-offsets");
+    register("connect-offsets");
+    register("connect-configs");
+    register("connect-status");
+    register("orders-connector-offsets");
 
-    assertTrue(ConnectInternalTopics.isInternal("connect-offsets"));
-    assertTrue(ConnectInternalTopics.isInternal("connect-configs"));
-    assertTrue(ConnectInternalTopics.isInternal("connect-status"));
-    assertTrue(ConnectInternalTopics.isInternal("orders-connector-offsets"));
-    assertFalse(ConnectInternalTopics.isInternal("orders"));
+    assertTrue(isInternal("connect-offsets"));
+    assertTrue(isInternal("connect-configs"));
+    assertTrue(isInternal("connect-status"));
+    assertTrue(isInternal("orders-connector-offsets"));
+    assertFalse(isInternal("orders"));
   }
 
   @Test
   void ignoresEmptyRegisteredTopics() {
-    ConnectInternalTopics.register(null);
-    ConnectInternalTopics.register("");
+    register(null);
+    register("");
 
-    assertFalse(ConnectInternalTopics.isInternal(""));
-    assertFalse(ConnectInternalTopics.isInternal(null));
-  }
-
-  @Test
-  void keepsEveryTopicOutsideAConnectWorker() {
-    for (String topic : INTERNAL_NAMES) {
-      assertFalse(ConnectInternalTopics.isInternal(topic), topic);
-    }
+    assertFalse(isInternal(""));
+    assertFalse(isInternal(null));
   }
 }

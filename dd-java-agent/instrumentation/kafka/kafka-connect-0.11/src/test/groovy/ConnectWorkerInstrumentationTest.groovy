@@ -4,7 +4,6 @@ import datadog.trace.instrumentation.kafka_connect.SpawningSourceTask
 import datadog.trace.core.datastreams.StatsGroup
 import org.apache.kafka.clients.admin.AdminClient
 import org.apache.kafka.clients.admin.AdminClientConfig
-import org.apache.kafka.clients.admin.DescribeClusterResult
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.ConsumerRecords
@@ -32,10 +31,12 @@ import org.apache.kafka.connect.util.ConnectorTaskId
 import org.apache.kafka.connect.util.KafkaBasedLog
 import org.springframework.kafka.test.EmbeddedKafkaBroker
 import spock.lang.Shared
+import spock.util.concurrent.PollingConditions
 
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
   private static final String SOURCE_TOPIC = 'source-test-topic'
@@ -65,53 +66,14 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     String bootstrapServers = embeddedKafka.getBrokersAsString()
 
     // Retrieve Kafka cluster ID
-    // Create an AdminClient to interact with the Kafka cluster
-    Properties adminProps = new Properties()
-    adminProps.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
-    String clusterId
-    try (AdminClient adminClient = AdminClient.create(adminProps)) {
-      DescribeClusterResult describeClusterResult = adminClient.describeCluster()
-      clusterId = describeClusterResult.clusterId().get() // Retrieve the cluster ID
-    }
-    assert clusterId != null : "Cluster ID is null"
+    String clusterId = getClusterId(bootstrapServers)
 
     // Create a temporary file with a test message
     File tempFile = File.createTempFile("test-message", ".txt")
     File offsetFile = new File(tempFile.parentFile, "connect-source-offsets-${UUID.randomUUID()}")
     offsetFile.deleteOnExit()
 
-    // Worker properties
-    Properties workerProps = new Properties()
-    workerProps.put(WorkerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
-    workerProps.put(WorkerConfig.KEY_CONVERTER_CLASS_CONFIG, "org.apache.kafka.connect.storage.StringConverter")
-    workerProps.put(WorkerConfig.VALUE_CONVERTER_CLASS_CONFIG, "org.apache.kafka.connect.storage.StringConverter")
-    workerProps.put(StandaloneConfig.OFFSET_STORAGE_FILE_FILENAME_CONFIG, offsetFile.absolutePath)
-    workerProps.put(WorkerConfig.INTERNAL_KEY_CONVERTER_CLASS_CONFIG, "org.apache.kafka.connect.json.JsonConverter")
-    workerProps.put(WorkerConfig.INTERNAL_VALUE_CONVERTER_CLASS_CONFIG, "org.apache.kafka.connect.json.JsonConverter")
-    workerProps.put(WorkerConfig.PLUGIN_PATH_CONFIG, "") // Required but can be empty for built-in connectors
-    workerProps.put("plugin.scan.classpath", "true")
-
-    Map<String, String> workerPropsMap = workerProps.stringPropertyNames()
-    .collectEntries {
-      [(it): workerProps.getProperty(it)]
-    }
-
-    // Create the Connect worker
-    Time time = Time.SYSTEM
-    Plugins plugins = new Plugins(workerPropsMap)
-    plugins.compareAndSwapWithDelegatingLoader()
-    String workerId = "worker-1"
-
-    FileOffsetBackingStore offsetBackingStore = new FileOffsetBackingStore()
-    WorkerConfig workerConfig = new StandaloneConfig(workerPropsMap)
-    offsetBackingStore.configure(workerConfig)
-    ConnectorClientConfigOverridePolicy connectorClientConfigOverridePolicy = new AllConnectorClientConfigOverridePolicy()
-    Worker worker = new Worker(workerId, time, plugins, workerConfig, offsetBackingStore, connectorClientConfigOverridePolicy)
-    Herder herder = new StandaloneHerder(worker, clusterId, connectorClientConfigOverridePolicy)
-
-    // Start worker and herder
-    worker.start()
-    herder.start()
+    def (Worker worker, Herder herder) = startStandaloneWorker(standaloneWorkerProps(bootstrapServers, offsetFile), clusterId)
 
     // Connector configuration
     Map<String, String> connectorProps = [
@@ -122,27 +84,8 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
       'topic'         : SOURCE_TOPIC
     ]
 
-    // Latch to wait for connector addition
-    CountDownLatch connectorAddedLatch = new CountDownLatch(1)
-    Callback<Herder.Created<ConnectorInfo>> addConnectorCallback = new Callback<Herder.Created<ConnectorInfo>>() {
-      @Override
-      void onCompletion(Throwable error, Herder.Created<ConnectorInfo> result) {
-        if (error != null) {
-          error.printStackTrace()
-        } else {
-          println "Connector added successfully."
-        }
-        connectorAddedLatch.countDown()
-      }
-    }
-
     when:
-    // Add the connector to the herder
-    herder.putConnectorConfig("file-source-connector", connectorProps, false, addConnectorCallback)
-
-    // Wait for the connector to be added
-    boolean connectorAdded = connectorAddedLatch.await(10, TimeUnit.SECONDS)
-    assert connectorAdded : "Connector was not added in time"
+    addConnector(herder, connectorProps)
 
     tempFile.write("Hello Kafka\n")
 
@@ -173,10 +116,10 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     StatsGroup first = pathway[0]
     verifyAll(first) {
       tags.hasAllTags(
-      "direction:out",
-      "topic:" + SOURCE_TOPIC,
-      "type:kafka"
-      )
+        "direction:out",
+        "topic:" + SOURCE_TOPIC,
+        "type:kafka"
+        )
     }
 
     StatsGroup second = pathway[1]
@@ -197,14 +140,7 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
   def "test kafka-connect sink instrumentation"() {
     String bootstrapServers = embeddedKafka.getBrokersAsString()
 
-    Properties adminProps = new Properties()
-    adminProps.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
-    String clusterId
-    try (AdminClient adminClient = AdminClient.create(adminProps)) {
-      DescribeClusterResult describeClusterResult = adminClient.describeCluster()
-      clusterId = describeClusterResult.clusterId().get()
-    }
-    assert clusterId != null : "Cluster ID is null"
+    String clusterId = getClusterId(bootstrapServers)
 
     // Create a temporary file where the sink connector should write
     File sinkFile = File.createTempFile("sink-messages", ".txt")
@@ -215,37 +151,7 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     File offsetFile = new File(sinkFile.parentFile, "connect-sink-offsets-${UUID.randomUUID()}")
     offsetFile.deleteOnExit()
 
-    Properties workerProps = new Properties()
-    workerProps.put(WorkerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
-    workerProps.put(WorkerConfig.KEY_CONVERTER_CLASS_CONFIG, "org.apache.kafka.connect.storage.StringConverter")
-    workerProps.put(WorkerConfig.VALUE_CONVERTER_CLASS_CONFIG, "org.apache.kafka.connect.storage.StringConverter")
-    workerProps.put(StandaloneConfig.OFFSET_STORAGE_FILE_FILENAME_CONFIG, offsetFile.absolutePath)
-    workerProps.put(WorkerConfig.INTERNAL_KEY_CONVERTER_CLASS_CONFIG, "org.apache.kafka.connect.json.JsonConverter")
-    workerProps.put(WorkerConfig.INTERNAL_VALUE_CONVERTER_CLASS_CONFIG, "org.apache.kafka.connect.json.JsonConverter")
-    workerProps.put(WorkerConfig.PLUGIN_PATH_CONFIG, "") // Required but can be empty for built-in connectors
-    workerProps.put("plugin.scan.classpath", "true")
-
-    Map<String, String> workerPropsMap = workerProps.stringPropertyNames()
-    .collectEntries {
-      [(it): workerProps.getProperty(it)]
-    }
-
-    // Create the Connect worker
-    Time time = Time.SYSTEM
-    Plugins plugins = new Plugins(workerPropsMap)
-    plugins.compareAndSwapWithDelegatingLoader()
-    String workerId = "worker-1"
-
-    FileOffsetBackingStore offsetBackingStore = new FileOffsetBackingStore()
-    WorkerConfig workerConfig = new StandaloneConfig(workerPropsMap)
-    offsetBackingStore.configure(workerConfig)
-    ConnectorClientConfigOverridePolicy connectorClientConfigOverridePolicy = new AllConnectorClientConfigOverridePolicy()
-    Worker worker = new Worker(workerId, time, plugins, workerConfig, offsetBackingStore, connectorClientConfigOverridePolicy)
-    Herder herder = new StandaloneHerder(worker, clusterId, connectorClientConfigOverridePolicy)
-
-    // Start worker and herder
-    worker.start()
-    herder.start()
+    def (Worker worker, Herder herder) = startStandaloneWorker(standaloneWorkerProps(bootstrapServers, offsetFile), clusterId)
 
     // Create the sink connector configuration
     Map<String, String> connectorProps = [
@@ -256,27 +162,8 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
       'topics'         : SINK_TOPIC
     ]
 
-    // Latch to wait for connector addition
-    CountDownLatch connectorAddedLatch = new CountDownLatch(1)
-    Callback<Herder.Created<ConnectorInfo>> addConnectorCallback = new Callback<Herder.Created<ConnectorInfo>>() {
-      @Override
-      void onCompletion(Throwable error, Herder.Created<ConnectorInfo> result) {
-        if (error != null) {
-          error.printStackTrace()
-        } else {
-          println "Sink connector added successfully."
-        }
-        connectorAddedLatch.countDown()
-      }
-    }
-
     when:
-    // Add the sink connector to the herder
-    herder.putConnectorConfig("file-sink-connector", connectorProps, false, addConnectorCallback)
-
-    // Wait for the connector to be added
-    boolean connectorAdded = connectorAddedLatch.await(10, TimeUnit.SECONDS)
-    assert connectorAdded : "Sink connector was not added in time"
+    addConnector(herder, connectorProps)
 
     // Produce a message to the topic that we expect to be written to the file
     Properties producerProps = new Properties()
@@ -327,17 +214,7 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     File offsetFile = File.createTempFile("connect-spawn-offsets", ".txt")
     offsetFile.deleteOnExit()
 
-    Map<String, String> workerPropsMap = standaloneWorkerProps(bootstrapServers, offsetFile)
-    Plugins plugins = new Plugins(workerPropsMap)
-    plugins.compareAndSwapWithDelegatingLoader()
-    FileOffsetBackingStore offsetBackingStore = new FileOffsetBackingStore()
-    WorkerConfig workerConfig = new StandaloneConfig(workerPropsMap)
-    offsetBackingStore.configure(workerConfig)
-    ConnectorClientConfigOverridePolicy policy = new AllConnectorClientConfigOverridePolicy()
-    Worker worker = new Worker("worker-1", Time.SYSTEM, plugins, workerConfig, offsetBackingStore, policy)
-    Herder herder = new StandaloneHerder(worker, clusterId, policy)
-    worker.start()
-    herder.start()
+    def (Worker worker, Herder herder) = startStandaloneWorker(standaloneWorkerProps(bootstrapServers, offsetFile), clusterId)
 
     Map<String, String> connectorProps = [
       'name'                                 : 'spawning-connector',
@@ -346,22 +223,11 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
       (SpawningSourceTask.BOOTSTRAP_SERVERS) : bootstrapServers,
       (SpawningSourceTask.TOPIC)             : SPAWNED_TOPIC
     ]
-    CountDownLatch connectorAddedLatch = new CountDownLatch(1)
-    Callback<Herder.Created<ConnectorInfo>> callback = new Callback<Herder.Created<ConnectorInfo>>() {
-      @Override
-      void onCompletion(Throwable error, Herder.Created<ConnectorInfo> result) {
-        error?.printStackTrace()
-        connectorAddedLatch.countDown()
-      }
-    }
-
     when:
-    herder.putConnectorConfig("spawning-connector", connectorProps, false, callback)
-    assert connectorAddedLatch.await(10, TimeUnit.SECONDS) : "Connector was not added in time"
+    addConnector(herder, connectorProps)
 
     then:
-    StatsGroup produced = waitForGroup('spawning-connector', "direction:out", "topic:" + SPAWNED_TOPIC, "type:kafka")
-    produced != null
+    waitForGroup('spawning-connector', "direction:out", "topic:" + SPAWNED_TOPIC, "type:kafka")
     TEST_DATA_STREAMS_WRITER.getGroupsForService(null).every {
       !it.tags.hasAllTags("direction:out", "topic:" + SPAWNED_TOPIC)
     }
@@ -410,8 +276,8 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     when:
     // Connect writes the status topic and reads it back with its own consumer
     statusStore.put(new TaskStatus(taskId, TaskStatus.State.RUNNING, 'worker-1', 0))
-    for (int i = 0; i < 100 && statusStore.get(taskId) == null; i++) {
-      Thread.sleep(100)
+    new PollingConditions(timeout: 10).eventually {
+      assert statusStore.get(taskId) != null
     }
     List<String> allTopics = NAMED_INTERNAL_TOPICS + KEPT_TOPICS
     for (String topic : allTopics) {
@@ -461,13 +327,13 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     ]
     List<String> readValues = [].asSynchronized()
     Callback<ConsumerRecord<String, String>> consumed = new Callback<ConsumerRecord<String, String>>() {
-      @Override
-      void onCompletion(Throwable error, ConsumerRecord<String, String> record) {
-        readValues.add(record.value())
+        @Override
+        void onCompletion(Throwable error, ConsumerRecord<String, String> record) {
+          readValues.add(record.value())
+        }
       }
-    }
     KafkaBasedLog<String, String> log =
-    new KafkaBasedLog<>(LOG_TOPIC, producerProps, consumerProps, consumed, Time.SYSTEM, {} as Runnable)
+      new KafkaBasedLog<>(LOG_TOPIC, producerProps, consumerProps, consumed, Time.SYSTEM, {} as Runnable)
     log.start()
 
     when:
@@ -480,7 +346,7 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
 
     then:
     readValues == ["offset"]
-    waitForGroup(null, "direction:out", "topic:" + NORMAL_TOPIC, "type:kafka") != null
+    waitForGroup(null, "direction:out", "topic:" + NORMAL_TOPIC, "type:kafka")
     TEST_DATA_STREAMS_WRITER.groups.findAll { it.tags.hasAllTags("topic:" + LOG_TOPIC) }.isEmpty()
     TEST_DATA_STREAMS_WRITER.backlogs.findAll { it.hasAllTags("topic:" + LOG_TOPIC) }.isEmpty()
 
@@ -492,8 +358,40 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     Properties adminProps = new Properties()
     adminProps.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
     try (AdminClient adminClient = AdminClient.create(adminProps)) {
-      return adminClient.describeCluster().clusterId().get()
+      String clusterId = adminClient.describeCluster().clusterId().get()
+      assert clusterId != null : "Cluster ID is null"
+      return clusterId
     }
+  }
+
+  /** Starts a standalone worker and herder; returns them as [worker, herder]. */
+  private static List startStandaloneWorker(Map<String, String> workerProps, String clusterId) {
+    Plugins plugins = new Plugins(workerProps)
+    plugins.compareAndSwapWithDelegatingLoader()
+    FileOffsetBackingStore offsetBackingStore = new FileOffsetBackingStore()
+    WorkerConfig workerConfig = new StandaloneConfig(workerProps)
+    offsetBackingStore.configure(workerConfig)
+    ConnectorClientConfigOverridePolicy policy = new AllConnectorClientConfigOverridePolicy()
+    Worker worker = new Worker("worker-1", Time.SYSTEM, plugins, workerConfig, offsetBackingStore, policy)
+    Herder herder = new StandaloneHerder(worker, clusterId, policy)
+    worker.start()
+    herder.start()
+    return [worker, herder]
+  }
+
+  private static void addConnector(Herder herder, Map<String, String> connectorProps) {
+    String name = connectorProps['name']
+    CountDownLatch added = new CountDownLatch(1)
+    AtomicReference<Throwable> failure = new AtomicReference<>()
+    herder.putConnectorConfig(name, connectorProps, false, new Callback<Herder.Created<ConnectorInfo>>() {
+      @Override
+      void onCompletion(Throwable error, Herder.Created<ConnectorInfo> result) {
+        failure.set(error)
+        added.countDown()
+      }
+    })
+    assert added.await(10, TimeUnit.SECONDS) : "Connector " + name + " was not added in time"
+    assert failure.get() == null : "Connector " + name + " failed: " + failure.get()
   }
 
   private static Map<String, String> standaloneWorkerProps(String bootstrapServers, File offsetFile) {
@@ -509,16 +407,10 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     ]
   }
 
-  private StatsGroup waitForGroup(String service, String... tags) {
-    long deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(10)
-    while (System.currentTimeMillis() < deadline) {
-      StatsGroup group = TEST_DATA_STREAMS_WRITER.getGroupsForService(service).find { it.tags.hasAllTags(tags) }
-      if (group != null) {
-        return group
-      }
-      Thread.sleep(20)
+  private void waitForGroup(String service, String... tags) {
+    new PollingConditions(timeout: 10).eventually {
+      assert TEST_DATA_STREAMS_WRITER.getGroupsForService(service).any { it.tags.hasAllTags(tags) }
     }
-    throw new AssertionError("No data-stream group with tags " + tags + " for service " + service)
   }
 
   private List<StatsGroup> waitForPathway(String topic, String group) {
