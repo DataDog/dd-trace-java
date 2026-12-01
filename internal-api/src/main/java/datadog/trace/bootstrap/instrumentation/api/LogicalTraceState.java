@@ -112,8 +112,15 @@ public final class LogicalTraceState {
     return true;
   }
 
-  /** Emits one edge of this trace when the budget allows it; a 0 source is an external input. */
+  /**
+   * Emits one edge of this trace when the budget allows it; a 0 source is an external input. A
+   * self-edge is dropped without spending budget: it links no two tasks, e.g. when an inline child
+   * (past {@link LogicalTask#MAX_CHILDREN}) reports its parent's id.
+   */
   public void emitEdge(int fromTaskId, int toTaskId, byte kind) {
+    if (fromTaskId == toTaskId) {
+      return;
+    }
     if (tryEmit()) {
       sink.recordLogicalEdge(localRootSpanId, fromTaskId, toTaskId, kind);
     }

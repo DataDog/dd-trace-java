@@ -818,6 +818,35 @@ class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest
     assertEquals(2, (int) supplied.join());
   }
 
+  @Test
+  void fanOutPastTheChildCapEmitsNoSelfEdge() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+
+    underRoot(() -> {
+      List<CompletableFuture<String>> merged = new ArrayList<>();
+      for (int i = 0; i < 200; i++) {
+        merged.add(CompletableFuture.supplyAsync(await(release), executor).thenApply(v -> v));
+      }
+      CompletableFuture<String> joined =
+          CompletableFuture.allOf(merged.toArray(new CompletableFuture<?>[0]))
+              .thenApplyAsync(ignored -> "done", executor);
+      release.countDown();
+      return joined;
+    });
+
+    assertEquals(256, sink.edgesOfKind(FORK).size(), "later children run inline under the root");
+    List<List<Long>> selfEdges = new ArrayList<>();
+    for (byte kind : new byte[] {COMPLETE, JOIN_AND, JOIN_OR}) {
+      for (List<Long> e : sink.edgesOfKind(kind)) {
+        if (e.get(0).equals(e.get(1))) {
+          selfEdges.add(e);
+        }
+      }
+    }
+    assertEquals(listOf(), selfEdges, "inline children completing each other link no two tasks");
+    assertFalse(sink.edgesOfKind(COMPLETE).isEmpty(), "recorded stages keep their inputs");
+  }
+
   private static void runOnThread(Runnable body) throws Exception {
     AtomicReference<Throwable> failure = new AtomicReference<>();
     Thread thread =
