@@ -15,10 +15,10 @@ every instruction is useful.
 
 ## Scheduled setup evaluation
 
-`llm validation (setup smoke)` compares the declared repository setup against minimal guidance
-at the same commit. Configure a GitLab pipeline schedule to run every two weeks with
-`LLMVAL_SETUP_ENABLED=true` and `LLMVAL_SETUP_PRESET=setup-full`. The `setup-full` preset runs every
-setup-eligible case three times.
+The `llm validation (setup smoke)` job is intended to run every two weeks on a GitLab pipeline
+schedule with `LLMVAL_SETUP_ENABLED=true` and `LLMVAL_SETUP_PRESET=setup-full`. It compares the
+declared repository setup against minimal guidance at the same commit. The `setup-full` preset
+runs every setup-eligible case three times.
 
 Setup artifacts are retained for 13 months. A result applies to the evaluated commit and tasks,
 not to every individual skill.
