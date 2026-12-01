@@ -1,16 +1,20 @@
 package com.datadog.openfeature;
 
+import static java.util.Arrays.asList;
+import static java.util.Collections.emptyList;
+import static java.util.Collections.singletonList;
+import static java.util.Collections.unmodifiableList;
+
 import dev.openfeature.sdk.EvaluationContext;
 import dev.openfeature.sdk.FlagEvaluationDetails;
 import dev.openfeature.sdk.Hook;
 import dev.openfeature.sdk.HookContext;
 import dev.openfeature.sdk.Value;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,6 +49,8 @@ final class CompositeProviderHook implements Hook<Object> {
 
   private final boolean optOutEnabled;
 
+  private final AtomicBoolean warnedOptOutLookup = new AtomicBoolean();
+
   private CompositeProviderHook(
       final Hook<Object>[] hooks, final boolean[] telemetry, final boolean optOutEnabled) {
     this.hooks = hooks;
@@ -52,7 +58,13 @@ final class CompositeProviderHook implements Hook<Object> {
     this.optOutEnabled = optOutEnabled;
   }
 
-  /** Collects the provider's hooks in the order they run. */
+  /**
+   * Collects the provider's hooks in the order they run.
+   *
+   * <p>Only the hooks' {@link Hook#finallyAfter} runs: a hook added here that acts at the before,
+   * after or error stage would never be called for those stages, so register such a hook with the
+   * SDK on its own instead.
+   */
   static final class Builder {
     private final List<Hook<?>> hooks = new ArrayList<>(5);
     private final List<Boolean> telemetry = new ArrayList<>(5);
@@ -84,7 +96,7 @@ final class CompositeProviderHook implements Hook<Object> {
     @SuppressWarnings({"rawtypes", "unchecked"})
     List<Hook> build() {
       if (this.hooks.isEmpty()) {
-        return Collections.emptyList();
+        return emptyList();
       }
       final boolean[] telemetry = new boolean[this.telemetry.size()];
       boolean anyTelemetry = false;
@@ -92,10 +104,8 @@ final class CompositeProviderHook implements Hook<Object> {
         telemetry[i] = this.telemetry.get(i);
         anyTelemetry |= telemetry[i];
       }
-      // Without telemetry hooks (evaluation telemetry off), there's nothing for the opt-out to
-      // skip,
-      // so don't read the parameter on every evaluation.
-      return Collections.<Hook>singletonList(
+      // Without telemetry hooks, the opt-out has nothing to skip: don't read its parameter.
+      return singletonList(
           new CompositeProviderHook(
               this.hooks.toArray(new Hook[0]), telemetry, this.optOutEnabled && anyTelemetry));
     }
@@ -103,7 +113,7 @@ final class CompositeProviderHook implements Hook<Object> {
 
   /** The hooks behind this one, in the order they run. */
   List<Hook<Object>> hooks() {
-    return Collections.unmodifiableList(Arrays.asList(this.hooks));
+    return unmodifiableList(asList(this.hooks));
   }
 
   @Override
@@ -153,18 +163,23 @@ final class CompositeProviderHook implements Hook<Object> {
    * runs ahead of every hook, so a context that throws on it must not stop the exposure and debug
    * hooks: the failure is logged and only telemetry is skipped.
    */
-  private static boolean optedOutAtFinal(final HookContext<Object> context) {
+  private boolean optedOutAtFinal(final HookContext<Object> context) {
     if (Boolean.TRUE.equals(context.getHookData().get(OPT_OUT_DECISION))) {
       return true;
     }
     try {
       return isOptedOut(context.getCtx());
     } catch (final Exception e) {
-      log.warn(
-          "Could not read the {} context parameter; skipping evaluation telemetry for this"
-              + " evaluation",
-          OPT_OUT_PARAMETER,
-          e);
+      // A context that throws here throws on every evaluation, so warn once, then log at debug.
+      if (this.warnedOptOutLookup.compareAndSet(false, true)) {
+        log.warn(
+            "Could not read the {} context parameter; skipping evaluation telemetry for this"
+                + " evaluation. Later failures are logged at debug level",
+            OPT_OUT_PARAMETER,
+            e);
+      } else {
+        log.debug("Could not read the {} context parameter", OPT_OUT_PARAMETER, e);
+      }
       return true;
     }
   }

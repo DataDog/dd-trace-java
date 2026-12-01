@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
+import com.datadog.openfeature.Provider.Options;
 import dev.openfeature.sdk.DefaultHookData;
 import dev.openfeature.sdk.EvaluationContext;
 import dev.openfeature.sdk.FlagEvaluationDetails;
@@ -16,6 +18,7 @@ import dev.openfeature.sdk.HookContext;
 import dev.openfeature.sdk.HookData;
 import dev.openfeature.sdk.MutableContext;
 import dev.openfeature.sdk.Value;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +27,33 @@ import org.junit.jupiter.api.Test;
 class CompositeProviderHookTest {
 
   private final List<String> calls = new ArrayList<>();
+
+  @Test
+  void theProvidersHooksOnlyActAtTheFinallyStage() throws Exception {
+    // The composite only calls finallyAfter, so a provider hook acting at another stage would
+    // silently never run for it.
+    final List<Class<?>> hookClasses = new ArrayList<>();
+    for (final Hook<Object> hook :
+        new Provider(new Options(), mock(Evaluator.class), Boolean.TRUE).registeredHooks()) {
+      hookClasses.add(hook.getClass());
+    }
+    // Registered only when DD_TRACE_DEBUG and the logger's DEBUG level are both on.
+    hookClasses.add(DebugLoggingHook.class);
+    assertTrue(hookClasses.contains(ExposureLoggingHook.class), hookClasses::toString);
+    for (final Class<?> hookClass : hookClasses) {
+      for (final Method stage :
+          asList(
+              Hook.class.getMethod("before", HookContext.class, Map.class),
+              Hook.class.getMethod(
+                  "after", HookContext.class, FlagEvaluationDetails.class, Map.class),
+              Hook.class.getMethod("error", HookContext.class, Exception.class, Map.class))) {
+        assertEquals(
+            Hook.class,
+            hookClass.getMethod(stage.getName(), stage.getParameterTypes()).getDeclaringClass(),
+            () -> hookClass.getSimpleName() + " overrides " + stage.getName());
+      }
+    }
+  }
 
   @Test
   void registersNothingWithoutHooks() {

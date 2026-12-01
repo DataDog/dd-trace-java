@@ -564,7 +564,7 @@ public class ProviderTest {
   }
 
   @Test
-  public void testGetProviderHooksReturnsFlagEvalMetricsHook() {
+  public void testRegistersFlagEvalMetricsLoggingAndExposureHooks() {
     Provider provider =
         new Provider(new Options().initTimeout(10, MILLISECONDS), mock(Evaluator.class));
     List<Hook<Object>> hooks = provider.registeredHooks();
@@ -641,8 +641,7 @@ public class ProviderTest {
     provider.shutdown();
 
     verify(evaluator).shutdown();
-    // After shutdown, getProviderHooks still returns a list with the OTel, logging and exposure
-    // hooks
+    // After shutdown, the provider still runs the OTel, logging and exposure hooks
     assertThat(provider.registeredHooks().size(), equalTo(3));
   }
 
