@@ -84,12 +84,6 @@ import scala.collection.JavaConverters;
  * still needed
  */
 public abstract class AbstractDatadogSparkListener extends SparkListener {
-  private enum DatabricksSpanTopology {
-    PARENT,
-    LINK,
-    VALID_LINK
-  }
-
   private static final Logger log = LoggerFactory.getLogger(AbstractDatadogSparkListener.class);
   protected static final ObjectMapper objectMapper = new ObjectMapper();
   public static volatile AbstractDatadogSparkListener listener = null;
@@ -173,8 +167,12 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     databricksServiceName = getDatabricksServiceName(sparkConf, databricksClusterName);
     sparkServiceName = getSparkServiceName(sparkConf, isRunningOnDatabricks);
     Config config = Config.get();
+    // Databricks keeps the legacy topology for now: one shared driver runs many task runs, so a
+    // single independent application root would misrepresent them. Task-level traces for
+    // Databricks are introduced separately.
     spanLinksEnabled =
-        config.isDataJobsSparkSpanLinksEnabled() || config.isDataJobsExperimentalFeaturesEnabled();
+        (config.isDataJobsSparkSpanLinksEnabled() || config.isDataJobsExperimentalFeaturesEnabled())
+            && !isRunningOnDatabricks;
     predeterminedTraceIdContext =
         spanLinksEnabled
             ? null
@@ -437,10 +435,9 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     }
     applicationEnded = true;
 
-    if ((applicationSpan == null && jobCount > 0) || (!spanLinksEnabled && isRunningOnDatabricks)) {
+    if ((applicationSpan == null && jobCount > 0) || isRunningOnDatabricks) {
       // If the application span is not initialized, but spark jobs have been executed, all those
-      // spark jobs were Databricks or streaming. In the legacy topology those executions do not
-      // send an application span.
+      // spark jobs were databricks or streaming. In this case we don't send the application span
       return;
     }
 
@@ -494,7 +491,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     captureJobParameters(builder, jobProperties);
 
     if (isRunningOnDatabricks) {
-      addDatabricksSpecificTags(builder, jobProperties, DatabricksSpanTopology.LINK);
+      addDatabricksSpecificTags(builder, jobProperties, false);
     }
 
     batchSpan = builder.start();
@@ -504,7 +501,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   }
 
   private void addDatabricksSpecificTags(
-      AgentTracer.SpanBuilder builder, Properties properties, DatabricksSpanTopology topology) {
+      AgentTracer.SpanBuilder builder, Properties properties, boolean withParentContext) {
     // Databricks has no application span. Adding the parameters to the top level spark span
     captureJobParameters(builder, properties);
 
@@ -525,25 +522,13 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
               databricksTaskRunId,
               getDatabricksJobRunAttempt(properties));
 
-      if (parentContext.getTraceId() != DDTraceId.ZERO
-          && (topology != DatabricksSpanTopology.VALID_LINK || parentContext.getSpanId() != 0)) {
-        if (topology == DatabricksSpanTopology.PARENT) {
+      if (parentContext.getTraceId() != DDTraceId.ZERO) {
+        if (withParentContext) {
           builder.asChildOf(parentContext);
         } else {
           builder.withLink(SpanLink.from(parentContext));
         }
       }
-    }
-  }
-
-  private void configureNonStreamingDatabricksSpan(
-      AgentTracer.SpanBuilder builder, Properties properties) {
-    if (spanLinksEnabled) {
-      initApplicationSpanIfNotInitialized();
-      builder.asChildOf(applicationSpan.spanContext());
-      addDatabricksSpecificTags(builder, properties, DatabricksSpanTopology.VALID_LINK);
-    } else {
-      addDatabricksSpecificTags(builder, properties, DatabricksSpanTopology.PARENT);
     }
   }
 
@@ -572,7 +557,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
           getOrCreateStreamingBatchSpan(batchKey, queryStart.time(), jobProperties);
       spanBuilder.asChildOf(batchSpan.spanContext());
     } else if (isRunningOnDatabricks) {
-      configureNonStreamingDatabricksSpan(spanBuilder, jobProperties);
+      addDatabricksSpecificTags(spanBuilder, jobProperties, true);
     } else {
       initApplicationSpanIfNotInitialized();
       spanBuilder.asChildOf(applicationSpan.spanContext());
@@ -609,7 +594,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     /*-
      * The spark.job span hierarchy depends on the setup:
      *
-     * spark.application | spark.streaming_batch | databricks.task depending on the environment and topology mode
+     * spark.application | spark.streaming_batch | databricks.task depending on the environment where spark is running
      *               \          |                   /
      *                    [spark.sql] optional, only present if using spark-sql
      *                          |
@@ -623,7 +608,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
           getOrCreateStreamingBatchSpan(batchKey, jobStart.time(), jobStart.properties());
       jobSpanBuilder.asChildOf(batchSpan.spanContext());
     } else if (isRunningOnDatabricks) {
-      configureNonStreamingDatabricksSpan(jobSpanBuilder, jobStart.properties());
+      addDatabricksSpecificTags(jobSpanBuilder, jobStart.properties(), true);
     } else {
       // In non-databricks, non-streaming env, the spark application is the local root span
       initApplicationSpanIfNotInitialized();
