@@ -1049,6 +1049,7 @@ test_inst:
   needs: *needs_build_tests_inst
   variables:
     <<: *tier_l_variables
+    DOCKER_LOOPBACK_SIZE: "40G"
     GRADLE_TARGET: ":instrumentationTest"
     CACHE_TYPE: "inst"
   parallel:
@@ -1078,6 +1079,7 @@ test_inst_latest:
             CACHE_TYPE: "latestdep"
   variables:
     <<: *tier_l_variables
+    DOCKER_LOOPBACK_SIZE: "40G"
     GRADLE_TARGET: ":instrumentationLatestDepTest"
     CACHE_TYPE: "latestdep"
   parallel:
