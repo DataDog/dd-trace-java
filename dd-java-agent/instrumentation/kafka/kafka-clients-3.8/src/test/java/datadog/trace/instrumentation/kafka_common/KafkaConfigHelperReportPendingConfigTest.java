@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -18,9 +19,11 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.config.AbstractConfig;
 import org.apache.kafka.common.config.ConfigDef;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -218,6 +221,48 @@ class KafkaConfigHelperReportPendingConfigTest {
         KafkaConfigHelper.reportConsumerGroupMember(null, "group-1", "member-1", 1, "range"));
     verify(dataStreams, never())
         .reportKafkaConsumerGroupMember(anyString(), anyString(), anyString(), anyInt(), any());
+  }
+
+  /**
+   * The metadata update recorded the cluster ID before the constructor advice stored the config.
+   */
+  @Test
+  void configIsReportedWhenStoredIfTheClusterIdIsAlreadyKnown() {
+    MetadataState state = new MetadataState();
+    state.clusterId = "cluster-1";
+    dataStreamsEnabled[0] = true;
+
+    KafkaConfigHelper.storePendingProducerConfig(state, producerConfig());
+    KafkaConfigHelper.storePendingConsumerConfigIfAbsent(
+        state, "group-1", props("group.id", "group-1"));
+
+    verify(dataStreams, times(1))
+        .reportKafkaConfig(eq("kafka_producer"), eq("cluster-1"), eq(""), any());
+    verify(dataStreams, times(1))
+        .reportKafkaConfig(eq("kafka_consumer"), eq("cluster-1"), eq("group-1"), any());
+    assertNull(state.takePendingConfig());
+  }
+
+  @Test
+  void configStaysPendingWhenTheClusterIdIsKnownButDataStreamsIsOff() {
+    MetadataState state = new MetadataState();
+    state.clusterId = "cluster-1";
+
+    KafkaConfigHelper.storePendingProducerConfig(state, producerConfig());
+
+    verify(dataStreams, never()).reportKafkaConfig(anyString(), anyString(), anyString(), any());
+    assertTrue(state.hasPendingConfig());
+  }
+
+  private static ProducerConfig producerConfig() {
+    return new ProducerConfig(
+        props(
+            "bootstrap.servers",
+            "localhost:9092",
+            "key.serializer",
+            StringSerializer.class.getName(),
+            "value.serializer",
+            StringSerializer.class.getName()));
   }
 
   private static Map<String, Object> props(String... keyValues) {

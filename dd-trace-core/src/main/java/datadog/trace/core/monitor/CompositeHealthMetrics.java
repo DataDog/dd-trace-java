@@ -128,6 +128,13 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   }
 
   @Override
+  public void onEndSpan() {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onEndSpan();
+    }
+  }
+
+  @Override
   public void onFinishSpan() {
     for (HealthMetrics delegate : delegates) {
       delegate.onFinishSpan();
@@ -210,6 +217,25 @@ public final class CompositeHealthMetrics extends HealthMetrics {
       final int traceCount, final int sizeInBytes, final RemoteApi.Response response) {
     for (HealthMetrics delegate : delegates) {
       delegate.onFailedSend(traceCount, sizeInBytes, response);
+    }
+  }
+
+  @Override
+  public void onExportStart(final OtelExporterId exporter, final long itemCount) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onExportStart(exporter, itemCount);
+    }
+  }
+
+  @Override
+  public void onExportEnd(
+      final OtelExporterId exporter,
+      final long itemCount,
+      final long durationNanos,
+      final RemoteApi.Response response,
+      final Throwable error) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onExportEnd(exporter, itemCount, durationNanos, response, error);
     }
   }
 

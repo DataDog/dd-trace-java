@@ -92,7 +92,8 @@ class KafkaDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest
       // data streams is off
       ConsumerRecord<String, String> offRecord = produceAndConsume(producer, consumer, "off");
       assertNull(offRecord.headers().lastHeader(PROPAGATION_KEY_BASE64));
-      assertNull(consumeSpan().getTag(KAFKA_CLUSTER_ID));
+      // Tagged whether or not DSM is on
+      assertNotNull(consumeSpan().getTag(KAFKA_CLUSTER_ID));
       assertEquals(0, dataStreams.settledGroupCount());
 
       // remote config enables data streams
@@ -119,7 +120,8 @@ class KafkaDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest
       ConsumerRecord<String, String> offAgainRecord =
           produceAndConsume(producer, consumer, "off again");
       assertNull(offAgainRecord.headers().lastHeader(PROPAGATION_KEY_BASE64));
-      assertNull(consumeSpan().getTag(KAFKA_CLUSTER_ID));
+      // Tagged whether or not DSM is on
+      assertNotNull(consumeSpan().getTag(KAFKA_CLUSTER_ID));
       // Stats stop too: no new group is written once DSM is off
       assertEquals(groupsBeforeOffAgain, dataStreams.settledGroupCount());
     }
@@ -129,7 +131,11 @@ class KafkaDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest
   void classicConsumersKeepTheClusterIdTagWithDataStreamsOff() throws Exception {
     try (KafkaProducer<String, String> producer = newProducer();
         KafkaConsumer<String, String> consumer = newConsumer("classic")) {
-      assertEquals("LegacyKafkaConsumer", consumerDelegateName(consumer));
+      // Renamed ClassicKafkaConsumer in later Kafka versions
+      String delegate = consumerDelegateName(consumer);
+      assertTrue(
+          "LegacyKafkaConsumer".equals(delegate) || "ClassicKafkaConsumer".equals(delegate),
+          delegate);
 
       ConsumerRecord<String, String> record = produceAndConsume(producer, consumer, "classic");
       assertNull(record.headers().lastHeader(PROPAGATION_KEY_BASE64));

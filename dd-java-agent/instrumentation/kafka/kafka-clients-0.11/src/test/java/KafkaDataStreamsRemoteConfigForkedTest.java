@@ -94,7 +94,8 @@ class KafkaDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest
       // data streams is off
       ConsumerRecord<String, String> offRecord = produceAndConsume(producer, consumer, "off");
       assertNull(offRecord.headers().lastHeader(PROPAGATION_KEY_BASE64));
-      assertNull(consumeSpan().getTag(KAFKA_CLUSTER_ID));
+      // Tagged whether or not DSM is on
+      assertNotNull(consumeSpan().getTag(KAFKA_CLUSTER_ID));
       assertEquals(0, dataStreams.settledGroupCount());
 
       // remote config enables data streams
@@ -125,7 +126,8 @@ class KafkaDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest
       ConsumerRecord<String, String> offAgainRecord =
           produceAndConsume(producer, consumer, "off again");
       assertNull(offAgainRecord.headers().lastHeader(PROPAGATION_KEY_BASE64));
-      assertNull(consumeSpan().getTag(KAFKA_CLUSTER_ID));
+      // Tagged whether or not DSM is on
+      assertNotNull(consumeSpan().getTag(KAFKA_CLUSTER_ID));
       // Stats stop too: no new group is written once DSM is off
       assertEquals(groupsBeforeOffAgain, dataStreams.settledGroupCount());
     }

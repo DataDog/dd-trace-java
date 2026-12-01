@@ -98,7 +98,7 @@ public class KafkaConfigHelper {
   public static void storePendingProducerConfig(
       MetadataState state, ProducerConfig producerConfig) {
     state.setPendingConfig(new PendingConfig("kafka_producer", "", producerConfig));
-    log.debug("Stored pending producer config (cluster ID not yet known)");
+    reportIfClusterIdKnown(state, "kafka_producer");
   }
 
   /** Store a consumer config to be reported once the cluster ID is known from metadata. */
@@ -106,7 +106,7 @@ public class KafkaConfigHelper {
       MetadataState state, String consumerGroup, ConsumerConfig consumerConfig) {
     state.setPendingConfig(
         new PendingConfig("kafka_consumer", groupOrEmpty(consumerGroup), consumerConfig));
-    log.debug("Stored pending consumer config (cluster ID not yet known)");
+    reportIfClusterIdKnown(state, "kafka_consumer");
   }
 
   /**
@@ -122,7 +122,19 @@ public class KafkaConfigHelper {
     Map<String, Object> rawConfigCopy = new HashMap<>(rawConfig);
     if (state.setPendingConfigIfAbsent(
         new PendingConfig("kafka_consumer", groupOrEmpty(consumerGroup), rawConfigCopy))) {
-      log.debug("Stored pending raw consumer config (cluster ID not yet known)");
+      reportIfClusterIdKnown(state, "kafka_consumer");
+    }
+  }
+
+  // The client's network thread starts inside its constructor, so a metadata update can record the
+  // cluster ID before the constructor advice stores the config. Report it right away then; the
+  // atomic take in reportPendingConfig makes sure only one of the two threads reports it.
+  private static void reportIfClusterIdKnown(MetadataState state, String type) {
+    String clusterId = state.clusterId;
+    if (clusterId != null) {
+      reportPendingConfig(state, clusterId);
+    } else {
+      log.debug("Stored pending {} config (cluster ID not yet known)", type);
     }
   }
 

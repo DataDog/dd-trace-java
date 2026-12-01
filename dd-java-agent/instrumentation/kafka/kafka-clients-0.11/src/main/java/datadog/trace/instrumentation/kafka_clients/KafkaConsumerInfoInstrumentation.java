@@ -21,7 +21,6 @@ import com.google.auto.service.AutoService;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
-import datadog.trace.api.Config;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.instrumentation.kafka_common.ClusterIdHolder;
@@ -88,6 +87,7 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
     return new String[] {
       packageName + ".KafkaDecorator",
       packageName + ".KafkaConsumerInfo",
+      packageName + ".KafkaConsumerInstrumentationHelper",
       "datadog.trace.instrumentation.kafka_common.ClusterIdHolder",
       "datadog.trace.instrumentation.kafka_common.KafkaConfigHelper",
       "datadog.trace.instrumentation.kafka_common.PendingConfig",
@@ -142,14 +142,14 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
         bootstrapServers = String.join(",", bootstrapServersList);
       }
 
-      // Group-less consumers built while DSM is off aren't stored, so they never get a cluster ID
+      // Keep the metadata even without Data Streams: MetadataInstrumentation records the cluster ID
+      // on it, which consumer spans are tagged with.
       KafkaConsumerInfo kafkaConsumerInfo =
           new KafkaConsumerInfo(normalizedConsumerGroup, metadata, bootstrapServers);
 
       if (kafkaConsumerInfo.getConsumerGroup() != null
-          || (kafkaConsumerInfo.getClientMetadata() != null
-              // Startup config covers consumers built before the tracer is installed
-              && (Config.get().isDataStreamsEnabled() || traceConfig().isDataStreamsEnabled()))) {
+          || kafkaConsumerInfo.getClientMetadata() != null
+          || kafkaConsumerInfo.getBootstrapServers() != null) {
         InstrumentationContext.get(KafkaConsumer.class, KafkaConsumerInfo.class)
             .put(consumer, kafkaConsumerInfo);
         if (coordinator != null) {
@@ -179,24 +179,28 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
         @Advice.FieldValue("metadata") Metadata metadata,
         @Advice.FieldValue("coordinator") ConsumerCoordinator coordinator,
         @Advice.Argument(0) Map<String, Object> consumerConfig) {
+      if (InstrumentationContext.get(KafkaConsumer.class, KafkaConsumerInfo.class).get(consumer)
+          != null) {
+        // This constructor delegated to the ConsumerConfig one, whose advice already captured the
+        // parsed config.
+        return;
+      }
       Object groupID = consumerConfig.get(ConsumerConfig.GROUP_ID_CONFIG);
       String consumerGroup = groupID instanceof String ? (String) groupID : null;
       String normalizedConsumerGroup =
           consumerGroup != null && !consumerGroup.isEmpty() ? consumerGroup : null;
 
-      String bootstrapServers = null;
-      Object bootstrapServersObj = consumerConfig.get(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG);
-      if (bootstrapServersObj instanceof String) {
-        bootstrapServers = (String) bootstrapServersObj;
-      }
-      // Group-less consumers built while DSM is off aren't stored, so they never get a cluster ID
+      String bootstrapServers =
+          KafkaConsumerInstrumentationHelper.bootstrapServers(
+              consumerConfig.get(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG));
+      // Keep the metadata even without Data Streams: MetadataInstrumentation records the cluster ID
+      // on it, which consumer spans are tagged with.
       KafkaConsumerInfo kafkaConsumerInfo =
           new KafkaConsumerInfo(normalizedConsumerGroup, metadata, bootstrapServers);
 
       if (kafkaConsumerInfo.getConsumerGroup() != null
-          || (kafkaConsumerInfo.getClientMetadata() != null
-              // Startup config covers consumers built before the tracer is installed
-              && (Config.get().isDataStreamsEnabled() || traceConfig().isDataStreamsEnabled()))) {
+          || kafkaConsumerInfo.getClientMetadata() != null
+          || kafkaConsumerInfo.getBootstrapServers() != null) {
         InstrumentationContext.get(KafkaConsumer.class, KafkaConsumerInfo.class)
             .put(consumer, kafkaConsumerInfo);
         if (coordinator != null) {
@@ -205,12 +209,11 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
         }
       }
 
-      // Captured even with DSM off; only reported while DSM is enabled
+      // Captured even with DSM off; only reported while DSM is enabled. Only Kafka 2.7.x, which
+      // lacks the ConsumerConfig constructor, gets here: it stores a copy of the raw map
       MetadataState state =
           InstrumentationContext.get(Metadata.class, MetadataState.class)
               .getOrCreate(metadata, MetadataState::new);
-      // Delegating to the ConsumerConfig constructor already stored that config; only Kafka 2.7.x,
-      // which lacks that constructor, stores a copy of the raw map
       KafkaConfigHelper.storePendingConsumerConfigIfAbsent(
           state, normalizedConsumerGroup, consumerConfig);
     }

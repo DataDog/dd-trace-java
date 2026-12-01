@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
-
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.instrumentation.kafka_common.MetadataState;
 import java.util.Optional;
@@ -18,9 +16,7 @@ public class KafkaConsumerInstrumentationHelper {
   public static String extractClusterId(
       KafkaConsumerInfo kafkaConsumerInfo,
       ContextStore<Metadata, MetadataState> metadataContextStore) {
-    if (kafkaConsumerInfo != null
-        && (!kafkaConsumerInfo.isClusterIdForDataStreamsOnly()
-            || traceConfig().isDataStreamsEnabled())) {
+    if (kafkaConsumerInfo != null) {
       Optional<Metadata> metadata = kafkaConsumerInfo.getmetadata();
       if (metadata.isPresent()) {
         MetadataState state = metadataContextStore.get(metadata.get());

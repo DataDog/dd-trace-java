@@ -1,8 +1,5 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
-
-import datadog.trace.api.Config;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.instrumentation.kafka_common.KafkaConfigHelper;
 import datadog.trace.instrumentation.kafka_common.MetadataState;
@@ -24,13 +21,19 @@ public class ConstructorAdvice {
       @Advice.FieldValue("offsetCommitCallbackInvoker")
           OffsetCommitCallbackInvoker offsetCommitCallbackInvoker,
       @Advice.FieldValue("metadata") Metadata metadata) {
-    ConsumerGroupMetadata groupMetadata = consumer.groupMetadata();
     String consumerGroup = consumerConfig.getString(ConsumerConfig.GROUP_ID_CONFIG);
     String normalizedConsumerGroup =
         consumerGroup != null && !consumerGroup.isEmpty() ? consumerGroup : null;
     if (normalizedConsumerGroup == null) {
-      if (groupMetadata != null) {
-        normalizedConsumerGroup = groupMetadata.groupId();
+      try {
+        // groupMetadata() throws InvalidGroupIdException for a consumer without a group, which
+        // would otherwise drop the bootstrap servers and cluster ID too
+        ConsumerGroupMetadata groupMetadata = consumer.groupMetadata();
+        if (groupMetadata != null) {
+          normalizedConsumerGroup = groupMetadata.groupId();
+        }
+      } catch (RuntimeException ignored) {
+        // no consumer group
       }
     }
     List<String> bootstrapServersList =
@@ -39,15 +42,15 @@ public class ConstructorAdvice {
     if (bootstrapServersList != null && !bootstrapServersList.isEmpty()) {
       bootstrapServers = String.join(",", bootstrapServersList);
     }
-    // Group-less consumers built while DSM is off aren't stored, so they never get a cluster ID
+    // Keep the metadata even without Data Streams: MetadataInstrumentation records the cluster
+    // ID on it, which consumer spans are tagged with.
     KafkaConsumerInfo kafkaConsumerInfo =
-        new KafkaConsumerInfo(normalizedConsumerGroup, metadata, bootstrapServers, true);
+        new KafkaConsumerInfo(normalizedConsumerGroup, metadata, bootstrapServers);
     // new - searching context for ConsumerDelegate and OffsetCommitCallbackInvoker instead of
     // ConsumerCoordinator and KafkaConsumer
     if (kafkaConsumerInfo.getConsumerGroup().isPresent()
-        // Startup config covers consumers built before the tracer is installed
-        || (kafkaConsumerInfo.getmetadata().isPresent()
-            && (Config.get().isDataStreamsEnabled() || traceConfig().isDataStreamsEnabled()))) {
+        || kafkaConsumerInfo.getmetadata().isPresent()
+        || kafkaConsumerInfo.getBootstrapServers().isPresent()) {
       InstrumentationContext.get(ConsumerDelegate.class, KafkaConsumerInfo.class)
           .put(consumer, kafkaConsumerInfo);
     }
