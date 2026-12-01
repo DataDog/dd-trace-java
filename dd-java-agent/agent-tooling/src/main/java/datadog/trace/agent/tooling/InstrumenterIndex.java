@@ -13,6 +13,7 @@ import static java.util.Collections.singletonList;
 import datadog.trace.agent.tooling.bytebuddy.SharedTypePools;
 import datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers;
 import datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyTriggers;
+import datadog.trace.agent.tooling.bytebuddy.matcher.MemoizedMarkers;
 import datadog.trace.util.Strings;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -40,6 +41,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import javax.annotation.Nullable;
+import net.bytebuddy.matcher.ElementMatcher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -603,13 +605,18 @@ final class InstrumenterIndex {
     Set<String> triggers = new LinkedHashSet<>();
     for (Instrumenter member : module.typeInstrumentations()) {
       if (member instanceof Instrumenter.ForTypeHierarchy) {
-        Set<String> required =
-            HierarchyTriggers.requiredSupertypes(
-                ((Instrumenter.ForTypeHierarchy) member).hierarchyMatcher());
+        ElementMatcher<?> matcher = ((Instrumenter.ForTypeHierarchy) member).hierarchyMatcher();
+        // a matched type must have one of these in its hierarchy, so the module does load...
+        Set<String> required = HierarchyTriggers.requiredSupertypes(matcher);
         if (null == required || required.isEmpty()) {
           return null;
         }
-        triggers.addAll(required);
+        // ...and it must load before any type whose memo its matchers read is memoized
+        Set<String> all = HierarchyTriggers.allSupertypeNames(matcher);
+        if (null == all) {
+          return null;
+        }
+        triggers.addAll(all);
       }
     }
     if (triggers.size() > MAX_LIST_SIZE) {
@@ -765,10 +772,42 @@ final class InstrumenterIndex {
       if (null == hierarchyTriggers(module)) {
         return false; // a hierarchy member whose supertype requirement isn't known
       }
+      if (createsMemoizedMatchers(members)) {
+        return false;
+      }
       return module.contextStore().isEmpty() || canSetUpContextStoresLazily(module);
     } catch (Throwable e) {
       return false;
     }
+  }
+
+  /**
+   * Whether the members match with memoized matchers: a structure matcher, or a method matcher such
+   * as {@code hasSuperMethod}. Memoized matchers read per-type results that may have been computed
+   * before a lazily loaded module created them (a type is memoized as a supertype before it's
+   * loaded itself), so such modules stay eager.
+   */
+  static boolean createsMemoizedMatchers(List<Instrumenter> members) {
+    for (Instrumenter member : members) {
+      if (member instanceof Instrumenter.WithTypeStructure
+          && MemoizedMarkers.containsMemoized(
+              ((Instrumenter.WithTypeStructure) member).structureMatcher())) {
+        return true;
+      }
+      if (member instanceof Instrumenter.HasMethodAdvice) {
+        boolean[] memoized = {false};
+        ((Instrumenter.HasMethodAdvice) member)
+            .methodAdvice((matcher, adviceClass, additionalAdviceClasses) -> {
+              if (MemoizedMarkers.containsMemoized(matcher)) {
+                memoized[0] = true;
+              }
+            });
+        if (memoized[0]) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   static boolean decodeModuleNeedsEarlyLoad(byte flags) {
@@ -1018,8 +1057,8 @@ final class InstrumenterIndex {
 
       Path indexDir = Paths.get(args[0]).toAbsolutePath();
 
-      // satisfy some instrumenters that cache matchers in initializers
-      // (the recording supplier behaves like the simple checks, and also records supertype names)
+      // satisfy some instrumenters that cache matchers in initializers; the recording supplier
+      // behaves like the simple checks, records supertype names and marks memoized matchers
       HierarchyMatchers.registerIfAbsent(HierarchyTriggers.recordingSupplier());
       SharedTypePools.registerIfAbsent(SharedTypePools.simpleCache());
 
