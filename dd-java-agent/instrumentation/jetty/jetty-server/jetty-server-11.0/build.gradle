@@ -16,6 +16,8 @@ tracerJava {
 }
 
 addTestSuiteForDir('latestDepTest', 'test')
+sourceSets.test.java.srcDir '../src/test/shared/java'
+sourceSets.latestDepTest.java.srcDir '../src/test/shared/java'
 
 dependencies {
   main_java11CompileOnly ("org.eclipse.jetty:jetty-server:11.0.0") {
