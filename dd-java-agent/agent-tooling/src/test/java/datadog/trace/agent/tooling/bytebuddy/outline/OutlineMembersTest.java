@@ -1,0 +1,178 @@
+package datadog.trace.agent.tooling.bytebuddy.outline;
+
+import static java.lang.annotation.RetentionPolicy.RUNTIME;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+
+import datadog.instrument.classmatch.ClassFile;
+import datadog.trace.agent.tooling.bytebuddy.ClassFileLocators;
+import java.io.IOException;
+import java.lang.annotation.Retention;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.List;
+import net.bytebuddy.description.annotation.AnnotationDescription;
+import net.bytebuddy.description.field.FieldDescription;
+import net.bytebuddy.description.method.MethodDescription;
+import net.bytebuddy.description.type.TypeDescription;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+class OutlineMembersTest {
+
+  @Retention(RUNTIME)
+  @interface Marker {}
+
+  @SuppressWarnings("unused")
+  static class Sample {
+    static final int CONSTANT = 1;
+    private String name;
+    protected long[] values;
+
+    Sample() {}
+
+    @Marker
+    public String name() {
+      return name;
+    }
+
+    int sum(int a, int b) {
+      return a + b;
+    }
+
+    @Marker
+    private static void helper() {}
+  }
+
+  @BeforeAll
+  static void prepareAnnotationOfInterest() {
+    AnnotationOutline.prepareAnnotationOutline(Marker.class.getName());
+  }
+
+  @Test
+  void flyweightVisitsMatchAdaptedMembers() throws IOException {
+    byte[] bytecode = bytecode(Sample.class);
+    TypeOutline expected = new TypeOutline(ClassFile.outline(bytecode));
+    List<String> expectedFields = describeFields(expected.getDeclaredFields());
+    List<String> expectedMethods = describeMethods(expected.getDeclaredMethods());
+
+    TypeOutline pending = new TypeOutline(ClassFile.outline(bytecode));
+    assertEquals(expectedFields, visitFields(pending));
+    assertEquals(expectedMethods, visitMethods(pending));
+  }
+
+  @Test
+  void flyweightVisitsThroughCachingType() throws IOException {
+    byte[] bytecode = bytecode(Sample.class);
+    TypeOutline expected = new TypeOutline(ClassFile.outline(bytecode));
+
+    CachingType cached = new CachingType(new TypeOutline(ClassFile.outline(bytecode)));
+    assertEquals(describeFields(expected.getDeclaredFields()), visitFields(cached));
+    assertEquals(describeMethods(expected.getDeclaredMethods()), visitMethods(cached));
+  }
+
+  @Test
+  void adaptedMembersAreVisitedFromTheirLists() throws IOException {
+    TypeOutline outline = new TypeOutline(ClassFile.outline(bytecode(Sample.class)));
+    List<String> adapted = describeMethods(outline.getDeclaredMethods());
+
+    List<Object> visited = new ArrayList<>();
+    OutlineMembers.visitMethods(
+        outline, new BitSet(), new BitSet(), (ids, m, memo) -> visited.add(m));
+
+    assertEquals(adapted.size(), visited.size());
+    for (int i = 0; i < visited.size(); i++) {
+      assertSame(outline.getDeclaredMethods().get(i), visited.get(i));
+    }
+  }
+
+  @Test
+  void contextIsPassedThrough() throws IOException {
+    TypeOutline outline = new TypeOutline(ClassFile.outline(bytecode(Sample.class)));
+    BitSet ids = new BitSet();
+    BitSet memo = new BitSet();
+    OutlineMembers.visitFields(
+        outline,
+        ids,
+        memo,
+        (i, f, m) -> {
+          assertSame(ids, i);
+          assertSame(memo, m);
+        });
+  }
+
+  private static List<String> visitFields(TypeDescription type) {
+    List<String> seen = new ArrayList<>();
+    OutlineMembers.visitFields(
+        type,
+        new BitSet(),
+        new BitSet(),
+        (ids, f, memo) -> seen.add(describe((FieldDescription.InDefinedShape) f)));
+    return seen;
+  }
+
+  private static List<String> visitMethods(TypeDescription type) {
+    List<String> seen = new ArrayList<>();
+    OutlineMembers.visitMethods(
+        type,
+        new BitSet(),
+        new BitSet(),
+        (ids, m, memo) -> seen.add(describe((MethodDescription.InDefinedShape) m)));
+    return seen;
+  }
+
+  private static List<String> describeFields(List<FieldDescription.InDefinedShape> fields) {
+    List<String> out = new ArrayList<>();
+    for (FieldDescription.InDefinedShape f : fields) {
+      out.add(describe(f));
+    }
+    return out;
+  }
+
+  private static List<String> describeMethods(List<MethodDescription.InDefinedShape> methods) {
+    List<String> out = new ArrayList<>();
+    for (MethodDescription.InDefinedShape m : methods) {
+      out.add(describe(m));
+    }
+    return out;
+  }
+
+  private static String describe(FieldDescription.InDefinedShape f) {
+    return f.getModifiers()
+        + " "
+        + f.getActualName()
+        + " "
+        + f.getDescriptor()
+        + " "
+        + annotations(f.getDeclaredAnnotations())
+        + " "
+        + f.getDeclaringType().getTypeName();
+  }
+
+  private static String describe(MethodDescription.InDefinedShape m) {
+    return m.getModifiers()
+        + " "
+        + m.getInternalName()
+        + m.getDescriptor()
+        + " "
+        + annotations(m.getDeclaredAnnotations())
+        + " params="
+        + m.getParameters().size()
+        + " "
+        + m.getDeclaringType().getTypeName();
+  }
+
+  private static List<String> annotations(List<? extends AnnotationDescription> annotations) {
+    List<String> names = new ArrayList<>();
+    for (AnnotationDescription a : annotations) {
+      names.add(a.getAnnotationType().getName());
+    }
+    return names;
+  }
+
+  private static byte[] bytecode(Class<?> type) throws IOException {
+    return ClassFileLocators.classFileLocator(OutlineMembersTest.class.getClassLoader())
+        .locate(type.getName())
+        .resolve();
+  }
+}
