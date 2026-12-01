@@ -119,10 +119,10 @@ final class StreamSiteGenerator {
   }
 
   private static String termArgDesc(Terminal t) {
-    String d = t.desc;
-    if (t == Terminal.TO_LIST || t == Terminal.TO_SET || t == Terminal.JOINING)
-      return null; // collector unused when fused
-    return d.startsWith("()") ? null : d.substring(1, d.indexOf(')'));
+    if (t == Terminal.TO_LIST || t == Terminal.TO_SET || t == Terminal.JOINING) {
+      return null; // the collector isn't used when fused
+    }
+    return t.argDesc();
   }
 
   private static String flag(Terminal t) {
@@ -279,7 +279,7 @@ final class StreamSiteGenerator {
     MethodVisitor mv = cw.visitMethod(ACC_STATIC, "fuse", desc, null, null);
     mv.visitCode();
     int nOps = shape.ops.size();
-    String termArg = t.desc.startsWith("()") ? null : t.desc.substring(1, t.desc.indexOf(')'));
+    String termArg = t.argDesc();
     int termSlot = 1 + nOps;
     int k = termSlot + (termArg != null ? 1 : 0), sp = k + 1, str = k + 1, n = k + 2, idx = k + 3;
     Type ret = Type.getReturnType(desc);

@@ -65,6 +65,63 @@ public class Cases {
     }
   }
 
+  static Map<Integer, Integer> filled(Map<Integer, Integer> map) {
+    for (int i = 1; i <= 6; i++) {
+      map.put(i, i * 10);
+    }
+    return map;
+  }
+
+  static Object entries(Map<Integer, Integer> map) {
+    return map.entrySet().stream()
+        .map(e -> log("e" + e.getKey(), e.getKey() + e.getValue()))
+        .collect(Collectors.toList());
+  }
+
+  /** The lambda modifies the map behind a key-set stream during traversal. */
+  static Object interfereMap(String kind, String pipeline, int at, Map<Integer, Integer> map) {
+    filled(map);
+    Consumer<Integer> m =
+        x -> {
+          if (x != at) {
+            return;
+          }
+          switch (kind) {
+            case "put":
+              map.put(100, 1000);
+              break;
+            case "remove":
+              map.remove(6);
+              break;
+            case "clear":
+              map.clear();
+              break;
+            default:
+              break;
+          }
+        };
+    Object r;
+    if (pipeline.equals("collect")) {
+      r =
+          map.keySet().stream()
+              .filter(x -> {
+                LOG.add("k" + x);
+                m.accept(x);
+                return x % 2 == 0;
+              })
+              .collect(Collectors.toList());
+    } else {
+      r =
+          map.keySet().stream()
+              .anyMatch(x -> {
+                LOG.add("q" + x);
+                m.accept(x);
+                return x == 99;
+              });
+    }
+    return r + " map=" + map;
+  }
+
   static List<Integer> nums() {
     return new ArrayList<>(Arrays.asList(1, 2, 3, 4, 5, 6));
   }
@@ -307,6 +364,10 @@ public class Cases {
     sources.put("MyColl(fallback)", MyColl::new);
     sources.put("unmodifiable(fallback)", () -> Collections.unmodifiableList(nums()));
     sources.put("empty", ArrayList::new);
+    sources.put("HashMap.keySet", () -> filled(new HashMap<>()).keySet());
+    sources.put("HashMap.values", () -> filled(new HashMap<>()).values());
+    sources.put("LinkedHashMap.keySet", () -> filled(new LinkedHashMap<>()).keySet());
+    sources.put("LinkedHashMap.values", () -> filled(new LinkedHashMap<>()).values());
     for (Map.Entry<String, Supplier<Collection<Integer>>> s : sources.entrySet()) {
       Supplier<Collection<Integer>> src = s.getValue();
       String n = s.getKey();
@@ -330,6 +391,20 @@ public class Cases {
       cases.put("wordCode/" + w, () -> wordCode(w));
       cases.put("charsToList/" + w, () -> charsToList(w));
       cases.put("charsJoinCharSequence/" + w, () -> charsJoinCharSequence(w));
+    }
+    cases.put("entries/HashMap", () -> entries(filled(new HashMap<>())));
+    cases.put("entries/LinkedHashMap", () -> entries(filled(new LinkedHashMap<>())));
+    for (String kind : new String[] {"none", "put", "remove", "clear"}) {
+      for (String p : new String[] {"collect", "any"}) {
+        for (int at : new int[] {1, 3, 6}) {
+          cases.put(
+              "interfereMap/HashMap/" + kind + "/" + p + "@" + at,
+              () -> interfereMap(kind, p, at, new HashMap<>()));
+          cases.put(
+              "interfereMap/LinkedHashMap/" + kind + "/" + p + "@" + at,
+              () -> interfereMap(kind, p, at, new LinkedHashMap<>()));
+        }
+      }
     }
     cases.put("nullSource", Cases::nullSource);
     cases.put("nullString", Cases::nullString);

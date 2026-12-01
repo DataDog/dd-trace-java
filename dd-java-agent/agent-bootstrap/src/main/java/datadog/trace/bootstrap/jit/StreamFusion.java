@@ -6,6 +6,7 @@ import java.lang.invoke.ConstantCallSite;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import java.util.LinkedList;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.IntFunction;
@@ -41,11 +43,24 @@ import java.util.stream.Stream;
 public final class StreamFusion {
   private StreamFusion() {}
 
-  private static final Map<Integer, byte[]> SITE_BYTES = new ConcurrentHashMap<>();
-  private static final Map<Integer, String> SITE_NAMES = new ConcurrentHashMap<>();
+  /**
+   * Site classes of one class loader: generated but not yet defined, and already defined. Holds
+   * nothing that refers back to the loader, so it doesn't keep the loader alive.
+   */
+  private static final class LoaderSites {
+    final Map<Integer, String> names = new ConcurrentHashMap<>();
+    final Map<Integer, byte[]> bytes = new ConcurrentHashMap<>();
+    final Map<Integer, WeakReference<Class<?>>> defined = new ConcurrentHashMap<>();
 
-  /** Site classes already defined; the JVM may run a call site's bootstrap on several threads. */
-  private static final Map<Integer, Class<?>> DEFINED = new ConcurrentHashMap<>();
+    /**
+     * Serializes defining this loader's site classes; registration never takes it, because it can
+     * run while class loading holds the loader's own lock.
+     */
+    final Object defineLock = new Object();
+  }
+
+  /** Keyed weakly by class loader, so fused sites never keep an application loader alive. */
+  private static final Map<ClassLoader, LoaderSites> SITES = new WeakHashMap<>();
 
   /**
    * JDK collections whose {@code stream()} is {@code Collection.stream()} and whose own spliterator
@@ -73,12 +88,19 @@ public final class StreamFusion {
           "java.util.ImmutableCollections$List12",
           "java.util.ImmutableCollections$ListN",
           "java.util.ImmutableCollections$Set12",
-          "java.util.ImmutableCollections$SetN"
+          "java.util.ImmutableCollections$SetN",
+          // map views: Collection.stream(), and late-binding (or iterator-based) spliterators
+          "java.util.HashMap$KeySet",
+          "java.util.HashMap$Values",
+          "java.util.HashMap$EntrySet",
+          "java.util.LinkedHashMap$LinkedKeySet",
+          "java.util.LinkedHashMap$LinkedValues",
+          "java.util.LinkedHashMap$LinkedEntrySet"
         }) {
       try {
         TRUSTED.add(Class.forName(name, false, null)); // JDK class, no initialization
       } catch (ClassNotFoundException ignored) {
-        // not present before Java 9
+        // not present on every JDK (the immutable collections arrived in Java 9)
       }
     }
 
@@ -125,15 +147,41 @@ public final class StreamFusion {
     }
   }
 
-  /** Registers the class generated for a call site, before the class containing it is defined. */
-  public static void register(int siteId, String binaryName, byte[] classBytes) {
-    SITE_NAMES.put(siteId, binaryName);
-    SITE_BYTES.put(siteId, classBytes);
+  /**
+   * Registers the class generated for a call site, once the rewrite of the class containing it has
+   * succeeded and before that class is defined.
+   */
+  public static void register(
+      ClassLoader loader, int siteId, String binaryName, byte[] classBytes) {
+    LoaderSites sites = sitesFor(loader, true);
+    sites.names.put(siteId, binaryName);
+    sites.bytes.put(siteId, classBytes);
   }
 
-  /** Number of site classes defined so far, i.e. fused sites that have run. */
+  /** Number of site classes defined and still alive, i.e. fused sites that have run. */
   public static int definedSites() {
-    return DEFINED.size();
+    int count = 0;
+    synchronized (SITES) {
+      for (LoaderSites sites : SITES.values()) {
+        for (WeakReference<Class<?>> site : sites.defined.values()) {
+          if (null != site.get()) {
+            count++;
+          }
+        }
+      }
+    }
+    return count;
+  }
+
+  private static LoaderSites sitesFor(ClassLoader loader, boolean create) {
+    synchronized (SITES) {
+      LoaderSites sites = SITES.get(loader);
+      if (null == sites && create) {
+        sites = new LoaderSites();
+        SITES.put(loader, sites);
+      }
+      return sites;
+    }
   }
 
   /**
@@ -213,41 +261,41 @@ public final class StreamFusion {
   /**
    * Links a fused terminal to its site class, defined once in the caller's package and loader. Each
    * site has its own class, so the user's functions are called from per-site code with per-site
-   * type profiles.
+   * type profiles. The JVM may run a site's bootstrap on several threads at once; they all link to
+   * the same class.
    */
   public static CallSite bootstrap(
       MethodHandles.Lookup caller, String name, MethodType type, int siteId) throws Throwable {
-    Class<?> site = DEFINED.get(siteId);
-    if (null == site) {
-      synchronized (DEFINED) {
-        site = DEFINED.get(siteId);
-        if (null == site) {
-          site = define(caller, siteId);
-          DEFINED.put(siteId, site);
-          SITE_BYTES.remove(siteId);
-          SITE_NAMES.remove(siteId);
+    Class<?> host = caller.lookupClass();
+    LoaderSites sites = sitesFor(host.getClassLoader(), false);
+    if (null == sites) {
+      throw new IllegalStateException("No fused stream sites registered for " + host.getName());
+    }
+    Class<?> site;
+    synchronized (sites.defineLock) {
+      WeakReference<Class<?>> defined = sites.defined.get(siteId);
+      site = null == defined ? null : defined.get();
+      if (null == site) {
+        byte[] bytes = sites.bytes.remove(siteId);
+        String binaryName = sites.names.remove(siteId);
+        if (null == bytes) {
+          throw new IllegalStateException("No fused stream site registered for id " + siteId);
         }
+        site = define(caller, binaryName, bytes);
+        sites.defined.put(siteId, new WeakReference<Class<?>>(site));
       }
     }
     return new ConstantCallSite(caller.findStatic(site, "fuse", type));
   }
 
-  private static Class<?> define(MethodHandles.Lookup caller, int siteId) throws Throwable {
-    byte[] bytes = SITE_BYTES.get(siteId);
-    if (null == bytes) {
-      throw new IllegalStateException("No fused stream site registered for id " + siteId);
-    }
+  private static Class<?> define(MethodHandles.Lookup caller, String binaryName, byte[] bytes)
+      throws Throwable {
     if (null != LOOKUP_DEFINE) {
       return (Class<?>) LOOKUP_DEFINE.invoke(caller, bytes);
     }
     Class<?> host = caller.lookupClass();
     return (Class<?>)
         LOADER_DEFINE.invoke(
-            host.getClassLoader(),
-            SITE_NAMES.get(siteId),
-            bytes,
-            0,
-            bytes.length,
-            host.getProtectionDomain());
+            host.getClassLoader(), binaryName, bytes, 0, bytes.length, host.getProtectionDomain());
   }
 }

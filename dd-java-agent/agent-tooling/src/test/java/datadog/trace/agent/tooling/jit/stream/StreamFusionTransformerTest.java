@@ -1,6 +1,7 @@
 package datadog.trace.agent.tooling.jit.stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.bootstrap.jit.StreamFusion;
@@ -107,6 +108,33 @@ class StreamFusionTransformerTest {
       assertEquals(expected, run.invoke(null), "round " + round);
       assertTrue(loader.rewrittenClasses > 0, "fixture was rewritten");
     }
+  }
+
+  @Test
+  void trustedSourcesAreFusedNotWrapped() {
+    java.util.Map<Integer, Integer> hash = new java.util.HashMap<>();
+    java.util.Map<Integer, Integer> linked = new java.util.LinkedHashMap<>();
+    hash.put(1, 1);
+    linked.put(1, 1);
+    for (java.util.Collection<?> trusted :
+        java.util.Arrays.<java.util.Collection<?>>asList(
+            new java.util.ArrayList<>(),
+            new java.util.LinkedList<>(),
+            new java.util.HashSet<>(),
+            new java.util.LinkedHashSet<>(),
+            java.util.Arrays.asList(1, 2),
+            hash.keySet(),
+            hash.values(),
+            hash.entrySet(),
+            linked.keySet(),
+            linked.values(),
+            linked.entrySet())) {
+      assertSame(trusted, StreamFusion.source(trusted), trusted.getClass().getName());
+    }
+    // a wrapper whose stream() delegates to another collection must not be trusted
+    assertTrue(
+        StreamFusion.source(java.util.Collections.unmodifiableList(new java.util.ArrayList<>()))
+            instanceof StreamFusion.Fallback);
   }
 
   private static String withoutNullPointerMessages(String output) {
