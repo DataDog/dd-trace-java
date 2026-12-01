@@ -6,6 +6,7 @@ import org.apache.kafka.clients.admin.AdminClient
 import org.apache.kafka.clients.admin.AdminClientConfig
 import org.apache.kafka.clients.admin.DescribeClusterResult
 import org.apache.kafka.clients.consumer.ConsumerConfig
+import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.ConsumerRecords
 import org.apache.kafka.clients.consumer.KafkaConsumer
 import org.apache.kafka.clients.producer.KafkaProducer
@@ -28,6 +29,7 @@ import org.apache.kafka.connect.storage.FileOffsetBackingStore
 import org.apache.kafka.connect.storage.KafkaStatusBackingStore
 import org.apache.kafka.connect.util.Callback
 import org.apache.kafka.connect.util.ConnectorTaskId
+import org.apache.kafka.connect.util.KafkaBasedLog
 import org.springframework.kafka.test.EmbeddedKafkaBroker
 import spock.lang.Shared
 
@@ -41,17 +43,14 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
   private static final String SPAWNED_TOPIC = 'spawned-test-topic'
   private static final String NORMAL_TOPIC = 'normal-test-topic'
   private static final String STATUS_TOPIC = 'test-cluster-status'
-  // MirrorMaker 2 and default-named Connect topics that are matched by name, not config
-  private static final List<String> NAMED_INTERNAL_TOPICS = [
-    'mm2-offset-syncs.source.internal',
-    'source.checkpoints.internal',
-    'heartbeats',
-    'source.heartbeats',
-    '_connect-offsets'
-  ]
+  private static final String LOG_TOPIC = 'orders-connector-offsets'
+  // MirrorMaker 2 topics written by task producers, matched by name
+  private static final List<String> NAMED_INTERNAL_TOPICS = ['mm2-offset-syncs.source.internal', 'source.checkpoints.internal']
+  // Topics that only look internal, so they keep their checkpoints
+  private static final List<String> KEPT_TOPICS = [NORMAL_TOPIC, 'heartbeats', 'source.heartbeats', '_connect-offsets']
 
   @Shared
-  EmbeddedKafkaBroker embeddedKafka = new EmbeddedKafkaBroker(1, false, 1, [SOURCE_TOPIC, SINK_TOPIC, SPAWNED_TOPIC, NORMAL_TOPIC] + NAMED_INTERNAL_TOPICS as String[])
+  EmbeddedKafkaBroker embeddedKafka = new EmbeddedKafkaBroker(1, false, 1, [SOURCE_TOPIC, SINK_TOPIC, SPAWNED_TOPIC, LOG_TOPIC] + NAMED_INTERNAL_TOPICS + KEPT_TOPICS as String[])
 
   def setupSpec() {
     embeddedKafka.afterPropertiesSet() // Initializes the broker
@@ -386,7 +385,7 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
       (DistributedConfig.STATUS_STORAGE_REPLICATION_FACTOR_CONFIG): '1',
       (DistributedConfig.STATUS_STORAGE_PARTITIONS_CONFIG)       : '1'
     ]
-    // Reading the worker config registers the configured internal topic names
+    // The status store's KafkaBasedLog registers its topic
     DistributedConfig distributedConfig = new DistributedConfig(distributedProps)
     JsonConverter internalConverter = new JsonConverter()
     internalConverter.configure(['schemas.enable': 'false'], false)
@@ -414,24 +413,24 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     for (int i = 0; i < 100 && statusStore.get(taskId) == null; i++) {
       Thread.sleep(100)
     }
-    for (String topic : NAMED_INTERNAL_TOPICS) {
-      producer.send(new ProducerRecord<>(topic, "key", "internal"))
+    List<String> allTopics = NAMED_INTERNAL_TOPICS + KEPT_TOPICS
+    for (String topic : allTopics) {
+      producer.send(new ProducerRecord<>(topic, "key", "value"))
     }
-    producer.send(new ProducerRecord<>(NORMAL_TOPIC, "key", "normal"))
     producer.flush()
 
-    consumer.subscribe(NAMED_INTERNAL_TOPICS + [NORMAL_TOPIC])
+    consumer.subscribe(allTopics)
     Set<String> consumedTopics = []
-    for (int i = 0; i < 20 && consumedTopics.size() < NAMED_INTERNAL_TOPICS.size() + 1; i++) {
+    for (int i = 0; i < 20 && consumedTopics.size() < allTopics.size(); i++) {
       consumer.poll(Duration.ofSeconds(1)).each { consumedTopics.add(it.topic()) }
     }
     consumer.commitSync()
 
     then:
     statusStore.get(taskId) != null
-    consumedTopics == (NAMED_INTERNAL_TOPICS + [NORMAL_TOPIC]) as Set
-    // The normal topic still gets a full pathway, which also means the earlier points were flushed
-    waitForPathway(NORMAL_TOPIC, "internal-topics-consumer").size() == 2
+    consumedTopics == allTopics as Set
+    // The kept topics still get full pathways, which also means the earlier points were flushed
+    KEPT_TOPICS.every { waitForPathway(it, "internal-topics-consumer").size() == 2 }
     List<String> internalTopics = NAMED_INTERNAL_TOPICS + [STATUS_TOPIC]
     TEST_DATA_STREAMS_WRITER.groups.findAll { group ->
       internalTopics.any { group.tags.hasAllTags("topic:" + it) }
@@ -444,6 +443,49 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     consumer?.close()
     producer?.close()
     statusStore?.stop()
+  }
+
+  def "test any KafkaBasedLog topic gets no checkpoints"() {
+    // Connect builds a KafkaBasedLog for a connector's own offsets.storage.topic too, whose
+    // name is in no worker config
+    String bootstrapServers = embeddedKafka.getBrokersAsString()
+    Map<String, Object> producerProps = [
+      (ProducerConfig.BOOTSTRAP_SERVERS_CONFIG)     : bootstrapServers,
+      (ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG)  : 'org.apache.kafka.common.serialization.StringSerializer',
+      (ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG): 'org.apache.kafka.common.serialization.StringSerializer'
+    ]
+    Map<String, Object> consumerProps = [
+      (ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG)       : bootstrapServers,
+      (ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG)  : 'org.apache.kafka.common.serialization.StringDeserializer',
+      (ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG): 'org.apache.kafka.common.serialization.StringDeserializer'
+    ]
+    List<String> readValues = [].asSynchronized()
+    Callback<ConsumerRecord<String, String>> consumed = new Callback<ConsumerRecord<String, String>>() {
+      @Override
+      void onCompletion(Throwable error, ConsumerRecord<String, String> record) {
+        readValues.add(record.value())
+      }
+    }
+    KafkaBasedLog<String, String> log =
+    new KafkaBasedLog<>(LOG_TOPIC, producerProps, consumerProps, consumed, Time.SYSTEM, {} as Runnable)
+    log.start()
+
+    when:
+    log.send("key", "offset")
+    log.readToEnd().get(10, TimeUnit.SECONDS)
+    // A normal topic flushes the points recorded so far
+    KafkaProducer<String, String> producer = new KafkaProducer<>(producerProps)
+    producer.send(new ProducerRecord<>(NORMAL_TOPIC, "key", "normal")).get(10, TimeUnit.SECONDS)
+    producer.close()
+
+    then:
+    readValues == ["offset"]
+    waitForGroup(null, "direction:out", "topic:" + NORMAL_TOPIC, "type:kafka") != null
+    TEST_DATA_STREAMS_WRITER.groups.findAll { it.tags.hasAllTags("topic:" + LOG_TOPIC) }.isEmpty()
+    TEST_DATA_STREAMS_WRITER.backlogs.findAll { it.hasAllTags("topic:" + LOG_TOPIC) }.isEmpty()
+
+    cleanup:
+    log?.stop()
   }
 
   private static String getClusterId(String bootstrapServers) {

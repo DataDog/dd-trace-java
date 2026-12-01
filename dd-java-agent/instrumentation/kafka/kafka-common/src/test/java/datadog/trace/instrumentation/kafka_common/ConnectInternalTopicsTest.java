@@ -10,15 +10,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class ConnectInternalTopicsTest {
   private static final String[] INTERNAL_NAMES = {
-    "_connect-offsets",
-    "_connect_status",
     "mm2-offset-syncs.source.internal",
     "mm2-configs.source.internal",
     "mm2-offsets.target.internal",
     "mm2-status.target.internal",
-    "source.checkpoints.internal",
-    "heartbeats",
-    "source.heartbeats"
+    "source.checkpoints.internal"
   };
 
   @AfterEach
@@ -29,17 +25,13 @@ class ConnectInternalTopicsTest {
   @ParameterizedTest
   @ValueSource(
       strings = {
-        "_connect-offsets",
-        "_connect_status",
         "mm2-offset-syncs.source.internal",
         "mm2-configs.source.internal",
         "mm2-offsets.target.internal",
         "mm2-status.target.internal",
-        "source.checkpoints.internal",
-        "heartbeats",
-        "source.heartbeats"
+        "source.checkpoints.internal"
       })
-  void skipsInternalNamesInAConnectWorker(String topic) {
+  void skipsMirrorMakerNamesInAConnectWorker(String topic) {
     ConnectInternalTopics.markConnectWorker();
 
     assertTrue(ConnectInternalTopics.isInternal(topic));
@@ -50,9 +42,13 @@ class ConnectInternalTopicsTest {
       strings = {
         "orders",
         "connect-offsets",
+        "_connect-offsets",
+        "_connectors_audit",
         "orders.internal",
-        "orders-heartbeats",
-        "heartbeats-v2",
+        "mm2-orders",
+        "heartbeats",
+        "source.heartbeats",
+        "devices.heartbeats",
         "source.orders"
       })
   void keepsApplicationTopicsInAConnectWorker(String topic) {
@@ -62,21 +58,23 @@ class ConnectInternalTopicsTest {
   }
 
   @Test
-  void skipsConfiguredTopics() {
-    ConnectInternalTopics.registerConfigured("connect-offsets");
-    ConnectInternalTopics.registerConfigured("connect-configs");
-    ConnectInternalTopics.registerConfigured("connect-status");
+  void skipsRegisteredTopics() {
+    ConnectInternalTopics.register("connect-offsets");
+    ConnectInternalTopics.register("connect-configs");
+    ConnectInternalTopics.register("connect-status");
+    ConnectInternalTopics.register("orders-connector-offsets");
 
     assertTrue(ConnectInternalTopics.isInternal("connect-offsets"));
     assertTrue(ConnectInternalTopics.isInternal("connect-configs"));
     assertTrue(ConnectInternalTopics.isInternal("connect-status"));
+    assertTrue(ConnectInternalTopics.isInternal("orders-connector-offsets"));
     assertFalse(ConnectInternalTopics.isInternal("orders"));
   }
 
   @Test
-  void ignoresEmptyConfiguredTopics() {
-    ConnectInternalTopics.registerConfigured(null);
-    ConnectInternalTopics.registerConfigured("");
+  void ignoresEmptyRegisteredTopics() {
+    ConnectInternalTopics.register(null);
+    ConnectInternalTopics.register("");
 
     assertFalse(ConnectInternalTopics.isInternal(""));
     assertFalse(ConnectInternalTopics.isInternal(null));

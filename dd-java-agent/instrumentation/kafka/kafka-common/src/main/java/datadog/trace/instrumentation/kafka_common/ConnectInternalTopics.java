@@ -10,18 +10,18 @@ import java.util.concurrent.ConcurrentHashMap;
  * not application data. Checkpointing them adds a pathway per connector that nobody needs, and
  * status writes from task threads land under each connector's service name.
  *
- * <p>The Connect internal topic names are read from the worker config when the worker starts.
- * MirrorMaker 2 also writes internal topics through ordinary task producers ({@code
- * mm2-offset-syncs.*.internal}, {@code *.checkpoints.internal}, {@code heartbeats}), whose names
- * are not in the worker config, so those are matched by name. Matching by name only happens once
- * this JVM runs a Connect worker, so other applications keep checkpoints on topics with these
- * names.
+ * <p>Connect keeps its state in {@code KafkaBasedLog}s, whose topic names are registered when each
+ * log is created: the worker's config, offset and status topics, connector-level offset topics, and
+ * the logs MirrorMaker 2 reads. MirrorMaker 2 also writes internal topics through ordinary task
+ * producers ({@code mm2-offset-syncs.*.internal}, {@code *.checkpoints.internal}), so those are
+ * matched by name. Matching by name only happens once this JVM runs a Connect worker, so other
+ * applications keep checkpoints on topics with these names.
  */
 public final class ConnectInternalTopics {
-  // Each Connect herder has three internal topics, so this is only reached by misuse.
-  private static final int MAX_CONFIGURED_TOPICS = 100;
+  // A worker has three internal topics, plus one per connector with its own offsets topic.
+  private static final int MAX_REGISTERED_TOPICS = 1000;
 
-  private static final Set<String> CONFIGURED_TOPICS = ConcurrentHashMap.newKeySet();
+  private static final Set<String> REGISTERED_TOPICS = ConcurrentHashMap.newKeySet();
 
   private static volatile boolean connectWorkerRunning;
 
@@ -34,13 +34,13 @@ public final class ConnectInternalTopics {
     }
   }
 
-  /** Registers a Connect internal topic name read from the worker config. */
-  public static void registerConfigured(String topic) {
+  /** Registers the topic of a Connect internal log. */
+  public static void register(String topic) {
     if (topic == null || topic.isEmpty()) {
       return;
     }
-    if (CONFIGURED_TOPICS.size() < MAX_CONFIGURED_TOPICS) {
-      CONFIGURED_TOPICS.add(topic);
+    if (REGISTERED_TOPICS.size() < MAX_REGISTERED_TOPICS) {
+      REGISTERED_TOPICS.add(topic);
     }
     markConnectWorker();
   }
@@ -50,26 +50,20 @@ public final class ConnectInternalTopics {
     if (!connectWorkerRunning || topic == null) {
       return false;
     }
-    return CONFIGURED_TOPICS.contains(topic) || matchesInternalName(topic);
+    return REGISTERED_TOPICS.contains(topic) || matchesInternalName(topic);
   }
 
   static boolean matchesInternalName(String topic) {
-    // Common default names for Connect's own topics, e.g. _connect-offsets or _connect_status
-    if (topic.startsWith("_connect")) {
-      return true;
-    }
-    if (topic.endsWith(".internal")) {
-      // mm2-offset-syncs.<cluster>.internal and the MM2 dedicated-mode herder topics
-      // mm2-configs/offsets/status.<cluster>.internal, plus <cluster>.checkpoints.internal
-      return topic.startsWith("mm2-") || topic.endsWith(".checkpoints.internal");
-    }
-    // MM2 heartbeats, both local and replicated as <cluster>.heartbeats
-    return topic.equals("heartbeats") || topic.endsWith(".heartbeats");
+    // mm2-offset-syncs.<cluster>.internal, written by MirrorSourceTask, and
+    // <cluster>.checkpoints.internal, written by MirrorCheckpointTask. Heartbeats are not
+    // internal: MirrorMaker 2 replicates them on purpose.
+    return topic.endsWith(".internal")
+        && (topic.startsWith("mm2-") || topic.endsWith(".checkpoints.internal"));
   }
 
   // Visible for testing
   static void reset() {
-    CONFIGURED_TOPICS.clear();
+    REGISTERED_TOPICS.clear();
     connectWorkerRunning = false;
   }
 }
