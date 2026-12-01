@@ -40,6 +40,11 @@ class RecordHeaderInstrumentationForkedTest extends AbstractInstrumentationTest 
   }
 
   @Test
+  void materializesKeysWithoutAnAccessibleArrayThroughKafka() {
+    UnderAgent.checkKeyFallbacks();
+  }
+
+  @Test
   void preservesUnrecognizedKeysAndBase64Decoding() {
     UnderAgent.checkKeyAndEncoding();
   }
@@ -136,6 +141,25 @@ class RecordHeaderInstrumentationForkedTest extends AbstractInstrumentationTest 
             }
           };
       assertEquals("a", extract(overridingKey).get("overridden-key"));
+    }
+
+    static void checkKeyFallbacks() {
+      byte[] readOnlyBytes = "baggage".getBytes(UTF_8);
+      ByteBuffer direct = ByteBuffer.allocateDirect(readOnlyBytes.length);
+      direct.put(readOnlyBytes).flip();
+      RecordHeader directHeader = new RecordHeader(direct, ByteBuffer.wrap(new byte[] {'a'}));
+      RecordHeader readOnlyHeader =
+          new RecordHeader(
+              ByteBuffer.wrap(readOnlyBytes).asReadOnlyBuffer(), ByteBuffer.wrap(new byte[] {'b'}));
+
+      assertEquals("a", extract(directHeader).get("baggage"));
+      assertEquals("b", extract(readOnlyHeader).get("baggage"));
+
+      // Kafka's public accessor caches these keys before the backing storage can change.
+      direct.put(0, (byte) 'B');
+      readOnlyBytes[0] = 'B';
+      assertEquals("baggage", directHeader.key());
+      assertEquals("baggage", readOnlyHeader.key());
     }
 
     static void checkVisitation() {
