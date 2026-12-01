@@ -20,7 +20,7 @@ public class CodefreshInfo implements CIProviderInfo {
   public static final String CF_PIPELINE_NAME = "CF_PIPELINE_NAME";
   public static final String CF_BUILD_URL = "CF_BUILD_URL";
   private static final String CF_BRANCH = "CF_BRANCH";
-  private static final String CF_REVISION = "CF_REVISION";
+  public static final String CF_REVISION = "CF_REVISION";
   private static final String CF_COMMIT_MESSAGE = "CF_COMMIT_MESSAGE";
   private static final String CF_COMMIT_AUTHOR = "CF_COMMIT_AUTHOR";
   private static final String CF_PULL_REQUEST_NUMBER = "CF_PULL_REQUEST_NUMBER";
