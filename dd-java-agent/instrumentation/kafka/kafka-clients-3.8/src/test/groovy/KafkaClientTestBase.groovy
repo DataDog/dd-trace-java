@@ -294,7 +294,7 @@ abstract class KafkaClientTestBase extends VersionedNamingTestBase {
     def kafkaPartition = 0
     // Spring Boot passes bootstrap.servers as a List
     def bootstrapServers = embeddedKafka.getBrokersAsString().split(",").toList()
-    def consumerProperties = KafkaTestUtils.consumerProps("sender", "false", embeddedKafka)
+    def consumerProperties = KafkaTestUtils.consumerProps(embeddedKafka.getBrokersAsString(), "sender", "false")
     consumerProperties.remove(ConsumerConfig.GROUP_ID_CONFIG)
     consumerProperties.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
     consumerProperties.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
