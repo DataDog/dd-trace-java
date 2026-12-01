@@ -58,6 +58,7 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
       "datadog.trace.instrumentation.jetty9.RequestURIDataAdapter",
       "datadog.trace.instrumentation.jetty.JettyBlockResponseFunction",
       "datadog.trace.instrumentation.jetty.JettyBlockingHelper",
+      "datadog.trace.instrumentation.jetty.JettyRequestCompletion",
     };
   }
 
@@ -94,6 +95,12 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
         packageName + ".HandleAdvice$ContextTrackingAdvice",
         packageName + ".HandleAdvice");
     transformer.applyAdvice(named("recycle").and(takesNoArguments()), packageName + ".ResetAdvice");
+    transformer.applyAdvice(
+        named("onCompleted").and(takesNoArguments()),
+        packageName + ".ResetAdvice$CompletionFailureAdvice");
+    transformer.applyAdvice(
+        named("abort").and(takesArguments(1)).and(takesArgument(0, Throwable.class)),
+        packageName + ".ResetAdvice$AbortAdvice");
 
     if (InstrumenterConfig.get().getAppSecActivation() != ProductActivation.FULLY_DISABLED) {
       transformer.applyAdvice(
