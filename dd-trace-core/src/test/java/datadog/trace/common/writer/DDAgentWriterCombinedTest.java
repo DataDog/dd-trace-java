@@ -341,6 +341,7 @@ class DDAgentWriterCombinedTest extends DDCoreJavaSpecification {
     verify(healthMetrics, times(1)).onFailedPublish(anyInt(), anyInt());
     verify(healthMetrics, times(1)).onFlush(any(Boolean.class));
     verify(healthMetrics, times(1)).onShutdown(any(Boolean.class));
+    verify(healthMetrics, times(1)).onProcessorQueueStop(any());
     verify(healthMetrics, times(1)).close();
     verifyNoMoreInteractions(healthMetrics, api, discovery);
 
