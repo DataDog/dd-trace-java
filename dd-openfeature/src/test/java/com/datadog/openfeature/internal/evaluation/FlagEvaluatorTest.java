@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.datadog.openfeature.ExperimentationOptOutMode;
 import com.datadog.openfeature.internal.ufc.Allocation;
@@ -392,10 +391,15 @@ class FlagEvaluatorTest {
             context);
 
     assertEquals(ErrorCode.GENERAL, result.getErrorCode());
-    final String expectedMessage = mapValueFailure(null).getMessage();
-    // Before JDK 15 a NullPointerException has no message, so there is nothing to compare.
-    assumeTrue(expectedMessage != null, "helpful NullPointerException messages are unavailable");
-    assertEquals(expectedMessage, result.getErrorMessage());
+    // The null element fails when mapValue's null result is unboxed, an implicit
+    // NullPointerException. Its message isn't guaranteed: there's none before JDK 15, and once C2
+    // has compiled the comparison and that site has thrown often enough earlier in this JVM,
+    // HotSpot throws a preallocated exception without one (OmitStackTraceInFastThrow). So only a
+    // message that is present has to match.
+    final String actualMessage = result.getErrorMessage();
+    if (actualMessage != null) {
+      assertEquals(mapValueFailure(null).getMessage(), actualMessage);
+    }
   }
 
   @Test
