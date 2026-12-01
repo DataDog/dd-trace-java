@@ -1066,6 +1066,12 @@ public final class Hashtable {
    * array and drive the static building blocks, whose array never grows on its own. If a {@link
    * SizeManager} tracks the array, use {@link #resize(SizeManager, Hashtable.Entry[])}.
    *
+   * <p>Entries are relinked by their stored {@link Entry#keyHash}. So an array can only be resized
+   * if its entries were inserted and are looked up by that same hash, as {@link D1}, {@link D2} and
+   * {@link LruTable} do. An array whose caller routes entries by some other hash (through {@link
+   * #insertHeadEntryFor} or {@link #bucketFor}) must not be resized: after the resize, lookups by
+   * that hash would miss the entries that moved.
+   *
    * @throws IllegalStateException if {@code buckets} is already {@link #MAX_BUCKETS} long
    */
   @SuppressWarnings("unchecked")
@@ -1090,7 +1096,8 @@ public final class Hashtable {
   /**
    * {@link #resize(Hashtable.Entry[])} for an array tracked by {@code sizeManager}: also restarts
    * the eviction scan, whose saved bucket index and chain position refer to the old array. The
-   * count is unchanged, since every entry moves.
+   * count is unchanged, since every entry moves. The same routing rule applies: entries must be
+   * inserted and looked up by their stored {@link Entry#keyHash}.
    */
   @Nonnull
   public static <TEntry extends Entry> TEntry[] resize(

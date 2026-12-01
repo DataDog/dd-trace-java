@@ -232,8 +232,11 @@ class HashtableGrowthTest {
         assertEquals(i % 3 == 2, table.get(key(i)) != null, key(i));
       }
 
+      final Hashtable.Entry[] grown = table.buckets;
       Set<String> drained = new HashSet<>();
       table.drain(e -> drained.add(e.key()));
+      // drain empties the grown array in place: it neither shrinks nor reallocates it.
+      assertSame(grown, table.buckets);
       assertEquals(20, drained.size());
       assertEquals(0, table.size());
       assertEquals(0, countForEach(table));
@@ -242,6 +245,8 @@ class HashtableGrowthTest {
         table.insert(new StringIntEntry(key(i), i));
       }
       table.clear();
+      // clear empties the grown array in place too.
+      assertSame(grown, table.buckets);
       assertEquals(0, table.size());
       assertNull(table.get(key(1)));
       // clear keeps the grown array; refilling to the bound still ends at the full-table size.
@@ -356,7 +361,9 @@ class HashtableGrowthTest {
       String any = seen.iterator().next();
       assertNotNull(table.remove(any, Integer.parseInt(any.substring(1))));
       assertEquals(BOUND - 1, table.size());
+      final Hashtable.Entry[] grown = table.buckets;
       table.clear();
+      assertSame(grown, table.buckets);
       assertEquals(0, table.size());
     }
   }
