@@ -17,6 +17,7 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import net.bytebuddy.description.annotation.AnnotationDescription;
 import net.bytebuddy.description.field.FieldDescription;
 import net.bytebuddy.description.method.MethodDescription;
@@ -44,7 +45,7 @@ public final class Memoizer {
 
   private static final int SIZE_HINT = 320; // estimated number of matchers
 
-  // records the kind of matcher and whether matches should be inherited
+  // records the kind of matcher and whether matches should be inherited (written under lock)
   private static final BitSet annotationMatcherIds = new BitSet(SIZE_HINT);
   private static final BitSet fieldMatcherIds = new BitSet(SIZE_HINT);
   private static final BitSet methodMatcherIds = new BitSet(SIZE_HINT);
@@ -52,8 +53,15 @@ public final class Memoizer {
   private static final BitSet interfaceMatcherIds = new BitSet(SIZE_HINT);
   private static final BitSet inheritedMatcherIds = new BitSet(SIZE_HINT);
 
-  // matchers that are ready for memoization
+  // matchers that are ready for memoization (written under lock)
   static final List<ElementMatcher> matchers = new ArrayList<>();
+
+  // immutable copy of the above that memoization reads, replaced whenever a matcher is added,
+  // so matchers added after installation (by lazily loaded modules) are published safely
+  private static volatile Snapshot snapshot = new Snapshot();
+
+  // told each type name as its matches are computed, if set (used to load modules lazily)
+  private static volatile Consumer<String> typeObserver;
 
   // small cache to de-duplicate memoization requests
   private static final DDCache<ElementMatcher, MemoizingMatcher> memoizingMatcherCache =
@@ -100,8 +108,54 @@ public final class Memoizer {
     return new MemoizingMatcher(matchers.size());
   }
 
+  /**
+   * Tells {@code observer} the name of each type whose matches are about to be computed, before any
+   * of them are: its supertypes' names come first, as the hierarchy is walked. Types whose matches
+   * are already known aren't reported again.
+   */
+  public static void observeTypes(Consumer<String> observer) {
+    typeObserver = observer;
+  }
+
+  /** Computes and records the matches of {@code type} and its supertypes, if not known already. */
+  public static void observeHierarchy(TypeDescription type) {
+    if (!noMatchFilter.contains(type.getName())) {
+      doMemoize(type, localMemosHolder.get());
+    }
+  }
+
+  /** Immutable view of the matchers and their kinds. */
+  private static final class Snapshot {
+    final ElementMatcher[] matchers;
+    final BitSet annotationIds;
+    final BitSet fieldIds;
+    final BitSet methodIds;
+    final BitSet classIds;
+    final BitSet interfaceIds;
+    final BitSet inheritedIds;
+
+    Snapshot() {
+      this.matchers = Memoizer.matchers.toArray(new ElementMatcher[0]);
+      this.annotationIds = (BitSet) annotationMatcherIds.clone();
+      this.fieldIds = (BitSet) fieldMatcherIds.clone();
+      this.methodIds = (BitSet) methodMatcherIds.clone();
+      this.classIds = (BitSet) classMatcherIds.clone();
+      this.interfaceIds = (BitSet) interfaceMatcherIds.clone();
+      this.inheritedIds = (BitSet) inheritedMatcherIds.clone();
+    }
+  }
+
   /** Prepares a matcher for memoization. */
   static <T> MemoizingMatcher prepare(
+      MatcherKind kind, ElementMatcher<T> matcher, boolean inherited) {
+    synchronized (matchers) {
+      MemoizingMatcher memoizingMatcher = doPrepare(kind, matcher, inherited);
+      snapshot = new Snapshot();
+      return memoizingMatcher;
+    }
+  }
+
+  private static <T> MemoizingMatcher doPrepare(
       MatcherKind kind, ElementMatcher<T> matcher, boolean inherited) {
 
     MemoizingMatcher memoizingMatcher =
@@ -190,7 +244,12 @@ public final class Memoizer {
       }
     }
 
-    localMemos.put(name, memo = new BitSet(matchers.size()));
+    Consumer<String> observer = typeObserver;
+    if (null != observer) {
+      observer.accept(name); // may add matchers, which this type and its subtypes then see
+    }
+
+    localMemos.put(name, memo = new BitSet(snapshot.matchers.length));
     boolean wasFullParsing = TypePoolFacade.disableFullDescriptions(); // only need outlines here
     try {
       TypeDescription.Generic superType = type.getSuperClass();
@@ -202,16 +261,18 @@ public final class Memoizer {
         inherit(memoizeHierarchy(intf.asErasure(), localMemos), memo);
       }
       fromTick += (InstrumenterMetrics.tick() - superTick); // adjust to exclude super-type ticks
+      // read after walking the supertypes, which may have loaded modules with new matchers
+      Snapshot current = snapshot;
       for (AnnotationDescription ann : type.getDeclaredAnnotations()) {
-        record(annotationMatcherIds, ann.getAnnotationType(), memo);
+        record(current, current.annotationIds, ann.getAnnotationType(), memo);
       }
       for (FieldDescription field : type.getDeclaredFields()) {
-        record(fieldMatcherIds, field, memo);
+        record(current, current.fieldIds, field, memo);
       }
       for (MethodDescription method : type.getDeclaredMethods()) {
-        record(methodMatcherIds, method, memo);
+        record(current, current.methodIds, method, memo);
       }
-      record(type.isInterface() ? interfaceMatcherIds : classMatcherIds, type, memo);
+      record(current, type.isInterface() ? current.interfaceIds : current.classIds, type, memo);
     } catch (Throwable e) {
       // we're missing some type information so record the result as partial
       memo.set(isPartial.matcherId);
@@ -261,9 +322,10 @@ public final class Memoizer {
 
   /** Inherit positive matches from a super-class or interface. */
   private static void inherit(BitSet superMemo, BitSet memo) {
+    BitSet inheritedIds = snapshot.inheritedIds;
     int matcherId = superMemo.nextSetBit(0);
     while (matcherId >= 0) {
-      if (inheritedMatcherIds.get(matcherId)) {
+      if (inheritedIds.get(matcherId)) {
         memo.set(matcherId);
       }
       matcherId = superMemo.nextSetBit(matcherId + 1);
@@ -272,11 +334,11 @@ public final class Memoizer {
 
   /** Run a series of memoized matchers and record positive matches. */
   @SuppressWarnings("unchecked")
-  private static void record(BitSet matcherIds, Object type, BitSet memo) {
+  private static void record(Snapshot current, BitSet matcherIds, Object type, BitSet memo) {
     int matcherId = matcherIds.nextSetBit(0);
     while (matcherId >= 0) {
       // can skip match if we've already inherited a positive result
-      if (!memo.get(matcherId) && matchers.get(matcherId).matches(type)) {
+      if (!memo.get(matcherId) && current.matchers[matcherId].matches(type)) {
         memo.set(matcherId);
       }
       matcherId = matcherIds.nextSetBit(matcherId + 1);

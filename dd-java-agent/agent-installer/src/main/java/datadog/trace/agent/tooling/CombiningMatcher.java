@@ -5,6 +5,7 @@ import static datadog.trace.util.AgentThreadFactory.AgentThread.RETRANSFORMER;
 
 import datadog.trace.agent.tooling.bytebuddy.matcher.CustomExcludes;
 import datadog.trace.agent.tooling.bytebuddy.matcher.ProxyClassIgnores;
+import datadog.trace.agent.tooling.bytebuddy.memoize.Memoizer;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.time.TimeUtils;
 import datadog.trace.util.AgentTaskScheduler;
@@ -87,6 +88,12 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
       InstrumenterMetrics.knownTypeMiss(fromTick);
     } else {
       InstrumenterMetrics.knownTypeHit(fromTick);
+    }
+
+    if (null != lazyModules && lazyModules.hierarchyPending()) {
+      // walk the hierarchy first: a trigger met on the way loads its module, whose matchers then
+      // run for this type (results are memoized, so the matchers below reuse them)
+      Memoizer.observeHierarchy(target);
     }
 
     for (MatchRecorder matcher : currentMatchers(ids)) {

@@ -1,7 +1,12 @@
 package datadog.trace.agent.tooling;
 
+import datadog.trace.agent.tooling.bytebuddy.memoize.Memoizer;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,6 +26,11 @@ final class LazyModules {
 
   // indexed by transformation id; only written before installation
   private InstrumenterIndex.LazyModule[] byTransformationId = new InstrumenterIndex.LazyModule[0];
+
+  // prototype: lazy modules with hierarchy members, by the supertype names that trigger them;
+  // only written before installation, then read by the memoizer's type observer
+  private final Map<String, List<InstrumenterIndex.LazyModule>> hierarchyTriggers = new HashMap<>();
+  private volatile boolean hierarchyPending;
 
   // immutable snapshots, replaced as modules are loaded
   private volatile BitSet pending = new BitSet();
@@ -52,7 +62,42 @@ final class LazyModules {
       nextPending.set(id);
     }
     pending = nextPending;
+    if (null != lazyModule.hierarchyTriggers) {
+      for (String trigger : lazyModule.hierarchyTriggers) {
+        hierarchyTriggers.computeIfAbsent(trigger, unused -> new ArrayList<>()).add(lazyModule);
+      }
+    }
     return true;
+  }
+
+  /**
+   * Prototype: starts loading hierarchy modules on demand, once all modules are registered. The
+   * memoizer reports each type whose matches it's about to compute, supertypes first, and a type
+   * named by a module's trigger loads that module before its matches are computed. A type that can
+   * match the module has a trigger in its hierarchy, so it's always matched after the module loads.
+   */
+  void observeHierarchyTriggers() {
+    if (!hierarchyTriggers.isEmpty()) {
+      hierarchyPending = true;
+      Memoizer.observeTypes(this::loadTriggered); // volatile write: publishes the trigger map
+    }
+  }
+
+  /** Whether hierarchy modules may still be waiting for their triggers. */
+  boolean hierarchyPending() {
+    return hierarchyPending;
+  }
+
+  private void loadTriggered(String typeName) {
+    List<InstrumenterIndex.LazyModule> triggered = hierarchyTriggers.get(typeName);
+    if (null != triggered) {
+      BitSet currentPending = pending;
+      for (InstrumenterIndex.LazyModule lazyModule : triggered) {
+        if (currentPending.get(lazyModule.firstTransformationId)) {
+          load(lazyModule);
+        }
+      }
+    }
   }
 
   /** Whether any modules were registered for lazy loading. */

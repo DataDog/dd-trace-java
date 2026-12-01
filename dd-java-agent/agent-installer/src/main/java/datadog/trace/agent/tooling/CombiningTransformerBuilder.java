@@ -429,6 +429,7 @@ public final class CombiningTransformerBuilder
     }
 
     publishMatchers();
+    lazyModules.observeHierarchyTriggers(); // prototype: hierarchy modules load on their triggers
     return agentBuilder
         .type(new CombiningMatcher(instrumentation, knownTypesMask, matchers, lazyModules))
         .and(NOT_DECORATOR_MATCHER)

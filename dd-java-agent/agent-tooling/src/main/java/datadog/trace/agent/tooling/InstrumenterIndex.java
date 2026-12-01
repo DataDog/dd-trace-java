@@ -12,6 +12,7 @@ import static java.util.Collections.singletonList;
 
 import datadog.trace.agent.tooling.bytebuddy.SharedTypePools;
 import datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers;
+import datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyTriggers;
 import datadog.trace.util.Strings;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -82,6 +83,16 @@ final class InstrumenterIndex {
    * as if the module were loaded: a key class that loads before the module still gets its field.
    */
   private static final int LAZY_CONTEXT_STORES_FLAG = 0x08;
+
+  /**
+   * Prototype: bit to signal that a lazily loadable module has hierarchy members, all with known
+   * supertype triggers. The trigger names follow its context stores (if any): the module is loaded
+   * the first time a type with one of those names has its matches computed.
+   */
+  private static final int LAZY_HIERARCHY_FLAG = 0x10;
+
+  /** Prototype switch: also defer modules with hierarchy members. */
+  private static final boolean DEFER_HIERARCHY = Boolean.getBoolean("dd.prototype.lazy.hierarchy");
 
   /** Most entries a byte-counted list in the index can hold. */
   private static final int MAX_LIST_SIZE = 0xFF;
@@ -178,6 +189,8 @@ final class InstrumenterIndex {
     final int transformationCount;
     // the module's context stores, set up at startup; null if it declares none
     @Nullable final LazyContextStores contextStores;
+    // prototype: names whose first memoization loads the module; null if it has no hierarchy
+    @Nullable final String[] hierarchyTriggers;
 
     LazyModule(
         int instrumentationId,
@@ -185,11 +198,28 @@ final class InstrumenterIndex {
         int firstTransformationId,
         int transformationCount,
         @Nullable LazyContextStores contextStores) {
+      this(
+          instrumentationId,
+          moduleName,
+          firstTransformationId,
+          transformationCount,
+          contextStores,
+          null);
+    }
+
+    LazyModule(
+        int instrumentationId,
+        String moduleName,
+        int firstTransformationId,
+        int transformationCount,
+        @Nullable LazyContextStores contextStores,
+        @Nullable String[] hierarchyTriggers) {
       this.instrumentationId = instrumentationId;
       this.moduleName = moduleName;
       this.firstTransformationId = firstTransformationId;
       this.transformationCount = transformationCount;
       this.contextStores = contextStores;
+      this.hierarchyTriggers = hierarchyTriggers;
     }
 
     /** Loads and creates the module; {@code null} if that fails. */
@@ -318,6 +348,7 @@ final class InstrumenterIndex {
     final boolean lazyLoadable = decodeModuleLazyLoadable(flags);
     final LazyContextStores contextStores =
         decodeModuleHasLazyContextStores(flags) ? readLazyContextStores() : null;
+    final String[] hierarchyTriggers = decodeModuleHasLazyHierarchy(flags) ? readNames() : null;
     hasTargetSystemOverrides = decodeModuleHasTargetSystemOverrides(flags);
     memberAdviceTargetSystemOverrides = null;
     memberCount = readNumber();
@@ -331,14 +362,24 @@ final class InstrumenterIndex {
       memberName = null;
     }
     if (filter.test(moduleName, moduleTargetSystems, needsEarlyLoad)) {
-      if (module == null && lazyLoadable && null != lazyModules) {
+      if (module == null
+          && lazyLoadable
+          && null != lazyModules
+          && (null == hierarchyTriggers || DEFER_HIERARCHY)) {
         // record the module and its transformation ids instead of loading it
         int firstTransformationId =
             SELF_MEMBERSHIP == memberCountBefore ? transformationId : transformationId + 1;
         int count = SELF_MEMBERSHIP == memberCountBefore ? 1 : memberCount;
         lazyModules.computeIfAbsent(
             instrumentationId,
-            id -> new LazyModule(id, moduleName, firstTransformationId, count, contextStores));
+            id ->
+                new LazyModule(
+                    id,
+                    moduleName,
+                    firstTransformationId,
+                    count,
+                    contextStores,
+                    hierarchyTriggers));
         return null;
       }
       if (module == null) {
@@ -531,8 +572,46 @@ final class InstrumenterIndex {
       if (!module.contextStore().isEmpty()) {
         ret |= (byte) LAZY_CONTEXT_STORES_FLAG;
       }
+      Set<String> triggers = hierarchyTriggers(module);
+      if (null != triggers && !triggers.isEmpty()) {
+        ret |= (byte) LAZY_HIERARCHY_FLAG;
+      }
     }
     return ret;
+  }
+
+  static boolean decodeModuleHasLazyHierarchy(byte flags) {
+    return (flags & LAZY_HIERARCHY_FLAG) != 0;
+  }
+
+  /**
+   * The supertype names that trigger loading a module with hierarchy members: the union of each
+   * member's required names. Empty if it has no hierarchy members; {@code null} if any member's
+   * requirement isn't known, or the names don't fit the index.
+   */
+  @Nullable
+  static Set<String> hierarchyTriggers(InstrumenterModule module) {
+    Set<String> triggers = new LinkedHashSet<>();
+    for (Instrumenter member : module.typeInstrumentations()) {
+      if (member instanceof Instrumenter.ForTypeHierarchy) {
+        Set<String> required =
+            HierarchyTriggers.requiredSupertypes(
+                ((Instrumenter.ForTypeHierarchy) member).hierarchyMatcher());
+        if (null == required || required.isEmpty()) {
+          return null;
+        }
+        triggers.addAll(required);
+      }
+    }
+    if (triggers.size() > MAX_LIST_SIZE) {
+      return null;
+    }
+    for (String trigger : triggers) {
+      if (trigger.length() > MAX_LIST_SIZE) {
+        return null;
+      }
+    }
+    return triggers;
   }
 
   static boolean decodeModuleHasLazyContextStores(byte flags) {
@@ -584,6 +663,12 @@ final class InstrumenterIndex {
     for (Instrumenter member : module.typeInstrumentations()) {
       if (member instanceof Instrumenter.ForBootstrap) {
         return null;
+      } else if (member instanceof Instrumenter.ForTypeHierarchy) {
+        String marker = ((Instrumenter.ForTypeHierarchy) member).hierarchyMarkerType();
+        if (null == marker) {
+          return null;
+        }
+        types.add(marker);
       } else if (member instanceof Instrumenter.ForSingleType) {
         types.add(((Instrumenter.ForSingleType) member).instrumentedType());
       } else if (member instanceof Instrumenter.ForKnownTypes) {
@@ -660,13 +745,16 @@ final class InstrumenterIndex {
         boolean knownTypes =
             member instanceof Instrumenter.ForSingleType
                 || member instanceof Instrumenter.ForKnownTypes;
-        if (!knownTypes
+        boolean hierarchy = member instanceof Instrumenter.ForTypeHierarchy;
+        if (!(knownTypes || hierarchy)
             || member instanceof Instrumenter.WithStructuralChange
-            || member instanceof Instrumenter.ForTypeHierarchy
             || member instanceof Instrumenter.ForConfiguredTypes
             || member instanceof Instrumenter.ForCallSite) {
           return false;
         }
+      }
+      if (null == hierarchyTriggers(module)) {
+        return false; // a hierarchy member whose supertype requirement isn't known
       }
       return module.contextStore().isEmpty() || canSetUpContextStoresLazily(module);
     } catch (Throwable e) {
@@ -791,6 +879,9 @@ final class InstrumenterIndex {
           if (decodeModuleHasLazyContextStores(flags)) {
             writeLazyContextStores(out, module);
           }
+          if (decodeModuleHasLazyHierarchy(flags)) {
+            writeNames(out, hierarchyTriggers(module));
+          }
           try {
             List<Instrumenter> members = module.typeInstrumentations();
             if (members.equals(singletonList(module))) {
@@ -828,6 +919,86 @@ final class InstrumenterIndex {
       }
     }
 
+    /** Prototype diagnostics: how many hierarchy members have known supertype triggers. */
+    static void printHierarchyTriggerStats(List<InstrumenterModule> modules) {
+      int hierarchyMembers = 0;
+      int withTriggers = 0;
+      int hierarchyModules = 0;
+      int eligibleModules = 0;
+      int eligibleStoreModules = 0;
+      Map<String, Integer> unknown = new java.util.TreeMap<>();
+      for (InstrumenterModule module : modules) {
+        boolean hasHierarchy = false;
+        boolean eligible = true;
+        try {
+          for (Instrumenter member : module.typeInstrumentations()) {
+            if (member instanceof Instrumenter.ForTypeHierarchy) {
+              hasHierarchy = true;
+              hierarchyMembers++;
+              Set<String> triggers =
+                  HierarchyTriggers.requiredSupertypes(
+                      ((Instrumenter.ForTypeHierarchy) member).hierarchyMatcher());
+              if (null != triggers && !triggers.isEmpty()) {
+                withTriggers++;
+              } else {
+                eligible = false;
+                unknown.merge(
+                    String.valueOf(((Instrumenter.ForTypeHierarchy) member).hierarchyMatcher())
+                        .replaceAll("\\s+", " ")
+                        .substring(
+                            0,
+                            Math.min(
+                                90,
+                                String.valueOf(
+                                        ((Instrumenter.ForTypeHierarchy) member).hierarchyMatcher())
+                                    .length())),
+                    1,
+                    Integer::sum);
+              }
+            } else if (!(member instanceof Instrumenter.ForSingleType
+                || member instanceof Instrumenter.ForKnownTypes)) {
+              eligible = false;
+            }
+            if (member instanceof Instrumenter.WithStructuralChange
+                || member instanceof Instrumenter.ForCallSite
+                || member instanceof Instrumenter.ForConfiguredTypes) {
+              eligible = false;
+            }
+          }
+        } catch (Throwable e) {
+          eligible = false;
+        }
+        if (module instanceof ExcludeFilterProvider || module instanceof JavaModuleOpenProvider) {
+          eligible = false;
+        }
+        if (hasHierarchy) {
+          hierarchyModules++;
+          if (eligible) {
+            if (module.contextStore().isEmpty()) {
+              eligibleModules++;
+            } else if (canSetUpContextStoresLazily(module)) {
+              eligibleStoreModules++;
+            }
+          }
+        }
+      }
+      System.out.println(
+          "hierarchy members "
+              + hierarchyMembers
+              + ", with supertype triggers "
+              + withTriggers
+              + "; modules with hierarchy members "
+              + hierarchyModules
+              + ", eligible without stores "
+              + eligibleModules
+              + ", eligible with lazily set-up stores "
+              + eligibleStoreModules);
+      unknown.entrySet().stream()
+          .sorted((a, b) -> b.getValue() - a.getValue())
+          .limit(25)
+          .forEach(e -> System.out.println("  unknown x" + e.getValue() + ": " + e.getKey()));
+    }
+
     /**
      * Called from 'generateInstrumenterIndex' task in 'dd-java-agent/instrumentation/build.gradle'.
      */
@@ -839,12 +1010,16 @@ final class InstrumenterIndex {
       Path indexDir = Paths.get(args[0]).toAbsolutePath();
 
       // satisfy some instrumenters that cache matchers in initializers
-      HierarchyMatchers.registerIfAbsent(HierarchyMatchers.simpleChecks());
+      // (the recording supplier behaves like the simple checks, and also records supertype names)
+      HierarchyMatchers.registerIfAbsent(HierarchyTriggers.recordingSupplier());
       SharedTypePools.registerIfAbsent(SharedTypePools.simpleCache());
 
       IndexGenerator indexGenerator = new IndexGenerator();
       indexGenerator.buildIndex();
       indexGenerator.writeIndex(indexDir.resolve(INSTRUMENTER_INDEX_NAME));
+      if (Boolean.getBoolean("dd.prototype.hierarchy.trigger.stats")) {
+        printHierarchyTriggerStats(loadModules(instrumenterClassLoader));
+      }
     }
   }
 }
