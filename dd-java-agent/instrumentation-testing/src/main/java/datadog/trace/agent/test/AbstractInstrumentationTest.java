@@ -107,7 +107,7 @@ public abstract class AbstractInstrumentationTest {
       Sink sink =
           new Sink() {
             @Override
-            public void accept(int messageCount, ByteBuffer buffer) {}
+            public void accept(int messageCount, List<ByteBuffer> chunks) {}
 
             @Override
             public void register(EventListener listener) {}
