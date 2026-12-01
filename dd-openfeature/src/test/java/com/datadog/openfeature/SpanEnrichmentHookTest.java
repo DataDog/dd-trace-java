@@ -222,7 +222,8 @@ class SpanEnrichmentHookTest {
         registered = true;
       }
     }
-    assertTrue(registered, "gate on => SpanEnrichmentHook registered in getProviderHooks");
+    assertTrue(
+        registered, "gate on => SpanEnrichmentHook registered behind the composite provider hook");
   }
 
   @Test

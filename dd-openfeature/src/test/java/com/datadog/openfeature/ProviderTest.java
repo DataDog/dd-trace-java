@@ -615,7 +615,7 @@ public class ProviderTest {
   }
 
   @Test
-  public void testGetProviderHooksReturnsFlagEvalMetricsHookWithAndWithoutSpanEnrichment() {
+  public void testRegistersFlagEvalMetricsHookWithAndWithoutSpanEnrichment() {
     final Evaluator evaluator = mock(Evaluator.class);
     final Provider providerWithoutSpanEnrichment =
         new Provider(new Options(), evaluator, Boolean.FALSE);
@@ -641,7 +641,7 @@ public class ProviderTest {
     provider.shutdown();
 
     verify(evaluator).shutdown();
-    // After shutdown, the provider still runs the OTel, logging and exposure hooks
+    // After shutdown, the provider still registers the OTel, logging and exposure hooks
     assertThat(provider.registeredHooks().size(), equalTo(3));
   }
 

@@ -170,7 +170,7 @@ final class CompositeProviderHook implements Hook<Object> {
     try {
       return isOptedOut(context.getCtx());
     } catch (final Exception e) {
-      // A context that throws here throws on every evaluation, so warn once, then log at debug.
+      // A context that throws here can throw on every evaluation, so warn once, then log at debug.
       if (this.warnedOptOutLookup.compareAndSet(false, true)) {
         log.warn(
             "Could not read the {} context parameter; skipping evaluation telemetry for this"
