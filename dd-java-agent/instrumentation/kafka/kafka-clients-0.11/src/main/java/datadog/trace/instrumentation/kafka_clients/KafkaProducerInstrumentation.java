@@ -43,6 +43,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.datastreams.DataStreamsContext;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.api.datastreams.DataStreamsTransactionExtractor;
+import datadog.trace.api.datastreams.PathwayContext;
 import datadog.trace.api.datastreams.StatsPoint;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -316,8 +317,13 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
      */
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void onEnter(@Advice.Argument(value = 0) int estimatedPayloadSize) {
-      StatsPoint saved = activeSpan().spanContext().getPathwayContext().getSavedStats();
+      PathwayContext pathwayContext = activeSpan().spanContext().getPathwayContext();
+      StatsPoint saved = pathwayContext.getSavedStats();
       if (saved != null) {
+        // Send the saved point once. A later send on the same pathway that saves no point of its
+        // own, such as one to a Kafka Connect internal topic from this send's callback, would
+        // otherwise send it again.
+        pathwayContext.saveStats(null);
         // create new stats including the payload size
         StatsPoint updated =
             new StatsPoint(
