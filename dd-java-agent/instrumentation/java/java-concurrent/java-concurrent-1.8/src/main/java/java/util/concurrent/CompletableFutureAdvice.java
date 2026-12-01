@@ -86,6 +86,96 @@ public final class CompletableFutureAdvice {
     }
   }
 
+  /**
+   * {@code thenApply}-like stage: on a source done at entry the JDK runs the callback inline and
+   * builds no {@code UniCompletion}, so the stage has no CPA task and {@code onStage} has no edge
+   * to emit. A set {@code result} is never cleared ({@code obtrude*} only replaces it), so a source
+   * done at entry is still done when the JDK reads it.
+   */
+  public static final class InlineUniStage {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static boolean enter(@Advice.This CompletableFuture<?> source) {
+      return LogicalTasks.CONFIGURED && source.result != null;
+    }
+
+    @Advice.OnMethodExit(suppress = Throwable.class)
+    public static void exit(
+        @Advice.Enter boolean inline,
+        @Advice.This CompletableFuture<?> source,
+        @Advice.Return Object dependent) {
+      if (!inline && LogicalTasks.mayRunSampledTask()) {
+        LogicalFutureState.onStage(
+            InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
+            source,
+            null,
+            dependent,
+            true);
+      }
+    }
+  }
+
+  /**
+   * {@code thenCombine}-like stage: inline when both inputs are done at entry. Only an exact {@code
+   * CompletableFuture} other input counts, since a subclass can override {@code
+   * toCompletableFuture} to hand the JDK a pending future.
+   */
+  public static final class InlineBothStage {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static boolean enter(
+        @Advice.This CompletableFuture<?> source, @Advice.Argument(0) Object other) {
+      return LogicalTasks.CONFIGURED
+          && source.result != null
+          && other != null
+          && other.getClass() == CompletableFuture.class
+          && ((CompletableFuture<?>) other).result != null;
+    }
+
+    @Advice.OnMethodExit(suppress = Throwable.class)
+    public static void exit(
+        @Advice.Enter boolean inline,
+        @Advice.This CompletableFuture<?> source,
+        @Advice.Argument(0) Object other,
+        @Advice.Return Object dependent) {
+      if (!inline && LogicalTasks.mayRunSampledTask()) {
+        LogicalFutureState.onStage(
+            InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
+            source,
+            other,
+            dependent,
+            true);
+      }
+    }
+  }
+
+  /** {@code applyToEither}-like stage: inline when either input is done at entry. */
+  public static final class InlineEitherStage {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static boolean enter(
+        @Advice.This CompletableFuture<?> source, @Advice.Argument(0) Object other) {
+      return LogicalTasks.CONFIGURED
+          && (source.result != null
+              || (other != null
+                  && other.getClass() == CompletableFuture.class
+                  && ((CompletableFuture<?>) other).result != null));
+    }
+
+    @Advice.OnMethodExit(suppress = Throwable.class)
+    public static void exit(
+        @Advice.Enter boolean inline,
+        @Advice.This CompletableFuture<?> source,
+        @Advice.Argument(0) Object other,
+        @Advice.Return Object dependent) {
+      if (!inline && LogicalTasks.mayRunSampledTask()) {
+        LogicalFutureState.onStage(
+            InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
+            source,
+            other,
+            dependent,
+            false);
+      }
+    }
+  }
+
   public static final class UniSubTryFire {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope enter(

@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.java.completablefuture;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
+import static datadog.trace.instrumentation.java.completablefuture.CompletableFutureUniCompletionInstrumentation.ADVICE_BASE;
 import static datadog.trace.instrumentation.java.completablefuture.CompletableFutureUniCompletionInstrumentation.COMPLETABLE_FUTURE;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
@@ -14,6 +15,8 @@ import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.LogicalFutureState;
 import java.util.concurrent.CompletableFuture;
 import net.bytebuddy.asm.Advice;
+import net.bytebuddy.description.method.MethodDescription;
+import net.bytebuddy.matcher.ElementMatcher;
 
 /**
  * CPA edges from the public {@code CompletableFuture} combinators. Stages are already CPA tasks via
@@ -23,6 +26,7 @@ import net.bytebuddy.asm.Advice;
  * hooked. Blocking {@code join} / {@code get} calls split the waiting task's segment. Each advice
  * only holds the {@link LogicalTasks#mayRunSampledTask} gate inline, so a thread that runs no
  * sampled task skips the context lookup and the combinators stay small enough for C2 to inline.
+ * Non-async stages on inputs done at entry skip the gate too ({@code CompletableFutureAdvice}).
  */
 public final class CompletableFutureCombinatorInstrumentation
     implements Instrumenter.ForBootstrap, Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
@@ -35,58 +39,40 @@ public final class CompletableFutureCombinatorInstrumentation
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     String name = getClass().getName();
+    String inline = ADVICE_BASE + "Inline";
+    // a non-async stage whose inputs are done at entry runs inline and needs no gate
     transformer.applyAdvice(
-        isMethod()
-            .and(isPublic())
-            .and(not(isStatic()))
-            .and(
-                namedOneOf(
-                    "thenApply",
-                    "thenApplyAsync",
-                    "thenAccept",
-                    "thenAcceptAsync",
-                    "thenRun",
-                    "thenRunAsync",
-                    "thenCompose",
-                    "thenComposeAsync",
-                    "handle",
-                    "handleAsync",
-                    "whenComplete",
-                    "whenCompleteAsync")),
+        publicMethod("thenApply", "thenAccept", "thenRun", "handle", "whenComplete"),
+        inline + "UniStage");
+    transformer.applyAdvice(
+        publicMethod(
+            "thenApplyAsync",
+            "thenAcceptAsync",
+            "thenRunAsync",
+            "thenCompose",
+            "thenComposeAsync",
+            "handleAsync",
+            "whenCompleteAsync"),
         name + "$UniStage");
     transformer.applyAdvice(
-        isMethod()
-            .and(isPublic())
-            .and(not(isStatic()))
-            .and(
-                namedOneOf(
-                    "thenCombine",
-                    "thenCombineAsync",
-                    "thenAcceptBoth",
-                    "thenAcceptBothAsync",
-                    "runAfterBoth",
-                    "runAfterBothAsync")),
+        publicMethod("thenCombine", "thenAcceptBoth", "runAfterBoth"), inline + "BothStage");
+    transformer.applyAdvice(
+        publicMethod("thenCombineAsync", "thenAcceptBothAsync", "runAfterBothAsync"),
         name + "$BothStage");
     transformer.applyAdvice(
-        isMethod()
-            .and(isPublic())
-            .and(not(isStatic()))
-            .and(
-                namedOneOf(
-                    "applyToEither",
-                    "applyToEitherAsync",
-                    "acceptEither",
-                    "acceptEitherAsync",
-                    "runAfterEither",
-                    "runAfterEitherAsync")),
-        name + "$EitherStage");
+        publicMethod("applyToEither", "acceptEither", "runAfterEither"), inline + "EitherStage");
     transformer.applyAdvice(
-        isMethod().and(isPublic()).and(not(isStatic())).and(namedOneOf("join", "get")),
-        name + "$Wait");
+        publicMethod("applyToEitherAsync", "acceptEitherAsync", "runAfterEitherAsync"),
+        name + "$EitherStage");
+    transformer.applyAdvice(publicMethod("join", "get"), name + "$Wait");
     transformer.applyAdvice(
         isMethod().and(isPublic()).and(isStatic()).and(namedOneOf("allOf")), name + "$AllOf");
     transformer.applyAdvice(
         isMethod().and(isPublic()).and(isStatic()).and(namedOneOf("anyOf")), name + "$AnyOf");
+  }
+
+  private static ElementMatcher<MethodDescription> publicMethod(String... names) {
+    return isMethod().and(isPublic()).and(not(isStatic())).and(namedOneOf(names));
   }
 
   public static final class UniStage {
@@ -145,7 +131,10 @@ public final class CompletableFutureCombinatorInstrumentation
   public static final class Wait {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static LogicalTask enter(@Advice.This CompletableFuture<?> future) {
-      return LogicalTasks.mayRunSampledTask() && !future.isDone() ? LogicalTasks.beginWait() : null;
+      // a done future returns at once: check it before the costlier thread gate
+      return LogicalTasks.CONFIGURED && !future.isDone() && LogicalTasks.mayRunSampledTask()
+          ? LogicalTasks.beginWait()
+          : null;
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

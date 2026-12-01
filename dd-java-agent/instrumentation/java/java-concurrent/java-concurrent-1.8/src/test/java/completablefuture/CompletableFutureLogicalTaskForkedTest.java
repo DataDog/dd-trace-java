@@ -12,6 +12,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -19,14 +20,18 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -34,6 +39,9 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Forked: {@link LogicalTasks#CONFIGURED} is read once per JVM. */
 @WithConfig(key = PROFILING_CPA_ENABLED, value = "true")
@@ -378,12 +386,413 @@ class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest
       assertTrue(sink.edges.isEmpty());
       assertTrue(sink.segmentTaskIds().isEmpty());
 
-      CompletableFuture.completedFuture(1).thenApply(x -> x + 1);
+      CompletableFuture<Integer> pending = new CompletableFuture<>();
+      pending.thenApply(x -> x + 1); // a stage on a done source would run inline, with no lookup
       assertTrue(lookups.get() > 0, "the thread of the sampled trace still looks its task up");
+      pending.complete(1);
     } finally {
       LogicalTasks.countCurrentTaskLookups(null);
       root.finish();
       unsampled.finish();
+    }
+  }
+
+  @Test
+  void nonAsyncStageOnDoneInputsSkipsTheContextLookup() {
+    CompletableFuture<Integer> done = CompletableFuture.completedFuture(1);
+    CompletableFuture<Integer> pending = new CompletableFuture<>();
+    AgentSpan root = startSpan("test", "root.op");
+    AtomicInteger lookups = new AtomicInteger();
+    try (ContextScope ignored = activateSpan(root)) {
+      LogicalTasks.countCurrentTaskLookups(lookups);
+      assertInlineWithoutLookup(lookups, "thenApply", () -> done.thenApply(x -> x));
+      assertInlineWithoutLookup(lookups, "thenAccept", () -> done.thenAccept(x -> {}));
+      assertInlineWithoutLookup(lookups, "thenRun", () -> done.thenRun(() -> {}));
+      assertInlineWithoutLookup(lookups, "handle", () -> done.handle((x, e) -> x));
+      assertInlineWithoutLookup(lookups, "whenComplete", () -> done.whenComplete((x, e) -> {}));
+      assertInlineWithoutLookup(lookups, "thenCombine", () -> done.thenCombine(done, Integer::sum));
+      assertInlineWithoutLookup(
+          lookups, "thenAcceptBoth", () -> done.thenAcceptBoth(done, (x, y) -> {}));
+      assertInlineWithoutLookup(lookups, "runAfterBoth", () -> done.runAfterBoth(done, () -> {}));
+      assertInlineWithoutLookup(
+          lookups, "applyToEither, done source", () -> done.applyToEither(pending, x -> x));
+      assertInlineWithoutLookup(
+          lookups, "applyToEither, done other", () -> pending.applyToEither(done, x -> x));
+      assertInlineWithoutLookup(
+          lookups, "acceptEither, done source", () -> done.acceptEither(pending, x -> {}));
+      assertInlineWithoutLookup(
+          lookups, "acceptEither, done other", () -> pending.acceptEither(done, x -> {}));
+      assertInlineWithoutLookup(
+          lookups, "runAfterEither, done source", () -> done.runAfterEither(pending, () -> {}));
+      assertInlineWithoutLookup(
+          lookups, "runAfterEither, done other", () -> pending.runAfterEither(done, () -> {}));
+    } finally {
+      LogicalTasks.countCurrentTaskLookups(null);
+      root.finish();
+    }
+    assertTrue(sink.edges.isEmpty(), "an inline stage has no task, so no edge");
+    assertTrue(sink.segmentTaskIds().isEmpty());
+  }
+
+  private static void assertInlineWithoutLookup(
+      AtomicInteger lookups, String combinator, Supplier<CompletableFuture<?>> call) {
+    lookups.set(0);
+    assertTrue(call.get().isDone(), combinator + " ran inline");
+    assertEquals(0, lookups.get(), combinator + " on done inputs looks no task up");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"thenApply", "thenAccept", "thenRun", "handle", "whenComplete"})
+  void nonAsyncStageOnAPendingSourceKeepsItsCompleteEdge(String combinator) throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+
+    underRoot(() -> {
+      CompletableFuture<String> supplied = CompletableFuture.supplyAsync(await(release), executor);
+      CompletableFuture<?> stage = uniStage(supplied, combinator);
+      release.countDown();
+      return stage;
+    });
+
+    assertEquals(listOf(edge(1, 2, FORK), edge(1, 3, FORK)), sink.edgesOfKind(FORK));
+    assertEquals(listOf(edge(2, 3, COMPLETE)), sink.edgesOfKind(COMPLETE));
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "thenCombine, true",
+    "thenCombine, false",
+    "thenAcceptBoth, true",
+    "thenAcceptBoth, false",
+    "runAfterBoth, true",
+    "runAfterBoth, false"
+  })
+  void bothStageWithOnePendingInputKeepsBothJoinEdges(String combinator, boolean sourcePending)
+      throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+
+    underRoot(() -> {
+      CompletableFuture<String> supplied = CompletableFuture.supplyAsync(await(release), executor);
+      CompletableFuture<String> done = CompletableFuture.completedFuture("d");
+      CompletableFuture<?> stage =
+          sourcePending
+              ? bothStage(supplied, done, combinator)
+              : bothStage(done, supplied, combinator);
+      release.countDown();
+      return stage;
+    });
+
+    assertEquals(listOf(edge(1, 2, FORK), edge(1, 3, FORK)), sink.edgesOfKind(FORK));
+    assertEquals(
+        sourcePending
+            ? listOf(edge(2, 3, JOIN_AND), edge(0, 3, JOIN_AND))
+            : listOf(edge(0, 3, JOIN_AND), edge(2, 3, JOIN_AND)),
+        sink.edgesOfKind(JOIN_AND));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"applyToEither", "acceptEither", "runAfterEither"})
+  void eitherStageOnPendingInputsKeepsTheExternalEdgeOfAForeignStage(String combinator)
+      throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+
+    underRoot(() -> {
+      CompletableFuture<String> supplied = CompletableFuture.supplyAsync(await(release), executor);
+      CompletionStage<String> foreign = foreignStage(new CompletableFuture<>());
+      CompletableFuture<?> stage = eitherStage(supplied, foreign, combinator);
+      release.countDown();
+      return stage;
+    });
+
+    assertEquals(listOf(edge(1, 2, FORK), edge(1, 3, FORK)), sink.edgesOfKind(FORK));
+    assertEquals(listOf(edge(2, 3, JOIN_OR), edge(0, 3, JOIN_OR)), sink.edgesOfKind(JOIN_OR));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"thenCombine", "thenAcceptBoth", "runAfterBoth"})
+  void bothStageOnADoneSubclassWithAPendingViewKeepsItsEdges(String combinator) throws Exception {
+    DoneWithPendingView other = new DoneWithPendingView();
+
+    underRoot(() -> {
+      CompletableFuture<?> stage =
+          bothStage(CompletableFuture.completedFuture("x"), other, combinator);
+      assertFalse(stage.isDone(), "the JDK waits on the pending view");
+      other.view.complete("v");
+      return stage;
+    });
+
+    assertEquals(listOf(edge(1, 2, FORK)), sink.edgesOfKind(FORK));
+    assertEquals(listOf(edge(0, 2, JOIN_AND), edge(0, 2, JOIN_AND)), sink.edgesOfKind(JOIN_AND));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"applyToEither", "acceptEither", "runAfterEither"})
+  void eitherStageOnADoneSubclassWithAPendingViewKeepsItsEdges(String combinator) throws Exception {
+    DoneWithPendingView other = new DoneWithPendingView();
+
+    underRoot(() -> {
+      CompletableFuture<?> stage = eitherStage(new CompletableFuture<>(), other, combinator);
+      assertFalse(stage.isDone(), "the JDK waits on the pending view");
+      other.view.complete("v");
+      return stage;
+    });
+
+    assertEquals(listOf(edge(1, 2, FORK)), sink.edgesOfKind(FORK));
+    // the pending source never completes, so only the done subclass has an edge
+    assertEquals(listOf(edge(0, 2, JOIN_OR)), sink.edgesOfKind(JOIN_OR));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "thenApplyAsync",
+        "thenAcceptAsync",
+        "thenRunAsync",
+        "handleAsync",
+        "whenCompleteAsync",
+        "thenCombineAsync",
+        "thenAcceptBothAsync",
+        "runAfterBothAsync",
+        "applyToEitherAsync",
+        "acceptEitherAsync",
+        "runAfterEitherAsync"
+      })
+  void asyncStageOnDoneInputsIsStillATaskWithItsEdges(String combinator) throws Exception {
+    underRoot(() -> asyncStage(CompletableFuture.completedFuture("x"), combinator));
+
+    assertEquals(listOf(edge(1, 2, FORK)), sink.edgesOfKind(FORK));
+    byte kind =
+        combinator.contains("Both") || combinator.contains("Combine")
+            ? JOIN_AND
+            : combinator.contains("Either") ? JOIN_OR : COMPLETE;
+    List<List<Long>> expected =
+        kind == COMPLETE ? listOf(edge(0, 2, kind)) : listOf(edge(0, 2, kind), edge(0, 2, kind));
+    assertEquals(expected, sink.edgesOfKind(kind));
+  }
+
+  @Test
+  void sourceCompletedDuringAUniStageCallStillGivesTheStageItsEdge() throws Exception {
+    assumeTrue(hasNewIncompleteFuture(), "JDK 8 has no hook between the entry and the push");
+    CompletesWhileBuildingAStage source = new CompletesWhileBuildingAStage();
+
+    underRoot(() -> source.thenApply(String::length));
+
+    assertTrue(source.pendingWhenBuilt, "pending at entry, done before the stage was pushed");
+    assertEquals(listOf(edge(1, 2, FORK)), sink.edgesOfKind(FORK));
+    assertEquals(listOf(edge(0, 2, COMPLETE)), sink.edgesOfKind(COMPLETE));
+  }
+
+  @Test
+  void sourceCompletedDuringAnEitherStageCallStillGivesTheStageItsEdge() throws Exception {
+    assumeTrue(hasNewIncompleteFuture(), "JDK 8 has no hook between the entry and the push");
+    CompletesWhileBuildingAStage source = new CompletesWhileBuildingAStage();
+
+    underRoot(() -> source.applyToEither(new CompletableFuture<>(), String::length));
+
+    assertTrue(source.pendingWhenBuilt, "pending at entry, done before the stage was pushed");
+    assertEquals(listOf(edge(1, 2, FORK)), sink.edgesOfKind(FORK));
+    assertEquals(listOf(edge(0, 2, JOIN_OR)), sink.edgesOfKind(JOIN_OR));
+  }
+
+  @Test
+  void sourceCompletedConcurrentlyWithTheCallGivesEveryStageTaskItsEdge() throws Exception {
+    // under the 256 children a task records: later stages run inline in the root
+    int rounds = 250;
+    AtomicReference<CompletableFuture<String>> toComplete = new AtomicReference<>();
+    AtomicBoolean stop = new AtomicBoolean();
+    // started outside the trace: its completions name no task (0)
+    Thread completer =
+        new Thread(
+            () -> {
+              while (!stop.get()) {
+                CompletableFuture<String> source = toComplete.get();
+                if (source != null) {
+                  spin(ThreadLocalRandom.current().nextInt(64));
+                  source.complete("v");
+                  toComplete.set(null);
+                }
+              }
+            },
+            "racing-completer");
+    completer.start();
+    AtomicInteger inline = new AtomicInteger();
+    try {
+      underRoot(() -> {
+        CompletableFuture<Integer> last = null;
+        for (int i = 0; i < rounds; i++) {
+          CompletableFuture<String> source = new CompletableFuture<>();
+          toComplete.set(source);
+          spin(ThreadLocalRandom.current().nextInt(64));
+          boolean doneAtEntry = source.isDone();
+          last = source.thenApply(String::length);
+          if (doneAtEntry) {
+            inline.incrementAndGet();
+          }
+          while (toComplete.get() != null) {
+            Thread.yield();
+          }
+        }
+        return last;
+      });
+    } finally {
+      stop.set(true);
+      completer.join(SECONDS.toMillis(10));
+    }
+
+    Set<Long> stageTasks = new HashSet<>();
+    for (List<Long> fork : sink.edgesOfKind(FORK)) {
+      stageTasks.add(fork.get(1));
+    }
+    List<Long> completed = new ArrayList<>();
+    for (List<Long> complete : sink.edgesOfKind(COMPLETE)) {
+      assertEquals(0L, (long) complete.get(0), "the completer runs no task");
+      completed.add(complete.get(1));
+    }
+    assertTrue(inline.get() > 0, "some sources were done at entry");
+    assertTrue(stageTasks.size() > 0, "some stages were pushed on a pending source");
+    assertEquals(stageTasks.size(), completed.size(), "one COMPLETE edge per stage task");
+    assertEquals(stageTasks, new HashSet<>(completed));
+  }
+
+  private static void spin(int iterations) {
+    for (int i = 0; i < iterations; i++) {
+      Thread.yield();
+    }
+  }
+
+  private static boolean hasNewIncompleteFuture() {
+    try {
+      CompletableFuture.class.getMethod("newIncompleteFuture");
+      return true;
+    } catch (NoSuchMethodException e) {
+      return false;
+    }
+  }
+
+  private static CompletableFuture<?> uniStage(
+      CompletableFuture<String> source, String combinator) {
+    switch (combinator) {
+      case "thenApply":
+        return source.thenApply(String::length);
+      case "thenAccept":
+        return source.thenAccept(value -> {});
+      case "thenRun":
+        return source.thenRun(() -> {});
+      case "handle":
+        return source.handle((value, error) -> value);
+      case "whenComplete":
+        return source.whenComplete((value, error) -> {});
+      default:
+        throw new IllegalArgumentException(combinator);
+    }
+  }
+
+  private static CompletableFuture<?> bothStage(
+      CompletableFuture<String> source, CompletionStage<String> other, String combinator) {
+    switch (combinator) {
+      case "thenCombine":
+        return source.thenCombine(other, String::concat);
+      case "thenAcceptBoth":
+        return source.thenAcceptBoth(other, (left, right) -> {});
+      case "runAfterBoth":
+        return source.runAfterBoth(other, () -> {});
+      default:
+        throw new IllegalArgumentException(combinator);
+    }
+  }
+
+  private static CompletableFuture<?> eitherStage(
+      CompletableFuture<String> source, CompletionStage<String> other, String combinator) {
+    switch (combinator) {
+      case "applyToEither":
+        return source.applyToEither(other, String::length);
+      case "acceptEither":
+        return source.acceptEither(other, value -> {});
+      case "runAfterEither":
+        return source.runAfterEither(other, () -> {});
+      default:
+        throw new IllegalArgumentException(combinator);
+    }
+  }
+
+  private CompletableFuture<?> asyncStage(CompletableFuture<String> done, String combinator) {
+    CompletableFuture<String> other = CompletableFuture.completedFuture("y");
+    switch (combinator) {
+      case "thenApplyAsync":
+        return done.thenApplyAsync(String::length, executor);
+      case "thenAcceptAsync":
+        return done.thenAcceptAsync(value -> {}, executor);
+      case "thenRunAsync":
+        return done.thenRunAsync(() -> {}, executor);
+      case "handleAsync":
+        return done.handleAsync((value, error) -> value, executor);
+      case "whenCompleteAsync":
+        return done.whenCompleteAsync((value, error) -> {}, executor);
+      case "thenCombineAsync":
+        return done.thenCombineAsync(other, String::concat, executor);
+      case "thenAcceptBothAsync":
+        return done.thenAcceptBothAsync(other, (left, right) -> {}, executor);
+      case "runAfterBothAsync":
+        return done.runAfterBothAsync(other, () -> {}, executor);
+      case "applyToEitherAsync":
+        return done.applyToEitherAsync(other, String::length, executor);
+      case "acceptEitherAsync":
+        return done.acceptEitherAsync(other, value -> {}, executor);
+      case "runAfterEitherAsync":
+        return done.runAfterEitherAsync(other, () -> {}, executor);
+      default:
+        throw new IllegalArgumentException(combinator);
+    }
+  }
+
+  /** A {@code CompletionStage} that is no {@code CompletableFuture}, backed by {@code backing}. */
+  @SuppressWarnings("unchecked")
+  private static CompletionStage<String> foreignStage(CompletableFuture<String> backing) {
+    return (CompletionStage<String>)
+        Proxy.newProxyInstance(
+            CompletableFutureLogicalTaskForkedTest.class.getClassLoader(),
+            new Class<?>[] {CompletionStage.class},
+            (proxy, method, args) -> {
+              switch (method.getName()) {
+                case "toCompletableFuture":
+                  return backing;
+                case "hashCode":
+                  return System.identityHashCode(proxy);
+                case "equals":
+                  return proxy == args[0];
+                case "toString":
+                  return "foreign stage";
+                default:
+                  throw new UnsupportedOperationException(method.getName());
+              }
+            });
+  }
+
+  /** A done future that hands the JDK a pending one, so a stage on it is not inline. */
+  static final class DoneWithPendingView extends CompletableFuture<String> {
+    final CompletableFuture<String> view = new CompletableFuture<>();
+
+    DoneWithPendingView() {
+      complete("done");
+    }
+
+    @Override
+    public CompletableFuture<String> toCompletableFuture() {
+      return view;
+    }
+  }
+
+  /**
+   * Completes itself in {@code newIncompleteFuture}, which JDK 9+ calls after reading the source's
+   * result and before pushing the stage: the stage is built on a source done before it returns.
+   */
+  static final class CompletesWhileBuildingAStage extends CompletableFuture<String> {
+    volatile boolean pendingWhenBuilt;
+
+    // no @Override: the method is absent from the JDK 8 API
+    public <U> CompletableFuture<U> newIncompleteFuture() {
+      pendingWhenBuilt = !isDone();
+      complete("v");
+      return new CompletableFuture<>();
     }
   }
 

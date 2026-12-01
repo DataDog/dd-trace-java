@@ -178,7 +178,10 @@ public final class RunnableFutureInstrumentation extends InstrumenterModule.Cont
   public static final class Wait {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static <T> LogicalTask enter(@Advice.This RunnableFuture<T> task) {
-      return LogicalTasks.mayRunSampledTask() && !task.isDone() ? LogicalTasks.beginWait() : null;
+      // a done task returns at once: check it before the costlier thread gate
+      return LogicalTasks.CONFIGURED && !task.isDone() && LogicalTasks.mayRunSampledTask()
+          ? LogicalTasks.beginWait()
+          : null;
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

@@ -168,14 +168,18 @@ class LogicalTaskWaitAndSinkForkedTest extends AbstractInstrumentationTest {
 
   @Test
   void blockingAllOfJoinSplitsTheRootSegmentAndJoinsEveryInputAtWake() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
     AgentSpan root = startSpan("test", "root.op");
     try (ContextScope ignored = activateSpan(root)) {
       CompletableFuture<?>[] inputs = {
-        CompletableFuture.supplyAsync(sleep(), executor),
-        CompletableFuture.supplyAsync(sleep(), executor),
-        CompletableFuture.supplyAsync(sleep(), executor)
+        CompletableFuture.supplyAsync(sleepAfter(release), executor),
+        CompletableFuture.supplyAsync(sleepAfter(release), executor),
+        CompletableFuture.supplyAsync(sleepAfter(release), executor)
       };
-      CompletableFuture.allOf(inputs).join();
+      CompletableFuture<Void> joined = CompletableFuture.allOf(inputs);
+      // a cold JVM can take longer than the work to build the join: start it only now
+      release.countDown();
+      joined.join();
     }
     root.finish();
     PROFILING.awaitSegmentsQuiet();
@@ -298,6 +302,18 @@ class LogicalTaskWaitAndSinkForkedTest extends AbstractInstrumentationTest {
       assertTrue(edgeTicks >= inputSegments.get(0)[0], "after its input started: " + PROFILING);
       assertTrue(edgeTicks < reopened, "before the root's segment reopens: " + PROFILING);
     }
+  }
+
+  private static Supplier<String> sleepAfter(CountDownLatch release) {
+    Supplier<String> sleep = sleep();
+    return () -> {
+      try {
+        release.await(10, SECONDS);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      return sleep.get();
+    };
   }
 
   private static Supplier<String> await(CountDownLatch release) {
