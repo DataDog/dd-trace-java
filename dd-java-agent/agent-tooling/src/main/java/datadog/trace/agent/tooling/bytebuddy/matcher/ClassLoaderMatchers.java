@@ -8,10 +8,9 @@ import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.Tracer;
 import datadog.trace.bootstrap.PatchLogger;
 import datadog.trace.util.Strings;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.bytebuddy.matcher.ElementMatcher;
@@ -71,8 +70,7 @@ public final class ClassLoaderMatchers {
   }
 
   public static boolean incompatibleClassLoader(final ClassLoader loader) {
-    return loader != BOOTSTRAP_CLASSLOADER && hasClassMask(loader) == INCOMPATIBLE_CLASS_LOADER;
-    // note: must use '==' to distinguish INCOMPATIBLE_CLASS_LOADER from NO_CLASS_NAME_MATCHES
+    return loader != BOOTSTRAP_CLASSLOADER && hasClassCache.get(loader).incompatible();
   }
 
   /**
@@ -83,13 +81,19 @@ public final class ClassLoaderMatchers {
    * @return true if class is available as a resource, not on the bootstrap classloader.
    */
   public static ElementMatcher.Junction<ClassLoader> hasClassNamed(String className) {
-    ElementMatcher.Junction<ClassLoader> matcher = hasClassMatchers.get(className);
-    if (null == matcher) {
-      // each matcher is given an id based on where to find its resource-name in the sequence
-      hasClassMatchers.put(className, matcher = new HasClassMatcher(hasClassResourceNames.size()));
-      hasClassResourceNames.add(Strings.getResourceName(className));
+    synchronized (hasClassMatchers) {
+      ElementMatcher.Junction<ClassLoader> matcher = hasClassMatchers.get(className);
+      if (null == matcher) {
+        // each matcher is given an id based on where to find its resource-name in the sequence
+        String[] names = hasClassResourceNames;
+        matcher = new HasClassMatcher(names.length);
+        String[] extended = Arrays.copyOf(names, names.length + 1);
+        extended[names.length] = Strings.getResourceName(className);
+        hasClassResourceNames = extended; // publish the name before the matcher that uses it
+        hasClassMatchers.put(className, matcher);
+      }
+      return matcher;
     }
-    return matcher;
   }
 
   /**
@@ -140,32 +144,86 @@ public final class ClassLoaderMatchers {
     }
   }
 
-  /** Mapping of class-name to has-class matcher. */
+  /** Mapping of class-name to has-class matcher (guarded by itself). */
   static final Map<String, ElementMatcher.Junction<ClassLoader>> hasClassMatchers = new HashMap<>();
 
-  /** Sequence of class resource-names, in order of assigned hasClassId. */
-  static final List<String> hasClassResourceNames = new ArrayList<>();
+  /**
+   * Sequence of class resource-names, in order of assigned hasClassId. Replaced, not changed, when
+   * a name is added: matchers can be added after installation, e.g. by lazily loaded modules.
+   */
+  static volatile String[] hasClassResourceNames = new String[0];
 
   /** Cache of classloader-instance -> has-class mask. */
-  static final ClassLoaderValue<BitSet> hasClassCache =
-      new ClassLoaderValue<BitSet>() {
+  static final ClassLoaderValue<HasClassMask> hasClassCache =
+      new ClassLoaderValue<HasClassMask>() {
         @Override
-        protected BitSet computeValue(ClassLoader cl) {
-          return buildHasClassMask(cl);
+        protected HasClassMask computeValue(ClassLoader cl) {
+          return new HasClassMask(cl);
         }
       };
+
+  /**
+   * The has-class results for one class loader. Names added after the results were first computed
+   * are probed when first asked about, so a matcher created later (e.g. by a lazily loaded module)
+   * still sees the classes the loader has.
+   */
+  static final class HasClassMask {
+    private final ClassLoader loader;
+    // the results for the first 'checked' names; replaced together when names are added
+    private volatile Results results;
+
+    HasClassMask(ClassLoader loader) {
+      this.loader = loader;
+      String[] names = hasClassResourceNames;
+      this.results =
+          new Results(buildHasClassMask(loader, names, 0, NO_CLASS_NAME_MATCHES), names.length);
+    }
+
+    boolean has(int hasClassId) {
+      Results current = results;
+      if (hasClassId >= current.checked) {
+        current = extend(hasClassId);
+      }
+      return current.mask.get(hasClassId);
+    }
+
+    boolean incompatible() {
+      return results.mask == INCOMPATIBLE_CLASS_LOADER;
+    }
+
+    private synchronized Results extend(int hasClassId) {
+      Results current = results;
+      if (hasClassId < current.checked || current.mask == INCOMPATIBLE_CLASS_LOADER) {
+        return current;
+      }
+      String[] names = hasClassResourceNames;
+      BitSet extended = buildHasClassMask(loader, names, current.checked, current.mask);
+      return results = new Results(extended, names.length);
+    }
+  }
+
+  private static final class Results {
+    final BitSet mask;
+    final int checked;
+
+    Results(BitSet mask, int checked) {
+      this.mask = mask;
+      this.checked = checked;
+    }
+  }
 
   /** Distinct result used to mark an incompatible classloader that the tracer should skip. */
   static final BitSet INCOMPATIBLE_CLASS_LOADER = new BitSet();
 
   static final BitSet NO_CLASS_NAME_MATCHES = new BitSet();
 
-  static BitSet hasClassMask(ClassLoader loader) {
-    return hasClassCache.get(loader);
-  }
-
-  static BitSet buildHasClassMask(ClassLoader loader) {
-    if (!delegatesToBootstrap(loader)) {
+  /**
+   * Probes {@code loader} for {@code names} from index {@code from} on, adding the hits to a copy
+   * of {@code known} (the results for the names before {@code from}); {@code known} is returned as
+   * it is if nothing new is found.
+   */
+  static BitSet buildHasClassMask(ClassLoader loader, String[] names, int from, BitSet known) {
+    if (known == INCOMPATIBLE_CLASS_LOADER || !delegatesToBootstrap(loader)) {
       // when ClassloadingInstrumentation is active this check is not strictly required,
       // because that instrumentation forces all class loaders to load classes covered by
       // Constants.BOOTSTRAP_PACKAGE_PREFIXES directly from the bootstrap class loader
@@ -173,12 +231,12 @@ public final class ClassLoaderMatchers {
     }
     PROBING_CLASSLOADER.begin();
     try {
-      BitSet hasClassMask = NO_CLASS_NAME_MATCHES;
-      for (int hasClassId = hasClassResourceNames.size() - 1; hasClassId >= 0; hasClassId--) {
+      BitSet hasClassMask = known;
+      for (int hasClassId = names.length - 1; hasClassId >= from; hasClassId--) {
         try {
-          if (loader.getResource(hasClassResourceNames.get(hasClassId)) != null) {
-            if (hasClassMask.isEmpty()) {
-              hasClassMask = new BitSet(hasClassId + 1);
+          if (loader.getResource(names[hasClassId]) != null) {
+            if (hasClassMask == known) {
+              hasClassMask = (BitSet) known.clone(); // never change a published mask
             }
             hasClassMask.set(hasClassId);
           }
@@ -201,7 +259,7 @@ public final class ClassLoaderMatchers {
 
     @Override
     protected boolean doMatch(final ClassLoader loader) {
-      return hasClassMask(loader).get(hasClassId);
+      return hasClassCache.get(loader).has(hasClassId);
     }
   }
 }
