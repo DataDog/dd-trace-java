@@ -66,11 +66,25 @@ public class AppSecAsyncCallInstrumentation extends InstrumenterModule.AppSec
 
   public static class EnqueueAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static void wrapCallback(
+    public static AppSecBlockingCallback wrapCallback(
         @Advice.This final Call call,
         @Advice.Argument(value = 0, readOnly = false) Callback callback) {
       if (callback != null && !(callback instanceof AppSecBlockingCallback)) {
         callback = new AppSecBlockingCallback(call, callback);
+      }
+      if (callback instanceof AppSecBlockingCallback) {
+        final AppSecBlockingCallback wrapper = (AppSecBlockingCallback) callback;
+        wrapper.enterEnqueue();
+        return wrapper;
+      }
+      return null;
+    }
+
+    // only writes a field, so it cannot replace an exception thrown by enqueue()
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void unmarkEnqueue(@Advice.Enter final AppSecBlockingCallback wrapper) {
+      if (wrapper != null) {
+        wrapper.exitEnqueue();
       }
     }
   }
@@ -82,7 +96,10 @@ public class AppSecAsyncCallInstrumentation extends InstrumenterModule.AppSec
     public static void onExit(
         @Advice.FieldValue("responseCallback") final Callback callback,
         @Advice.Thrown(readOnly = false) Throwable thrown) {
-      if (thrown instanceof BlockingException && callback instanceof AppSecBlockingCallback) {
+      // an inline run inside enqueue() keeps the pre-existing propagation out of enqueue()
+      if (thrown instanceof BlockingException
+          && callback instanceof AppSecBlockingCallback
+          && !((AppSecBlockingCallback) callback).isRunningInsideEnqueue()) {
         try {
           ((AppSecBlockingCallback) callback).onBlocked((BlockingException) thrown);
         } finally {

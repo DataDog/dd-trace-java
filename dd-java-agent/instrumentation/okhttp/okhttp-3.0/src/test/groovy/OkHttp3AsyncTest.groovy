@@ -14,10 +14,12 @@ import okhttp3.RequestBody
 import okhttp3.Response
 import okhttp3.internal.http.HttpMethod
 
+import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -145,6 +147,160 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
     path        | headers                                        | redirect
     '/json'     | [:]                                            | false
     '/redirect' | ['X-AppSec-Test': 'true', 'Location': '/json'] | true
+  }
+
+  // with a same-thread executor the AsyncCall runs inside enqueue() on the caller thread, which can
+  // be the server request thread: the exception must propagate out of enqueue() as without AppSec
+  def "test appsec client async blocking with a same-thread executor"() {
+    given:
+    def executor = new AbstractExecutorService() {
+        volatile boolean shutdown
+
+        @Override
+        void execute(Runnable command) {
+          command.run()
+        }
+
+        @Override
+        void shutdown() {
+          shutdown = true
+        }
+
+        @Override
+        List<Runnable> shutdownNow() {
+          shutdown = true
+          return []
+        }
+
+        @Override
+        boolean isShutdown() {
+          return shutdown
+        }
+
+        @Override
+        boolean isTerminated() {
+          return shutdown
+        }
+
+        @Override
+        boolean awaitTermination(long timeout, TimeUnit unit) {
+          return true
+        }
+      }
+    def client = getClient().newBuilder().dispatcher(new Dispatcher(executor)).build()
+    def request = new Request.Builder()
+      .url(server.address.resolve('/json').toURL())
+      .build()
+
+    when:
+    def (ctx, thrown) = runUnderAppSecTrace {
+      final appSec = AgentTracer.activeSpan().requestContext.getData(RequestContextSlot.APPSEC) as HttpClientTest.IGCallbacks.Context
+      appSec.blockRequestUrlSuffix = '/json'
+      try {
+        client.newCall(request).enqueue(new Callback() {
+            void onResponse(Call call, Response response) {
+              response.close()
+            }
+
+            void onFailure(Call call, IOException e) {
+            }
+          })
+        return null
+      } catch (final Throwable t) {
+        return t
+      }
+    }
+
+    then:
+    // OkHttp 3.14+/4.x executeOn() finishes the call a second time when the inline run throws, so
+    // its own AssertionError replaces the BlockingException; both abort the caller as before
+    thrown instanceof BlockingException ||
+      (thrown instanceof AssertionError && thrown.message == "Call wasn't in-flight!")
+  }
+
+  // a thread that enqueued a call and runs it later, after enqueue() returned (for example a
+  // dispatcher worker that enqueued a chained call from a callback), must still complete it
+  def "test appsec client async blocking of a call run later by its enqueue thread"() {
+    given:
+    // queues the tasks so that the test thread runs them after enqueue() returned
+    def tasks = new ArrayDeque<Runnable>()
+    def executor = new AbstractExecutorService() {
+        volatile boolean shutdown
+
+        @Override
+        void execute(Runnable command) {
+          tasks.add(command)
+        }
+
+        @Override
+        void shutdown() {
+          shutdown = true
+        }
+
+        @Override
+        List<Runnable> shutdownNow() {
+          shutdown = true
+          return []
+        }
+
+        @Override
+        boolean isShutdown() {
+          return shutdown
+        }
+
+        @Override
+        boolean isTerminated() {
+          return shutdown
+        }
+
+        @Override
+        boolean awaitTermination(long timeout, TimeUnit unit) {
+          return true
+        }
+      }
+    def client = getClient().newBuilder().dispatcher(new Dispatcher(executor)).build()
+    def request = new Request.Builder()
+      .url(server.address.resolve('/json').toURL())
+      .build()
+    def responseRef = new AtomicReference<Response>()
+    def failureRef = new AtomicReference<IOException>()
+    def callbackCount = new AtomicInteger()
+    def escaped = []
+
+    when:
+    def (ctx, queued) = runUnderAppSecTrace {
+      final appSec = AgentTracer.activeSpan().requestContext.getData(RequestContextSlot.APPSEC) as HttpClientTest.IGCallbacks.Context
+      appSec.blockRequestUrlSuffix = '/json'
+      client.newCall(request).enqueue(new Callback() {
+          void onResponse(Call call, Response response) {
+            callbackCount.incrementAndGet()
+            responseRef.set(response)
+            response.close()
+          }
+
+          void onFailure(Call call, IOException e) {
+            callbackCount.incrementAndGet()
+            failureRef.set(e)
+          }
+        })
+      def count = tasks.size()
+      Runnable task
+      while ((task = tasks.poll()) != null) {
+        try {
+          task.run()
+        } catch (final Throwable t) {
+          escaped.add(t)
+        }
+      }
+      return count
+    }
+
+    then:
+    queued == 1
+    callbackCount.get() == 1
+    failureRef.get() instanceof IOException
+    responseRef.get() == null
+    !escaped.any { it instanceof BlockingException }
   }
 }
 

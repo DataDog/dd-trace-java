@@ -16,12 +16,35 @@ public final class AppSecBlockingCallback implements Callback {
   private final Call call;
   private final Callback delegate;
 
+  /** Thread running {@code enqueue} for this call, only while that {@code enqueue} is running. */
+  private volatile Thread enqueueThread;
+
   /** Set once OkHttp or {@link #onBlocked} has signalled the delegate. */
   private final AtomicBoolean signalled = new AtomicBoolean();
 
   public AppSecBlockingCallback(final Call call, final Callback delegate) {
     this.call = call;
     this.delegate = delegate;
+  }
+
+  /** Marks the start of {@code enqueue} for this call on the current thread. */
+  public void enterEnqueue() {
+    enqueueThread = Thread.currentThread();
+  }
+
+  /** Marks the end of {@code enqueue} for this call, whether it returned or threw. */
+  public void exitEnqueue() {
+    enqueueThread = null;
+  }
+
+  /**
+   * Whether the current thread is running the call inline inside its {@code enqueue}, which happens
+   * when the dispatcher executor runs it on the caller thread (direct executor, {@code
+   * CallerRunsPolicy}). That thread can be the server request thread, so a {@link
+   * BlockingException} must propagate there.
+   */
+  public boolean isRunningInsideEnqueue() {
+    return Thread.currentThread() == enqueueThread;
   }
 
   @Override

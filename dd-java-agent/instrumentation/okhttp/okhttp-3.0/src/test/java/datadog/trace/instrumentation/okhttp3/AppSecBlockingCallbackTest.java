@@ -1,7 +1,9 @@
 package datadog.trace.instrumentation.okhttp3;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -12,6 +14,7 @@ import static org.mockito.Mockito.verify;
 
 import datadog.appsec.api.blocking.BlockingException;
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import okhttp3.Call;
 import okhttp3.Callback;
 import okhttp3.Protocol;
@@ -102,6 +105,37 @@ class AppSecBlockingCallbackTest {
     callback.onBlocked(fromUser);
 
     verify(delegate, never()).onFailure(any(), any());
+  }
+
+  @Test
+  void isNotRunningInsideEnqueueBeforeEnterEnqueue() {
+    assertFalse(callback.isRunningInsideEnqueue());
+  }
+
+  @Test
+  void isRunningInsideEnqueueOnTheEnqueueThread() {
+    callback.enterEnqueue();
+
+    assertTrue(callback.isRunningInsideEnqueue());
+  }
+
+  @Test
+  void isNotRunningInsideEnqueueOnAnotherThread() throws InterruptedException {
+    callback.enterEnqueue();
+    AtomicBoolean result = new AtomicBoolean(true);
+    Thread other = new Thread(() -> result.set(callback.isRunningInsideEnqueue()));
+    other.start();
+    other.join();
+
+    assertFalse(result.get());
+  }
+
+  @Test
+  void isNotRunningInsideEnqueueOnTheEnqueueThreadAfterExitEnqueue() {
+    callback.enterEnqueue();
+    callback.exitEnqueue();
+
+    assertFalse(callback.isRunningInsideEnqueue());
   }
 
   private static Response response() {
