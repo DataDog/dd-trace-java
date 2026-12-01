@@ -6,6 +6,7 @@ import static datadog.trace.agent.tooling.bytebuddy.outline.TypeFactory.findType
 import datadog.instrument.classmatch.ClassOutline;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 import net.bytebuddy.description.annotation.AnnotationDescription;
 import net.bytebuddy.description.annotation.AnnotationList;
@@ -86,6 +87,46 @@ final class TypeOutline extends WithName {
     return m;
   }
 
+  /**
+   * Visits fields with a single flyweight outline, if they haven't been adapted yet; returns false
+   * when the caller should use {@link #getDeclaredFields()} instead.
+   */
+  boolean visitPendingFields(BitSet matcherIds, BitSet memo, OutlineMembers.Visitor visitor) {
+    ClassOutline outline = pendingMembers;
+    if (null == outline || null != members) {
+      return false;
+    }
+    datadog.instrument.classmatch.FieldOutline[] fields = outline.fields;
+    if (fields.length > 0) {
+      FieldOutline flyweight = new FieldOutline(this, fields[0]);
+      visitor.visit(matcherIds, flyweight, memo);
+      for (int i = 1; i < fields.length; i++) {
+        visitor.visit(matcherIds, flyweight.point(fields[i]), memo);
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Visits methods with a single flyweight outline, if they haven't been adapted yet; returns false
+   * when the caller should use {@link #getDeclaredMethods()} instead.
+   */
+  boolean visitPendingMethods(BitSet matcherIds, BitSet memo, OutlineMembers.Visitor visitor) {
+    ClassOutline outline = pendingMembers;
+    if (null == outline || null != members) {
+      return false;
+    }
+    datadog.instrument.classmatch.MethodOutline[] methods = outline.methods;
+    if (methods.length > 0) {
+      MethodOutline flyweight = new MethodOutline(this, methods[0]);
+      visitor.visit(matcherIds, flyweight, memo);
+      for (int i = 1; i < methods.length; i++) {
+        visitor.visit(matcherIds, flyweight.point(methods[i]), memo);
+      }
+    }
+    return true;
+  }
+
   /** Fields, methods, and annotations adapted from a library outline. */
   private static final class Members {
     final AnnotationList annotations;
@@ -103,8 +144,7 @@ final class TypeOutline extends WithName {
         FieldDescription.InDefinedShape[] fieldArray =
             new FieldDescription.InDefinedShape[fieldCount];
         for (int i = 0; i < fieldCount; i++) {
-          datadog.instrument.classmatch.FieldOutline f = outline.fields[i];
-          fieldArray[i] = new FieldOutline(type, f.access, f.fieldName, f.descriptor);
+          fieldArray[i] = new FieldOutline(type, outline.fields[i]);
         }
         this.fields = new FieldList.Explicit<>(fieldArray);
       }
@@ -116,12 +156,7 @@ final class TypeOutline extends WithName {
         MethodDescription.InDefinedShape[] methodArray =
             new MethodDescription.InDefinedShape[methodCount];
         for (int i = 0; i < methodCount; i++) {
-          datadog.instrument.classmatch.MethodOutline m = outline.methods[i];
-          MethodOutline method = new MethodOutline(type, m.access, m.methodName, m.descriptor);
-          for (String annotation : m.annotations) {
-            method.declare(annotationOutline(annotation));
-          }
-          methodArray[i] = method;
+          methodArray[i] = new MethodOutline(type, outline.methods[i]);
         }
         this.methods = new MethodList.Explicit<>(methodArray);
       }

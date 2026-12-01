@@ -1,5 +1,6 @@
 package datadog.trace.agent.tooling.bytebuddy.outline;
 
+import static datadog.trace.agent.tooling.bytebuddy.outline.AnnotationOutline.annotationOutline;
 import static datadog.trace.agent.tooling.bytebuddy.outline.TypeFactory.findDescriptor;
 import static datadog.trace.agent.tooling.bytebuddy.outline.TypeOutline.NO_ANNOTATIONS;
 import static datadog.trace.agent.tooling.bytebuddy.outline.TypeOutline.NO_TYPES;
@@ -15,7 +16,13 @@ import net.bytebuddy.description.method.ParameterList;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.description.type.TypeList;
 
-/** Provides an outline of a method; its name, descriptor, and modifiers. */
+/**
+ * Provides an outline of a method; its name, descriptor, and modifiers.
+ *
+ * <p>An outline can be re-pointed at another method with {@link #point}, so one instance can serve
+ * as a flyweight while matching the methods of a type. A flyweight is only valid during the visit
+ * that passed it; matchers must not retain it (or anything derived from it, like its parameters).
+ */
 final class MethodOutline extends MethodDescription.InDefinedShape.AbstractBase {
   private static final int ALLOWED_METHOD_MODIFIERS = 0x0000ffff;
 
@@ -24,9 +31,12 @@ final class MethodOutline extends MethodDescription.InDefinedShape.AbstractBase 
 
   private final TypeDescription declaringType;
 
-  private final String descriptor;
-  private final int modifiers;
-  private final String name;
+  private String descriptor;
+  private int modifiers;
+  private String name;
+
+  /** Names of annotations of interest, adapted on request; null when declared one by one. */
+  private String[] annotationNames;
 
   private List<AnnotationDescription> declaredAnnotations;
 
@@ -35,6 +45,21 @@ final class MethodOutline extends MethodDescription.InDefinedShape.AbstractBase 
     this.modifiers = access & ALLOWED_METHOD_MODIFIERS;
     this.name = name;
     this.descriptor = descriptor;
+  }
+
+  MethodOutline(TypeDescription declaringType, datadog.instrument.classmatch.MethodOutline method) {
+    this.declaringType = declaringType;
+    point(method);
+  }
+
+  /** Points this outline at the given method of the same declaring type. */
+  MethodOutline point(datadog.instrument.classmatch.MethodOutline method) {
+    this.modifiers = method.access & ALLOWED_METHOD_MODIFIERS;
+    this.name = method.methodName;
+    this.descriptor = method.descriptor;
+    this.annotationNames = method.annotations;
+    this.declaredAnnotations = null;
+    return this;
   }
 
   @Override
@@ -96,6 +121,11 @@ final class MethodOutline extends MethodDescription.InDefinedShape.AbstractBase 
 
   @Override
   public AnnotationList getDeclaredAnnotations() {
+    if (null == declaredAnnotations && null != annotationNames && annotationNames.length > 0) {
+      for (String annotationName : annotationNames) {
+        declare(annotationOutline(annotationName));
+      }
+    }
     return null == declaredAnnotations
         ? NO_ANNOTATIONS
         : new AnnotationList.Explicit(declaredAnnotations);
