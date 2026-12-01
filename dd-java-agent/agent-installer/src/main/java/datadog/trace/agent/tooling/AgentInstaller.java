@@ -284,6 +284,10 @@ public class AgentInstaller {
       return transformerBuilder.installOn(inst);
     } finally {
       SharedTypePools.endInstall();
+      if (InstrumenterConfig.get().isLazyModuleLoading()) {
+        // the index is kept for lazy loads; don't let it keep the installed modules alive
+        instrumenterIndex.releaseModules();
+      }
     }
   }
 
