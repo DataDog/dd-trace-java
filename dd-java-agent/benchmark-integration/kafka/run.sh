@@ -35,14 +35,24 @@ log() { echo "[kafka] $*" >&2; }
 # workload makes earlier numbers incomparable. This is the head of DataDog/speedlab#165, which adds
 # the leaf; re-pin to its merge commit once it lands.
 speedlab_ref="${SPEEDLAB_REF:-42175b446c1774b29de874074d3ef09cdc5069c2}"
-# Where to fetch it: SPEEDLAB_REPO if set (a URL or a local clone), else GitHub over https, then
-# ssh. A sandbox whose proxy blocks both can point SPEEDLAB_REPO at the remote of the speedlab
-# repository attached to it (`git -C <that checkout> remote get-url origin`); on a Bits worker, approving
-# access to github.com/DataDog/speedlab for the channel is the one-time alternative.
+# Where to fetch it: SPEEDLAB_REPO if set (a URL or a local clone). Otherwise, first the remote of a
+# DataDog/speedlab checkout beside this one, then GitHub over https, then ssh. The sibling's remote
+# comes first because it is already authorized: on a Bits worker, git reaches GitHub through a
+# repository proxy that admits only the repositories attached to the session, under their own
+# remotes, so attaching speedlab to the channel is the one setup step there.
+speedlab_repos=()
 if [ -n "${SPEEDLAB_REPO:-}" ]; then
   speedlab_repos=("$SPEEDLAB_REPO")
 else
-  speedlab_repos=(https://github.com/DataDog/speedlab.git git@github.com:DataDog/speedlab.git)
+  sibling="$(dirname "$repo_root")/speedlab"
+  sibling_remote=$(git -C "$sibling" remote get-url origin 2>/dev/null || true)
+  # Only a checkout of DataDog/speedlab, whatever the remote's form (ssh, https or a proxy path).
+  if [[ "$sibling_remote" == *DataDog* && "$sibling_remote" =~ [/:]speedlab(\.git)?/?$ ]]; then
+    speedlab_repos+=("$sibling_remote")
+  fi
+  for url in https://github.com/DataDog/speedlab.git git@github.com:DataDog/speedlab.git; do
+    [ "$url" = "$sibling_remote" ] || speedlab_repos+=("$url")
+  done
 fi
 leaf_path=images/java/kafka-records
 

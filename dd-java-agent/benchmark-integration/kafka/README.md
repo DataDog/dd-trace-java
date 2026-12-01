@@ -40,11 +40,12 @@ Each run starts a fresh broker and fills it without an agent. Every record carri
 dd-java-agent injects, and they are identical in every run. The variant then consumes the records
 against an agent stub that serves a real Agent's `/info`. Speedlab runs the same leaf on dedicated
 hosts for release-over-release tracking. `SPEEDLAB_LEAF_DIR` runs a local checkout of the leaf
-instead, for trying a workload change before it lands in Speedlab. The leaf is fetched over https, then ssh. On a Bits
-worker the first fetch is blocked by the sandbox's allowlist: approve Bits' request for
-`github.com/DataDog/speedlab`, choosing to keep the approval for the channel, and later runs in that
-channel need no setup. Without the approval, set `SPEEDLAB_REPO` to the remote of the speedlab
-repository attached to the sandbox (`git -C <that checkout> remote get-url origin`). The shadow jar build takes about
+instead, for trying a workload change before it lands in Speedlab. The leaf is fetched through the remote of a
+DataDog/speedlab checkout next to this one, if there is one, then from GitHub over https, then ssh.
+On a Bits worker, git reaches GitHub only through a repository proxy that admits the repositories
+attached to the session, so **attach DataDog/speedlab to the channel**. Approving network access to
+`github.com` doesn't help, because the proxy is a separate check. If the attached checkout isn't next to
+dd-trace-java, set `SPEEDLAB_REPO` to its remote (`git -C <that checkout> remote get-url origin`). The shadow jar build takes about
 17 minutes there, so pass a prebuilt jar where you have one.
 
 Knobs: `MESSAGES` (3000000), `REPS` (3), `JAVA_HEAP` (256m), `HEADER_PROFILE` (`rule-0.1`, 10% of
