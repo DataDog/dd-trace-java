@@ -9,6 +9,7 @@ import java.nio.ByteBuffer;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import org.apache.kafka.clients.Metadata;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.internals.RecordHeader;
 import org.apache.kafka.common.header.internals.RecordHeaders;
@@ -19,6 +20,7 @@ class RecordHeaderLookupFallbackForkedTest {
   void usesKafkaAccessorsWhenNoAuthorizedLookupWasInstalled() {
     RecordHeaderAccess.initialize(MethodHandles.lookup());
     RecordHeaderAccess.initialize(MethodHandles.publicLookup().in(RecordHeader.class));
+    RecordHeaderAccess.initialize(MethodHandles.publicLookup().in(Metadata.class));
     assertTrue(RecordHeaderAccess.needsInitialization());
 
     byte[] value = {'a'};

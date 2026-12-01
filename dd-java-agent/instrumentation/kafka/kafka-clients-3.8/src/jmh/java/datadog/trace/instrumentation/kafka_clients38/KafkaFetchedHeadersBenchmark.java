@@ -61,8 +61,8 @@ import org.openjdk.jmh.infra.Blackhole;
  *   <li>{@code headerShape}: {@code fetched} uses Kafka's lazy accessors; {@code fetchedLookup}
  *       reads the same fetched headers through this branch's getter handles; {@code built} uses
  *       predecoded headers. Each parameter runs in its own fork. Setup supplies a private lookup
- *       instead of installing the agent; {@code fetchedLookup} repeats the constructor advice's
- *       initialization check after each construction, so its cost is included.
+ *       instead of installing the agent. Lookup setup normally runs on a metadata update; its cost
+ *       is not included here.
  *   <li>{@code appHeaders}: how many application headers each record carries besides the trace
  *       headers (a content type, a schema id, a correlation id), which no propagator reads.
  * </ul>
@@ -186,7 +186,7 @@ public class KafkaFetchedHeadersBenchmark {
   }
 
   /**
-   * A full-privilege lookup in {@code target}, as the constructor advice captures under the agent.
+   * A full-privilege lookup in {@code target}, as metadata update advice obtains under the agent.
    * Uses {@code privateLookupIn} on JDK 9+, and {@code Lookup}'s private constructor on JDK 8.
    */
   private static MethodHandles.Lookup privateLookup(Class<?> target)
@@ -195,7 +195,7 @@ public class KafkaFetchedHeadersBenchmark {
       Method privateLookupIn =
           MethodHandles.class.getMethod("privateLookupIn", Class.class, MethodHandles.Lookup.class);
       return (MethodHandles.Lookup) privateLookupIn.invoke(null, target, MethodHandles.lookup());
-    } catch (NoSuchMethodException jdk8) {
+    } catch (Throwable unavailable) {
       Constructor<MethodHandles.Lookup> constructor =
           MethodHandles.Lookup.class.getDeclaredConstructor(Class.class, int.class);
       constructor.setAccessible(true);
@@ -248,14 +248,8 @@ public class KafkaFetchedHeadersBenchmark {
     for (int h = 0; h < n; h++) {
       switch (shape) {
         case FETCHED:
-          headers[h] = new RecordHeader(keyBuffers[i][h], valueBuffers[i][h]);
-          break;
         case FETCHED_LOOKUP:
           headers[h] = new RecordHeader(keyBuffers[i][h], valueBuffers[i][h]);
-          // what RecordHeaderConstructorAdvice inlines into each buffered construction
-          if (RecordHeaderAccess.needsInitialization()) {
-            throw new IllegalStateException("RecordHeader getters not initialized");
-          }
           break;
         default:
           headers[h] = new RecordHeader(keys[i][h], values[i][h]);
