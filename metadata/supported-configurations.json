@@ -2993,6 +2993,14 @@
         "aliases": []
       }
     ],
+    "DD_PROFILING_CPA_INLINE_DETACHED_ACTIVATIONS": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_PROFILING_CPA_REUSE_RESUBMITTED_TASKS": [
       {
         "version": "A",

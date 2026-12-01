@@ -116,6 +116,23 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
   }
 
   @Test
+  void childSpanActivatedOnAnotherThreadEmitsARootSegmentByDefault() throws Exception {
+    assertFalse(LogicalTasks.INLINE_DETACHED);
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    AgentSpan child = tracer.buildSpan("test", "child.op").start();
+
+    runOnWorker(() -> tracer.activateSpan(child).close());
+    scope.close();
+    child.finish();
+    root.finish();
+
+    List<TaskEvent> segments = sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID);
+    assertEquals(2, segments.size());
+    assertEquals(WORKER, segments.get(0).thread);
+  }
+
+  @Test
   void nestedTaskSplitsTheRootSegment() {
     AgentSpan root = tracer.buildSpan("test", "root.op").start();
     ContextScope scope = tracer.activateSpan(root);

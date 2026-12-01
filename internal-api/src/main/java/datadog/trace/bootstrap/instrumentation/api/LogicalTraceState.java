@@ -29,6 +29,9 @@ public final class LogicalTraceState {
   final long rootStartTicks;
   final LogicalTask rootTask;
 
+  /** Inline view of the root, for activations that must not open a root segment. */
+  private final LogicalTask rootInlineView;
+
   /** Its entry in the live-trace registry; ending it also stops the root anchor. */
   final LogicalTasks.LiveTrace liveTrace;
 
@@ -44,6 +47,7 @@ public final class LogicalTraceState {
     this.budget = new AtomicInteger(budget);
     this.rootStartTicks = rootStartTicks;
     this.rootTask = LogicalTask.root(this);
+    this.rootInlineView = LogicalTask.inlineUnder(rootTask);
     this.liveTrace = LogicalTasks.onTraceStarted(this);
   }
 
@@ -89,6 +93,14 @@ public final class LogicalTraceState {
   /** Returns the root task; it has id {@link #ROOT_TASK_ID}. */
   public LogicalTask rootTask() {
     return rootTask;
+  }
+
+  /**
+   * Returns an inline task under the root: its activations carry the root's id and fork from the
+   * root, but open no segment.
+   */
+  public LogicalTask rootInlineView() {
+    return rootInlineView;
   }
 
   /**

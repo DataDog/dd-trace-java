@@ -49,6 +49,11 @@ public final class LogicalTask {
     return new LogicalTask(trace, null, trace.rootStartTicks, LogicalTraceState.ROOT_TASK_ID);
   }
 
+  /** Returns an inline task under {@code recorded}: it runs in the open segment with its id. */
+  static LogicalTask inlineUnder(LogicalTask recorded) {
+    return new LogicalTask(recorded.trace, recorded, 0, INLINE);
+  }
+
   /** Creates a pending child; {@code parent} must be a recorded (non-inline) task. */
   static LogicalTask pendingChild(LogicalTask parent, long readyTicks) {
     return new LogicalTask(parent.trace, parent, readyTicks, PENDING);

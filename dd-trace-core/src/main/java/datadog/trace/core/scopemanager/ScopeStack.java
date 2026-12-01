@@ -2,6 +2,7 @@ package datadog.trace.core.scopemanager;
 
 import static datadog.trace.core.scopemanager.ContinuableScope.ITERATION;
 
+import datadog.context.Context;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
@@ -204,6 +205,26 @@ final class ScopeStack {
       engine.setCurrentTaskId(taskId);
       profilerTaskId = taskId;
     }
+  }
+
+  /**
+   * Returns {@code context}, about to be pushed, with the CPA task its activation runs in when it
+   * names none. With {@link LogicalTasks#INLINE_DETACHED}, a non-root span of a sampled trace
+   * activated while this stack runs no sampled task runs inline under the root: no root segment.
+   */
+  Context withLogicalTask(Context context) {
+    if (sampledSlot >= 0
+        || !LogicalTasks.INLINE_DETACHED
+        || !LogicalTasks.hasLiveTraces()
+        || context.get(LogicalTask.CONTEXT_KEY) != null) {
+      return context;
+    }
+    LogicalTraceState trace = LogicalTasks.traceOf(context);
+    AgentSpan span = AgentSpan.fromContext(context);
+    if (trace == null || span == null || span.getSpanId() == trace.localRootSpanId) {
+      return context;
+    }
+    return context.with(LogicalTask.CONTEXT_KEY, trace.rootInlineView());
   }
 
   /**

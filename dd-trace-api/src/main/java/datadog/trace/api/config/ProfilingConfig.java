@@ -285,6 +285,16 @@ public final class ProfilingConfig {
   public static final int PROFILING_CPA_TTL_DEFAULT = 60;
 
   /**
+   * Opt-in: a non-root span of a sampled trace activated on a thread that runs no task of the trace
+   * (a transport callback) runs inline under the root instead of opening a root segment. The root
+   * loses that activation's active time.
+   */
+  public static final String PROFILING_CPA_INLINE_DETACHED_ACTIVATIONS =
+      "profiling.cpa.inline.detached.activations";
+
+  public static final boolean PROFILING_CPA_INLINE_DETACHED_ACTIVATIONS_DEFAULT = false;
+
+  /**
    * Opt-in: a runnable submitted again after its CPA task ran is another run of that task, not a
    * new one, so a serial executor drained once per message records one task. Its later runs lose
    * their own FORK edges.

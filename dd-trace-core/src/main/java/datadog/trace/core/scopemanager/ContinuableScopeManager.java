@@ -148,6 +148,9 @@ public final class ContinuableScopeManager implements LogicalTasks.ThreadHooks {
             : top != null ? top.isAsyncPropagating() : DEFAULT_ASYNC_PROPAGATING;
 
     Context context = top != null ? top.context.with(span) : span;
+    if (LogicalTasks.CONFIGURED) {
+      context = scopeStack.withLogicalTask(context);
+    }
 
     final ContinuableScope scope =
         new ContinuableScope(this, context, source, asyncPropagation, createScopeState(context));
@@ -177,10 +180,11 @@ public final class ContinuableScopeManager implements LogicalTasks.ThreadHooks {
     }
 
     assert context != null;
+    Context activation = LogicalTasks.CONFIGURED ? scopeStack.withLogicalTask(context) : context;
 
     final ContinuableScope scope =
         new ContinuableScope(
-            this, context, CONTEXT, DEFAULT_ASYNC_PROPAGATING, createScopeState(context));
+            this, activation, CONTEXT, DEFAULT_ASYNC_PROPAGATING, createScopeState(activation));
     scopeStack.push(scope);
     healthMetrics.onActivateScope();
 

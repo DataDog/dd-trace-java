@@ -33,6 +33,13 @@ public final class LogicalTasks implements LogicalTaskApi {
   public static final boolean REUSE_RESUBMITTED =
       CONFIGURED && Config.get().isProfilingCpaReuseResubmittedTasks();
 
+  /**
+   * Whether a non-root span activated off the trace's tasks runs inline under the root: opt-in, see
+   * {@code profiling.cpa.inline.detached.activations}.
+   */
+  public static final boolean INLINE_DETACHED =
+      CONFIGURED && Config.get().isProfilingCpaInlineDetachedActivations();
+
   /** JVM-wide cap on newly sampled traces per second. */
   static final int MAX_TRACES_PER_SECOND = 10;
 
