@@ -228,18 +228,14 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
     if (null == bytes || !name.equals(TypePoolFacade.currentTargetName())) {
       return;
     }
-    SkipState state = skipState;
-    if (null == state || state.plan.matcherCount != Memoizer.matcherCount()) {
-      skipState = state = new SkipState(Memoizer.skipPlan());
-      sieveUnlowered = state.plan.unlowered;
-    }
+    SkipState state = currentSkipState();
     if (null == state.sieve || state.plan.nameMayMatch(name)) {
       return;
     }
     if (null != lazyModules && lazyModules.isPendingTrigger(name)) {
       return; // its memoization must load a module
     }
-    if (provesEmpty(state, name, bytes, 0)) {
+    if (provesEmpty(state, name, bytes, 0) && stillCurrent(state)) {
       Memoizer.recordNoMatch(name);
       sieveSkipped.incrementAndGet();
     }
@@ -280,7 +276,9 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
       return false;
     }
     byte[] superBytes = TypePoolFacade.unparsedBytecode(supertype);
-    if (null == superBytes || !provesEmpty(state, supertype, superBytes, depth)) {
+    if (null == superBytes
+        || !provesEmpty(state, supertype, superBytes, depth)
+        || !stillCurrent(state)) {
       return false;
     }
     Memoizer.recordNoMatch(supertype);
@@ -290,18 +288,37 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
 
   /** The supertype sieve the memoizer consults before memoizing a supertype it hasn't seen. */
   private boolean provesSupertypeEmpty(String name, byte[] bytes) {
-    SkipState state = skipState;
-    if (null == state || null == state.sieve || state.plan.nameMayMatch(name)) {
+    SkipState state = currentSkipState();
+    if (null == state.sieve || state.plan.nameMayMatch(name)) {
       return false;
     }
     if (null != lazyModules && lazyModules.isPendingTrigger(name)) {
       return false;
     }
-    if (provesEmpty(state, name, bytes, 1)) {
+    if (provesEmpty(state, name, bytes, 1) && stillCurrent(state)) {
       supertypesProven.incrementAndGet();
       return true;
     }
     return false;
+  }
+
+  /** The skip plan for the matchers registered now; rebuilt when modules add matchers. */
+  private SkipState currentSkipState() {
+    SkipState state = skipState;
+    if (null == state || state.plan.matcherCount != Memoizer.matcherCount()) {
+      skipState = state = new SkipState(Memoizer.skipPlan());
+      sieveUnlowered = state.plan.unlowered;
+    }
+    return state;
+  }
+
+  /**
+   * Whether no matchers were added while proving with {@code state}: a lazily loaded module adds
+   * its matchers before it stops being a pending trigger, so a proof that raced a load either saw
+   * the trigger pending or is discarded here.
+   */
+  private static boolean stillCurrent(SkipState state) {
+    return state.plan.matcherCount == Memoizer.matcherCount();
   }
 
   /** Prototype switch: dispatch hierarchy matchers through the type's memo. */
