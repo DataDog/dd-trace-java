@@ -656,12 +656,32 @@ public final class Memoizer {
     }
   }
 
+  /** Prototype: proves from a supertype's class file that its memo is empty, or doesn't. */
+  public interface SupertypeSieve {
+    boolean provesEmpty(String name, byte[] bytecode);
+  }
+
+  private static volatile SupertypeSieve supertypeSieve;
+
+  public static void sieveSupertypes(SupertypeSieve sieve) {
+    supertypeSieve = sieve;
+  }
+
   static BitSet memoizeHierarchy(TypeDescription type, Map<String, BitSet> localMemos) {
-    if (noMatchFilter.contains(type.getName())) {
+    String name = type.getName();
+    if (noMatchFilter.contains(name)) {
       return NO_MATCH;
-    } else {
-      return doMemoize(type, localMemos);
     }
+    SupertypeSieve sieve = supertypeSieve;
+    if (null != sieve && null == memos.find(name)) {
+      // a supertype not seen yet: its class file may prove an empty memo, with no outline
+      byte[] bytecode = TypePoolFacade.unparsedBytecode(type);
+      if (null != bytecode && sieve.provesEmpty(name, bytecode)) {
+        noMatchFilter.add(name);
+        return NO_MATCH;
+      }
+    }
+    return doMemoize(type, localMemos);
   }
 
   static BitSet doMemoize(TypeDescription type, Map<String, BitSet> localMemos) {

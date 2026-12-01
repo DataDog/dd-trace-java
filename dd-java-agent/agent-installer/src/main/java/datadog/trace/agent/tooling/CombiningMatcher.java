@@ -63,6 +63,10 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
     this.matchers = matchers.toArray(new MatchRecorder[0]);
     this.lazyModules = null != lazyModules && !lazyModules.isEmpty() ? lazyModules : null;
 
+    if (SIEVE_SUPERTYPES) {
+      Memoizer.sieveSupertypes(this::provesSupertypeEmpty);
+    }
+
     if (DEFER_MATCHING) {
       scheduleResumeMatching(instrumentation, InstrumenterConfig.get().deferIntegrationsUntil());
     }
@@ -144,6 +148,14 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
   private static final java.util.concurrent.atomic.AtomicLong sieveSkipped =
       new java.util.concurrent.atomic.AtomicLong();
   private static volatile String sieveUnlowered;
+
+  /** Prototype switch: also prove supertypes' memos empty from their own class files. */
+  private static final boolean SIEVE_SUPERTYPES =
+      SIEVE_SKIP && !Boolean.getBoolean("dd.prototype.sieve.skip.leaves.only");
+
+  private static final java.util.concurrent.atomic.AtomicLong supertypesProven =
+      new java.util.concurrent.atomic.AtomicLong();
+
   private static final java.util.concurrent.atomic.AtomicLong sieveNanos =
       new java.util.concurrent.atomic.AtomicLong();
 
@@ -158,6 +170,8 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
                               + sieveChecked
                               + ", skipped "
                               + sieveSkipped
+                              + ", supertypes proven "
+                              + supertypesProven
                               + ", sieve time "
                               + sieveNanos.get() / 1000000
                               + " ms; outlines: transform targets "
@@ -225,18 +239,69 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
     if (null != lazyModules && lazyModules.isPendingTrigger(name)) {
       return; // its memoization must load a module
     }
+    if (provesEmpty(state, name, bytes, 0)) {
+      Memoizer.recordNoMatch(name);
+      sieveSkipped.incrementAndGet();
+    }
+  }
+
+  private static final int MAX_SUPERTYPE_DEPTH = 8;
+
+  /**
+   * Whether the class file proves the named type's memo empty: no needle in its constant pool, and
+   * each direct supertype's memo known to pass nothing on, or proven so from its own class file.
+   */
+  private boolean provesEmpty(SkipState state, String name, byte[] bytes, int depth) {
     List<String> supertypes = state.sieve.clearSupertypes(bytes);
     if (null == supertypes) {
-      return; // a needle is present, or the bytes couldn't be walked
+      return false; // a needle is present, or the bytes couldn't be walked
     }
     for (String supertype : supertypes) {
-      if (Memoizer.superMemoState(supertype) != 0
-          || (null != lazyModules && lazyModules.isPendingTrigger(supertype))) {
-        return;
+      if (null != lazyModules && lazyModules.isPendingTrigger(supertype)) {
+        return false; // its memoization must load a module
+      }
+      int memoState = Memoizer.superMemoState(supertype);
+      if (memoState == 0) {
+        continue;
+      }
+      if (memoState == 1 || !SIEVE_SUPERTYPES || depth >= MAX_SUPERTYPE_DEPTH) {
+        return false;
+      }
+      // not seen yet: try its own class file
+      if (!proveSupertypeEmpty(state, supertype, depth + 1)) {
+        return false;
       }
     }
-    Memoizer.recordNoMatch(name);
-    sieveSkipped.incrementAndGet();
+    return true;
+  }
+
+  private boolean proveSupertypeEmpty(SkipState state, String supertype, int depth) {
+    if (state.plan.nameMayMatch(supertype)) {
+      return false;
+    }
+    byte[] superBytes = TypePoolFacade.unparsedBytecode(supertype);
+    if (null == superBytes || !provesEmpty(state, supertype, superBytes, depth)) {
+      return false;
+    }
+    Memoizer.recordNoMatch(supertype);
+    supertypesProven.incrementAndGet();
+    return true;
+  }
+
+  /** The supertype sieve the memoizer consults before memoizing a supertype it hasn't seen. */
+  private boolean provesSupertypeEmpty(String name, byte[] bytes) {
+    SkipState state = skipState;
+    if (null == state || null == state.sieve || state.plan.nameMayMatch(name)) {
+      return false;
+    }
+    if (null != lazyModules && lazyModules.isPendingTrigger(name)) {
+      return false;
+    }
+    if (provesEmpty(state, name, bytes, 1)) {
+      supertypesProven.incrementAndGet();
+      return true;
+    }
+    return false;
   }
 
   /** Prototype switch: dispatch hierarchy matchers through the type's memo. */

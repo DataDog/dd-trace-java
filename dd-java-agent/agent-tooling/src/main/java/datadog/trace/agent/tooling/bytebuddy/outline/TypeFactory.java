@@ -364,6 +364,11 @@ final class TypeFactory {
       super(name);
     }
 
+    /** Prototype: the class-file bytes, if the type hasn't been parsed yet; otherwise null. */
+    byte[] unparsedBytecode() {
+      return null == delegate ? getBytecode() : null;
+    }
+
     @Override
     public int getClassLoaderId() {
       if (currentClassLoaderId < 0) {

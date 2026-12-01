@@ -58,6 +58,25 @@ public final class TypePoolFacade implements TypePool, SharedTypePools.Supplier 
     return typeFactory.get().targetBytecode;
   }
 
+  /**
+   * Prototype: the class-file bytes behind {@code type}, if it's a type reference that hasn't been
+   * parsed yet; otherwise null. Reading them caches them for the parse that may follow.
+   */
+  public static byte[] unparsedBytecode(TypeDescription type) {
+    try {
+      return type instanceof TypeFactory.LazyType
+          ? ((TypeFactory.LazyType) type).unparsedBytecode()
+          : null;
+    } catch (Throwable e) {
+      return null;
+    }
+  }
+
+  /** Prototype: class-file bytes of the named type in the current context, if not parsed yet. */
+  public static byte[] unparsedBytecode(String name) {
+    return unparsedBytecode(TypeFactory.findType(name));
+  }
+
   /** Prototype diagnostics: outline parses of transform targets vs other types (count, ns). */
   public static long[] outlineSplit() {
     long[] split = new long[4];
