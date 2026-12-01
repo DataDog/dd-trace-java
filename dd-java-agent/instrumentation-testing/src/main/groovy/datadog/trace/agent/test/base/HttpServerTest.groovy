@@ -19,6 +19,7 @@ import datadog.trace.api.appsec.route.NormalizedRouteHelper
 import datadog.trace.api.config.GeneralConfig
 import datadog.trace.api.config.TracerConfig
 import datadog.trace.api.datastreams.DataStreamsContext
+import datadog.trace.api.datastreams.DataStreamsTags
 import datadog.trace.api.env.CapturedEnvironment
 import datadog.trace.api.function.TriConsumer
 import datadog.trace.api.function.TriFunction
@@ -113,7 +114,10 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue
 abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
 
   public static final Logger SERVER_LOGGER = LoggerFactory.getLogger("http-server")
-  protected static final DSM_EDGE_TAGS = DataStreamsContext.forHttpServer().tags()
+  /** Expected DSM tags for HTTP server checkpoints, built from the current base hash. */
+  protected static DataStreamsTags dsmEdgeTags() {
+    DataStreamsContext.forHttpServer().tags()
+  }
   static {
     try {
       ((ch.qos.logback.classic.Logger) SERVER_LOGGER).setLevel(Level.DEBUG)
@@ -747,7 +751,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
 
@@ -792,7 +796,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
 
@@ -839,7 +843,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
 
@@ -884,7 +888,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
 
@@ -950,7 +954,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -1000,7 +1004,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -1044,7 +1048,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
 
@@ -1100,7 +1104,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
 
@@ -1149,7 +1153,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -1181,7 +1185,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -1226,7 +1230,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
 
@@ -1275,7 +1279,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -1319,7 +1323,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -1365,7 +1369,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -1409,7 +1413,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -1452,7 +1456,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -1494,7 +1498,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -1554,7 +1558,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
 
@@ -1602,7 +1606,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -1636,7 +1640,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -1670,7 +1674,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -1705,7 +1709,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -1886,7 +1890,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -1938,7 +1942,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
 
@@ -1985,7 +1989,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -2025,7 +2029,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -2064,7 +2068,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -2126,7 +2130,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
   }
@@ -2224,7 +2228,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == DSM_EDGE_TAGS
+        tags == dsmEdgeTags()
       }
     }
 
