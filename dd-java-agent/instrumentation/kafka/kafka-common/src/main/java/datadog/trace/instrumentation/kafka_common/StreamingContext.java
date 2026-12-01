@@ -1,15 +1,10 @@
 package datadog.trace.instrumentation.kafka_common;
 
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /// StreamingContext holds the KStreams topology information
 public class StreamingContext {
-  private static final Integer UNKNOWN_TOPIC = 0;
-  private static final Integer SOURCE_TOPIC = 1;
-  private static final Integer INTERNAL_TOPIC = 2;
-  private static final Integer SINK_TOPIC = 3;
   // at max we store each topic 2 times, there are 3 types of topics.
   // each topic may be up to 256bytes in size, which results in:
   // 2 * 3 * 500 * 256 = 750KB in the worst case.
@@ -32,42 +27,25 @@ public class StreamingContext {
     addAllLimit(sinkTopics, allSinkTopics);
     addAllLimit(internalTopics, allInternalTopics);
 
-    // remap source/sink between sub topologies
-    ConcurrentHashMap<String, Integer> newTopics = new ConcurrentHashMap<>();
+    // a topic that one sub-topology writes and another reads is internal too
+    Set<String> newInternalTopics = ConcurrentHashMap.newKeySet();
     for (String sourceTopic : allSourceTopics) {
       if (allSinkTopics.contains(sourceTopic)) {
-        newTopics.put(sourceTopic, INTERNAL_TOPIC);
-      } else {
-        newTopics.put(sourceTopic, SOURCE_TOPIC);
+        newInternalTopics.add(sourceTopic);
       }
     }
+    newInternalTopics.addAll(allInternalTopics);
 
-    for (String sinkTopic : allSinkTopics) {
-      if (!allSourceTopics.contains(sinkTopic)) {
-        newTopics.put(sinkTopic, SINK_TOPIC);
-      }
-    }
-
-    // add internal topics
-    for (String internalTopic : allInternalTopics) {
-      newTopics.put(internalTopic, INTERNAL_TOPIC);
-    }
-
-    topics = newTopics;
+    topologyInternalTopics = newInternalTopics;
   }
 
-  public boolean isSinkTopic(final String topic) {
-    return Objects.equals(topics.getOrDefault(topic, UNKNOWN_TOPIC), SINK_TOPIC);
-  }
-
-  public boolean isSourceTopic(final String topic) {
-    return Objects.equals(topics.getOrDefault(topic, UNKNOWN_TOPIC), SOURCE_TOPIC);
-  }
-
-  // Checks if this topic is a part of a streaming topology
-  public boolean isDisabledForTopic(final String topic) {
-    return topics.isEmpty()
-        || Objects.equals(topics.getOrDefault(topic, UNKNOWN_TOPIC), UNKNOWN_TOPIC);
+  /**
+   * Checks if this topic is internal to a streaming topology: a repartition or changelog topic, or
+   * a topic that one sub-topology writes and another reads. DSM skips these, since they are an
+   * implementation detail of the topology.
+   */
+  public boolean isInternalTopic(final String topic) {
+    return topologyInternalTopics.contains(topic);
   }
 
   private final Set<String> allSourceTopics = ConcurrentHashMap.newKeySet();
@@ -76,5 +54,6 @@ public class StreamingContext {
 
   private final Set<String> allInternalTopics = ConcurrentHashMap.newKeySet();
 
-  private ConcurrentHashMap<String, Integer> topics = new ConcurrentHashMap<>();
+  // the topics isInternalTopic matches, recomputed by registerTopics
+  private Set<String> topologyInternalTopics = ConcurrentHashMap.newKeySet();
 }
