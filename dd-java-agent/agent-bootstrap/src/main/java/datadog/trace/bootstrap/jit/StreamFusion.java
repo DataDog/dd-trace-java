@@ -1,0 +1,253 @@
+package datadog.trace.bootstrap.jit;
+
+import de.thetaphi.forbiddenapis.SuppressForbidden;
+import java.lang.invoke.CallSite;
+import java.lang.invoke.ConstantCallSite;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.reflect.Method;
+import java.security.ProtectionDomain;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.LinkedList;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.function.IntFunction;
+import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
+import java.util.function.ToIntFunction;
+import java.util.function.ToLongFunction;
+import java.util.stream.BaseStream;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+/**
+ * Runtime support for fused stream pipelines.
+ *
+ * <p>A rewritten pipeline calls {@link #source} where it used to call {@code stream()}, one hook
+ * per intermediate operation at the operation's original position, and an {@code invokedynamic}
+ * terminal linked by {@link #bootstrap} to a class generated for that call site. Sources that are
+ * trusted JDK collections are fused; any other source runs the original stream operations at their
+ * original points through a {@link Fallback}, so user code observes the same calls in the same
+ * order.
+ */
+public final class StreamFusion {
+  private StreamFusion() {}
+
+  private static final Map<Integer, byte[]> SITE_BYTES = new ConcurrentHashMap<>();
+  private static final Map<Integer, String> SITE_NAMES = new ConcurrentHashMap<>();
+
+  /** Site classes already defined; the JVM may run a call site's bootstrap on several threads. */
+  private static final Map<Integer, Class<?>> DEFINED = new ConcurrentHashMap<>();
+
+  /**
+   * JDK collections whose {@code stream()} is {@code Collection.stream()} and whose own spliterator
+   * binds late (or covers immutable data), so traversing it later is the same as traversing it at
+   * {@code stream()}.
+   */
+  private static final Set<Class<?>> TRUSTED = new HashSet<>();
+
+  /**
+   * {@code Lookup.defineClass(byte[])} on 9+: a normal class in the caller's package and loader.
+   */
+  private static final MethodHandle LOOKUP_DEFINE;
+
+  /** Java 8 fallback: {@code ClassLoader.defineClass}, looked up once. */
+  private static final Method LOADER_DEFINE;
+
+  static {
+    TRUSTED.add(ArrayList.class);
+    TRUSTED.add(LinkedList.class);
+    TRUSTED.add(HashSet.class);
+    TRUSTED.add(LinkedHashSet.class);
+    TRUSTED.add(Arrays.asList(1).getClass());
+    for (String name :
+        new String[] {
+          "java.util.ImmutableCollections$List12",
+          "java.util.ImmutableCollections$ListN",
+          "java.util.ImmutableCollections$Set12",
+          "java.util.ImmutableCollections$SetN"
+        }) {
+      try {
+        TRUSTED.add(Class.forName(name, false, null)); // JDK class, no initialization
+      } catch (ClassNotFoundException ignored) {
+        // not present before Java 9
+      }
+    }
+
+    MethodHandle lookupDefine = null;
+    Method loaderDefine = null;
+    try {
+      lookupDefine =
+          MethodHandles.publicLookup()
+              .findVirtual(
+                  MethodHandles.Lookup.class,
+                  "defineClass",
+                  MethodType.methodType(Class.class, byte[].class));
+    } catch (NoSuchMethodException | IllegalAccessException e) {
+      loaderDefine = loaderDefineMethod();
+    }
+    LOOKUP_DEFINE = lookupDefine;
+    LOADER_DEFINE = loaderDefine;
+  }
+
+  @SuppressForbidden // Java 8 only: no Lookup.defineClass, so define through the class loader
+  private static Method loaderDefineMethod() {
+    try {
+      Method method =
+          ClassLoader.class.getDeclaredMethod(
+              "defineClass",
+              String.class,
+              byte[].class,
+              int.class,
+              int.class,
+              ProtectionDomain.class);
+      method.setAccessible(true);
+      return method;
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      return null;
+    }
+  }
+
+  /** Holds the real stream for sources that aren't fused; operations are applied as they occur. */
+  public static final class Fallback {
+    public BaseStream<?, ?> stream;
+
+    Fallback(BaseStream<?, ?> stream) {
+      this.stream = stream;
+    }
+  }
+
+  /** Registers the class generated for a call site, before the class containing it is defined. */
+  public static void register(int siteId, String binaryName, byte[] classBytes) {
+    SITE_NAMES.put(siteId, binaryName);
+    SITE_BYTES.put(siteId, classBytes);
+  }
+
+  /** Number of site classes defined so far, i.e. fused sites that have run. */
+  public static int definedSites() {
+    return DEFINED.size();
+  }
+
+  /**
+   * Replaces {@code collection.stream()}. The collection is non-null here; a null source runs the
+   * original instruction instead, so its exception is unchanged.
+   */
+  public static Object source(Object collection) {
+    if (TRUSTED.contains(collection.getClass())) {
+      return collection;
+    }
+    return new Fallback(((Collection<?>) collection).stream());
+  }
+
+  // Intermediate operations, called at their original positions: the same null check as the JDK
+  // operation when fused, or the real operation on the real stream when falling back.
+
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  public static void filter(Object source, Object predicate) {
+    if (source instanceof Fallback) {
+      Fallback fallback = (Fallback) source;
+      fallback.stream = ((Stream) fallback.stream).filter((Predicate) predicate);
+    } else {
+      Objects.requireNonNull(predicate);
+    }
+  }
+
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  public static void map(Object source, Object mapper) {
+    if (source instanceof Fallback) {
+      Fallback fallback = (Fallback) source;
+      fallback.stream = ((Stream) fallback.stream).map((Function) mapper);
+    } else {
+      Objects.requireNonNull(mapper);
+    }
+  }
+
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  public static void mapToInt(Object source, Object mapper) {
+    if (source instanceof Fallback) {
+      Fallback fallback = (Fallback) source;
+      fallback.stream = ((Stream) fallback.stream).mapToInt((ToIntFunction) mapper);
+    } else {
+      Objects.requireNonNull(mapper);
+    }
+  }
+
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  public static void mapToLong(Object source, Object mapper) {
+    if (source instanceof Fallback) {
+      Fallback fallback = (Fallback) source;
+      fallback.stream = ((Stream) fallback.stream).mapToLong((ToLongFunction) mapper);
+    } else {
+      Objects.requireNonNull(mapper);
+    }
+  }
+
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  public static void mapToDouble(Object source, Object mapper) {
+    if (source instanceof Fallback) {
+      Fallback fallback = (Fallback) source;
+      fallback.stream = ((Stream) fallback.stream).mapToDouble((ToDoubleFunction) mapper);
+    } else {
+      Objects.requireNonNull(mapper);
+    }
+  }
+
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  public static void mapToObj(Object source, Object mapper) {
+    if (source instanceof Fallback) {
+      Fallback fallback = (Fallback) source;
+      fallback.stream = ((IntStream) fallback.stream).mapToObj((IntFunction) mapper);
+    } else {
+      Objects.requireNonNull(mapper);
+    }
+  }
+
+  /**
+   * Links a fused terminal to its site class, defined once in the caller's package and loader. Each
+   * site has its own class, so the user's functions are called from per-site code with per-site
+   * type profiles.
+   */
+  public static CallSite bootstrap(
+      MethodHandles.Lookup caller, String name, MethodType type, int siteId) throws Throwable {
+    Class<?> site = DEFINED.get(siteId);
+    if (null == site) {
+      synchronized (DEFINED) {
+        site = DEFINED.get(siteId);
+        if (null == site) {
+          site = define(caller, siteId);
+          DEFINED.put(siteId, site);
+          SITE_BYTES.remove(siteId);
+          SITE_NAMES.remove(siteId);
+        }
+      }
+    }
+    return new ConstantCallSite(caller.findStatic(site, "fuse", type));
+  }
+
+  private static Class<?> define(MethodHandles.Lookup caller, int siteId) throws Throwable {
+    byte[] bytes = SITE_BYTES.get(siteId);
+    if (null == bytes) {
+      throw new IllegalStateException("No fused stream site registered for id " + siteId);
+    }
+    if (null != LOOKUP_DEFINE) {
+      return (Class<?>) LOOKUP_DEFINE.invoke(caller, bytes);
+    }
+    Class<?> host = caller.lookupClass();
+    return (Class<?>)
+        LOADER_DEFINE.invoke(
+            host.getClassLoader(),
+            SITE_NAMES.get(siteId),
+            bytes,
+            0,
+            bytes.length,
+            host.getProtectionDomain());
+  }
+}

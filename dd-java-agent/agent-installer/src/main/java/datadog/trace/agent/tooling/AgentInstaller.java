@@ -11,6 +11,7 @@ import datadog.trace.agent.tooling.bytebuddy.SharedTypePools;
 import datadog.trace.agent.tooling.bytebuddy.matcher.DDElementMatchers;
 import datadog.trace.agent.tooling.bytebuddy.memoize.MemoizedMatchers;
 import datadog.trace.agent.tooling.bytebuddy.outline.TypePoolFacade;
+import datadog.trace.agent.tooling.jit.stream.StreamFusionTransformer;
 import datadog.trace.agent.tooling.usm.UsmExtractorImpl;
 import datadog.trace.agent.tooling.usm.UsmMessageFactoryImpl;
 import datadog.trace.api.InstrumenterConfig;
@@ -186,6 +187,11 @@ public class AgentInstaller {
 
     for (final AgentBuilder.Listener listener : listeners) {
       agentBuilder = agentBuilder.with(listener);
+    }
+
+    if (InstrumenterConfig.get().isStreamFusionEnabled()) {
+      // retransformation-incapable, so it sees application classes before ByteBuddy does
+      inst.addTransformer(new StreamFusionTransformer(), false);
     }
 
     InstrumenterIndex instrumenterIndex = InstrumenterIndex.readIndex();
