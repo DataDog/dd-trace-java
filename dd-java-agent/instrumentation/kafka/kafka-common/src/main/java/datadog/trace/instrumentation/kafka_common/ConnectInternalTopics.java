@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.kafka_common;
 
+import datadog.trace.api.internal.VisibleForTesting;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -14,8 +15,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * log is created: the worker's config, offset and status topics, connector-level offset topics, and
  * the logs MirrorMaker 2 reads. MirrorMaker 2 also writes internal topics through ordinary task
  * producers ({@code mm2-offset-syncs.*.internal}, {@code *.checkpoints.internal}), so those are
- * matched by name. Matching by name only happens once this JVM runs a Connect worker, so other
- * applications keep checkpoints on topics with these names.
+ * matched by name. The {@code mm2-*.internal} match also covers the config, offset and status
+ * topics of MirrorMaker 2 in dedicated mode. Matching by name only happens once this JVM runs a
+ * Connect worker, so other applications keep checkpoints on topics with these names.
  */
 public final class ConnectInternalTopics {
   // A worker has three internal topics, plus one per connector with its own offsets topic.
@@ -54,14 +56,15 @@ public final class ConnectInternalTopics {
   }
 
   static boolean matchesInternalName(String topic) {
-    // mm2-offset-syncs.<cluster>.internal, written by MirrorSourceTask, and
-    // <cluster>.checkpoints.internal, written by MirrorCheckpointTask. Heartbeats are not
+    // Any mm2-*.internal: mm2-offset-syncs.<cluster>.internal, written by MirrorSourceTask, and
+    // the mm2-configs/offsets/status.<cluster>.internal topics of MirrorMaker 2 in dedicated mode.
+    // Also <cluster>.checkpoints.internal, written by MirrorCheckpointTask. Heartbeats are not
     // internal: MirrorMaker 2 replicates them on purpose.
     return topic.endsWith(".internal")
         && (topic.startsWith("mm2-") || topic.endsWith(".checkpoints.internal"));
   }
 
-  // Visible for testing
+  @VisibleForTesting
   static void reset() {
     REGISTERED_TOPICS.clear();
     connectWorkerRunning = false;

@@ -82,7 +82,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
   private volatile boolean configSupportsDataStreams = false;
   // Inheritable so threads created while an override is set, such as threads a Kafka Connect
   // task starts, report under the same service name.
-  private static final ThreadLocal<String> serviceNameOverride = new InheritableThreadLocal<>();
+  private static final ThreadLocal<String> serviceNameOverride = new ServiceNameOverride();
 
   // contains a list of active extractors by type. Thread-safe via volatile with immutable
   // snapshots.

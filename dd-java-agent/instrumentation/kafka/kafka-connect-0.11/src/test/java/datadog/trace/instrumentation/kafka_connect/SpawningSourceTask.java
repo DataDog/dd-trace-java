@@ -15,8 +15,6 @@ public class SpawningSourceTask extends SourceTask {
   public static final String BOOTSTRAP_SERVERS = "spawn.bootstrap.servers";
   public static final String TOPIC = "spawn.topic";
 
-  private Thread spawned;
-
   @Override
   public String version() {
     return "test";
@@ -26,7 +24,7 @@ public class SpawningSourceTask extends SourceTask {
   public void start(Map<String, String> props) {
     String bootstrapServers = props.get(BOOTSTRAP_SERVERS);
     String topic = props.get(TOPIC);
-    spawned =
+    Thread spawned =
         new Thread(
             () -> {
               Properties producerProps = new Properties();
