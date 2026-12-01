@@ -36,8 +36,9 @@ log() { echo "[kafka] $*" >&2; }
 # the leaf; re-pin to its merge commit once it lands.
 speedlab_ref="${SPEEDLAB_REF:-42175b446c1774b29de874074d3ef09cdc5069c2}"
 # Where to fetch it: SPEEDLAB_REPO if set (a URL or a local clone), else GitHub over https, then
-# ssh. A sandbox whose proxy blocks both (a Bits worker) can point SPEEDLAB_REPO at the remote of
-# the speedlab repository attached to it: `git -C <that checkout> remote get-url origin`.
+# ssh. A sandbox whose proxy blocks both can point SPEEDLAB_REPO at the remote of the speedlab
+# repository attached to it (`git -C <that checkout> remote get-url origin`); on a Bits worker, approving
+# access to github.com/DataDog/speedlab for the channel is the one-time alternative.
 if [ -n "${SPEEDLAB_REPO:-}" ]; then
   speedlab_repos=("$SPEEDLAB_REPO")
 else
