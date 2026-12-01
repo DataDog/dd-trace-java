@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.akkahttp.appsec;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresField;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.field;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
@@ -73,7 +74,7 @@ public class Bug4304Instrumentation extends InstrumenterModule.AppSec
 
   @Override
   public ElementMatcher<TypeDescription> structureMatcher() {
-    return declaresField(named("oneHundredContinueSent"));
+    return declaresField(field("oneHundredContinueSent"));
   }
 
   @Override
