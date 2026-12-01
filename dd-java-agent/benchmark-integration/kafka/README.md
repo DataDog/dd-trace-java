@@ -40,7 +40,10 @@ Each run starts a fresh broker and fills it without an agent. Every record carri
 dd-java-agent injects, and they are identical in every run. The variant then consumes the records
 against an agent stub that serves a real Agent's `/info`. Speedlab runs the same leaf on dedicated
 hosts for release-over-release tracking. `SPEEDLAB_LEAF_DIR` runs a local checkout of the leaf
-instead, for trying a workload change before it lands in Speedlab.
+instead, for trying a workload change before it lands in Speedlab. The leaf is fetched over https, then ssh. On a Bits
+worker, whose proxy blocks both, set `SPEEDLAB_REPO` to the remote of the speedlab repository attached
+to the sandbox (`git -C <that checkout> remote get-url origin`). The shadow jar build takes about
+17 minutes there, so pass a prebuilt jar where you have one.
 
 Knobs: `MESSAGES` (3000000), `REPS` (3), `JAVA_HEAP` (256m), `HEADER_PROFILE` (`rule-0.1`, 10% of
 traces kept upstream, or `keep-all`), `CONTAINER_ENGINE`. Results go to

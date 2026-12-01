@@ -35,7 +35,14 @@ log() { echo "[kafka] $*" >&2; }
 # workload makes earlier numbers incomparable. This is the head of DataDog/speedlab#165, which adds
 # the leaf; re-pin to its merge commit once it lands.
 speedlab_ref="${SPEEDLAB_REF:-42175b446c1774b29de874074d3ef09cdc5069c2}"
-speedlab_repo="${SPEEDLAB_REPO:-https://github.com/DataDog/speedlab.git}"
+# Where to fetch it: SPEEDLAB_REPO if set (a URL or a local clone), else GitHub over https, then
+# ssh. A sandbox whose proxy blocks both (a Bits worker) can point SPEEDLAB_REPO at the remote of
+# the speedlab repository attached to it: `git -C <that checkout> remote get-url origin`.
+if [ -n "${SPEEDLAB_REPO:-}" ]; then
+  speedlab_repos=("$SPEEDLAB_REPO")
+else
+  speedlab_repos=(https://github.com/DataDog/speedlab.git git@github.com:DataDog/speedlab.git)
+fi
 leaf_path=images/java/kafka-records
 
 fetch_leaf() {
@@ -52,20 +59,45 @@ fetch_leaf() {
   fi
   local checkout="$build_dir/speedlab-$speedlab_ref"
   if [ ! -x "$checkout/$leaf_path/run-direct.sh" ]; then
-    log "fetching $leaf_path from $speedlab_repo at $speedlab_ref"
-    rm -rf "$checkout"
-    mkdir -p "$checkout"
-    # Only the leaf: a shallow, blobless fetch of the one revision, sparse-checked-out.
-    git -C "$checkout" init -q
-    git -C "$checkout" remote add origin "$speedlab_repo"
-    git -C "$checkout" sparse-checkout set "$leaf_path" >&2
-    git -C "$checkout" fetch -q --depth 1 --filter=blob:none origin "$speedlab_ref" \
-      || { log "ERROR: could not fetch $speedlab_ref from $speedlab_repo (needs read access to DataDog/speedlab)"; exit 1; }
-    git -C "$checkout" checkout -q FETCH_HEAD
+    local repo fetched=""
+    for repo in "${speedlab_repos[@]}"; do
+      log "fetching $leaf_path from $repo at $speedlab_ref"
+      if fetch_revision "$checkout" "$repo"; then
+        fetched="$repo"
+        break
+      fi
+    done
+    if [ -z "$fetched" ]; then
+      log "ERROR: could not fetch $speedlab_ref from ${speedlab_repos[*]}"
+      log "  It needs read access to DataDog/speedlab. Where GitHub is blocked, set SPEEDLAB_REPO to a"
+      log "  remote or clone that has the revision, or SPEEDLAB_LEAF_DIR to a checkout of $leaf_path."
+      exit 1
+    fi
     [ -x "$checkout/$leaf_path/run-direct.sh" ] \
       || { log "ERROR: $speedlab_ref has no $leaf_path/run-direct.sh"; exit 1; }
   fi
   echo "$checkout/$leaf_path"
+}
+
+# Checks out only the leaf at speedlab_ref from $2 into $1: a shallow, blobless, sparse fetch of the
+# one revision, or a plain shallow one where the source can't filter (a local partial clone can't
+# serve the blobs it skipped).
+fetch_revision() {
+  local checkout="$1" repo="$2" filter
+  for filter in --filter=blob:none ""; do
+    rm -rf "$checkout"
+    mkdir -p "$checkout"
+    git -C "$checkout" init -q
+    git -C "$checkout" remote add origin "$repo"
+    git -C "$checkout" sparse-checkout set "$leaf_path" >&2
+    # shellcheck disable=SC2086 # an empty $filter is no argument
+    if git -C "$checkout" fetch -q --depth 1 $filter origin "$speedlab_ref" >&2 \
+      && git -C "$checkout" checkout -q FETCH_HEAD >&2; then
+      return 0
+    fi
+  done
+  rm -rf "$checkout"
+  return 1
 }
 
 # Resolves a variant token to an agent jar path (on stdout; everything else goes to stderr).
