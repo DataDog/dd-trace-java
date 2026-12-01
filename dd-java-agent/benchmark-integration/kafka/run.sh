@@ -66,11 +66,6 @@ fetch_leaf() {
     (cd "$SPEEDLAB_LEAF_DIR" && pwd)
     return
   fi
-  if [ -z "$speedlab_ref" ]; then
-    log "ERROR: no Speedlab revision is pinned yet; set SPEEDLAB_LEAF_DIR to a kafka-records leaf"
-    log "  (e.g. a DataDog/speedlab checkout's $leaf_path), or SPEEDLAB_REF to a revision that has it"
-    exit 1
-  fi
   local checkout="$build_dir/speedlab-$speedlab_ref"
   if [ ! -x "$checkout/$leaf_path/run-direct.sh" ]; then
     local repo fetched=""
