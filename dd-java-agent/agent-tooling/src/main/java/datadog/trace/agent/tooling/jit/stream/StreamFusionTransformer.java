@@ -1,14 +1,15 @@
 package datadog.trace.agent.tooling.jit.stream;
 
+import datadog.trace.agent.tooling.bytebuddy.matcher.ConstantPoolSieve;
 import datadog.trace.agent.tooling.jit.stream.StreamShape.Terminal;
 import datadog.trace.bootstrap.jit.StreamFusion;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
-import java.nio.charset.StandardCharsets;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -47,8 +48,29 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
 
   static final AtomicLong FUSED_PIPELINES = new AtomicLong();
 
-  private static final byte[] STREAM_PACKAGE =
-      "java/util/stream/".getBytes(StandardCharsets.US_ASCII);
+  /**
+   * Looks for the stream types and terminal method names in a class's constant pool. A class can
+   * call a stream terminal only if both its owner and its name are there, so a class missing either
+   * is rejected without parsing it.
+   */
+  private static final ConstantPoolSieve SIEVE;
+
+  private static final int[] OWNER_IDS;
+  private static final int[] TERMINAL_NAME_IDS;
+
+  static {
+    Set<String> owners = new HashSet<>();
+    Set<String> names = new HashSet<>();
+    for (Terminal terminal : Terminal.values()) {
+      owners.add(terminal.in.owner);
+      names.add(terminal.name);
+    }
+    Set<String> needles = new HashSet<>(owners);
+    needles.addAll(names);
+    SIEVE = new ConstantPoolSieve(needles);
+    OWNER_IDS = idsOf(owners);
+    TERMINAL_NAME_IDS = idsOf(names);
+  }
 
   private static final String[] EXCLUDED_PREFIXES = {
     "java/", "jdk/", "sun/", "com/sun/", "datadog/", "com/datadog/", "net/bytebuddy/"
@@ -68,8 +90,8 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
     if (null == name || null == loader || null != classBeingRedefined || isExcluded(name)) {
       return null;
     }
-    if (!contains(bytes, STREAM_PACKAGE)) {
-      return null; // cheap pre-check before parsing the constant pool
+    if (!mayCallTerminal(bytes)) {
+      return null; // cheap pre-check before parsing the class
     }
     try {
       return rewrite(loader, name, bytes);
@@ -246,17 +268,34 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
     return false;
   }
 
-  private static boolean contains(byte[] haystack, byte[] needle) {
-    outer:
-    for (int i = 0, n = haystack.length - needle.length; i <= n; i++) {
-      for (int j = 0; j < needle.length; j++) {
-        if (haystack[i + j] != needle[j]) {
-          continue outer;
-        }
-      }
+  /**
+   * One-sided pre-check: {@code false} only if the class can't reference a stream terminal. A class
+   * file the sieve can't walk is passed on to the full parse.
+   */
+  static boolean mayCallTerminal(byte[] bytes) {
+    BitSet present = new BitSet(SIEVE.size());
+    if (!SIEVE.scan(bytes, present)) {
       return true;
     }
+    return anyPresent(present, OWNER_IDS) && anyPresent(present, TERMINAL_NAME_IDS);
+  }
+
+  private static boolean anyPresent(BitSet present, int[] ids) {
+    for (int id : ids) {
+      if (present.get(id)) {
+        return true;
+      }
+    }
     return false;
+  }
+
+  private static int[] idsOf(Set<String> needles) {
+    int[] ids = new int[needles.size()];
+    int i = 0;
+    for (String needle : needles) {
+      ids[i++] = SIEVE.id(needle);
+    }
+    return ids;
   }
 
   /** Thrown when a common superclass can't be determined from class files. */
