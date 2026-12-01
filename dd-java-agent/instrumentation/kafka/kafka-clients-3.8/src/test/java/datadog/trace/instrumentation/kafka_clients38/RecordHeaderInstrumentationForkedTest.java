@@ -51,6 +51,10 @@ class RecordHeaderInstrumentationForkedTest extends AbstractInstrumentationTest 
 
   // Keep first use of RecordHeader after the forked test installs the agent.
   private static final class UnderAgent {
+    static {
+      KafkaMetadataTestHelper.update();
+    }
+
     static void checkFetched() {
       byte[] keyBytes = "_traceparent_".getBytes(UTF_8);
       ByteBuffer key = ByteBuffer.wrap(keyBytes, 1, keyBytes.length - 2);
@@ -76,9 +80,6 @@ class RecordHeaderInstrumentationForkedTest extends AbstractInstrumentationTest 
      * A header built from a String and a byte[], as on produce: no buffers, only decoded fields.
      */
     static void checkProduced() {
-      // Initialize the getters even when this test runs alone.
-      new RecordHeader(ByteBuffer.allocate(0), null);
-
       String key = new String("traceparent".toCharArray());
       byte[] value = "00-abc-def-01".getBytes(UTF_8);
       RecordHeader header = new RecordHeader(key, value);
