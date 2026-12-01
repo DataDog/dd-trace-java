@@ -1,5 +1,7 @@
+import datadog.trace.agent.test.base.HttpClientTest
 import datadog.trace.agent.test.naming.TestingGenericHttpNamingConventions
 import datadog.trace.agent.test.utils.TraceUtils
+import datadog.trace.api.gateway.RequestContextSlot
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import okhttp3.Call
 import okhttp3.Callback
@@ -72,6 +74,49 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
     new URI("http://240.0.0.1")         | true
 
     method = "GET"
+  }
+
+  // APPSEC-72004: a blocked async call must complete the user callback instead of hanging
+  def "test appsec client async blocking for #path"() {
+    given:
+    final client = getClient()
+    final request = new Request.Builder()
+      .url(server.address.resolve(path).toURL())
+      .headers(Headers.of(headers))
+      .build()
+    final responseRef = new AtomicReference<Response>()
+    final failureRef = new AtomicReference<IOException>()
+    final latch = new CountDownLatch(1)
+
+    when:
+    def (ctx, completed) = runUnderAppSecTrace {
+      final appSec = AgentTracer.activeSpan().requestContext.getData(RequestContextSlot.APPSEC) as HttpClientTest.IGCallbacks.Context
+      appSec.blockRequestUrlSuffix = '/json'
+      client.newCall(request).enqueue(new Callback() {
+          void onResponse(Call call, Response response) {
+            responseRef.set(response)
+            response.close()
+            latch.countDown()
+          }
+
+          void onFailure(Call call, IOException e) {
+            failureRef.set(e)
+            latch.countDown()
+          }
+        })
+      return latch.await(5, SECONDS)
+    }
+
+    then:
+    completed
+    failureRef.get() instanceof IOException
+    responseRef.get() == null
+    !redirect || ctx.responses[0].status == 302
+
+    where:
+    path        | headers                                        | redirect
+    '/json'     | [:]                                            | false
+    '/redirect' | ['X-AppSec-Test': 'true', 'Location': '/json'] | true
   }
 }
 
