@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.kafka_common;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -233,14 +234,32 @@ class KafkaConfigHelperReportPendingConfigTest {
     dataStreamsEnabled[0] = true;
 
     KafkaConfigHelper.storePendingProducerConfig(state, producerConfig());
+    KafkaConfigHelper.storePendingConsumerConfig(state, "group-1", consumerConfig());
+
+    MetadataState rawState = new MetadataState();
+    rawState.clusterId = "cluster-1";
     KafkaConfigHelper.storePendingConsumerConfigIfAbsent(
-        state, "group-1", props("group.id", "group-1"));
+        rawState, "group-2", props("group.id", "group-2"));
 
     verify(dataStreams, times(1))
         .reportKafkaConfig(eq("kafka_producer"), eq("cluster-1"), eq(""), any());
     verify(dataStreams, times(1))
         .reportKafkaConfig(eq("kafka_consumer"), eq("cluster-1"), eq("group-1"), any());
+    verify(dataStreams, times(1))
+        .reportKafkaConfig(eq("kafka_consumer"), eq("cluster-1"), eq("group-2"), any());
     assertNull(state.takePendingConfig());
+    assertNull(rawState.takePendingConfig());
+  }
+
+  @Test
+  void configIsKeptUntilTheClusterIdIsKnown() {
+    MetadataState state = new MetadataState();
+    dataStreamsEnabled[0] = true;
+
+    KafkaConfigHelper.storePendingProducerConfig(state, producerConfig());
+
+    verify(dataStreams, never()).reportKafkaConfig(anyString(), anyString(), anyString(), any());
+    assertEquals("kafka_producer", state.takePendingConfig().type);
   }
 
   @Test
@@ -252,6 +271,19 @@ class KafkaConfigHelperReportPendingConfigTest {
 
     verify(dataStreams, never()).reportKafkaConfig(anyString(), anyString(), anyString(), any());
     assertTrue(state.hasPendingConfig());
+  }
+
+  private static ConsumerConfig consumerConfig() {
+    return new ConsumerConfig(
+        props(
+            "bootstrap.servers",
+            "localhost:9092",
+            "group.id",
+            "group-1",
+            "key.deserializer",
+            StringDeserializer.class.getName(),
+            "value.deserializer",
+            StringDeserializer.class.getName()));
   }
 
   private static ProducerConfig producerConfig() {
