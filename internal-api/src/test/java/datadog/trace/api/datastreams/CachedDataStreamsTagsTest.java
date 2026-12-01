@@ -17,6 +17,8 @@ class CachedDataStreamsTagsTest {
   @BeforeEach
   void saveBaseHash() {
     savedBaseHash = BaseHash.getBaseHash();
+    // expected tags are built with DataStreamsTags.create, which applies the override
+    DataStreamsTags.setServiceNameOverride(null);
   }
 
   @AfterEach

@@ -9,9 +9,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.Context;
 import datadog.trace.api.BaseHash;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class DataStreamsContextTest {
+
+  @BeforeEach
+  void clearServiceNameOverride() {
+    // expected tags are built with DataStreamsTags.create, which applies the override
+    DataStreamsTags.setServiceNameOverride(null);
+  }
 
   @Test
   void testConstructor() {
