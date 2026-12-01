@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.aws.v2.sqs;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresField;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.field;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static java.util.Arrays.asList;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -24,7 +25,7 @@ public final class SqsReceiveRequestInstrumentation
 
   @Override
   public ElementMatcher<TypeDescription> structureMatcher() {
-    return declaresField(named("attributeNames"));
+    return declaresField(field("attributeNames"));
   }
 
   @Override

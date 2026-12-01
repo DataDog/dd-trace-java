@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.mongo;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresField;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.field;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -56,7 +57,7 @@ public final class MongoClient34Instrumentation extends InstrumenterModule.Traci
 
   @Override
   public ElementMatcher<TypeDescription> structureMatcher() {
-    return declaresField(named("commandListeners"));
+    return declaresField(field("commandListeners"));
   }
 
   @Override
@@ -90,14 +91,14 @@ public final class MongoClient34Instrumentation extends InstrumenterModule.Traci
             .and(isPublic())
             .and(named("build"))
             .and(takesArguments(0))
-            .and(isDeclaredBy(declaresField(named("applicationName")))),
+            .and(isDeclaredBy(declaresField(field("applicationName")))),
         MongoClient34Instrumentation.class.getName() + "$MongoClientAdviceAppName");
     transformer.applyAdvice(
         isMethod()
             .and(isPublic())
             .and(named("build"))
             .and(takesArguments(0))
-            .and(not(isDeclaredBy(declaresField(named("applicationName"))))),
+            .and(not(isDeclaredBy(declaresField(field("applicationName"))))),
         MongoClient34Instrumentation.class.getName() + "$MongoClientAdviceNoAppName");
   }
 

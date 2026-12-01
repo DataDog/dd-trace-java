@@ -4,6 +4,7 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.de
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.hasSuperType;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.method;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameEndsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.cancelTask;
@@ -69,9 +70,9 @@ public final class NettyPromiseTaskInstrumentation extends InstrumenterModule.Co
     ElementMatcher.Junction<TypeDescription> scheduledTask =
         nameEndsWith(".netty.util.concurrent.ScheduledFutureTask");
     ElementMatcher.Junction<TypeDescription> legacyPromiseTask =
-        promiseTask.and(not(declaresMethod(named("runTask"))));
+        promiseTask.and(not(declaresMethod(method("runTask"))));
     ElementMatcher.Junction<TypeDescription> taskWithRunTask =
-        hasSuperType(declaresMethod(named("runTask")));
+        hasSuperType(declaresMethod(method("runTask")));
     ElementMatcher.Junction<MethodDescription> run =
         isMethod().and(named("run")).and(takesNoArguments());
 
