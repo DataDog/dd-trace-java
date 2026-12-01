@@ -55,6 +55,13 @@ public final class State {
     }
   }
 
+  /**
+   * Makes the captured CPA task another run of {@code previous}; see {@link LogicalTasks#reuse}.
+   */
+  public void reuseLogicalTask(@Nullable final LogicalTask previous) {
+    LogicalTasks.reuse(CONTINUATION.get(this), previous);
+  }
+
   /** Returns the CPA task that was captured to run this task's work, or {@code null}. */
   @Nullable
   public LogicalTask logicalTask() {

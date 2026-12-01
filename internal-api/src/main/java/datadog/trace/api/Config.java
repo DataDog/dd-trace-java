@@ -536,6 +536,8 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED_DEFAULT;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_REUSE_RESUBMITTED_TASKS;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_REUSE_RESUBMITTED_TASKS_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_TTL;
@@ -1156,6 +1158,7 @@ public class Config {
   private final double profilingCpaSampleRate;
   private final int profilingCpaBudget;
   private final int profilingCpaTtl;
+  private final boolean profilingCpaReuseResubmittedTasks;
 
   private final boolean crashTrackingAgentless;
   private final Map<String, String> crashTrackingTags;
@@ -2639,6 +2642,9 @@ public class Config {
     profilingCpaBudget =
         configProvider.getInteger(PROFILING_CPA_BUDGET, PROFILING_CPA_BUDGET_DEFAULT);
     profilingCpaTtl = configProvider.getInteger(PROFILING_CPA_TTL, PROFILING_CPA_TTL_DEFAULT);
+    profilingCpaReuseResubmittedTasks =
+        configProvider.getBoolean(
+            PROFILING_CPA_REUSE_RESUBMITTED_TASKS, PROFILING_CPA_REUSE_RESUBMITTED_TASKS_DEFAULT);
 
     crashTrackingAgentless =
         configProvider.getBoolean(CRASH_TRACKING_AGENTLESS, CRASH_TRACKING_AGENTLESS_DEFAULT);
@@ -4423,6 +4429,10 @@ public class Config {
   /** CPA per-trace time-to-live, in seconds. */
   public int getProfilingCpaTtl() {
     return profilingCpaTtl;
+  }
+
+  public boolean isProfilingCpaReuseResubmittedTasks() {
+    return profilingCpaReuseResubmittedTasks;
   }
 
   public boolean isProfilingRecordExceptionMessage() {
@@ -7188,6 +7198,8 @@ public class Config {
         + profilingCpaBudget
         + ", profilingCpaTtl="
         + profilingCpaTtl
+        + ", profilingCpaReuseResubmittedTasks="
+        + profilingCpaReuseResubmittedTasks
         + ", otelThreadContextEnabled="
         + otelThreadContextEnabled
         + ", crashTrackingTags="

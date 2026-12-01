@@ -110,7 +110,10 @@ public class AdviceUtils {
         state = State.FACTORY.create();
         contextStore.put(task, state);
       }
+      // the task this runnable ran last, read before a new capture replaces it
+      LogicalTask previous = LogicalTasks.REUSE_RESUBMITTED ? state.logicalTask() : null;
       if (state.captureAndSetContinuation(context) && LogicalTasks.CONFIGURED) {
+        state.reuseLogicalTask(previous);
         state.describeLogicalTask(logicalTask);
       }
     }

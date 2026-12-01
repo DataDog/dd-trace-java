@@ -140,6 +140,29 @@ public final class LogicalTask {
     }
   }
 
+  /**
+   * Makes this pending task another run of {@code previous}, the task its runnable ran before: it
+   * takes previous's id, type and pool, and emits no FORK. Its segments keep their own ready time.
+   * Only for a recorded {@code previous} of this trace that this task's parent forked, or that is
+   * the parent (a runnable that resubmits itself); otherwise nothing changes.
+   */
+  void reuse(LogicalTask previous) {
+    if (id != PENDING
+        || previous.trace != trace
+        || !previous.ownsSegments()
+        || previous.parent == null
+        || (previous.parent != parent && previous != parent)) {
+      return;
+    }
+    synchronized (this) {
+      if (id == PENDING) {
+        taskType = previous.taskType;
+        poolId = previous.poolId;
+        id = previous.id;
+      }
+    }
+  }
+
   /** Records a task that no call site described, naming it {@code fallbackType}. */
   public void resolve(String fallbackType) {
     if (id != PENDING) {

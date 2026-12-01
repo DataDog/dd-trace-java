@@ -284,6 +284,16 @@ public final class ProfilingConfig {
 
   public static final int PROFILING_CPA_TTL_DEFAULT = 60;
 
+  /**
+   * Opt-in: a runnable submitted again after its CPA task ran is another run of that task, not a
+   * new one, so a serial executor drained once per message records one task. Its later runs lose
+   * their own FORK edges.
+   */
+  public static final String PROFILING_CPA_REUSE_RESUBMITTED_TASKS =
+      "profiling.cpa.reuse.resubmitted.tasks";
+
+  public static final boolean PROFILING_CPA_REUSE_RESUBMITTED_TASKS_DEFAULT = false;
+
   public static final String PROFILING_ULTRA_MINIMAL = "profiling.ultra.minimal";
 
   public static final String PROFILING_HEAP_HISTOGRAM_ENABLED = "profiling.heap.histogram.enabled";

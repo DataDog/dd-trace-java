@@ -29,6 +29,10 @@ public final class LogicalTasks implements LogicalTaskApi {
   /** Whether CPA is configured on; read once so disabled call sites fold away. */
   public static final boolean CONFIGURED = Config.get().isProfilingCpaEnabled();
 
+  /** Whether a resubmitted runnable runs again as its previous task: opt-in, see {@link #reuse}. */
+  public static final boolean REUSE_RESUBMITTED =
+      CONFIGURED && Config.get().isProfilingCpaReuseResubmittedTasks();
+
   /** JVM-wide cap on newly sampled traces per second. */
   static final int MAX_TRACES_PER_SECOND = 10;
 
@@ -370,6 +374,20 @@ public final class LogicalTasks implements LogicalTaskApi {
       LogicalTask logicalTask = ((LogicalTask.Holder) continuation).logicalTask();
       if (logicalTask != null) {
         logicalTask.describe(TaskWrapper.getUnwrappedType(task));
+      }
+    }
+  }
+
+  /**
+   * With {@link #REUSE_RESUBMITTED}, makes the pending task of {@code continuation} another run of
+   * {@code previous}, the task the same runnable ran last ({@link LogicalTask#reuse}). Call it
+   * before the task is named.
+   */
+  public static void reuse(ContextContinuation continuation, @Nullable LogicalTask previous) {
+    if (REUSE_RESUBMITTED && previous != null && continuation instanceof LogicalTask.Holder) {
+      LogicalTask task = ((LogicalTask.Holder) continuation).logicalTask();
+      if (task != null) {
+        task.reuse(previous);
       }
     }
   }
