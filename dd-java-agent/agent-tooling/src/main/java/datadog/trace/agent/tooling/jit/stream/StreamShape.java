@@ -1,0 +1,145 @@
+package datadog.trace.agent.tooling.jit.stream;
+
+import java.util.List;
+
+/**
+ * A matched pipeline: source, intermediate ops and terminal, with element kinds flowing through.
+ */
+final class StreamShape {
+  enum Kind {
+    REF("java/util/stream/Stream"),
+    INT("java/util/stream/IntStream"),
+    LONG("java/util/stream/LongStream"),
+    DOUBLE("java/util/stream/DoubleStream");
+    final String owner;
+
+    Kind(String owner) {
+      this.owner = owner;
+    }
+  }
+
+  enum Source {
+    COLLECTION,
+    STRING_CHARS
+  }
+
+  enum Op {
+    FILTER(
+        Kind.REF,
+        "filter",
+        "(Ljava/util/function/Predicate;)Ljava/util/stream/Stream;",
+        Kind.REF,
+        "java/util/function/Predicate",
+        "test",
+        "(Ljava/lang/Object;)Z"),
+    MAP(
+        Kind.REF,
+        "map",
+        "(Ljava/util/function/Function;)Ljava/util/stream/Stream;",
+        Kind.REF,
+        "java/util/function/Function",
+        "apply",
+        "(Ljava/lang/Object;)Ljava/lang/Object;"),
+    MAP_TO_INT(
+        Kind.REF,
+        "mapToInt",
+        "(Ljava/util/function/ToIntFunction;)Ljava/util/stream/IntStream;",
+        Kind.INT,
+        "java/util/function/ToIntFunction",
+        "applyAsInt",
+        "(Ljava/lang/Object;)I"),
+    MAP_TO_LONG(
+        Kind.REF,
+        "mapToLong",
+        "(Ljava/util/function/ToLongFunction;)Ljava/util/stream/LongStream;",
+        Kind.LONG,
+        "java/util/function/ToLongFunction",
+        "applyAsLong",
+        "(Ljava/lang/Object;)J"),
+    MAP_TO_DOUBLE(
+        Kind.REF,
+        "mapToDouble",
+        "(Ljava/util/function/ToDoubleFunction;)Ljava/util/stream/DoubleStream;",
+        Kind.DOUBLE,
+        "java/util/function/ToDoubleFunction",
+        "applyAsDouble",
+        "(Ljava/lang/Object;)D"),
+    MAP_TO_OBJ(
+        Kind.INT,
+        "mapToObj",
+        "(Ljava/util/function/IntFunction;)Ljava/util/stream/Stream;",
+        Kind.REF,
+        "java/util/function/IntFunction",
+        "apply",
+        "(I)Ljava/lang/Object;");
+    final Kind in, out;
+    final String name, desc, fnOwner, fnName, fnDesc;
+
+    Op(Kind in, String name, String desc, Kind out, String fnOwner, String fnName, String fnDesc) {
+      this.in = in;
+      this.name = name;
+      this.desc = desc;
+      this.out = out;
+      this.fnOwner = fnOwner;
+      this.fnName = fnName;
+      this.fnDesc = fnDesc;
+    }
+
+    String argDesc() {
+      return "L" + fnOwner + ";";
+    }
+  }
+
+  enum Terminal {
+    TO_LIST(Kind.REF, "collect", "(Ljava/util/stream/Collector;)Ljava/lang/Object;", false),
+    TO_SET(Kind.REF, "collect", "(Ljava/util/stream/Collector;)Ljava/lang/Object;", false),
+    JOINING(Kind.REF, "collect", "(Ljava/util/stream/Collector;)Ljava/lang/Object;", false),
+    ANY_MATCH(Kind.REF, "anyMatch", "(Ljava/util/function/Predicate;)Z", true),
+    ALL_MATCH(Kind.REF, "allMatch", "(Ljava/util/function/Predicate;)Z", true),
+    NONE_MATCH(Kind.REF, "noneMatch", "(Ljava/util/function/Predicate;)Z", true),
+    FIND_FIRST(Kind.REF, "findFirst", "()Ljava/util/Optional;", true),
+    FIND_ANY(Kind.REF, "findAny", "()Ljava/util/Optional;", true),
+    FOR_EACH(Kind.REF, "forEach", "(Ljava/util/function/Consumer;)V", false),
+    SUM_INT(Kind.INT, "sum", "()I", false),
+    SUM_LONG(Kind.LONG, "sum", "()J", false);
+
+    final Kind in;
+    final String name, desc;
+    final boolean shortCircuit;
+
+    Terminal(Kind in, String name, String desc, boolean shortCircuit) {
+      this.in = in;
+      this.name = name;
+      this.desc = desc;
+      this.shortCircuit = shortCircuit;
+    }
+  }
+
+  final Source source;
+  final List<Op> ops;
+  final Terminal terminal;
+
+  StreamShape(Source source, List<Op> ops, Terminal terminal) {
+    this.source = source;
+    this.ops = ops;
+    this.terminal = terminal;
+  }
+
+  /**
+   * Descriptor of the fused invokedynamic: (source, op args..., terminal arg?) -> terminal result.
+   */
+  String indyDesc() {
+    StringBuilder sb = new StringBuilder("(Ljava/lang/Object;");
+    for (Op op : ops) sb.append(op.argDesc());
+    String td = terminal.desc;
+    sb.append(td, 1, td.indexOf(')')).append(td.substring(td.indexOf(')')));
+    return sb.toString();
+  }
+
+  @Override
+  public String toString() {
+    StringBuilder sb = new StringBuilder(source == Source.COLLECTION ? "stream" : "chars");
+    for (Op op : ops) sb.append('>').append(op.name);
+    return sb.append('>').append(terminal.name()).toString();
+  }
+}

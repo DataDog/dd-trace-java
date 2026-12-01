@@ -1,0 +1,358 @@
+package streamfusion.fixtures;
+
+import java.util.AbstractCollection;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * Equivalence cases for stream fusion. Run with and without the agent and diff the output: every
+ * observable (result, exception class + message, side-effect log, final source state) must be
+ * identical.
+ */
+/** Equivalence cases for stream fusion; the same code runs untransformed and transformed. */
+public class Cases {
+  static final List<String> LOG = new ArrayList<>();
+
+  static <T> T log(String s, T v) {
+    LOG.add(s);
+    return v;
+  }
+
+  /**
+   * ArrayList subclass overriding stream(): must take the fallback path, with stream() called at
+   * the original point.
+   */
+  static final class LoggingList<E> extends ArrayList<E> {
+    LoggingList(Collection<E> c) {
+      super(c);
+    }
+
+    @Override
+    public Stream<E> stream() {
+      LOG.add("stream()");
+      return super.stream();
+    }
+  }
+
+  /** Non-JDK collection: fallback; its iterator logs traversal. */
+  static final class MyColl extends AbstractCollection<Integer> {
+    final List<Integer> d = new ArrayList<>(Arrays.asList(1, 2, 3, 4));
+
+    @Override
+    public Iterator<Integer> iterator() {
+      LOG.add("iterator()");
+      return d.iterator();
+    }
+
+    @Override
+    public int size() {
+      return d.size();
+    }
+  }
+
+  static List<Integer> nums() {
+    return new ArrayList<>(Arrays.asList(1, 2, 3, 4, 5, 6));
+  }
+
+  // ---------- plain shapes over several sources ----------
+  static Object filterMapToList(Collection<Integer> c) {
+    return c.stream().filter(x -> x % 2 == 0).map(x -> x * 10).collect(Collectors.toList());
+  }
+
+  static Object mapToSet(Collection<Integer> c) {
+    return c.stream().map(x -> x % 3).collect(Collectors.toSet());
+  }
+
+  static Object anyMatch(Collection<Integer> c) {
+    return c.stream().anyMatch(x -> log("any" + x, x > 3));
+  }
+
+  static Object allMatch(Collection<Integer> c) {
+    return c.stream().allMatch(x -> log("all" + x, x < 3));
+  }
+
+  static Object noneMatch(Collection<Integer> c) {
+    return c.stream().noneMatch(x -> log("none" + x, x == 4));
+  }
+
+  static Object findFirst(Collection<Integer> c) {
+    return c.stream().filter(x -> log("ff" + x, x > 2)).findFirst();
+  }
+
+  static Object findAny(Collection<Integer> c) {
+    return c.stream().map(x -> log("fa" + x, x + 1)).findAny();
+  }
+
+  static Object forEach(Collection<Integer> c) {
+    c.stream().filter(x -> x != 3).forEach(x -> LOG.add("each" + x));
+    return "done";
+  }
+
+  static Object sumInt(Collection<Integer> c) {
+    return c.stream().mapToInt(x -> x * 1_000_000_000).sum();
+  } // overflow wraps
+
+  static Object sumLong(Collection<Integer> c) {
+    return c.stream().filter(x -> x > 1).mapToLong(x -> (long) x << 40).sum();
+  }
+
+  // ---------- String.chars() ----------
+  static final Map<Character, String> CODE = new HashMap<>();
+
+  static {
+    for (char ch : "ABC".toCharArray()) CODE.put(ch, "2");
+    for (char ch : "DEF".toCharArray()) CODE.put(ch, "3");
+  }
+
+  /** List.of(...) when the JDK has it (9+), else null so the case is skipped. */
+  @SuppressWarnings("unchecked")
+  static List<Integer> listOf(Integer... xs) {
+    try {
+      return (List<Integer>) List.class.getMethod("of", Object[].class).invoke(null, (Object) xs);
+    } catch (ReflectiveOperationException e) {
+      return null;
+    }
+  }
+
+  static Object wordCode(String w) {
+    return w.chars()
+        .mapToObj(c -> CODE.get(Character.toUpperCase((char) c)))
+        .collect(Collectors.joining());
+  }
+
+  static Object charsToList(String w) {
+    return w.chars().mapToObj(c -> (char) c).collect(Collectors.toList());
+  }
+
+  static Object charsJoinCharSequence(String w) {
+    return w.chars()
+        .mapToObj(c -> new StringBuilder().append((char) c).append('|'))
+        .collect(Collectors.joining());
+  }
+
+  // ---------- evaluation order of argument expressions ----------
+  static Object argOrder(Collection<Integer> c) {
+    LOG.add("start");
+    return c.stream()
+        .filter(log("argP", (Predicate<Integer>) x -> log("p" + x, x > 1)))
+        .map(log("argF", (Function<Integer, Integer>) x -> log("f" + x, x * 2)))
+        .collect(log("argC", Collectors.toList()));
+  }
+
+  static Object nullPredicateBeforeLaterArgs(Collection<Integer> c) {
+    return c.stream()
+        .filter((Predicate<Integer>) null)
+        .map(log("argF-must-not-run", (Function<Integer, Integer>) x -> x))
+        .collect(Collectors.toList());
+  }
+
+  static Object nullSource() {
+    List<Integer> none = null;
+    return none.stream().map(x -> x).collect(Collectors.toList());
+  }
+
+  static Object nullString() {
+    String s = null;
+    return s.chars().mapToObj(c -> "x").collect(Collectors.joining());
+  }
+
+  static Object nullFirstElement() {
+    return new ArrayList<>(Arrays.asList(null, 1)).stream().findFirst();
+  }
+
+  static Object nullTerminalPredicate(Collection<Integer> c) {
+    return c.stream().map(x -> log("m" + x, x)).anyMatch(null);
+  }
+
+  static Object throwMidway(Collection<Integer> c) {
+    c.stream()
+        .forEach(x -> {
+          LOG.add("t" + x);
+          if (x == 3) throw new IllegalStateException("boom at " + x);
+        });
+    return "unreachable";
+  }
+
+  // ---------- interference (lambda modifies the source) ----------
+  static Object interfere(String kind, String pipeline, int at) {
+    List<Integer> l = nums();
+    Consumer<Integer> m =
+        x -> {
+          if (x != at) return;
+          switch (kind) {
+            case "add":
+              l.add(100);
+              break;
+            case "grow":
+              for (int i = 0; i < 20; i++) l.add(200 + i);
+              break;
+            case "removeLast":
+              l.remove(l.size() - 1);
+              break;
+            case "removeFirst":
+              l.remove(0);
+              break;
+            case "clear":
+              l.clear();
+              break;
+            case "set":
+              l.set(l.size() - 1, 42);
+              break;
+            case "removeAdd":
+              l.remove(0);
+              l.add(7);
+              break;
+            default:
+              break;
+          }
+        };
+    Object r;
+    switch (pipeline) {
+      case "collect":
+        r =
+            l.stream()
+                .filter(x -> {
+                  LOG.add("p" + x);
+                  m.accept(x);
+                  return x % 2 == 0 || x > 4;
+                })
+                .map(x -> x * 10)
+                .collect(Collectors.toList());
+        break;
+      case "sum":
+        r =
+            l.stream()
+                .mapToLong(x -> {
+                  LOG.add("g" + x);
+                  m.accept(x);
+                  return x;
+                })
+                .sum();
+        break;
+      case "any":
+        r =
+            l.stream()
+                .anyMatch(x -> {
+                  LOG.add("q" + x);
+                  m.accept(x);
+                  return x == 99;
+                });
+        break;
+      case "first":
+        r =
+            l.stream()
+                .filter(x -> {
+                  LOG.add("f" + x);
+                  m.accept(x);
+                  return x > 5;
+                })
+                .findFirst();
+        break;
+      default:
+        l.stream()
+            .forEach(x -> {
+              LOG.add("e" + x);
+              m.accept(x);
+            });
+        r = "void";
+    }
+    return r + " list=" + l;
+  }
+
+  // ---------- pipelines in loops and nested in lambdas ----------
+  static Object nested(Collection<Integer> c) {
+    List<Object> out = new ArrayList<>();
+    for (int i = 0; i < 3; i++) {
+      int k = i;
+      out.add(
+          c.stream()
+              .map(x -> Arrays.asList(x, k).stream().map(y -> y + 1).collect(Collectors.toList()))
+              .collect(Collectors.toList()));
+    }
+    return out;
+  }
+
+  interface Case {
+    Object run() throws Exception;
+  }
+
+  /** Runs every case once and returns one line per case: result, exception, and side effects. */
+  public static String run() throws Exception {
+    Map<String, Case> cases = new LinkedHashMap<>();
+    Map<String, Supplier<Collection<Integer>>> sources = new LinkedHashMap<>();
+    sources.put("ArrayList", Cases::nums);
+    if (listOf(1) != null) {
+      sources.put("List.of", () -> listOf(1, 2, 3, 4, 5, 6));
+      sources.put("List.of(2)", () -> listOf(4, 2));
+    }
+    sources.put("Arrays.asList", () -> Arrays.asList(1, 2, 3, 4, 5, 6));
+    sources.put("HashSet", () -> new HashSet<>(nums()));
+    sources.put("LinkedList", () -> new LinkedList<>(nums()));
+    sources.put("LoggingList(fallback)", () -> new LoggingList<>(nums()));
+    sources.put("MyColl(fallback)", MyColl::new);
+    sources.put("unmodifiable(fallback)", () -> Collections.unmodifiableList(nums()));
+    sources.put("empty", ArrayList::new);
+    for (Map.Entry<String, Supplier<Collection<Integer>>> s : sources.entrySet()) {
+      Supplier<Collection<Integer>> src = s.getValue();
+      String n = s.getKey();
+      cases.put("filterMapToList/" + n, () -> filterMapToList(src.get()));
+      cases.put("mapToSet/" + n, () -> mapToSet(src.get()));
+      cases.put("anyMatch/" + n, () -> anyMatch(src.get()));
+      cases.put("allMatch/" + n, () -> allMatch(src.get()));
+      cases.put("noneMatch/" + n, () -> noneMatch(src.get()));
+      cases.put("findFirst/" + n, () -> findFirst(src.get()));
+      cases.put("findAny/" + n, () -> findAny(src.get()));
+      cases.put("forEach/" + n, () -> forEach(src.get()));
+      cases.put("sumInt/" + n, () -> sumInt(src.get()));
+      cases.put("sumLong/" + n, () -> sumLong(src.get()));
+      cases.put("argOrder/" + n, () -> argOrder(src.get()));
+      cases.put("nullPredicate/" + n, () -> nullPredicateBeforeLaterArgs(src.get()));
+      cases.put("nullTerminalPredicate/" + n, () -> nullTerminalPredicate(src.get()));
+      cases.put("throwMidway/" + n, () -> throwMidway(src.get()));
+      cases.put("nested/" + n, () -> nested(src.get()));
+    }
+    for (String w : new String[] {"", "ABC", "abcdef", "AbXz", "héllo", "😀A"}) {
+      cases.put("wordCode/" + w, () -> wordCode(w));
+      cases.put("charsToList/" + w, () -> charsToList(w));
+      cases.put("charsJoinCharSequence/" + w, () -> charsJoinCharSequence(w));
+    }
+    cases.put("nullSource", Cases::nullSource);
+    cases.put("nullString", Cases::nullString);
+    cases.put("nullFirstElement", Cases::nullFirstElement);
+    for (String kind :
+        new String[] {
+          "none", "add", "grow", "removeLast", "removeFirst", "clear", "set", "removeAdd"
+        })
+      for (String p : new String[] {"collect", "sum", "any", "first", "forEach"})
+        for (int at : new int[] {1, 3, 6})
+          cases.put("interfere/" + kind + "/" + p + "@" + at, () -> interfere(kind, p, at));
+
+    StringBuilder out = new StringBuilder();
+    for (Map.Entry<String, Case> c : cases.entrySet()) {
+      LOG.clear();
+      String r;
+      try {
+        r = String.valueOf(c.getValue().run());
+      } catch (Throwable t) {
+        r = t.getClass().getName() + ": " + t.getMessage();
+      }
+      out.append(c.getKey()).append(" => ").append(r).append(" log=").append(LOG).append('\n');
+    }
+    return out.toString();
+  }
+}
