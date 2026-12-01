@@ -90,11 +90,15 @@ abstract class MatchRecorder {
     private final ElementMatcher<ClassLoader> activation;
     private final FieldBackedContextMatcher contextMatcher;
 
+    // prototype: memo ids one of which a matched type must have (see Memoizer.necessaryMemoIds)
+    final int[] necessaryMemoIds;
+
     ForContextStore(
         int id, ElementMatcher<ClassLoader> activation, FieldBackedContextMatcher contextMatcher) {
       super(id);
       this.activation = activation;
       this.contextMatcher = contextMatcher;
+      this.necessaryMemoIds = Memoizer.necessaryMemoIds(contextMatcher.typeMatcher());
     }
 
     @Override

@@ -23,6 +23,11 @@ public final class FieldBackedContextMatcher {
     this.shouldInjectContextField = declaresContextField(keyType, valueType);
   }
 
+  /** The type matcher a matching type must pass, whatever else is checked. */
+  public ElementMatcher<TypeDescription> typeMatcher() {
+    return shouldInjectContextField;
+  }
+
   public boolean matches(TypeDescription target, Class<?> classBeingRedefined) {
 
     /*

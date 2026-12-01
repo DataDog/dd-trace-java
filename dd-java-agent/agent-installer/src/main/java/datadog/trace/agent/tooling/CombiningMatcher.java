@@ -3,9 +3,11 @@ package datadog.trace.agent.tooling;
 import static datadog.trace.api.config.TraceInstrumentationConfig.EXPERIMENTAL_DEFER_INTEGRATIONS_UNTIL;
 import static datadog.trace.util.AgentThreadFactory.AgentThread.RETRANSFORMER;
 
+import datadog.trace.agent.tooling.bytebuddy.matcher.ClassFileSieve;
 import datadog.trace.agent.tooling.bytebuddy.matcher.CustomExcludes;
 import datadog.trace.agent.tooling.bytebuddy.matcher.ProxyClassIgnores;
 import datadog.trace.agent.tooling.bytebuddy.memoize.Memoizer;
+import datadog.trace.agent.tooling.bytebuddy.outline.TypePoolFacade;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.time.TimeUtils;
 import datadog.trace.util.AgentTaskScheduler;
@@ -82,12 +84,21 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
     BitSet ids = recordedMatches.get();
     ids.clear();
 
+    if (SieveDryRun.ENABLED) {
+      SieveDryRun.before(target, lazyModules);
+    }
+
     long fromTick = InstrumenterMetrics.tick();
     knownTypesIndex.apply(target.getName(), knownTypesMask, ids);
-    if (ids.isEmpty()) {
+    boolean knownTypeMiss = ids.isEmpty();
+    if (knownTypeMiss) {
       InstrumenterMetrics.knownTypeMiss(fromTick);
     } else {
       InstrumenterMetrics.knownTypeHit(fromTick);
+    }
+
+    if (SIEVE_SKIP && knownTypeMiss) {
+      trySkip(target);
     }
 
     if (null != lazyModules && lazyModules.hierarchyPending()) {
@@ -114,7 +125,118 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
 
     InstrumenterMetrics.matchType(fromTick);
 
+    if (SieveDryRun.ENABLED && ids.isEmpty()) {
+      try {
+        SieveDryRun.record(target, knownTypeMiss, lazyModules);
+      } catch (Throwable ignored) {
+        // diagnostics only
+      }
+    }
+
     return !ids.isEmpty();
+  }
+
+  /** Prototype switch: record provably empty memos from the class file, before matching. */
+  private static final boolean SIEVE_SKIP = Boolean.getBoolean("dd.prototype.sieve.skip");
+
+  private static final java.util.concurrent.atomic.AtomicLong sieveChecked =
+      new java.util.concurrent.atomic.AtomicLong();
+  private static final java.util.concurrent.atomic.AtomicLong sieveSkipped =
+      new java.util.concurrent.atomic.AtomicLong();
+  private static volatile String sieveUnlowered;
+  private static final java.util.concurrent.atomic.AtomicLong sieveNanos =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  static {
+    if (SIEVE_SKIP) {
+      Runtime.getRuntime()
+          .addShutdownHook(
+              new Thread(
+                  () ->
+                      System.err.println(
+                          "\n=== sieve skip: checked "
+                              + sieveChecked
+                              + ", skipped "
+                              + sieveSkipped
+                              + ", sieve time "
+                              + sieveNanos.get() / 1000000
+                              + " ms; outlines: transform targets "
+                              + TypePoolFacade.outlineSplit()[0]
+                              + " ("
+                              + TypePoolFacade.outlineSplit()[1] / 1000000
+                              + " ms), other types "
+                              + TypePoolFacade.outlineSplit()[2]
+                              + " ("
+                              + TypePoolFacade.outlineSplit()[3] / 1000000
+                              + " ms)"
+                              + (null != sieveUnlowered
+                                  ? ", disabled by unlowered " + sieveUnlowered
+                                  : "")),
+                  "sieve-skip-report"));
+    }
+  }
+
+  /** The skip plan and its sieve, for one set of registered matchers. */
+  private static final class SkipState {
+    final Memoizer.SkipPlan plan;
+    final ClassFileSieve sieve;
+
+    SkipState(Memoizer.SkipPlan plan) {
+      this.plan = plan;
+      this.sieve =
+          null == plan.unlowered
+              ? new ClassFileSieve(plan.exact, plan.prefixes, plan.suffixes)
+              : null;
+    }
+  }
+
+  private volatile SkipState skipState;
+
+  /**
+   * Records an empty memo for {@code target} when its class file proves one: no memoized matcher
+   * can match its own name or anything it declares (no needle is in its constant pool), and its
+   * direct supertypes' memos pass nothing on. Memoized matchers then answer from the no-match
+   * filter without parsing the type. Anything uncertain leaves the type to normal matching.
+   */
+  private void trySkip(TypeDescription target) {
+    long start = System.nanoTime();
+    try {
+      doTrySkip(target);
+    } finally {
+      sieveNanos.addAndGet(System.nanoTime() - start);
+    }
+  }
+
+  private void doTrySkip(TypeDescription target) {
+    sieveChecked.incrementAndGet();
+    byte[] bytes = TypePoolFacade.currentTargetBytecode();
+    String name = target.getName();
+    if (null == bytes || !name.equals(TypePoolFacade.currentTargetName())) {
+      return;
+    }
+    SkipState state = skipState;
+    if (null == state || state.plan.matcherCount != Memoizer.matcherCount()) {
+      skipState = state = new SkipState(Memoizer.skipPlan());
+      sieveUnlowered = state.plan.unlowered;
+    }
+    if (null == state.sieve || state.plan.nameMayMatch(name)) {
+      return;
+    }
+    if (null != lazyModules && lazyModules.isPendingTrigger(name)) {
+      return; // its memoization must load a module
+    }
+    List<String> supertypes = state.sieve.clearSupertypes(bytes);
+    if (null == supertypes) {
+      return; // a needle is present, or the bytes couldn't be walked
+    }
+    for (String supertype : supertypes) {
+      if (Memoizer.superMemoState(supertype) != 0
+          || (null != lazyModules && lazyModules.isPendingTrigger(supertype))) {
+        return;
+      }
+    }
+    Memoizer.recordNoMatch(name);
+    sieveSkipped.incrementAndGet();
   }
 
   /** Prototype switch: dispatch hierarchy matchers through the type's memo. */
@@ -131,8 +253,13 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
     Dispatch(MatchRecorder[] matchers) {
       this.matchers = matchers;
       for (int i = 0; i < matchers.length; i++) {
+        int[] memoIds = null;
         if (matchers[i] instanceof MatchRecorder.ForHierarchy) {
-          int[] memoIds = ((MatchRecorder.ForHierarchy) matchers[i]).necessaryMemoIds;
+          memoIds = ((MatchRecorder.ForHierarchy) matchers[i]).necessaryMemoIds;
+        } else if (matchers[i] instanceof MatchRecorder.ForContextStore) {
+          memoIds = ((MatchRecorder.ForContextStore) matchers[i]).necessaryMemoIds;
+        }
+        {
           if (null != memoIds && memoIds.length > 0) {
             prunable.set(i);
             for (int memoId : memoIds) {
@@ -169,6 +296,18 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
     Dispatch d = dispatch;
     if (null == d || d.matchers != current) {
       dispatch = d = new Dispatch(current);
+    }
+    if (SieveDryRun.ENABLED) {
+      int always = 0;
+      for (MatchRecorder m : current) {
+        if (m instanceof MatchRecorder.ForHierarchy && !d.prunable.isEmpty()) {
+          int[] memoIds = ((MatchRecorder.ForHierarchy) m).necessaryMemoIds;
+          if (null == memoIds || memoIds.length == 0) {
+            always++;
+          }
+        }
+      }
+      SieveDryRun.alwaysDispatched(always);
     }
     if (d.prunable.isEmpty()) {
       return null;

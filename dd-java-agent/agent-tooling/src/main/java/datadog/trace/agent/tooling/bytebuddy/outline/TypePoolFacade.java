@@ -50,6 +50,28 @@ public final class TypePoolFacade implements TypePool, SharedTypePools.Supplier 
   }
 
   /** Switch to full descriptions, needed for the actual class transformation. */
+  /**
+   * Class-file bytes of the type currently being matched, or {@code null} if unknown (e.g. when
+   * re-matching already loaded classes). The array must not be modified.
+   */
+  public static byte[] currentTargetBytecode() {
+    return typeFactory.get().targetBytecode;
+  }
+
+  /** Prototype diagnostics: outline parses of transform targets vs other types (count, ns). */
+  public static long[] outlineSplit() {
+    long[] split = new long[4];
+    for (int i = 0; i < 4; i++) {
+      split[i] = TypeFactory.OUTLINE_SPLIT.get(i);
+    }
+    return split;
+  }
+
+  /** Name of the type whose bytes {@link #currentTargetBytecode()} returns, or {@code null}. */
+  public static String currentTargetName() {
+    return typeFactory.get().targetName;
+  }
+
   public static void enableFullDescriptions() {
     typeFactory.get().enableFullDescriptions();
   }

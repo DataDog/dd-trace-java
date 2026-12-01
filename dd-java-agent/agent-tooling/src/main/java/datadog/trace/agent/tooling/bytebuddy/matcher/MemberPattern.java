@@ -250,6 +250,11 @@ public final class MemberPattern
     return suffix;
   }
 
+  /** Binary names of the annotations a member must declare one of, or null if unconstrained. */
+  public String[] annotationNames() {
+    return null == annotations ? null : annotations.clone();
+  }
+
   /** True when the member must declare at least one annotation to match. */
   public boolean requiresAnnotations() {
     return null != annotations;

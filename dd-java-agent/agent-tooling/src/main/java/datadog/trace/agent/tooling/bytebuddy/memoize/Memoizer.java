@@ -6,6 +6,7 @@ import datadog.instrument.utils.ClassNameFilter;
 import datadog.trace.agent.tooling.InstrumenterMetrics;
 import datadog.trace.agent.tooling.bytebuddy.TypeInfoCache;
 import datadog.trace.agent.tooling.bytebuddy.TypeInfoCache.SharedTypeInfo;
+import datadog.trace.agent.tooling.bytebuddy.matcher.ConstantPoolNeedles;
 import datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern;
 import datadog.trace.agent.tooling.bytebuddy.outline.OutlineMembers;
 import datadog.trace.agent.tooling.bytebuddy.outline.TypePoolFacade;
@@ -17,8 +18,10 @@ import de.thetaphi.forbiddenapis.SuppressForbidden;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import net.bytebuddy.description.annotation.AnnotationDescription;
 import net.bytebuddy.description.type.TypeDescription;
@@ -163,6 +166,9 @@ public final class Memoizer {
   }
 
   private static BitSet necessaryIds(ElementMatcher<?> matcher) {
+    if (matcher instanceof HasContextField) {
+      return necessaryIds(((HasContextField) matcher).storeMatcher());
+    }
     if (matcher instanceof MemoizingMatcher) {
       int matcherId = ((MemoizingMatcher) matcher).matcherId;
       if (matcherId < INTERNAL_MATCHERS) {
@@ -203,6 +209,348 @@ public final class Memoizer {
     } catch (ReflectiveOperationException | RuntimeException e) {
       return java.util.Collections.singletonList(ElementMatchers.any()); // unknown
     }
+  }
+
+  /**
+   * Prototype: what a type must show for any memoized matcher to match it, from its class file and
+   * its own name. If a type shows none of it, and its direct supertypes' memos pass nothing on, its
+   * own memo is empty. {@code null} if some matcher can't be lowered, in which case nothing may be
+   * skipped.
+   */
+  public static final class SkipPlan {
+    public final Set<String> exact = new HashSet<>();
+    public final Set<String> prefixes = new HashSet<>();
+    public final Set<String> suffixes = new HashSet<>();
+    public final Set<String> ownExact = new HashSet<>();
+    public final List<String> ownPrefixes = new ArrayList<>();
+    public final List<String> ownSuffixes = new ArrayList<>();
+    final List<HasContextField.Skip> ownPredicates = new ArrayList<>();
+    public int matcherCount;
+    public String unlowered; // the first matcher that couldn't be lowered, for diagnostics
+
+    /** Whether some matcher could match a type with this name, judging by the name alone. */
+    public boolean nameMayMatch(String name) {
+      if (ownExact.contains(name)) {
+        return true;
+      }
+      for (String prefix : ownPrefixes) {
+        if (name.startsWith(prefix)) {
+          return true;
+        }
+      }
+      for (String suffix : ownSuffixes) {
+        if (name.endsWith(suffix)) {
+          return true;
+        }
+      }
+      for (HasContextField.Skip predicate : ownPredicates) {
+        if (predicate.matchesName(name)) {
+          return true;
+        }
+      }
+      return false;
+    }
+  }
+
+  private static final int MAX_LOWERING_DEPTH = 8;
+
+  /** Lowers every memoized matcher; the plan's {@code unlowered} is set if one can't be. */
+  public static SkipPlan skipPlan() {
+    Snapshot current = snapshot;
+    SkipPlan plan = new SkipPlan();
+    plan.matcherCount = current.matchers.length;
+    for (int id = INTERNAL_MATCHERS; id < current.matchers.length; id++) {
+      if (!lowerId(current, id, plan, 0)) {
+        plan.unlowered = "#" + id + " " + current.matchers[id];
+        return plan;
+      }
+    }
+    return plan;
+  }
+
+  /** Lowers memoized matcher {@code id} by its kind, as it applies to the type itself. */
+  private static boolean lowerId(Snapshot current, int id, SkipPlan plan, int depth) {
+    if (id < INTERNAL_MATCHERS) {
+      return true; // flags and structure; they never make a memo non-empty
+    }
+    ElementMatcher matcher = current.matchers[id];
+    if (current.fieldIds.get(id) || current.methodIds.get(id)) {
+      return lowerMember(current, matcher, plan, depth);
+    } else if (current.annotationIds.get(id)) {
+      Set<String> names = ConstantPoolNeedles.forTypeName(matcher);
+      if (null == names) {
+        return false;
+      }
+      for (String name : names) {
+        addPlanNeedle(plan, descriptorNeedle(name));
+      }
+      return true;
+    } else {
+      return lowerOnType(current, matcher, plan, depth);
+    }
+  }
+
+  private static boolean lowerMember(
+      Snapshot current, ElementMatcher matcher, SkipPlan plan, int depth) {
+    if (depth > MAX_LOWERING_DEPTH) {
+      return false;
+    }
+    if (matcher instanceof MemberPattern) {
+      MemberPattern pattern = (MemberPattern) matcher;
+      String[] names = pattern.exactNames();
+      if (null != names) {
+        plan.exact.addAll(java.util.Arrays.asList(names));
+      } else if (null != pattern.namePrefix()) {
+        plan.prefixes.add(pattern.namePrefix());
+      } else if (null != pattern.nameSuffix()) {
+        plan.suffixes.add(pattern.nameSuffix());
+      } else if (null != pattern.annotationNames()) {
+        for (String annotation : pattern.annotationNames()) {
+          addPlanNeedle(plan, descriptorNeedle(annotation));
+        }
+      } else {
+        return false;
+      }
+      return true;
+    }
+    Set<String> needles = ConstantPoolNeedles.forMember(matcher);
+    if (null != needles) {
+      for (String needle : needles) {
+        addPlanNeedle(plan, needle);
+      }
+      return true;
+    }
+    // a member of the type itself is declared by the type: lower the declaring-type matcher
+    ElementMatcher<?> declaringType = ConstantPoolNeedles.declaringTypeMatcher(matcher);
+    if (null != declaringType) {
+      return lowerOnType(current, declaringType, plan, depth + 1);
+    }
+    List<ElementMatcher<?>> parts = ConstantPoolNeedles.junctionParts(matcher);
+    if (null != parts) {
+      return lowerJunction(current, matcher, parts, plan, depth, true);
+    }
+    return false;
+  }
+
+  /** Lowers a matcher evaluated on the type itself (its name, or memoized matchers on it). */
+  private static boolean lowerOnType(
+      Snapshot current, ElementMatcher<?> matcher, SkipPlan plan, int depth) {
+    if (depth > MAX_LOWERING_DEPTH) {
+      return false;
+    }
+    if (matcher instanceof MemoizingMatcher) {
+      return lowerId(current, ((MemoizingMatcher) matcher).matcherId, plan, depth + 1);
+    }
+    if (matcher instanceof HasContextField.Skip) {
+      plan.ownPredicates.add((HasContextField.Skip) matcher);
+      return true;
+    }
+    String suffix = ConstantPoolNeedles.nameSuffix(matcher);
+    if (null != suffix) {
+      plan.ownSuffixes.add(suffix);
+      return true;
+    }
+    if (ConstantPoolNeedles.isTypeNameMatcher(matcher)) {
+      Set<String> names = ConstantPoolNeedles.forTypeName(matcher);
+      if (null == names) {
+        return false;
+      }
+      for (String name : names) {
+        if (name.endsWith(String.valueOf(ConstantPoolNeedles.PREFIX))) {
+          plan.ownPrefixes.add(name.substring(0, name.length() - 1));
+        } else {
+          plan.ownExact.add(name);
+        }
+      }
+      return true;
+    }
+    List<ElementMatcher<?>> parts = ConstantPoolNeedles.junctionParts(matcher);
+    if (null != parts) {
+      return lowerJunction(current, matcher, parts, plan, depth, false);
+    }
+    return false;
+  }
+
+  /** {@code and}: one lowered part suffices; {@code or}: every part must lower. */
+  private static boolean lowerJunction(
+      Snapshot current,
+      ElementMatcher<?> junction,
+      List<ElementMatcher<?>> parts,
+      SkipPlan plan,
+      int depth,
+      boolean members) {
+    boolean conjunction = junction instanceof ElementMatcher.Junction.Conjunction;
+    for (ElementMatcher<?> part : parts) {
+      SkipPlan scratch = new SkipPlan();
+      boolean lowered =
+          members
+              ? lowerMember(current, part, scratch, depth + 1)
+              : lowerOnType(current, part, scratch, depth + 1);
+      if (lowered) {
+        merge(plan, scratch);
+        if (conjunction) {
+          return true;
+        }
+      } else if (!conjunction) {
+        return false;
+      }
+    }
+    return !conjunction;
+  }
+
+  private static void merge(SkipPlan into, SkipPlan from) {
+    into.exact.addAll(from.exact);
+    into.prefixes.addAll(from.prefixes);
+    into.suffixes.addAll(from.suffixes);
+    into.ownExact.addAll(from.ownExact);
+    into.ownPrefixes.addAll(from.ownPrefixes);
+    into.ownSuffixes.addAll(from.ownSuffixes);
+    into.ownPredicates.addAll(from.ownPredicates);
+  }
+
+  private static void addPlanNeedle(SkipPlan plan, String needle) {
+    if (needle.endsWith(String.valueOf(ConstantPoolNeedles.PREFIX))) {
+      plan.prefixes.add(needle.substring(0, needle.length() - 1));
+    } else {
+      plan.exact.add(needle);
+    }
+  }
+
+  /** Prototype: records that the named type's memo is empty, as the memoizer itself would. */
+  public static void recordNoMatch(String name) {
+    noMatchFilter.add(name);
+  }
+
+  /** Prototype diagnostics: how many matchers are registered (changes as modules load lazily). */
+  public static int matcherCount() {
+    return snapshot.matchers.length;
+  }
+
+  /** Prototype diagnostics: what each memoized matcher requires of a class file, as needles. */
+  public static final class NeedleReport {
+    // constant-pool needles, from member and annotation matchers
+    public final Set<String> exact = new HashSet<>();
+    public final Set<String> prefixes = new HashSet<>();
+    public final Set<String> suffixes = new HashSet<>();
+    // checks on the type's own name, from class and interface matchers
+    public final Set<String> ownExact = new HashSet<>();
+    public final Set<String> ownPrefixes = new HashSet<>();
+    public final List<String> unlowered = new ArrayList<>();
+    public int memberMatchers;
+    public int annotationMatchers;
+    public int typeMatchers;
+  }
+
+  /** Lowers every memoized matcher to needles, listing the ones that can't be lowered. */
+  public static NeedleReport needleReport() {
+    Snapshot current = snapshot;
+    NeedleReport report = new NeedleReport();
+    BitSet memberIds = (BitSet) current.fieldIds.clone();
+    memberIds.or(current.methodIds);
+    for (int id = memberIds.nextSetBit(0); id >= 0; id = memberIds.nextSetBit(id + 1)) {
+      report.memberMatchers++;
+      lowerMember(id, current.matchers[id], report);
+    }
+    for (int id = current.annotationIds.nextSetBit(0);
+        id >= 0;
+        id = current.annotationIds.nextSetBit(id + 1)) {
+      report.annotationMatchers++;
+      Set<String> names = ConstantPoolNeedles.forTypeName(current.matchers[id]);
+      if (null == names) {
+        report.unlowered.add("annotation #" + id + ": " + current.matchers[id]);
+      } else {
+        for (String name : names) {
+          addNeedle(report, descriptorNeedle(name));
+        }
+      }
+    }
+    BitSet typeIds = (BitSet) current.classIds.clone();
+    typeIds.or(current.interfaceIds);
+    for (int id = typeIds.nextSetBit(INTERNAL_MATCHERS); id >= 0; id = typeIds.nextSetBit(id + 1)) {
+      report.typeMatchers++;
+      Set<String> names = ConstantPoolNeedles.forTypeName(current.matchers[id]);
+      if (null == names) {
+        report.unlowered.add("type #" + id + ": " + current.matchers[id]);
+      } else {
+        for (String name : names) {
+          if (name.endsWith(String.valueOf(ConstantPoolNeedles.PREFIX))) {
+            report.ownPrefixes.add(name.substring(0, name.length() - 1));
+          } else {
+            report.ownExact.add(name);
+          }
+        }
+      }
+    }
+    return report;
+  }
+
+  private static void lowerMember(int id, ElementMatcher matcher, NeedleReport report) {
+    if (matcher instanceof MemberPattern) {
+      MemberPattern pattern = (MemberPattern) matcher;
+      String[] names = pattern.exactNames();
+      if (null != names) {
+        report.exact.addAll(java.util.Arrays.asList(names));
+      } else if (null != pattern.namePrefix()) {
+        report.prefixes.add(pattern.namePrefix());
+      } else if (null != pattern.nameSuffix()) {
+        report.suffixes.add(pattern.nameSuffix());
+      } else if (null != pattern.annotationNames()) {
+        for (String annotation : pattern.annotationNames()) {
+          addNeedle(report, descriptorNeedle(annotation));
+        }
+      } else {
+        report.unlowered.add("member pattern #" + id + ": " + matcher);
+      }
+      return;
+    }
+    Set<String> needles = ConstantPoolNeedles.forMember(matcher);
+    if (null == needles) {
+      report.unlowered.add("member #" + id + ": " + matcher);
+    } else {
+      for (String needle : needles) {
+        addNeedle(report, needle);
+      }
+    }
+  }
+
+  private static String descriptorNeedle(String typeName) {
+    boolean prefix = typeName.endsWith(String.valueOf(ConstantPoolNeedles.PREFIX));
+    String internal =
+        (prefix ? typeName.substring(0, typeName.length() - 1) : typeName).replace('.', '/');
+    return prefix ? 'L' + internal + ConstantPoolNeedles.PREFIX : 'L' + internal + ';';
+  }
+
+  private static void addNeedle(NeedleReport report, String needle) {
+    if (needle.endsWith(String.valueOf(ConstantPoolNeedles.PREFIX))) {
+      report.prefixes.add(needle.substring(0, needle.length() - 1));
+    } else {
+      report.exact.add(needle);
+    }
+  }
+
+  /**
+   * Prototype diagnostics: what the memo of a supertype named {@code name} is known to pass on. 0 =
+   * nothing (or no memo is needed), 1 = some inherited match, 2 = not known yet or partial.
+   */
+  public static int superMemoState(String name) {
+    if ("java.lang.Object".equals(name) || noMatchFilter.contains(name)) {
+      return 0;
+    }
+    SharedTypeInfo<BitSet> shared = memos.find(name);
+    if (null == shared) {
+      return 2;
+    }
+    BitSet memo = shared.get();
+    if (memo.get(isPartial.matcherId)) {
+      return 2;
+    }
+    BitSet inherited = snapshot.inheritedIds;
+    for (int id = memo.nextSetBit(INTERNAL_MATCHERS); id >= 0; id = memo.nextSetBit(id + 1)) {
+      if (inherited.get(id)) {
+        return 1;
+      }
+    }
+    return 0;
   }
 
   /** Immutable view of the matchers and their kinds. */

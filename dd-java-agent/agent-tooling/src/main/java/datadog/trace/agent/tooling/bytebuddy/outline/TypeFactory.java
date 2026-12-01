@@ -110,6 +110,15 @@ final class TypeFactory {
 
   private LazyType targetType;
 
+  /** Prototype diagnostics: [target count, target ns, other count, other ns] of outline parses. */
+  static final java.util.concurrent.atomic.AtomicLongArray OUTLINE_SPLIT =
+      new java.util.concurrent.atomic.AtomicLongArray(4);
+
+  /** Name and class-file bytes of the type currently being matched/transformed, if known. */
+  String targetName;
+
+  byte[] targetBytecode;
+
   /** Sets the current class-loader context of this type-factory. */
   void switchContext(ClassLoader classLoader) {
     if (currentClassLoader != classLoader || null == classFileLocator) {
@@ -151,6 +160,8 @@ final class TypeFactory {
   void beginTransform(String name, byte[] bytecode) {
     targetType = new LazyType(name);
     targetType.location = new ClassFileLocator.Resolution.Explicit(bytecode);
+    targetName = name;
+    targetBytecode = bytecode;
 
     if (installing) {
       originalClassLoader = currentClassLoader;
@@ -183,6 +194,8 @@ final class TypeFactory {
     }
 
     targetType = null;
+    targetName = null;
+    targetBytecode = null;
     createOutlines = OUTLINING_ENABLED;
   }
 
@@ -283,11 +296,18 @@ final class TypeFactory {
     TypeDescription type = null;
 
     // try to parse the original bytecode
+    long parseStart = System.nanoTime();
     byte[] bytecode = request.getBytecode();
     if (null != bytecode) {
       type = typeParser.parse(bytecode);
     } else if (fallBackToLoadClass) {
       type = loadType(name, typeParser);
+    }
+    if (isOutline) {
+      // prototype diagnostics: outlines of the type being transformed vs of other types
+      int slot = name.equals(targetName) ? 0 : 2;
+      OUTLINE_SPLIT.addAndGet(slot, 1);
+      OUTLINE_SPLIT.addAndGet(slot + 1, System.nanoTime() - parseStart);
     }
 
     InstrumenterMetrics.buildTypeDescription(fromTick, isOutline);

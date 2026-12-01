@@ -83,6 +83,20 @@ final class LazyModules {
     }
   }
 
+  /** Prototype diagnostics: whether {@code typeName} would still trigger loading a module. */
+  boolean isPendingTrigger(String typeName) {
+    List<InstrumenterIndex.LazyModule> triggered = hierarchyTriggers.get(typeName);
+    if (null != triggered) {
+      BitSet currentPending = pending;
+      for (InstrumenterIndex.LazyModule lazyModule : triggered) {
+        if (currentPending.get(lazyModule.firstTransformationId)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /** Whether hierarchy modules may still be waiting for their triggers. */
   boolean hierarchyPending() {
     return hierarchyPending;

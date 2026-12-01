@@ -120,7 +120,7 @@ public final class NameMatchers {
 
   public static final class StartsWith<T extends NamedElement>
       extends ElementMatcher.Junction.ForNonNullValues<T> {
-    private final String name;
+    final String name;
 
     StartsWith(String name) {
       this.name = name;
@@ -134,7 +134,7 @@ public final class NameMatchers {
 
   public static final class EndsWith<T extends NamedElement>
       extends ElementMatcher.Junction.ForNonNullValues<T> {
-    private final String name;
+    final String name;
 
     EndsWith(String name) {
       this.name = name;

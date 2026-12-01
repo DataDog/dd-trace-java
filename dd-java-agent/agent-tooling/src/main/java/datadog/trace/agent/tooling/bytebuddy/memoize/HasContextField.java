@@ -29,6 +29,11 @@ final class HasContextField extends ElementMatcher.Junction.ForNonNullValues<Typ
         && (!storeMatcher.matches(target.getSuperClass().asErasure()));
   }
 
+  /** The memoized matcher a matching type must match. */
+  ElementMatcher<TypeDescription> storeMatcher() {
+    return storeMatcher;
+  }
+
   void maybeSkip(int contextStoreId) {
     skippableStoreIds.set(contextStoreId);
   }
@@ -56,6 +61,11 @@ final class HasContextField extends ElementMatcher.Junction.ForNonNullValues<Typ
     @Override
     protected boolean doMatch(TypeDescription target) {
       return ExcludeFilter.exclude(excludeType, target.getName());
+    }
+
+    /** Matches on the type's name alone. */
+    boolean matchesName(String name) {
+      return ExcludeFilter.exclude(excludeType, name);
     }
   }
 }
