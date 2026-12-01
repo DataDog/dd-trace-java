@@ -12,6 +12,7 @@ import static java.util.Collections.singletonList;
 
 import datadog.trace.agent.tooling.bytebuddy.SharedTypePools;
 import datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers;
+import datadog.trace.agent.tooling.bytebuddy.matcher.MemoizedMarkers;
 import datadog.trace.util.Strings;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -677,10 +678,42 @@ final class InstrumenterIndex {
           return false;
         }
       }
+      if (createsMemoizedMatchers(members)) {
+        return false;
+      }
       return module.contextStore().isEmpty() || canSetUpContextStoresLazily(module);
     } catch (Throwable e) {
       return false;
     }
+  }
+
+  /**
+   * Whether the members match with memoized matchers: a structure matcher, or a method matcher such
+   * as {@code hasSuperMethod}. Memoized matchers read per-type results that may have been computed
+   * before a lazily loaded module created them (a type is memoized as a supertype before it's
+   * loaded itself), so such modules stay eager.
+   */
+  static boolean createsMemoizedMatchers(List<Instrumenter> members) {
+    for (Instrumenter member : members) {
+      if (member instanceof Instrumenter.WithTypeStructure
+          && MemoizedMarkers.containsMemoized(
+              ((Instrumenter.WithTypeStructure) member).structureMatcher())) {
+        return true;
+      }
+      if (member instanceof Instrumenter.HasMethodAdvice) {
+        boolean[] memoized = {false};
+        ((Instrumenter.HasMethodAdvice) member)
+            .methodAdvice((matcher, adviceClass, additionalAdviceClasses) -> {
+              if (MemoizedMarkers.containsMemoized(matcher)) {
+                memoized[0] = true;
+              }
+            });
+        if (memoized[0]) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   static boolean decodeModuleNeedsEarlyLoad(byte flags) {
@@ -847,8 +880,9 @@ final class InstrumenterIndex {
 
       Path indexDir = Paths.get(args[0]).toAbsolutePath();
 
-      // satisfy some instrumenters that cache matchers in initializers
-      HierarchyMatchers.registerIfAbsent(HierarchyMatchers.simpleChecks());
+      // satisfy some instrumenters that cache matchers in initializers; the marked supplier
+      // behaves like the simple checks and lets the index find matchers memoized at runtime
+      HierarchyMatchers.registerIfAbsent(MemoizedMarkers.supplier());
       SharedTypePools.registerIfAbsent(SharedTypePools.simpleCache());
 
       IndexGenerator indexGenerator = new IndexGenerator();

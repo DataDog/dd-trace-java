@@ -14,6 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers;
+import datadog.trace.agent.tooling.bytebuddy.matcher.MemoizedMarkers;
 import datadog.trace.config.inversion.ConfigHelper;
 import datadog.trace.config.inversion.ConfigHelper.StrictnessPolicy;
 import datadog.trace.test.util.DDJavaSpecification;
@@ -261,6 +263,53 @@ class InstrumenterIndexTest extends DDJavaSpecification {
     // no activation types: any class loader
     assertArrayEquals(new String[0], lazyModules.get(2).contextStores.activationTypes);
     assertNull(lazyModules.get(3).contextStores);
+  }
+
+  /** Matchers as the index generator builds them: memoized ones are marked. */
+  private static final HierarchyMatchers.Supplier MARKED = MemoizedMarkers.supplier();
+
+  /** Narrows its known type with a structure matcher that is memoized at runtime. */
+  static class StructureMember extends SingleTypeMember implements Instrumenter.WithTypeStructure {
+    @Override
+    public ElementMatcher<TypeDescription> structureMatcher() {
+      return MARKED.declaresField(ElementMatchers.named("state"));
+    }
+  }
+
+  /** Advises methods found through a memoized super-method matcher. */
+  static class SuperMethodMember extends SingleTypeMember implements Instrumenter.HasMethodAdvice {
+    @Override
+    public void methodAdvice(MethodTransformer transformer) {
+      transformer.applyAdvice(
+          ElementMatchers.isMethod().and(MARKED.hasSuperMethod(ElementMatchers.named("run"))),
+          "com.example.Advice");
+    }
+  }
+
+  /** Advises methods with plain, unmemoized matchers. */
+  static class PlainAdviceMember extends SingleTypeMember implements Instrumenter.HasMethodAdvice {
+    @Override
+    public void methodAdvice(MethodTransformer transformer) {
+      transformer.applyAdvice(ElementMatchers.named("run"), "com.example.Advice");
+    }
+  }
+
+  @Test
+  void moduleMatchingWithMemoizedMatchersIsNotLazyLoadable() {
+    // a type can be memoized (as a supertype) before a lazily loaded module creates these
+    assertFalse(isLazyLoadable(new TestModule(new StructureMember()), false));
+    assertFalse(isLazyLoadable(new TestModule(new SuperMethodMember()), false));
+    assertTrue(isLazyLoadable(new TestModule(new PlainAdviceMember()), false));
+  }
+
+  @Test
+  void memoizedMatchersAreFoundInsideCombinations() {
+    assertTrue(
+        MemoizedMarkers.containsMemoized(
+            ElementMatchers.named("x").and(ElementMatchers.not(MARKED.concreteClass()))));
+    assertFalse(
+        MemoizedMarkers.containsMemoized(
+            ElementMatchers.named("x").and(ElementMatchers.isPublic())));
   }
 
   @Test
