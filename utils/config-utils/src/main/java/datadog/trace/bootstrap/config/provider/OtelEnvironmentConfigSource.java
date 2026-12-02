@@ -48,6 +48,7 @@ import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
 import static datadog.trace.api.config.TracerConfig.TRACE_SAMPLE_RATE;
 import static datadog.trace.util.ConfigStrings.toEnvVar;
 import static datadog.trace.util.ConfigStrings.toEnvVarLowerCase;
+import static java.util.Collections.unmodifiableMap;
 
 import datadog.config.ConfigOrigin;
 import datadog.environment.SystemProperties;
@@ -126,6 +127,15 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
    */
   boolean isSdkDisabled() {
     return sdkDisabled;
+  }
+
+  /**
+   * Returns the Datadog settings mapped from the OpenTelemetry ones when this source was created.
+   *
+   * @return the unmodifiable settings, keyed by Datadog property name such as {@code service}
+   */
+  Map<String, String> getDatadogSettings() {
+    return unmodifiableMap(otelEnvironment);
   }
 
   private void setupOtelEnvironment() {

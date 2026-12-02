@@ -91,6 +91,15 @@ public final class StableConfigSource extends ConfigProvider.Source {
     return this.config.getConfigId();
   }
 
+  /**
+   * Returns the parsed configuration of this source.
+   *
+   * @return the parsed configuration, keyed by environment variable name such as {@code DD_SERVICE}
+   */
+  StableConfig getConfig() {
+    return this.config;
+  }
+
   public static class StableConfig {
     public static final StableConfig EMPTY = new StableConfig(null, Collections.emptyMap());
     private final Map<String, Object> apmConfiguration;
