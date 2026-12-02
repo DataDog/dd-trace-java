@@ -76,7 +76,7 @@ class LogicalTaskReattachForkedTest extends DDCoreJavaSpecification {
     root.finish();
 
     long[] fork = sink.edges.get(1);
-    assertEquals(LogicalTraceState.ROOT_TASK_ID, fork[1], "the root forked it");
+    assertEquals(WRITER, fork[1], "the task below forked it");
     assertEquals(WRITER + 1, fork[2]);
     assertEquals(LogicalTaskSink.FORK, fork[3]);
     assertEquals(2, sink.segmentsOf(WRITER).size(), "the root's segment splits the task's");

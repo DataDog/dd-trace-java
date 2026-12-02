@@ -344,7 +344,19 @@ public final class LogicalTasks implements LogicalTaskApi {
     if (!trace.admitsTask()) {
       return null;
     }
-    return LogicalTask.pendingChild(taskIn(context, trace).recorded(), sink.currentTicks());
+    return LogicalTask.pendingChild(forkParent(context, trace), sink.currentTicks());
+  }
+
+  /** The recorded task a continuation captured from {@code context} forks from. */
+  private LogicalTask forkParent(Context context, LogicalTraceState trace) {
+    if (context.get(LogicalTask.CONTEXT_KEY) == null) {
+      ThreadHooks hooks = threadHooks;
+      LogicalTask reattaching = hooks != null ? hooks.reattachingTask(context, trace) : null;
+      if (reattaching != null) {
+        return reattaching.recorded();
+      }
+    }
+    return taskIn(context, trace).recorded();
   }
 
   /**
@@ -613,6 +625,16 @@ public final class LogicalTasks implements LogicalTaskApi {
 
     /** Ends the wait {@link #beginWait} returned {@code waiting} for and reopens its segment. */
     void endWait(LogicalTask waiting);
+
+    /**
+     * Returns the task of {@code trace} that the calling thread runs below {@code context}, its top
+     * activation naming no task (a stored request context re-attached by a callback), or {@code
+     * null}: work forked there is that task's, not the root's.
+     */
+    @Nullable
+    default LogicalTask reattachingTask(Context context, LogicalTraceState trace) {
+      return null;
+    }
   }
 
   /** Returns the stable, address-free type name recorded as {@code taskType}. */

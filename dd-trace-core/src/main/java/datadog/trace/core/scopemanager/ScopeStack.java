@@ -294,6 +294,33 @@ final class ScopeStack {
   }
 
   /**
+   * Returns the innermost task of {@code trace} named below {@code context}, this stack's top
+   * activation, when the activations above it name none (a stored request context re-attached by a
+   * callback); {@code null} otherwise. See {@link LogicalTasks.ThreadHooks#reattachingTask}.
+   */
+  LogicalTask reattachingTask(Context context, LogicalTraceState trace) {
+    ContinuableScope scope = top;
+    if (scope == null || scope.context != context) {
+      return null;
+    }
+    Iterator<ContinuableScope> below = null;
+    while (scope != null) {
+      LogicalTask task = LogicalTasks.taskOf(scope.context);
+      if (task == null || task.trace() != trace) {
+        return null; // the thread left this trace's activations
+      }
+      if (scope.context.get(LogicalTask.CONTEXT_KEY) == task) {
+        return scope == top ? null : task.recorded();
+      }
+      if (below == null) {
+        below = stack.iterator();
+      }
+      scope = below.hasNext() ? below.next() : null;
+    }
+    return null;
+  }
+
+  /**
    * Called on the thread that swaps {@code previous} out for this stack: closes the segment open on
    * {@code previous} (a virtual thread unmounting ends its segment) and syncs this stack's top.
    */

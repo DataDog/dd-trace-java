@@ -430,6 +430,11 @@ public final class ContinuableScopeManager implements LogicalTasks.ThreadHooks {
   }
 
   @Override
+  public LogicalTask reattachingTask(Context context, LogicalTraceState trace) {
+    return scopeStack().reattachingTask(context, trace);
+  }
+
+  @Override
   public LogicalTask beginWait() {
     return scopeStack().beginWait();
   }
