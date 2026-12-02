@@ -5,6 +5,7 @@ import datadog.trace.api.ProcessTags
 import datadog.trace.api.config.TraceInstrumentationConfig
 import datadog.trace.api.config.TracerConfig
 import datadog.trace.bootstrap.instrumentation.api.Tags
+import test.TestCallableStatement
 import test.TestConnection
 import test.TestPreparedStatement
 import test.TestStatement
@@ -24,6 +25,7 @@ abstract class InjectionTest extends InstrumentationSpecification {
 
   static query = "SELECT 1"
   static serviceInjection = "ddps='my_service_name',dddbs='remapped_testdb',ddh='localhost'"
+  static final String STATEMENT_HASH_TAG = "_dd.dbm.statement_hash"
 }
 
 class DBMInjectionForkedTest extends InjectionTest {
@@ -38,6 +40,9 @@ class DBMInjectionForkedTest extends InjectionTest {
     then:
     // even in full propagation mode, we cannot inject trace info in prepared statements
     assert statement.sql == "/*${serviceInjection}*/ ${query}"
+    // the statement hash is only set when query parameters are captured
+    TEST_WRITER.waitForTraces(1)
+    assert TEST_WRITER.flatten().every { it.getTag(STATEMENT_HASH_TAG) == null }
   }
 
   def "single query"() {
@@ -50,6 +55,79 @@ class DBMInjectionForkedTest extends InjectionTest {
 
     then:
     assert statement.sql == "/*${serviceInjection},traceparent='00-00000000000000000000000000000004-0000000000000003-01'*/ ${query}"
+  }
+}
+
+class DBMStatementHashInjectionForkedTest extends InjectionTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig(TraceInstrumentationConfig.JDBC_CAPTURE_QUERY_PARAMETERS, "true")
+  }
+
+  // hashes from DBQueryInfoTest
+  static preparedQuery = "SELECT * FROM orders WHERE id = ?"
+  static preparedQueryHash = "-3794175747871737656"
+
+  def "prepared stmt comment and span have the same statement hash"() {
+    setup:
+    def connection = new TestConnection(false)
+
+    when:
+    def statement = connection.prepareStatement(preparedQuery) as TestPreparedStatement
+    statement.execute()
+
+    then:
+    assert statement.sql == "/*${serviceInjection},ddsth='${preparedQueryHash}'*/ ${preparedQuery}"
+    assertTraces(1) {
+      trace(1) {
+        span {
+          spanType DDSpanTypes.SQL
+          tags(false) {
+            "$STATEMENT_HASH_TAG" preparedQueryHash
+          }
+        }
+      }
+    }
+  }
+
+  def "callable stmt comment and span have the same statement hash"() {
+    setup:
+    def connection = new TestConnection(false)
+    def call = "{call get_order(?)}"
+    def callHash = "-7646784345372263678"
+
+    when:
+    def statement = connection.prepareCall(call) as TestCallableStatement
+    statement.execute()
+
+    then:
+    assert statement.sql == "/*${serviceInjection},ddsth='${callHash}'*/ ${call}"
+    assertTraces(1) {
+      trace(1) {
+        span {
+          spanType DDSpanTypes.SQL
+          tags(false) {
+            "$STATEMENT_HASH_TAG" callHash
+          }
+        }
+      }
+    }
+  }
+
+  def "single query has no statement hash"() {
+    setup:
+    def connection = new TestConnection(false)
+
+    when:
+    def statement = connection.createStatement() as TestStatement
+    statement.executeQuery(preparedQuery)
+
+    then:
+    assert statement.sql.startsWith("/*${serviceInjection},traceparent=")
+    assert !statement.sql.contains("ddsth=")
+    TEST_WRITER.waitForTraces(1)
+    assert TEST_WRITER.flatten().every { it.getTag(STATEMENT_HASH_TAG) == null }
   }
 }
 

@@ -8,6 +8,7 @@ import static datadog.trace.api.KnownTags.DB_OPERATION;
 import static datadog.trace.api.KnownTags.DB_POOL_NAME;
 import static datadog.trace.api.KnownTags.DB_SCHEMA;
 import static datadog.trace.api.KnownTags.DB_WAREHOUSE;
+import static datadog.trace.api.KnownTags.DD_DBM_STATEMENT_HASH;
 import static datadog.trace.api.KnownTags.DD_DBM_TRACE_INJECTED;
 import static datadog.trace.api.KnownTags.DD_INSTRUMENTATION_TIME_MS;
 import static datadog.trace.api.KnownTags.DD_PROPAGATED_HASH;
@@ -333,6 +334,7 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       onConnection(span, connectionContext);
       onPreparedStatement(span, queryInfo);
       withBaseHash(span, dbInfo, oracleServiceHash);
+      withStatementHash(span, dbInfo, queryInfo);
       return span;
     } catch (SQLException e) {
       logSQLException(e);
@@ -361,6 +363,20 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
           usesOracleServiceHashAction(dbInfo) ? oracleServiceHash : BaseHash.getBaseHashStr();
       if (baseHash != null) {
         span.setTag(DD_PROPAGATED_HASH, baseHash);
+      }
+    }
+  }
+
+  /**
+   * Sets the statement hash injected in the comment of the prepared statement, so that the
+   * parameters captured on the span can be matched to the query in the backend.
+   */
+  private void withStatementHash(AgentSpan span, DBInfo dbInfo, DBQueryInfo queryInfo) {
+    if (CAPTURE_QUERY_PARAMETERS && shouldInjectSqlComment(dbInfo)) {
+      // computed when the prepare injected the comment: executions never hash
+      final String statementHash = queryInfo.getStatementHash();
+      if (statementHash != null) {
+        span.setTag(DD_DBM_STATEMENT_HASH, statementHash);
       }
     }
   }

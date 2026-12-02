@@ -580,6 +580,7 @@ mixins:
     tags:
       - { dd-name: _dd.dbm_trace_injected,      type: boolean, required: optional }
       - { dd-name: _dd.propagated_hash,         type: string,  required: optional }
+      - { dd-name: _dd.dbm.statement_hash,      type: string,  required: optional }
       - { dd-name: _dd.instrumentation.time_ms, type: long,    required: optional }
 
   # exception_replay — Exception Replay, on any span carrying an exception it captured.

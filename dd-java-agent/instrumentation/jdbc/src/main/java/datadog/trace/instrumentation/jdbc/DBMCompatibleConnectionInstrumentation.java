@@ -5,6 +5,7 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameSta
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
+import static datadog.trace.instrumentation.jdbc.JDBCDecorator.CAPTURE_QUERY_PARAMETERS;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DECORATE;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.INJECT_COMMENT;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.logQueryInfoInjection;
@@ -106,7 +107,8 @@ public class DBMCompatibleConnectionInstrumentation extends AbstractConnectionIn
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static String onEnter(
         @Advice.This Connection connection,
-        @Advice.Argument(value = 0, readOnly = false) String sql) {
+        @Advice.Argument(value = 0, readOnly = false) String sql,
+        @Advice.Local("hashedQueryInfo") DBQueryInfo hashedQueryInfo) {
       if (!INJECT_COMMENT) {
         return sql;
       }
@@ -130,9 +132,24 @@ public class DBMCompatibleConnectionInstrumentation extends AbstractConnectionIn
 
       boolean append =
           DECORATE.DBM_ALWAYS_APPEND_SQL_COMMENT || "sqlserver".equals(dbInfo.getType());
+      String statementHash = null;
+      if (CAPTURE_QUERY_PARAMETERS) {
+        // kept for the exit, since the cache may drop the entry while the driver prepares
+        hashedQueryInfo = DBQueryInfo.ofPreparedStatementWithHash(inputSql);
+        if (null != hashedQueryInfo) {
+          statementHash = hashedQueryInfo.getStatementHash();
+        }
+      }
       sql =
           SQLCommenter.inject(
-              sql, dbService, dbInfo.getType(), dbInfo.getHost(), dbInfo.getDb(), null, append);
+              sql,
+              dbService,
+              dbInfo.getType(),
+              dbInfo.getHost(),
+              dbInfo.getDb(),
+              null,
+              statementHash,
+              append);
       return inputSql;
     }
 
@@ -140,16 +157,24 @@ public class DBMCompatibleConnectionInstrumentation extends AbstractConnectionIn
     public static void addDBInfo(
         @Advice.This Connection connection,
         @Advice.Enter final String inputSql,
+        @Advice.Local("hashedQueryInfo") final DBQueryInfo hashedQueryInfo,
         @Advice.Return final PreparedStatement statement) {
       if (null == inputSql) {
         return;
       }
       ContextStore<Statement, DBQueryInfo> contextStore =
           InstrumentationContext.get(Statement.class, DBQueryInfo.class);
-      if (null != statement && null == contextStore.get(statement)) {
-        DBQueryInfo info = DBQueryInfo.ofPreparedStatement(inputSql);
-        contextStore.put(statement, info);
-        logQueryInfoInjection(connection, statement, info);
+      if (null != statement) {
+        if (null != hashedQueryInfo) {
+          // replaces any info stored by another instrumentation of the connection, so that the
+          // span gets the statement hash of the comment
+          contextStore.put(statement, hashedQueryInfo);
+          logQueryInfoInjection(connection, statement, hashedQueryInfo);
+        } else if (null == contextStore.get(statement)) {
+          DBQueryInfo info = DBQueryInfo.ofPreparedStatement(inputSql);
+          contextStore.put(statement, info);
+          logQueryInfoInjection(connection, statement, info);
+        }
       }
       CallDepthThreadLocalMap.reset(Connection.class);
     }
