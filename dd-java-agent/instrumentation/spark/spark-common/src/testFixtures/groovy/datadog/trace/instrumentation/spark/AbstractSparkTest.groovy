@@ -464,7 +464,7 @@ abstract class AbstractSparkTest extends InstrumentationSpecification {
     sparkSession.stop()
   }
 
-  def "span links mode keeps the legacy Databricks topology"() {
+  def "span links mode links the Databricks task root above direct jobs"() {
     setup:
     injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS, "true")
     def sparkSession = SparkSession.builder()
@@ -485,23 +485,84 @@ abstract class AbstractSparkTest extends InstrumentationSpecification {
 
     expect:
     assertTraces(1) {
-      trace(3) {
+      trace(4) {
+        span {
+          operationName "spark.application"
+          spanType "spark"
+          parent()
+          links({
+            link(externalContext.traceId, externalContext.spanId)
+          })
+        }
         span {
           operationName "spark.job"
           spanType "spark"
-          assert span.traceId == externalContext.traceId
-          assert span.parentId == externalContext.spanId
+          childOf(span(0))
           assert !span.tags.containsKey(SPAN_LINKS)
         }
         span {
           operationName "spark.stage"
           spanType "spark"
-          childOf(span(0))
+          childOf(span(1))
         }
         span {
           operationName "spark.stage"
           spanType "spark"
+          childOf(span(1))
+        }
+      }
+    }
+
+    cleanup:
+    sparkSession?.stop()
+  }
+
+  def "span links mode links the Databricks task root above SQL and its jobs"() {
+    setup:
+    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS, "true")
+    def sparkSession = SparkSession.builder()
+      .config("spark.master", "local[2]")
+      .config("spark.sql.shuffle.partitions", "2")
+      .config("spark.databricks.sparkContextId", "some_id")
+      .config("spark.databricks.clusterUsageTags.clusterName", "job-1234-run-5678-Job_cluster")
+      .getOrCreate()
+
+    sparkSession.sparkContext().setLocalProperty("spark.databricks.job.id", "1234")
+    sparkSession.sparkContext().setLocalProperty("spark.databricks.job.runId", "9012")
+    sparkSession.sparkContext().setLocalProperty("spark.databricks.job.parentRunId", "5678")
+    def externalContext = new DatabricksParentContext("1234", "5678", "9012", 0)
+
+    def df = generateSampleDataframe(sparkSession)
+    df.coalesce(1).count()
+    sparkSession.stop()
+
+    expect:
+    assertTraces(1) {
+      trace(4) {
+        span {
+          operationName "spark.application"
+          spanType "spark"
+          parent()
+          links({
+            link(externalContext.traceId, externalContext.spanId)
+          })
+        }
+        span {
+          operationName "spark.sql"
+          spanType "spark"
           childOf(span(0))
+          assert !span.tags.containsKey(SPAN_LINKS)
+        }
+        span {
+          operationName "spark.job"
+          spanType "spark"
+          childOf(span(1))
+          assert !span.tags.containsKey(SPAN_LINKS)
+        }
+        span {
+          operationName "spark.stage"
+          spanType "spark"
+          childOf(span(2))
         }
       }
     }

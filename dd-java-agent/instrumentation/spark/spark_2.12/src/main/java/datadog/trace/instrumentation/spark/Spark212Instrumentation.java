@@ -26,9 +26,14 @@ public class Spark212Instrumentation extends AbstractSparkInstrumentation {
   public String[] helperClassNames() {
     return new String[] {
       packageName + ".AbstractDatadogSparkListener",
+      packageName + ".AbstractDatadogSparkListener$DatabricksSpanTopology",
       packageName + ".AbstractSparkPlanSerializer",
       packageName + ".AbstractSparkPlanUtils",
       packageName + ".DatabricksParentContext",
+      packageName + ".DatabricksTaskTraces",
+      packageName + ".DatabricksTaskTraces$TaskRun",
+      packageName + ".DatabricksTaskTraces$Root",
+      packageName + ".DatabricksTaskTraces$FinishedContext",
       packageName + ".EmrUtils",
       packageName + ".OpenlineageParentContext",
       packageName + ".DatadogSpark212Listener",
