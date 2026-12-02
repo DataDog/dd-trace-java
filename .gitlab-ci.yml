@@ -391,6 +391,7 @@ build:
 
 build_tests:
   extends: .gradle_build
+  needs: []
   variables:
     <<: *tier_xl_variables
     DEPENDENCY_CACHE_POLICY: pull
@@ -1048,6 +1049,7 @@ test_inst:
   needs: *needs_build_tests_inst
   variables:
     <<: *tier_l_variables
+    DOCKER_LOOPBACK_SIZE: "40G"
     GRADLE_TARGET: ":instrumentationTest"
     CACHE_TYPE: "inst"
   parallel:
@@ -1077,6 +1079,7 @@ test_inst_latest:
             CACHE_TYPE: "latestdep"
   variables:
     <<: *tier_l_variables
+    DOCKER_LOOPBACK_SIZE: "40G"
     GRADLE_TARGET: ":instrumentationLatestDepTest"
     CACHE_TYPE: "latestdep"
   parallel:
@@ -1574,6 +1577,8 @@ create_key:
 
 validate_supported_configurations_v2_local_file:
   extends: .validate_supported_configurations_v2_local_file
+  # Validation requires no build jobs because it reads metadata from the checkout.
+  needs: []
   variables:
     LOCAL_JSON_PATH: "metadata/supported-configurations.json"
     BACKFILLED: "false"
@@ -1587,7 +1592,7 @@ update_central_configurations_version_range_v2:
     MULTIPLE_RELEASE_LINES: "false"
     SEND_ALIASES: "true"
 
-# Regular instruction-change validation; setup evaluation remains disabled.
+# Regular instruction-change validation.
 "llm validation":
   # Advisory during calibration: retain job failures without failing the pipeline.
   allow_failure: true
@@ -1617,3 +1622,21 @@ update_central_configurations_version_range_v2:
       - results-partial.json
       - report-partial.md
       - build/llm-validation/context-growth.md
+
+# Schedule this job every two weeks with LLMVAL_SETUP_PRESET=setup-full and
+# LLMVAL_SETUP_ENABLED=true.
+# Other pipelines can opt in with the same enable flag.
+"llm validation (setup smoke)":
+  allow_failure: true
+  before_script: []
+  variables:
+    LLMVAL_SETUP_PRESET: "setup-calibration"
+  rules:
+    - if: '$POPULATE_CACHE'
+      when: never
+    - if: '$LLMVAL_SETUP_ENABLED == "true"'
+      when: on_success
+    - when: never
+  artifacts:
+    # Retain the shared setup artifact paths.
+    expire_in: 13 mos
