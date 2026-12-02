@@ -39,9 +39,21 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
+      # TODO: This temporary mirror unblocks master. Remove the checkout and Gradle
+      # override once Restlet is available from a stable Maven repository.
+      - name: Check out Restlet Maven mirror
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
+        with:
+          repository: bric3/restlet-maven
+          ref: 1a31919c723f645f3392d24ab5493dae9e5c15e5
+          fetch-depth: 1
+          path: .restlet-maven
+          persist-credentials: false
+
       - name: Build dd-trace-java
         env:
           ORG_GRADLE_PROJECT_akkaRepositoryToken: ${{ secrets.AKKA_REPO_TOKEN }}
+          ORG_GRADLE_PROJECT_restletRepositoryDir: ${{ github.workspace }}/.restlet-maven
         run: |
           GRADLE_OPTS="-Xms2g -Xmx4g -XX:+HeapDumpOnOutOfMemoryError -XX:+UseParallelGC" \
           JAVA_HOME=$JAVA_HOME_8_X64 \
