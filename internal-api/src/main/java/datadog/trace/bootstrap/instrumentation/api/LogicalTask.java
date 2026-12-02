@@ -9,7 +9,8 @@ import javax.annotation.Nullable;
 /**
  * A CPA task: the root span's task, or work forked from a task. A forked task stays pending until
  * named ({@link #describe}) or first run ({@link #resolve}); then it gets an id and a FORK edge, or
- * goes inline (stream subtask, child cap, spent trace) and runs under its parent's id.
+ * goes inline (stream subtask, child cap, spent trace) and runs under its parent's id. A pending
+ * task can instead adopt the task it wraps ({@link #adopt}) and run as that task.
  */
 public final class LogicalTask {
   /** Context key holding the task that the context's work belongs to. */
@@ -20,6 +21,7 @@ public final class LogicalTask {
 
   private static final int PENDING = 0;
   private static final int INLINE = -1;
+  private static final int ADOPTED = -2;
 
   /** {@link #readyTicks} of a task that waits on inputs; a real tick count, 0 included, is not. */
   private static final long READY_UNKNOWN = Long.MIN_VALUE;
@@ -37,6 +39,8 @@ public final class LogicalTask {
   private volatile int children;
   private volatile String taskType;
   private volatile String poolId;
+  // written before id becomes ADOPTED, so a reader that saw ADOPTED sees it
+  @Nullable private volatile LogicalTask adopted;
 
   private LogicalTask(LogicalTraceState trace, LogicalTask parent, long readyTicks, int id) {
     this.trace = trace;
@@ -61,12 +65,24 @@ public final class LogicalTask {
   /** Returns the id that samples carry while this task runs; 0 while still pending. */
   public int id() {
     int current = id;
-    return current == INLINE ? parent.id : current;
+    if (current == INLINE) {
+      return parent.id;
+    }
+    return current == ADOPTED ? adopted.id() : current;
   }
 
   /** Returns the recorded task whose id {@link #id()} reports. */
   public LogicalTask recorded() {
-    return id == INLINE ? parent : this;
+    int current = id;
+    if (current == INLINE) {
+      return parent;
+    }
+    return current == ADOPTED ? adopted.recorded() : this;
+  }
+
+  /** Returns the task that runs this task's work: the one it adopted, or itself. */
+  public LogicalTask target() {
+    return id == ADOPTED ? adopted : this;
   }
 
   /** Whether this task's activations are emitted as its own segments: recorded, root included. */
@@ -125,6 +141,28 @@ public final class LogicalTask {
           mint();
         }
       }
+    }
+  }
+
+  /**
+   * Makes a still-pending task run as {@code inner}, a task of the same trace whose work it wraps
+   * (an executor's runner or a virtual thread created for an already forked task): it gets no id
+   * and no FORK edge of its own, and resumed contexts carry the adopted task.
+   *
+   * @return whether this task now runs as {@code inner}
+   */
+  public boolean adopt(LogicalTask inner) {
+    LogicalTask target = inner.target();
+    if (id != PENDING || target == this || target.trace != trace) {
+      return false;
+    }
+    synchronized (this) {
+      if (id != PENDING) {
+        return false;
+      }
+      adopted = target;
+      id = ADOPTED;
+      return true;
     }
   }
 

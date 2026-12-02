@@ -55,6 +55,19 @@ public final class State {
     }
   }
 
+  /**
+   * Makes the CPA task of the captured continuation run as {@code inner}, the task of the work this
+   * task wraps; with none, names it after {@code task} like {@link #describeLogicalTask}.
+   */
+  public void adoptOrDescribeLogicalTask(@Nullable final LogicalTask inner, final Object task) {
+    ContextContinuation continuation = CONTINUATION.get(this);
+    LogicalTasks.adoptOrDescribe(continuation, inner, task);
+    LogicalTask own = LogicalTasks.logicalTaskOf(continuation);
+    if (own != null) {
+      logicalTask = own;
+    }
+  }
+
   /** Returns the CPA task that was captured to run this task's work, or {@code null}. */
   @Nullable
   public LogicalTask logicalTask() {

@@ -103,6 +103,18 @@ public class AdviceUtils {
    * logicalTask} (e.g. the user callback that an internal wrapper task runs).
    */
   public static <T> void capture(ContextStore<T, State> contextStore, T task, Object logicalTask) {
+    capture(contextStore, task, logicalTask, null);
+  }
+
+  /**
+   * Captures like {@link #capture(ContextStore, Object, Object)} for a task that wraps other work:
+   * its CPA task adopts {@code inner}, the task already forked for that work, when there is one.
+   */
+  public static <T> void capture(
+      ContextStore<T, State> contextStore,
+      T task,
+      Object logicalTask,
+      @Nullable LogicalTask inner) {
     Context context = Context.current();
     if (shouldCapture(context)) {
       State state = contextStore.get(task);
@@ -111,8 +123,14 @@ public class AdviceUtils {
         contextStore.put(task, state);
       }
       if (state.captureAndSetContinuation(context) && LogicalTasks.CONFIGURED) {
-        state.describeLogicalTask(logicalTask);
+        state.adoptOrDescribeLogicalTask(inner, logicalTask);
       }
     }
+  }
+
+  /** Returns the CPA task recorded in {@code state}, or {@code null}. */
+  @Nullable
+  public static LogicalTask logicalTaskOf(@Nullable State state) {
+    return state != null ? state.logicalTask() : null;
   }
 }

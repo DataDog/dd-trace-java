@@ -34,14 +34,16 @@ public final class LogicalTasks implements LogicalTaskApi {
 
   private static final long WINDOW_NANOS = SECONDS.toNanos(1);
   private static final String LAMBDA_MARKER = "$$Lambda";
+  private static final String VIRTUAL_THREAD_LAMBDA = "java.lang.VirtualThread$$Lambda";
 
   private static final ClassValue<String> TASK_TYPES =
       GenericClassValue.of(type -> normalizeTypeName(type.getName()));
 
   private static final ClassValue<Boolean> INLINE_TYPES =
       GenericClassValue.of(type ->
-          ForkJoinTask.class.isAssignableFrom(type)
-              && type.getName().startsWith("java.util.stream."));
+          (ForkJoinTask.class.isAssignableFrom(type)
+                  && type.getName().startsWith("java.util.stream."))
+              || type.getName().startsWith(VIRTUAL_THREAD_LAMBDA));
 
   /**
    * Sampled traces that have not ended: their root has not finished, their TTL has not passed when
@@ -80,6 +82,11 @@ public final class LogicalTasks implements LogicalTaskApi {
    * lives.
    */
   private static boolean liveHint;
+
+  // per thread, the virtual-thread scheduler submits in progress; null with CPA off
+  @Nullable
+  private static final ThreadLocal<int[]> SCHEDULER_SUBMITS =
+      CONFIGURED ? new ThreadLocal<>() : null;
 
   // test seam: counts currentTask() lookups while set
   @Nullable private static volatile AtomicInteger currentTaskLookups;
@@ -369,9 +376,43 @@ public final class LogicalTasks implements LogicalTaskApi {
     if (CONFIGURED && continuation instanceof LogicalTask.Holder && task != null) {
       LogicalTask logicalTask = ((LogicalTask.Holder) continuation).logicalTask();
       if (logicalTask != null) {
-        logicalTask.describe(TaskWrapper.getUnwrappedType(task));
+        if (inSchedulerSubmit()) {
+          logicalTask.inline();
+        } else {
+          logicalTask.describe(TaskWrapper.getUnwrappedType(task));
+        }
       }
     }
+  }
+
+  /**
+   * Starts a virtual thread's submit of its continuation or timeout task to its scheduler: until
+   * {@link #exitSchedulerSubmit}, tasks the calling thread names run inline. Unlike the type check
+   * of {@link #runsInline}, this holds when the task's wrapper was loaded before the agent.
+   *
+   * @return whether it counted, so the caller must call {@link #exitSchedulerSubmit}
+   */
+  public static boolean enterSchedulerSubmit() {
+    if (!hasLiveTraces()) {
+      return false;
+    }
+    int[] depth = SCHEDULER_SUBMITS.get();
+    if (depth == null) {
+      depth = new int[1];
+      SCHEDULER_SUBMITS.set(depth);
+    }
+    depth[0]++;
+    return true;
+  }
+
+  /** Ends a submit that {@link #enterSchedulerSubmit} counted. */
+  public static void exitSchedulerSubmit() {
+    SCHEDULER_SUBMITS.get()[0]--;
+  }
+
+  private static boolean inSchedulerSubmit() {
+    int[] depth = SCHEDULER_SUBMITS.get();
+    return depth != null && depth[0] > 0;
   }
 
   /** Returns the id of the task carried by {@code continuation}, or 0. */
@@ -421,13 +462,35 @@ public final class LogicalTasks implements LogicalTaskApi {
   }
 
   /**
-   * Returns {@code context} with the task carried by {@code continuation}, for work that runs the
-   * captured context directly instead of resuming the continuation (virtual threads).
+   * Makes the task carried by {@code continuation} run as {@code inner}, the task of the work it
+   * wraps; see {@link LogicalTask#adopt}. Otherwise names it after {@code task}.
    */
+  public static void adoptOrDescribe(
+      ContextContinuation continuation, @Nullable LogicalTask inner, Object task) {
+    if (CONFIGURED && continuation instanceof LogicalTask.Holder) {
+      LogicalTask own = ((LogicalTask.Holder) continuation).logicalTask();
+      if (own != null && inner != null && own.adopt(inner)) {
+        return;
+      }
+      describe(continuation, task);
+    }
+  }
+
+  /** {@link #taskContext(ContextContinuation, Object, LogicalTask, Context)} with no inner task. */
   public static Context taskContext(
       ContextContinuation continuation, Object task, Context context) {
+    return taskContext(continuation, task, null, context);
+  }
+
+  /**
+   * Returns {@code context} with the task carried by {@code continuation}, for work that runs the
+   * captured context directly instead of resuming the continuation (virtual threads). That task
+   * adopts {@code inner}, the task of the work the thread runs, when there is one.
+   */
+  public static Context taskContext(
+      ContextContinuation continuation, Object task, @Nullable LogicalTask inner, Context context) {
     if (CONFIGURED && continuation instanceof LogicalTask.Holder) {
-      describe(continuation, task);
+      adoptOrDescribe(continuation, inner, task);
       return ((LogicalTask.Holder) continuation).taskContext();
     }
     return context;
@@ -595,7 +658,11 @@ public final class LogicalTasks implements LogicalTaskApi {
     return TASK_TYPES.get(type);
   }
 
-  /** Stream subtasks are one logical step: they run under the task that started the stream. */
+  /**
+   * Stream subtasks are one logical step: they run under the task that started the stream. So are
+   * the virtual-thread scheduler's own continuations (mount, unpark): the virtual thread's task
+   * records the work they run.
+   */
   static boolean runsInline(Class<?> type) {
     return INLINE_TYPES.get(type);
   }
