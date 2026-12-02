@@ -8,6 +8,7 @@ import static datadog.trace.api.KnownTags.DB_OPERATION;
 import static datadog.trace.api.KnownTags.DB_POOL_NAME;
 import static datadog.trace.api.KnownTags.DB_SCHEMA;
 import static datadog.trace.api.KnownTags.DB_WAREHOUSE;
+import static datadog.trace.api.KnownTags.DD_DBM_STATEMENT_HASH;
 import static datadog.trace.api.KnownTags.DD_DBM_TRACE_INJECTED;
 import static datadog.trace.api.KnownTags.DD_INSTRUMENTATION_TIME_MS;
 import static datadog.trace.api.KnownTags.DD_PROPAGATED_HASH;
@@ -17,6 +18,7 @@ import datadog.context.ContextScope;
 import datadog.trace.api.BaseHash;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
+import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.api.propagation.W3CTraceParent;
 import datadog.trace.api.telemetry.LogCollector;
@@ -79,6 +81,9 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
   private static final boolean DBM_INJECT_SQL_BASE_HASH = Config.get().isDbmInjectSqlBaseHash();
   private static final boolean PROPAGATE_PROCESS_TAGS =
       Config.get().isExperimentalPropagateProcessTagsEnabled();
+  // the statement hash is only computed for the captured parameters
+  public static final boolean CAPTURE_QUERY_PARAMETERS =
+      InstrumenterConfig.get().isJdbcCaptureQueryParameters();
   public static final boolean INJECT_COMMENT =
       DBM_PROPAGATION_MODE.equals(DBM_PROPAGATION_MODE_FULL)
           || DBM_PROPAGATION_MODE.equals(DBM_PROPAGATION_MODE_STATIC)
@@ -301,6 +306,20 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
           usesOracleServiceHashAction(dbInfo) ? oracleServiceHash : BaseHash.getBaseHashStr();
       if (baseHash != null) {
         span.setTag(DD_PROPAGATED_HASH, baseHash);
+      }
+    }
+  }
+
+  /**
+   * Sets the statement hash injected in the comment of the prepared statement, so that the
+   * parameters captured on the span can be matched to the query in the backend.
+   */
+  public void withStatementHash(AgentSpan span, DBInfo dbInfo, DBQueryInfo queryInfo) {
+    if (CAPTURE_QUERY_PARAMETERS && shouldInjectSqlComment(dbInfo)) {
+      // computed when the prepare injected the comment: executions never hash
+      final String statementHash = queryInfo.getStatementHash();
+      if (statementHash != null) {
+        span.setTag(DD_DBM_STATEMENT_HASH, statementHash);
       }
     }
   }
