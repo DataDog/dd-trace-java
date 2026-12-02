@@ -24,6 +24,9 @@ public class GrpcClientModule extends InstrumenterModule.Tracing {
     contextStores.put("io.grpc.ClientCall", AgentSpan.class.getName());
     contextStores.put("io.grpc.internal.ClientStreamListener", AgentSpan.class.getName());
     contextStores.put(Runnable.class.getName(), State.class.getName());
+    // CPA remote call task of a sampled call, read by its listener's callbacks
+    contextStores.put(GrpcClientDecorator.CLIENT_CALL_IMPL, GrpcClientDecorator.LOGICAL_TASK);
+    contextStores.put(GrpcClientDecorator.LISTENER_IMPL, GrpcClientDecorator.LOGICAL_TASK);
     return contextStores;
   }
 

@@ -40,6 +40,12 @@ public final class LogicalTasks implements LogicalTaskApi {
   public static final boolean INLINE_DETACHED =
       CONFIGURED && Config.get().isProfilingCpaInlineDetachedActivations();
 
+  /**
+   * Task type prefix of a remote call task, one per call to another service, e.g. {@code
+   * remote:grpc:UNARY:pkg.Service/Method}. The analyzer reports its waits as remote time.
+   */
+  public static final String REMOTE_CALL_PREFIX = "remote:";
+
   /** JVM-wide cap on newly sampled traces per second. */
   static final int MAX_TRACES_PER_SECOND = 10;
 
@@ -373,6 +379,47 @@ public final class LogicalTasks implements LogicalTaskApi {
     AgentSpanContext spanContext = span.spanContext();
     AgentTraceCollector collector = spanContext != null ? spanContext.getTraceCollector() : null;
     return collector != null ? collector.getLogicalTraceState() : null;
+  }
+
+  /**
+   * Forks the task of a remote call that the task of {@code context} issues: a FORK edge from that
+   * task, type {@code taskType} (starting with {@link #REMOTE_CALL_PREFIX}). Its readiness is
+   * unknown: it waits on the remote service, not in a queue. Its callbacks run in it ({@link
+   * #attachRemoteCall}).
+   *
+   * @return the call task, inline past its parent's child cap; {@code null} when {@code context} is
+   *     not of a live sampled trace or the trace records no more tasks
+   */
+  @Nullable
+  public static LogicalTask forkRemoteCall(Context context, String taskType) {
+    LogicalTasks engine = active();
+    LogicalTraceState trace = engine != null ? traceOf(context) : null;
+    if (trace == null || trace.isExpired()) {
+      return null;
+    }
+    LogicalTask call = engine.fork(context, trace);
+    if (call != null) {
+      call.describeRemoteCall(taskType);
+    }
+    return call;
+  }
+
+  /**
+   * {@link #forkRemoteCall(Context, String)} from the calling thread's context with the call's
+   * {@code span} added: the span's trace, and the task of the context that issues the call.
+   */
+  @Nullable
+  public static LogicalTask forkRemoteCall(AgentSpan span, String taskType) {
+    return forkRemoteCall(Context.current().with(span), taskType);
+  }
+
+  /**
+   * Attaches {@code span} on the calling thread to run a callback of the remote call {@code call}:
+   * the span is the active one, as {@code activateSpan} makes it, and the work runs in the call's
+   * task instead of the task the span was created in.
+   */
+  public static ContextScope attachRemoteCall(AgentSpan span, LogicalTask call) {
+    return Context.current().with(span).with(LogicalTask.CONTEXT_KEY, call).attach();
   }
 
   /** Names the task carried by {@code continuation} after the object it was captured for. */

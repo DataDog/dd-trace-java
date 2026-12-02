@@ -13,6 +13,8 @@ import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import io.grpc.Status;
 import io.grpc.internal.ClientStreamListener;
 import net.bytebuddy.asm.Advice;
@@ -28,6 +30,9 @@ public class ClientStreamListenerImplInstrumentation
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(isConstructor(), getClass().getName() + "$Construct");
+    if (LogicalTasks.CONFIGURED) {
+      transformer.applyAdvice(isConstructor(), getClass().getName() + "$ConstructLogicalTask");
+    }
     transformer.applyAdvice(
         named("exceptionThrown")
             .and(takesArgument(0, named("io.grpc.Status")))
@@ -45,6 +50,23 @@ public class ClientStreamListenerImplInstrumentation
       AgentSpan span = activeSpan();
       if (null != span) {
         InstrumentationContext.get(ClientStreamListener.class, AgentSpan.class).put(listener, span);
+      }
+    }
+  }
+
+  /** CPA only: the listener's callbacks run in the remote call task of its call. */
+  public static final class ConstructLogicalTask {
+    @Advice.OnMethodExit(suppress = Throwable.class)
+    public static void capture(
+        @Advice.This ClientStreamListener listener, @Advice.FieldValue("this$0") Object call) {
+      Object task =
+          InstrumentationContext.get(
+                  GrpcClientDecorator.CLIENT_CALL_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+              .get(call);
+      if (task != null) {
+        InstrumentationContext.get(
+                GrpcClientDecorator.LISTENER_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+            .put(listener, task);
       }
     }
   }
@@ -74,6 +96,15 @@ public class ClientStreamListenerImplInstrumentation
       AgentSpan span =
           InstrumentationContext.get(ClientStreamListener.class, AgentSpan.class).get(listener);
       if (span != null) {
+        if (LogicalTasks.CONFIGURED) {
+          Object call =
+              InstrumentationContext.get(
+                      GrpcClientDecorator.LISTENER_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+                  .get(listener);
+          if (call != null) {
+            return LogicalTasks.attachRemoteCall(span, (LogicalTask) call);
+          }
+        }
         return activateSpan(span);
       }
       return null;
@@ -102,6 +133,15 @@ public class ClientStreamListenerImplInstrumentation
       AgentSpan span =
           InstrumentationContext.get(ClientStreamListener.class, AgentSpan.class).get(listener);
       if (span != null) {
+        if (LogicalTasks.CONFIGURED) {
+          Object call =
+              InstrumentationContext.get(
+                      GrpcClientDecorator.LISTENER_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+                  .get(listener);
+          if (call != null) {
+            return LogicalTasks.attachRemoteCall(span, (LogicalTask) call);
+          }
+        }
         return activateSpan(span);
       }
       return null;

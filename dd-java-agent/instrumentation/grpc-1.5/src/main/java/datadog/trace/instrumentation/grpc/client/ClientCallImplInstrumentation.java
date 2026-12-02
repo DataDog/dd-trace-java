@@ -15,6 +15,8 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.annotation.AppliesOn;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import io.grpc.ClientCall;
 import io.grpc.Grpc;
 import io.grpc.Metadata;
@@ -36,10 +38,18 @@ public final class ClientCallImplInstrumentation
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(isConstructor(), getClass().getName() + "$Capture");
-    transformer.applyAdvices(
-        named("start").and(isMethod()),
-        getClass().getName() + "$Start",
-        getClass().getName() + "$StartContextPropagationAdvice");
+    if (LogicalTasks.CONFIGURED) {
+      transformer.applyAdvices(
+          named("start").and(isMethod()),
+          getClass().getName() + "$Start",
+          getClass().getName() + "$StartContextPropagationAdvice",
+          getClass().getName() + "$StartLogicalTask");
+    } else {
+      transformer.applyAdvices(
+          named("start").and(isMethod()),
+          getClass().getName() + "$Start",
+          getClass().getName() + "$StartContextPropagationAdvice");
+    }
     transformer.applyAdvice(named("cancel").and(isMethod()), getClass().getName() + "$Cancel");
     transformer.applyAdvice(
         named("request")
@@ -105,6 +115,32 @@ public final class ClientCallImplInstrumentation
         return;
       }
       DECORATE.injectContext(span, headers, SETTER);
+    }
+  }
+
+  /**
+   * CPA only: forks the call's remote call task from the task that issues it. Its listener's
+   * callbacks run in it, so transport threads do not run the issuing task.
+   */
+  public static final class StartLogicalTask {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static void before(
+        @Advice.This ClientCall<?, ?> call,
+        @Advice.FieldValue("method") MethodDescriptor<?, ?> method) {
+      if (!LogicalTasks.hasLiveTraces()) {
+        return;
+      }
+      AgentSpan span = InstrumentationContext.get(ClientCall.class, AgentSpan.class).get(call);
+      if (span != null) {
+        // the call span is a child of the issuing context: same trace, and the issuer's task
+        LogicalTask task =
+            LogicalTasks.forkRemoteCall(span, GrpcClientDecorator.remoteCallType(method));
+        if (task != null) {
+          InstrumentationContext.get(
+                  GrpcClientDecorator.CLIENT_CALL_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+              .put(call, task);
+        }
+      }
     }
   }
 

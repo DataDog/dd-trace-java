@@ -133,6 +133,23 @@ public final class LogicalTask {
     }
   }
 
+  /**
+   * Names a pending task as the remote call {@code type} and records it. Its readiness is unknown:
+   * the call waits on the remote service, not in a queue.
+   */
+  void describeRemoteCall(String type) {
+    if (id != PENDING) {
+      return;
+    }
+    synchronized (this) {
+      if (id == PENDING) {
+        taskType = type;
+        readyTicks = READY_UNKNOWN;
+        mint();
+      }
+    }
+  }
+
   /** Makes a still-pending task run under its parent without being recorded. */
   void inline() {
     if (id != PENDING) {
