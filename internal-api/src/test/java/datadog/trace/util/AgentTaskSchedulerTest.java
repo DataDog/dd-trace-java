@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.test.util.GCUtils;
+import datadog.trace.test.util.PollingConditions;
 import java.lang.ref.WeakReference;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -272,19 +273,20 @@ class AgentTaskSchedulerTest {
           }
         };
     assertFalse(scheduler.isTerminated(), "not shut down");
-    scheduler.scheduleAtFixedRate(task, release, 0, 1, SECONDS);
-    assertTrue(running.await(5, SECONDS));
+    try {
+      scheduler.scheduleAtFixedRate(task, release, 0, 1, SECONDS);
+      assertTrue(running.await(5, SECONDS));
 
-    scheduler.shutdown(10, MILLISECONDS);
+      scheduler.shutdown(10, MILLISECONDS);
 
-    assertTrue(scheduler.isShutdown());
-    assertFalse(scheduler.isTerminated(), "the worker is still running the task");
-    release.countDown();
-    long deadline = System.nanoTime() + SECONDS.toNanos(5);
-    while (!scheduler.isTerminated() && System.nanoTime() < deadline) {
-      Thread.sleep(10);
+      assertTrue(scheduler.isShutdown());
+      assertFalse(scheduler.isTerminated(), "the worker is still running the task");
+    } finally {
+      // the task ignores the interruption of shutdown: released even if an assertion failed, so
+      // that the worker doesn't keep running after the test
+      release.countDown();
     }
-    assertTrue(scheduler.isTerminated());
+    new PollingConditions(5).eventually(() -> assertTrue(scheduler.isTerminated()));
   }
 
   @Test
