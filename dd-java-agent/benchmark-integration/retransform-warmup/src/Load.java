@@ -10,7 +10,10 @@ import java.util.List;
 /**
  * Closed-loop HTTP load with a per-second latency timeline.
  *
- * <p>Usage: java Load.java BASE_URL CONCURRENCY SECONDS PATH...
+ * <p>Usage: java Load.java BASE_URL[,BASE_URL...] CONCURRENCY SECONDS PATH...
+ *
+ * <p>With several base URLs (one per tenant of a multi-tenant server), thread {@code t} sends to
+ * base URL {@code t % count}, so the load spreads evenly across them.
  *
  * <p>Prints one line per second: second, requests, p50, p99, max (ms). Closed-loop load
  * under-reports latency during a stall (coordinated omission), so read throughput and max
@@ -18,7 +21,7 @@ import java.util.List;
  */
 public class Load {
   public static void main(String[] args) throws Exception {
-    String base = args[0];
+    String[] bases = args[0].split(",");
     int concurrency = Integer.parseInt(args[1]);
     int seconds = Integer.parseInt(args[2]);
     String[] paths = Arrays.copyOfRange(args, 3, args.length);
@@ -32,6 +35,7 @@ public class Load {
       long[][] samples = new long[2][4_000_000];
       perThread.add(samples);
       final int offset = t;
+      final String base = bases[t % bases.length];
       threads[t] =
           new Thread(
               () -> {

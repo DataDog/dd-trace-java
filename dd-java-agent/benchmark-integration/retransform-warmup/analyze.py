@@ -5,7 +5,7 @@ Usage: python3 analyze.py OUT_DIR NAME JFR_TOOL TRIGGER_SECONDS
 
 Writes OUT_DIR/NAME-timeline.csv. Lost work is the throughput missing against the steady state,
 expressed as seconds at full speed. The steady state is the level before the trigger, or, for the
-deferred arm (uninstrumented before the trigger), the level over the last 30 s.
+deferred and late-attach arms (uninstrumented before the trigger), the level over the last 30 s.
 """
 import csv
 import datetime as dt
@@ -65,9 +65,9 @@ with open(f"{out}/{name}-timeline.csv", "w", newline="") as f:
                     round(compile_s[up], 3)])
 
 before = statistics.median(req for up, req, _, _ in timeline if trigger - 20 <= up < trigger - 1)
-# Steady state is the level before the trigger, except for the deferred arm: it runs uninstrumented
-# before the trigger, so its steady state is the instrumented level at the end of the run.
-if name.startswith("deferred"):
+# Steady state is the level before the trigger, except for the deferred and late-attach arms: they run
+# uninstrumented before the trigger, so their steady state is the instrumented level at the end.
+if name.startswith(("deferred", "late")):
     steady = statistics.median(req for up, req, _, _ in timeline[-30:])
 else:
     steady = before
