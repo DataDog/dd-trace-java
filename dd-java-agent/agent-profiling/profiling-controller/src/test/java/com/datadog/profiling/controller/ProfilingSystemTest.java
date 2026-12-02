@@ -22,6 +22,7 @@ import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
+import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -1073,11 +1074,12 @@ public class ProfilingSystemTest {
   }
 
   /**
-   * A restart waits for the scheduler thread to stop a recording that it created after a stop gave
-   * up waiting for it.
+   * A stop and the restart after it share one budget for their waits, so that they don't hold up
+   * the remote config thread for several times as long. Once it is spent, the restart is deferred
+   * until the recording that the scheduler thread created after the stop is stopped.
    */
   @Test
-  public void testReconfigureWaitsForARecordingCreatedAfterTheStopToBeStopped() throws Exception {
+  public void testRestartIsDeferredOnceTheStopBudgetIsSpent() throws Exception {
     final CountDownLatch creating = new CountDownLatch(1);
     final CountDownLatch created = new CountDownLatch(1);
     final CountDownLatch nativeStopReleased = new CountDownLatch(1);
@@ -1096,48 +1098,41 @@ public class ProfilingSystemTest {
     system.start();
     assertTrue(creating.await(10, SECONDS));
     final ExecutorService helper = Executors.newSingleThreadExecutor();
-    final AtomicReference<Throwable> reconfigureFailure = new AtomicReference<>();
-    final Thread reconfigure =
-        new Thread(
-            () -> {
-              try {
-                system.reconfigure(configProvider, emptyMap());
-              } catch (Throwable t) {
-                reconfigureFailure.set(t);
-              }
-            },
-            "test-reconfigure");
-    reconfigure.setDaemon(true);
+    final CountDownLatch retried = new CountDownLatch(1);
     try {
       helper.submit(() -> {
         await().atMost(10, SECONDS).until(scheduler::isShutdown);
         created.countDown();
         return null;
       });
+      final long startNanos = System.nanoTime();
       // gives up waiting for the hanging native stop
       system.stop(false);
+      assertThrows(
+          ProfilingSystem.PreviousRecordingStillStoppingException.class,
+          () -> system.reconfigure(configProvider, emptyMap()));
+      final long elapsedMillis = NANOSECONDS.toMillis(System.nanoTime() - startNanos);
 
-      reconfigure.start();
-      await()
-          .atMost(REASONABLE_TIMEOUT, MILLISECONDS)
-          .until(() -> reconfigure.getState() == Thread.State.TIMED_WAITING);
-      verify(controller, never()).reconfigure(any(), any());
+      // one budget, not one for each wait
+      assertTrue(
+          elapsedMillis < 2 * system.terminationTimeoutMillis,
+          "stop and restart waited " + elapsedMillis + "ms");
+      assertTrue(system.whenPreviousRecordingStopped(retried::countDown));
+      assertFalse(retried.await(100, MILLISECONDS), "not before the recording is stopped");
     } finally {
       nativeStopReleased.countDown();
       helper.shutdownNow();
     }
-    reconfigure.join(REASONABLE_TIMEOUT);
 
-    assertFalse(reconfigure.isAlive());
-    assertNull(reconfigureFailure.get());
-    InOrder inOrder = inOrder(recording, controller);
-    inOrder.verify(recording).close();
-    inOrder.verify(controller).reconfigure(any(), any());
+    assertTrue(retried.await(REASONABLE_TIMEOUT, MILLISECONDS), "once it is stopped");
+    verify(recording).close();
+    system.reconfigure(configProvider, emptyMap());
+    verify(controller).reconfigure(any(), any());
   }
 
   /**
-   * A stop waits for the scheduler thread to stop a recording that it created after the scheduler
-   * was shut down, so that a restart can start a new one.
+   * A stop waits, within its budget, for the scheduler thread to stop a recording that it created
+   * after the scheduler was shut down, so that a restart can start a new one.
    */
   @Test
   public void testStopWaitsForTheStopOfARecordingCreatedAfterIt() throws Exception {
@@ -1158,10 +1153,10 @@ public class ProfilingSystemTest {
     final ExecutorService creator = Executors.newSingleThreadExecutor();
     try {
       creator.submit(() -> {
-        // let the recording be created once stop() has shut the scheduler down and its wait
-        // for the scheduler thread has timed out, so that stop() waits for the recording
+        // let the recording be created once stop() has shut the scheduler down, within its
+        // budget, so that stop() waits for the recording to be stopped
         await().atMost(10, SECONDS).until(scheduler::isShutdown);
-        Thread.sleep(1_500);
+        Thread.sleep(300);
         created.countDown();
         return null;
       });

@@ -64,8 +64,10 @@ public final class ProfilingSystem {
   private static final long TERMINATION_TIMEOUT = 10;
 
   /**
-   * How long, in milliseconds, a stop waits for the scheduler thread, and then for a recording that
-   * the thread was creating to be stopped.
+   * How long, in milliseconds, a stop and the restart after it wait in all for the scheduler thread
+   * and the cleanup it leaves, e.g. a recording that it was creating, so that they don't hold up
+   * the remote config thread for several times as long. Once it is over, the restart is deferred,
+   * see {@link #whenPreviousRecordingStopped}.
    */
   @VisibleForTesting long terminationTimeoutMillis = TimeUnit.SECONDS.toMillis(TERMINATION_TIMEOUT);
 
@@ -158,6 +160,12 @@ public final class ProfilingSystem {
    * can't be reconfigured, nor start a new recording, while it runs.
    */
   private volatile CompletableFuture<Void> pendingRecordingStop;
+
+  /**
+   * When the budget of the stop that left {@link #pendingRecordingStop} is over, in {@link
+   * System#nanoTime()}, see {@link #terminationTimeoutMillis}. Written before it.
+   */
+  private volatile long pendingRecordingStopDeadline;
 
   /** A recording left to another thread to stop, see {@link #abandonedRecording}. */
   private static final class AbandonedRecording {
@@ -519,6 +527,9 @@ public final class ProfilingSystem {
       return;
     }
     this.scheduler = null;
+    // one budget for all the waits of this stop and of the restart after it
+    final long deadline =
+        System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(terminationTimeoutMillis);
     scheduler.shutdown(terminationTimeoutMillis, TimeUnit.MILLISECONDS);
 
     // the scheduler is shut down, so after this the scheduler thread can't publish a recording,
@@ -534,7 +545,8 @@ public final class ProfilingSystem {
     // a recording that the scheduler thread was still creating is stopped by that thread, once
     // created; wait for it, without holding the lock, so that a restart can start a new one, or
     // let the restart wait for it, if it takes longer
-    if (!awaitRecordingCreation(creation)) {
+    if (!awaitRecordingCreation(creation, deadline)) {
+      pendingRecordingStopDeadline = deadline;
       pendingRecordingStop = creation;
     }
     if (snapshot && snapshotRecording != null && !scheduler.isTerminated()) {
@@ -578,6 +590,7 @@ public final class ProfilingSystem {
       this.recording = null;
       log.debug("Profiling recording is being snapshot, stopping it once the snapshot is done");
       final AbandonedRecording abandoned = new AbandonedRecording(recording);
+      pendingRecordingStopDeadline = deadline;
       pendingRecordingStop = abandoned.stopped;
       abandonedRecording.set(abandoned);
       stopAbandonedRecording();
@@ -632,11 +645,12 @@ public final class ProfilingSystem {
   /**
    * @return whether the recording being created, if any, is published or stopped
    */
-  private boolean awaitRecordingCreation(final CompletableFuture<Void> creation) {
+  private boolean awaitRecordingCreation(
+      final CompletableFuture<Void> creation, final long deadline) {
     if (creation == null) {
       return true;
     }
-    if (!await(creation)) {
+    if (!await(creation, deadline)) {
       log.debug(
           "Profiling recording still being created or stopped after {}ms, not waiting for it",
           terminationTimeoutMillis);
@@ -646,13 +660,14 @@ public final class ProfilingSystem {
   }
 
   /**
-   * Waits for the future to complete, at most {@link #terminationTimeoutMillis}.
+   * Waits for the future to complete, until the deadline at most, see {@link
+   * #terminationTimeoutMillis}.
    *
    * @return whether it completed
    */
-  private boolean await(final CompletableFuture<?> future) {
+  private boolean await(final CompletableFuture<?> future, final long deadline) {
     try {
-      future.get(terminationTimeoutMillis, TimeUnit.MILLISECONDS);
+      future.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
       return true;
     } catch (TimeoutException e) {
       return false;
@@ -680,8 +695,9 @@ public final class ProfilingSystem {
     // wait for it: nothing runs then, and the shutdown keeps a restart from starting after it
     pendingStops.incrementAndGet();
     try {
-      // a shutdown that began before this was counted can't tell that it waits, so it ends it
-      await(CompletableFuture.anyOf(pending, closing));
+      // a shutdown that began before this was counted can't tell that it waits, so it ends it.
+      // Only what is left of the budget of the stop: the restart is deferred after that
+      await(CompletableFuture.anyOf(pending, closing), pendingRecordingStopDeadline);
     } finally {
       pendingStops.decrementAndGet();
     }
