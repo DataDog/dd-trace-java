@@ -341,6 +341,34 @@ class ProfilingConfigPollerTest {
   }
 
   /**
+   * A config that only sets features this tracer doesn't know, e.g. a typo, is dropped rather than
+   * taken for one that sets none, which would apply the local configuration and take the place of
+   * an older config of the same priority.
+   */
+  @Test
+  void configThatSetsOnlyUnknownFeaturesIsDropped() throws Exception {
+    ProductListener listener = startAndCaptureListener();
+
+    listener.accept(
+        configKey("all-off"),
+        targeted(
+            "\"cpuTime\":false,\"wallTime\":false,\"heapObjects\":false,"
+                + "\"heapSize\":false,\"allocations\":false"),
+        hinter);
+    IOException error =
+        assertThrows(
+            IOException.class,
+            () -> listener.accept(configKey("typo"), targeted("\"cputime\":false"), hinter));
+    listener.commit(hinter);
+
+    assertEquals(
+        "APM_PROFILING config typo ignored: profilers sets no known feature", error.getMessage());
+    RemoteConfigurationStack stack = committedStack();
+    assertEquals(asList("all-off"), new ArrayList<>(stack.configIds()));
+    assertTrue(stack.merged().disablesEverything());
+  }
+
+  /**
    * Remote config only delivers the configs whose targets the agent matched to this application, so
    * the listener accepts them without matching the targets itself, which only rank them.
    */

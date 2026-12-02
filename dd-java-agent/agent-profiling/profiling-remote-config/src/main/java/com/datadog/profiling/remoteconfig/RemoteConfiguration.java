@@ -76,10 +76,12 @@ public final class RemoteConfiguration {
    * @param problems receives a description of each thing that is invalid
    * @return the configuration, or null when the payload is not a usable profiling config: it has no
    *     {@code profilers} section, as the shared {@code APM_PROFILING} product may carry others,
-   *     the section is not an object, or it sets features but none of them validly, which are
-   *     reported. Taking a malformed section for one that sets no feature would start an armed
-   *     profiler with the local configuration, and would replace an older configuration of the same
-   *     priority. An empty section is a configuration that sets no feature
+   *     the section is not an object, or it sets features but none that this tracer knows validly,
+   *     e.g. only invalid values, typos, or features of a newer tracer, which are reported. Taking
+   *     such a section for one that sets no feature would start an armed profiler with the local
+   *     configuration, and would replace an older configuration of the same priority. An empty
+   *     section is a configuration that sets no feature, and a section that sets known features
+   *     ignores the unknown ones
    */
   static RemoteConfiguration parse(Map<String, Object> payload, List<String> problems) {
     if (!payload.containsKey("profilers")) {
@@ -105,7 +107,11 @@ public final class RemoteConfiguration {
         anyInvalid = true;
       }
     }
-    if (anyInvalid && values.isEmpty()) {
+    if (values.isEmpty() && (anyInvalid || !section.isEmpty())) {
+      if (!anyInvalid) {
+        // e.g. a typo, or only features of a newer tracer: still no known feature to apply
+        problems.add("profilers sets no known feature");
+      }
       // nothing valid is left of what it sets
       return null;
     }

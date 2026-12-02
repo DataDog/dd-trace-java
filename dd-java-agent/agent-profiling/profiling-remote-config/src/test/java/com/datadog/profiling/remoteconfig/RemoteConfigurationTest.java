@@ -78,7 +78,9 @@ class RemoteConfigurationTest {
     "Scenario            | Json                                                    | Problems                                                                     ",
     "one invalid         | '{\"profilers\":{\"cpuTime\":\"yes\"}}'                 | ['profilers.cpuTime is not a boolean']                                       ",
     "all invalid         | '{\"profilers\":{\"cpuTime\":1,\"wallTime\":null}}'     | ['profilers.cpuTime is not a boolean', 'profilers.wallTime is not a boolean']",
-    "invalid and unknown | '{\"profilers\":{\"heapSize\":{},\"exceptions\":true}}' | ['profilers.heapSize is not a boolean']                                      "
+    "invalid and unknown | '{\"profilers\":{\"heapSize\":{},\"exceptions\":true}}' | ['profilers.heapSize is not a boolean']                                      ",
+    "only unknown        | '{\"profilers\":{\"exceptions\":true}}'                 | ['profilers sets no known feature']                                          ",
+    "typo                | '{\"profilers\":{\"cputime\":false}}'                   | ['profilers sets no known feature']                                          "
   })
   void parseDropsAConfigWhoseFeaturesAreAllInvalid(String json, List<String> expectedProblems) {
     List<String> problems = new ArrayList<>();
@@ -88,12 +90,10 @@ class RemoteConfigurationTest {
     assertEquals(expectedProblems, problems);
   }
 
-  @TableTest({
-    "Scenario     | Json                                   ",
-    "empty        | '{\"profilers\":{}}'                   ",
-    "only unknown | '{\"profilers\":{\"exceptions\":true}}'"
-  })
-  void parseKeepsAConfigThatSetsNoFeatureWithoutInvalidOnes(String json) {
+  /** An empty section, unlike one that only sets unknown features, sets no feature. */
+  @Test
+  void parseKeepsAnEmptySectionAsAConfigThatSetsNoFeature() {
+    String json = "{\"profilers\":{}}";
     List<String> problems = new ArrayList<>();
 
     assertSame(
