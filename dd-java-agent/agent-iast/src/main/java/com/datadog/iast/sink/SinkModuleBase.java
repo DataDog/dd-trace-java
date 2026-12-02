@@ -80,6 +80,20 @@ public abstract class SinkModuleBase {
     reporter.report(span, vulnerability);
   }
 
+  protected void report(final VulnerabilityType type, final String evidenceValue) {
+    report(AgentTracer.activeSpan(), type, evidenceValue);
+  }
+
+  protected void report(
+      @Nullable final AgentSpan span, final VulnerabilityType type, final String evidenceValue) {
+    if (!overheadController.consumeQuota(Operations.REPORT_VULNERABILITY, span, type)) {
+      return;
+    }
+    final Vulnerability vulnerability =
+        new Vulnerability(type, buildLocation(span, null), new Evidence(evidenceValue));
+    reporter.report(span, vulnerability);
+  }
+
   @Nullable
   protected final Evidence checkInjection(final VulnerabilityType type, final Object value) {
     return checkInjection(type, value, null, null);

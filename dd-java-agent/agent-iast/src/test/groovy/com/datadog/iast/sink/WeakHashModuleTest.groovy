@@ -5,6 +5,7 @@ import com.datadog.iast.Reporter
 import com.datadog.iast.model.Evidence
 import com.datadog.iast.model.Vulnerability
 import com.datadog.iast.model.VulnerabilityType
+import com.datadog.iast.overhead.Operations
 import datadog.trace.api.iast.sink.WeakHashModule
 
 class WeakHashModuleTest extends IastModuleImplTestBase {
@@ -50,6 +51,15 @@ class WeakHashModuleTest extends IastModuleImplTestBase {
     module.onHashingAlgorithm("SHA-256")
 
     then:
+    0 * _
+  }
+
+  void 'test nothing is reported if no quota available'() {
+    when:
+    module.onHashingAlgorithm("MD5")
+
+    then:
+    overheadController.consumeQuota(Operations.REPORT_VULNERABILITY, span, VulnerabilityType.WEAK_HASH) >> false
     0 * _
   }
 }
