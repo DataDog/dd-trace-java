@@ -119,6 +119,13 @@ class ConfigDogStatsDUrlTest {
   }
 
   @Test
+  void unixUrlPathIsDecoded() {
+    env("DD_DOGSTATSD_URL", "unix:///tmp/dsd%20socket");
+
+    assertStatsd("unix:///tmp/dsd socket", null);
+  }
+
+  @Test
   void udpUrlWithPort() {
     env("DD_DOGSTATSD_URL", "udp://10.0.0.5:8126");
 
@@ -173,6 +180,11 @@ class ConfigDogStatsDUrlTest {
   @ValueSource(
       strings = {
         "unix://",
+        "unix:///",
+        "unix://relative/path",
+        "unix://localhost",
+        "unix:///tmp/dsd.socket?x=1",
+        "unix:///tmp/dsd.socket#x",
         "udp://",
         "http://",
         "https://localhost:8125",

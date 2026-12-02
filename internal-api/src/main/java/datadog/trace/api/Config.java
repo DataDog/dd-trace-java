@@ -4156,8 +4156,20 @@ public class Config {
   static String[] parseDogStatsDUrl(String url) {
     String trimmed = url.trim();
     if (trimmed.startsWith("unix://")) {
-      if (trimmed.length() > "unix://".length()) {
-        return new String[] {trimmed, null};
+      try {
+        // only unix:///absolute/path is a socket: no authority (unix://host/...), query or fragment
+        URI uri = new URI(trimmed);
+        String path = uri.getPath(); // decoded, so %20 becomes a space
+        if (null == uri.getRawAuthority()
+            && null == uri.getRawQuery()
+            && null == uri.getRawFragment()
+            && null != path
+            && path.length() > 1
+            && path.charAt(0) == '/') {
+          return new String[] {"unix://" + path, null};
+        }
+      } catch (URISyntaxException ignored) {
+        // fall through to the warning below
       }
     } else if (trimmed.startsWith("udp://") || trimmed.startsWith("http://")) {
       try {
