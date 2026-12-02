@@ -5,13 +5,18 @@ import static datadog.context.propagation.Concern.DEFAULT_PRIORITY;
 import static java.util.Objects.requireNonNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.Context;
 import datadog.context.ContextKey;
+import java.util.AbstractMap.SimpleEntry;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -202,6 +207,55 @@ class PropagatorsTest {
     Propagator noopPropagator = Propagators.noop();
     assertNotNull(noopPropagator, "noop propagator should not be null");
     assertNoopPropagator(noopPropagator);
+  }
+
+  @Test
+  void testCompositePropagatorProvidesCachedCarrier() {
+    List<Map.Entry<String, String>> entries =
+        Arrays.asList(
+            new SimpleEntry<>("k1", "v1"),
+            new SimpleEntry<>("k2", null),
+            new SimpleEntry<>("k1", "v2"));
+    CachedCarrier[] seen = new CachedCarrier[2];
+    Propagator first =
+        new Propagator() {
+          @Override
+          public <C> void inject(Context context, C carrier, CarrierSetter<C> setter) {}
+
+          @Override
+          public <C> Context extract(Context context, C carrier, CarrierVisitor<C> visitor) {
+            seen[0] = assertInstanceOf(CachedCarrier.class, carrier);
+            assertSame(carrier, visitor);
+            return context;
+          }
+        };
+    Propagator second =
+        new Propagator() {
+          @Override
+          public <C> void inject(Context context, C carrier, CarrierSetter<C> setter) {}
+
+          @Override
+          public <C> Context extract(Context context, C carrier, CarrierVisitor<C> visitor) {
+            seen[1] = assertInstanceOf(CachedCarrier.class, carrier);
+            assertSame(carrier, visitor);
+            return context;
+          }
+        };
+
+    Propagator composite = Propagators.composite(first, second);
+    composite.extract(
+        root(),
+        entries,
+        (carrier, consumer) -> carrier.forEach(e -> consumer.accept(e.getKey(), e.getValue())));
+
+    assertSame(seen[0], seen[1]);
+    assertEquals(3, seen[0].pairCount());
+    assertEquals("k1", seen[0].key(0));
+    assertEquals("v1", seen[0].value(0));
+    assertEquals("k2", seen[0].key(1));
+    assertNull(seen[0].value(1));
+    assertEquals("k1", seen[0].key(2));
+    assertEquals("v2", seen[0].value(2));
   }
 
   void assertNoopPropagator(Propagator noopPropagator) {
