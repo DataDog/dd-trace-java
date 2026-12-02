@@ -1,6 +1,8 @@
 package datadog.trace.core.datastreams;
 
+import datadog.common.queue.MessagePassingBlockingQueue;
 import java.lang.reflect.Field;
+import java.util.concurrent.locks.LockSupport;
 import org.jctools.queues.MessagePassingQueue;
 
 final class DefaultDataStreamsMonitoringTestBridge {
@@ -33,6 +35,17 @@ final class DefaultDataStreamsMonitoringTestBridge {
     try {
       Thread thread = (Thread) THREAD_FIELD.get(monitoring);
       return thread.getState();
+    } catch (IllegalAccessException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  static boolean isParkedOnInbox(DefaultDataStreamsMonitoring monitoring) {
+    try {
+      Thread thread = (Thread) THREAD_FIELD.get(monitoring);
+      Object inbox = INBOX_FIELD.get(monitoring);
+      return inbox instanceof MessagePassingBlockingQueue
+          && LockSupport.getBlocker(thread) == inbox;
     } catch (IllegalAccessException e) {
       throw new IllegalStateException(e);
     }

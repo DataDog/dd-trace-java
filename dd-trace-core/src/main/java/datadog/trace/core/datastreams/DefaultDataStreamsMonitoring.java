@@ -13,6 +13,7 @@ import static datadog.trace.util.AgentThreadFactory.AgentThread.DATA_STREAMS_MON
 import static datadog.trace.util.AgentThreadFactory.THREAD_JOIN_TIMOUT_MS;
 import static datadog.trace.util.AgentThreadFactory.newAgentThread;
 
+import datadog.common.queue.MessagePassingBlockingQueue;
 import datadog.common.queue.Queues;
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.SharedCommunicationObjects;
@@ -51,7 +52,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
-import org.jctools.queues.MessagePassingQueue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -67,7 +67,8 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
       new StatsPoint(DataStreamsTags.EMPTY, 0, 0, 0, 0, 0, 0, 0, null);
 
   private final Map<Long, Map<String, StatsBucket>> timeToBucket = new HashMap<>();
-  private final MessagePassingQueue<InboxItem> inbox = Queues.mpscArrayQueue(1024);
+  private final MessagePassingBlockingQueue<InboxItem> inbox =
+      Queues.mpscBlockingConsumerArrayQueue(1024);
   private final DatastreamsPayloadWriter payloadWriter;
   private final DDAgentFeaturesDiscovery features;
   private final TimeSource timeSource;
@@ -389,7 +390,9 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
       cancellation.cancel();
     }
 
-    inbox.offer(POISON_PILL);
+    if (!inbox.offer(POISON_PILL)) {
+      thread.interrupt();
+    }
     try {
       thread.join(THREAD_JOIN_TIMOUT_MS);
     } catch (InterruptedException ignored) {
@@ -429,65 +432,73 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
       Thread currentThread = Thread.currentThread();
       while (!currentThread.isInterrupted()) {
         try {
-          InboxItem payload = inbox.poll();
-          if (payload == null) {
-            Thread.sleep(10);
-            continue;
-          }
-
-          if (payload == REPORT) {
-            checkDynamicConfig();
-
-            if (supportsDataStreams) {
-              flush(timeSource.getCurrentTimeNanos());
-            } else if (timeSource.getCurrentTimeNanos() >= nextFeatureCheck) {
-              checkFeatures();
-            }
-          } else if (payload == POISON_PILL) {
-            if (supportsDataStreams) {
-              flush(Long.MAX_VALUE);
-            }
+          InboxItem payload = inbox.take();
+          if (!handlePayload(payload)) {
             break;
-          } else if (supportsDataStreams) {
-            if (payload instanceof StatsPoint) {
-              StatsPoint statsPoint = (StatsPoint) payload;
-              StatsBucket statsBucket =
-                  getStatsBucket(
-                      statsPoint.getTimestampNanos(), statsPoint.getServiceNameOverride());
-              statsBucket.addPoint(statsPoint);
-            } else if (payload instanceof Backlog) {
-              Backlog backlog = (Backlog) payload;
-              StatsBucket statsBucket =
-                  getStatsBucket(backlog.getTimestampNanos(), backlog.getServiceNameOverride());
-              statsBucket.addBacklog(backlog);
-            } else if (payload instanceof TransactionInfo) {
-              TransactionInfo transactionInfo = (TransactionInfo) payload;
-              StatsBucket statsBucket = getStatsBucket(transactionInfo.getTimestamp(), "");
-              statsBucket.addTransaction(transactionInfo);
-              // we want to force flush when the transaction payload gets too big
-              // with 512kb and approx 20 bytes per transaction we're looking at ~26k
-              // transaction/sec
-              // this should be enough for 99.9% of the users
-              if (statsBucket.getTransactions().getSize() >= MAX_TRANSACTION_CONTAINER_SIZE) {
-                inbox.offer(REPORT);
-              }
-            } else if (payload instanceof SchemaRegistryUsage) {
-              SchemaRegistryUsage usage = (SchemaRegistryUsage) payload;
-              StatsBucket statsBucket =
-                  getStatsBucket(usage.getTimestampNanos(), usage.getServiceNameOverride());
-              statsBucket.addSchemaRegistryUsage(usage);
-            } else if (payload instanceof KafkaConfigReport) {
-              KafkaConfigReport configReport = (KafkaConfigReport) payload;
-              StatsBucket statsBucket =
-                  getStatsBucket(
-                      configReport.getTimestampNanos(), configReport.getServiceNameOverride());
-              statsBucket.addKafkaConfig(configReport);
+          }
+          while (!currentThread.isInterrupted() && (payload = inbox.poll()) != null) {
+            if (!handlePayload(payload)) {
+              return;
             }
           }
+        } catch (InterruptedException e) {
+          currentThread.interrupt();
         } catch (Exception e) {
           log.debug("Error monitoring data streams", e);
         }
       }
+    }
+
+    private boolean handlePayload(InboxItem payload) {
+      if (payload == REPORT) {
+        checkDynamicConfig();
+
+        if (supportsDataStreams) {
+          flush(timeSource.getCurrentTimeNanos());
+        } else if (timeSource.getCurrentTimeNanos() >= nextFeatureCheck) {
+          checkFeatures();
+        }
+      } else if (payload == POISON_PILL) {
+        if (supportsDataStreams) {
+          flush(Long.MAX_VALUE);
+        }
+        return false;
+      } else if (supportsDataStreams) {
+        if (payload instanceof StatsPoint) {
+          StatsPoint statsPoint = (StatsPoint) payload;
+          StatsBucket statsBucket =
+              getStatsBucket(statsPoint.getTimestampNanos(), statsPoint.getServiceNameOverride());
+          statsBucket.addPoint(statsPoint);
+        } else if (payload instanceof Backlog) {
+          Backlog backlog = (Backlog) payload;
+          StatsBucket statsBucket =
+              getStatsBucket(backlog.getTimestampNanos(), backlog.getServiceNameOverride());
+          statsBucket.addBacklog(backlog);
+        } else if (payload instanceof TransactionInfo) {
+          TransactionInfo transactionInfo = (TransactionInfo) payload;
+          StatsBucket statsBucket = getStatsBucket(transactionInfo.getTimestamp(), "");
+          statsBucket.addTransaction(transactionInfo);
+          // we want to force flush when the transaction payload gets too big
+          // with 512kb and approx 20 bytes per transaction we're looking at ~26k
+          // transaction/sec
+          // this should be enough for 99.9% of the users
+          if (statsBucket.getTransactions().getSize() >= MAX_TRANSACTION_CONTAINER_SIZE) {
+            inbox.offer(REPORT);
+          }
+        } else if (payload instanceof SchemaRegistryUsage) {
+          SchemaRegistryUsage usage = (SchemaRegistryUsage) payload;
+          StatsBucket statsBucket =
+              getStatsBucket(usage.getTimestampNanos(), usage.getServiceNameOverride());
+          statsBucket.addSchemaRegistryUsage(usage);
+        } else if (payload instanceof KafkaConfigReport) {
+          KafkaConfigReport configReport = (KafkaConfigReport) payload;
+          StatsBucket statsBucket =
+              getStatsBucket(
+                  configReport.getTimestampNanos(), configReport.getServiceNameOverride());
+          statsBucket.addKafkaConfig(configReport);
+        }
+      }
+      return true;
     }
   }
 
