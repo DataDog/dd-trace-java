@@ -2,6 +2,7 @@ package datadog.trace.api;
 
 import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_HOST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,8 @@ class ConfigDogStatsDUrlTest {
   void csiDefaultsUseInjectedSocket() {
     env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
 
-    assertStatsd(CSI_DOGSTATSD_URL, 0);
+    // the StatsD connection switches to UDS (port 0) when it sees the unix:// prefix
+    assertStatsd(CSI_DOGSTATSD_URL, null);
   }
 
   @Test
@@ -40,7 +42,7 @@ class ConfigDogStatsDUrlTest {
     env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
     env("DD_DOGSTATSD_PORT", "8125");
 
-    assertStatsd(CSI_DOGSTATSD_URL, 0);
+    assertStatsd(CSI_DOGSTATSD_URL, null);
   }
 
   @Test
@@ -48,7 +50,7 @@ class ConfigDogStatsDUrlTest {
     env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
     env("DD_DOGSTATSD_HOST", "10.0.0.9");
 
-    assertStatsd(CSI_DOGSTATSD_URL, 0);
+    assertStatsd(CSI_DOGSTATSD_URL, null);
   }
 
   @Test
@@ -99,10 +101,30 @@ class ConfigDogStatsDUrlTest {
   }
 
   @Test
-  void udpUrlWithoutPortKeepsDefaultPort() {
+  void udpUrlWithoutPortUsesDefaultPort() {
     env("DD_DOGSTATSD_URL", "udp://[::1]");
 
-    assertStatsd("::1", null);
+    assertStatsd("::1", 8125);
+  }
+
+  @Test
+  void udpUrlWithoutPortIsNotOverriddenByDogStatsDPort() {
+    env("DD_DOGSTATSD_URL", "udp://10.0.0.5");
+    env("DD_DOGSTATSD_PORT", "9125");
+
+    assertStatsd("10.0.0.5", 8125);
+  }
+
+  @Test
+  void socketUrlDoesNotForcePortZeroOnHealthMetricsHostOverride() {
+    // MeterInstaller combines the health host override with the StatsD port, so a socket URL
+    // must not hand port 0 to a UDP health metrics host
+    env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
+    env("DD_TRACE_HEALTH_METRICS_STATSD_HOST", "10.0.0.8");
+
+    assertEquals("10.0.0.8", Config.get().getHealthMetricsStatsdHost());
+    assertNull(Config.get().getHealthMetricsStatsdPort());
+    assertStatsd(CSI_DOGSTATSD_URL, null);
   }
 
   @ParameterizedTest
@@ -119,6 +141,6 @@ class ConfigDogStatsDUrlTest {
     WithConfigExtension.injectSysConfig("dd.dogstatsd.url", CSI_DOGSTATSD_URL, false);
     WithConfigExtension.injectSysConfig("dd.dogstatsd.port", "8125", false);
 
-    assertStatsd(CSI_DOGSTATSD_URL, 0);
+    assertStatsd(CSI_DOGSTATSD_URL, null);
   }
 }

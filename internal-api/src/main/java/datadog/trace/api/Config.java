@@ -4146,15 +4146,17 @@ public class Config {
    * Parses a DogStatsD URL as defined by {@code DD_DOGSTATSD_URL}: {@code unix:///path/to/socket}
    * or {@code udp://host[:port]}.
    *
-   * @return {@code [host, port]} where host keeps the {@code unix://} prefix for sockets (the
-   *     StatsD connection strips it and switches to UDS) and port may be {@code null}, or {@code
-   *     null} if the URL is not supported.
+   * @return {@code [host, port]}, or {@code null} if the URL is not supported. For sockets the host
+   *     keeps the {@code unix://} prefix and the port is {@code null}: the StatsD connection strips
+   *     the prefix and switches to UDS itself, and a {@code null} port keeps a UDP health metrics
+   *     host override from inheriting port 0. For UDP a missing port means the default port, set
+   *     explicitly so {@code DD_DOGSTATSD_PORT} or the agent-reported port cannot replace it.
    */
   static String[] parseDogStatsDUrl(String url) {
     String trimmed = url.trim();
     if (trimmed.startsWith("unix://")) {
       if (trimmed.length() > "unix://".length()) {
-        return new String[] {trimmed, "0"};
+        return new String[] {trimmed, null};
       }
     } else if (trimmed.startsWith("udp://")) {
       try {
@@ -4164,7 +4166,8 @@ public class Config {
           if (host.startsWith("[") && host.endsWith("]")) {
             host = host.substring(1, host.length() - 1);
           }
-          return new String[] {host, uri.getPort() > 0 ? Integer.toString(uri.getPort()) : null};
+          int port = uri.getPort() > 0 ? uri.getPort() : DEFAULT_DOGSTATSD_PORT;
+          return new String[] {host, Integer.toString(port)};
         }
       } catch (URISyntaxException ignored) {
         // fall through to the warning below

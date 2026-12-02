@@ -31,6 +31,27 @@ class DDAgentStatsDConnectionTest {
   }
 
   @Test
+  void unixHostWithoutPortUsesSocket() {
+    DDAgentStatsDConnection connection =
+        new DDAgentStatsDConnection("unix:///var/run/datadog/dsd/dsd.socket", null, null, false);
+
+    connection.discoverConnectionSettings();
+
+    assertEquals(Integer.valueOf(0), connection.port);
+  }
+
+  @Test
+  void udpHostWithoutPortUsesDefaultPort() {
+    DDAgentStatsDConnection connection = new DDAgentStatsDConnection("10.0.0.8", null, null, false);
+
+    connection.discoverConnectionSettings();
+
+    assertEquals(
+        Integer.valueOf(DDAgentStatsDClientManager.getDefaultStatsDPort()), connection.port);
+    assertTrue(connection.port > 0);
+  }
+
+  @Test
   void writeErrorsAboutFifteenSecondsApartRecreateAfterThirtySeconds() {
     DDAgentStatsDConnection.WriteFailureStreak streak =
         new DDAgentStatsDConnection.WriteFailureStreak();
