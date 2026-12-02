@@ -864,6 +864,20 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   @Override
   public void onOtherEvent(SparkListenerEvent event) {
+    // DEBUG BUILD (do not merge): log every event to learn what Databricks posts.
+    try {
+      String text = String.valueOf(event).replace("\r", "\\r").replace("\n", "\\n");
+      if (text.length() > 4000) {
+        text = text.substring(0, 4000) + "...[truncated, length=" + text.length() + "]";
+      }
+      log.info(
+          "[dd-spark-other-event] class={} receivedAtMs={} event={}",
+          event == null ? "null" : event.getClass().getName(),
+          System.currentTimeMillis(),
+          text);
+    } catch (Throwable ignored) {
+      // never break the listener
+    }
     if (event instanceof StreamingQueryListener.QueryStartedEvent) {
       onStreamingQueryStartedEvent((StreamingQueryListener.QueryStartedEvent) event);
     } else if (event instanceof StreamingQueryListener.QueryProgressEvent) {
