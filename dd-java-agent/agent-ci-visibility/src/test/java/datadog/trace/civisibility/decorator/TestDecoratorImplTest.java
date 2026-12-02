@@ -18,9 +18,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.api.Test;
 import org.mockito.invocation.Invocation;
 import org.tabletest.junit.TableTest;
 
@@ -33,10 +31,8 @@ class TestDecoratorImplTest {
   private final AgentSpan span = mock(AgentSpan.class);
   private final AgentSpanContext context = mock(AgentSpanContext.class);
 
-  @ParameterizedTest
-  @NullSource
-  @ValueSource(strings = {"test-service", "other-service"})
-  void testAfterStart(String serviceName) {
+  @Test
+  void testAfterStart() {
     // setup
     Map<String, String> ciTags = new HashMap<>();
     ciTags.put("ci-tag-1", "value");

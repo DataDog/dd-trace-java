@@ -18,7 +18,6 @@ class TestIdentifierSerializerTest {
     // single test
     "single test                            | [suite, name, '']                                                                  ",
     "single test with unicode name          | [suite, '𝕄 add user properties 𝕎 addUserProperties()', '']                         ",
-    "single test repeated                   | [suite, name, '']                                                                  ",
     "single test with parameters            | [suite, name, parameters]                                                          ",
     "single test with JSON parameters       | [suite, name, '{\"metadata\":{\"test_name\":\"test display name with #a #b #c\"}}']",
     // multiple tests

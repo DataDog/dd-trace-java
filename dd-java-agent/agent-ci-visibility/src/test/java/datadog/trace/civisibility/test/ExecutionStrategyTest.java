@@ -186,12 +186,7 @@ class ExecutionStrategyTest {
 
     Config config = mock(Config.class, RETURNS_MOCKS);
     when(config.getCiVisibilityTotalFlakyRetryCount()).thenReturn(1000);
-    ExecutionStrategy strategy =
-        new ExecutionStrategy(
-            config,
-            executionSettings,
-            mock(SourcePathResolver.class, RETURNS_MOCKS),
-            mock(LinesResolver.class, RETURNS_MOCKS));
+    ExecutionStrategy strategy = givenAnExecutionStrategy(executionSettings, config);
 
     // expect
     assertEquals(

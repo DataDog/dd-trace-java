@@ -18,14 +18,8 @@ class TestFQNSerializerTest {
     // single test
     "single test                   | [suite, name]                                         ",
     "single test with unicode name | [suite, '𝕄 add user properties 𝕎 addUserProperties()']",
-    "single test repeated 1        | [suite, name]                                         ",
-    "single test repeated 2        | [suite, name]                                         ",
-    "single test repeated 3        | [suite, name]                                         ",
     // multiple tests
-    "multiple tests                | [suite, name, a, b]                                   ",
-    "multiple tests repeated 1     | [suite, name, a, b]                                   ",
-    "multiple tests repeated 2     | [suite, name, a, b]                                   ",
-    "multiple tests repeated 3     | [suite, name, a, b]                                   "
+    "multiple tests                | [suite, name, a, b]                                   "
   })
   void testSerialization(List<String> suitesAndNames) {
     // given

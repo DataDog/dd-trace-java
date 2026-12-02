@@ -9,7 +9,7 @@ import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import datadog.trace.api.civisibility.telemetry.CiVisibilityCountMetric;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricData;
@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 class CiVisibilityMetricCollectorTest {
@@ -38,7 +39,7 @@ class CiVisibilityMetricCollectorTest {
     Collection<DistributionSeriesPoint> metrics = collector.drainDistributionSeries();
 
     // then
-    assertEquals(singletonList(payloadBytesPoint(123)), metrics);
+    assertDistributionPoints(singletonList(payloadBytesPoint(123)), metrics);
   }
 
   @Test
@@ -53,7 +54,7 @@ class CiVisibilityMetricCollectorTest {
     Collection<DistributionSeriesPoint> metrics = collector.drainDistributionSeries();
 
     // then
-    assertEquals(asList(payloadBytesPoint(123), payloadBytesPoint(456)), metrics);
+    assertDistributionPoints(asList(payloadBytesPoint(123), payloadBytesPoint(456)), metrics);
   }
 
   @Test
@@ -67,7 +68,7 @@ class CiVisibilityMetricCollectorTest {
     Collection<CiVisibilityMetricData> metrics = collector.drain();
 
     // then
-    assertEquals(
+    assertCountMetrics(
         singletonList(new CiVisibilityMetricData(CODE_COVERAGE_ERRORS.getName(), 123)), metrics);
   }
 
@@ -83,7 +84,7 @@ class CiVisibilityMetricCollectorTest {
     Collection<CiVisibilityMetricData> metrics = collector.drain();
 
     // then
-    assertEquals(
+    assertCountMetrics(
         singletonList(new CiVisibilityMetricData(CODE_COVERAGE_ERRORS.getName(), 246)), metrics);
   }
 
@@ -103,10 +104,10 @@ class CiVisibilityMetricCollectorTest {
 
     // then
     String metricName = CODE_COVERAGE_ERRORS.getName();
-    assertEquals(
+    assertCountMetrics(
         asList(
-            new CiVisibilityMetricData(metricName, 246),
-            new CiVisibilityMetricData(metricName, 246)),
+            new CiVisibilityMetricData(metricName, 123),
+            new CiVisibilityMetricData(metricName, 123)),
         metrics);
   }
 
@@ -124,7 +125,7 @@ class CiVisibilityMetricCollectorTest {
 
     // then
     String metricName = ITR_FORCED_RUN.getName();
-    assertEquals(
+    assertCountMetrics(
         asList(
             new CiVisibilityMetricData(metricName, 123, EventType.MODULE),
             new CiVisibilityMetricData(metricName, 456, EventType.SESSION)),
@@ -145,11 +146,10 @@ class CiVisibilityMetricCollectorTest {
 
     // then
     assertEquals(2, metrics.size());
-    assertTrue(
-        metrics.contains(
-            new CiVisibilityMetricData(ITR_FORCED_RUN.getName(), 123, EventType.MODULE)));
-    assertTrue(
-        metrics.contains(new CiVisibilityMetricData(ITR_SKIPPED.getName(), 456, EventType.MODULE)));
+    assertContainsCountMetric(
+        metrics, new CiVisibilityMetricData(ITR_FORCED_RUN.getName(), 123, EventType.MODULE));
+    assertContainsCountMetric(
+        metrics, new CiVisibilityMetricData(ITR_SKIPPED.getName(), 456, EventType.MODULE));
   }
 
   @Test
@@ -214,16 +214,44 @@ class CiVisibilityMetricCollectorTest {
 
         Collection<CiVisibilityMetricData> metrics = collector.drain();
         assertEquals(2, metrics.size());
-        assertTrue(
-            metrics.contains(
-                new CiVisibilityMetricData(
-                    firstMetric.metric.getName(), firstMetricValue, firstMetric.tags)));
-        assertTrue(
-            metrics.contains(
-                new CiVisibilityMetricData(
-                    secondMetric.metric.getName(), secondMetricValue, secondMetric.tags)));
+        assertContainsCountMetric(
+            metrics,
+            new CiVisibilityMetricData(
+                firstMetric.metric.getName(), firstMetricValue, firstMetric.tags));
+        assertContainsCountMetric(
+            metrics,
+            new CiVisibilityMetricData(
+                secondMetric.metric.getName(), secondMetricValue, secondMetric.tags));
       }
     }
+  }
+
+  private static void assertDistributionPoints(
+      List<DistributionSeriesPoint> expected, Collection<DistributionSeriesPoint> actual) {
+    assertEquals(expected, actual);
+    List<DistributionSeriesPoint> actualList = new ArrayList<>(actual);
+    for (int i = 0; i < expected.size(); i++) {
+      assertEquals(expected.get(i).value, actualList.get(i).value);
+    }
+  }
+
+  private static void assertCountMetrics(
+      List<CiVisibilityMetricData> expected, Collection<CiVisibilityMetricData> actual) {
+    assertEquals(expected, actual);
+    List<CiVisibilityMetricData> actualList = new ArrayList<>(actual);
+    for (int i = 0; i < expected.size(); i++) {
+      assertEquals(expected.get(i).value, actualList.get(i).value);
+    }
+  }
+
+  private static void assertContainsCountMetric(
+      Collection<CiVisibilityMetricData> actual, CiVisibilityMetricData expected) {
+    for (CiVisibilityMetricData metric : actual) {
+      if (expected.equals(metric) && Objects.equals(expected.value, metric.value)) {
+        return;
+      }
+    }
+    fail("Expected " + expected + " in " + actual);
   }
 
   private static DistributionSeriesPoint payloadBytesPoint(int value) {

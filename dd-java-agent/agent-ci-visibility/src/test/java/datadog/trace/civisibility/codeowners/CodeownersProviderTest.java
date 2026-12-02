@@ -28,23 +28,24 @@ class CodeownersProviderTest {
       })
   void testCodeownersLoading(String path) throws IOException {
     // setup
-    FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix());
-    Path codeownersPath = fileSystem.getPath(path);
+    try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
+      Path codeownersPath = fileSystem.getPath(path);
 
-    try (InputStream sample =
-        CodeownersProviderTest.class
-            .getClassLoader()
-            .getResourceAsStream("ci/codeowners/CODEOWNERS_sample")) {
-      Files.createDirectories(codeownersPath.getParent());
-      Files.copy(sample, codeownersPath);
+      try (InputStream sample =
+          CodeownersProviderTest.class
+              .getClassLoader()
+              .getResourceAsStream("ci/codeowners/CODEOWNERS_sample")) {
+        Files.createDirectories(codeownersPath.getParent());
+        Files.copy(sample, codeownersPath);
+      }
+
+      // when
+      CodeownersProvider codeownersProvider = new CodeownersProvider(fileSystem);
+      Codeowners codeowners = codeownersProvider.build(REPO_ROOT);
+      Collection<String> owners = codeowners.getOwners("folder/MyClass.java");
+
+      // then
+      assertEquals(asList("@global-owner1", "@global-owner2"), owners);
     }
-
-    // when
-    CodeownersProvider codeownersProvider = new CodeownersProvider(fileSystem);
-    Codeowners codeowners = codeownersProvider.build(REPO_ROOT);
-    Collection<String> owners = codeowners.getOwners("folder/MyClass.java");
-
-    // then
-    assertEquals(asList("@global-owner1", "@global-owner2"), owners);
   }
 }
