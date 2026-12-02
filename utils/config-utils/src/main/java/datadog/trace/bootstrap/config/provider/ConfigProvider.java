@@ -8,6 +8,7 @@ import static datadog.trace.api.config.GeneralConfig.CONFIGURATION_FILE;
 import datadog.config.ConfigOrigin;
 import datadog.environment.SystemProperties;
 import datadog.trace.api.ConfigCollector;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.config.provider.civisibility.CiEnvironmentVariables;
 import datadog.trace.util.ConfigStrings;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
@@ -26,6 +27,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
+import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -547,13 +549,29 @@ public final class ConfigProvider {
   }
 
   public static ConfigProvider createDefault() {
+    return createDefault(
+        StableConfigSource.FLEET, StableConfigSource.LOCAL, CiEnvironmentVariables.getAll());
+  }
+
+  /**
+   * Creates the default provider over the given stable configuration and CI environment.
+   *
+   * @param fleetStableConfig the stable configuration managed by fleet
+   * @param localStableConfig the stable configuration managed by users
+   * @param ciEnvironmentVariables the CI environment variables, or {@code null} if there are none
+   * @return the default provider
+   */
+  @VisibleForTesting
+  static ConfigProvider createDefault(
+      StableConfigSource fleetStableConfig,
+      StableConfigSource localStableConfig,
+      @Nullable Map<String, String> ciEnvironmentVariables) {
     Properties configProperties =
         loadConfigurationFile(
             new ConfigProvider(new SystemPropertiesConfigSource(), new EnvironmentConfigSource()));
     ConfigProvider.Source propertiesSource =
         !configProperties.isEmpty() ? new PropertiesConfigSource(configProperties, true) : null;
 
-    Map<String, String> ciEnvironmentVariables = CiEnvironmentVariables.getAll();
     ConfigProvider.Source ciEnvironmentSource =
         ciEnvironmentVariables != null
             ? new MapConfigSource(
@@ -565,12 +583,12 @@ public final class ConfigProvider {
     return new ConfigProvider(
         filterNonNull(
             new SystemPropertiesConfigSource(),
-            StableConfigSource.FLEET,
+            fleetStableConfig,
             ciEnvironmentSource,
             new EnvironmentConfigSource(),
             propertiesSource,
             new OtelEnvironmentConfigSource(),
-            StableConfigSource.LOCAL,
+            localStableConfig,
             new CapturedEnvironmentConfigSource()));
   }
 
@@ -606,6 +624,23 @@ public final class ConfigProvider {
   }
 
   public static ConfigProvider withPropertiesOverride(Properties properties) {
+    return withPropertiesOverride(properties, StableConfigSource.FLEET, StableConfigSource.LOCAL);
+  }
+
+  /**
+   * Creates a provider where the given properties override the default sources, over the given
+   * stable configuration.
+   *
+   * @param properties the overriding properties, keyed by property name such as {@code service}
+   * @param fleetStableConfig the stable configuration managed by fleet
+   * @param localStableConfig the stable configuration managed by users
+   * @return the provider
+   */
+  @VisibleForTesting
+  static ConfigProvider withPropertiesOverride(
+      Properties properties,
+      StableConfigSource fleetStableConfig,
+      StableConfigSource localStableConfig) {
     PropertiesConfigSource providedConfigSource = new PropertiesConfigSource(properties, false);
     Properties configProperties =
         loadConfigurationFile(
@@ -616,21 +651,21 @@ public final class ConfigProvider {
     if (configProperties.isEmpty()) {
       return new ConfigProvider(
           new SystemPropertiesConfigSource(),
-          StableConfigSource.FLEET,
+          fleetStableConfig,
           new EnvironmentConfigSource(),
           providedConfigSource,
           new OtelEnvironmentConfigSource(),
-          StableConfigSource.LOCAL,
+          localStableConfig,
           new CapturedEnvironmentConfigSource());
     } else {
       return new ConfigProvider(
           providedConfigSource,
           new SystemPropertiesConfigSource(),
-          StableConfigSource.FLEET,
+          fleetStableConfig,
           new EnvironmentConfigSource(),
           new PropertiesConfigSource(configProperties, true),
           new OtelEnvironmentConfigSource(configProperties),
-          StableConfigSource.LOCAL,
+          localStableConfig,
           new CapturedEnvironmentConfigSource());
     }
   }
@@ -642,12 +677,24 @@ public final class ConfigProvider {
    *     exist or if it is in a wrong format.
    * @param configProvider
    */
-  @SuppressForbidden
   private static Properties loadConfigurationFile(ConfigProvider configProvider) {
+    // Reading from system property first and from env after
+    return loadConfigurationFile(configProvider.getString(CONFIGURATION_FILE));
+  }
+
+  /**
+   * Loads an optional configuration properties file. The loaded properties also hold the path of
+   * the file, as the {@linkplain PropertiesConfigSource#getConfigFileStatus() status} of the file.
+   *
+   * @param configurationFilePath the path of the file, where a leading {@code ~} stands for the
+   *     user home, or {@code null} for no file
+   * @return the properties of the file, which are empty if no file is named or the named file does
+   *     not exist
+   */
+  @SuppressForbidden
+  static Properties loadConfigurationFile(@Nullable String configurationFilePath) {
     final Properties properties = new Properties();
 
-    // Reading from system property first and from env after
-    String configurationFilePath = configProvider.getString(CONFIGURATION_FILE);
     if (null == configurationFilePath) {
       return properties;
     }
