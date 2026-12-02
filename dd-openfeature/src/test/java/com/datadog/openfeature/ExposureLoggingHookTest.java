@@ -8,6 +8,7 @@ import static com.datadog.openfeature.internal.evaluation.MetadataKeys.HAS_EVALU
 import static com.datadog.openfeature.internal.evaluation.MetadataKeys.OBSERVE_FULL_EVALUATION_DATA;
 import static com.datadog.openfeature.internal.evaluation.MetadataKeys.SPLIT_SERIAL_ID;
 import static com.datadog.openfeature.internal.ufc.ConditionOperator.ONE_OF;
+import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
@@ -99,8 +100,7 @@ class ExposureLoggingHookTest {
     outer.addHooks(
         new ExposureHook(e -> callbacks.add(e.getTargetingKey() + ":" + e.getFlagKey())));
     assertEquals(1, outer.getIntegerValue("root", 0, new MutableContext("outer-subject")));
-    assertEquals(
-        java.util.Arrays.asList("outer-subject:dependency", "outer-subject:root"), callbacks);
+    assertEquals(asList("outer-subject:dependency", "outer-subject:root"), callbacks);
   }
 
   @Test
@@ -127,7 +127,7 @@ class ExposureLoggingHookTest {
         FlagEvaluationOptions.builder().hook(nested).hook(exposure).build();
     assertEquals(1, client.getIntegerValue("root", 0, shared, options));
     assertEquals(
-        java.util.Arrays.asList("dependency:false", "root:false"),
+        asList("dependency:false", "root:false"),
         callbacks,
         "the nested evaluation already admitted the dependency exposure before the outer"
             + " evaluation");
@@ -303,7 +303,7 @@ class ExposureLoggingHookTest {
 
     api.getClient().getIntegerDetails("root", 0, new MutableContext("user-1"));
 
-    assertEquals(java.util.Arrays.asList("dependency", "root"), callbacks);
+    assertEquals(asList("dependency", "root"), callbacks);
   }
 
   @Test
@@ -483,7 +483,7 @@ class ExposureLoggingHookTest {
             .addInteger(SPLIT_SERIAL_ID, 7)
             .build();
     final List<DependencyExposure> candidates =
-        java.util.Arrays.asList(
+        asList(
             dependencyExposure("missing-metadata", "on", null),
             dependencyExposure("disabled", "on", doNotLog),
             dependencyExposure("invalid-allocation", "on", invalidAllocation),
@@ -525,7 +525,7 @@ class ExposureLoggingHookTest {
             .addString(EVALUATION_FEATURE_PREFIX + "experiment", "pricing")
             .build();
     final List<DependencyEvaluation> dependencies =
-        java.util.Arrays.asList(
+        asList(
             dependencyEvaluation("missing-metadata", null, ErrorCode.GENERAL, null),
             dependencyEvaluation("explicit-error", fullMetadata, null, "evaluation failed"),
             dependencyEvaluation("empty-error", fullMetadata, null, ""));
@@ -1153,7 +1153,7 @@ class ExposureLoggingHookTest {
   private static ServerConfiguration twoLoggedDependenciesConfiguration() {
     final Map<String, Flag> flags = new HashMap<>();
     final List<ConditionConfiguration> conditions = new java.util.ArrayList<>();
-    for (final String dependencyKey : java.util.Arrays.asList("first", "second")) {
+    for (final String dependencyKey : asList("first", "second")) {
       final Map<String, Variant> variations = new HashMap<>();
       variations.put("on", new Variant("on", "on-value"));
       flags.put(
