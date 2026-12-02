@@ -113,6 +113,9 @@ public final class ProfilingSystem {
   /** Terminal: a shut down system can't be started again. */
   private volatile boolean closed = false;
 
+  /** Whether the starts and stops are reported to telemetry, see {@link #reportProfilerChange}. */
+  private volatile boolean reportsProfilerChanges = false;
+
   /**
    * Completed once a shutdown begins, before it takes {@link #lock}, so that a wait for the
    * previous recording to be stopped, which holds the lock, ends right away, see {@link
@@ -549,7 +552,8 @@ public final class ProfilingSystem {
     final OngoingRecording recording = this.recording;
     final boolean wasStarted = started;
     started = false;
-    if (wasStarted) {
+    // not when shutting down: the application is going away, and the change might not be sent
+    if (wasStarted && restartable) {
       reportProfilerChange(false);
     }
     if (recording == null) {
@@ -603,10 +607,23 @@ public final class ProfilingSystem {
   }
 
   /**
-   * Reports to telemetry that the profiler started or stopped recording: only a recording that
-   * started counts, not a start waiting for the startup delay, nor one that failed.
+   * Reports the starts and stops of the profiler to telemetry from now on, see {@link
+   * #reportProfilerChange}. Only for a profiler that remote config controls, and with telemetry
+   * enabled: otherwise the profiler is reported as configured when the application starts, and
+   * nothing would send the changes.
    */
-  private static void reportProfilerChange(boolean enabled) {
+  public void reportProfilerChangesToTelemetry() {
+    reportsProfilerChanges = true;
+  }
+
+  /**
+   * Reports to telemetry that the profiler started or stopped recording, if enabled: only a
+   * recording that started counts, not a start waiting for the startup delay, nor one that failed.
+   */
+  private void reportProfilerChange(boolean enabled) {
+    if (!reportsProfilerChanges) {
+      return;
+    }
     ProductChangeCollector.get()
         .update(
             new ProductChange().productType(ProductChange.ProductType.PROFILER).enabled(enabled));

@@ -1737,6 +1737,7 @@ public class ProfilingSystemTest {
   @Test
   public void testStartAndStopAreReportedToTelemetry() throws Exception {
     final ProfilingSystem system = systemWithCapturedSnapshotCallbacks(new ArrayList<>());
+    system.reportProfilerChangesToTelemetry();
     profilerChanges();
 
     system.start();
@@ -1749,14 +1750,42 @@ public class ProfilingSystemTest {
   @Test
   public void testRestartIsReportedToTelemetryInOrder() throws Exception {
     final ProfilingSystem system = systemWithCapturedSnapshotCallbacks(new ArrayList<>());
+    system.reportProfilerChangesToTelemetry();
     profilerChanges();
 
     system.start();
     system.stop(false);
     system.start();
+
+    assertEquals(asList(true, false, true), profilerChanges());
+  }
+
+  /** The application is going away: a change might not be sent, and would tell nothing. */
+  @Test
+  public void testShutdownIsNotReportedToTelemetry() throws Exception {
+    final ProfilingSystem system = systemWithCapturedSnapshotCallbacks(new ArrayList<>());
+    system.reportProfilerChangesToTelemetry();
+    system.start();
+    profilerChanges();
+
     system.shutdown(false);
 
-    assertEquals(asList(true, false, true, false), profilerChanges());
+    assertEquals(emptyList(), profilerChanges());
+  }
+
+  /**
+   * Only a profiler that remote config controls reports its changes, when telemetry is enabled:
+   * otherwise it is reported as configured when the application starts.
+   */
+  @Test
+  public void testChangesAreNotReportedToTelemetryUnlessEnabled() throws Exception {
+    final ProfilingSystem system = systemWithCapturedSnapshotCallbacks(new ArrayList<>());
+    profilerChanges();
+
+    system.start();
+    system.stop(false);
+
+    assertEquals(emptyList(), profilerChanges());
   }
 
   /** Only a recording that started counts: not a start that is still waiting for its delay. */
@@ -1773,6 +1802,7 @@ public class ProfilingSystemTest {
             false,
             () -> scheduler,
             threadLocalRandom);
+    system.reportProfilerChangesToTelemetry();
     profilerChanges();
 
     system.start(false);
@@ -1785,6 +1815,7 @@ public class ProfilingSystemTest {
   public void testFailedStartIsNotReportedToTelemetry() throws Exception {
     when(controller.createRecording(any(), any())).thenThrow(new IllegalArgumentException("boom"));
     final ProfilingSystem system = systemWithCapturedSnapshotCallbacks(new ArrayList<>());
+    system.reportProfilerChangesToTelemetry();
     profilerChanges();
 
     assertThrows(RuntimeException.class, system::start);

@@ -190,6 +190,10 @@ public class ProfilingAgent {
         if (ProfilingConfigPoller.isEnabled(config)) {
           // initialized, but recording only starts when requested by remote config
           log.debug("Profiling lifecycle: initialized -> idle (armed)");
+          if (config.isTelemetryEnabled()) {
+            // the application starts with the armed profiler reported disabled
+            system.reportProfilerChangesToTelemetry();
+          }
           connectRemoteConfigToProfiler();
         } else {
           system.start();
