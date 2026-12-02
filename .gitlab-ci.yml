@@ -26,6 +26,15 @@ include:
 stages:
   - build
   - publish
+  - shared-pipeline-build
+  - shared-pipeline-test
+  - publish-release-artifacts
+  - shared-pipeline-publish
+  - benchmarks
+  - tests
+  - tests-arm64
+  - test-summary
+  # Java benchmarks use explicit needs, so they can run before the test summary finishes.
   - java-spring-petclinic-parallel
   - java-spring-petclinic-parallel-slo
   - java-startup-parallel
@@ -35,14 +44,6 @@ stages:
   - java-dacapo-parallel
   - java-dacapo-parallel-slo
   - java-post-pr-comment
-  - shared-pipeline-build
-  - shared-pipeline-test
-  - publish-release-artifacts
-  - shared-pipeline-publish
-  - benchmarks
-  - tests
-  - tests-arm64
-  - test-summary
   - exploration-tests
   - ci-visibility-tests
   - generate-signing-key
