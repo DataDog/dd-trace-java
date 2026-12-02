@@ -37,6 +37,9 @@ import org.slf4j.LoggerFactory;
  * dependent-flag evaluation also invokes it for each selected prerequisite exposure. Use {@link
  * Evaluation#shouldSend()} to keep the new or changed exposures.
  *
+ * <p>With OpenFeature SDK 1.17, callbacks contain root evaluations only. Use SDK 1.18 or later to
+ * receive selected prerequisite exposures.
+ *
  * <p>When the provider's own hooks run and {@code
  * DD_FEATURE_FLAGS_EXPOSURES_DATADOG_LOGGING_ENABLED} is on, these are exactly the exposures that
  * Datadog sends. With that setting off, Datadog receives no exposures, and {@code shouldSend()}
@@ -190,17 +193,20 @@ public final class ExposureHook implements Hook<Object> {
 
   private static final class Registration {
     private final ExposureHook hook;
-    private final String flagKey;
+    private final HookContext<?> hookContext;
     private Object providerScope;
     private boolean active = true;
 
     private Registration(final ExposureHook hook, final HookContext<?> context) {
       this.hook = hook;
-      this.flagKey = context.getFlagKey();
+      this.hookContext = context;
     }
 
     private boolean matches(final HookContext<?> context) {
-      return java.util.Objects.equals(this.flagKey, context.getFlagKey());
+      // Read the retained hook context at binding time: older SDKs replace its evaluation
+      // context during enrichment, while newer SDKs update the shared layered context.
+      return java.util.Objects.equals(this.hookContext.getFlagKey(), context.getFlagKey())
+          && this.hookContext.getCtx() == context.getCtx();
     }
   }
 

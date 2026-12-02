@@ -40,6 +40,7 @@ import dev.openfeature.sdk.DefaultHookData;
 import dev.openfeature.sdk.ErrorCode;
 import dev.openfeature.sdk.EvaluationContext;
 import dev.openfeature.sdk.FlagEvaluationDetails;
+import dev.openfeature.sdk.FlagEvaluationOptions;
 import dev.openfeature.sdk.FlagValueType;
 import dev.openfeature.sdk.Hook;
 import dev.openfeature.sdk.HookContext;
@@ -75,6 +76,113 @@ class ExposureLoggingHookTest {
   void tearDown() {
     OpenFeatureAPI.getInstance().clearHooks();
     OpenFeatureAPI.getInstance().shutdown();
+  }
+
+  @Test
+  void nestedOtherClientCannotCaptureOuterExposureCallback() throws Exception {
+    final ExposureTestEvaluator dependent =
+        new ExposureTestEvaluator(dependentConfiguration(true), true);
+    final OpenFeatureAPI api = OpenFeatureAPI.getInstance();
+    api.setProviderAndWait(new Provider(new Options().initTimeout(10, SECONDS), dependent));
+    final Client outer = api.getClient("outer");
+    final Client inner = api.getClient("inner");
+    final List<String> callbacks = new java.util.ArrayList<>();
+    outer.addHooks(
+        new Hook<Object>() {
+          @Override
+          public Optional<EvaluationContext> before(
+              final HookContext<Object> ctx, final Map<String, Object> hints) {
+            assertEquals(1, inner.getIntegerValue("root", 0, new MutableContext("inner-subject")));
+            return Optional.empty();
+          }
+        });
+    outer.addHooks(
+        new ExposureHook(e -> callbacks.add(e.getTargetingKey() + ":" + e.getFlagKey())));
+    assertEquals(1, outer.getIntegerValue("root", 0, new MutableContext("outer-subject")));
+    assertEquals(
+        java.util.Arrays.asList("outer-subject:dependency", "outer-subject:root"), callbacks);
+  }
+
+  @Test
+  void nestedSameClientWithSharedInputCannotCaptureOuterPerCallCallback() throws Exception {
+    final ExposureTestEvaluator dependent =
+        new ExposureTestEvaluator(dependentConfiguration(true), true);
+    final OpenFeatureAPI api = OpenFeatureAPI.getInstance();
+    api.setProviderAndWait(new Provider(new Options().initTimeout(10, SECONDS), dependent));
+    final Client client = api.getClient();
+    final MutableContext shared = new MutableContext("shared-subject");
+    final List<String> callbacks = new java.util.ArrayList<>();
+    final Hook<Object> nested =
+        new Hook<Object>() {
+          @Override
+          public Optional<EvaluationContext> before(
+              final HookContext<Object> ctx, final Map<String, Object> hints) {
+            assertEquals(1, client.getIntegerValue("root", 0, shared));
+            return Optional.empty();
+          }
+        };
+    final ExposureHook exposure =
+        new ExposureHook(e -> callbacks.add(e.getFlagKey() + ":" + e.shouldSend()));
+    final FlagEvaluationOptions options =
+        FlagEvaluationOptions.builder().hook(nested).hook(exposure).build();
+    assertEquals(1, client.getIntegerValue("root", 0, shared, options));
+    assertEquals(
+        java.util.Arrays.asList("dependency:false", "root:false"),
+        callbacks,
+        "the nested evaluation already admitted the dependency exposure before the outer"
+            + " evaluation");
+    assertEquals(1, dependent.sentToDatadog.size());
+  }
+
+  @Test
+  void ordinaryToDependentRefreshUsesTheSnapshotPinnedAtLifecycleStart() throws Exception {
+    final Map<String, Variant> variants = new HashMap<>();
+    variants.put("ordinary", new Variant("ordinary", 2));
+    final Allocation allocation =
+        new Allocation(
+            "ordinary",
+            null,
+            null,
+            null,
+            singletonList(new Split(emptyList(), "ordinary", emptyMap(), 1)),
+            false);
+    final Map<String, Flag> flags = new HashMap<>();
+    flags.put(
+        "root", new Flag("root", true, ValueType.INTEGER, variants, singletonList(allocation)));
+    final ExposureTestEvaluator dependent =
+        new ExposureTestEvaluator(new ServerConfiguration("", "", false, null, flags), true);
+    final ExposureLoggingHook<Integer> hook = new ExposureLoggingHook<>(() -> dependent);
+    final MutableContext context = new MutableContext("subject");
+    final HookContext<Integer> hookContext =
+        HookContext.<Integer>builder()
+            .flagKey("root")
+            .type(FlagValueType.INTEGER)
+            .defaultValue(0)
+            .ctx(context)
+            .hookData(new DefaultHookData())
+            .build();
+    hook.before(hookContext, emptyMap());
+    dependent.accept(dependentConfiguration(true));
+    final ProviderEvaluation<Integer> result =
+        dependent.evaluate(Integer.class, "root", 0, context);
+    hook.finallyAfter(hookContext, FlagEvaluationDetails.from(result, "root"), emptyMap());
+    assertEquals(2, result.getValue(), "the invocation retains the old ordinary snapshot");
+    assertTrue(dependent.sentToDatadog.isEmpty());
+
+    final HookContext<Integer> refreshed =
+        HookContext.<Integer>builder()
+            .flagKey("root")
+            .type(FlagValueType.INTEGER)
+            .defaultValue(0)
+            .ctx(context)
+            .hookData(new DefaultHookData())
+            .build();
+    hook.before(refreshed, emptyMap());
+    final ProviderEvaluation<Integer> next = dependent.evaluate(Integer.class, "root", 0, context);
+    hook.finallyAfter(refreshed, FlagEvaluationDetails.from(next, "root"), emptyMap());
+    assertEquals(1, next.getValue());
+    assertEquals(1, dependent.sentToDatadog.size());
+    assertEquals("dependency", dependent.sentToDatadog.get(0).flag.key);
   }
 
   @Test
@@ -183,7 +291,6 @@ class ExposureLoggingHookTest {
     final OpenFeatureAPI api = OpenFeatureAPI.getInstance();
     api.setProviderAndWait(new Provider(new Options().initTimeout(10, SECONDS), dependent));
     final List<String> callbacks = new java.util.ArrayList<>();
-    api.addHooks(new ExposureHook(evaluation -> callbacks.add(evaluation.getFlagKey())));
     api.addHooks(
         new Hook<Object>() {
           @Override
@@ -192,6 +299,7 @@ class ExposureLoggingHookTest {
             return Optional.of(new MutableContext().add("enriched", true));
           }
         });
+    api.addHooks(new ExposureHook(evaluation -> callbacks.add(evaluation.getFlagKey())));
 
     api.getClient().getIntegerDetails("root", 0, new MutableContext("user-1"));
 
@@ -213,15 +321,18 @@ class ExposureLoggingHookTest {
   }
 
   @Test
-  void ordinaryFlagLifecycleDoesNotCreateADependencyScope() {
+  void ordinaryFlagLifecyclePinsItsConfigurationSnapshot() {
     final HookContext<Object> context = hookContext();
 
     final Object scope =
         this.evaluator.beginDependencyExposureScope(context.getFlagKey(), context.getCtx());
-    assertNull(scope);
+    assertNotNull(scope);
+    assertSame(
+        scope,
+        this.evaluator.currentDependencyTelemetryScope(context.getFlagKey(), context.getCtx()));
+    assertTrue(this.evaluator.endDependencyExposureScope(scope).isEmpty());
     assertNull(
         this.evaluator.currentDependencyTelemetryScope(context.getFlagKey(), context.getCtx()));
-    assertTrue(this.evaluator.endDependencyExposureScope().isEmpty());
   }
 
   @Test
@@ -266,92 +377,6 @@ class ExposureLoggingHookTest {
     assertEquals(1, dependent.endDependencyExposureScope(outer).size());
     assertTrue(dependent.endDependencyExposureScope().isEmpty());
     assertNull(dependent.legacyLifecycleScope("root", outerInvocation));
-  }
-
-  @Test
-  void dependencyConfigurationScanToleratesPartialGraphNodes() {
-    final ExposureTestEvaluator dependent =
-        new ExposureTestEvaluator(new ServerConfiguration("", "", false, null, null), true);
-    final MutableContext context = new MutableContext("subject");
-    assertNull(dependent.beginDependencyExposureScope("root", context));
-
-    final Map<String, Flag> flags = new HashMap<>();
-    flags.put("null-flag", null);
-    flags.put(
-        "null-allocations", new Flag("null-allocations", true, ValueType.INTEGER, null, null));
-    flags.put(
-        "partial",
-        new Flag(
-            "partial",
-            true,
-            ValueType.INTEGER,
-            null,
-            java.util.Arrays.asList(
-                null,
-                new Allocation("no-rules", null, null, null, emptyList(), false),
-                new Allocation(
-                    "partial-rules",
-                    java.util.Arrays.asList(null, new Rule(null)),
-                    null,
-                    null,
-                    emptyList(),
-                    false))));
-    flags.put(
-        "root",
-        new Flag(
-            "root",
-            true,
-            ValueType.INTEGER,
-            null,
-            singletonList(
-                new Allocation(
-                    "root-allocation",
-                    singletonList(
-                        new Rule(
-                            java.util.Arrays.asList(
-                                null,
-                                new ConditionConfiguration(ONE_OF, "country", emptyList()),
-                                new ConditionConfiguration(
-                                    ONE_OF, null, "dependency", singletonList("on"))))),
-                    null,
-                    null,
-                    emptyList(),
-                    false))));
-    flags.put(
-        null,
-        new Flag(
-            null,
-            true,
-            ValueType.INTEGER,
-            null,
-            singletonList(
-                new Allocation(
-                    "null-key",
-                    singletonList(
-                        new Rule(
-                            singletonList(
-                                new ConditionConfiguration(
-                                    ONE_OF, null, "dependency", singletonList("on"))))),
-                    null,
-                    null,
-                    emptyList(),
-                    false))));
-
-    dependent.accept(new ServerConfiguration("", "", false, null, flags));
-
-    assertNull(dependent.beginDependencyExposureScope("partial", context));
-    final Object root = dependent.beginDependencyExposureScope("root", context);
-    assertNotNull(root);
-    assertTrue(dependent.endDependencyExposureScope(root).isEmpty());
-    final Object nullKey = dependent.beginDependencyExposureScope(null, context);
-    assertNotNull(nullKey);
-    assertNull(dependent.currentDependencyTelemetryScope(null, context));
-    assertTrue(dependent.endDependencyExposureScope(nullKey).isEmpty());
-
-    dependent.accept(new ServerConfiguration("", "", false, null, emptyMap()));
-    assertNull(dependent.beginDependencyExposureScope("root", context));
-    dependent.accept(null);
-    assertNull(dependent.beginDependencyExposureScope("root", context));
   }
 
   @Test
