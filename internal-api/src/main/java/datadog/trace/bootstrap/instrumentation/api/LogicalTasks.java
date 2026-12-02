@@ -51,6 +51,12 @@ public final class LogicalTasks implements LogicalTaskApi {
    */
   private static final AtomicInteger LIVE_TRACES = new AtomicInteger();
 
+  /** Pool id of virtual-thread tasks until a mount names the scheduler's carrier pool. */
+  static final String VIRTUAL_THREAD_SCHEDULER = "VirtualThreadScheduler";
+
+  // the pool id of every virtual thread: the carrier pool of the default scheduler, JVM-wide
+  @Nullable private static volatile String carrierPool;
+
   /** Bound on tracked sampled traces; while all are live, new traces are not sampled. */
   static final int MAX_TRACKED_TRACES = 1024;
 
@@ -681,9 +687,28 @@ public final class LogicalTasks implements LogicalTaskApi {
   }
 
   /**
-   * Thread name without its trailing index, e.g. {@code cpu-intensive-3} to {@code cpu-intensive-}.
+   * Names the virtual-thread pool after the carrier pool of the first mount seen, e.g. {@code
+   * ForkJoinPool-1-worker-}: all virtual threads share the default scheduler's carriers.
+   */
+  public static void onCarrier(@Nullable Thread carrier) {
+    if (carrierPool == null && carrier != null) {
+      carrierPool = threadNameFamily(carrier);
+    }
+  }
+
+  /**
+   * Thread name without its trailing index, e.g. {@code cpu-intensive-3} to {@code cpu-intensive-};
+   * for a virtual thread, the pool of its carriers ({@link #onCarrier}).
    */
   public static String poolIdOf(Thread thread) {
+    if (ThreadSupport.isVirtual(thread)) {
+      String pool = carrierPool;
+      return pool != null ? pool : VIRTUAL_THREAD_SCHEDULER;
+    }
+    return threadNameFamily(thread);
+  }
+
+  private static String threadNameFamily(Thread thread) {
     String name = thread.getName();
     int end = name.length();
     while (end > 0 && Character.isDigit(name.charAt(end - 1))) {

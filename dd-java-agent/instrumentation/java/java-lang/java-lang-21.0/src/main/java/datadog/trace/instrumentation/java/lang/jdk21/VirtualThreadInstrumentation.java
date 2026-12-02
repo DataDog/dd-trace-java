@@ -230,7 +230,11 @@ public final class VirtualThreadInstrumentation extends InstrumenterModule.Conte
 
   public static final class Mount {
     @OnMethodExit(suppress = Throwable.class)
-    public static void onMount(@Advice.This Object virtualThread) {
+    public static void onMount(
+        @Advice.This Object virtualThread, @Advice.FieldValue("carrierThread") Thread carrier) {
+      if (LogicalTasks.CONFIGURED) {
+        LogicalTasks.onCarrier(carrier); // before the mount opens a segment that claims its pool
+      }
       VirtualThreadState state = null;
       if (VirtualThreadState.usePerMountContext()) {
         ContextStore<Object, VirtualThreadState> store =
