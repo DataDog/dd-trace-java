@@ -261,7 +261,50 @@ public class JsonReader implements AutoCloseable {
    * @throws IOException If the JSON is invalid, or a reader error occurs.
    */
   public Object nextValue() throws IOException {
+    return nextValue(advanceUpToNextValueChar());
+  }
+
+  /**
+   * Skips the next value, including all the nested values of an object or an array, without
+   * building it.
+   *
+   * @throws IOException If the JSON is invalid, or a reader error occurs.
+   */
+  public void skipValue() throws IOException {
     char c = advanceUpToNextValueChar();
+    switch (c) {
+      case '"':
+        skipString();
+        return;
+      case '{':
+        beginObject();
+        while (nextName() != null) {
+          skipValue();
+        }
+        endObject();
+        return;
+      case '[':
+        beginArray();
+        while (hasNext()) {
+          skipValue();
+        }
+        endArray();
+        return;
+      default:
+        // literals and numbers are short, so reuse their validation from nextValue()
+        nextValue(c);
+    }
+  }
+
+  /**
+   * Reads the value starting at the current position.
+   *
+   * @param c The first character of the value, already reached by {@link
+   *     #advanceUpToNextValueChar()}.
+   * @return The value as its related Java type.
+   * @throws IOException If the JSON is invalid, or a reader error occurs.
+   */
+  private Object nextValue(char c) throws IOException {
     switch (c) {
       case '"':
         return nextString();
@@ -375,12 +418,27 @@ public class JsonReader implements AutoCloseable {
 
   private String readString() throws IOException {
     StringBuilder sb = new StringBuilder();
+    scanString(sb);
+    return sb.toString();
+  }
+
+  private void skipString() throws IOException {
+    scanString(null);
+  }
+
+  /**
+   * Scans a string value, and collect it into an optional {@link StringBuilder}.
+   *
+   * @param sb The builder to append the unescaped characters to, or {@code null} to skip them.
+   * @throws IOException If the string is invalid, or a reader error occurs.
+   */
+  private void scanString(StringBuilder sb) throws IOException {
     advance(); // Skip opening quote
     while (true) {
       char c = peek();
       if (c == '"') {
         advance();
-        break;
+        return;
       }
       if (c == '\\') {
         advance();
@@ -389,37 +447,39 @@ public class JsonReader implements AutoCloseable {
           case '"':
           case '\\':
           case '/':
-            sb.append(c);
             break;
           case 'b':
-            sb.append('\b');
+            c = '\b';
             break;
           case 'f':
-            sb.append('\f');
+            c = '\f';
             break;
           case 'n':
-            sb.append('\n');
+            c = '\n';
             break;
           case 'r':
-            sb.append('\r');
+            c = '\r';
             break;
           case 't':
-            sb.append('\t');
+            c = '\t';
             break;
           case 'u':
-            sb.append(readUnicodeEscape());
+            char unescaped = readUnicodeEscape();
+            if (sb != null) {
+              sb.append(unescaped);
+            }
             continue;
           default:
             throw syntaxError("Invalid escape sequence: \\" + c);
         }
       } else if (c < ' ') {
         throw syntaxError("Unterminated string");
-      } else {
+      }
+      if (sb != null) {
         sb.append(c);
       }
       advance();
     }
-    return sb.toString();
   }
 
   private char readUnicodeEscape() throws IOException {
