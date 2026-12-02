@@ -21,9 +21,8 @@ class BuddyInfoTest extends CITagsProviderTest {
 
   @Override
   Map<String, String> buildRemoteGitInfoMismatchLocalGit() {
-    Map<String, String> map = new HashMap<>();
-    map.put(BUDDY, "true");
-    map.put(BuddyInfo.BUDDY_GIT_COMMIT, "0000000000000000000000000000000000000000");
+    Map<String, String> map = buildRemoteGitInfoEmpty();
+    map.put(BuddyInfo.BUDDY_GIT_COMMIT, REMOTE_COMMIT_SHA);
     return map;
   }
 

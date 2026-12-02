@@ -21,20 +21,8 @@ class AwsCodePipelineInfoTest extends CITagsProviderTest {
   }
 
   @Override
-  Map<String, String> buildRemoteGitInfoMismatchLocalGit() {
-    Map<String, String> map = new HashMap<>();
-    map.put(AWS_CODEPIPELINE, "codepipeline");
-    return map;
-  }
-
-  @Override
   Path getWorkspacePath() {
     return null;
-  }
-
-  @Override
-  boolean isWorkspaceAwareCi() {
-    return false;
   }
 
   @Override

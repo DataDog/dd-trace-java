@@ -21,9 +21,8 @@ class CodefreshInfoTest extends CITagsProviderTest {
 
   @Override
   Map<String, String> buildRemoteGitInfoMismatchLocalGit() {
-    Map<String, String> map = new HashMap<>();
-    map.put(CODEFRESH, "true");
-    map.put(CodefreshInfo.CF_REVISION, "0000000000000000000000000000000000000000");
+    Map<String, String> map = buildRemoteGitInfoEmpty();
+    map.put(CodefreshInfo.CF_REVISION, REMOTE_COMMIT_SHA);
     return map;
   }
 

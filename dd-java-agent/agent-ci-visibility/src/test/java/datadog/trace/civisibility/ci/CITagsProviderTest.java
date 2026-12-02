@@ -41,6 +41,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,6 +55,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 abstract class CITagsProviderTest {
   static final String CI_WORKSPACE_PATH_FOR_TESTS = "ci/ci_workspace_for_tests";
   static final String GIT_FOLDER_FOR_TESTS = "git_folder_for_tests";
+
+  /** Remote commit SHA that does not match the local fixture commit. */
+  static final String REMOTE_COMMIT_SHA = "0000000000000000000000000000000000000000";
 
   private static final String LOCAL_REPOSITORY_URL = "https://some-host/some-user/some-repo.git";
 
@@ -162,18 +166,22 @@ abstract class CITagsProviderTest {
   }
 
   @Test
-  void testAvoidSettingLocalGitInfoIfRemoteCommitDoesNotMatch() {
+  void testAvoidSettingLocalGitInfoIfRemoteCommitDoesNotMatch()
+      throws IOException, TimeoutException, InterruptedException {
     assumeTrue(isCi() && isRemoteCommitSupported());
     buildRemoteGitInfoMismatchLocalGit().forEach(env::set);
 
-    Map<String, String> tags = buildCiTagsWithoutPullRequest();
+    // point the git client at the fixture, so that providers without a workspace read it too
+    String localGitFolder = Paths.get(localFSGitWorkspace, GIT_FOLDER_FOR_TESTS).toString();
+    CIInfo ciInfo = createCiProviderInfo().buildCIInfo();
+    Map<String, String> tags =
+        ciTagsProvider(stubGitClientFactory(localGitFolder))
+            .getCiTags(ciInfo, PullRequestInfo.EMPTY);
 
-    if (isWorkspaceAwareCi()) {
-      // repository URL and branch can only come from the local workspace
-      assertEquals(LOCAL_REPOSITORY_URL, tags.get(GIT_REPOSITORY_URL));
-      assertEquals("master", tags.get(GIT_BRANCH));
-    }
-    assertEquals("0000000000000000000000000000000000000000", tags.get(GIT_COMMIT_SHA));
+    // repository URL and branch come from the local fixture, the commit SHA from the provider
+    assertEquals(LOCAL_REPOSITORY_URL, tags.get(GIT_REPOSITORY_URL));
+    assertEquals("master", tags.get(GIT_BRANCH));
+    assertEquals(REMOTE_COMMIT_SHA, tags.get(GIT_COMMIT_SHA));
     assertNull(tags.get(GIT_COMMIT_AUTHOR_NAME));
     assertNull(tags.get(GIT_COMMIT_AUTHOR_EMAIL));
     assertNull(tags.get(GIT_COMMIT_AUTHOR_DATE));
@@ -194,18 +202,31 @@ abstract class CITagsProviderTest {
   }
 
   CITagsProvider ciTagsProvider() {
+    return ciTagsProvider(stubGitClientFactory());
+  }
+
+  private CITagsProvider ciTagsProvider(GitClient.Factory gitClientFactory) {
     GitInfoProvider gitInfoProvider = new GitInfoProvider();
     gitInfoProvider.registerGitInfoBuilder(new UserSuppliedGitInfoBuilder());
     gitInfoProvider.registerGitInfoBuilder(
         new CIProviderGitInfoBuilder(Config.get(), new CiEnvironmentImpl(env.getAll())));
     gitInfoProvider.registerGitInfoBuilder(
-        new CILocalGitInfoBuilder(stubGitClientFactory(), GIT_FOLDER_FOR_TESTS));
+        new CILocalGitInfoBuilder(gitClientFactory, GIT_FOLDER_FOR_TESTS));
     return new CITagsProvider(gitInfoProvider);
   }
 
   static GitClient.Factory stubGitClientFactory() {
     GitClient.Factory gitClientFactory = mock(GitClient.Factory.class);
     when(gitClientFactory.create(any())).thenReturn(mock(GitClient.class));
+    return gitClientFactory;
+  }
+
+  private static GitClient.Factory stubGitClientFactory(String gitFolder)
+      throws IOException, TimeoutException, InterruptedException {
+    GitClient gitClient = mock(GitClient.class);
+    when(gitClient.getGitFolder()).thenReturn(gitFolder);
+    GitClient.Factory gitClientFactory = mock(GitClient.Factory.class);
+    when(gitClientFactory.create(any())).thenReturn(gitClient);
     return gitClientFactory;
   }
 

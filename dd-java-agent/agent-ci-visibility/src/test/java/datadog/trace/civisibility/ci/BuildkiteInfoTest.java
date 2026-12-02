@@ -23,10 +23,8 @@ class BuildkiteInfoTest extends CITagsProviderTest {
 
   @Override
   Map<String, String> buildRemoteGitInfoMismatchLocalGit() {
-    Map<String, String> map = new HashMap<>();
-    map.put(BUILDKITE, "true");
-    map.put(BUILDKITE_WORKSPACE_PATH, localFSGitWorkspace);
-    map.put(BuildkiteInfo.BUILDKITE_GIT_COMMIT, "0000000000000000000000000000000000000000");
+    Map<String, String> map = buildRemoteGitInfoEmpty();
+    map.put(BuildkiteInfo.BUILDKITE_GIT_COMMIT, REMOTE_COMMIT_SHA);
     return map;
   }
 }

@@ -23,10 +23,8 @@ class TravisInfoTest extends CITagsProviderTest {
 
   @Override
   Map<String, String> buildRemoteGitInfoMismatchLocalGit() {
-    Map<String, String> map = new HashMap<>();
-    map.put(TRAVIS, "true");
-    map.put(TRAVIS_WORKSPACE_PATH, localFSGitWorkspace);
-    map.put(TravisInfo.TRAVIS_GIT_COMMIT, "0000000000000000000000000000000000000000");
+    Map<String, String> map = buildRemoteGitInfoEmpty();
+    map.put(TravisInfo.TRAVIS_GIT_COMMIT, REMOTE_COMMIT_SHA);
     return map;
   }
 }

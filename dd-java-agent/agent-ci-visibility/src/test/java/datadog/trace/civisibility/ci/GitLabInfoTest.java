@@ -23,10 +23,8 @@ class GitLabInfoTest extends CITagsProviderTest {
 
   @Override
   Map<String, String> buildRemoteGitInfoMismatchLocalGit() {
-    Map<String, String> map = new HashMap<>();
-    map.put(GITLAB, "true");
-    map.put(GITLAB_WORKSPACE_PATH, localFSGitWorkspace);
-    map.put(GitLabInfo.GITLAB_GIT_COMMIT, "0000000000000000000000000000000000000000");
+    Map<String, String> map = buildRemoteGitInfoEmpty();
+    map.put(GitLabInfo.GITLAB_GIT_COMMIT, REMOTE_COMMIT_SHA);
     return map;
   }
 }

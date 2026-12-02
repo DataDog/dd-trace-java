@@ -23,11 +23,8 @@ class AzurePipelinesInfoTest extends CITagsProviderTest {
 
   @Override
   Map<String, String> buildRemoteGitInfoMismatchLocalGit() {
-    Map<String, String> map = new HashMap<>();
-    map.put(AZURE, "true");
-    map.put(AZURE_WORKSPACE_PATH, localFSGitWorkspace);
-    map.put(
-        AzurePipelinesInfo.AZURE_BUILD_SOURCEVERSION, "0000000000000000000000000000000000000000");
+    Map<String, String> map = buildRemoteGitInfoEmpty();
+    map.put(AzurePipelinesInfo.AZURE_BUILD_SOURCEVERSION, REMOTE_COMMIT_SHA);
     return map;
   }
 }

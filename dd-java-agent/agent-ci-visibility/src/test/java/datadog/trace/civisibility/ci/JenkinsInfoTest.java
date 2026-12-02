@@ -23,10 +23,8 @@ class JenkinsInfoTest extends CITagsProviderTest {
 
   @Override
   Map<String, String> buildRemoteGitInfoMismatchLocalGit() {
-    Map<String, String> map = new HashMap<>();
-    map.put(JENKINS, "true");
-    map.put(JENKINS_WORKSPACE_PATH, localFSGitWorkspace);
-    map.put(JenkinsInfo.JENKINS_GIT_COMMIT, "0000000000000000000000000000000000000000");
+    Map<String, String> map = buildRemoteGitInfoEmpty();
+    map.put(JenkinsInfo.JENKINS_GIT_COMMIT, REMOTE_COMMIT_SHA);
     return map;
   }
 }

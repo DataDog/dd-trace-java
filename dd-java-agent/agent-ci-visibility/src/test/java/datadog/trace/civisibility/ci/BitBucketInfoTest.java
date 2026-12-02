@@ -23,10 +23,8 @@ class BitBucketInfoTest extends CITagsProviderTest {
 
   @Override
   Map<String, String> buildRemoteGitInfoMismatchLocalGit() {
-    Map<String, String> map = new HashMap<>();
-    map.put(BITBUCKET, "true");
-    map.put(BITBUCKET_WORKSPACE_PATH, localFSGitWorkspace);
-    map.put(BitBucketInfo.BITBUCKET_GIT_COMMIT, "0000000000000000000000000000000000000000");
+    Map<String, String> map = buildRemoteGitInfoEmpty();
+    map.put(BitBucketInfo.BITBUCKET_GIT_COMMIT, REMOTE_COMMIT_SHA);
     return map;
   }
 }

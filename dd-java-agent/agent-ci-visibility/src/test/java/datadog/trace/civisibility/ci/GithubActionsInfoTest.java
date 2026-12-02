@@ -52,10 +52,8 @@ class GithubActionsInfoTest extends CITagsProviderTest {
 
   @Override
   Map<String, String> buildRemoteGitInfoMismatchLocalGit() {
-    Map<String, String> map = new HashMap<>();
-    map.put(GHACTIONS, "true");
-    map.put(GHACTIONS_WORKSPACE_PATH, localFSGitWorkspace);
-    map.put(GHACTIONS_SHA, "0000000000000000000000000000000000000000");
+    Map<String, String> map = buildRemoteGitInfoEmpty();
+    map.put(GHACTIONS_SHA, REMOTE_COMMIT_SHA);
     return map;
   }
 

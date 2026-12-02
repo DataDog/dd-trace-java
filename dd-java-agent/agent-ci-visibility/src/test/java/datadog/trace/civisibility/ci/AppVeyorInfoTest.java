@@ -23,11 +23,10 @@ class AppVeyorInfoTest extends CITagsProviderTest {
 
   @Override
   Map<String, String> buildRemoteGitInfoMismatchLocalGit() {
-    Map<String, String> map = new HashMap<>();
-    map.put(APPVEYOR, "true");
-    map.put(APPVEYOR_WORKSPACE_PATH, localFSGitWorkspace);
+    Map<String, String> map = buildRemoteGitInfoEmpty();
+    // AppVeyor only reads the commit SHA for supported repository providers
     map.put(AppVeyorInfo.APPVEYOR_REPO_PROVIDER, "github");
-    map.put(AppVeyorInfo.APPVEYOR_REPO_COMMIT, "0000000000000000000000000000000000000000");
+    map.put(AppVeyorInfo.APPVEYOR_REPO_COMMIT, REMOTE_COMMIT_SHA);
     return map;
   }
 }

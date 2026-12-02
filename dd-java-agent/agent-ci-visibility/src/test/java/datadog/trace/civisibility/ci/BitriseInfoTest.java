@@ -23,10 +23,8 @@ class BitriseInfoTest extends CITagsProviderTest {
 
   @Override
   Map<String, String> buildRemoteGitInfoMismatchLocalGit() {
-    Map<String, String> map = new HashMap<>();
-    map.put(BITRISE, "true");
-    map.put(BITRISE_WORKSPACE_PATH, localFSGitWorkspace);
-    map.put(BitriseInfo.BITRISE_GIT_COMMIT, "0000000000000000000000000000000000000000");
+    Map<String, String> map = buildRemoteGitInfoEmpty();
+    map.put(BitriseInfo.BITRISE_GIT_COMMIT, REMOTE_COMMIT_SHA);
     return map;
   }
 }

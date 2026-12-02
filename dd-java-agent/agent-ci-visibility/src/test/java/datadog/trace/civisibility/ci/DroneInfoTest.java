@@ -23,10 +23,8 @@ class DroneInfoTest extends CITagsProviderTest {
 
   @Override
   Map<String, String> buildRemoteGitInfoMismatchLocalGit() {
-    Map<String, String> map = new HashMap<>();
-    map.put(DRONE, "true");
-    map.put(DRONE_WORKSPACE, localFSGitWorkspace);
-    map.put(DroneInfo.DRONE_COMMIT_SHA, "0000000000000000000000000000000000000000");
+    Map<String, String> map = buildRemoteGitInfoEmpty();
+    map.put(DroneInfo.DRONE_COMMIT_SHA, REMOTE_COMMIT_SHA);
     return map;
   }
 }
