@@ -71,6 +71,34 @@ public class Cases {
     }
   }
 
+  /** A stream() override that adds an operation: not a plain head, so the real stream runs. */
+  static final class MappedStreamList<E> extends ArrayList<E> {
+    MappedStreamList(Collection<E> c) {
+      super(c);
+    }
+
+    @Override
+    public Stream<E> stream() {
+      LOG.add("stream()+map");
+      return super.stream().map(x -> x);
+    }
+  }
+
+  /** A map built on AbstractMap, standing in for library maps such as protobuf's. */
+  static final class DelegatingMap<K, V> extends java.util.AbstractMap<K, V> {
+    final Map<K, V> delegate;
+
+    DelegatingMap(Map<K, V> delegate) {
+      this.delegate = delegate;
+    }
+
+    @Override
+    public java.util.Set<Map.Entry<K, V>> entrySet() {
+      LOG.add("entrySet()");
+      return delegate.entrySet();
+    }
+  }
+
   static Map<Integer, Integer> filled(Map<Integer, Integer> map) {
     for (int i = 1; i <= 6; i++) {
       map.put(i, i * 10);
@@ -517,6 +545,9 @@ public class Cases {
     sources.put("LinkedList", () -> new LinkedList<>(nums()));
     sources.put("LoggingList(fallback)", () -> new LoggingList<>(nums()));
     sources.put("MyColl(fallback)", MyColl::new);
+    sources.put("MappedStreamList(fallback)", () -> new MappedStreamList<>(nums()));
+    sources.put(
+        "DelegatingMap.values", () -> new DelegatingMap<>(filled(new LinkedHashMap<>())).values());
     sources.put("unmodifiable(ArrayList)", () -> Collections.unmodifiableList(nums()));
     sources.put(
         "unmodifiable(LoggingList, fallback)",
