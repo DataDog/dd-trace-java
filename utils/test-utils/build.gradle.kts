@@ -42,9 +42,11 @@ dependencies {
   compileOnly(libs.junit.platform.launcher)
   compileOnly(libs.logback.core)
   compileOnly(libs.logback.classic)
+  compileOnly(libs.testcontainers)
 
   compileOnly(libs.bundles.groovy)
   compileOnly(libs.bundles.spock)
 
   testImplementation(libs.junit.platform.launcher)
+  testImplementation(libs.testcontainers)
 }

@@ -229,6 +229,19 @@ that reproduced the failure and normal JIT execution.
 
 ## Tests that use containers
 
+Testcontainers tries the local Unix socket in the active Docker context when
+Gradle runs tests, including IDE runs delegated to Gradle and runs launched
+through Gradle Connector. The same detection applies when a test harness uses
+the project's test runtime classpath. Select the context with
+`docker context use <name>` or set `DOCKER_CONTEXT` in the test JVM's environment.
+Explicit Testcontainers host settings such as `DOCKER_HOST` take precedence and
+can also be used to connect to a remote daemon.
+
+When Testcontainers selects the context socket on macOS, Ryuk mounts
+`/var/run/docker.sock` inside the Docker VM. Set
+`TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE` if the daemon uses a different socket
+path.
+
 > [!IMPORTANT]
 > Don't use image name in Test Container constructors like `new CassandraContainer("cassandra:4")`,
 > or `new GenericContainer("icr.io/appcafe/websphere-traditional:latest")`. Image tags can change.
