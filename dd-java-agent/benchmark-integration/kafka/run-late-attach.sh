@@ -60,6 +60,20 @@ EOF
   for v in "$@"; do echo "variant $v"; done
 } > "$results/config.txt"
 
+# Without an Agent on TRACE_AGENT_PORT, every trace send would fail; start a stub that accepts them
+# (AgentStub.java), unless something already listens there.
+stub_pid=""
+if ! (exec 3<>"/dev/tcp/127.0.0.1/$TRACE_AGENT_PORT") 2>/dev/null; then
+  java "$script_dir/AgentStub.java" "$TRACE_AGENT_PORT" > "$results/agent-stub.log" 2>&1 &
+  stub_pid=$!
+  trap '[ -n "$stub_pid" ] && kill "$stub_pid" 2>/dev/null || true' EXIT
+  for _ in $(seq 1 30); do
+    (exec 3<>"/dev/tcp/127.0.0.1/$TRACE_AGENT_PORT") 2>/dev/null && break
+    sleep 1
+  done
+  log "no Agent on port $TRACE_AGENT_PORT; started a stub (pid $stub_pid)"
+fi
+
 # JDK 21+ warns on a dynamically loaded agent unless it's allowed up front; earlier JDKs reject the
 # flag.
 java_major="$(java -XshowSettings:properties -version 2>&1 \
