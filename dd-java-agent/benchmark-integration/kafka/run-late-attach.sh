@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Late-attach benchmark: starts a consumer with no agent, lets it warm up, attaches each variant's
+# agent to the running JVM, and keeps consuming past the consumer's next periodic metadata refresh.
+# It records throughput per second and the JIT's invalidations, to show what attaching costs a
+# warm application and whether anything throws compiled code away again later, after warm-up.
+#
+#   ./run-late-attach.sh NoAgent master=path/a.jar candidate=path/b.jar ...
+#
+# Needs the broker and the prefilled topic from broker.sh / prefill.sh. NoAgent runs the same
+# consumer without attaching, as the drift baseline.
+#
+# Each run writes, under RESULTS_DIR/runs:
+#   <tag>.csv       throughput per second of JVM uptime
+#   <tag>.events    when the attach landed, and RecordHeaderAccess state changes (#13737 only)
+#   <tag>.jit       -XX:+PrintCompilation output (made-not-entrant lines are the invalidations)
+#   <tag>.metadata  the consumer's metadata updates (Kafka's DEBUG log), in JVM uptime ms
+#
+# Env: ATTACH_AFTER (60, seconds of warm-up before attaching), DURATION (480, seconds per run; it
+# must reach past ATTACH_AFTER + METADATA_MAX_AGE_MS to see the refresh), METADATA_MAX_AGE_MS
+# (300000, Kafka's default), HEAP (256m), REPS (3), RESULTS_DIR. The consumer's JDK is the one
+# common.sh picks; the kafka-clients-3.8 instrumentation needs 17+.
+set -euo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
+require_kafka
+[ "$#" -gt 0 ] || { echo "usage: $0 NoAgent label=agent.jar ..." >&2; exit 1; }
+
+attach_after="${ATTACH_AFTER:-60}"
+duration="${DURATION:-480}"
+max_age="${METADATA_MAX_AGE_MS:-300000}"
+heap="${HEAP:-256m}"
+if [ $((attach_after * 1000 + max_age)) -ge $((duration * 1000)) ]; then
+  log "ERROR: DURATION ($duration s) must exceed ATTACH_AFTER + METADATA_MAX_AGE_MS" \
+    "($attach_after s + $max_age ms) to reach the first refresh after the attach"
+  exit 1
+fi
+
+results="${RESULTS_DIR:-$WORK_DIR/results/late-attach-$(date +%Y%m%d-%H%M%S)}"
+mkdir -p "$results/runs"
+
+# Kafka's metadata updates, at DEBUG, timed in ms since log4j started (%r). The consumer logs its
+# JVM uptime through the same logger at startup, so the analysis can shift %r onto uptime.
+log4j_config="$results/late-attach-log4j.properties"
+cat > "$log4j_config" <<'EOF'
+log4j.rootLogger=WARN, stderr
+log4j.appender.stderr=org.apache.log4j.ConsoleAppender
+log4j.appender.stderr.layout=org.apache.log4j.PatternLayout
+log4j.appender.stderr.layout.ConversionPattern=[%d] %p %m (%c)%n
+log4j.appender.stderr.Target=System.err
+log4j.logger.org.apache.kafka.clients.Metadata=DEBUG, metadata
+log4j.additivity.org.apache.kafka.clients.Metadata=false
+log4j.appender.metadata=org.apache.log4j.FileAppender
+log4j.appender.metadata.File=${late.attach.metadata.file}
+log4j.appender.metadata.layout=org.apache.log4j.PatternLayout
+log4j.appender.metadata.layout.ConversionPattern=%r %m%n
+EOF
+
+{
+  echo "attach_after=$attach_after duration=$duration metadata_max_age_ms=$max_age heap=$heap"
+  java -version 2>&1 | head -1
+  for v in "$@"; do echo "variant $v"; done
+} > "$results/config.txt"
+
+# JDK 21+ warns on a dynamically loaded agent unless it's allowed up front; earlier JDKs reject the
+# flag.
+java_major="$(java -XshowSettings:properties -version 2>&1 \
+  | awk -F' = ' '/java.specification.version/ {print $2}')"
+dynamic_agent_opt=""
+if [ "${java_major%%.*}" -ge 21 ] 2>/dev/null; then
+  dynamic_agent_opt="-XX:+EnableDynamicAgentLoading"
+fi
+
+variants=("$@")
+n=${#variants[@]}
+for rep in $(seq 1 "${REPS:-3}"); do
+  rot=$(((rep - 1) % n))
+  order=("${variants[@]:$rot}" "${variants[@]:0:$rot}")
+  for v in "${order[@]}"; do
+    parse_variant "$v"
+    tag="r$rep-$VARIANT_LABEL"
+    run="$results/runs/$tag"
+    # The agent's settings go in as system properties at JVM start: the tracer reads them when it
+    # initializes after the attach. -javaagent is dropped, since the agent arrives later.
+    agent_props=""
+    if [ "$VARIANT_JAR" != NoAgent ]; then
+      agent_props="$(variant_opts "$VARIANT_JAR" | sed 's/-javaagent:[^ ]*//')"
+    fi
+    log "$tag: warm-up ${attach_after}s, then attach; run ${duration}s"
+    # shellcheck disable=SC2086 # agent_props is a list of JVM options
+    java "-Xms$heap" "-Xmx$heap" -XX:+PrintCompilation $dynamic_agent_opt \
+      "-Xlog:gc:file=$run.gc" "-Dlog4j.configuration=file:$log4j_config" \
+      "-Dlate.attach.metadata.file=$run.metadata" $agent_props \
+      -cp "$KAFKA_HOME/libs/*" "$script_dir/LateAttachConsumer.java" \
+      "$BOOTSTRAP" "$CONSUME_TOPIC" "$duration" "$max_age" "$run.csv" "$run.events" \
+      > "$run.jit" 2> "$run.err" &
+    pid=$!
+    if [ "$VARIANT_JAR" != NoAgent ]; then
+      sleep "$attach_after"
+      if ! java "$script_dir/Attach.java" "$pid" "$VARIANT_JAR" >> "$run.err" 2>&1; then
+        log "FAIL $tag: attach failed (see $run.err)"
+      fi
+    fi
+    status=0
+    wait "$pid" || status=$?
+    if [ "$status" -ne 0 ]; then
+      log "FAIL $tag: consumer exit $status (see $run.err)"
+    fi
+  done
+done
+log "results: $results"
+java "$script_dir/AnalyzeLateAttach.java" "$results"
