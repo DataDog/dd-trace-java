@@ -19,7 +19,9 @@ internal abstract class MuzzleTaskPlannerService : BuildService<BuildServicePara
   private data class VersionQuery(
     val group: String?,
     val module: String?,
-    val repositories: List<Triple<String, String, String>>
+    val repositories: List<Triple<String, String, String>>,
+    val versions: String? = "[,)",
+    val classifier: String? = null
   )
 
   private val versionLists = mutableMapOf<VersionQuery, Provider<List<String>>>()
@@ -38,8 +40,22 @@ internal abstract class MuzzleTaskPlannerService : BuildService<BuildServicePara
     return planner.plan(directives)
   }
 
+  private fun versionList(query: VersionQuery, providers: ProviderFactory): Provider<List<String>> = versionLists.getOrPut(query) {
+    providers.of(MuzzleVersionsValueSource::class.java) {
+      parameters.directive.set(
+        MuzzleDirective().apply {
+          group = query.group
+          module = query.module
+          classifier = query.classifier
+          versions = query.versions
+          additionalRepositories = query.repositories.toMutableList()
+        }
+      )
+    }
+  }
+
   /**
-   * Shares providers so cache validation performs one lookup per artifact and repository set.
+   * Shares a published version list per artifact and repository set, with range-specific lookups when needed.
    * Version-list changes invalidate the graph; unchanged lists reuse its already sampled checks.
    */
   @Synchronized
@@ -51,21 +67,13 @@ internal abstract class MuzzleTaskPlannerService : BuildService<BuildServicePara
       val constraint = versionScheme.parseVersionConstraint(directive.versions)
       val versions = constraint.version?.let { listOf(it) } ?: run {
         val key = VersionQuery(directive.group, directive.module, directive.additionalRepositories.toList())
-        val publishedVersions = versionLists.getOrPut(key) {
-          providers.of(MuzzleVersionsValueSource::class.java) {
-            parameters.directive.set(
-              MuzzleDirective().apply {
-                group = key.group
-                module = key.module
-                versions = "[,)"
-                additionalRepositories = key.repositories.toMutableList()
-              }
-            )
-          }
+        val publishedVersions = versionList(key, providers).get().map { versionScheme.parseVersion(it) }
+        publishedVersions.filter { constraint.containsVersion(it) }.ifEmpty {
+          // Partial metadata may omit this range. Resolve it directly so the Maven retries can refresh it.
+          versionList(key.copy(versions = directive.versions, classifier = directive.classifier), providers)
+            .get().map { versionScheme.parseVersion(it) }
         }
-        publishedVersions.get().map { versionScheme.parseVersion(it) }.filter { constraint.containsVersion(it) }
       }
-      check(versions.isNotEmpty()) { "Muzzle version range resolution failed for $artifact: no matching versions" }
       return VersionRangeResult(VersionRangeRequest().setArtifact(artifact)).setVersions(versions)
     }
 

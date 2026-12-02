@@ -134,6 +134,55 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
   }
 
   @Test
+  fun `cached planning retries a range missing from shared metadata`() {
+    val repository = createMavenRepoFixture()
+    val metadataPath = "com/example/test/shared-lib/maven-metadata.xml"
+    val metadata = repository.repoDir.resolve(metadataPath)
+    repository.publishVersions("com.example.test", "shared-lib", listOf("1.0.0"))
+    val staleMetadata = metadata.readText()
+    repository.publishVersions("com.example.test", "shared-lib", listOf("2.0.0"))
+    val freshMetadata = metadata.readText()
+
+    val metadataRequests = AtomicInteger()
+    MockWebServer().use { server ->
+      server.setDispatcher(object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+          if (request.path != "/$metadataPath") {
+            return MockResponse().setResponseCode(404)
+          }
+          // Return stale metadata for the shared lookup and the first range lookup.
+          val requestNumber = metadataRequests.incrementAndGet()
+          return MockResponse().setBody(if (requestNumber % 3 == 0) freshMetadata else staleMetadata)
+        }
+      })
+      server.start(InetAddress.getByName("127.0.0.1"), 0)
+      val script = """
+        plugins { id("java"); id("dd-trace-java.muzzle") }
+        repositories { maven { url = uri("${repository.repoUrl}") } }
+        muzzle {
+          pass { group = "com.example.test"; module = "shared-lib"; versions = "[2.0,3.0)" }
+        }
+      """
+      writeProject(script)
+      addSubproject("dd-java-agent:instrumentation:other", script)
+      val environment = mapOf("MAVEN_REPOSITORY_PROXY" to "http://127.0.0.1:${server.port}/")
+      val args = arrayOf("muzzle", "--dry-run", "--parallel", "--configuration-cache")
+
+      val first = run(*args, env = environment)
+      assertThat(first.output).contains("Configuration cache entry stored", "BUILD SUCCESSFUL")
+      for (module in listOf("demo", "other")) {
+        assertThat(first.output)
+          .contains(":dd-java-agent:instrumentation:$module:muzzle-AssertPass-com.example.test-shared-lib-2.0.0 SKIPPED")
+      }
+      assertThat(metadataRequests.get()).isEqualTo(3)
+
+      val second = run(*args, env = environment)
+      assertThat(second.output).contains("Reusing configuration cache", "BUILD SUCCESSFUL")
+      assertThat(metadataRequests.get()).isEqualTo(6)
+    }
+  }
+
+  @Test
   fun `shared planning keeps module repositories separate`() {
     val empty = createMavenRepoFixture()
     val first = MavenRepoFixture(projectDir.resolve("first-repository"))
