@@ -131,6 +131,7 @@ public class ClientStreamListenerImplInstrumentation
                       GrpcClientDecorator.LISTENER_IMPL, GrpcClientDecorator.LOGICAL_TASK)
                   .get(listener);
           if (call != null) {
+            ((LogicalTask) call).markRemoteOutput();
             return LogicalTasks.attachRemoteCall(span, (LogicalTask) call);
           }
         }

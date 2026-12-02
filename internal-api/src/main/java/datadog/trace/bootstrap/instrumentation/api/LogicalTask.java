@@ -37,6 +37,8 @@ public final class LogicalTask {
   private volatile int children;
   private volatile String taskType;
   private volatile String poolId;
+  // a remote call delivered a response message: a later request from its consumer gates the call
+  private volatile boolean remoteOutput;
 
   private LogicalTask(LogicalTraceState trace, LogicalTask parent, long readyTicks, int id) {
     this.trace = trace;
@@ -86,6 +88,18 @@ public final class LogicalTask {
   public boolean isRemoteCall() {
     String type = taskType;
     return ownsSegments() && type != null && type.startsWith(LogicalTasks.REMOTE_CALL_PREFIX);
+  }
+
+  /** Records that this remote call delivered a response message. */
+  public void markRemoteOutput() {
+    if (!remoteOutput) {
+      remoteOutput = true;
+    }
+  }
+
+  /** Whether this remote call delivered a response message ({@link #markRemoteOutput}). */
+  public boolean hasRemoteOutput() {
+    return remoteOutput;
   }
 
   /** Whether this task runs under its parent's id and has no segments of its own. */

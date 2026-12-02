@@ -5,6 +5,7 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.COMPLETE;
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.FORK;
+import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.JOIN_AND;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -23,7 +24,9 @@ import io.grpc.Server;
 import io.grpc.ServerServiceDefinition;
 import io.grpc.netty.NettyChannelBuilder;
 import io.grpc.netty.NettyServerBuilder;
+import io.grpc.stub.ClientCallStreamObserver;
 import io.grpc.stub.ClientCalls;
+import io.grpc.stub.ClientResponseObserver;
 import io.grpc.stub.ServerCalls;
 import io.grpc.stub.StreamObserver;
 import io.netty.channel.EventLoopGroup;
@@ -276,6 +279,39 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void consumerRequestingTheNextMessageJoinsTheCall() throws Exception {
+    messages = 5;
+    long trace = underRoot(() -> manualFlowStream(7L));
+
+    int call = sink.taskIdsOfType(trace, STREAM_TYPE).get(0);
+    List<List<Long>> requests = new ArrayList<>();
+    for (List<Long> e : sink.edges(trace)) {
+      if (e.get(2) == JOIN_AND && e.get(1) == call) {
+        requests.add(e);
+      }
+    }
+    assertTrue(
+        requests.size() >= messages - 1, "a request per consumed message: " + sink.edges(trace));
+    for (List<Long> e : requests) {
+      assertTrue(
+          e.get(0) != call && e.get(0) != ROOT && e.get(0) != 0,
+          "from the consumer task that asked: " + sink.describe(trace));
+    }
+  }
+
+  @Test
+  void automaticFlowControlAddsNoJoinIntoTheCall() throws Exception {
+    messages = 5;
+    long trace = underRoot(() -> stream(8L));
+
+    int call = sink.taskIdsOfType(trace, STREAM_TYPE).get(0);
+    for (List<Long> e : sink.edges(trace)) {
+      assertFalse(
+          e.get(1) == call && e.get(2) != FORK, "an input into the call: " + sink.edges(trace));
+    }
+  }
+
+  @Test
   void callOfAnUnsampledTraceGetsNoTask() throws Exception {
     LogicalTasks.uninstall((LogicalTasks) engine);
     LogicalTasks unsampled = new LogicalTasks(sink, 0.0, 5000, SECONDS.toNanos(60));
@@ -318,6 +354,45 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
     CompletableFuture<Long> result = new CompletableFuture<>();
     ClientCalls.asyncServerStreamingCall(
         channel.newCall(STREAM, CallOptions.DEFAULT), request, completingObserver(result));
+    return result;
+  }
+
+  /**
+   * A streaming call with manual flow control: each message is handed to a consumer on the stage
+   * pool, which asks for the next one when it is done with it.
+   */
+  CompletableFuture<Long> manualFlowStream(long request) {
+    CompletableFuture<Long> result = new CompletableFuture<>();
+    ClientCalls.asyncServerStreamingCall(
+        channel.newCall(STREAM, CallOptions.DEFAULT),
+        request,
+        new ClientResponseObserver<Long, Long>() {
+          private volatile ClientCallStreamObserver<Long> requests;
+
+          @Override
+          public void beforeStart(ClientCallStreamObserver<Long> stream) {
+            requests = stream;
+            stream.disableAutoRequestWithInitial(1);
+          }
+
+          @Override
+          public void onNext(Long value) {
+            stagePool.execute(() -> {
+              sleep(3);
+              requests.request(1);
+            });
+          }
+
+          @Override
+          public void onError(Throwable error) {
+            result.completeExceptionally(error);
+          }
+
+          @Override
+          public void onCompleted() {
+            result.complete(0L);
+          }
+        });
     return result;
   }
 

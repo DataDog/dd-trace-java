@@ -57,6 +57,11 @@ public final class ClientCallImplInstrumentation
             .and(takesArguments(int.class))
             .or(isMethod().and(named("halfClose").and(takesArguments(0)))),
         getClass().getName() + "$ActivateSpan");
+    if (LogicalTasks.CONFIGURED) {
+      transformer.applyAdvice(
+          named("request").and(isMethod()).and(takesArguments(int.class)),
+          getClass().getName() + "$RequestLogicalTask");
+    }
     transformer.applyAdvice(
         named("sendMessage").and(isMethod()), getClass().getName() + "$SendMessage");
     transformer.applyAdvice(
@@ -158,6 +163,22 @@ public final class ClientCallImplInstrumentation
     public static void after(@Advice.Enter ContextScope scope) {
       if (null != scope) {
         scope.close();
+      }
+    }
+  }
+
+  /** CPA only: a consumer's flow-control request gates the call's next message. */
+  public static final class RequestLogicalTask {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static void before(@Advice.This ClientCall<?, ?> call) {
+      if (LogicalTasks.mayRunSampledTask()) {
+        Object task =
+            InstrumentationContext.get(
+                    GrpcClientDecorator.CLIENT_CALL_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+                .get(call);
+        if (task != null) {
+          LogicalTasks.onRemoteCallRequest((LogicalTask) task);
+        }
       }
     }
   }

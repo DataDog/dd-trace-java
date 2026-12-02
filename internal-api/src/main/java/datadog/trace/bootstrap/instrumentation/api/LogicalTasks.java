@@ -436,6 +436,23 @@ public final class LogicalTasks implements LogicalTaskApi {
     return Context.current().with(span).with(LogicalTask.CONTEXT_KEY, call).attach();
   }
 
+  /**
+   * The calling thread's task asks the remote call {@code call} for more messages (flow control).
+   * Once the call delivered a message, a request from another task gates it: a JOIN_AND edge from
+   * that task into the call, so the time the call waited for the request is not remote time. The
+   * initial request, and requests the call's own deliveries make (automatic flow control), add
+   * none.
+   */
+  public static void onRemoteCallRequest(LogicalTask call) {
+    if (!call.hasRemoteOutput()) {
+      return;
+    }
+    LogicalTask current = currentTask();
+    if (current != null && current.trace() == call.trace() && current.id() != call.id()) {
+      call.trace().emitEdge(current.id(), call.id(), LogicalTaskSink.JOIN_AND);
+    }
+  }
+
   /** Names the task carried by {@code continuation} after the object it was captured for. */
   public static void describe(ContextContinuation continuation, Object task) {
     if (CONFIGURED && continuation instanceof LogicalTask.Holder && task != null) {
