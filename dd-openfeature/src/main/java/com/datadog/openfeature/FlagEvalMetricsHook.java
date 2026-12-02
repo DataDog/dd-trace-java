@@ -6,6 +6,7 @@ import dev.openfeature.sdk.FlagEvaluationDetails;
 import dev.openfeature.sdk.Hook;
 import dev.openfeature.sdk.HookContext;
 import dev.openfeature.sdk.ImmutableMetadata;
+import dev.openfeature.sdk.Reason;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -57,13 +58,15 @@ class FlagEvalMetricsHook implements Hook<Object> {
     }
     try {
       String flagKey = details.getFlagKey();
-      String variant = details.getVariant();
       String reason = details.getReason();
       ErrorCode errorCode = details.getErrorCode();
+      // An application hook can reject a resolved assignment while its metadata remains present.
+      boolean failed = errorCode != null || Reason.ERROR.name().equals(reason);
+      String variant = failed ? null : details.getVariant();
 
       String allocationKey = null;
       ImmutableMetadata metadata = details.getFlagMetadata();
-      if (metadata != null) {
+      if (!failed && metadata != null) {
         allocationKey = metadata.getString("allocationKey");
       }
 
