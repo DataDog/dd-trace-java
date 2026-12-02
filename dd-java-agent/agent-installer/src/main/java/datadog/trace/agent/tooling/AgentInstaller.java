@@ -37,6 +37,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.agent.builder.AgentBuilder;
@@ -89,6 +90,21 @@ public class AgentInstaller {
     } catch (Throwable e) {
       log.debug("Stream fusion disabled: can't restrict it to unnamed modules", e);
       return null;
+    }
+  }
+
+  /**
+   * Lets stream fusion read the collection inside an unmodifiable wrapper, so wrappers of trusted
+   * collections are fused instead of falling back. If this fails, wrappers keep falling back.
+   */
+  @SuppressWarnings("unchecked")
+  private static void openJavaUtilForStreamFusion(Instrumentation inst) {
+    try {
+      Class<?> access =
+          Class.forName("datadog.trace.bootstrap.jit.StreamFusionModuleAccess", true, null);
+      ((Consumer<Instrumentation>) access.getConstructor().newInstance()).accept(inst);
+    } catch (Throwable e) {
+      log.debug("Stream fusion can't read unmodifiable wrappers; they won't be fused", e);
     }
   }
 
@@ -216,6 +232,9 @@ public class AgentInstaller {
     }
 
     if (InstrumenterConfig.get().isStreamFusionEnabled()) {
+      if (JavaVirtualMachine.isJavaVersionAtLeast(9)) {
+        openJavaUtilForStreamFusion(inst); // before any fused pipeline can run
+      }
       ClassFileTransformer streamFusion = streamFusionTransformer();
       if (streamFusion != null) {
         // retransformation-incapable, so it sees application classes before ByteBuddy does
