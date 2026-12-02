@@ -30,6 +30,12 @@ public class EchoBean implements Echo {
     return downstream.read() + "|" + diagnosticIds();
   }
 
+  /** Has no span of its own: forwards the T3 call it received to the next JVM. */
+  @Override
+  public String relay() {
+    return CorrelationIdentifier.getTraceId() + "|" + downstream.read();
+  }
+
   @Override
   public String untraced() {
     return CorrelationIdentifier.getTraceId();

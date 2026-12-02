@@ -98,6 +98,7 @@ class WebLogicT3SmokeTest {
       assertEquals(
           sorted(
               "probe.caller",
+              "probe.relay.caller",
               "probe.failure",
               "probe.async.caller",
               "probe.async.void.caller",
@@ -114,12 +115,14 @@ class WebLogicT3SmokeTest {
               "probe.async.chain"),
           sorted(names(first)));
       assertEquals(
-          sorted("probe.read", "probe.read", "probe.read", "probe.async.leaf"),
+          sorted("probe.read", "probe.read", "probe.read", "probe.read", "probe.async.leaf"),
           sorted(names(second)));
 
       // Synchronous call across two T3 hops.
       JsonNode nested = child(first, "probe.nested", named(caller, "probe.caller"));
       child(second, "probe.read", nested);
+      // The first JVM has no span of its own and forwards the trace it received.
+      child(second, "probe.read", named(caller, "probe.relay.caller"));
       // @Asynchronous with a Future result: WebLogic completes it on the T3 request thread.
       JsonNode asyncNested =
           child(first, "probe.async.nested", named(caller, "probe.async.caller"));
