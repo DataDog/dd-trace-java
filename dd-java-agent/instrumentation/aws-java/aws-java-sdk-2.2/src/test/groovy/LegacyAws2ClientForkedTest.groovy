@@ -2,6 +2,7 @@ import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.api.DDSpanTypes
 import datadog.trace.bootstrap.instrumentation.api.Tags
 import datadog.trace.instrumentation.aws.ExpectedQueryParams
+import groovy.json.JsonOutput
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
 import software.amazon.awssdk.core.ResponseInputStream
@@ -10,6 +11,7 @@ import software.amazon.awssdk.core.exception.SdkClientException
 import software.amazon.awssdk.core.interceptor.Context
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes
 import software.amazon.awssdk.core.interceptor.ExecutionInterceptor
+import software.amazon.awssdk.core.retry.RetryPolicy
 import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.http.apache.ApacheHttpClient
 import software.amazon.awssdk.regions.Region
@@ -69,7 +71,14 @@ class LegacyAws2ClientForkedTest extends InstrumentationSpecification {
   def server = httpServer {
     handlers {
       all {
-        response.status(200).send(responseBody.get())
+        def body = responseBody.get()
+        // SDK 2.21.18+ calls SQS with the JSON protocol: reply with the fields of the XML body as JSON
+        if (request.getHeader("X-Amz-Target")?.startsWith("AmazonSQS")) {
+          def fields = body.findAll(/<(\w+)>([^<]+)<\/\1>/) { all, name, value -> [name, value] }.collectEntries()
+          response.status(200).addHeader("x-amzn-RequestId", fields.RequestId).send(JsonOutput.toJson(fields))
+        } else {
+          response.status(200).send(body)
+        }
       }
     }
   }
@@ -154,7 +163,7 @@ class LegacyAws2ClientForkedTest extends InstrumentationSpecification {
               "aws.stream.name" "somestream"
               "streamname" "somestream"
             }
-            urlTags("${server.address}${path}", ExpectedQueryParams.getExpectedQueryParams(operation))
+            urlTags("${server.address}${Aws2ClientTest.awsSpanPath(service, path)}", server.lastRequest.headers.get("X-Amz-Target") ? null : ExpectedQueryParams.getExpectedQueryParams(operation))
             defaultTags()
           }
         }
@@ -183,9 +192,9 @@ class LegacyAws2ClientForkedTest extends InstrumentationSpecification {
 
     where:
     service    | operation           | ddService      | method | path                  | requestId                              | builder                  | call                                                                                                                                                            | body
-    "S3"       | "CreateBucket"      | "java-aws-sdk" | "PUT"  | "/somebucket"         | "UNKNOWN"                              | S3Client.builder()       | { c -> c.createBucket(CreateBucketRequest.builder().bucket("somebucket").build()) }                                                                             | ""
-    "S3"       | "GetObject"         | "java-aws-sdk" | "GET"  | "/somebucket/somekey" | "UNKNOWN"                              | S3Client.builder()       | { c -> c.getObject(GetObjectRequest.builder().bucket("somebucket").key("somekey").build()) }                                                                    | ""
-    "S3"       | "PutObject"         | "java-aws-sdk" | "PUT"  | "/somebucket/somekey" | "UNKNOWN"                              | S3Client.builder()       | { c -> c.putObject(PutObjectRequest.builder().bucket("somebucket").key("somekey").storageClass(StorageClass.GLACIER).build(), RequestBody.fromString("body")) } | "body"
+    "S3"       | "CreateBucket"      | "java-aws-sdk" | "PUT"  | "/somebucket"         | "UNKNOWN"                              | S3Client.builder().serviceConfiguration { it.pathStyleAccessEnabled(true) } | { c -> c.createBucket(CreateBucketRequest.builder().bucket("somebucket").build()) }                                                                             | ""
+    "S3"       | "GetObject"         | "java-aws-sdk" | "GET"  | "/somebucket/somekey" | "UNKNOWN"                              | S3Client.builder().serviceConfiguration { it.pathStyleAccessEnabled(true) } | { c -> c.getObject(GetObjectRequest.builder().bucket("somebucket").key("somekey").build()) }                                                                    | ""
+    "S3"       | "PutObject"         | "java-aws-sdk" | "PUT"  | "/somebucket/somekey" | "UNKNOWN"                              | S3Client.builder().serviceConfiguration { it.pathStyleAccessEnabled(true) } | { c -> c.putObject(PutObjectRequest.builder().bucket("somebucket").key("somekey").storageClass(StorageClass.GLACIER).build(), RequestBody.fromString("body")) } | "body"
     "DynamoDb" | "CreateTable"       | "java-aws-sdk" | "POST" | "/"                   | "UNKNOWN"                              | DynamoDbClient.builder() | { c -> c.createTable(CreateTableRequest.builder().tableName("sometable").build()) }                                                                             | ""
     "DynamoDb" | "GetItem"           | "java-aws-sdk" | "POST" | "/"                   | "UNKNOWN"                              | DynamoDbClient.builder() | { c -> c.getItem(GetItemRequest.builder().tableName("sometable").key(["attribute": AttributeValue.builder().s("somevalue").build()]).build()) }                 | ""
     "DynamoDb" | "UpdateItem"        | "java-aws-sdk" | "POST" | "/"                   | "UNKNOWN"                              | DynamoDbClient.builder() | { c -> c.updateItem(UpdateItemRequest.builder().tableName("sometable").key(["attribute": AttributeValue.builder().s("somevalue").build()]).build()) }           | ""
@@ -295,7 +304,7 @@ class LegacyAws2ClientForkedTest extends InstrumentationSpecification {
               "aws.stream.name" "somestream"
               "streamname" "somestream"
             }
-            urlTags("${server.address}${path}", ExpectedQueryParams.getExpectedQueryParams(operation))
+            urlTags("${server.address}${Aws2ClientTest.awsSpanPath(service, path)}", server.lastRequest.headers.get("X-Amz-Target") ? null : ExpectedQueryParams.getExpectedQueryParams(operation))
             defaultTags()
           }
         }
@@ -328,8 +337,8 @@ class LegacyAws2ClientForkedTest extends InstrumentationSpecification {
 
     where:
     service    | operation           | ddService      | method | path                  | requestId                              | builder                       | call                                                                                                                             | body
-    "S3"       | "CreateBucket"      | "java-aws-sdk" | "PUT"  | "/somebucket"         | "UNKNOWN"                              | S3AsyncClient.builder()       | { c -> c.createBucket(CreateBucketRequest.builder().bucket("somebucket").build()) }                                              | ""
-    "S3"       | "GetObject"         | "java-aws-sdk" | "GET"  | "/somebucket/somekey" | "UNKNOWN"                              | S3AsyncClient.builder()       | { c -> c.getObject(GetObjectRequest.builder().bucket("somebucket").key("somekey").build(), AsyncResponseTransformer.toBytes()) } | "1234567890"
+    "S3"       | "CreateBucket"      | "java-aws-sdk" | "PUT"  | "/somebucket"         | "UNKNOWN"                              | S3AsyncClient.builder().serviceConfiguration { it.pathStyleAccessEnabled(true) } | { c -> c.createBucket(CreateBucketRequest.builder().bucket("somebucket").build()) }                                              | ""
+    "S3"       | "GetObject"         | "java-aws-sdk" | "GET"  | "/somebucket/somekey" | "UNKNOWN"                              | S3AsyncClient.builder().serviceConfiguration { it.pathStyleAccessEnabled(true) } | { c -> c.getObject(GetObjectRequest.builder().bucket("somebucket").key("somekey").build(), AsyncResponseTransformer.toBytes()) } | "1234567890"
     "DynamoDb" | "CreateTable"       | "java-aws-sdk" | "POST" | "/"                   | "UNKNOWN"                              | DynamoDbAsyncClient.builder() | { c -> c.createTable(CreateTableRequest.builder().tableName("sometable").build()) }                                              | ""
     "DynamoDb" | "GetItem"           | "java-aws-sdk" | "POST" | "/"                   | "UNKNOWN"                              | DynamoDbAsyncClient.builder() | { c -> c.getItem(GetItemRequest.builder().tableName("sometable").key(["attribute": AttributeValue.builder().s("somevalue").build()]).build()) }       | ""
     "DynamoDb" | "UpdateItem"        | "java-aws-sdk" | "POST" | "/"                   | "UNKNOWN"                              | DynamoDbAsyncClient.builder() | { c -> c.updateItem(UpdateItemRequest.builder().tableName("sometable").key(["attribute": AttributeValue.builder().s("somevalue").build()]).build()) } | ""
@@ -384,10 +393,12 @@ class LegacyAws2ClientForkedTest extends InstrumentationSpecification {
       }
     }
     def client = S3Client.builder()
+      .serviceConfiguration { it.pathStyleAccessEnabled(true) }
       .endpointOverride(server.address)
       .region(Region.AP_NORTHEAST_1)
       .credentialsProvider(CREDENTIALS_PROVIDER)
       .httpClientBuilder(ApacheHttpClient.builder().socketTimeout(Duration.ofMillis(50)))
+      .overrideConfiguration { it.retryPolicy(RetryPolicy.builder().numRetries(3).build()) }
       .build()
 
     when:
@@ -410,7 +421,7 @@ class LegacyAws2ClientForkedTest extends InstrumentationSpecification {
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_CLIENT
             "$Tags.PEER_HOSTNAME" "localhost"
             "$Tags.PEER_PORT" server.address.port
-            "$Tags.HTTP_URL" "$server.address/somebucket/somekey"
+            "$Tags.HTTP_URL" "$server.address${Aws2ClientTest.awsSpanPath("S3", "/somebucket/somekey")}"
             "$Tags.HTTP_METHOD" "GET"
             "aws.service" "S3"
             "aws_service" "S3"
@@ -419,7 +430,7 @@ class LegacyAws2ClientForkedTest extends InstrumentationSpecification {
             "aws.bucket.name" "somebucket"
             "bucketname" "somebucket"
             "aws.object.key" "somekey"
-            errorTags SdkClientException, "Unable to execute HTTP request: Read timed out"
+            errorTags SdkClientException, ~/Unable to execute HTTP request: Read timed out/
             defaultTags()
           }
         }
