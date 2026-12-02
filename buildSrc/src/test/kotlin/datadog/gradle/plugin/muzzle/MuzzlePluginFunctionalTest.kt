@@ -66,10 +66,11 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
     assertThat(result.task(":dd-java-agent:instrumentation:demo:muzzle-AssertPass-core-jdk")?.outcome).isEqualTo(SUCCESS)
   }
 
-  @Test
-  fun `matching modules share Maven metadata within each build`() {
+  @ParameterizedTest
+  @ValueSource(strings = ["--no-configuration-cache", "--configuration-cache"])
+  fun `matching modules share Maven metadata within each build`(cacheFlag: String) {
     val repository = createMavenRepoFixture()
-    repository.publishVersions("com.example.test", "shared-lib", listOf("1.0.0", "2.0.0"))
+    repository.publishVersions("com.example.test", "shared-lib", listOf("1.0.0", "2.0.0", "3.0.0"))
     val metadataRequests = AtomicInteger()
     MockWebServer().use { server ->
       server.setDispatcher(object : Dispatcher() {
@@ -89,29 +90,46 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
       server.start(InetAddress.getByName("127.0.0.1"), 0)
       val script = """
         plugins { id("java"); id("dd-trace-java.muzzle") }
+        repositories { maven { url = uri("${repository.repoUrl}") } }
         muzzle {
           pass { group = "com.example.test"; module = "shared-lib"; versions = "[1.0,3.0)" }
         }
       """
       writeProject(script)
-      addSubproject("dd-java-agent:instrumentation:other", script)
+      addSubproject("dd-java-agent:instrumentation:other", script.replace("[1.0,3.0)", "[1.0,4.0)"))
       val env = mapOf("MAVEN_REPOSITORY_PROXY" to "http://127.0.0.1:${server.port}/")
 
       val unrelated = run(":dd-java-agent:instrumentation:demo:tasks", "--all", env = env)
       assertThat(unrelated.output).contains("BUILD SUCCESSFUL").doesNotContain("muzzle-end")
       assertThat(metadataRequests.get()).isZero()
 
-      repeat(2) { build ->
-        val result = run("muzzle", "--dry-run", "--parallel", env = env)
-        assertThat(result.output).contains("BUILD SUCCESSFUL")
+      fun assertChecks(output: String, versions: List<String>) {
         for (module in listOf("demo", "other")) {
-          for (version in listOf("1.0.0", "2.0.0")) {
-            assertThat(result.output)
+          for (version in versions) {
+            assertThat(output)
               .contains(":dd-java-agent:instrumentation:$module:muzzle-AssertPass-com.example.test-shared-lib-$version SKIPPED")
           }
         }
-        assertThat(metadataRequests.get()).isEqualTo(build + 1)
+        assertThat(output)
+          .contains(":dd-java-agent:instrumentation:other:muzzle-AssertPass-com.example.test-shared-lib-3.0.0 SKIPPED")
+          .doesNotContain(":dd-java-agent:instrumentation:demo:muzzle-AssertPass-com.example.test-shared-lib-3.0.0")
       }
+
+      repeat(2) { build ->
+        val result = run("muzzle", "--dry-run", "--parallel", cacheFlag, "--configuration-cache-problems=fail", env = env)
+        assertThat(result.output).contains("BUILD SUCCESSFUL")
+        assertChecks(result.output, listOf("1.0.0", "2.0.0"))
+        assertThat(metadataRequests.get()).isEqualTo(build + 1)
+        if (cacheFlag == "--configuration-cache" && build == 1) {
+          assertThat(result.output).contains("Reusing configuration cache")
+        }
+      }
+      repository.publishVersions("com.example.test", "shared-lib", listOf("2.1.0"))
+      val refreshed = run("muzzle", "--dry-run", "--parallel", cacheFlag, "--configuration-cache-problems=fail", env = env)
+      assertThat(refreshed.output).contains("BUILD SUCCESSFUL").doesNotContain("Reusing configuration cache")
+      assertChecks(refreshed.output, listOf("1.0.0", "2.0.0", "2.1.0"))
+      // A cache miss revalidates the old input and then obtains a fresh provider for the new graph.
+      assertThat(metadataRequests.get()).isEqualTo(if (cacheFlag == "--configuration-cache") 4 else 3)
     }
   }
 

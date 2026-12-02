@@ -1,7 +1,5 @@
 package datadog.gradle.plugin.muzzle
 
-import datadog.gradle.plugin.muzzle.planner.MuzzlePlanningRequest
-import datadog.gradle.plugin.muzzle.planner.MuzzlePlansValueSource
 import datadog.gradle.plugin.muzzle.planner.MuzzleTaskPlan
 import datadog.gradle.plugin.muzzle.planner.MuzzleTaskPlannerService
 import datadog.gradle.plugin.muzzle.tasks.MuzzleEndTask
@@ -9,7 +7,6 @@ import datadog.gradle.plugin.muzzle.tasks.MuzzleGenerateReportTask
 import datadog.gradle.plugin.muzzle.tasks.MuzzleGetReferencesTask
 import datadog.gradle.plugin.muzzle.tasks.MuzzleTask
 import org.eclipse.aether.artifact.Artifact
-import org.eclipse.aether.artifact.DefaultArtifact
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -25,7 +22,6 @@ import org.gradle.kotlin.dsl.project
 import org.gradle.kotlin.dsl.register
 import org.gradle.kotlin.dsl.withType
 import javax.inject.Inject
-import kotlin.random.Random
 
 /**
  * muzzle task plugin which runs muzzle validation against a range of dependencies.
@@ -150,28 +146,13 @@ class MuzzlePlugin @Inject constructor(private val buildFeatures: BuildFeatures)
   }
 
   private fun muzzlePlans(project: Project, directives: List<MuzzleDirective>): List<MuzzleTaskPlan> {
-    if (!buildFeatures.configurationCache.active.get()) {
-      return project.gradle.sharedServices
-        .registerIfAbsent("datadogMuzzleTaskPlanners", MuzzleTaskPlannerService::class.java)
-        .get().plan(directives)
-    }
-
-    // Only selected modules become cache inputs; revalidate their coordinates on cache reuse.
-    val plans = project.providers.of(MuzzlePlansValueSource::class.java) {
-      parameters.requests.set(listOf(MuzzlePlanningRequest(project.path, directives)))
-      parameters.samplingSeed.set(Random.nextLong())
-    }.get()
-    return plans.map { plan ->
-      val original = directives[plan.directiveIndex]
-      val directive = if (plan.assertPass == original.assertPass) {
-        original
-      } else {
-        original.inverse(requireNotNull(plan.version))
-      }
-      val artifact = plan.version?.let {
-        DefaultArtifact(directive.group, directive.module, directive.classifier ?: "", "jar", it)
-      }
-      MuzzleTaskPlan(directive, artifact)
+    val planner = project.gradle.sharedServices
+      .registerIfAbsent("datadogMuzzleTaskPlanners", MuzzleTaskPlannerService::class.java)
+      .get()
+    return if (buildFeatures.configurationCache.active.get()) {
+      planner.plan(directives, project.providers)
+    } else {
+      planner.plan(directives)
     }
   }
 
