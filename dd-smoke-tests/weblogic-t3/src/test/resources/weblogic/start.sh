@@ -20,8 +20,11 @@ export DD_APPSEC_ENABLED=false
 export DD_TRACE_STARTUP_LOGS=false
 
 mkdir classes
-javac -cp "agent.jar:$wls/wlthint3client.jar:$ejb" -d classes Caller.java Echo.java EchoBean.java Lookup.java
-jar cf /tmp/echo.jar -C classes probe/Echo.class -C classes probe/EchoBean.class -C classes probe/Lookup.class
+javac -cp "agent.jar:$wls/wlthint3client.jar:$ejb" -d classes Caller.java Echo.java EchoBean.java Lookup.java \
+  AsyncCaller.java AsyncEcho.java AsyncEchoBean.java
+jar cf /tmp/echo.jar -C classes probe/Echo.class -C classes probe/EchoBean.class -C classes probe/Lookup.class \
+  -C classes probe/AsyncEcho.class -C classes probe/AsyncEchoBean.class \
+  -C classes 'probe/AsyncEchoBean$Task.class'
 
 start_domain() {
   local service=$1 port=$2
@@ -54,3 +57,5 @@ start_domain first 7001
 start_domain second 7002
 java -Xmx128m -Xverify:all -javaagent:/tmp/agent.jar -Ddd.service=caller \
   -cp "classes:$wls/wlthint3client.jar" probe.Caller
+java -Xmx128m -javaagent:/tmp/agent.jar -Ddd.service=caller \
+  -cp "classes:$wls/wlthint3client.jar" probe.AsyncCaller

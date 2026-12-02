@@ -27,6 +27,7 @@ public class Caller {
     Echo server = Lookup.echo("t3://127.0.0.1:7001");
     server.prepare("t3://127.0.0.1:7002");
     nested(server);
+    relay(server);
     failure(server);
     if (!"0".equals(server.untraced())) {
       throw new AssertionError("untraced call inherited context");
@@ -70,6 +71,16 @@ public class Caller {
     }
     System.out.println("Oracle ECID preserved and RID advanced across both T3 hops");
     assertCarrierCleared();
+  }
+
+  /** The first JVM has no span of its own and must still forward the caller's trace. */
+  @Trace(operationName = "probe.relay.caller")
+  public static void relay(Echo server) {
+    String expected = CorrelationIdentifier.getTraceId();
+    String[] observed = server.relay().split("\\|", -1);
+    if ("0".equals(expected) || !expected.equals(observed[0]) || !expected.equals(observed[1])) {
+      throw new AssertionError("relay without a local span lost the trace: " + observed[1]);
+    }
   }
 
   @Trace(operationName = "probe.failure")

@@ -12,5 +12,7 @@ public interface Echo {
 
   String untraced();
 
+  String relay();
+
   void fail(String traceId);
 }
