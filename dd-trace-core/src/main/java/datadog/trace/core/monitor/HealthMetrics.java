@@ -87,6 +87,14 @@ public abstract class HealthMetrics implements AutoCloseable {
       final int traceCount, final int sizeInBytes, final RemoteApi.Response response) {}
 
   /**
+   * Whether this sink reports the export hooks below. When it doesn't, {@link
+   * ExportRecorder#create} returns {@link ExportRecorder#NO_OP} so sends skip the timing work.
+   */
+  public boolean recordsExports() {
+    return false;
+  }
+
+  /**
    * Reports that {@code exporter} started sending {@code itemCount} items. Called through {@link
    * ExportRecorder}, which pairs it with exactly one {@link #onExportEnd}.
    */
