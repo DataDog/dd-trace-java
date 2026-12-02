@@ -51,6 +51,7 @@ extra["excludedClassesInstructionCoverage"] = listOf(
 
 dependencies {
   compileOnly(project(":components:annotations"))
+  api(project(":components:config"))
   implementation(project(":components:environment"))
   implementation(project(":dd-trace-api"))
   api(project(":utils:filesystem-utils"))

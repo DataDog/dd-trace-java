@@ -198,6 +198,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
 
+import datadog.config.ConfigOrigin;
 import datadog.environment.EnvironmentVariables;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorImpl;
 import datadog.trace.bootstrap.config.provider.AgentArgsInjector;
