@@ -1,5 +1,6 @@
 package datadog.trace.bootstrap.config.provider;
 
+import static datadog.config.internal.ValueParsing.parseEnum;
 import static datadog.trace.api.ConfigSetting.ABSENT_SEQ_ID;
 import static datadog.trace.api.ConfigSetting.NON_DEFAULT_SEQ_ID;
 import static datadog.trace.api.config.GeneralConfig.CONFIGURATION_FILE;
@@ -21,7 +22,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
@@ -155,8 +155,7 @@ public final class ConfigProvider {
     String value = getStringInternal(key);
     if (null != value) {
       try {
-        // replace invalid characters with _ and make sure it's upper-case before converting
-        return Enum.valueOf(enumType, value.replace('/', '_').toUpperCase(Locale.ROOT));
+        return parseEnum(enumType, value);
       } catch (Exception ignoreAndUseDefault) {
         log.debug("failed to parse {} for {}, defaulting to {}", value, key, defaultValue);
       }
@@ -373,7 +372,7 @@ public final class ConfigProvider {
   }
 
   public List<String> getSpacedList(String key) {
-    return ConfigConverter.parseList(getString(key), " ");
+    return ConfigConverter.parseList(getString(key), ' ');
   }
 
   public Map<String, String> getMergedMap(String key, String... aliases) {
