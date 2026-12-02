@@ -1,12 +1,16 @@
 package datadog.trace.instrumentation.java.completablefuture;
 
+import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static datadog.trace.instrumentation.java.completablefuture.CompletableFutureUniCompletionInstrumentation.ADVICE_BASE;
 import static datadog.trace.instrumentation.java.completablefuture.CompletableFutureUniCompletionInstrumentation.COMPLETABLE_FUTURE;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
+import static net.bytebuddy.matcher.ElementMatchers.isPrivate;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.isStatic;
 import static net.bytebuddy.matcher.ElementMatchers.not;
+import static net.bytebuddy.matcher.ElementMatchers.returns;
+import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.bootstrap.InstrumentationContext;
@@ -23,7 +27,8 @@ import net.bytebuddy.matcher.ElementMatcher;
  * {@link CompletableFutureUniCompletionInstrumentation}; these hooks only add COMPLETE / JOIN_AND /
  * JOIN_OR edges from their inputs, so nothing is counted twice and private relays stay hidden. An
  * input completed later reports its completer through a dependent, so {@code complete*} is not
- * hooked. Blocking {@code join} / {@code get} calls split the waiting task's segment. Each stage
+ * hooked. A {@code join} / {@code get} that waits splits the waiting task's segment; it is hooked
+ * in the private methods only the pending path calls, so a done future runs no advice. Each stage
  * advice only holds the {@link LogicalTasks#mayRunSampledTask} gate inline, so a thread that runs
  * no sampled task skips the context lookup and the combinators stay small enough for C2 to inline.
  * Non-async stages on inputs done at entry skip the gate too ({@code CompletableFutureAdvice}).
@@ -64,7 +69,7 @@ public final class CompletableFutureCombinatorInstrumentation
     transformer.applyAdvice(
         publicMethod("applyToEitherAsync", "acceptEitherAsync", "runAfterEitherAsync"),
         name + "$EitherStage");
-    transformer.applyAdvice(publicMethod("join", "get"), name + "$Wait");
+    transformer.applyAdvice(pendingWaitMethods(), name + "$Wait");
     transformer.applyAdvice(
         isMethod().and(isPublic()).and(isStatic()).and(namedOneOf("allOf")), name + "$AllOf");
     transformer.applyAdvice(
@@ -73,6 +78,19 @@ public final class CompletableFutureCombinatorInstrumentation
 
   private static ElementMatcher<MethodDescription> publicMethod(String... names) {
     return isMethod().and(isPublic()).and(not(isStatic())).and(namedOneOf(names));
+  }
+
+  /**
+   * {@code waitingGet(boolean)} and {@code timedGet(long)}: {@code join} and both {@code get} call
+   * them only when the result is not set (JDK 8 to 27). A JDK without them keeps no wait hook.
+   */
+  public static ElementMatcher.Junction<MethodDescription> pendingWaitMethods() {
+    ElementMatcher.Junction<MethodDescription> privateWait =
+        isMethod().and(isPrivate()).and(not(isStatic())).and(returns(Object.class));
+    return privateWait
+        .and(named("waitingGet"))
+        .and(takesArguments(boolean.class))
+        .or(privateWait.and(named("timedGet")).and(takesArguments(long.class)));
   }
 
   public static final class UniStage {
@@ -125,14 +143,15 @@ public final class CompletableFutureCombinatorInstrumentation
   }
 
   /**
-   * A blocking {@code join} / {@code get} on a pending future: the waiting task's segment ends
-   * before it parks and reopens after it returns, with edges from the future's producers. A traced
-   * platform thread is not counted in its root's {@code activeCount} meanwhile.
+   * A blocking {@code join} / {@code get} on a pending future ({@link #pendingWaitMethods}): the
+   * waiting task's segment ends before it parks and reopens after it returns, with edges from the
+   * future's producers. A traced platform thread is not counted in its root's {@code activeCount}
+   * meanwhile.
    */
   public static final class Wait {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static Object enter(@Advice.This CompletableFuture<?> future) {
-      // a done future returns at once: check it before any thread lookup
+      // done since join / get read the result: it returns at once, so no thread lookup
       return LogicalTasks.CONFIGURED && !future.isDone() ? LogicalTasks.enterWait() : null;
     }
 
