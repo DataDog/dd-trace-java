@@ -2361,7 +2361,7 @@
         "version": "A",
         "type": "string",
         "default": null,
-        "aliases": ["DD_DOGSTATSD_HOST"]
+        "aliases": []
       }
     ],
     "DD_JMXFETCH_STATSD_PORT": [
@@ -2369,7 +2369,7 @@
         "version": "A",
         "type": "int",
         "default": null,
-        "aliases": ["DD_DOGSTATSD_PORT"]
+        "aliases": []
       }
     ],
     "DD_KAFKA_CLIENT_BASE64_DECODING_ENABLED": [

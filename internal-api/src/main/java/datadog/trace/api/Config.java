@@ -2371,23 +2371,36 @@ public class Config {
         configProvider.getInteger(JMX_FETCH_INITIAL_REFRESH_BEANS_PERIOD);
     jmxFetchRefreshBeansPeriod = configProvider.getInteger(JMX_FETCH_REFRESH_BEANS_PERIOD);
 
-    Integer statsdPort = configProvider.getInteger(JMX_FETCH_STATSD_PORT, DOGSTATSD_PORT);
-    String statsdHost =
-        configProvider.getString(
-            JMX_FETCH_STATSD_HOST,
-            // default to agent host if an explicit port has been set
-            null != statsdPort && statsdPort > 0 ? agentHost : null,
-            DOGSTATSD_HOST);
+    // StatsD endpoint precedence, highest first:
+    //   1. DD_JMXFETCH_STATSD_HOST/PORT (Java-specific, the documented UDS workaround)
+    //   2. DD_DOGSTATSD_URL (injected by the Admission Controller in socket and csi modes)
+    //   3. DD_DOGSTATSD_HOST/PORT
+    //   4. auto-detected /var/run/datadog/dsd.socket, then DD_AGENT_HOST (see
+    // DDAgentStatsDConnection)
+    // This matches the other tracers, which all rank DD_DOGSTATSD_URL above DD_DOGSTATSD_HOST/PORT.
+    // Health metrics keep their own DD_TRACE_HEALTH_METRICS_STATSD_HOST/PORT override on top.
+    String statsdHost = configProvider.getString(JMX_FETCH_STATSD_HOST);
+    Integer statsdPort = configProvider.getInteger(JMX_FETCH_STATSD_PORT);
+    String[] dogStatsDUrl = null;
     if (null == statsdHost && null == statsdPort) {
-      // DD_DOGSTATSD_URL is what the Admission Controller injects in socket and csi modes. Only use
-      // it when no explicit StatsD host or port is set, so existing configurations keep winning.
-      String dogStatsDUrl = configProvider.getString(DOGSTATSD_URL);
-      if (null != dogStatsDUrl) {
-        String[] hostAndPort = parseDogStatsDUrl(dogStatsDUrl);
-        if (null != hostAndPort) {
-          statsdHost = hostAndPort[0];
-          statsdPort = null != hostAndPort[1] ? Integer.valueOf(hostAndPort[1]) : null;
-        }
+      String dogStatsDUrlValue = configProvider.getString(DOGSTATSD_URL);
+      if (null != dogStatsDUrlValue) {
+        dogStatsDUrl = parseDogStatsDUrl(dogStatsDUrlValue);
+      }
+    }
+    if (null != dogStatsDUrl) {
+      statsdHost = dogStatsDUrl[0];
+      statsdPort = null != dogStatsDUrl[1] ? Integer.valueOf(dogStatsDUrl[1]) : null;
+    } else {
+      if (null == statsdPort) {
+        statsdPort = configProvider.getInteger(DOGSTATSD_PORT);
+      }
+      if (null == statsdHost) {
+        statsdHost = configProvider.getString(DOGSTATSD_HOST);
+      }
+      if (null == statsdHost && null != statsdPort && statsdPort > 0) {
+        // default to agent host if an explicit port has been set
+        statsdHost = agentHost;
       }
     }
     jmxFetchStatsdHost = statsdHost;

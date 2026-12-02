@@ -1,0 +1,124 @@
+package datadog.trace.api;
+
+import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_HOST;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import datadog.trace.test.junit.utils.config.WithConfigExtension;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * StatsD endpoint resolution with {@code DD_DOGSTATSD_URL}. Uses environment variables because that
+ * is how the Admission Controller configures pods, and because environment lookups also resolve
+ * registry aliases.
+ */
+@ExtendWith(WithConfigExtension.class)
+class ConfigDogStatsDUrlTest {
+
+  private static final String CSI_DOGSTATSD_URL = "unix:///var/run/datadog/dsd/dsd.socket";
+
+  private static void env(String name, String value) {
+    WithConfigExtension.injectEnvConfig(name, value, false);
+  }
+
+  private static void assertStatsd(String expectedHost, Integer expectedPort) {
+    assertEquals(expectedHost, Config.get().getJmxFetchStatsdHost());
+    assertEquals(expectedPort, Config.get().getJmxFetchStatsdPort());
+  }
+
+  @Test
+  void csiDefaultsUseInjectedSocket() {
+    env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
+
+    assertStatsd(CSI_DOGSTATSD_URL, 0);
+  }
+
+  @Test
+  void urlTakesPrecedenceOverDogStatsDPort() {
+    env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
+    env("DD_DOGSTATSD_PORT", "8125");
+
+    assertStatsd(CSI_DOGSTATSD_URL, 0);
+  }
+
+  @Test
+  void urlTakesPrecedenceOverDogStatsDHost() {
+    env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
+    env("DD_DOGSTATSD_HOST", "10.0.0.9");
+
+    assertStatsd(CSI_DOGSTATSD_URL, 0);
+  }
+
+  @Test
+  void jmxFetchWorkaroundTakesPrecedenceOverUrl() {
+    env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
+    env("DD_JMXFETCH_STATSD_HOST", "unix:///custom/dsd.socket");
+    env("DD_JMXFETCH_STATSD_PORT", "0");
+
+    assertStatsd("unix:///custom/dsd.socket", 0);
+  }
+
+  @Test
+  void jmxFetchPortTakesPrecedenceOverUrl() {
+    env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
+    env("DD_JMXFETCH_STATSD_PORT", "9125");
+
+    assertStatsd(DEFAULT_AGENT_HOST, 9125);
+  }
+
+  @Test
+  void hostipModeLeavesHostForAutoDetection() {
+    env("DD_AGENT_HOST", "10.0.0.7");
+
+    assertStatsd(null, null);
+  }
+
+  @Test
+  void withoutUrlDogStatsDHostAndPortAreUsed() {
+    env("DD_DOGSTATSD_HOST", "10.0.0.9");
+    env("DD_DOGSTATSD_PORT", "9125");
+
+    assertStatsd("10.0.0.9", 9125);
+  }
+
+  @Test
+  void withoutUrlDogStatsDPortDefaultsHostToAgentHost() {
+    env("DD_AGENT_HOST", "10.0.0.7");
+    env("DD_DOGSTATSD_PORT", "9125");
+
+    assertStatsd("10.0.0.7", 9125);
+  }
+
+  @Test
+  void udpUrlWithPort() {
+    env("DD_DOGSTATSD_URL", "udp://10.0.0.5:8126");
+
+    assertStatsd("10.0.0.5", 8126);
+  }
+
+  @Test
+  void udpUrlWithoutPortKeepsDefaultPort() {
+    env("DD_DOGSTATSD_URL", "udp://[::1]");
+
+    assertStatsd("::1", null);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"unix://", "http://localhost:8125", "udp://", "not a url"})
+  void unsupportedUrlFallsBackToDogStatsDHostAndPort(String url) {
+    env("DD_DOGSTATSD_URL", url);
+    env("DD_DOGSTATSD_PORT", "9125");
+
+    assertStatsd(DEFAULT_AGENT_HOST, 9125);
+  }
+
+  @Test
+  void systemPropertiesFollowTheSamePrecedence() {
+    WithConfigExtension.injectSysConfig("dd.dogstatsd.url", CSI_DOGSTATSD_URL, false);
+    WithConfigExtension.injectSysConfig("dd.dogstatsd.port", "8125", false);
+
+    assertStatsd(CSI_DOGSTATSD_URL, 0);
+  }
+}
