@@ -8,8 +8,7 @@ import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 
 /**
  * Continuation of a CPA-sampled trace. It carries the child task that the resumed work runs and
- * activates the captured context with that task, or the task it adopted, added under {@link
- * LogicalTask#CONTEXT_KEY}.
+ * activates the captured context with that task added under {@link LogicalTask#CONTEXT_KEY}.
  */
 final class LogicalScopeContinuation extends ScopeContinuation implements LogicalTask.Holder {
   private final LogicalTask task;
@@ -56,7 +55,7 @@ final class LogicalScopeContinuation extends ScopeContinuation implements Logica
       AgentSpan span = AgentSpan.fromContext(context);
       CharSequence operation = span != null ? span.getOperationName() : null;
       task.resolve(operation != null ? operation.toString() : "");
-      resumed = context.with(LogicalTask.CONTEXT_KEY, task.target());
+      resumed = context.with(LogicalTask.CONTEXT_KEY, task);
       taskContext = resumed;
     }
     return resumed;

@@ -146,8 +146,9 @@ public final class LogicalTask {
 
   /**
    * Makes a still-pending task run as {@code inner}, a task of the same trace whose work it wraps
-   * (an executor's runner or a virtual thread created for an already forked task): it gets no id
-   * and no FORK edge of its own, and resumed contexts carry the adopted task.
+   * (an executor's runner or a virtual thread created for an already forked task): it gets no FORK
+   * edge and reports the adopted task's id, but has no segments, so the adopted task's segments
+   * still start and end with its own activations.
    *
    * @return whether this task now runs as {@code inner}
    */
