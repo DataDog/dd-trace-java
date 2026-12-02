@@ -208,6 +208,19 @@ class JsonReaderTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"nope", "nul", "n", "NULL", "[nope]", "{\"key\":nope}"})
+  void testInvalidNullValue(String json) {
+    assertThrows(
+        IOException.class,
+        () -> {
+          try (JsonReader reader = new JsonReader(json)) {
+            reader.nextValue();
+          }
+        },
+        "Failed to detect invalid null value");
+  }
+
   @Test
   void testReadBoolean() {
     assertDoesNotThrow(
@@ -240,7 +253,8 @@ class JsonReaderTest {
 
   @Test
   void testStringEscaping() {
-    String json = "[\"\\\"\",\"\\\\\",\"\\/\",\"\\b\",\"\\f\",\"\\n\",\"\\r\",\"\\t\",\"\\u00C9\"]";
+    String json =
+        "[\"\\\"\",\"\\\\\",\"\\/\",\"\\b\",\"\\f\",\"\\n\",\"\\r\",\"\\t\",\"\\u00C9\",\"\\u00e9\"]";
     try (JsonReader reader = new JsonReader(json)) {
       reader.beginArray();
       assertEquals("\"", reader.nextString());
@@ -252,6 +266,7 @@ class JsonReaderTest {
       assertEquals("\r", reader.nextString());
       assertEquals("\t", reader.nextString());
       assertEquals("É", reader.nextString());
+      assertEquals("é", reader.nextString());
       reader.endArray();
     } catch (IOException e) {
       fail("Failed to read escaped JSON strings", e);
@@ -270,7 +285,11 @@ class JsonReaderTest {
         "3.142",
         "{}",
         "[]",
-        "\"\\uGHIJ\""
+        "\"\\uGHIJ\"",
+        "\"\\u12\"",
+        "\"\\u+0C9\"",
+        "\"\\u-0C9\"",
+        "\"\\u\uFF10\uFF10C9\""
       })
   void testInvalidString(String json) {
     assertThrows(

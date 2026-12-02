@@ -477,16 +477,31 @@ public class JsonReader implements AutoCloseable {
 
   private char readUnicodeEscape() throws IOException {
     advance(); // Skip 'u'
-    StringBuilder hex = new StringBuilder(4);
+    int value = 0;
     for (int i = 0; i < 4; i++) {
-      hex.append(peek());
+      char c = peek();
+      int digit = hexDigit(c);
+      if (digit < 0) {
+        throw unexpectedSyntaxError("hexadecimal digit", c);
+      }
+      value = (value << 4) | digit;
       advance();
     }
-    try {
-      return (char) Integer.parseInt(hex.toString(), 16);
-    } catch (NumberFormatException e) {
-      throw syntaxError("Invalid unicode escape sequence: \\u" + hex);
+    return (char) value;
+  }
+
+  /** Returns the value of an ASCII hexadecimal digit, or {@code -1} for any other character. */
+  private static int hexDigit(char c) {
+    if (c >= '0' && c <= '9') {
+      return c - '0';
     }
+    if (c >= 'a' && c <= 'f') {
+      return c - 'a' + 10;
+    }
+    if (c >= 'A' && c <= 'F') {
+      return c - 'A' + 10;
+    }
+    return -1;
   }
 
   private String readNumber() throws IOException {
