@@ -168,19 +168,23 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
     assertProcessed(before, 0, 4, 7);
   }
 
-  /** The OTLP writer passes {@code HealthMetrics.NO_OP} until it is wired to the tracer's. */
+  /** The OTLP writer reports the processor of the sink it is given, like the other writers. */
   @Test
-  void otlpWriterRecordsNothingByDefault() {
+  void otlpWriterReportsItsProcessor() {
+    OtlpSender sender = mock(OtlpSender.class);
+    when(sender.send(any())).thenReturn(RemoteApi.Response.success(200));
     Map<String, Long> before = processed();
-    OtlpWriter writer = OtlpWriter.builder().sender(mock(OtlpSender.class)).build();
+    OtlpWriter writer = OtlpWriter.builder().sender(sender).healthMetrics(sink).build();
     writer.start();
     try {
+      assertQueue(collect(), 1024, 0);
       writer.write(trace(USER_KEEP, 2));
-      assertQueue(collect(), 0, 0);
+      writer.flush();
     } finally {
       writer.close();
     }
-    assertProcessed(before, 0, 0, 0);
+    assertQueue(collect(), 0, 0);
+    assertProcessed(before, 2, 0, 0);
   }
 
   private TraceProcessingWorker worker(
