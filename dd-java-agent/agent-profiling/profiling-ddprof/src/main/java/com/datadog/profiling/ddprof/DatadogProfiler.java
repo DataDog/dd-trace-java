@@ -41,6 +41,7 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_QUEUEING_TIME_T
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_QUEUEING_TIME_THRESHOLD_MILLIS_DEFAULT;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static java.util.Collections.emptyMap;
+import static java.util.Collections.unmodifiableMap;
 
 import com.datadog.profiling.controller.OngoingRecording;
 import com.datadog.profiling.utils.ProfilingMode;
@@ -60,6 +61,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -202,7 +204,10 @@ public final class DatadogProfiler {
      *     MEMLEAK} is switched off, since the profiler has no size-only mode.
      */
     static RecordingSettings from(
-        ConfigProvider configProvider, Map<ProfilingMode, Boolean> modeOverrides) {
+        ConfigProvider configProvider, Map<ProfilingMode, Boolean> callerModeOverrides) {
+      // a copy, so that a caller changing its map afterwards can't change the settings, nor make a
+      // reused map look like the one of the last settings, see of()
+      final Map<ProfilingMode, Boolean> modeOverrides = copyOf(callerModeOverrides);
       final String profilerOptions = getProfilerOptions(configProvider);
       final EnumSet<ProfilingMode> configured = EnumSet.noneOf(ProfilingMode.class);
       if (isAllocationProfilingEnabled(configProvider)) {
@@ -240,6 +245,12 @@ public final class DatadogProfiler {
       applyProfilerOptionModes(effective, profilerOptions);
       return new RecordingSettings(
           configProvider, modeOverrides, profilerOptions, configured, effective);
+    }
+
+    /** An unmodifiable copy of the mode overrides. */
+    private static Map<ProfilingMode, Boolean> copyOf(Map<ProfilingMode, Boolean> modeOverrides) {
+      // an EnumMap can't be copied from another, empty, kind of map
+      return modeOverrides.isEmpty() ? emptyMap() : unmodifiableMap(new EnumMap<>(modeOverrides));
     }
   }
 

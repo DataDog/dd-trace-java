@@ -25,6 +25,26 @@ import org.junit.jupiter.api.Test;
 class DatadogProfilerRecordingSettingsTest {
   private static final Path FILE = Paths.get("/tmp/dd-profiler-test.jfr");
 
+  /**
+   * The settings keep a copy of the mode overrides: a caller that changes its map and passes it
+   * again gets the settings of its new overrides, not the last ones.
+   */
+  @Test
+  void reusedOverridesThatChangedAreNotTakenForTheLastOnes() {
+    ConfigProvider cpu = config(true, false, null, null);
+    Map<ProfilingMode, Boolean> overrides = new EnumMap<>(ProfilingMode.class);
+    overrides.put(ProfilingMode.CPU, false);
+    RecordingSettings disabled = RecordingSettings.of(cpu, overrides);
+
+    overrides.put(ProfilingMode.CPU, true);
+    RecordingSettings enabled = RecordingSettings.of(cpu, overrides);
+
+    assertTrue(enabled.configuredProfilingModes.contains(ProfilingMode.CPU));
+    // the earlier settings don't change with the map
+    assertFalse(disabled.configuredProfilingModes.contains(ProfilingMode.CPU));
+    assertEquals(false, disabled.modeOverrides.get(ProfilingMode.CPU));
+  }
+
   @Test
   void modesFollowConfig() {
     RecordingSettings cpuOnly = RecordingSettings.from(config(true, false, null, null));
