@@ -4,6 +4,7 @@ import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.normalize.SQLNormalizer;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
+import datadog.trace.util.FNV64Hash;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 
@@ -24,8 +25,36 @@ public final class DBQueryInfo {
     return CACHED_PREPARED_STATEMENTS.computeIfAbsent(sql, NORMALIZE);
   }
 
+  /**
+   * Returns the same info as {@link #ofPreparedStatement}, with its {@link #getStatementHash()
+   * statement hash} of {@code sql}, which is computed once while the info stays cached.
+   */
+  public static DBQueryInfo ofPreparedStatementWithHash(String sql) {
+    final DBQueryInfo info = ofPreparedStatement(sql);
+    if (null != info && null == info.statementHash) {
+      // concurrent callers compute the same value
+      info.statementHash = statementHash(sql);
+    }
+    return info;
+  }
+
+  /**
+   * The statement hash links a prepared statement span to the SQL text the database receives. It is
+   * the 64-bit FNV-1a hash (offset basis {@code 0xcbf29ce484222325}, prime {@code 0x100000001b3})
+   * of the UTF-8 bytes of the SQL text passed to {@code Connection.prepareStatement} or {@code
+   * prepareCall}, before any comment is injected, written as the decimal string of the hash read as
+   * a signed 64-bit integer, like {@link Long#toString(long)}. Unpaired surrogates are encoded as
+   * {@code '?'}, as {@link String#getBytes} does.
+   *
+   * <p>For example, {@code SELECT 1} hashes to {@code 1846049006458406130}.
+   */
+  public static String statementHash(String sql) {
+    return Long.toString(FNV64Hash.generateHash(sql, FNV64Hash.Version.v1A));
+  }
+
   private final UTF8BytesString operation;
   private final UTF8BytesString sql;
+  private volatile String statementHash;
 
   public DBQueryInfo(String sql) {
     this.sql = SQLNormalizer.normalize(sql);
@@ -38,6 +67,14 @@ public final class DBQueryInfo {
 
   public UTF8BytesString getSql() {
     return sql;
+  }
+
+  /**
+   * @return the {@link #statementHash(String) statement hash}, or {@code null} if it wasn't
+   *     requested with {@link #ofPreparedStatementWithHash}
+   */
+  public String getStatementHash() {
+    return statementHash;
   }
 
   int weight() {

@@ -47,6 +47,22 @@ public class SQLCommenter {
       String dbName,
       String traceParent,
       boolean preferAppend) {
+    return inject(sql, dbService, dbType, hostname, dbName, traceParent, null, preferAppend);
+  }
+
+  /**
+   * @param statementHash the {@code DBQueryInfo.statementHash} of {@code sql}, for prepared
+   *     statements, or {@code null}
+   */
+  public static String inject(
+      String sql,
+      String dbService,
+      String dbType,
+      String hostname,
+      String dbName,
+      String traceParent,
+      String statementHash,
+      boolean preferAppend) {
     if (sql == null || sql.isEmpty()) {
       return sql;
     }
@@ -84,7 +100,8 @@ public class SQLCommenter {
     }
 
     String commentContent =
-        SharedDBCommenter.buildComment(dbService, dbType, hostname, dbName, traceParent);
+        SharedDBCommenter.buildComment(
+            dbService, dbType, hostname, dbName, traceParent, statementHash);
 
     if (commentContent == null) {
       return sql;
