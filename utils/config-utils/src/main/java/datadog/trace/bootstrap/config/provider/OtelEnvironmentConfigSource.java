@@ -49,8 +49,8 @@ import static datadog.trace.api.config.TracerConfig.TRACE_SAMPLE_RATE;
 import static datadog.trace.util.ConfigStrings.toEnvVar;
 import static datadog.trace.util.ConfigStrings.toEnvVarLowerCase;
 
+import datadog.config.ConfigOrigin;
 import datadog.environment.SystemProperties;
-import datadog.trace.api.ConfigOrigin;
 import datadog.trace.api.TracePropagationStyle;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorProvider;
 import datadog.trace.config.inversion.ConfigHelper;

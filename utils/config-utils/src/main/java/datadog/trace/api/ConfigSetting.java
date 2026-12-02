@@ -3,6 +3,7 @@ package datadog.trace.api;
 import static datadog.trace.config.inversion.GeneratedSupportedConfigurations.SENSITIVE_KEYS;
 import static datadog.trace.util.ConfigStrings.toCanonicalEnvVar;
 
+import datadog.config.ConfigOrigin;
 import java.util.BitSet;
 import java.util.Map;
 import java.util.Objects;

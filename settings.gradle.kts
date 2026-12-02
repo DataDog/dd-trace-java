@@ -163,6 +163,7 @@ include(
 include(
   ":communication",
   ":components:annotations",
+  ":components:config",
   ":components:context",
   ":components:environment",
   ":components:http:http-api",
