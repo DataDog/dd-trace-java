@@ -1292,6 +1292,14 @@
         "aliases": ["DD_JMXFETCH_START_DELAY"]
       }
     ],
+    "DD_DOGSTATSD_URL": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": null,
+        "aliases": []
+      }
+    ],
     "DD_INTERNAL_DYNAMIC_INSTRUMENTATION_TIMEOUT_CHECKER_MODE": [
       {
         "version": "A",

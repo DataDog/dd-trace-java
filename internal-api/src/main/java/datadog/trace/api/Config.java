@@ -405,6 +405,7 @@ import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_NAMED_PIPE;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_PATH;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_PORT;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_START_DELAY;
+import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_URL;
 import static datadog.trace.api.config.GeneralConfig.ENV;
 import static datadog.trace.api.config.GeneralConfig.EXPERIMENTAL_PROPAGATE_PROCESS_TAGS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.GLOBAL_TAGS;
@@ -2370,13 +2371,27 @@ public class Config {
         configProvider.getInteger(JMX_FETCH_INITIAL_REFRESH_BEANS_PERIOD);
     jmxFetchRefreshBeansPeriod = configProvider.getInteger(JMX_FETCH_REFRESH_BEANS_PERIOD);
 
-    jmxFetchStatsdPort = configProvider.getInteger(JMX_FETCH_STATSD_PORT, DOGSTATSD_PORT);
-    jmxFetchStatsdHost =
+    Integer statsdPort = configProvider.getInteger(JMX_FETCH_STATSD_PORT, DOGSTATSD_PORT);
+    String statsdHost =
         configProvider.getString(
             JMX_FETCH_STATSD_HOST,
             // default to agent host if an explicit port has been set
-            null != jmxFetchStatsdPort && jmxFetchStatsdPort > 0 ? agentHost : null,
+            null != statsdPort && statsdPort > 0 ? agentHost : null,
             DOGSTATSD_HOST);
+    if (null == statsdHost && null == statsdPort) {
+      // DD_DOGSTATSD_URL is what the Admission Controller injects in socket and csi modes. Only use
+      // it when no explicit StatsD host or port is set, so existing configurations keep winning.
+      String dogStatsDUrl = configProvider.getString(DOGSTATSD_URL);
+      if (null != dogStatsDUrl) {
+        String[] hostAndPort = parseDogStatsDUrl(dogStatsDUrl);
+        if (null != hostAndPort) {
+          statsdHost = hostAndPort[0];
+          statsdPort = null != hostAndPort[1] ? Integer.valueOf(hostAndPort[1]) : null;
+        }
+      }
+    }
+    jmxFetchStatsdHost = statsdHost;
+    jmxFetchStatsdPort = statsdPort;
 
     jmxFetchMultipleRuntimeServicesEnabled =
         configProvider.getBoolean(
@@ -4112,6 +4127,38 @@ public class Config {
 
   public Integer getJmxFetchInitialRefreshBeansPeriod() {
     return jmxFetchInitialRefreshBeansPeriod;
+  }
+
+  /**
+   * Parses a DogStatsD URL as defined by {@code DD_DOGSTATSD_URL}: {@code unix:///path/to/socket}
+   * or {@code udp://host[:port]}.
+   *
+   * @return {@code [host, port]} where host keeps the {@code unix://} prefix for sockets (the
+   *     StatsD connection strips it and switches to UDS) and port may be {@code null}, or {@code
+   *     null} if the URL is not supported.
+   */
+  static String[] parseDogStatsDUrl(String url) {
+    String trimmed = url.trim();
+    if (trimmed.startsWith("unix://")) {
+      if (trimmed.length() > "unix://".length()) {
+        return new String[] {trimmed, "0"};
+      }
+    } else if (trimmed.startsWith("udp://")) {
+      try {
+        URI uri = new URI(trimmed);
+        String host = uri.getHost();
+        if (null != host && !host.isEmpty()) {
+          if (host.startsWith("[") && host.endsWith("]")) {
+            host = host.substring(1, host.length() - 1);
+          }
+          return new String[] {host, uri.getPort() > 0 ? Integer.toString(uri.getPort()) : null};
+        }
+      } catch (URISyntaxException ignored) {
+        // fall through to the warning below
+      }
+    }
+    log.warn("Ignoring unsupported {} value: {}", "DD_DOGSTATSD_URL", url);
+    return null;
   }
 
   public String getJmxFetchStatsdHost() {

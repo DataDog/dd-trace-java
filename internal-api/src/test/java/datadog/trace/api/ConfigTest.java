@@ -48,6 +48,8 @@ import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_ENABL
 import static datadog.trace.api.config.GeneralConfig.API_KEY;
 import static datadog.trace.api.config.GeneralConfig.API_KEY_FILE;
 import static datadog.trace.api.config.GeneralConfig.CONFIGURATION_FILE;
+import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_PORT;
+import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_URL;
 import static datadog.trace.api.config.GeneralConfig.ENV;
 import static datadog.trace.api.config.GeneralConfig.GLOBAL_TAGS;
 import static datadog.trace.api.config.GeneralConfig.HEALTH_METRICS_ENABLED;
@@ -682,6 +684,75 @@ class ConfigTest {
     assertEquals(emptyMap(), config.getOtlpTracesHeaders());
     assertEquals(HTTP_PROTOBUF, config.getOtlpTracesProtocol());
     assertEquals(10000, config.getOtlpTracesTimeout());
+  }
+
+  @Test
+  void dogStatsDUrlWithUnixSocketConfiguresStatsdSocket() {
+    Properties prop = new Properties();
+    prop.setProperty(DOGSTATSD_URL, "unix:///var/run/datadog/dsd/dsd.socket");
+
+    Config config = Config.get(prop);
+
+    assertEquals("unix:///var/run/datadog/dsd/dsd.socket", config.getJmxFetchStatsdHost());
+    assertEquals(Integer.valueOf(0), config.getJmxFetchStatsdPort());
+  }
+
+  @Test
+  void dogStatsDUrlWithUdpConfiguresStatsdHostAndPort() {
+    Properties prop = new Properties();
+    prop.setProperty(DOGSTATSD_URL, "udp://10.0.0.5:8126");
+
+    Config config = Config.get(prop);
+
+    assertEquals("10.0.0.5", config.getJmxFetchStatsdHost());
+    assertEquals(Integer.valueOf(8126), config.getJmxFetchStatsdPort());
+  }
+
+  @Test
+  void dogStatsDUrlWithUdpWithoutPortKeepsDefaultPort() {
+    Properties prop = new Properties();
+    prop.setProperty(DOGSTATSD_URL, "udp://[::1]");
+
+    Config config = Config.get(prop);
+
+    assertEquals("::1", config.getJmxFetchStatsdHost());
+    assertNull(config.getJmxFetchStatsdPort());
+  }
+
+  @Test
+  void explicitStatsdHostTakesPrecedenceOverDogStatsDUrl() {
+    Properties prop = new Properties();
+    prop.setProperty(JMX_FETCH_STATSD_HOST, "statsd host");
+    prop.setProperty(DOGSTATSD_URL, "unix:///var/run/datadog/dsd/dsd.socket");
+
+    Config config = Config.get(prop);
+
+    assertEquals("statsd host", config.getJmxFetchStatsdHost());
+    assertNull(config.getJmxFetchStatsdPort());
+  }
+
+  @Test
+  void explicitStatsdPortTakesPrecedenceOverDogStatsDUrl() {
+    Properties prop = new Properties();
+    prop.setProperty(DOGSTATSD_PORT, "9125");
+    prop.setProperty(DOGSTATSD_URL, "unix:///var/run/datadog/dsd/dsd.socket");
+
+    Config config = Config.get(prop);
+
+    assertEquals(DEFAULT_AGENT_HOST, config.getJmxFetchStatsdHost());
+    assertEquals(Integer.valueOf(9125), config.getJmxFetchStatsdPort());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"unix://", "http://localhost:8125", "udp://", "not a url"})
+  void unsupportedDogStatsDUrlIsIgnored(String url) {
+    Properties prop = new Properties();
+    prop.setProperty(DOGSTATSD_URL, url);
+
+    Config config = Config.get(prop);
+
+    assertNull(config.getJmxFetchStatsdHost());
+    assertNull(config.getJmxFetchStatsdPort());
   }
 
   @Test
