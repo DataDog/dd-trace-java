@@ -3,6 +3,7 @@ package datadog.trace.instrumentation.grpc.client;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.COMPLETE;
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.FORK;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -111,6 +112,7 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
   private Object engine;
   private ExecutorService serverPool;
   private ExecutorService callPool;
+  private ExecutorService stagePool;
   private EventLoopGroup serverLoops;
   private EventLoopGroup clientLoops;
   private Server server;
@@ -125,6 +127,7 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
     assertTrue(LogicalTasks.CONFIGURED);
     serverPool = Executors.newFixedThreadPool(4, named("test-server-"));
     callPool = Executors.newFixedThreadPool(2, named(CALL_POOL));
+    stagePool = Executors.newFixedThreadPool(1, named("test-stage-"));
     serverLoops = new NioEventLoopGroup(1, named("test-server-loop-"));
     clientLoops = new NioEventLoopGroup(1, named(TRANSPORT));
     server =
@@ -159,6 +162,7 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
     serverLoops.shutdownGracefully(0, 1, SECONDS).sync();
     serverPool.shutdownNow();
     callPool.shutdownNow();
+    stagePool.shutdownNow();
   }
 
   @Test
@@ -251,6 +255,24 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
             "a drain split at its nested delivery: " + list);
       }
     }
+  }
+
+  @Test
+  void closeDeliveryCompletesTheConsumerFromTheCallTask() throws Exception {
+    // the trailers come after the message's drain ended, so the close schedules a drain of its own
+    trailersMillis = 50;
+    long trace = underRoot(() -> unary(6L).thenApplyAsync(v -> v + 1, stagePool));
+
+    int call = sink.taskIdsOfType(trace, UNARY_TYPE).get(0);
+    List<List<Long>> complete = new ArrayList<>();
+    for (List<Long> e : sink.edges(trace)) {
+      if (e.get(2) == COMPLETE && e.get(1) != ROOT) {
+        complete.add(e); // into the stage; the stage's own edge into the root comes at wake
+      }
+    }
+    assertEquals(1, complete.size(), "edges: " + sink.edges(trace));
+    assertEquals(
+        call, complete.get(0).get(0).intValue(), "completed by the call: " + sink.describe(trace));
   }
 
   @Test

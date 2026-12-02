@@ -32,6 +32,7 @@ public class ClientStreamListenerImplInstrumentation
     transformer.applyAdvice(isConstructor(), getClass().getName() + "$Construct");
     if (LogicalTasks.CONFIGURED) {
       transformer.applyAdvice(isConstructor(), getClass().getName() + "$ConstructLogicalTask");
+      transformer.applyAdvice(named("closed"), getClass().getName() + "$RecordClose");
     }
     transformer.applyAdvice(
         named("exceptionThrown")
@@ -67,6 +68,34 @@ public class ClientStreamListenerImplInstrumentation
         InstrumentationContext.get(
                 GrpcClientDecorator.LISTENER_IMPL, GrpcClientDecorator.LOGICAL_TASK)
             .put(listener, task);
+      }
+    }
+  }
+
+  /**
+   * CPA only: the transport closes a sampled call in its call task, so the close delivery it
+   * schedules (the observer's {@code onClose}, which completes the caller's futures) runs in the
+   * call, and the consumer gets its edge from the call instead of from no task.
+   */
+  public static final class RecordClose {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static ContextScope before(@Advice.This ClientStreamListener listener) {
+      Object call =
+          InstrumentationContext.get(
+                  GrpcClientDecorator.LISTENER_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+              .get(listener);
+      if (call == null) {
+        return null;
+      }
+      AgentSpan span =
+          InstrumentationContext.get(ClientStreamListener.class, AgentSpan.class).get(listener);
+      return span != null ? LogicalTasks.attachRemoteCall(span, (LogicalTask) call) : null;
+    }
+
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void after(@Advice.Enter ContextScope scope) {
+      if (null != scope) {
+        scope.close();
       }
     }
   }
