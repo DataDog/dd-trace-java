@@ -6,7 +6,10 @@ import java.util.List;
 public final class Feature {
   public final String key;
 
-  /** A {@link String}, {@link Double} or {@link Boolean}; the parser drops any other value. */
+  /**
+   * A {@link String}, {@link Double}, {@link Long} (an integer beyond ±2^53) or {@link Boolean};
+   * the parser drops any other value.
+   */
   public final Object value;
 
   /**
