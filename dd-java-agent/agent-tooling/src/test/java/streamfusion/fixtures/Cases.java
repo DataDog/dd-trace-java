@@ -455,7 +455,15 @@ public class Cases {
     sources.put("LinkedList", () -> new LinkedList<>(nums()));
     sources.put("LoggingList(fallback)", () -> new LoggingList<>(nums()));
     sources.put("MyColl(fallback)", MyColl::new);
-    sources.put("unmodifiable(fallback)", () -> Collections.unmodifiableList(nums()));
+    sources.put("unmodifiable(ArrayList)", () -> Collections.unmodifiableList(nums()));
+    sources.put(
+        "unmodifiable(LoggingList, fallback)",
+        () -> Collections.unmodifiableList(new LoggingList<>(nums())));
+    sources.put(
+        "unmodifiable(MyColl, fallback)", () -> Collections.unmodifiableCollection(new MyColl()));
+    sources.put(
+        "unmodifiableMap.values",
+        () -> Collections.unmodifiableMap(filled(new HashMap<>())).values());
     sources.put("empty", ArrayList::new);
     sources.put("HashMap.keySet", () -> filled(new HashMap<>()).keySet());
     sources.put("HashMap.values", () -> filled(new HashMap<>()).values());

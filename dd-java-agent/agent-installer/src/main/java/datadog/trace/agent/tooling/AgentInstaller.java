@@ -5,6 +5,7 @@ import static datadog.trace.agent.tooling.ExtensionLoader.loadExtensions;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.GlobalIgnoresMatcher.globalIgnoresMatcher;
 import static net.bytebuddy.matcher.ElementMatchers.isDefaultFinalizer;
 
+import datadog.environment.JavaVirtualMachine;
 import datadog.environment.SystemProperties;
 import datadog.instrument.fieldinject.KeyWithValue;
 import datadog.trace.agent.tooling.bytebuddy.SharedTypePools;
@@ -36,6 +37,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.agent.builder.AgentBuilder;
 import net.bytebuddy.description.type.TypeDescription;
@@ -67,6 +69,21 @@ public class AgentInstaller {
   }
 
   @SuppressForbidden
+  /**
+   * Lets stream fusion read the collection inside an unmodifiable wrapper, so wrappers of trusted
+   * collections are fused instead of falling back. If this fails, wrappers keep falling back.
+   */
+  @SuppressWarnings("unchecked")
+  private static void openJavaUtilForStreamFusion(Instrumentation inst) {
+    try {
+      Class<?> access =
+          Class.forName("datadog.trace.bootstrap.jit.StreamFusionModuleAccess", true, null);
+      ((Consumer<Instrumentation>) access.getConstructor().newInstance()).accept(inst);
+    } catch (Throwable e) {
+      log.debug("Stream fusion can't read unmodifiable wrappers; they won't be fused", e);
+    }
+  }
+
   private static void circularityErrorWorkaround() {
     // these classes have been involved in intermittent ClassCircularityErrors during startup
     // they don't need context storage, so it's safe to load them before installing the agent
@@ -190,6 +207,9 @@ public class AgentInstaller {
     }
 
     if (InstrumenterConfig.get().isStreamFusionEnabled()) {
+      if (JavaVirtualMachine.isJavaVersionAtLeast(9)) {
+        openJavaUtilForStreamFusion(inst); // before any fused pipeline can run
+      }
       // retransformation-incapable, so it sees application classes before ByteBuddy does
       inst.addTransformer(new StreamFusionTransformer(), false);
     }

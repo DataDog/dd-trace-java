@@ -167,10 +167,40 @@ class StreamFusionTransformerTest {
             linked.entrySet())) {
       assertSame(trusted, StreamFusion.source(trusted), trusted.getClass().getName());
     }
-    // a wrapper whose stream() delegates to another collection must not be trusted
-    assertTrue(
-        StreamFusion.source(java.util.Collections.unmodifiableList(new java.util.ArrayList<>()))
-            instanceof StreamFusion.Fallback);
+    // an unmodifiable wrapper is as trusted as the collection it wraps
+    java.util.List<Integer> list = new java.util.ArrayList<>();
+    for (java.util.Collection<?> wrapper :
+        java.util.Arrays.<java.util.Collection<?>>asList(
+            java.util.Collections.unmodifiableList(list),
+            java.util.Collections.unmodifiableCollection(list),
+            java.util.Collections.unmodifiableSet(new java.util.HashSet<>()),
+            java.util.Collections.unmodifiableMap(hash).values(),
+            java.util.Collections.unmodifiableMap(hash).keySet(),
+            new WrapperOfWrapper<>(java.util.Collections.unmodifiableList(list)).wrapper)) {
+      assertSame(wrapper, StreamFusion.source(wrapper), wrapper.getClass().getName());
+    }
+    // ...and falls back when what it wraps isn't trusted, or when it wraps each entry
+    for (java.util.Collection<?> wrapper :
+        java.util.Arrays.<java.util.Collection<?>>asList(
+            java.util.Collections.unmodifiableList(new java.util.ArrayList<Integer>() {}),
+            java.util.Collections.unmodifiableCollection(
+                java.util.Collections.synchronizedList(list)),
+            java.util.Collections.unmodifiableMap(hash).entrySet())) {
+      assertTrue(
+          StreamFusion.source(wrapper) instanceof StreamFusion.Fallback,
+          wrapper.getClass().getName());
+    }
+  }
+
+  /** Nests two unmodifiable wrappers: a collection wrapper around a list wrapper. */
+  static final class WrapperOfWrapper<E> {
+    final java.util.Collection<E> wrapper;
+
+    WrapperOfWrapper(java.util.Collection<E> inner) {
+      // newer JDKs return an existing wrapper of exactly this class as is, but a list wrapper is
+      // wrapped again
+      this.wrapper = java.util.Collections.unmodifiableCollection(inner);
+    }
   }
 
   private static String withoutNullPointerMessages(String output) {
