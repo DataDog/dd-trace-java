@@ -56,7 +56,10 @@ abstract class TomcatServlet3Test extends AbstractServlet3Test<Tomcat, Context> 
       server.setBaseDir(baseDir.getAbsolutePath())
 
       server.setPort(port)
-      server.getConnector().enableLookups = true // get localhost instead of 127.0.0.1
+      def connector = server.getConnector()
+      // Let Tomcat wake its acceptor over loopback during shutdown.
+      connector.protocolHandler.address = InetAddress.getByName('localhost')
+      connector.enableLookups = true // get localhost instead of 127.0.0.1
 
       final File applicationDir = new File(baseDir, "/webapps/ROOT")
       if (!applicationDir.exists()) {
