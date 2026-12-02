@@ -8,11 +8,9 @@ import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
@@ -37,39 +35,29 @@ class JaxRsRequestMatchTest {
   }
 
   @Test
-  void listValuesKeepTheFirstElement() {
+  void boundValuesAreNotCopied() {
     Map<String, Object> raw = new HashMap<>();
-    raw.put("path", asList("a/b", "c"));
-    raw.put("empty", emptyList());
-    raw.put("id", 7);
-    raw.put("none", null);
+    raw.put("path", singletonList("a/b"));
 
-    Map<String, String> bound = JaxRsRequestMatch.of("/", raw).boundValues();
-
-    assertEquals("a/b", bound.get("path"));
-    assertNull(bound.get("empty"));
-    assertEquals("7", bound.get("id"));
-    assertNull(bound.get("none"));
-    assertEquals(4, bound.size());
+    assertSame(raw, JaxRsRequestMatch.of("/", raw).boundValues());
   }
 
   @Test
-  void boundValuesAreACopy() {
-    List<String> values = new ArrayList<>(asList("x"));
+  void presenceReadsTheBoundValuesWhenNeeded() {
+    RouteTemplate template = JaxRsRouteParser.parse("/files/{path: .*}");
     Map<String, Object> raw = new HashMap<>();
-    raw.put("path", values);
-    raw.put("id", "1");
+    raw.put("path", new ArrayList<>(asList("a/b", "c")));
     JaxRsRequestMatch match = JaxRsRequestMatch.of("/", raw);
-    JaxRsRequestMatch single = JaxRsRequestMatch.of("/", singletonMap("path", values));
 
-    values.set(0, "");
-    raw.clear();
-
-    assertEquals("x", match.boundValues().get("path"));
-    assertEquals("1", match.boundValues().get("id"));
-    assertEquals("x", single.boundValues().get("path"));
-    assertThrows(UnsupportedOperationException.class, () -> match.boundValues().put("a", "b"));
-    assertThrows(UnsupportedOperationException.class, () -> single.boundValues().put("a", "b"));
+    // the first element of a List value counts
+    assertEquals("/files/{path}", template.render(null, match.presenceFor(template)));
+    // values are read when presence is resolved, not when the match is created
+    raw.put("path", emptyList());
+    assertEquals("/files", template.render(null, match.presenceFor(template)));
+    raw.put("path", "/");
+    assertEquals("/files/", template.render(null, match.presenceFor(template)));
+    raw.remove("path");
+    assertEquals("/files", template.render(null, match.presenceFor(template)));
   }
 
   @TableTest({
@@ -93,6 +81,8 @@ class JaxRsRequestMatchTest {
     JaxRsRequestMatch match = JaxRsRequestMatch.of("/", singletonMap("id", "1"));
 
     assertSame(PresenceResolver.UNKNOWN, JaxRsRequestMatch.of("/", null).presenceFor(catchAll));
+    assertSame(
+        PresenceResolver.UNKNOWN, JaxRsRequestMatch.of("/", emptyMap()).presenceFor(catchAll));
     assertSame(PresenceResolver.UNKNOWN, match.presenceFor(plain));
     assertSame(PresenceResolver.UNKNOWN, match.presenceFor(null));
   }
