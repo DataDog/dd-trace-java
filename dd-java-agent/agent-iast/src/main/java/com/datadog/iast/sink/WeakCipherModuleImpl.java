@@ -1,7 +1,6 @@
 package com.datadog.iast.sink;
 
 import com.datadog.iast.Dependencies;
-import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.VulnerabilityType;
 import datadog.trace.api.Config;
 import datadog.trace.api.iast.sink.WeakCipherModule;
@@ -23,6 +22,6 @@ public class WeakCipherModuleImpl extends SinkModuleBase implements WeakCipherMo
     if (!config.getIastWeakCipherAlgorithms().matcher(algorithmId).matches()) {
       return;
     }
-    report(VulnerabilityType.WEAK_CIPHER, new Evidence(algorithm));
+    report(VulnerabilityType.WEAK_CIPHER, algorithm);
   }
 }

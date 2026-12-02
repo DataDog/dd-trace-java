@@ -14,7 +14,7 @@ public final class Evidence {
   private final @Nullable Range[] ranges;
 
   /** Extra context needed for the evidence, for instance Database in case of a SQLi */
-  private final transient @Nonnull Context context = new Evidence.Context(4);
+  private transient @Nullable Context context;
 
   /** For deserialization in tests via moshi */
   @Deprecated
@@ -44,7 +44,12 @@ public final class Evidence {
 
   @Nonnull
   public Context getContext() {
-    return context;
+    Context ctx = context;
+    if (ctx == null) {
+      ctx = new Evidence.Context(4);
+      context = ctx;
+    }
+    return ctx;
   }
 
   @Override
@@ -81,16 +86,20 @@ public final class Evidence {
 
   public static class Context {
 
-    private final Map<String, Object> context;
+    @Nullable private Map<String, Object> context;
     private final int maxSize;
 
     public Context(final int maxSize) {
-      this.context = new HashMap<>();
       this.maxSize = maxSize;
     }
 
-    public boolean put(final String key, final Object value) {
-      if (context.size() >= maxSize && !context.containsKey(key)) {
+    public boolean put(final String key, @Nullable final Object value) {
+      if (context == null) {
+        if (maxSize <= 0) {
+          return false;
+        }
+        context = new HashMap<>(maxSize);
+      } else if (context.size() >= maxSize && !context.containsKey(key)) {
         return false;
       }
       context.put(key, value);
@@ -100,7 +109,7 @@ public final class Evidence {
     @Nullable
     @SuppressWarnings("unchecked")
     public <E> E get(@Nonnull final String key) {
-      return (E) context.get(key);
+      return context == null ? null : (E) context.get(key);
     }
   }
 }
