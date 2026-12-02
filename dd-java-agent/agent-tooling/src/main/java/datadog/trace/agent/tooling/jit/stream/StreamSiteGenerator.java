@@ -1,12 +1,15 @@
 package datadog.trace.agent.tooling.jit.stream;
 
+import static org.objectweb.asm.Opcodes.AASTORE;
 import static org.objectweb.asm.Opcodes.ACC_FINAL;
 import static org.objectweb.asm.Opcodes.ACC_PUBLIC;
 import static org.objectweb.asm.Opcodes.ACC_STATIC;
 import static org.objectweb.asm.Opcodes.ACC_SUPER;
 import static org.objectweb.asm.Opcodes.ALOAD;
+import static org.objectweb.asm.Opcodes.ANEWARRAY;
 import static org.objectweb.asm.Opcodes.ARETURN;
 import static org.objectweb.asm.Opcodes.ASTORE;
+import static org.objectweb.asm.Opcodes.ATHROW;
 import static org.objectweb.asm.Opcodes.CHECKCAST;
 import static org.objectweb.asm.Opcodes.DSTORE;
 import static org.objectweb.asm.Opcodes.DUP;
@@ -15,8 +18,11 @@ import static org.objectweb.asm.Opcodes.GOTO;
 import static org.objectweb.asm.Opcodes.IADD;
 import static org.objectweb.asm.Opcodes.ICONST_0;
 import static org.objectweb.asm.Opcodes.ICONST_1;
+import static org.objectweb.asm.Opcodes.ICONST_2;
+import static org.objectweb.asm.Opcodes.ICONST_3;
 import static org.objectweb.asm.Opcodes.IFEQ;
 import static org.objectweb.asm.Opcodes.IFNE;
+import static org.objectweb.asm.Opcodes.IFNULL;
 import static org.objectweb.asm.Opcodes.IF_ICMPGE;
 import static org.objectweb.asm.Opcodes.ILOAD;
 import static org.objectweb.asm.Opcodes.INSTANCEOF;
@@ -54,6 +60,14 @@ import org.objectweb.asm.Type;
  */
 final class StreamSiteGenerator {
   private static final String FALLBACK = "datadog/trace/bootstrap/jit/StreamFusion$Fallback";
+  private static final String FUNCTION = "Ljava/util/function/Function;";
+
+  /**
+   * JDK 8's {@code toMap} merges with a throwing merger; 9+ uses {@code putIfAbsent} and a
+   * different duplicate-key message. Site classes are generated for the running JDK.
+   */
+  private static final boolean JDK8 =
+      System.getProperty("java.specification.version", "").startsWith("1.");
 
   static byte[] generate(String name, StreamShape shape) {
     ClassWriter cw =
@@ -64,18 +78,13 @@ final class StreamSiteGenerator {
           }
         };
     boolean coll = shape.source == Source.COLLECTION;
-    cw.visit(
-        V1_8,
-        ACC_FINAL | ACC_SUPER,
-        name,
-        null,
-        "java/lang/Object",
-        coll ? new String[] {"java/util/function/Consumer"} : null);
+    Terminal t = shape.terminal;
+    cw.visit(V1_8, ACC_FINAL | ACC_SUPER, name, null, "java/lang/Object", interfaces(shape));
     for (int i = 0; i < shape.ops.size(); i++)
       cw.visitField(0, "f" + i, shape.ops.get(i).argDesc(), null, null).visitEnd();
-    Terminal t = shape.terminal;
-    String termArg = termArgDesc(t);
-    if (termArg != null) cw.visitField(0, "t", termArg, null, null).visitEnd();
+    for (String[] field : termFields(t)) {
+      cw.visitField(0, field[0], field[1], null, null).visitEnd();
+    }
     switch (t) {
       case TO_LIST:
         cw.visitField(0, "out", "Ljava/util/List;", null, null).visitEnd();
@@ -85,6 +94,10 @@ final class StreamSiteGenerator {
         break;
       case JOINING:
         cw.visitField(0, "out", "Ljava/lang/StringBuilder;", null, null).visitEnd();
+        break;
+      case GROUPING_BY:
+      case TO_MAP:
+        cw.visitField(0, "out", "Ljava/util/Map;", null, null).visitEnd();
         break;
       case ANY_MATCH:
       case ALL_MATCH:
@@ -114,15 +127,96 @@ final class StreamSiteGenerator {
     init.visitEnd();
     genStep(cw, name, shape);
     genFuse(cw, name, shape);
+    if (t == Terminal.GROUPING_BY) {
+      genNewList(cw);
+    } else if (t == Terminal.TO_MAP && JDK8) {
+      genThrowingMerger(cw);
+    }
     cw.visitEnd();
     return cw.toByteArray();
   }
 
-  private static String termArgDesc(Terminal t) {
-    if (t == Terminal.TO_LIST || t == Terminal.TO_SET || t == Terminal.JOINING) {
-      return null; // the collector isn't used when fused
+  /** Fields holding the terminal's arguments, as {name, descriptor} pairs. */
+  private static String[][] termFields(Terminal t) {
+    switch (t) {
+      case TO_LIST:
+      case TO_SET:
+      case JOINING:
+        return new String[0][]; // the collector isn't used when fused
+      case GROUPING_BY:
+        return new String[][] {{"t", FUNCTION}};
+      case TO_MAP:
+        return new String[][] {{"t", FUNCTION}, {"t2", FUNCTION}};
+      default:
+        String arg = t.argDesc();
+        return arg == null ? new String[0][] : new String[][] {{"t", arg}};
     }
-    return t.argDesc();
+  }
+
+  /**
+   * The site class is the sink ({@code Consumer}); for {@code groupingBy} it is also the {@code
+   * computeIfAbsent} function creating each group's list, and for JDK 8 {@code toMap} the throwing
+   * merger.
+   */
+  private static String[] interfaces(StreamShape shape) {
+    if (shape.source != Source.COLLECTION) {
+      return null;
+    }
+    switch (shape.terminal) {
+      case GROUPING_BY:
+        return new String[] {"java/util/function/Consumer", "java/util/function/Function"};
+      case TO_MAP:
+        return JDK8
+            ? new String[] {"java/util/function/Consumer", "java/util/function/BiFunction"}
+            : new String[] {"java/util/function/Consumer"};
+      default:
+        return new String[] {"java/util/function/Consumer"};
+    }
+  }
+
+  /** {@code k -> downstreamSupplier.get()} for {@code groupingBy}'s {@code toList()}. */
+  private static void genNewList(ClassWriter cw) {
+    MethodVisitor mv =
+        cw.visitMethod(ACC_PUBLIC, "apply", "(Ljava/lang/Object;)Ljava/lang/Object;", null, null);
+    mv.visitCode();
+    mv.visitTypeInsn(NEW, "java/util/ArrayList");
+    mv.visitInsn(DUP);
+    mv.visitMethodInsn(INVOKESPECIAL, "java/util/ArrayList", "<init>", "()V", false);
+    mv.visitInsn(ARETURN);
+    mv.visitMaxs(0, 0);
+    mv.visitEnd();
+  }
+
+  /** JDK 8 {@code Collectors.throwingMerger()}: the message names the existing value. */
+  private static void genThrowingMerger(ClassWriter cw) {
+    MethodVisitor mv =
+        cw.visitMethod(
+            ACC_PUBLIC,
+            "apply",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+            null,
+            null);
+    mv.visitCode();
+    mv.visitTypeInsn(NEW, "java/lang/IllegalStateException");
+    mv.visitInsn(DUP);
+    mv.visitLdcInsn("Duplicate key %s");
+    mv.visitInsn(ICONST_1);
+    mv.visitTypeInsn(ANEWARRAY, "java/lang/Object");
+    mv.visitInsn(DUP);
+    mv.visitInsn(ICONST_0);
+    mv.visitVarInsn(ALOAD, 1);
+    mv.visitInsn(AASTORE);
+    mv.visitMethodInsn(
+        INVOKESTATIC,
+        "java/lang/String",
+        "format",
+        "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;",
+        false);
+    mv.visitMethodInsn(
+        INVOKESPECIAL, "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", false);
+    mv.visitInsn(ATHROW);
+    mv.visitMaxs(0, 0);
+    mv.visitEnd();
   }
 
   private static String flag(Terminal t) {
@@ -209,6 +303,115 @@ final class StreamSiteGenerator {
             false);
         mv.visitInsn(POP);
         break;
+      case GROUPING_BY:
+        {
+          // Collectors.groupingBy accumulator (JDK 8-25):
+          // key = requireNonNull(classifier.apply(t), msg); m.computeIfAbsent(key, ..).add(t)
+          int key = next;
+          mv.visitVarInsn(ALOAD, 0);
+          mv.visitFieldInsn(GETFIELD, name, "t", FUNCTION);
+          mv.visitVarInsn(ALOAD, v);
+          mv.visitMethodInsn(
+              INVOKEINTERFACE,
+              "java/util/function/Function",
+              "apply",
+              "(Ljava/lang/Object;)Ljava/lang/Object;",
+              true);
+          mv.visitLdcInsn("element cannot be mapped to a null key");
+          mv.visitMethodInsn(
+              INVOKESTATIC,
+              "java/util/Objects",
+              "requireNonNull",
+              "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;",
+              false);
+          mv.visitVarInsn(ASTORE, key);
+          mv.visitVarInsn(ALOAD, 0);
+          mv.visitFieldInsn(GETFIELD, name, "out", "Ljava/util/Map;");
+          mv.visitVarInsn(ALOAD, key);
+          mv.visitVarInsn(ALOAD, 0);
+          mv.visitMethodInsn(
+              INVOKEINTERFACE,
+              "java/util/Map",
+              "computeIfAbsent",
+              "(Ljava/lang/Object;Ljava/util/function/Function;)Ljava/lang/Object;",
+              true);
+          mv.visitTypeInsn(CHECKCAST, "java/util/List");
+          mv.visitVarInsn(ALOAD, v);
+          mv.visitMethodInsn(
+              INVOKEINTERFACE, "java/util/List", "add", "(Ljava/lang/Object;)Z", true);
+          mv.visitInsn(POP);
+          break;
+        }
+      case TO_MAP:
+        if (JDK8) {
+          // JDK 8: map.merge(keyMapper.apply(t), valueMapper.apply(t), throwingMerger())
+          mv.visitVarInsn(ALOAD, 0);
+          mv.visitFieldInsn(GETFIELD, name, "out", "Ljava/util/Map;");
+          applyFunction(mv, name, "t", v);
+          applyFunction(mv, name, "t2", v);
+          mv.visitVarInsn(ALOAD, 0);
+          mv.visitMethodInsn(
+              INVOKEINTERFACE,
+              "java/util/Map",
+              "merge",
+              "(Ljava/lang/Object;Ljava/lang/Object;Ljava/util/function/BiFunction;)Ljava/lang/Object;",
+              true);
+          mv.visitInsn(POP);
+        } else {
+          // 9+ uniqKeysMapAccumulator: k = keyMapper.apply(t); v = requireNonNull(valueMapper
+          // .apply(t)); u = map.putIfAbsent(k, v); if (u != null) throw duplicateKeyException
+          int key = next, value = next + 1, old = next + 2;
+          applyFunction(mv, name, "t", v);
+          mv.visitVarInsn(ASTORE, key);
+          applyFunction(mv, name, "t2", v);
+          mv.visitMethodInsn(
+              INVOKESTATIC,
+              "java/util/Objects",
+              "requireNonNull",
+              "(Ljava/lang/Object;)Ljava/lang/Object;",
+              false);
+          mv.visitVarInsn(ASTORE, value);
+          mv.visitVarInsn(ALOAD, 0);
+          mv.visitFieldInsn(GETFIELD, name, "out", "Ljava/util/Map;");
+          mv.visitVarInsn(ALOAD, key);
+          mv.visitVarInsn(ALOAD, value);
+          mv.visitMethodInsn(
+              INVOKEINTERFACE,
+              "java/util/Map",
+              "putIfAbsent",
+              "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+              true);
+          mv.visitVarInsn(ASTORE, old);
+          mv.visitVarInsn(ALOAD, old);
+          mv.visitJumpInsn(IFNULL, ret);
+          mv.visitTypeInsn(NEW, "java/lang/IllegalStateException");
+          mv.visitInsn(DUP);
+          mv.visitLdcInsn("Duplicate key %s (attempted merging values %s and %s)");
+          mv.visitInsn(ICONST_3);
+          mv.visitTypeInsn(ANEWARRAY, "java/lang/Object");
+          int[] slots = {key, old, value};
+          int[] idx = {ICONST_0, ICONST_1, ICONST_2};
+          for (int i = 0; i < 3; i++) {
+            mv.visitInsn(DUP);
+            mv.visitInsn(idx[i]);
+            mv.visitVarInsn(ALOAD, slots[i]);
+            mv.visitInsn(AASTORE);
+          }
+          mv.visitMethodInsn(
+              INVOKESTATIC,
+              "java/lang/String",
+              "format",
+              "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;",
+              false);
+          mv.visitMethodInsn(
+              INVOKESPECIAL,
+              "java/lang/IllegalStateException",
+              "<init>",
+              "(Ljava/lang/String;)V",
+              false);
+          mv.visitInsn(ATHROW);
+        }
+        break;
       case ANY_MATCH:
       case ALL_MATCH:
       case NONE_MATCH:
@@ -273,6 +476,19 @@ final class StreamSiteGenerator {
     mv.visitEnd();
   }
 
+  /** Pushes {@code this.<field>.apply(local v)} for a {@code Function}-typed terminal field. */
+  private static void applyFunction(MethodVisitor mv, String name, String field, int v) {
+    mv.visitVarInsn(ALOAD, 0);
+    mv.visitFieldInsn(GETFIELD, name, field, FUNCTION);
+    mv.visitVarInsn(ALOAD, v);
+    mv.visitMethodInsn(
+        INVOKEINTERFACE,
+        "java/util/function/Function",
+        "apply",
+        "(Ljava/lang/Object;)Ljava/lang/Object;",
+        true);
+  }
+
   private static void genFuse(ClassWriter cw, String name, StreamShape shape) {
     Terminal t = shape.terminal;
     String desc = shape.indyDesc();
@@ -280,8 +496,8 @@ final class StreamSiteGenerator {
     mv.visitCode();
     int nOps = shape.ops.size();
     String termArg = t.argDesc();
-    int termSlot = 1 + nOps;
-    int k = termSlot + (termArg != null ? 1 : 0), sp = k + 1, str = k + 1, n = k + 2, idx = k + 3;
+    int termSlot = 1 + nOps, nTerm = t.fusedArgCount();
+    int k = termSlot + nTerm, sp = k + 1, str = k + 1, n = k + 2, idx = k + 3;
     Type ret = Type.getReturnType(desc);
 
     // Fallback: apply the original terminal to the real stream (ops were already applied in place).
@@ -293,10 +509,21 @@ final class StreamSiteGenerator {
     mv.visitTypeInsn(CHECKCAST, FALLBACK);
     mv.visitFieldInsn(GETFIELD, FALLBACK, "stream", "Ljava/util/stream/BaseStream;");
     mv.visitTypeInsn(CHECKCAST, t.in.owner);
-    if (termArg != null) mv.visitVarInsn(ALOAD, termSlot);
+    pushTerminalArg(mv, t, termSlot, termArg);
     mv.visitMethodInsn(INVOKEINTERFACE, t.in.owner, t.name, t.desc, true);
     mv.visitInsn(ret.getOpcode(IRETURN));
     mv.visitLabel(fused);
+
+    // A null collector function fails inside the JDK's own lambda, on the first element only.
+    // Replay the original pipeline so that failure (or its absence) stays identical.
+    Label replay = null;
+    if (t.collectorDesc != null) {
+      replay = new Label();
+      for (int i = 0; i < nTerm; i++) {
+        mv.visitVarInsn(ALOAD, termSlot + i);
+        mv.visitJumpInsn(IFNULL, replay);
+      }
+    }
 
     // Terminal-op null checks happen when the JDK creates the terminal op, before traversal.
     if (t == Terminal.ANY_MATCH
@@ -321,11 +548,11 @@ final class StreamSiteGenerator {
       mv.visitVarInsn(ALOAD, 1 + i);
       mv.visitFieldInsn(PUTFIELD, name, "f" + i, shape.ops.get(i).argDesc());
     }
-    String stored = termArgDesc(t);
-    if (stored != null) {
+    String[][] fields = termFields(t);
+    for (int i = 0; i < fields.length; i++) {
       mv.visitVarInsn(ALOAD, k);
-      mv.visitVarInsn(ALOAD, termSlot);
-      mv.visitFieldInsn(PUTFIELD, name, "t", stored);
+      mv.visitVarInsn(ALOAD, termSlot + i);
+      mv.visitFieldInsn(PUTFIELD, name, fields[i][0], fields[i][1]);
     }
 
     if (shape.source == Source.COLLECTION) {
@@ -419,6 +646,12 @@ final class StreamSiteGenerator {
             INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;", false);
         mv.visitInsn(ARETURN);
         break;
+      case GROUPING_BY:
+      case TO_MAP:
+        mv.visitVarInsn(ALOAD, k);
+        mv.visitFieldInsn(GETFIELD, name, "out", "Ljava/util/Map;");
+        mv.visitInsn(ARETURN);
+        break;
       case ANY_MATCH:
         mv.visitVarInsn(ALOAD, k);
         mv.visitFieldInsn(GETFIELD, name, "stop", "Z");
@@ -468,8 +701,38 @@ final class StreamSiteGenerator {
         mv.visitInsn(LRETURN);
         break;
     }
+    if (replay != null) {
+      // trusted collection source: stream() has no side effects, and the ops' null checks
+      // already ran in place, so this repeats exactly what the original code would do
+      mv.visitLabel(replay);
+      mv.visitVarInsn(ALOAD, 0);
+      mv.visitTypeInsn(CHECKCAST, "java/util/Collection");
+      mv.visitMethodInsn(
+          INVOKEINTERFACE, "java/util/Collection", "stream", "()Ljava/util/stream/Stream;", true);
+      for (int i = 0; i < nOps; i++) {
+        Op op = shape.ops.get(i);
+        mv.visitVarInsn(ALOAD, 1 + i);
+        mv.visitMethodInsn(INVOKEINTERFACE, op.in.owner, op.name, op.desc, true);
+      }
+      pushTerminalArg(mv, t, termSlot, termArg);
+      mv.visitMethodInsn(INVOKEINTERFACE, t.in.owner, t.name, t.desc, true);
+      mv.visitInsn(ARETURN);
+    }
     mv.visitMaxs(0, 0);
     mv.visitEnd();
+  }
+
+  /** Pushes the original terminal's argument, rebuilding a removed collector from its factory. */
+  private static void pushTerminalArg(MethodVisitor mv, Terminal t, int termSlot, String arg) {
+    if (t.collectorDesc != null) {
+      for (int i = 0; i < t.fusedArgCount(); i++) {
+        mv.visitVarInsn(ALOAD, termSlot + i);
+      }
+      mv.visitMethodInsn(
+          INVOKESTATIC, "java/util/stream/Collectors", t.collectorName, t.collectorDesc, false);
+    } else if (arg != null) {
+      mv.visitVarInsn(ALOAD, termSlot);
+    }
   }
 
   /** Collector supplier, called at begin() in the JDK (after the spliterator is bound). */
@@ -487,6 +750,11 @@ final class StreamSiteGenerator {
       case JOINING:
         cls = "java/lang/StringBuilder";
         field = "Ljava/lang/StringBuilder;";
+        break;
+      case GROUPING_BY:
+      case TO_MAP:
+        cls = "java/util/HashMap";
+        field = "Ljava/util/Map;";
         break;
       default:
         return;

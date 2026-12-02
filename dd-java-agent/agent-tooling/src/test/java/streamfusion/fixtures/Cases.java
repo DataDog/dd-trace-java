@@ -168,6 +168,99 @@ public class Cases {
     return c.stream().filter(x -> x > 1).mapToLong(x -> (long) x << 40).sum();
   }
 
+  // ---------- collectors taking functions (groupingBy, toMap) ----------
+  /** Key logging its hashCode/equals calls: the map operations must match call for call. */
+  static final class Key {
+    final int v;
+
+    Key(int v) {
+      this.v = v;
+    }
+
+    @Override
+    public int hashCode() {
+      LOG.add("h" + v);
+      return v;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+      LOG.add("eq" + v);
+      return o instanceof Key && ((Key) o).v == v;
+    }
+
+    @Override
+    public String toString() {
+      return "K" + v;
+    }
+  }
+
+  /** The map plus the classes of the map and of one value: fused results must be the same types. */
+  static String typed(Map<?, ?> m) {
+    String valueType = m.isEmpty() ? "-" : m.values().iterator().next().getClass().getName();
+    return m + " " + m.getClass().getName() + "/" + valueType;
+  }
+
+  static Object groupBy(Collection<Integer> c) {
+    return typed(
+        c.stream().filter(x -> log("g" + x, x > 1)).collect(Collectors.groupingBy(x -> x % 3)));
+  }
+
+  static Object groupByArgOrder(Collection<Integer> c) {
+    LOG.add("start");
+    return typed(
+        c.stream()
+            .map(log("argF", (Function<Integer, Integer>) x -> log("f" + x, x * 2)))
+            .collect(
+                Collectors.groupingBy(
+                    log("argG", (Function<Integer, Integer>) x -> log("k" + x, x % 4)))));
+  }
+
+  static Object groupByNullKey(Collection<Integer> c) {
+    return c.stream().collect(Collectors.groupingBy(x -> log("k" + x, x == 4 ? null : x % 2)));
+  }
+
+  static Object groupByNullClassifier(Collection<Integer> c) {
+    return c.stream()
+        .map(x -> log("m" + x, x))
+        .collect(Collectors.groupingBy((Function<Integer, Integer>) null));
+  }
+
+  static Object groupByKeyCalls(Collection<Integer> c) {
+    return typed(c.stream().collect(Collectors.groupingBy(x -> new Key(x % 2))));
+  }
+
+  static Object toMapCase(Collection<Integer> c) {
+    return typed(
+        c.stream().collect(Collectors.toMap(x -> log("k" + x, x % 10), x -> log("v" + x, x * 2))));
+  }
+
+  static Object toMapDuplicate(Collection<Integer> c) {
+    return c.stream().collect(Collectors.toMap(x -> log("k" + x, x % 2), x -> log("v" + x, x)));
+  }
+
+  static Object toMapNullValue(Collection<Integer> c) {
+    return c.stream().collect(Collectors.toMap(x -> x, x -> log("v" + x, x == 3 ? null : x)));
+  }
+
+  static Object toMapNullKey(Collection<Integer> c) {
+    return typed(c.stream().collect(Collectors.toMap(x -> x == 2 ? null : x, x -> x)));
+  }
+
+  static Object toMapNullKeyMapper(Collection<Integer> c) {
+    return c.stream()
+        .map(x -> log("m" + x, x))
+        .collect(Collectors.toMap((Function<Integer, Integer>) null, x -> x));
+  }
+
+  static Object toMapNullValueMapper(Collection<Integer> c) {
+    return c.stream().collect(Collectors.toMap(x -> x, (Function<Integer, Integer>) null));
+  }
+
+  static Object toMapKeyCalls(Collection<Integer> c) {
+    return typed(c.stream().collect(Collectors.toMap(x -> new Key(x % 3), x -> x)));
+  }
+
   // ---------- String.chars() ----------
   static final Map<Character, String> CODE = new HashMap<>();
 
@@ -386,6 +479,18 @@ public class Cases {
       cases.put("nullTerminalPredicate/" + n, () -> nullTerminalPredicate(src.get()));
       cases.put("throwMidway/" + n, () -> throwMidway(src.get()));
       cases.put("nested/" + n, () -> nested(src.get()));
+      cases.put("groupBy/" + n, () -> groupBy(src.get()));
+      cases.put("groupByArgOrder/" + n, () -> groupByArgOrder(src.get()));
+      cases.put("groupByNullKey/" + n, () -> groupByNullKey(src.get()));
+      cases.put("groupByNullClassifier/" + n, () -> groupByNullClassifier(src.get()));
+      cases.put("groupByKeyCalls/" + n, () -> groupByKeyCalls(src.get()));
+      cases.put("toMap/" + n, () -> toMapCase(src.get()));
+      cases.put("toMapDuplicate/" + n, () -> toMapDuplicate(src.get()));
+      cases.put("toMapNullValue/" + n, () -> toMapNullValue(src.get()));
+      cases.put("toMapNullKey/" + n, () -> toMapNullKey(src.get()));
+      cases.put("toMapNullKeyMapper/" + n, () -> toMapNullKeyMapper(src.get()));
+      cases.put("toMapNullValueMapper/" + n, () -> toMapNullValueMapper(src.get()));
+      cases.put("toMapKeyCalls/" + n, () -> toMapKeyCalls(src.get()));
     }
     for (String w : new String[] {"", "ABC", "abcdef", "AbXz", "héllo", "😀A"}) {
       cases.put("wordCode/" + w, () -> wordCode(w));

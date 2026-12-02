@@ -2,6 +2,7 @@ package streamfusion.fixtures;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -23,5 +24,13 @@ public final class BenchPipelines {
 
   public static long sum(Collection<Integer> source) {
     return source.stream().mapToLong(x -> x).sum();
+  }
+
+  public static Map<Integer, List<Integer>> groupBy(Collection<Integer> source) {
+    return source.stream().collect(Collectors.groupingBy(x -> x % 4));
+  }
+
+  public static Map<Integer, Integer> toMap(Collection<Integer> source) {
+    return source.stream().collect(Collectors.toMap(x -> x, x -> x + 1));
   }
 }

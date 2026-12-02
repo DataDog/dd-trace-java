@@ -100,6 +100,10 @@ final class StreamPipelines {
     MethodInsnNode source;
     final List<MethodInsnNode> opInsns = new ArrayList<>();
     MethodInsnNode terminal;
+
+    /** The {@code Collectors} factory call removed when fused, or null. */
+    MethodInsnNode collector;
+
     StreamShape shape;
   }
 
@@ -150,30 +154,26 @@ final class StreamPipelines {
     if (term == null) return null;
     Frame<SourceValue> tf = frames[mn.instructions.indexOf(t)];
     if (tf == null) return null; // unreachable
+    MethodInsnNode collector = null;
     if (term
         == Terminal
             .TO_LIST) { // all three collect() terminals share a descriptor: decide by the collector
       AbstractInsnNode c = single(tf.getStack(tf.getStackSize() - 1));
       if (!(c instanceof MethodInsnNode)) return null;
       MethodInsnNode cm = (MethodInsnNode) c;
-      if (!cm.owner.equals("java/util/stream/Collectors")
-          || !cm.desc.equals("()Ljava/util/stream/Collector;")) return null;
-      if (!soleConsumer(rec, cm, t)) return null;
-      switch (cm.name) {
-        case "toList":
-          term = Terminal.TO_LIST;
-          break;
-        case "toSet":
-          term = Terminal.TO_SET;
-          break;
-        case "joining":
-          term = Terminal.JOINING;
-          break;
-        default:
-          return null;
+      if (!cm.owner.equals("java/util/stream/Collectors") || !soleConsumer(rec, cm, t)) {
+        return null;
+      }
+      term = collectorTerminal(cm);
+      if (term == null) return null;
+      if (term.collectorDesc != null) {
+        // the factory call is removed, so nothing may run between it and collect()
+        if (nextReal(cm) != t) return null;
+        collector = cm;
       }
     }
     Match m = new Match();
+    m.collector = collector;
     m.terminal = t;
     MethodInsnNode cur = t;
     while (true) {
@@ -203,6 +203,37 @@ final class StreamPipelines {
     if (term.in != k) return null;
     m.shape = new StreamShape(src, ops, term);
     return m;
+  }
+
+  /** The collect() terminal for a {@code Collectors} factory call, or null if not fused. */
+  private static Terminal collectorTerminal(MethodInsnNode cm) {
+    if (cm.desc.equals("()Ljava/util/stream/Collector;")) {
+      switch (cm.name) {
+        case "toList":
+          return Terminal.TO_LIST;
+        case "toSet":
+          return Terminal.TO_SET;
+        case "joining":
+          return Terminal.JOINING;
+        default:
+          return null;
+      }
+    }
+    for (Terminal t : Terminal.values()) {
+      if (cm.name.equals(t.collectorName) && cm.desc.equals(t.collectorDesc)) {
+        return t;
+      }
+    }
+    return null;
+  }
+
+  /** The next instruction that executes, skipping labels, line numbers and frames. */
+  private static AbstractInsnNode nextReal(AbstractInsnNode insn) {
+    AbstractInsnNode next = insn.getNext();
+    while (next != null && next.getOpcode() < 0) {
+      next = next.getNext();
+    }
+    return next;
   }
 
   private static AbstractInsnNode single(SourceValue v) {
@@ -281,7 +312,11 @@ final class StreamPipelines {
       insns.insert(oi, h);
       insns.remove(oi);
     }
-    // 3. terminal: invokedynamic linked to a hidden class generated for this site.
+    // 3. a collector factory taking functions is removed: its arguments go to the fused call.
+    if (m.collector != null) {
+      insns.remove(m.collector);
+    }
+    // 4. terminal: invokedynamic linked to a hidden class generated for this site.
     int id = StreamFusionTransformer.nextSiteId();
     String siteName = cn.name + "$$DDStreamFuse$" + id;
     byte[] site = StreamSiteGenerator.generate(siteName, m.shape);
