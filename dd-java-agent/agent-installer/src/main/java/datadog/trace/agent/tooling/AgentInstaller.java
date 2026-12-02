@@ -5,6 +5,7 @@ import static datadog.trace.agent.tooling.ExtensionLoader.loadExtensions;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.GlobalIgnoresMatcher.globalIgnoresMatcher;
 import static net.bytebuddy.matcher.ElementMatchers.isDefaultFinalizer;
 
+import datadog.environment.JavaVirtualMachine;
 import datadog.environment.SystemProperties;
 import datadog.instrument.fieldinject.KeyWithValue;
 import datadog.trace.agent.tooling.bytebuddy.SharedTypePools;
@@ -53,6 +54,18 @@ public class AgentInstaller {
   private static final boolean DEBUG = log.isDebugEnabled();
 
   private static final List<Runnable> LOG_MANAGER_CALLBACKS = new CopyOnWriteArrayList<>();
+
+  /**
+   * Executor tasks that a JDK 21 virtual thread's first timed park can load inside hidden JVMTI
+   * frames ({@code VirtualThread.scheduleUnpark}), where they were seen to stay untransformed: no
+   * TaskWrapper, no context propagation through FutureTask for the rest of the run.
+   */
+  private static final String[] VIRTUAL_THREAD_TIMER_TASKS = {
+    "java.util.concurrent.FutureTask",
+    "java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask",
+    "java.util.concurrent.Executors$RunnableAdapter",
+  };
+
   private static final List<Runnable> MBEAN_SERVER_BUILDER_CALLBACKS = new CopyOnWriteArrayList<>();
 
   static {
@@ -267,10 +280,27 @@ public class AgentInstaller {
     }
 
     InstrumenterState.resetDefaultState();
+    ClassFileTransformer transformer;
     try {
-      return transformerBuilder.installOn(inst);
+      transformer = transformerBuilder.installOn(inst);
     } finally {
       SharedTypePools.endInstall();
+    }
+    preloadVirtualThreadTimerTasks();
+    return transformer;
+  }
+
+  /** Loads {@link #VIRTUAL_THREAD_TIMER_TASKS} on JDK 21 now, so they load transformed. */
+  private static void preloadVirtualThreadTimerTasks() {
+    if (!JavaVirtualMachine.isJavaVersion(21)) {
+      return;
+    }
+    for (String name : VIRTUAL_THREAD_TIMER_TASKS) {
+      try {
+        Class.forName(name, false, null);
+      } catch (Throwable e) {
+        log.debug("Failed to preload {}", name, e);
+      }
     }
   }
 
