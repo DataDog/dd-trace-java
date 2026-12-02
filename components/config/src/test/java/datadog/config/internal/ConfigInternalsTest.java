@@ -1,5 +1,6 @@
 package datadog.config.internal;
 
+import static datadog.config.internal.ConfigInternals.describe;
 import static datadog.config.internal.ConfigInternals.runtimeKeyAtBuildTime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -17,6 +18,20 @@ class ConfigInternalsTest {
     IllegalStateException exception =
         assertThrows(IllegalStateException.class, () -> ConfigInternals.install(null));
     assertEquals("Config internals are already installed", exception.getMessage());
+  }
+
+  @Test
+  void describesKeysAndMasksSensitiveValues() {
+    KeySpec<String> site = KeySpec.builder("DD_SITE", Conversion.STRING).build();
+    KeySpec<String> apiKey =
+        KeySpec.builder("DD_API_KEY", Conversion.STRING).sensitive(true).build();
+    KeySpec<String> appKey =
+        KeySpec.builder("DD_APP_KEY", Conversion.STRING).sensitive(true).build();
+
+    assertEquals("IntakeConfig{}", describe("IntakeConfig"));
+    assertEquals(
+        "IntakeConfig{DD_SITE=datad0g.com, DD_API_KEY=****, DD_APP_KEY=null}",
+        describe("IntakeConfig", site, "datad0g.com", apiKey, "secret", appKey, null));
   }
 
   @TableTest({

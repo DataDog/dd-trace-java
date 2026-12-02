@@ -47,7 +47,7 @@ public final class ConfigInternals {
   }
 
   /**
-   * Tells whether a config is a build-time one, as the native image builder uses. Group factories
+   * Tells whether a config is a build-time one, as the native image builder uses. Group descriptors
    * create their build-time implementation from it.
    *
    * @param config the config
@@ -86,6 +86,25 @@ public final class ConfigInternals {
                 + spec.name()
                 + ", a runtime setting, from build-time code"
                 + fixes);
+  }
+
+  /**
+   * Describes a group, as the {@code toString()} of its generated implementations does: its keys
+   * and their values, sensitive values masked.
+   *
+   * @param group the simple name of the group
+   * @param specsAndValues the spec of each key, of type {@link KeySpec}, each followed by its value
+   * @return the description, such as {@code ExampleConfig{DD_EXAMPLE_ENABLED=true}}
+   */
+  public static String describe(String group, @Nullable Object... specsAndValues) {
+    StringBuilder description = new StringBuilder(group).append('{');
+    for (int i = 0; i < specsAndValues.length; i += 2) {
+      KeySpec<?> spec = (KeySpec<?>) specsAndValues[i];
+      Object value = specsAndValues[i + 1];
+      description.append(i == 0 ? "" : ", ").append(spec.name()).append('=');
+      description.append(spec.sensitive() && value != null ? "****" : value);
+    }
+    return description.append('}').toString();
   }
 
   /**
