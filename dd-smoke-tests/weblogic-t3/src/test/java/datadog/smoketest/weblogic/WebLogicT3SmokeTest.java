@@ -34,7 +34,14 @@ import org.testcontainers.utility.DockerImageName;
 class WebLogicT3SmokeTest {
   private static final long MEMORY = 2L * 1024 * 1024 * 1024;
   private static final String[] FIXTURE = {
-    "Caller.java", "Echo.java", "EchoBean.java", "Lookup.java", "start.sh"
+    "Caller.java",
+    "Echo.java",
+    "EchoBean.java",
+    "Lookup.java",
+    "AsyncCaller.java",
+    "AsyncEcho.java",
+    "AsyncEchoBean.java",
+    "start.sh"
   };
   private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -87,11 +94,44 @@ class WebLogicT3SmokeTest {
       List<JsonNode> caller = spans(call.getStdout());
       List<JsonNode> first = spans(firstLog.getStdout());
       List<JsonNode> second = spans(secondLog.getStdout());
-      assertEquals(Arrays.asList("probe.caller", "probe.failure"), names(caller));
-      assertEquals(Collections.singletonList("probe.nested"), names(first));
-      assertEquals(Collections.singletonList("probe.read"), names(second));
-      assertParent(caller.get(0), first.get(0));
-      assertParent(first.get(0), second.get(0));
+      assertTrue(call.getStdout().contains("T3 async probe completed"), () -> "Logs: " + reports);
+      assertEquals(
+          sorted(
+              "probe.caller",
+              "probe.failure",
+              "probe.async.caller",
+              "probe.async.void.caller",
+              "probe.exec.caller",
+              "probe.async.chain.caller"),
+          sorted(names(caller)));
+      assertEquals(
+          sorted(
+              "probe.nested",
+              "probe.async.nested",
+              "probe.async.void",
+              "probe.exec.parent",
+              "probe.exec.task",
+              "probe.async.chain"),
+          sorted(names(first)));
+      assertEquals(
+          sorted("probe.read", "probe.read", "probe.read", "probe.async.leaf"),
+          sorted(names(second)));
+
+      // Synchronous call across two T3 hops.
+      JsonNode nested = child(first, "probe.nested", named(caller, "probe.caller"));
+      child(second, "probe.read", nested);
+      // @Asynchronous with a Future result: WebLogic completes it on the T3 request thread.
+      JsonNode asyncNested =
+          child(first, "probe.async.nested", named(caller, "probe.async.caller"));
+      child(second, "probe.read", asyncNested);
+      // @Asynchronous void: WebLogic runs it later on a work manager thread.
+      child(first, "probe.async.void", named(caller, "probe.async.void.caller"));
+      // Executor inside the bean, then a T3 call from the pool thread.
+      JsonNode execParent = child(first, "probe.exec.parent", named(caller, "probe.exec.caller"));
+      child(second, "probe.read", child(first, "probe.exec.task", execParent));
+      // @Asynchronous calling @Asynchronous in the other JVM.
+      JsonNode chain = child(first, "probe.async.chain", named(caller, "probe.async.chain.caller"));
+      child(second, "probe.async.leaf", chain);
     }
   }
 
@@ -160,8 +200,41 @@ class WebLogicT3SmokeTest {
     return spans.stream().map(span -> span.required("name").asText()).collect(Collectors.toList());
   }
 
-  private static void assertParent(JsonNode parent, JsonNode child) {
-    assertEquals(parent.required("trace_id"), child.required("trace_id"), "trace ID");
-    assertEquals(parent.required("span_id"), child.required("parent_id"), "parent ID");
+  private static List<String> sorted(String... names) {
+    List<String> list = new ArrayList<>(Arrays.asList(names));
+    Collections.sort(list);
+    return list;
+  }
+
+  private static List<String> sorted(List<String> names) {
+    return sorted(names.toArray(new String[0]));
+  }
+
+  private static JsonNode named(List<JsonNode> spans, String name) {
+    List<JsonNode> matches =
+        spans.stream()
+            .filter(span -> name.equals(span.required("name").asText()))
+            .collect(Collectors.toList());
+    assertEquals(1, matches.size(), () -> "spans named " + name);
+    return matches.get(0);
+  }
+
+  /** Returns the span with this name whose parent is {@code parent}, in the same trace. */
+  private static JsonNode child(List<JsonNode> spans, String name, JsonNode parent) {
+    return spans.stream()
+        .filter(span -> name.equals(span.required("name").asText()))
+        .filter(span -> parent.required("trace_id").equals(span.required("trace_id")))
+        .filter(span -> parent.required("span_id").equals(span.required("parent_id")))
+        .findFirst()
+        .orElseThrow(() ->
+            new AssertionError(
+                name
+                    + " is not a child of "
+                    + parent.required("name").asText()
+                    + "; candidates: "
+                    + spans.stream()
+                        .filter(span -> name.equals(span.required("name").asText()))
+                        .map(JsonNode::toString)
+                        .collect(Collectors.joining(", "))));
   }
 }
