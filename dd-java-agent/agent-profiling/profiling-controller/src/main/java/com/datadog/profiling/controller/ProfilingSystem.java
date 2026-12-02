@@ -91,7 +91,13 @@ public final class ProfilingSystem {
   /** Created by {@link #init()} and kept across restarts. */
   private Controller controller;
 
-  /** Created by {@link #init()} and kept across restarts. */
+  /**
+   * What the controllers were configured with: whether the Datadog profiler is enabled, the modes
+   * it runs, and why it is unavailable, if it is. Each recording is created with it, e.g. so that
+   * JFR disables the events that the Datadog profiler takes over. Taken by {@link #init()}, and
+   * replaced by {@link #reconfigure} once the new configuration changed the active modes; a
+   * recording keeps the snapshot it was created with.
+   */
   private ControllerContext.Snapshot context;
 
   /** Set by {@link #start(boolean)} and cleared by {@link #stop(boolean)}. */
