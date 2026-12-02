@@ -79,6 +79,15 @@ public final class LogicalTask {
     return id >= LogicalTraceState.ROOT_TASK_ID;
   }
 
+  /**
+   * Whether this is a recorded remote call task ({@link LogicalTasks#REMOTE_CALL_PREFIX}) or a run
+   * of one: runs share the call's id and type.
+   */
+  public boolean isRemoteCall() {
+    String type = taskType;
+    return ownsSegments() && type != null && type.startsWith(LogicalTasks.REMOTE_CALL_PREFIX);
+  }
+
   /** Whether this task runs under its parent's id and has no segments of its own. */
   public boolean isInline() {
     return id == INLINE;
@@ -116,7 +125,10 @@ public final class LogicalTask {
     return poolId;
   }
 
-  /** Names the task from the forked object's class and records it, or inlines stream subtasks. */
+  /**
+   * Names the task from the forked object's class and records it, inlines stream subtasks, or makes
+   * a delivery forked inside a remote call another run of the call.
+   */
   void describe(@Nullable Class<?> type) {
     if (id != PENDING || type == null) {
       return;
@@ -125,6 +137,10 @@ public final class LogicalTask {
       if (id == PENDING) {
         if (LogicalTasks.runsInline(type)) {
           id = INLINE;
+        } else if (parent.isRemoteCall() && LogicalTasks.runsInRemoteCall(type)) {
+          // a delivery of the call: another run of it, no FORK; it keeps its ready time and pool
+          taskType = parent.taskType;
+          id = parent.id;
         } else {
           taskType = LogicalTasks.taskType(type);
           mint();

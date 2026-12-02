@@ -172,7 +172,9 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
         sink.edges(trace).contains(edge(ROOT, call, FORK)),
         "forked by the issuing task: " + sink.edges(trace));
     for (Seg s : sink.segmentsOf(trace, call)) {
-      assertFalse(s.readyKnown, "a call waits on the remote service, not in a queue");
+      if (s.thread.startsWith(TRANSPORT)) {
+        assertFalse(s.readyKnown, "a call waits on the remote service, not in a queue: " + s);
+      }
     }
   }
 
@@ -202,6 +204,53 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
 
     assertEquals(1, sink.taskIdsOfType(trace, UNARY_TYPE).size(), sink.describe(trace));
     assertEquals(1, sink.taskIdsOfType(trace, STREAM_TYPE).size(), sink.describe(trace));
+  }
+
+  @Test
+  void deliveriesRunInTheCallTaskWithoutTasksPerMessage() throws Exception {
+    messages = 5;
+    long trace = underRoot(() -> stream(4L));
+
+    int call = sink.taskIdsOfType(trace, STREAM_TYPE).get(0);
+    for (String type : sink.typesSeen()) {
+      assertFalse(type.startsWith("io.grpc."), "a task per delivery: " + sink.describe(trace));
+    }
+    List<Seg> deliveries = new ArrayList<>();
+    for (Seg s : sink.segmentsOf(trace, call)) {
+      if (s.thread.startsWith(CALL_POOL)) {
+        deliveries.add(s);
+        assertTrue(s.readyKnown, "a delivery is queued on the call executor: " + s);
+        assertEquals(CALL_POOL, s.pool);
+      }
+    }
+    assertFalse(deliveries.isEmpty(), "the deliveries ran in the call: " + sink.describe(trace));
+    for (Seg s : sink.segments(trace)) {
+      assertFalse(
+          s.taskId != call && s.thread.startsWith(CALL_POOL),
+          "only the call runs on the call executor: " + s);
+    }
+  }
+
+  @Test
+  void aDeliveryInsideTheCallsDrainKeepsTheDrainSegment() throws Exception {
+    messages = 5;
+    long trace = underRoot(() -> stream(5L));
+
+    Map<String, List<Seg>> byThread = new HashMap<>();
+    for (Seg s : sink.segments(trace)) {
+      if (s.thread.startsWith(CALL_POOL)) {
+        byThread.computeIfAbsent(s.thread, k -> new ArrayList<>()).add(s);
+      }
+    }
+    assertFalse(byThread.isEmpty(), sink.describe(trace));
+    for (List<Seg> list : byThread.values()) {
+      list.sort((a, b) -> Long.compare(a.start, b.start));
+      for (int i = 1; i < list.size(); i++) {
+        assertTrue(
+            list.get(i).start != list.get(i - 1).end,
+            "a drain split at its nested delivery: " + list);
+      }
+    }
   }
 
   @Test

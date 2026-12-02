@@ -61,6 +61,20 @@ public final class LogicalTasks implements LogicalTaskApi {
               && type.getName().startsWith("java.util.stream."));
 
   /**
+   * Runnables that deliver a remote call's callbacks on the application's executor: the drain of
+   * grpc-java's call executor and the listener deliveries it runs. Forked inside a call, they run
+   * as the call ({@link LogicalTask#describe}), not as a task per message.
+   */
+  private static final ClassValue<Boolean> REMOTE_CALL_RUN_TYPES =
+      GenericClassValue.of(type -> {
+        String name = type.getName();
+        return name.equals("io.grpc.internal.SerializingExecutor")
+            || name.equals(
+                "io.grpc.internal.ClientCallImpl$ClientStreamListenerImpl$1MessagesAvailable")
+            || name.equals("io.grpc.internal.ClientCallImpl$ClientStreamListenerImpl$1MessageRead");
+      });
+
+  /**
    * Sampled traces that have not ended: their root has not finished, their TTL has not passed when
    * last swept, and their state is reachable. Its monitor guards the tracked-trace registry.
    */
@@ -665,6 +679,11 @@ public final class LogicalTasks implements LogicalTaskApi {
   /** Returns the stable, address-free type name recorded as {@code taskType}. */
   public static String taskType(Class<?> type) {
     return TASK_TYPES.get(type);
+  }
+
+  /** Deliveries of a remote call run as the call; see {@link #REMOTE_CALL_RUN_TYPES}. */
+  static boolean runsInRemoteCall(Class<?> type) {
+    return REMOTE_CALL_RUN_TYPES.get(type);
   }
 
   /** Stream subtasks are one logical step: they run under the task that started the stream. */
