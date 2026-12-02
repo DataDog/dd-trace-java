@@ -2,19 +2,14 @@ plugins {
   id 'dd-trace-java.module.instrumentation'
 }
 
-// TODO (IDM): This temporary mirror unblocks master. Once a stable Maven repository serves
-// Restlet artifacts and version metadata, remove the override and re-enable local builds and
-// version-range Muzzle checks.
-def restletRepositoryDir = providers.gradleProperty('restletRepositoryDir')
+// TODO (IDM): Restore local builds and version-range Muzzle checks once Restlet artifacts and
+// version metadata are reliably available. For now, CI uses cached artifacts and Muzzle checks
+// only the compile-time dependency.
 
 repositories {
   maven {
-    name = restletRepositoryDir.isPresent() ? 'restlet-mirror' : 'talend-restlet'
-    url = uri(restletRepositoryDir.getOrElse('https://maven.restlet.talend.com/'))
-    content {
-      includeModule 'org.restlet.jse', 'org.restlet'
-      includeModule 'org.restlet.jse', 'org.restlet.parent'
-    }
+    name = 'talend-restlet'
+    url = 'https://maven.restlet.talend.com/'
   }
 }
 
