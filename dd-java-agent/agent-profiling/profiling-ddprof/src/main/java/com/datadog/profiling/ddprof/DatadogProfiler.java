@@ -475,17 +475,11 @@ public final class DatadogProfiler {
   }
 
   /**
-   * @return whether the given configuration enables any Datadog profiler mode (cpu, wall,
-   *     allocation, ...), including the modes implied by the experimental profiler options
-   */
-  public static boolean isAnyProfilingModeEnabled(ConfigProvider configProvider) {
-    return isAnyProfilingModeEnabled(configProvider, emptyMap());
-  }
-
-  /**
-   * @param modeOverrides the modes to switch on or off over what the configuration enables
+   * @param modeOverrides the modes to switch on or off over what the configuration enables, none to
+   *     check the configuration as it is
    * @return whether the given configuration, with these overrides, enables any Datadog profiler
-   *     mode, including the modes implied by the experimental profiler options
+   *     mode (cpu, wall, allocation, ...), including the modes implied by the experimental profiler
+   *     options
    */
   public static boolean isAnyProfilingModeEnabled(
       ConfigProvider configProvider, Map<ProfilingMode, Boolean> modeOverrides) {
@@ -498,25 +492,16 @@ public final class DatadogProfiler {
   }
 
   /**
-   * Applies a new configuration, used by the next recording's start command. It can only be done
-   * while no recording is running, since a running recording keeps the command it was started with.
-   * The context attributes and the native library can't be changed at runtime, so these keep their
-   * initial configuration.
+   * Applies a new configuration, used by the next recording's start command, with modes switched on
+   * or off over what the configuration enables, e.g. by remote config. It can only be done while no
+   * recording is running, since a running recording keeps the command it was started with. The
+   * context attributes and the native library can't be changed at runtime, so these keep their
+   * initial configuration. See {@link RecordingSettings#from(ConfigProvider, Map)} for {@link
+   * ProfilingMode#LIVEHEAP_SIZE}.
    *
    * @param configProvider the new configuration
-   * @throws IllegalStateException if a recording is running
-   */
-  public void reconfigure(ConfigProvider configProvider) {
-    reconfigure(configProvider, emptyMap());
-  }
-
-  /**
-   * Same as {@link #reconfigure(ConfigProvider)}, with modes switched on or off over what the
-   * configuration enables, e.g. by remote config. See {@link RecordingSettings#from(ConfigProvider,
-   * Map)} for {@link ProfilingMode#LIVEHEAP_SIZE}.
-   *
-   * @param configProvider the new configuration
-   * @param modeOverrides the modes to switch on ({@code true}) or off ({@code false})
+   * @param modeOverrides the modes to switch on ({@code true}) or off ({@code false}), none to
+   *     apply the configuration as it is
    * @throws IllegalStateException if a recording is running
    */
   public void reconfigure(

@@ -1,5 +1,6 @@
 package com.datadog.profiling.ddprof;
 
+import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -700,7 +701,7 @@ class DatadogProfilerTest {
     assertTrue(cpuCommand.contains(",cpu="), cpuCommand);
     assertFalse(cpuCommand.contains(",wall="), cpuCommand);
 
-    profiler.reconfigure(configProvider(false, true, false, false));
+    profiler.reconfigure(configProvider(false, true, false, false), emptyMap());
 
     String wallCommand = profiler.cmdStartProfiling(targetFile);
     assertFalse(wallCommand.contains(",cpu="), wallCommand);
@@ -718,7 +719,8 @@ class DatadogProfilerTest {
     assertThrows(IllegalArgumentException.class, profiler::newRecording);
 
     // the failed start doesn't keep the profiler from being reconfigured, or started again
-    assertDoesNotThrow(() -> profiler.reconfigure(configProvider(false, true, false, false)));
+    assertDoesNotThrow(
+        () -> profiler.reconfigure(configProvider(false, true, false, false), emptyMap()));
     assertThrows(IllegalArgumentException.class, profiler::newRecording);
   }
 
@@ -736,13 +738,13 @@ class DatadogProfilerTest {
     try {
       assertThrows(
           IllegalStateException.class,
-          () -> profiler.reconfigure(configProvider(false, true, false, false)));
+          () -> profiler.reconfigure(configProvider(false, true, false, false), emptyMap()));
     } finally {
       first.stop().release();
       first.close();
     }
 
-    profiler.reconfigure(configProvider(false, true, false, false));
+    profiler.reconfigure(configProvider(false, true, false, false), emptyMap());
     OngoingRecording second = profiler.start();
     assertNotNull(second);
     try {

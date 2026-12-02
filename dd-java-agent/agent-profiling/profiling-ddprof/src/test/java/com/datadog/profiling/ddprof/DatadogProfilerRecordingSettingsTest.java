@@ -142,10 +142,12 @@ class DatadogProfilerRecordingSettingsTest {
   @Test
   void modesImpliedByProfilerOptionsCountAsEnabled() {
     Properties none = baseProps(false, false);
-    assertFalse(DatadogProfiler.isAnyProfilingModeEnabled(config(none)));
+    assertFalse(DatadogProfiler.isAnyProfilingModeEnabled(config(none), emptyMap()));
 
     // nothing is enabled by the flags, but the options turn wall on
-    assertTrue(DatadogProfiler.isAnyProfilingModeEnabled(config(withOptions(none, "wall=50m"))));
+    assertTrue(
+        DatadogProfiler.isAnyProfilingModeEnabled(
+            config(withOptions(none, "wall=50m")), emptyMap()));
   }
 
   @Test
