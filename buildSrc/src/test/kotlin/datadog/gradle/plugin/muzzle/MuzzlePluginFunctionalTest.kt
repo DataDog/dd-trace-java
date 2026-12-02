@@ -134,14 +134,13 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
   }
 
   @Test
-  fun `cached planning retries a range missing from shared metadata`() {
+  fun `cached planning retries missing ranges and uses refreshed metadata for inverse checks`() {
     val repository = createMavenRepoFixture()
     val metadataPath = "com/example/test/shared-lib/maven-metadata.xml"
     val metadata = repository.repoDir.resolve(metadataPath)
     repository.publishVersions("com.example.test", "shared-lib", listOf("1.0.0"))
     val staleMetadata = metadata.readText()
-    repository.publishVersions("com.example.test", "shared-lib", listOf("2.0.0"))
-    val freshMetadata = metadata.readText()
+    repository.publishVersions("com.example.test", "shared-lib", listOf("2.0.0", "3.0.0"))
 
     val metadataRequests = AtomicInteger()
     MockWebServer().use { server ->
@@ -152,7 +151,7 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
           }
           // Return stale metadata for the shared lookup and the first range lookup.
           val requestNumber = metadataRequests.incrementAndGet()
-          return MockResponse().setBody(if (requestNumber % 3 == 0) freshMetadata else staleMetadata)
+          return MockResponse().setBody(if (requestNumber % 3 == 0) metadata.readText() else staleMetadata)
         }
       })
       server.start(InetAddress.getByName("127.0.0.1"), 0)
@@ -160,7 +159,7 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
         plugins { id("java"); id("dd-trace-java.muzzle") }
         repositories { maven { url = uri("${repository.repoUrl}") } }
         muzzle {
-          pass { group = "com.example.test"; module = "shared-lib"; versions = "[2.0,3.0)" }
+          pass { group = "com.example.test"; module = "shared-lib"; versions = "[2.0,3.0)"; assertInverse = true }
         }
       """
       writeProject(script)
@@ -168,17 +167,28 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
       val environment = mapOf("MAVEN_REPOSITORY_PROXY" to "http://127.0.0.1:${server.port}/")
       val args = arrayOf("muzzle", "--dry-run", "--parallel", "--configuration-cache")
 
-      val first = run(*args, env = environment)
-      assertThat(first.output).contains("Configuration cache entry stored", "BUILD SUCCESSFUL")
-      for (module in listOf("demo", "other")) {
-        assertThat(first.output)
-          .contains(":dd-java-agent:instrumentation:$module:muzzle-AssertPass-com.example.test-shared-lib-2.0.0 SKIPPED")
+      listOf("Configuration cache entry stored", "Reusing configuration cache").forEachIndexed { build, cacheStatus ->
+        val result = run(*args, env = environment)
+        assertThat(result.output).contains(cacheStatus, "BUILD SUCCESSFUL")
+        for (module in listOf("demo", "other")) {
+          val path = ":dd-java-agent:instrumentation:$module:muzzle"
+          assertThat(result.output).contains(
+            "$path-AssertPass-com.example.test-shared-lib-2.0.0 SKIPPED",
+            "$path-AssertFail-com.example.test-shared-lib-1.0.0 SKIPPED",
+            "$path-AssertFail-com.example.test-shared-lib-3.0.0 SKIPPED"
+          )
+        }
+        assertThat(metadataRequests.get()).isEqualTo((build + 1) * 3)
       }
-      assertThat(metadataRequests.get()).isEqualTo(3)
 
-      val second = run(*args, env = environment)
-      assertThat(second.output).contains("Reusing configuration cache", "BUILD SUCCESSFUL")
-      assertThat(metadataRequests.get()).isEqualTo(6)
+      // Only the recovered list changes when a new version outside the pass range appears.
+      repository.publishVersions("com.example.test", "shared-lib", listOf("4.0.0"))
+      val refreshed = run(*args, env = environment)
+      assertThat(refreshed.output).contains("BUILD SUCCESSFUL").doesNotContain("Reusing configuration cache")
+      for (module in listOf("demo", "other")) {
+        assertThat(refreshed.output)
+          .contains(":dd-java-agent:instrumentation:$module:muzzle-AssertFail-com.example.test-shared-lib-4.0.0 SKIPPED")
+      }
     }
   }
 

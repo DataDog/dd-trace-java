@@ -24,7 +24,7 @@ internal abstract class MuzzleVersionsValueSource :
       // Keep metadata reads inside the ValueSource's input-tracking boundary.
       setConfigProperty("aether.metadataResolver.threads", 1)
     }
-    return MuzzleMavenRepoUtils.resolveVersionRange(parameters.directive.get(), system, session)
+    return MuzzleMavenRepoUtils.resolveVersionRange(parameters.directive.get(), system, session, fetchAllVersions = true)
       .versions.map { it.toString() }
   }
 }

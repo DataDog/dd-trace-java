@@ -2,11 +2,14 @@ package datadog.gradle.plugin.muzzle.planner
 
 import datadog.gradle.plugin.muzzle.MuzzleDirective
 import datadog.gradle.plugin.muzzle.MuzzleMavenRepoUtils
+import datadog.gradle.plugin.muzzle.MuzzleMavenRepoUtils.ALL_VERSIONS
 import org.eclipse.aether.artifact.Artifact
 import org.eclipse.aether.artifact.DefaultArtifact
 import org.eclipse.aether.resolution.VersionRangeRequest
 import org.eclipse.aether.resolution.VersionRangeResult
 import org.eclipse.aether.util.version.GenericVersionScheme
+import org.eclipse.aether.version.Version
+import org.eclipse.aether.version.VersionConstraint
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.services.BuildService
@@ -20,7 +23,7 @@ internal abstract class MuzzleTaskPlannerService : BuildService<BuildServicePara
     val group: String?,
     val module: String?,
     val repositories: List<Triple<String, String, String>>,
-    val versions: String? = "[,)",
+    val versions: String? = ALL_VERSIONS,
     val classifier: String? = null
   )
 
@@ -62,33 +65,37 @@ internal abstract class MuzzleTaskPlannerService : BuildService<BuildServicePara
   fun plan(directives: List<MuzzleDirective>, providers: ProviderFactory): List<MuzzleTaskPlan> = MuzzleTaskPlanner(object : MuzzleResolutionService {
     private val versionScheme = GenericVersionScheme()
 
-    private fun range(directive: MuzzleDirective): VersionRangeResult {
-      val artifact = DefaultArtifact(directive.group, directive.module, directive.classifier ?: "", "jar", directive.versions)
-      val constraint = versionScheme.parseVersionConstraint(directive.versions)
-      val versions = constraint.version?.let { listOf(it) } ?: run {
-        val key = VersionQuery(directive.group, directive.module, directive.additionalRepositories.toList())
-        val publishedVersions = versionList(key, providers).get().map { versionScheme.parseVersion(it) }
-        publishedVersions.filter { constraint.containsVersion(it) }.ifEmpty {
-          // Partial metadata may omit this range. Resolve it directly so the Maven retries can refresh it.
-          versionList(key.copy(versions = directive.versions, classifier = directive.classifier), providers)
-            .get().map { versionScheme.parseVersion(it) }
-        }
+    private fun publishedVersions(directive: MuzzleDirective, constraint: VersionConstraint): List<Version> {
+      val key = VersionQuery(directive.group, directive.module, directive.additionalRepositories.toList())
+      val sharedVersions = versionList(key, providers).get().map(versionScheme::parseVersion)
+      if (constraint.version != null || sharedVersions.any(constraint::containsVersion)) {
+        return sharedVersions
       }
+      // Retry the full lookup until it contains the requested range for both pass and inverse checks.
+      return versionList(key.copy(versions = directive.versions, classifier = directive.classifier), providers)
+        .get().map(versionScheme::parseVersion)
+    }
+
+    private fun range(directive: MuzzleDirective, versions: List<Version>): VersionRangeResult {
+      val artifact = DefaultArtifact(directive.group, directive.module, directive.classifier ?: "", "jar", directive.versions)
       return VersionRangeResult(VersionRangeRequest().setArtifact(artifact)).setVersions(versions)
     }
 
-    override fun resolveArtifacts(directive: MuzzleDirective): Set<Artifact> = MuzzleMavenRepoUtils.muzzleDirectiveToArtifacts(directive, range(directive))
+    override fun resolveArtifacts(directive: MuzzleDirective): Set<Artifact> {
+      val constraint = versionScheme.parseVersionConstraint(directive.versions)
+      val versions = constraint.version?.let { listOf(it) }
+        ?: publishedVersions(directive, constraint).filter(constraint::containsVersion)
+      return MuzzleMavenRepoUtils.muzzleDirectiveToArtifacts(directive, range(directive, versions))
+    }
 
     override fun inverseOf(directive: MuzzleDirective): Set<MuzzleDirective> {
-      val allVersions = range(
-        MuzzleDirective().apply {
-          group = directive.group
-          module = directive.module
-          versions = "[,)"
-          additionalRepositories = directive.additionalRepositories
-        }
+      val constraint = versionScheme.parseVersionConstraint(directive.versions)
+      val versions = publishedVersions(directive, constraint)
+      return MuzzleMavenRepoUtils.inverseOf(
+        directive,
+        range(directive, versions),
+        range(directive, versions.filter(constraint::containsVersion))
       )
-      return MuzzleMavenRepoUtils.inverseOf(directive, allVersions, range(directive))
     }
   }).plan(directives)
 }
