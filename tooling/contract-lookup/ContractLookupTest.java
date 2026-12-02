@@ -15,8 +15,12 @@ import java.util.stream.Stream;
 /**
  * Fixture tests for {@link ContractLookup}, each in a throwaway Git repository.
  *
- * <p>Run with {@code java tooling/contract-lookup/ContractLookupTest.java}; it exits non-zero if
- * any test fails. Every method whose name starts with {@code test} is a test.
+ * <p>Run with {@code java tooling/contract-lookup/ContractLookupTest.java} on Java 22 or later (a
+ * multi-file source launch, which finds {@code ContractLookup.java} beside it); it exits non-zero
+ * if any test fails. Every method whose name starts with {@code test} is a test.
+ *
+ * <p>This deliberately doesn't use JUnit 5, the project default: the lookup is a source launcher
+ * with no build step or classpath, and its tests run the same way, so CI needs only a JDK and Git.
  */
 public final class ContractLookupTest {
   static final String CONTRACT = "internal-api/src/main/java/datadog/contract";
@@ -37,6 +41,9 @@ public final class ContractLookupTest {
     BASE_FILES.put(
         CONTRACT + "/Singleton.java",
         "package datadog.contract;\npublic @interface Singleton {}\n");
+    BASE_FILES.put(
+        CONTRACT + "/SuppressPerfContract.java",
+        "package datadog.contract;\npublic @interface SuppressPerfContract {}\n");
     BASE_FILES.put(
         FUNCTION + "/BackgroundOnly.java",
         "package datadog.trace.api.function;\npublic @interface BackgroundOnly {}\n");
@@ -273,6 +280,81 @@ public final class ContractLookupTest {
             + "}\n");
     assertEquals(
         List.of(LIB + "/Registry.java:4: [Names]   private final Names names = new Names();"),
+        hits());
+  }
+
+  /** Removing a {@code @SuppressPerfContract} exemption also scans the whole file. */
+  void testRemovingASuppressionScansTheWholeFile() throws IOException {
+    write(
+        LIB + "/Writer.java",
+        "package lib;\n"
+            + "import datadog.contract.SuppressPerfContract;\n"
+            + "class Writer {\n"
+            + "  @SuppressPerfContract(value = Names.class, reason = \"reset per payload\")\n"
+            + "  private final Names names = new Names();\n"
+            + "}\n");
+    commit();
+    base = head();
+    write(
+        LIB + "/Writer.java",
+        "package lib;\n"
+            + "import datadog.contract.SuppressPerfContract;\n"
+            + "class Writer {\n"
+            + "  private final Names names = new Names();\n"
+            + "}\n");
+    assertEquals(
+        List.of(LIB + "/Writer.java:4: [Names]   private final Names names = new Names();"),
+        hits());
+  }
+
+  /** So does removing a named annotation that is itself meta-annotated as a suppression. */
+  void testRemovingANamedSuppressionScansTheWholeFile() throws IOException {
+    write(
+        LIB + "/PerPayload.java",
+        "package lib;\n"
+            + "import datadog.contract.SuppressPerfContract;\n"
+            + "@SuppressPerfContract\n"
+            + "@interface PerPayload {}\n");
+    write(
+        LIB + "/Writer.java",
+        "package lib;\n"
+            + "class Writer {\n"
+            + "  @PerPayload\n"
+            + "  private final Names names = new Names();\n"
+            + "}\n");
+    commit();
+    base = head();
+    write(
+        LIB + "/Writer.java",
+        "package lib;\nclass Writer {\n  private final Names names = new Names();\n}\n");
+    assertEquals(
+        List.of(LIB + "/Writer.java:3: [Names]   private final Names names = new Names();"),
+        hits());
+  }
+
+  /** A method in a nested class is listed under that class, the name its callers write. */
+  void testANestedClassMethodIsListedUnderItsOwnClass() throws IOException {
+    write(
+        LIB + "/Outer.java",
+        "package lib;\nclass Outer {\n"
+            + "  static final class Inner {\n"
+            + "    static Cache of() { return null; }\n"
+            + "  }\n}\n");
+    commit();
+    base = head();
+    write(
+        LIB + "/Caller.java",
+        "package lib;\n"
+            + "class Caller {\n"
+            + "  Object c = Inner.of();\n"
+            + "  Object d = Outer.Inner.of();\n"
+            + "}\n");
+    commit();
+    assertContains(lookup(null, null), "Inner.of");
+    assertEquals(
+        List.of(
+            LIB + "/Caller.java:3: [Inner.of]   Object c = Inner.of();",
+            LIB + "/Caller.java:4: [Inner.of]   Object d = Outer.Inner.of();"),
         hits());
   }
 

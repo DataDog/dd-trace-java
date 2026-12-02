@@ -103,10 +103,11 @@ The contract checks (#8–#10) fire on code that never names the annotation, so 
 spotting it while reading. Run the lookup, passing the merge base from Step 1:
 
 ```bash
-java tooling/contract-lookup/ContractLookup.java --diff-base <merge base>
+tooling/contract-lookup/contract-lookup --diff-base <merge base>
 ```
 
-It needs Java 22 or later on the path (it runs as a source launcher, with no build step).
+The script runs the lookup as a Java source launcher, with no build step, and finds a JDK 17 or
+later itself even when an older `java` is first on the path.
 
 It reads the working tree, including uncommitted edits, so it sees the same code as Step 1. Pass
 `--rev <commit>` to scan a commit instead, or `--paths <file> ...` for a direct review of files.
@@ -120,8 +121,10 @@ It prints three lists:
    `static final` cache field.
 3. **Lines that use either list**, tagged with the name that matched: the diff's added lines, or
    every line of `--paths`. In those files, a call through a local or parameter of a marked type
-   (`cache.getUtf8(...)`) counts too. A file whose diff removes a contract annotation is scanned in
-   full, since its existing lines may now fall under a check. Comment lines are skipped.
+   (`cache.getUtf8(...)`) counts too. A file whose diff removes a contract annotation or a
+   `@SuppressPerfContract` exemption is scanned in full, since its existing lines may now fall under
+   a check; effects on other files, such as callers of a method that lost `@ForegroundSafe`, are
+   not followed. Comment lines are skipped.
 
 Check every line in list 3 against `checks/contracts.md`, however large the diff is. A hit is a
 place to look, not a finding: it still has to pass the check's Flag line, and short names can match

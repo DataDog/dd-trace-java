@@ -48,8 +48,10 @@ import javax.tools.ToolProvider;
  *   <li>One hop: class-level fields and methods declared with a marked type.
  *   <li>Lines that use either list: the diff's added lines, or every line of {@code --paths}. In
  *       those files a call through a local or parameter of a marked type ({@code
- *       cache.getUtf8(...)}) counts too. A file whose diff removes a contract annotation is scanned
- *       in full, since removing an exemption changes which of its existing lines a check covers.
+ *       cache.getUtf8(...)}) counts too. A file whose diff removes a contract annotation or a
+ *       {@code @SuppressPerfContract} exemption (direct or through a named annotation) is scanned
+ *       in full, since its existing lines may now fall under a check. Effects on other files, such
+ *       as callers of a method that lost {@code @ForegroundSafe}, are not followed.
  * </ol>
  *
  * <p>Declarations are read from javac syntax trees ({@link JavacTask#parse}), which needs no
@@ -58,10 +60,11 @@ import javax.tools.ToolProvider;
  * selects the snapshot and the diff; by default the lookup reads the working tree, including
  * uncommitted edits, as the review does.
  *
- * <p>Usage, from anywhere in the repository, with Java 22 or later:
+ * <p>Usage, from anywhere in the repository. The {@code contract-lookup} script finds a JDK 17 or
+ * later; {@code java ContractLookup.java} works too when {@code java} is new enough.
  *
  * <pre>
- * java tooling/contract-lookup/ContractLookup.java [--diff-base SHA] [--rev REV] [--paths FILE ...]
+ * tooling/contract-lookup/contract-lookup [--diff-base SHA] [--rev REV] [--paths FILE ...]
  * </pre>
  */
 public final class ContractLookup {
@@ -73,17 +76,23 @@ public final class ContractLookup {
           "Singleton",
           "BackgroundOnly",
           "ForegroundSafe");
+
+  /**
+   * The exemption annotation, in {@code datadog.contract}, and the annotations it meta-annotates.
+   */
+  static final String SUPPRESS = "SuppressPerfContract";
+
   static final List<String> PACKAGES = List.of("datadog.contract", "datadog.trace.api.function");
   static final List<String> ANNOTATION_DIRS =
-      List.of(
-          "internal-api/src/main/java/datadog/contract/",
-          "internal-api/src/main/java/datadog/trace/api/function/");
-  static final List<String> MAIN = List.of("*.java", ":!*/test/*", ":!*/jmh/*");
+      PACKAGES.stream()
+          .map(p -> "internal-api/src/main/java/" + p.replace('.', '/') + "/")
+          .toList();
+  // tooling/ is excluded so this tool's own test fixtures don't count as main code
+  static final List<String> MAIN = List.of("*.java", ":!*/test/*", ":!*/jmh/*", ":!tooling/*");
 
   private static final String ANNOTATION_NAMES = String.join("|", new TreeSet<>(ANNOTATIONS));
-  private static final String PKG = "datadog\\.(contract|trace\\.api\\.function)";
-  private static final Pattern ANNOTATION_USE =
-      Pattern.compile("@(?:" + PKG + "\\.)?(" + ANNOTATION_NAMES + ")\\b");
+  private static final String PKG =
+      PACKAGES.stream().map(p -> p.replace(".", "\\.")).collect(Collectors.joining("|", "(", ")"));
   private static final Pattern COMMENT_LINE = Pattern.compile("^\\s*(\\*|//|/\\*)");
 
   private ContractLookup() {}
@@ -379,10 +388,9 @@ public final class ContractLookup {
             if (tree.getExtendsClause() != null) {
               supertypes.add(tree.getExtendsClause());
             }
-            String name = tree.getSimpleName().toString();
             for (Tree supertype : supertypes) {
-              if (parents.contains(simpleName(supertype)) && !known.contains(name)) {
-                next.add(name);
+              if (parents.contains(simpleName(supertype))) {
+                next.add(tree.getSimpleName().toString());
               }
             }
             return super.visitClass(tree, unused);
@@ -397,14 +405,17 @@ public final class ContractLookup {
     return found;
   }
 
-  /** List 2: class-level fields of a marked type, and Declarer.name of methods returning one. */
+  /**
+   * List 2: class-level fields of a marked type, and Declarer.name of methods returning one, the
+   * declarer being the method's own (possibly nested) class.
+   */
   static void findHolders(
       Source source, Set<String> types, Set<String> fields, Set<String> methods) {
     for (Parsed file : parse(source, source.grepFiles(words(types), MAIN))) {
-      String declarer = Path.of(file.path()).getFileName().toString().replaceFirst("\\.java$", "");
       new TreeScanner<Void, Void>() {
         @Override
         public Void visitClass(ClassTree tree, Void unused) {
+          String declarer = tree.getSimpleName().toString();
           for (Tree member : tree.getMembers()) {
             if (member instanceof VariableTree field
                 && types.contains(simpleName(field.getType()))) {
@@ -445,8 +456,31 @@ public final class ContractLookup {
   }
 
   /**
+   * The named annotations meta-annotated {@code @SuppressPerfContract}: exemptions by another name.
+   */
+  static Set<String> findNamedSuppressions(Source source) {
+    Set<String> names = new TreeSet<>();
+    for (Parsed file : parse(source, source.grepFiles(SUPPRESS, MAIN))) {
+      new TreeScanner<Void, Void>() {
+        @Override
+        public Void visitClass(ClassTree tree, Void unused) {
+          if (tree.getKind() == Tree.Kind.ANNOTATION_TYPE) {
+            for (AnnotationTree annotation : tree.getModifiers().getAnnotations()) {
+              if (simpleName(annotation.getAnnotationType()).equals(SUPPRESS)) {
+                names.add(tree.getSimpleName().toString());
+              }
+            }
+          }
+          return super.visitClass(tree, unused);
+        }
+      }.scan(file.unit(), null);
+    }
+    return names;
+  }
+
+  /**
    * The lines list 3 checks: every line of paths; or each added line of the diff, and every line of
-   * a file whose diff removes a contract annotation.
+   * a file whose diff removes a contract annotation or a suppression.
    */
   static List<Line> linesToCheck(Source source, String base, List<String> paths) {
     List<Line> lines = new ArrayList<>();
@@ -456,6 +490,10 @@ public final class ContractLookup {
       }
       return lines;
     }
+    Set<String> triggers = new TreeSet<>(ANNOTATIONS);
+    triggers.add(SUPPRESS);
+    triggers.addAll(findNamedSuppressions(source));
+    Pattern removal = Pattern.compile("@(?:[\\w.]+\\.)?(" + alternation(triggers) + ")\\b");
     Map<String, List<Line>> added = new LinkedHashMap<>();
     Set<String> removedContract = new LinkedHashSet<>();
     String path = null;
@@ -474,7 +512,7 @@ public final class ContractLookup {
       } else if (line.startsWith("+") && path != null) {
         added.get(path).add(new Line(path, number, line.substring(1)));
         number++;
-      } else if (line.startsWith("-") && path != null && ANNOTATION_USE.matcher(line).find()) {
+      } else if (line.startsWith("-") && path != null && removal.matcher(line).find()) {
         removedContract.add(path);
       }
     }
@@ -533,20 +571,24 @@ public final class ContractLookup {
     List<Pattern> uses = new ArrayList<>();
     uses.add(Pattern.compile("(?:^|[^\\w])(" + alternation(words) + ")(?:[^\\w]|$)"));
     if (!heldMethods.isEmpty()) {
-      uses.add(Pattern.compile("(?:^|[^\\w.])(" + alternation(heldMethods) + ")\\s*\\("));
+      // a nested declarer is often qualified by its outer class (Outer.Inner.method), so a dot may
+      // precede the match
+      uses.add(Pattern.compile("(?:^|[^\\w])(" + alternation(heldMethods) + ")\\s*\\("));
     }
+    Map<String, List<Pattern>> perFile = new LinkedHashMap<>();
+    receivers.forEach(
+        (path, locals) -> {
+          List<Pattern> patterns = new ArrayList<>(uses);
+          patterns.add(Pattern.compile("(?:^|[^\\w.])(" + alternation(locals) + ")\\s*\\."));
+          perFile.put(path, patterns);
+        });
     out.add("");
     out.add("== 3. Lines that use them");
     for (Line line : linesToCheck(source, base, paths)) {
       if (COMMENT_LINE.matcher(line.text()).find()) {
         continue;
       }
-      List<Pattern> patterns = new ArrayList<>(uses);
-      Set<String> locals = receivers.get(line.path());
-      if (locals != null) {
-        patterns.add(Pattern.compile("(?:^|[^\\w.])(" + alternation(locals) + ")\\s*\\."));
-      }
-      for (Pattern pattern : patterns) {
+      for (Pattern pattern : perFile.getOrDefault(line.path(), uses)) {
         Matcher match = pattern.matcher(line.text());
         if (match.find()) {
           out.add(line.path() + ":" + line.number() + ": [" + match.group(1) + "] " + line.text());
@@ -599,7 +641,7 @@ public final class ContractLookup {
   }
 
   private static final String USAGE =
-      "usage: java tooling/contract-lookup/ContractLookup.java"
+      "usage: tooling/contract-lookup/contract-lookup"
           + " [--diff-base SHA] [--rev REV] [--paths FILE ...]\n\n"
           + "  --diff-base SHA  the merge base the review diffs against"
           + " (default: the merge base with origin/master)\n"
@@ -630,7 +672,7 @@ public final class ContractLookup {
           default -> throw new LookupException("unknown argument " + args[i] + "\n\n" + USAGE);
         }
       }
-      Path cwd = Path.of("").toAbsolutePath();
+      Path cwd = Path.of("").toAbsolutePath().toRealPath();
       Result top = run(cwd, List.of("git", "rev-parse", "--show-toplevel"));
       if (top.code() != 0) {
         throw new LookupException("Run this inside the repository.");
@@ -639,10 +681,11 @@ public final class ContractLookup {
       List<String> paths = new ArrayList<>();
       for (String raw : rawPaths) {
         Path file = cwd.resolve(raw).normalize();
-        if (!Files.isRegularFile(file)) {
+        // with --rev the file is read from the commit, so it need not exist on disk
+        if (rev == null && !Files.isRegularFile(file)) {
           throw new LookupException("No such file: " + raw);
         }
-        paths.add(root.relativize(file.toRealPath()).toString());
+        paths.add(root.relativize(file).toString());
       }
       if (paths.isEmpty() && base == null) {
         base = defaultBase(root, rev);
