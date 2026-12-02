@@ -36,9 +36,10 @@ final class DatabricksTaskTraces {
   private final int maxRoots;
   private final long idleNanos;
   private final Map<TaskRun, Root> roots = new HashMap<>();
+  private final Map<DDTraceId, Root> rootsByTraceId = new HashMap<>();
   private final Set<Root> idleRoots = new LinkedHashSet<>();
   private final Map<TaskRun, FinishedContext> finished;
-  private final Map<AgentSpan, Root> children = new IdentityHashMap<>();
+  private final Map<AgentSpan, Root> entries = new IdentityHashMap<>();
   private AgentTaskScheduler.Scheduled<Runnable> idleCheck;
   private boolean closed;
 
@@ -59,60 +60,61 @@ final class DatabricksTaskTraces {
     }
     // SQL executions do not have the listener's job or stage limits. Cap new entries here;
     // jobs and stages under already tracked entries are bounded by their listener maps.
-    if (children.size() >= maxRoots || (root == null && (closed || roots.size() >= maxRoots))) {
+    if (entries.size() >= maxRoots || (root == null && (closed || roots.size() >= maxRoots))) {
       return null;
     }
     if (root == null) {
       root = new Root(task, startRoot.get(), time);
       roots.put(task, root);
+      rootsByTraceId.put(root.span.getTraceId(), root);
     }
     AgentSpan child = builder.asChildOf(root.span.spanContext()).start();
-    if (root.activeChildren == 0) {
+    if (root.activeEntries == 0) {
       idleRoots.remove(root);
     }
-    track(child, root, time);
+    registerEntry(child, root, time);
     return child;
   }
 
-  synchronized void trackChild(AgentSpan child, AgentSpan parent, long time) {
-    Root root = children.get(parent);
-    if (root != null) {
-      track(child, root, time);
-    }
-  }
-
-  private void track(AgentSpan span, Root root, long time) {
-    children.put(span, root);
-    ++root.activeChildren;
+  private void registerEntry(AgentSpan span, Root root, long time) {
+    entries.put(span, root);
+    ++root.activeEntries;
     root.recordWork(time);
   }
 
   synchronized void recordWork(AgentSpan span, long time) {
-    Root root = children.get(span);
+    if (span == null) {
+      return;
+    }
+    Root root = rootsByTraceId.get(span.getTraceId());
     if (root != null) {
       root.recordWork(time);
     }
   }
 
   synchronized boolean isTracking(AgentSpan span) {
-    return children.containsKey(span);
+    return entries.containsKey(span);
   }
 
-  synchronized void finishChild(AgentSpan span, long time) {
-    if (finishChild(span, time, System.nanoTime()) && idleCheck == null) {
+  synchronized void finishEntry(AgentSpan span, long time) {
+    if (finishEntry(span, time, System.nanoTime()) && idleCheck == null) {
       scheduleIdleCheck(idleNanos);
     }
   }
 
   /** Returns true when a root becomes idle and needs a timeout check. */
   @VisibleForTesting
-  synchronized boolean finishChild(AgentSpan span, long time, long nowNanos) {
-    Root root = children.remove(span);
+  synchronized boolean finishEntry(AgentSpan span, long time, long nowNanos) {
+    Root root = entries.remove(span);
+    boolean activeEntry = root != null;
+    if (root == null && span != null) {
+      root = rootsByTraceId.get(span.getTraceId());
+    }
     if (root == null) {
       return false;
     }
     root.recordWork(time);
-    if (--root.activeChildren == 0) {
+    if (activeEntry && --root.activeEntries == 0) {
       root.idleSinceNanos = nowNanos;
       idleRoots.add(root);
       return true;
@@ -153,15 +155,16 @@ final class DatabricksTaskTraces {
 
   private long detachExpiredRoots(long nowNanos, List<Root> expired) {
     // Roots enter this set in deadline order since they share one idle timeout.
-    Iterator<Root> entries = idleRoots.iterator();
-    while (entries.hasNext()) {
-      Root root = entries.next();
+    Iterator<Root> idle = idleRoots.iterator();
+    while (idle.hasNext()) {
+      Root root = idle.next();
       long remaining = idleNanos - (nowNanos - root.idleSinceNanos);
       if (remaining > 0) {
         return remaining;
       }
-      entries.remove();
+      idle.remove();
       roots.remove(root.task);
+      rootsByTraceId.remove(root.span.getTraceId());
       finished.put(root.task, new FinishedContext(root.span.getTraceId(), root.span.getSpanId()));
       expired.add(root);
     }
@@ -178,8 +181,9 @@ final class DatabricksTaskTraces {
       }
       remaining = new ArrayList<>(roots.values());
       roots.clear();
+      rootsByTraceId.clear();
       idleRoots.clear();
-      children.clear();
+      entries.clear();
       finished.clear();
     }
     finishRoots(remaining);
@@ -231,7 +235,7 @@ final class DatabricksTaskTraces {
   private static final class Root {
     private final TaskRun task;
     private final AgentSpan span;
-    private int activeChildren;
+    private int activeEntries;
     private long lastWorkMillis;
     private long idleSinceNanos;
 

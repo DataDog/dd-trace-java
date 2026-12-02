@@ -8,7 +8,6 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
-import datadog.trace.api.DDTraceId;
 import datadog.trace.api.IdGenerationStrategy;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -31,7 +30,11 @@ import org.tabletest.junit.TableTest;
 class SetupOpenLineageTest {
 
   private static TestListener newListenerWithOpenLineage() {
-    TestListener listener = new TestListener(new SparkConf(), "some_app_id", "some_version");
+    return newListenerWithOpenLineage(new SparkConf());
+  }
+
+  private static TestListener newListenerWithOpenLineage(SparkConf sparkConf) {
+    TestListener listener = new TestListener(sparkConf, "some_app_id", "some_version");
     // The constructor registers a JVM shutdown hook that finishes the application trace. In a plain
     // unit test there is no registered tracer, so that hook would NPE at JVM exit. Mark the
     // application as already ended so the hook short-circuits.
@@ -75,7 +78,7 @@ class SetupOpenLineageTest {
     when(config.getEnv()).thenReturn("my-env");
     try (MockedStatic<Config> configMock = mockStatic(Config.class)) {
       configMock.when(Config::get).thenReturn(config);
-      listener.setupOpenLineage(mock(DDTraceId.class));
+      listener.setupOpenLineage();
     }
 
     assertTrue(runTags(listener).contains("_dd.ol_env:my-env"));
@@ -89,12 +92,52 @@ class SetupOpenLineageTest {
     when(config.getEnv()).thenReturn("");
     try (MockedStatic<Config> configMock = mockStatic(Config.class)) {
       configMock.when(Config::get).thenReturn(config);
-      listener.setupOpenLineage(mock(DDTraceId.class));
+      listener.setupOpenLineage();
     }
 
     assertFalse(
         runTags(listener).stream().anyMatch(tag -> tag.startsWith("_dd.ol_env:")),
         "No _dd.ol_env tag should be set when env is empty");
+  }
+
+  @TableTest({
+    "scenario                      | dedicated | experimental | databricks",
+    "legacy Spark                  | false     | false        | false     ",
+    "dedicated links               | true      | false        | false     ",
+    "experimental links            | false     | true         | false     ",
+    "both link flags               | true      | true         | false     ",
+    "legacy Databricks             | false     | false        | true      ",
+    "dedicated Databricks links    | true      | false        | true      ",
+    "experimental Databricks links | false     | true         | true      ",
+    "both Databricks link flags    | true      | true         | true      "
+  })
+  void omitsTraceIdFromRunTagsAcrossModesAndPlatforms(
+      boolean dedicated, boolean experimental, boolean databricks) {
+    Config config = mock(Config.class);
+    when(config.isDataJobsSparkSpanLinksEnabled()).thenReturn(dedicated);
+    when(config.isDataJobsExperimentalFeaturesEnabled()).thenReturn(experimental);
+    when(config.getIdGenerationStrategy()).thenReturn(IdGenerationStrategy.fromName("random"));
+    when(config.getEnv()).thenReturn("");
+
+    SparkConf sparkConf = new SparkConf();
+    if (databricks) {
+      sparkConf.set("spark.databricks.sparkContextId", "test-context");
+    }
+
+    TestListener listener;
+    try (MockedStatic<Config> configMock = mockStatic(Config.class)) {
+      configMock.when(Config::get).thenReturn(config);
+      listener = newListenerWithOpenLineage(sparkConf);
+      listener.setupOpenLineage();
+    }
+
+    List<String> tags = runTags(listener);
+    assertFalse(
+        tags.stream().anyMatch(tag -> tag.startsWith("_dd.trace_id:")),
+        "OpenLineage run tags must not contain a tracer trace ID");
+    assertTrue(tags.contains("_dd.ol_intake.emit_spans:false"));
+    assertTrue(tags.contains("_dd.ol_app_id:some_app_id"));
+    assertTrue(tags.stream().anyMatch(tag -> tag.startsWith("_dd.ol_intake.process_tags:")));
   }
 
   @TableTest({

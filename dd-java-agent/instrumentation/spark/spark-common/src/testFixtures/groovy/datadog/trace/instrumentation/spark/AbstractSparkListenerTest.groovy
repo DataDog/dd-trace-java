@@ -9,7 +9,6 @@ import com.datadoghq.sketch.ddsketch.proto.DDSketch
 import com.datadoghq.sketch.ddsketch.store.CollapsingLowestDenseStore
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.api.DDTags
-import datadog.trace.api.DDTraceId
 import datadog.trace.api.ProcessTags
 import org.apache.spark.SparkConf
 import org.apache.spark.Success$
@@ -539,10 +538,10 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
             link(externalContext.traceId, externalContext.spanId, SAMPLED_FLAG)
           })
           assert span.tags["openlineage_parent_run_id"] == externalContext.parentRunId
-          assert listener.openLineageSparkConf
+          assert !listener.openLineageSparkConf
           .get("spark.openlineage.run.tags")
           .split(";")
-          .contains("_dd.trace_id:" + span.context.traceId)
+          .any { it.startsWith("_dd.trace_id:") }
         }
       }
     }
@@ -854,7 +853,7 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     def listener = getTestDatadogSparkListener(sparkConf)
     listener.openLineageSparkListener = Mock(SparkListenerInterface)
     listener.openLineageSparkConf = new SparkConf()
-    listener.setupOpenLineage(Mock(DDTraceId))
+    listener.setupOpenLineage()
 
     expect:
     assert listener
@@ -881,7 +880,7 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     def listener = getTestDatadogSparkListener(sparkConf)
     listener.openLineageSparkListener = Mock(SparkListenerInterface)
     listener.openLineageSparkConf = new SparkConf()
-    listener.setupOpenLineage(Mock(DDTraceId))
+    listener.setupOpenLineage()
 
     expect:
     assert listener
@@ -896,7 +895,7 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     def listener = getTestDatadogSparkListener()
     listener.openLineageSparkListener = Mock(SparkListenerInterface)
     listener.openLineageSparkConf = new SparkConf()
-    listener.setupOpenLineage(Mock(DDTraceId))
+    listener.setupOpenLineage()
 
     expect:
     assert listener
@@ -939,7 +938,7 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     if (sparkConfCircuitBreakerType != null) {
       listener.openLineageSparkConf.set("spark.openlineage.circuitBreaker.type", sparkConfCircuitBreakerType)
     }
-    listener.setupOpenLineage(Mock(DDTraceId))
+    listener.setupOpenLineage()
 
     expect:
     assert listener
@@ -962,7 +961,7 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     listener.openLineageSparkListener = Mock(SparkListenerInterface)
     listener.openLineageSparkConf = new SparkConf()
     listener.openLineageSparkConf.set("spark.openlineage.circuitBreaker.timeoutInSeconds", "120")
-    listener.setupOpenLineage(Mock(DDTraceId))
+    listener.setupOpenLineage()
 
     expect:
     assert listener

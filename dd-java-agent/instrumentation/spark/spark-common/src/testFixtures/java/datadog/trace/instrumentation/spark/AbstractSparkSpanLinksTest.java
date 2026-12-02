@@ -184,7 +184,7 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
 
   @Test
   @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
-  void forwardsOpenLineageWithApplicationTraceId() throws Exception {
+  void forwardsOpenLineageWithoutTraceIdRunTag() throws Exception {
     RecordingSparkListener openLineageListener = new RecordingSparkListener();
     SparkConf forwardedConf = new SparkConf(false);
     InstanceStore.of(SparkListenerInterface.class).put("openLineageListener", openLineageListener);
@@ -203,7 +203,7 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
 
     assertEquals(1, openLineageListener.applicationStarts.get());
     assertEquals(1, openLineageListener.applicationEnds.get());
-    assertTrue(runTags.contains("_dd.trace_id:" + application.getTraceId()));
+    assertFalse(runTags.stream().anyMatch(tag -> tag.startsWith("_dd.trace_id:")));
     assertTrue(runTags.contains("_dd.ol_intake.emit_spans:false"));
     assertLink(application, external.getTraceId(), external.getSpanId());
     assertEquals(1, trace.size(), "the forwarded listener must not duplicate tracer spans");
@@ -212,7 +212,10 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   @Test
   @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
   void tracesEachDatabricksTaskRunSeparately() throws Exception {
-    SparkSession spark = newDatabricksSession("shared-databricks-driver");
+    SparkSession spark = newSession("shared-databricks-driver", true, true);
+    OpenlineageParentContext openlineageContext =
+        OpenlineageParentContext.from(spark.sparkContext().getConf())
+            .orElseThrow(AssertionError::new);
 
     setDatabricksTask(spark, "1234", "5678", "9012", null);
     TestSparkComputation.generateTestSparkComputation(spark);
@@ -235,6 +238,9 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     for (List<DDSpan> trace : writer) {
       DDSpan root = onlySpan(trace, "spark.application");
       String taskRunId = (String) root.getTag("databricks_task_run_id");
+      assertEquals(openlineageContext.getParentRunId(), root.getTag("openlineage_parent_run_id"));
+      assertEquals(
+          openlineageContext.getRootParentRunId(), root.getTag("openlineage_root_parent_run_id"));
       assertTaskTrace(trace, new DatabricksParentContext("1234", "5678", taskRunId, 0));
       if ("9012".equals(taskRunId)) {
         DDSpan sql = onlySpan(trace, "spark.sql");
@@ -435,7 +441,10 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   @Test
   @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
   void reportsDriverFailureSeparatelyFromTheDatabricksTaskTrace() throws Exception {
-    SparkSession spark = newDatabricksSession("failed-databricks-driver");
+    SparkSession spark = newSession("failed-databricks-driver", true, true);
+    OpenlineageParentContext openlineageContext =
+        OpenlineageParentContext.from(spark.sparkContext().getConf())
+            .orElseThrow(AssertionError::new);
     spark.sparkContext().listenerBus().waitUntilEmpty(10_000);
     AbstractDatadogSparkListener listener = AbstractDatadogSparkListener.listener;
     assertNotNull(listener);
@@ -459,6 +468,8 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     assertEquals("test driver failure", driver.getTag(DDTags.ERROR_MSG));
     DDSpan task = roots.stream().filter(root -> root != driver).findFirst().get();
     assertFalse(task.isError());
+    assertEquals(openlineageContext.getParentRunId(), driver.getTag("openlineage_parent_run_id"));
+    assertEquals(openlineageContext.getParentRunId(), task.getTag("openlineage_parent_run_id"));
     DatabricksParentContext external = new DatabricksParentContext("1234", "5678", "9012", 0);
     assertLink(task, external.getTraceId(), external.getSpanId());
   }
@@ -492,6 +503,11 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   }
 
   private void assertOpenLineageMode(boolean enabled) throws Exception {
+    RecordingSparkListener openLineageListener = new RecordingSparkListener();
+    SparkConf forwardedConf = new SparkConf(false);
+    InstanceStore.of(SparkListenerInterface.class).put("openLineageListener", openLineageListener);
+    InstanceStore.of(SparkConf.class).put("openLineageSparkConf", forwardedConf);
+
     SparkSession spark = newSession("flag-mode-" + enabled, false, true);
     OpenlineageParentContext external =
         OpenlineageParentContext.from(spark.sparkContext().getConf())
@@ -503,7 +519,13 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     DDSpan application = onlySpan(trace, "spark.application");
     DDSpan job = onlySpan(trace, "spark.job");
     List<DDSpan> stages = spans(trace, "spark.stage");
+    List<String> runTags =
+        Arrays.asList(Pattern.compile(";").split(forwardedConf.get("spark.openlineage.run.tags")));
 
+    assertEquals(1, openLineageListener.applicationStarts.get());
+    assertEquals(1, openLineageListener.applicationEnds.get());
+    assertFalse(runTags.stream().anyMatch(tag -> tag.startsWith("_dd.trace_id:")));
+    assertTrue(runTags.contains("_dd.ol_intake.emit_spans:false"));
     assertEquals(application.getSpanId(), job.getParentId());
     assertFalse(stages.isEmpty());
     assertTrue(stages.stream().allMatch(s -> s.getParentId() == job.getSpanId()));

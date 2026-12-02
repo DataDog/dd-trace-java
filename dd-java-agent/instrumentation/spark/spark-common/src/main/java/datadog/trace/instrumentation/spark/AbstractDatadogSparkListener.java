@@ -206,8 +206,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
                 }));
   }
 
-  public void setupOpenLineage(DDTraceId traceId) {
-    log.debug("Setting up OpenLineage configuration with trace id {}", traceId);
+  public void setupOpenLineage() {
     if (openLineageSparkListener != null) {
       openLineageSparkConf.set("spark.openlineage.transport.type", "composite");
       openLineageSparkConf.set("spark.openlineage.transport.continueOnFailure", "true");
@@ -218,9 +217,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
           "spark.openlineage.transport.transports.agent.endpoint", AGENT_OL_ENDPOINT);
       openLineageSparkConf.set("spark.openlineage.transport.transports.agent.compression", "gzip");
       String runTags =
-          "_dd.trace_id:"
-              + traceId.toString()
-              + ";_dd.ol_intake.emit_spans:false;_dd.ol_service:"
+          "_dd.ol_intake.emit_spans:false;_dd.ol_service:"
               + getServiceForOpenLineage(sparkConf, isRunningOnDatabricks)
               + ";_dd.ol_intake.process_tags:"
               + ProcessTags.getTagsForSerialization()
@@ -281,26 +278,13 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       openLineageSparkConf = InstanceStore.of(SparkConf.class).get("openLineageSparkConf");
     }
 
-    if (spanLinksEnabled
-        && (databricksTaskTraces == null
-            || openLineageSparkListener != null
-            || validOpenlineageLinkContext().isPresent())) {
-      // The application trace must exist before OpenLineage is configured so forwarded events use
-      // its independently generated trace id rather than an external execution's identity.
+    if (spanLinksEnabled && databricksTaskTraces == null) {
+      // Non-Databricks independent application roots start with the application lifecycle.
       initApplicationSpanIfNotInitialized();
     }
 
     if (openLineageSparkListener != null) {
-      DDTraceId traceId;
-      if (spanLinksEnabled) {
-        traceId = applicationSpan.getTraceId();
-      } else {
-        traceId =
-            OpenlineageParentContext.from(sparkConf)
-                .map(context -> context.getTraceId())
-                .orElse(predeterminedTraceIdContext.getTraceId());
-      }
-      setupOpenLineage(traceId);
+      setupOpenLineage();
     }
     notifyOl(x -> openLineageSparkListener.onApplicationStart(x), applicationStart);
   }
@@ -329,7 +313,11 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     Optional<OpenlineageParentContext> openlineageParentContext =
         spanLinksEnabled ? validOpenlineageLinkContext() : OpenlineageParentContext.from(sparkConf);
     if (openlineageParentContext.isPresent()) {
-      captureOpenlineageContextIfPresent(builder, openlineageParentContext.get());
+      OpenlineageParentContext context = openlineageParentContext.get();
+      captureOpenlineageContextMetadata(builder, context);
+      if (!spanLinksEnabled || !isRunningOnDatabricks) {
+        attachOpenlineageContext(builder, context);
+      }
     } else if (!spanLinksEnabled) {
       builder.asChildOf(predeterminedTraceIdContext);
     }
@@ -364,14 +352,17 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     }
   }
 
-  private void captureOpenlineageContextIfPresent(
+  private void attachOpenlineageContext(
       AgentTracer.SpanBuilder builder, OpenlineageParentContext context) {
     if (spanLinksEnabled) {
       builder.withLink(SpanLink.from(context));
     } else {
       builder.asChildOf(context);
     }
+  }
 
+  private void captureOpenlineageContextMetadata(
+      AgentTracer.SpanBuilder builder, OpenlineageParentContext context) {
     log.debug("Captured Openlineage context: {}, with trace_id: {}", context, context.getTraceId());
 
     builder.withTag("openlineage_parent_job_namespace", context.getParentJobNamespace());
@@ -608,6 +599,10 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     captureApplicationParameters(builder);
     captureJobParameters(builder, properties);
     tagDatabricksExecution(builder, task.jobId, task.jobRunId, task.taskRunId);
+    Optional<OpenlineageParentContext> openlineageContext = validOpenlineageLinkContext();
+    if (openlineageContext.isPresent()) {
+      captureOpenlineageContextMetadata(builder, openlineageContext.get());
+    }
     DatabricksParentContext context =
         new DatabricksParentContext(task.jobId, task.jobRunId, task.taskRunId, task.attempt);
     if (context.getTraceId() != DDTraceId.ZERO && context.getSpanId() != 0) {
@@ -619,22 +614,21 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     return span;
   }
 
-  private void finishDatabricksChild(AgentSpan span, long time) {
+  private void finishDatabricksEntry(AgentSpan span, long time) {
     if (databricksTaskTraces != null) {
-      databricksTaskTraces.finishChild(span, time);
+      databricksTaskTraces.finishEntry(span, time);
     }
   }
 
   private void finishCompletedSpan(AgentSpan span, long time, boolean callbackCompleted) {
-    // A failed callback must not strand a task descendant that has left the listener's maps.
-    if (!callbackCompleted
-        && (databricksTaskTraces == null || !databricksTaskTraces.isTracking(span))) {
+    // A failed callback must not strand a Databricks span that has left the listener's maps.
+    if (!callbackCompleted && databricksTaskTraces == null) {
       return;
     }
     try {
       span.finish(time * 1000);
     } finally {
-      finishDatabricksChild(span, time);
+      finishDatabricksEntry(span, time);
     }
   }
 
@@ -714,7 +708,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     if (sqlSpan != null) {
       jobSpan = jobSpanBuilder.asChildOf(sqlSpan.spanContext()).start();
       if (databricksTaskTraces != null) {
-        databricksTaskTraces.trackChild(jobSpan, sqlSpan, jobStart.time());
+        databricksTaskTraces.recordWork(jobSpan, jobStart.time());
       }
     } else if (batchKey != null) {
       isStreamingJob = true;
@@ -738,7 +732,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     }
     AgentSpan replaced = jobSpans.put(jobStart.jobId(), jobSpan);
     if (replaced != null) {
-      finishDatabricksChild(replaced, jobStart.time());
+      finishDatabricksEntry(replaced, jobStart.time());
     }
     notifyOl(x -> openLineageSparkListener.onJobStart(x), jobStart);
   }
@@ -836,9 +830,9 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
     AgentSpan replaced = stageSpans.put(stageSpanKey, stageSpan);
     if (databricksTaskTraces != null) {
-      databricksTaskTraces.trackChild(stageSpan, jobSpan, submissionTimeMs);
+      databricksTaskTraces.recordWork(stageSpan, submissionTimeMs);
       if (replaced != null) {
-        finishDatabricksChild(replaced, submissionTimeMs);
+        finishDatabricksEntry(replaced, submissionTimeMs);
       }
     }
   }
