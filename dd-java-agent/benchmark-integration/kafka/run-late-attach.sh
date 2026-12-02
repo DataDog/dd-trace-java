@@ -60,11 +60,14 @@ EOF
   for v in "$@"; do echo "variant $v"; done
 } > "$results/config.txt"
 
-# Without an Agent on TRACE_AGENT_PORT, every trace send would fail; start a stub that accepts them
-# (AgentStub.java), unless something already listens there.
+# Without an Agent on TRACE_AGENT_PORT, every trace send would fail. Unless something already
+# listens there, start the shared Agent stub (../agent-stub), which serves a real Agent's /info so the
+# tracer computes client-side stats and drops unsampled traces as it would in production.
 stub_pid=""
 if ! (exec 3<>"/dev/tcp/127.0.0.1/$TRACE_AGENT_PORT") 2>/dev/null; then
-  java "$script_dir/AgentStub.java" "$TRACE_AGENT_PORT" > "$results/agent-stub.log" 2>&1 &
+  stub_dir="$script_dir/../agent-stub"
+  java "$stub_dir/AgentStub.java" "$TRACE_AGENT_PORT" "$stub_dir/agent-info.json" \
+    > "$results/agent-stub.log" 2>&1 &
   stub_pid=$!
   trap '[ -n "$stub_pid" ] && kill "$stub_pid" 2>/dev/null || true' EXIT
   for _ in $(seq 1 30); do
@@ -120,5 +123,9 @@ for rep in $(seq 1 "${REPS:-3}"); do
     fi
   done
 done
+if [ -n "$stub_pid" ]; then
+  # What the stub received, per endpoint: a variant whose traces never arrived would show up here.
+  curl -fsS "http://127.0.0.1:$TRACE_AGENT_PORT/_stats" > "$results/agent-stub-stats.txt" 2>/dev/null || true
+fi
 log "results: $results"
 java "$script_dir/AnalyzeLateAttach.java" "$results"
