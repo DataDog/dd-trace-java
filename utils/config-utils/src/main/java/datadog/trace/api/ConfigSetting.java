@@ -4,6 +4,7 @@ import static datadog.trace.config.inversion.GeneratedSupportedConfigurations.SE
 import static datadog.trace.util.ConfigStrings.toCanonicalEnvVar;
 
 import datadog.config.ConfigOrigin;
+import datadog.config.IntegerRangeSet;
 import java.util.BitSet;
 import java.util.Map;
 import java.util.Objects;
@@ -52,6 +53,8 @@ public final class ConfigSetting {
       return null;
     } else if (value instanceof BitSet) {
       return renderIntegerRange((BitSet) value);
+    } else if (value instanceof IntegerRangeSet) {
+      return renderIntegerRange(((IntegerRangeSet) value).toBitSet());
     } else if (value instanceof Map) {
       return renderMap((Map<Object, Object>) value);
     } else if (value instanceof Iterable) {
