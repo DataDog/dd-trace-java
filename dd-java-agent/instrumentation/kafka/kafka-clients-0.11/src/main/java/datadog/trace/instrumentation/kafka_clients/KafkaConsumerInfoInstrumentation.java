@@ -21,7 +21,6 @@ import com.google.auto.service.AutoService;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
-import datadog.trace.api.Config;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.instrumentation.kafka_common.ClusterIdHolder;
@@ -92,6 +91,7 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
       "datadog.trace.instrumentation.kafka_common.ClusterIdHolder",
       "datadog.trace.instrumentation.kafka_common.KafkaConfigHelper",
       "datadog.trace.instrumentation.kafka_common.PendingConfig",
+      "datadog.trace.instrumentation.kafka_common.PendingConsumerGroupMember",
       "datadog.trace.instrumentation.kafka_common.MetadataState",
     };
   }
@@ -158,15 +158,11 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
         }
       }
 
-      if (Config.get().isDataStreamsEnabled()) {
-        MetadataState state =
-            InstrumentationContext.get(Metadata.class, MetadataState.class)
-                .getOrCreate(metadata, MetadataState::new);
-        KafkaConfigHelper.storePendingConsumerConfig(
-            state,
-            normalizedConsumerGroup,
-            KafkaConfigHelper.extractConsumerConfig(consumerConfig));
-      }
+      // Captured even with DSM off; only reported while DSM is enabled
+      MetadataState state =
+          InstrumentationContext.get(Metadata.class, MetadataState.class)
+              .getOrCreate(metadata, MetadataState::new);
+      KafkaConfigHelper.storePendingConsumerConfig(state, normalizedConsumerGroup, consumerConfig);
     }
 
     public static void muzzleCheck(ConsumerRecord record) {
@@ -213,15 +209,13 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
         }
       }
 
-      if (Config.get().isDataStreamsEnabled()) {
-        MetadataState state =
-            InstrumentationContext.get(Metadata.class, MetadataState.class)
-                .getOrCreate(metadata, MetadataState::new);
-        KafkaConfigHelper.storePendingConsumerConfig(
-            state,
-            normalizedConsumerGroup,
-            KafkaConfigHelper.extractConsumerConfigFromMap(consumerConfig));
-      }
+      // Captured even with DSM off; only reported while DSM is enabled. Only Kafka 2.7.x, which
+      // lacks the ConsumerConfig constructor, gets here: it stores a copy of the raw map
+      MetadataState state =
+          InstrumentationContext.get(Metadata.class, MetadataState.class)
+              .getOrCreate(metadata, MetadataState::new);
+      KafkaConfigHelper.storePendingConsumerConfigIfAbsent(
+          state, normalizedConsumerGroup, consumerConfig);
     }
 
     public static void muzzleCheck(ConsumerRecord record) {
@@ -239,10 +233,11 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
   public static class RecordsAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(@Advice.This KafkaConsumer consumer) {
+      boolean dataStreamsEnabled = traceConfig().isDataStreamsEnabled();
       // Set cluster ID in ClusterIdHolder for Schema Registry instrumentation
       KafkaConsumerInfo kafkaConsumerInfo =
           InstrumentationContext.get(KafkaConsumer.class, KafkaConsumerInfo.class).get(consumer);
-      if (kafkaConsumerInfo != null && Config.get().isDataStreamsEnabled()) {
+      if (kafkaConsumerInfo != null && dataStreamsEnabled) {
         Metadata consumerMetadata = kafkaConsumerInfo.getClientMetadata();
         if (consumerMetadata != null) {
           MetadataState metadataState =
@@ -254,7 +249,7 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
         }
       }
 
-      if (traceConfig().isDataStreamsEnabled()) {
+      if (dataStreamsEnabled) {
         final AgentSpan span = startSpan(JAVA_KAFKA.toString(), KAFKA_POLL);
         return activateSpan(span);
       }
