@@ -218,6 +218,7 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
     assertThat(first.output).contains("BUILD SUCCESSFUL", "Configuration cache entry stored")
     val second = run(*arguments, env = environment)
     assertThat(second.output).contains("BUILD SUCCESSFUL", "Reusing configuration cache")
+    assertThat(second.task(":dd-java-agent:instrumentation:demo:muzzle-end")?.outcome).isEqualTo(SUCCESS)
     val published = if (largeRange) "1.31.0" else "1.1.0"
     repository.publishVersions("com.example.test", "cache-lib", listOf(published))
     val third = run(*arguments, env = environment)
@@ -999,8 +1000,9 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
       )
   }
 
-  @Test
-  fun `assertInverse creates pass and fail tasks for in-range and out-of-range versions`() {
+  @ParameterizedTest
+  @ValueSource(strings = ["--no-configuration-cache", "--configuration-cache"])
+  fun `assertInverse creates pass and fail tasks for in-range and out-of-range versions`(cacheFlag: String) {
     val mavenRepoFixture = createMavenRepoFixture()
 
     mavenRepoFixture.publishVersions(
@@ -1044,6 +1046,7 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
 
     val result = run(
       ":dd-java-agent:instrumentation:demo:muzzle",
+      cacheFlag,
       "--stacktrace",
       env = mapOf("MAVEN_REPOSITORY_PROXY" to mavenRepoFixture.repoUrl)
     )

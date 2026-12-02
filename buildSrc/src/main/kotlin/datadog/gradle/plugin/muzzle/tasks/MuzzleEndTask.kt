@@ -20,9 +20,8 @@ abstract class MuzzleEndTask : AbstractMuzzleTask() {
   abstract val invocationDetails: BuildInvocationDetails
 
   @get:Input
-  val startTimeMs: Property<Long> = project.objects.property(Long::class.java).convention(
-    project.providers.provider { invocationDetails.buildStartedTime }
-  )
+  val startTimeMs: Long
+    get() = invocationDetails.buildStartedTime
 
   @get:Input
   val modulePath: String = project.path
@@ -58,7 +57,7 @@ abstract class MuzzleEndTask : AbstractMuzzleTask() {
 
   private fun buildJUnitReport(): MuzzleJUnitReport {
     val endTimeMs = System.currentTimeMillis()
-    val seconds = (endTimeMs - startTimeMs.get()).toDouble() / 1000.0
+    val seconds = (endTimeMs - startTimeMs).toDouble() / 1000.0
     val testCases = muzzleResultFiles.files
       .sortedBy { it.name }
       .map { resultFile ->
