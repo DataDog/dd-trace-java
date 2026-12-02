@@ -3,15 +3,22 @@ import java.io.PrintWriter;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.Field;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicLong;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.producer.Callback;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.slf4j.LoggerFactory;
 
 /**
@@ -30,10 +37,12 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Per-record work is in {@link #process}, a method of its own, as in an application: under the
  * agent, the tracing iterator and header extraction inline into it, so it is the compiled unit that
- * a later invalidation of that code throws away.
+ * a later invalidation of that code throws away. With an output topic it does the enricher's work
+ * instead (as {@code Enricher.java}): append a few bytes to each value and produce it, so each record
+ * also gets a produce span that injects headers, and far more is inlined around extraction.
  *
  * <p>Usage: {@code java -cp "kafka/libs/*" LateAttachConsumer.java bootstrap topic seconds
- * metadataMaxAgeMs seriesFile eventsFile}
+ * metadataMaxAgeMs seriesFile eventsFile [outTopic]}
  */
 public class LateAttachConsumer {
   private static final String HEADER_ACCESS_CLASS =
@@ -41,7 +50,18 @@ public class LateAttachConsumer {
   private static final String TRACER_BOOTSTRAP_CLASS =
       "datadog.trace.bootstrap.instrumentation.api.AgentTracer";
 
+  private static final byte[] SUFFIX = "|enriched".getBytes();
+  private static final AtomicLong FAILED_SENDS = new AtomicLong();
+  private static final Callback ON_SENT =
+      (metadata, exception) -> {
+        if (exception != null) {
+          FAILED_SENDS.incrementAndGet();
+        }
+      };
+
   private static long checksum;
+  private static KafkaProducer<byte[], byte[]> producer;
+  private static String outTopic;
 
   public static void main(String[] args) throws Exception {
     String bootstrap = args[0];
@@ -56,6 +76,19 @@ public class LateAttachConsumer {
     props.put(ConsumerConfig.METADATA_MAX_AGE_CONFIG, metadataMaxAgeMs);
     props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
     props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "500");
+    if (args.length > 6) {
+      outTopic = args[6];
+      Properties producerProps = new Properties();
+      producerProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrap);
+      producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class.getName());
+      producerProps.put(
+          ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class.getName());
+      producerProps.put(ProducerConfig.LINGER_MS_CONFIG, "5");
+      producerProps.put(ProducerConfig.BATCH_SIZE_CONFIG, "65536");
+      // The same refresh period as the consumer: either client's refresh can set up header access.
+      producerProps.put(ProducerConfig.METADATA_MAX_AGE_CONFIG, metadataMaxAgeMs);
+      producer = new KafkaProducer<>(producerProps);
+    }
 
     try (PrintWriter series = new PrintWriter(new FileWriter(args[4]));
         PrintWriter events = new PrintWriter(new FileWriter(args[5]));
@@ -104,13 +137,34 @@ public class LateAttachConsumer {
           }
         }
       }
+    } finally {
+      if (producer != null) {
+        producer.close();
+      }
     }
     System.out.println("checksum " + checksum);
+    if (FAILED_SENDS.get() > 0) {
+      System.err.println(FAILED_SENDS.get() + " sends failed");
+      System.exit(3);
+    }
   }
 
-  /** Per-batch work: iterate the records, as an application does, and touch each value. */
+  /**
+   * Per-batch work: iterate the records, as an application does, and touch each value; or, with an
+   * output topic, append a few bytes to each value and produce it.
+   */
   private static long process(ConsumerRecords<byte[], byte[]> records) {
     long count = 0;
+    if (producer != null) {
+      for (ConsumerRecord<byte[], byte[]> record : records) {
+        byte[] value = record.value();
+        byte[] enriched = Arrays.copyOf(value, value.length + SUFFIX.length);
+        System.arraycopy(SUFFIX, 0, enriched, value.length, SUFFIX.length);
+        producer.send(new ProducerRecord<>(outTopic, record.key(), enriched), ON_SENT);
+        count++;
+      }
+      return count;
+    }
     for (ConsumerRecord<byte[], byte[]> record : records) {
       byte[] value = record.value();
       checksum += value == null ? 0 : value.length;
