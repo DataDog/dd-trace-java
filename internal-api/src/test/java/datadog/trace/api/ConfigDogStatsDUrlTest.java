@@ -126,6 +126,26 @@ class ConfigDogStatsDUrlTest {
   }
 
   @Test
+  void udpUrlWithTrailingSlashIsAccepted() {
+    env("DD_DOGSTATSD_URL", "udp://127.0.0.1:8125/");
+
+    assertStatsd("127.0.0.1", 8125);
+  }
+
+  @Test
+  void portOnlyJmxFetchOverrideRecordsResolvedDefaultHostInTelemetry() {
+    // config telemetry keeps the first default recorded for a key, so the resolved default host
+    // (the agent host) must be recorded before any other lookup of the JMXFetch host key
+    ConfigCollector.get().collect();
+    env("DD_JMXFETCH_STATSD_PORT", "9125");
+
+    ConfigSetting defaultHost =
+        ConfigCollector.get().collect().get(ConfigOrigin.DEFAULT).get("jmxfetch.statsd.host");
+    assertEquals(DEFAULT_AGENT_HOST, defaultHost.stringValue());
+    assertStatsd(DEFAULT_AGENT_HOST, 9125);
+  }
+
+  @Test
   void udpUrlWithPort() {
     env("DD_DOGSTATSD_URL", "udp://10.0.0.5:8126");
 
@@ -191,7 +211,11 @@ class ConfigDogStatsDUrlTest {
         "not a url",
         "udp://127.0.0.1:65536",
         "http://127.0.0.1:65536",
-        "udp://127.0.0.1:0"
+        "udp://127.0.0.1:0",
+        "udp://127.0.0.1:8125/not-a-statsd-endpoint",
+        "http://127.0.0.1:8125?transport=tcp#x",
+        "udp://127.0.0.1:8125#x",
+        "udp://user@127.0.0.1:8125"
       })
   void unsupportedUrlFallsBackToDogStatsDHostAndPort(String url) {
     env("DD_DOGSTATSD_URL", url);

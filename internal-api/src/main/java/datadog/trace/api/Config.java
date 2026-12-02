@@ -2379,29 +2379,27 @@ public class Config {
     //      DDAgentStatsDConnection)
     // This matches the other tracers, which all rank DD_DOGSTATSD_URL above DD_DOGSTATSD_HOST/PORT.
     // Health metrics keep their own DD_TRACE_HEALTH_METRICS_STATSD_HOST/PORT override on top.
-    String[] dogStatsDUrl = null;
+    // Unchanged resolution first: each config source is checked for the JMXFetch key, then for its
+    // DD_DOGSTATSD_* fallback, so source precedence (system property over env, ...) still holds.
+    // Running it first also records the real defaults in config telemetry, which keeps the first
+    // one.
+    Integer statsdPort = configProvider.getInteger(JMX_FETCH_STATSD_PORT, DOGSTATSD_PORT);
+    String statsdHost =
+        configProvider.getString(
+            JMX_FETCH_STATSD_HOST,
+            // default to agent host if an explicit port has been set
+            null != statsdPort && statsdPort > 0 ? agentHost : null,
+            DOGSTATSD_HOST);
+    // DD_DOGSTATSD_URL replaces that result unless a JMXFetch-specific override is set
     if (null == configProvider.getString(JMX_FETCH_STATSD_HOST)
         && null == configProvider.getInteger(JMX_FETCH_STATSD_PORT)) {
       String dogStatsDUrlValue = configProvider.getString(DOGSTATSD_URL);
-      if (null != dogStatsDUrlValue) {
-        dogStatsDUrl = parseDogStatsDUrl(dogStatsDUrlValue);
+      String[] dogStatsDUrl =
+          null != dogStatsDUrlValue ? parseDogStatsDUrl(dogStatsDUrlValue) : null;
+      if (null != dogStatsDUrl) {
+        statsdHost = dogStatsDUrl[0];
+        statsdPort = null != dogStatsDUrl[1] ? Integer.valueOf(dogStatsDUrl[1]) : null;
       }
-    }
-    String statsdHost;
-    Integer statsdPort;
-    if (null != dogStatsDUrl) {
-      statsdHost = dogStatsDUrl[0];
-      statsdPort = null != dogStatsDUrl[1] ? Integer.valueOf(dogStatsDUrl[1]) : null;
-    } else {
-      // Unchanged resolution: each config source is checked for the JMXFetch key, then for its
-      // DD_DOGSTATSD_* fallback, so source precedence (system property over env, ...) still holds.
-      statsdPort = configProvider.getInteger(JMX_FETCH_STATSD_PORT, DOGSTATSD_PORT);
-      statsdHost =
-          configProvider.getString(
-              JMX_FETCH_STATSD_HOST,
-              // default to agent host if an explicit port has been set
-              null != statsdPort && statsdPort > 0 ? agentHost : null,
-              DOGSTATSD_HOST);
     }
     jmxFetchStatsdHost = statsdHost;
     jmxFetchStatsdPort = statsdPort;
@@ -4177,7 +4175,15 @@ public class Config {
         String host = uri.getHost();
         // URI.getPort() is -1 when no port is given, but accepts any non-negative number otherwise
         int port = uri.getPort() == -1 ? DEFAULT_DOGSTATSD_PORT : uri.getPort();
-        if (null != host && !host.isEmpty() && port >= 1 && port <= 65535) {
+        // only host[:port] is supported: no user-info, path (a trailing "/" is fine), query or
+        // fragment
+        String path = uri.getRawPath();
+        boolean hostAndPortOnly =
+            null == uri.getRawUserInfo()
+                && null == uri.getRawQuery()
+                && null == uri.getRawFragment()
+                && (null == path || path.isEmpty() || "/".equals(path));
+        if (null != host && !host.isEmpty() && port >= 1 && port <= 65535 && hostAndPortOnly) {
           if (host.startsWith("[") && host.endsWith("]")) {
             host = host.substring(1, host.length() - 1);
           }
