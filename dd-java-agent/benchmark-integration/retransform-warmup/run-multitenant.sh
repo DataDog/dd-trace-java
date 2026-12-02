@@ -62,6 +62,8 @@ case "$arm" in
   *) echo "unknown arm: $arm" >&2; exit 2 ;;
 esac
 
+# A previous run's stub can take a moment to release the port, so wait briefly before giving up.
+for _ in $(seq 1 50); do nc -z localhost "$stub_port" >/dev/null 2>&1 || break; sleep 0.2; done
 if nc -z localhost "$stub_port" >/dev/null 2>&1; then
   echo "ERROR: port $stub_port is in use; set PETCLINIC_STUB_PORT" >&2
   exit 1
