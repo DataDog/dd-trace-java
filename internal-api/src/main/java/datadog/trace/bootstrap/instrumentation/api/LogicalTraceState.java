@@ -126,11 +126,12 @@ public final class LogicalTraceState {
 
   /**
    * Emits one edge of this trace when the budget allows it; a 0 source is an external input. A
-   * self-edge is dropped without spending budget: it links no two tasks, e.g. when an inline child
-   * (past {@link LogicalTask#MAX_CHILDREN}) reports its parent's id.
+   * COMPLETE or JOIN_AND self-edge is dropped without spending budget: it links no two tasks, e.g.
+   * when an inline child (past {@link LogicalTask#MAX_CHILDREN}) reports its parent's id. A JOIN_OR
+   * self-edge is kept: it tells that the task itself satisfied its OR group.
    */
   public void emitEdge(int fromTaskId, int toTaskId, byte kind) {
-    if (fromTaskId == toTaskId) {
+    if (fromTaskId == toTaskId && kind != LogicalTaskSink.JOIN_OR) {
       return;
     }
     if (tryEmit()) {

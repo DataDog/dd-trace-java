@@ -24,11 +24,21 @@ class LogicalTaskEdgeTest {
 
     state.emitEdge(5, 5, LogicalTaskSink.COMPLETE);
     state.emitEdge(5, 5, LogicalTaskSink.JOIN_AND);
-    state.emitEdge(1, 1, LogicalTaskSink.JOIN_OR);
 
     assertTrue(sink.edges.isEmpty());
     assertEquals(3, state.budget.get());
     assertFalse(state.budgetExhausted());
+  }
+
+  @Test
+  void joinOrSelfEdgeIsKept() {
+    LogicalTraceState state = trace(3);
+
+    state.emitEdge(5, 5, LogicalTaskSink.JOIN_OR);
+
+    assertEquals(1, sink.edges.size());
+    assertArrayEquals(new long[] {LRS, 5, 5, LogicalTaskSink.JOIN_OR}, sink.edges.get(0));
+    assertEquals(2, state.budget.get(), "it spends the budget like any other edge");
   }
 
   @Test
