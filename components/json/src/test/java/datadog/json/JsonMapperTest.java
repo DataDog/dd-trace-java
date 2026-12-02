@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -123,6 +124,17 @@ class JsonMapperTest {
       })
   void testMappingToMapFromAnObjectFollowedByOtherContent(String json) {
     assertThrows(IOException.class, () -> JsonMapper.fromJsonToMap(json));
+  }
+
+  /** Rejected rather than read recursively until the stack overflows. */
+  @Test
+  void testMappingToMapFromDeeplyNestedJson() throws IOException {
+    String deep = "{\"ignored\":" + nestedArrays(20_000) + "}";
+    assertThrows(IOException.class, () -> JsonMapper.fromJsonToMap(deep));
+
+    // the object itself is one level
+    String deepest = "{\"a\":" + nestedArrays(JsonMapper.MAX_MAP_DEPTH - 1) + "}";
+    assertEquals(1, JsonMapper.fromJsonToMap(deepest).size());
   }
 
   @ParameterizedTest(name = "test mapping to Map from an object surrounded by whitespace: {0}")
@@ -241,5 +253,17 @@ class JsonMapperTest {
     public String toString() {
       return "toString";
     }
+  }
+
+  /** {@code depth} arrays nested in each other, e.g. {@code [[]]} for 2. */
+  private static String nestedArrays(int depth) {
+    StringBuilder json = new StringBuilder(2 * depth);
+    for (int i = 0; i < depth; i++) {
+      json.append('[');
+    }
+    for (int i = 0; i < depth; i++) {
+      json.append(']');
+    }
+    return json.toString();
   }
 }

@@ -44,4 +44,24 @@ class ApmProfilingPayloadTest {
     assertNull(ApmProfilingPayload.read(json, problems));
     assertEquals(singletonList("payload is not an object"), problems);
   }
+
+  /**
+   * A payload nested too deeply, even in a property that is ignored, is reported rather than read
+   * until the stack overflows, which would abort the remote config poll.
+   */
+  @Test
+  void deeplyNestedPayloadIsReported() {
+    StringBuilder json = new StringBuilder("{\"profilers\":{\"cpuTime\":true},\"ignored\":");
+    for (int i = 0; i < 20_000; i++) {
+      json.append('[');
+    }
+    for (int i = 0; i < 20_000; i++) {
+      json.append(']');
+    }
+    json.append('}');
+    List<String> problems = new ArrayList<>();
+
+    assertNull(ApmProfilingPayload.read(json.toString(), problems));
+    assertEquals(singletonList("payload is not an object"), problems);
+  }
 }

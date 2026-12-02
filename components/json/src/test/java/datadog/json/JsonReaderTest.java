@@ -4,6 +4,7 @@ import static java.util.Objects.requireNonNull;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -62,6 +63,23 @@ class JsonReaderTest {
     try (JsonReader reader = new JsonReader(json)) {
       reader.nextValue();
       assertFalse(reader.isEndOfDocument());
+    }
+  }
+
+  @Test
+  void testMaxDepthRejectsDeeperNesting() throws IOException {
+    try (JsonReader reader = new JsonReader(nestedArrays(3), 3)) {
+      assertNotNull(reader.nextValue(), "up to the max depth");
+    }
+    try (JsonReader reader = new JsonReader(nestedArrays(4), 3)) {
+      assertThrows(IOException.class, reader::nextValue);
+    }
+  }
+
+  @Test
+  void testNoMaxDepthByDefault() throws IOException {
+    try (JsonReader reader = new JsonReader(nestedArrays(200))) {
+      assertNotNull(reader.nextValue());
     }
   }
 
@@ -365,5 +383,17 @@ class JsonReaderTest {
     try (JsonReader reader = new JsonReader(json)) {
       return reader.nextDouble();
     }
+  }
+
+  /** {@code depth} arrays nested in each other, e.g. {@code [[]]} for 2. */
+  private static String nestedArrays(int depth) {
+    StringBuilder json = new StringBuilder(2 * depth);
+    for (int i = 0; i < depth; i++) {
+      json.append('[');
+    }
+    for (int i = 0; i < depth; i++) {
+      json.append(']');
+    }
+    return json.toString();
   }
 }

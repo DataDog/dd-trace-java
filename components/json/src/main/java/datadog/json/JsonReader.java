@@ -23,9 +23,26 @@ public class JsonReader implements AutoCloseable {
   private int lineNumber = 1;
   private int linePosition = 0;
 
+  /** How deep {@link #nextValue()} reads nested objects and arrays, see {@link #enterNested()}. */
+  private final int maxDepth;
+
+  private int depth = 0;
+
   /** Creates a reader with structure check. */
   public JsonReader(String json) {
     this(new StringReader(json), true);
+  }
+
+  /**
+   * Creates a reader with structure check, whose {@link #nextValue()} rejects objects and arrays
+   * nested deeper than the given depth, instead of reading them recursively until the stack
+   * overflows, e.g. for input that could be crafted.
+   *
+   * @param json The JSON to read.
+   * @param maxDepth The deepest nesting of objects and arrays to read.
+   */
+  public JsonReader(String json, int maxDepth) {
+    this(new StringReader(json), true, maxDepth);
   }
 
   /** Creates a reader with structure check. */
@@ -40,11 +57,16 @@ public class JsonReader implements AutoCloseable {
    * @param safe {@code true} to use safe structure check, {@code false} for lenient mode.
    */
   public JsonReader(Reader reader, boolean safe) {
+    this(reader, safe, Integer.MAX_VALUE);
+  }
+
+  private JsonReader(Reader reader, boolean safe, int maxDepth) {
     if (reader == null) {
       throw new IllegalArgumentException("reader cannot be null");
     }
     this.reader = reader;
     this.structure = safe ? new SafeJsonStructure() : new LenientJsonStructure();
+    this.maxDepth = maxDepth;
   }
 
   /**
@@ -279,22 +301,32 @@ public class JsonReader implements AutoCloseable {
       case '"':
         return nextString();
       case '{':
-        Map<String, Object> map = new HashMap<>();
-        beginObject();
-        String name;
-        while ((name = nextName()) != null) {
-          map.put(name, nextValue());
+        enterNested();
+        try {
+          Map<String, Object> map = new HashMap<>();
+          beginObject();
+          String name;
+          while ((name = nextName()) != null) {
+            map.put(name, nextValue());
+          }
+          endObject();
+          return map;
+        } finally {
+          depth--;
         }
-        endObject();
-        return map;
       case '[':
-        List<Object> list = new ArrayList<>();
-        beginArray();
-        while (hasNext()) {
-          list.add(nextValue());
+        enterNested();
+        try {
+          List<Object> list = new ArrayList<>();
+          beginArray();
+          while (hasNext()) {
+            list.add(nextValue());
+          }
+          endArray();
+          return list;
+        } finally {
+          depth--;
         }
-        endArray();
-        return list;
       case 't':
       case 'f':
         return nextBoolean();
@@ -332,6 +364,14 @@ public class JsonReader implements AutoCloseable {
       default:
         throw syntaxError("Unexpected character: " + c);
     }
+  }
+
+  /** Enters an object or array of {@link #nextValue()}, rejecting it beyond {@link #maxDepth}. */
+  private void enterNested() throws IOException {
+    if (depth >= maxDepth) {
+      throw syntaxError("Objects and arrays nested deeper than " + maxDepth);
+    }
+    depth++;
   }
 
   private char advanceUpToNextValueChar() throws IOException {
