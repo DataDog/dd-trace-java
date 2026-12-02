@@ -1,6 +1,6 @@
 package datadog.trace.bootstrap.config.provider;
 
-import datadog.trace.api.ConfigOrigin;
+import datadog.config.ConfigOrigin;
 import java.util.Map;
 import java.util.function.Function;
 

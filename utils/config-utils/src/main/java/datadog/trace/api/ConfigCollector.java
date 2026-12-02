@@ -1,10 +1,11 @@
 package datadog.trace.api;
 
-import static datadog.trace.api.ConfigOrigin.DEFAULT;
-import static datadog.trace.api.ConfigOrigin.REMOTE;
+import static datadog.config.ConfigOrigin.DEFAULT;
+import static datadog.config.ConfigOrigin.REMOTE;
 import static datadog.trace.api.ConfigSetting.ABSENT_SEQ_ID;
 import static datadog.trace.api.ConfigSetting.DEFAULT_SEQ_ID;
 
+import datadog.config.ConfigOrigin;
 import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
