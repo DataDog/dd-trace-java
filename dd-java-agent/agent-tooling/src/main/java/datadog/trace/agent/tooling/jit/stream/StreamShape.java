@@ -1,6 +1,7 @@
 package datadog.trace.agent.tooling.jit.stream;
 
 import java.util.List;
+import org.objectweb.asm.Type;
 
 /**
  * A matched pipeline: source, intermediate ops and terminal, with element kinds flowing through.
@@ -85,6 +86,18 @@ final class StreamShape {
     TO_LIST(Kind.REF, "collect", "(Ljava/util/stream/Collector;)Ljava/lang/Object;", false),
     TO_SET(Kind.REF, "collect", "(Ljava/util/stream/Collector;)Ljava/lang/Object;", false),
     JOINING(Kind.REF, "collect", "(Ljava/util/stream/Collector;)Ljava/lang/Object;", false),
+    GROUPING_BY(
+        Kind.REF,
+        "collect",
+        "(Ljava/util/stream/Collector;)Ljava/lang/Object;",
+        "groupingBy",
+        "(Ljava/util/function/Function;)Ljava/util/stream/Collector;"),
+    TO_MAP(
+        Kind.REF,
+        "collect",
+        "(Ljava/util/stream/Collector;)Ljava/lang/Object;",
+        "toMap",
+        "(Ljava/util/function/Function;Ljava/util/function/Function;)Ljava/util/stream/Collector;"),
     ANY_MATCH(Kind.REF, "anyMatch", "(Ljava/util/function/Predicate;)Z", true),
     ALL_MATCH(Kind.REF, "allMatch", "(Ljava/util/function/Predicate;)Z", true),
     NONE_MATCH(Kind.REF, "noneMatch", "(Ljava/util/function/Predicate;)Z", true),
@@ -98,16 +111,50 @@ final class StreamShape {
     final String name, desc;
     final boolean shortCircuit;
 
+    /**
+     * For a collector whose factory takes functions: the {@code Collectors} factory's name and
+     * descriptor. The factory call is removed when fused, so the fused call takes the factory's
+     * arguments instead of the collector. Null for every other terminal.
+     */
+    final String collectorName, collectorDesc;
+
     Terminal(Kind in, String name, String desc, boolean shortCircuit) {
+      this(in, name, desc, shortCircuit, null, null);
+    }
+
+    Terminal(Kind in, String name, String desc, String collectorName, String collectorDesc) {
+      this(in, name, desc, false, collectorName, collectorDesc);
+    }
+
+    Terminal(
+        Kind in,
+        String name,
+        String desc,
+        boolean shortCircuit,
+        String collectorName,
+        String collectorDesc) {
       this.in = in;
       this.name = name;
       this.desc = desc;
       this.shortCircuit = shortCircuit;
+      this.collectorName = collectorName;
+      this.collectorDesc = collectorDesc;
     }
 
     /** Descriptor of the terminal's argument, or null when it takes none. */
     String argDesc() {
       return desc.startsWith("()") ? null : desc.substring(1, desc.indexOf(')'));
+    }
+
+    /** Descriptors of the fused call's terminal arguments: the factory's, or the terminal's own. */
+    String fusedArgDescs() {
+      String d = collectorDesc != null ? collectorDesc : desc;
+      return d.substring(1, d.indexOf(')'));
+    }
+
+    /** Number of terminal argument slots in the fused call (all references). */
+    int fusedArgCount() {
+      return Type.getArgumentTypes("(" + fusedArgDescs() + ")V").length;
     }
   }
 
@@ -128,7 +175,7 @@ final class StreamShape {
     StringBuilder sb = new StringBuilder("(Ljava/lang/Object;");
     for (Op op : ops) sb.append(op.argDesc());
     String td = terminal.desc;
-    sb.append(td, 1, td.indexOf(')')).append(td.substring(td.indexOf(')')));
+    sb.append(terminal.fusedArgDescs()).append(td.substring(td.indexOf(')')));
     return sb.toString();
   }
 

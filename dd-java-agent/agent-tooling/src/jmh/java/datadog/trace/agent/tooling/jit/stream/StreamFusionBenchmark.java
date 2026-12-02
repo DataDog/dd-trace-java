@@ -80,6 +80,8 @@ public class StreamFusionBenchmark {
   MethodHandle filterMapCollect;
   MethodHandle anyMatch;
   MethodHandle sum;
+  MethodHandle groupBy;
+  MethodHandle toMap;
 
   @Setup
   public void setup(Blackhole blackhole) throws Exception {
@@ -120,6 +122,8 @@ public class StreamFusionBenchmark {
     anyMatch =
         lookup.findStatic(pipelines, "anyMatch", methodType(boolean.class, Collection.class));
     sum = lookup.findStatic(pipelines, "sum", methodType(long.class, Collection.class));
+    groupBy = lookup.findStatic(pipelines, "groupBy", methodType(Map.class, Collection.class));
+    toMap = lookup.findStatic(pipelines, "toMap", methodType(Map.class, Collection.class));
 
     if (pollute) {
       pollute(blackhole);
@@ -157,6 +161,11 @@ public class StreamFusionBenchmark {
       blackhole.consume(ints.stream().anyMatch(x -> x > 100));
       blackhole.consume(strings.stream().collect(Collectors.joining()));
       blackhole.consume(ints.stream().collect(Collectors.groupingBy(x -> x % 3)));
+      blackhole.consume(strings.stream().collect(Collectors.groupingBy(String::length)));
+      blackhole.consume(longs.stream().collect(Collectors.groupingBy(l -> l > 50)));
+      blackhole.consume(ints.stream().collect(Collectors.toMap(x -> x, x -> x * 2)));
+      blackhole.consume(strings.stream().collect(Collectors.toMap(s -> s, String::length)));
+      blackhole.consume(longs.stream().collect(Collectors.toMap(l -> l + 1, l -> l)));
     }
   }
 
@@ -173,5 +182,15 @@ public class StreamFusionBenchmark {
   @Benchmark
   public long sum() throws Throwable {
     return (long) sum.invokeExact(elements);
+  }
+
+  @Benchmark
+  public Map<?, ?> groupBy() throws Throwable {
+    return (Map<?, ?>) groupBy.invokeExact(elements);
+  }
+
+  @Benchmark
+  public Map<?, ?> toMap() throws Throwable {
+    return (Map<?, ?>) toMap.invokeExact(elements);
   }
 }
