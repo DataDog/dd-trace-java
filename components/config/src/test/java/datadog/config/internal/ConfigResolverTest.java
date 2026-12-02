@@ -394,6 +394,49 @@ public class ConfigResolverTest {
     assertEquals(fallback, resolver.resolve(merged(MapFormat.KEY_VALUE), fallback));
   }
 
+  @Test
+  void snapshotsRawValuesOfKeysPerSource() {
+    ConfigResolver resolver =
+        resolver(
+            source(JVM_PROP, KEY, "prop", "DD_OTHER", "other"),
+            stableSource("fleet", "config-1"),
+            source(ENV, "DD_ALIAS2", "env"));
+
+    List<ConfigSource> snapshot = resolver.snapshot(singletonList(aliased()));
+
+    assertEquals(3, snapshot.size());
+    assertSnapshot(snapshot.get(0), JVM_PROP, null, "prop");
+    assertNull(snapshot.get(0).get("DD_OTHER"));
+    assertSnapshot(snapshot.get(1), FLEET_STABLE_CONFIG, "config-1", "fleet");
+    assertSnapshot(snapshot.get(2), ENV, null, "env");
+    assertNull(snapshot.get(2).get("DD_ALIAS2"));
+    assertThrows(UnsupportedOperationException.class, () -> snapshot.remove(0));
+  }
+
+  @Test
+  void resolvesSnapshotAsItsSources() {
+    ConfigResolver resolver =
+        resolver(
+            source(JVM_PROP, "DD_ALIAS1", "prop"),
+            stableSource(null, "config-1"),
+            source(ENV, KEY, "env"));
+    RecordingReporter snapshotReporter = new RecordingReporter();
+    ConfigResolver snapshotResolver =
+        new ConfigResolver(
+            resolver.snapshot(singletonList(aliased())), snapshotReporter, this.diagnostics);
+
+    assertEquals("prop", snapshotResolver.resolve(aliased()));
+    assertEquals("prop", resolver.resolve(aliased()));
+    assertEquals(this.reporter.reports, snapshotReporter.reports);
+  }
+
+  private static void assertSnapshot(
+      ConfigSource source, ConfigOrigin origin, @Nullable String configId, String value) {
+    assertEquals(origin, source.origin());
+    assertEquals(configId, source.configId());
+    assertEquals(value, source.get(KEY));
+  }
+
   @TypeConverter
   public static KeySpec<?> toSpec(String name) {
     switch (name) {
