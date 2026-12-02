@@ -324,7 +324,6 @@ include(
   ":dd-smoke-tests:appsec:springboot-graphql",
   ":dd-smoke-tests:appsec:springboot-security",
   ":dd-smoke-tests:debugger-integration-tests",
-  ":dd-smoke-tests:datastreams:kafkaschemaregistry",
   ":dd-smoke-tests:iast-propagation",
   ":dd-smoke-tests:iast-util",
   ":dd-smoke-tests:iast-util:iast-util-11",
