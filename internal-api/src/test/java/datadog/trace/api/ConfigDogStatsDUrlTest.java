@@ -127,8 +127,25 @@ class ConfigDogStatsDUrlTest {
     assertStatsd(CSI_DOGSTATSD_URL, null);
   }
 
+  @Test
+  void documentedDefaultUrlIsReadAsUdp() {
+    // http://localhost:8125 is the registry default for DD_DOGSTATSD_URL; setting it explicitly
+    // must behave like the default endpoint
+    env("DD_DOGSTATSD_URL", "http://localhost:8125");
+
+    assertStatsd("localhost", 8125);
+  }
+
+  @Test
+  void httpUrlWithoutPortUsesDefaultPort() {
+    env("DD_DOGSTATSD_URL", "http://10.0.0.5");
+    env("DD_DOGSTATSD_PORT", "9125");
+
+    assertStatsd("10.0.0.5", 8125);
+  }
+
   @ParameterizedTest
-  @ValueSource(strings = {"unix://", "http://localhost:8125", "udp://", "not a url"})
+  @ValueSource(strings = {"unix://", "udp://", "http://", "https://localhost:8125", "not a url"})
   void unsupportedUrlFallsBackToDogStatsDHostAndPort(String url) {
     env("DD_DOGSTATSD_URL", url);
     env("DD_DOGSTATSD_PORT", "9125");

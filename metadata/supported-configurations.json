@@ -1296,7 +1296,7 @@
       {
         "version": "A",
         "type": "string",
-        "default": null,
+        "default": "http://localhost:8125",
         "aliases": []
       }
     ],

@@ -4144,7 +4144,8 @@ public class Config {
 
   /**
    * Parses a DogStatsD URL as defined by {@code DD_DOGSTATSD_URL}: {@code unix:///path/to/socket}
-   * or {@code udp://host[:port]}.
+   * or {@code udp://host[:port]}. {@code http://host[:port]} is read as UDP, like in libdatadog, so
+   * the documented default {@code http://localhost:8125} is a valid value.
    *
    * @return {@code [host, port]}, or {@code null} if the URL is not supported. For sockets the host
    *     keeps the {@code unix://} prefix and the port is {@code null}: the StatsD connection strips
@@ -4158,7 +4159,7 @@ public class Config {
       if (trimmed.length() > "unix://".length()) {
         return new String[] {trimmed, null};
       }
-    } else if (trimmed.startsWith("udp://")) {
+    } else if (trimmed.startsWith("udp://") || trimmed.startsWith("http://")) {
       try {
         URI uri = new URI(trimmed);
         String host = uri.getHost();
