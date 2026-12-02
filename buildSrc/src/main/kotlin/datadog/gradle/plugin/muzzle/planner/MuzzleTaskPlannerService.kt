@@ -2,7 +2,6 @@ package datadog.gradle.plugin.muzzle.planner
 
 import datadog.gradle.plugin.muzzle.MuzzleDirective
 import datadog.gradle.plugin.muzzle.MuzzleMavenRepoUtils
-import datadog.gradle.plugin.muzzle.MuzzleVersionUtils
 import org.eclipse.aether.artifact.Artifact
 import org.eclipse.aether.artifact.DefaultArtifact
 import org.eclipse.aether.resolution.VersionRangeRequest
@@ -81,9 +80,7 @@ internal abstract class MuzzleTaskPlannerService : BuildService<BuildServicePara
           additionalRepositories = directive.additionalRepositories
         }
       )
-      allVersions.versions.removeAll(range(directive).versions.toSet())
-      return MuzzleVersionUtils.filterAndLimitVersions(allVersions, directive.skipVersions, directive.includeSnapshots)
-        .map { directive.inverse(it.toString()) }.toSet()
+      return MuzzleMavenRepoUtils.inverseOf(directive, allVersions, range(directive))
     }
   }).plan(directives)
 }

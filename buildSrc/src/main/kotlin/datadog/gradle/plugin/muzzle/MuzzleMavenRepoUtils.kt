@@ -22,7 +22,6 @@ import org.eclipse.aether.version.Version
 import org.gradle.api.GradleException
 import org.gradle.api.logging.Logging
 import java.nio.file.Files
-import kotlin.random.Random
 
 internal object MuzzleMavenRepoUtils {
   private val log = Logging.getLogger(MuzzleMavenRepoUtils::class.java)
@@ -83,8 +82,7 @@ internal object MuzzleMavenRepoUtils {
     muzzleDirective: MuzzleDirective,
     system: RepositorySystem,
     session: RepositorySystemSession,
-    defaultRepos: List<RemoteRepository> = defaultMuzzleRepos(),
-    random: Random = Random.Default
+    defaultRepos: List<RemoteRepository> = defaultMuzzleRepos()
   ): Set<MuzzleDirective> {
     val allVersionsArtifact = DefaultArtifact(
       muzzleDirective.group,
@@ -111,16 +109,21 @@ internal object MuzzleMavenRepoUtils {
     }
     val rangeResult = system.resolveVersionRange(session, rangeRequest)
 
-    val rangeResultVersions = rangeResult.versions.toSet()
-    allRangeResult.versions.removeAll(rangeResultVersions)
+    return inverseOf(muzzleDirective, allRangeResult, rangeResult)
+  }
+
+  /** Applies inverse filtering and sampling to resolved versions. */
+  fun inverseOf(
+    muzzleDirective: MuzzleDirective,
+    allRangeResult: VersionRangeResult,
+    rangeResult: VersionRangeResult
+  ): Set<MuzzleDirective> {
+    allRangeResult.versions.removeAll(rangeResult.versions.toSet())
     return MuzzleVersionUtils.filterAndLimitVersions(
       allRangeResult,
       muzzleDirective.skipVersions,
-      muzzleDirective.includeSnapshots,
-      random
-    ).map { version ->
-      muzzleDirective.inverse(version.toString())
-    }.toSet()
+      muzzleDirective.includeSnapshots
+    ).map { version -> muzzleDirective.inverse(version.toString()) }.toSet()
   }
 
   /**
@@ -367,14 +370,12 @@ internal object MuzzleMavenRepoUtils {
    */
   fun muzzleDirectiveToArtifacts(
     muzzleDirective: MuzzleDirective,
-    rangeResult: VersionRangeResult,
-    random: Random = Random.Default
+    rangeResult: VersionRangeResult
   ): Set<Artifact> {
     val versions = MuzzleVersionUtils.filterAndLimitVersions(
       rangeResult,
       muzzleDirective.skipVersions,
-      muzzleDirective.includeSnapshots,
-      random
+      muzzleDirective.includeSnapshots
     )
     val allVersionArtifacts = versions.map { version ->
       DefaultArtifact(
