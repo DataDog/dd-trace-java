@@ -4,6 +4,7 @@ import static datadog.config.ConfigOrigin.JVM_PROP;
 
 import datadog.config.ConfigDiagnostics;
 import datadog.config.ConfigOrigin;
+import datadog.config.internal.PropertyNames;
 import datadog.environment.SystemProperties;
 import java.util.Collection;
 import java.util.HashSet;
@@ -44,11 +45,7 @@ public final class SystemPropertiesConfigSource implements ConfigSource {
       Collection<String> refusedNames, ConfigDiagnostics diagnostics) {
     this.values =
         PropertyNames.index(
-            SystemProperties.asStringMap(),
-            true,
-            new HashSet<>(refusedNames),
-            JVM_PROP,
-            diagnostics);
+            SystemProperties.asStringMap(), new HashSet<>(refusedNames), JVM_PROP, diagnostics);
   }
 
   @Nullable

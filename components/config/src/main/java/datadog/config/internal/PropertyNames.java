@@ -1,4 +1,4 @@
-package datadog.config.source;
+package datadog.config.internal;
 
 import static java.util.Locale.ROOT;
 
@@ -10,8 +10,11 @@ import java.util.Map;
 import java.util.Set;
 import javax.annotation.Nullable;
 
-/** Indexes property-style names, such as {@code dd.some.key}, by declaration name. */
-final class PropertyNames {
+/**
+ * Indexes property-style names, such as {@code dd.some.key}, by declaration name. Only property
+ * names with a {@code dd} or {@code otel} prefix have one.
+ */
+public final class PropertyNames {
   private static final String DD_PREFIX = "DD_";
   private static final String OTEL_PREFIX = "OTEL_";
 
@@ -23,15 +26,13 @@ final class PropertyNames {
    * ambiguous spelling.
    *
    * @param properties the property values, keyed by property name
-   * @param prefixedOnly whether only {@code dd.*} and {@code otel.*} property names count
    * @param refusedNames the declaration names never indexed
    * @param origin the origin of the source, for diagnostics
    * @param diagnostics the receiver of ambiguous spellings
    * @return the property values, keyed by declaration name
    */
-  static Map<String, String> index(
+  public static Map<String, String> index(
       Map<String, String> properties,
-      boolean prefixedOnly,
       Set<String> refusedNames,
       ConfigOrigin origin,
       ConfigDiagnostics diagnostics) {
@@ -43,7 +44,7 @@ final class PropertyNames {
       String value = properties.get(propertyName);
       String name;
       if (value == null
-          || (name = toDeclarationName(propertyName, prefixedOnly)) == null
+          || (name = toDeclarationName(propertyName)) == null
           || refusedNames.contains(name)) {
         continue;
       }
@@ -63,16 +64,26 @@ final class PropertyNames {
    * give {@code DD_SOME_KEY}.
    *
    * @param propertyName the property name
-   * @param prefixedOnly whether a property name without a {@code dd} or {@code otel} prefix has no
-   *     declaration name, rather than one with the {@code DD_} prefix added
-   * @return the declaration name, or {@code null} if the property name does not count
+   * @return the declaration name, or {@code null} if the property name has no {@code dd} or {@code
+   *     otel} prefix
    */
   @Nullable
-  static String toDeclarationName(String propertyName, boolean prefixedOnly) {
-    String name = propertyName.replace('.', '_').replace('-', '_').toUpperCase(ROOT);
+  static String toDeclarationName(String propertyName) {
+    String name = normalize(propertyName);
     if (name.startsWith(DD_PREFIX) || name.startsWith(OTEL_PREFIX)) {
       return name;
     }
-    return prefixedOnly ? null : DD_PREFIX + name;
+    return null;
+  }
+
+  /**
+   * Normalizes a name to environment variable form: separators ({@code .}, {@code -}) read as
+   * {@code _}, and case does not matter.
+   *
+   * @param name the name, such as {@code some.name}
+   * @return the normalized name, such as {@code SOME_NAME}
+   */
+  public static String normalize(String name) {
+    return name.replace('.', '_').replace('-', '_').toUpperCase(ROOT);
   }
 }

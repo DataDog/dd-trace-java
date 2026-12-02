@@ -34,4 +34,25 @@ public interface ConfigDiagnostics {
    */
   default void ambiguousSpelling(
       String name, ConfigOrigin origin, String usedProperty, String ignoredProperty) {}
+
+  /**
+   * Reports a key read through a key family but missing from its declared members. The key is still
+   * resolved, without aliases.
+   *
+   * @param pattern the pattern of the family, such as {@code DD_{name}_ENABLED}
+   * @param name the key, such as {@code DD_UNKNOWN_ENABLED}
+   */
+  default void undeclaredFamilyMember(String pattern, String name) {}
+
+  /**
+   * Reports a build-time key that the live sources of a native image set to another value than the
+   * one the image was built with. The image keeps the value it was built with.
+   *
+   * @param name the declaration name of the key
+   * @param frozenValue the value the image was built with, and still uses
+   * @param liveValue the value the live sources give, ignored
+   * @param sensitive {@code true} if sensitive, {@code false} otherwise
+   */
+  default void ignoredBuildTimeOverride(
+      String name, @Nullable Object frozenValue, Object liveValue, boolean sensitive) {}
 }
