@@ -8,6 +8,7 @@ import datadog.trace.api.civisibility.telemetry.tag.Provider;
 import datadog.trace.api.git.CommitInfo;
 import datadog.trace.api.git.GitInfo;
 import datadog.trace.api.git.PersonInfo;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.civisibility.ci.env.CiEnvironment;
 import javax.annotation.Nonnull;
 
@@ -20,7 +21,7 @@ public class CodefreshInfo implements CIProviderInfo {
   public static final String CF_PIPELINE_NAME = "CF_PIPELINE_NAME";
   public static final String CF_BUILD_URL = "CF_BUILD_URL";
   private static final String CF_BRANCH = "CF_BRANCH";
-  public static final String CF_REVISION = "CF_REVISION";
+  @VisibleForTesting static final String CF_REVISION = "CF_REVISION";
   private static final String CF_COMMIT_MESSAGE = "CF_COMMIT_MESSAGE";
   private static final String CF_COMMIT_AUTHOR = "CF_COMMIT_AUTHOR";
   private static final String CF_PULL_REQUEST_NUMBER = "CF_PULL_REQUEST_NUMBER";

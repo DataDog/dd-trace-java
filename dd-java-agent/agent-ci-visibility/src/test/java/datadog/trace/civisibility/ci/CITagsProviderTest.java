@@ -17,6 +17,7 @@ import static datadog.trace.util.ConfigStrings.propertyNameToEnvironmentVariable
 import static java.util.Collections.emptyList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -143,45 +144,43 @@ abstract class CITagsProviderTest {
 
   @Test
   void testSetLocalGitInfoIfRemoteGitInfoIsNotPresent() {
+    assumeTrue(isWorkspaceAwareCi());
     buildRemoteGitInfoEmpty().forEach(env::set);
 
     Map<String, String> tags = buildCiTagsWithoutPullRequest();
 
-    if (isWorkspaceAwareCi()) {
-      assertEquals(LOCAL_REPOSITORY_URL, tags.get(GIT_REPOSITORY_URL));
-      assertEquals("master", tags.get(GIT_BRANCH));
-      assertEquals("0797c248e019314fc1d91a483e859b32f4509953", tags.get(GIT_COMMIT_SHA));
-      assertEquals("John Doe", tags.get(GIT_COMMIT_AUTHOR_NAME));
-      assertEquals("john@doe.com", tags.get(GIT_COMMIT_AUTHOR_EMAIL));
-      assertEquals("2021-02-12T13:47:48.000Z", tags.get(GIT_COMMIT_AUTHOR_DATE));
-      assertEquals("Jane Doe", tags.get(GIT_COMMIT_COMMITTER_NAME));
-      assertEquals("jane@doe.com", tags.get(GIT_COMMIT_COMMITTER_EMAIL));
-      assertEquals("2021-02-12T13:48:44.000Z", tags.get(GIT_COMMIT_COMMITTER_DATE));
-      assertEquals("This is a commit message\n", tags.get(GIT_COMMIT_MESSAGE));
-    }
+    assertEquals(LOCAL_REPOSITORY_URL, tags.get(GIT_REPOSITORY_URL));
+    assertEquals("master", tags.get(GIT_BRANCH));
+    assertEquals("0797c248e019314fc1d91a483e859b32f4509953", tags.get(GIT_COMMIT_SHA));
+    assertEquals("John Doe", tags.get(GIT_COMMIT_AUTHOR_NAME));
+    assertEquals("john@doe.com", tags.get(GIT_COMMIT_AUTHOR_EMAIL));
+    assertEquals("2021-02-12T13:47:48.000Z", tags.get(GIT_COMMIT_AUTHOR_DATE));
+    assertEquals("Jane Doe", tags.get(GIT_COMMIT_COMMITTER_NAME));
+    assertEquals("jane@doe.com", tags.get(GIT_COMMIT_COMMITTER_EMAIL));
+    assertEquals("2021-02-12T13:48:44.000Z", tags.get(GIT_COMMIT_COMMITTER_DATE));
+    assertEquals("This is a commit message\n", tags.get(GIT_COMMIT_MESSAGE));
   }
 
   @Test
   void testAvoidSettingLocalGitInfoIfRemoteCommitDoesNotMatch() {
+    assumeTrue(isCi() && isRemoteCommitSupported());
     buildRemoteGitInfoMismatchLocalGit().forEach(env::set);
 
-    if (isCi() && isRemoteCommitSupported()) {
-      Map<String, String> tags = buildCiTagsWithoutPullRequest();
+    Map<String, String> tags = buildCiTagsWithoutPullRequest();
 
-      if (isWorkspaceAwareCi()) {
-        // repository URL and branch can only come from the local workspace
-        assertEquals(LOCAL_REPOSITORY_URL, tags.get(GIT_REPOSITORY_URL));
-        assertEquals("master", tags.get(GIT_BRANCH));
-      }
-      assertEquals("0000000000000000000000000000000000000000", tags.get(GIT_COMMIT_SHA));
-      assertNull(tags.get(GIT_COMMIT_AUTHOR_NAME));
-      assertNull(tags.get(GIT_COMMIT_AUTHOR_EMAIL));
-      assertNull(tags.get(GIT_COMMIT_AUTHOR_DATE));
-      assertNull(tags.get(GIT_COMMIT_COMMITTER_NAME));
-      assertNull(tags.get(GIT_COMMIT_COMMITTER_EMAIL));
-      assertNull(tags.get(GIT_COMMIT_COMMITTER_DATE));
-      assertNull(tags.get(GIT_COMMIT_MESSAGE));
+    if (isWorkspaceAwareCi()) {
+      // repository URL and branch can only come from the local workspace
+      assertEquals(LOCAL_REPOSITORY_URL, tags.get(GIT_REPOSITORY_URL));
+      assertEquals("master", tags.get(GIT_BRANCH));
     }
+    assertEquals("0000000000000000000000000000000000000000", tags.get(GIT_COMMIT_SHA));
+    assertNull(tags.get(GIT_COMMIT_AUTHOR_NAME));
+    assertNull(tags.get(GIT_COMMIT_AUTHOR_EMAIL));
+    assertNull(tags.get(GIT_COMMIT_AUTHOR_DATE));
+    assertNull(tags.get(GIT_COMMIT_COMMITTER_NAME));
+    assertNull(tags.get(GIT_COMMIT_COMMITTER_EMAIL));
+    assertNull(tags.get(GIT_COMMIT_COMMITTER_DATE));
+    assertNull(tags.get(GIT_COMMIT_MESSAGE));
   }
 
   abstract String getProviderName();
