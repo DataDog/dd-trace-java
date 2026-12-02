@@ -42,13 +42,13 @@ plugins {
 
 val isCI = providers.environmentVariable("CI")
 val isGitLabCI = providers.environmentVariable("GITLAB_CI")
-val skipBuildscan = providers.environmentVariable("SKIP_BUILDSCAN").map { it.toBoolean() }.orElse(false)
 
 develocity {
   buildScan {
+    val publishBuildScan = isCI.isPresent && !providers.environmentVariable("SKIP_BUILDSCAN").orNull.toBoolean()
     termsOfUseUrl = "https://gradle.com/help/legal-terms-of-use"
     termsOfUseAgree = "yes"
-    publishing.onlyIf { isCI.isPresent && !skipBuildscan.get() }
+    publishing.onlyIf { publishBuildScan }
   }
 }
 
@@ -235,6 +235,7 @@ include(
   ":dd-smoke-tests:smoke-test-common",
   ":dd-smoke-tests:apm-tracing-disabled",
   ":dd-smoke-tests:armeria-grpc",
+  ":dd-smoke-tests:azure-cosmos",
   ":dd-smoke-tests:backend-mock",
   ":dd-smoke-tests:cli",
   ":dd-smoke-tests:concurrent:java-8",
@@ -323,7 +324,6 @@ include(
   ":dd-smoke-tests:appsec:springboot-graphql",
   ":dd-smoke-tests:appsec:springboot-security",
   ":dd-smoke-tests:debugger-integration-tests",
-  ":dd-smoke-tests:datastreams:kafkaschemaregistry",
   ":dd-smoke-tests:iast-propagation",
   ":dd-smoke-tests:iast-util",
   ":dd-smoke-tests:iast-util:iast-util-11",
@@ -350,6 +350,7 @@ include(
   ":dd-java-agent:instrumentation:akka:akka-http:akka-http-10.0",
   ":dd-java-agent:instrumentation:akka:akka-http:akka-http-10.2-iast",
   // dd-java-agent:instrumentation:akka:akka-http:akka-http-10.6 will be included when `akkaRepositoryToken` is present, see next `include` block.
+  ":dd-java-agent:instrumentation:apache-camel:apache-camel-4.2",
   ":dd-java-agent:instrumentation:apache-httpclient:apache-httpasyncclient-4.0",
   ":dd-java-agent:instrumentation:apache-httpclient:apache-httpclient-4.0",
   ":dd-java-agent:instrumentation:apache-httpclient:apache-httpclient-5.0",
@@ -371,6 +372,7 @@ include(
   ":dd-java-agent:instrumentation:aws-java:aws-java-sqs-2.0",
   ":dd-java-agent:instrumentation:axis2-1.3",
   ":dd-java-agent:instrumentation:axway-api-7.5",
+  ":dd-java-agent:instrumentation:azure-cosmos:azure-cosmos-4.0",
   ":dd-java-agent:instrumentation:azure-functions-1.2.2",
   ":dd-java-agent:instrumentation:azure-functions-worker-2.7",
   ":dd-java-agent:instrumentation:beanshell-2.0",
