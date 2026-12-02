@@ -257,7 +257,8 @@ final class ScopeStack {
    * Returns the innermost recorded task of {@code trace} on this stack (inline tasks run in the
    * segment below them). A task of unknown readiness is a callback run inline by the task that
    * completed its input, below it, which is credited: the callback's input edge is a registration
-   * stamp.
+   * stamp. A root finished directly in an activation naming no task of {@code trace} (a stored
+   * request context re-attached by a callback) cannot complete itself: the task below is credited.
    */
   LogicalTask completingTask(LogicalTraceState trace) {
     LogicalTask result = null;
@@ -269,11 +270,13 @@ final class ScopeStack {
       if (task == null || task.trace() != trace) {
         break; // the thread left this trace's activations
       }
+      boolean reattached =
+          result == null && inline == null && scope.context.get(LogicalTask.CONTEXT_KEY) != task;
       if (task.isInline()) {
         if (inline == null) {
           inline = task;
         }
-      } else if (task != result) {
+      } else if (task != result && !reattached) {
         result = task;
         if (task.readyKnown()) {
           break;

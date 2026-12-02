@@ -20,6 +20,7 @@ import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.RecordingSink;
 import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.SinkIntegration;
 import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.Work;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,6 +84,82 @@ class LogicalTaskReattachForkedTest extends DDCoreJavaSpecification {
         sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID).stream()
             .anyMatch(segment -> EVENT_LOOP.equals(segment.thread)),
         "the re-attached root context keeps its root segment");
+  }
+
+  @Test
+  void rootFinishedInAReattachedRootContextGetsASinkEdgeFromTheTaskBelow() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "netty.request").start();
+    Context stored;
+    ContextContinuation writer;
+    try (ContextScope ignored = tracer.activateSpan(root)) {
+      stored = scopeManager.currentContext();
+      writer = forkedTask();
+    }
+
+    runOn(
+        EVENT_LOOP,
+        () -> {
+          try (ContextScope ignored = writer.resume()) {
+            try (ContextScope reattached = scopeManager.attach(stored)) {
+              root.finish();
+            }
+          }
+        });
+
+    List<long[]> into = sink.edgesInto(LogicalTraceState.ROOT_TASK_ID);
+    assertEquals(1, into.size(), "the writer task completed the root");
+    assertEquals(WRITER, into.get(0)[1]);
+    assertEquals(LogicalTaskSink.COMPLETE, into.get(0)[3]);
+    assertEquals(2, sink.segmentsOf(WRITER).size(), "segments are unchanged");
+  }
+
+  @Test
+  void rootFinishedInAReattachedRootContextWithNoTaskBelowGetsNoSinkEdge() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "netty.request").start();
+    Context stored;
+    try (ContextScope ignored = tracer.activateSpan(root)) {
+      stored = scopeManager.currentContext();
+    }
+
+    runOn(
+        EVENT_LOOP,
+        () -> {
+          try (ContextScope reattached = scopeManager.attach(stored)) {
+            root.finish();
+          }
+        });
+
+    assertEquals(0, sink.edgesInto(LogicalTraceState.ROOT_TASK_ID).size());
+    assertEquals(1, sink.anchors().size(), "the root still ended");
+  }
+
+  @Test
+  void taskOfAnotherTraceBelowAReattachedRootContextGetsNoSinkEdge() throws Exception {
+    AgentSpan other = tracer.buildSpan("test", "other.request").start();
+    ContextContinuation otherTask;
+    try (ContextScope ignored = tracer.activateSpan(other)) {
+      otherTask = forkedTask();
+    }
+    AgentSpan root = tracer.buildSpan("test", "netty.request").start();
+    Context stored;
+    try (ContextScope ignored = tracer.activateSpan(root)) {
+      stored = scopeManager.currentContext();
+    }
+
+    runOn(
+        EVENT_LOOP,
+        () -> {
+          try (ContextScope ignored = otherTask.resume()) {
+            try (ContextScope reattached = scopeManager.attach(stored)) {
+              root.finish();
+            }
+          }
+        });
+    other.finish();
+
+    for (long[] edge : sink.edgesInto(LogicalTraceState.ROOT_TASK_ID)) {
+      assertEquals(other.getSpanId(), edge[0], "only the other trace's root may get an edge");
+    }
   }
 
   private ContextContinuation forkedTask() {
