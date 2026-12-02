@@ -508,7 +508,7 @@ class ExposureHookTest {
   }
 
   @Test
-  void providerScopeBindingSurvivesContextEnrichmentForTheSameFlag() {
+  void providerScopeBindingRejectsAnotherInvocationOfTheSameFlag() {
     final List<ExposureHook.Evaluation> seen = new ArrayList<>();
     final ExposureHook hook = new ExposureHook(seen::add);
     final MutableContext evaluationContext = new MutableContext("active");
@@ -520,7 +520,12 @@ class ExposureHookTest {
     ExposureHook.publishDependencies(scope, active, singletonList(dependencyDetails()));
     assertTrue(seen.isEmpty());
 
-    ExposureHook.bindProviderScope(scope, hookContext("flag", new MutableContext("enriched")));
+    ExposureHook.bindProviderScope(
+        scope, hookContext("flag", new MutableContext("other-invocation")));
+    ExposureHook.publishDependencies(scope, active, singletonList(dependencyDetails()));
+    assertTrue(seen.isEmpty());
+
+    ExposureHook.bindProviderScope(scope, hookContext("flag", evaluationContext));
     ExposureHook.publishDependencies(scope, active, singletonList(dependencyDetails()));
     hook.finallyAfter(active, rootDetails(), emptyMap());
 

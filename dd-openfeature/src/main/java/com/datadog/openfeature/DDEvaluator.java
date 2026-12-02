@@ -20,9 +20,6 @@ import com.datadog.openfeature.internal.exposure.Subject;
 import com.datadog.openfeature.internal.flagevaluation.FlagEvalEvent;
 import com.datadog.openfeature.internal.flagevaluation.FlagEvaluationWriter;
 import com.datadog.openfeature.internal.ufc.Allocation;
-import com.datadog.openfeature.internal.ufc.ConditionConfiguration;
-import com.datadog.openfeature.internal.ufc.Flag;
-import com.datadog.openfeature.internal.ufc.Rule;
 import com.datadog.openfeature.internal.ufc.ServerConfiguration;
 import com.datadog.openfeature.internal.ufc.ValueType;
 import dev.openfeature.sdk.EvaluationContext;
@@ -39,7 +36,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -101,7 +97,7 @@ class DDEvaluator implements Evaluator, Consumer<ServerConfiguration> {
   private final FlagSelectionRequest flagSelection;
   private final FlagEvaluator core;
   private final ConfigurationStore configuration = new ConfigurationStore();
-  private volatile ConfigurationSnapshot configurationSnapshot = ConfigurationSnapshot.EMPTY;
+  private volatile ServerConfiguration configurationSnapshot;
   // Dependency telemetry is sidecar telemetry parallel to the existing OpenFeature client-hook
   // telemetry. The exposure hook pins one configuration snapshot before provider evaluation;
   // evaluation hooks publish the returned batch after graph completion and before the client call
@@ -157,7 +153,7 @@ class DDEvaluator implements Evaluator, Consumer<ServerConfiguration> {
 
   @Override
   public boolean hasConfiguration() {
-    return this.configurationSnapshot.config != null;
+    return this.configurationSnapshot != null;
   }
 
   @Override
@@ -180,8 +176,7 @@ class DDEvaluator implements Evaluator, Consumer<ServerConfiguration> {
 
   @Override
   public void accept(final ServerConfiguration config) {
-    final ConfigurationSnapshot snapshot = ConfigurationSnapshot.create(config);
-    this.configurationSnapshot = snapshot;
+    this.configurationSnapshot = config;
     this.configuration.set(config);
     if (config != null) {
       this.configuration.markReady();
@@ -200,11 +195,11 @@ class DDEvaluator implements Evaluator, Consumer<ServerConfiguration> {
     final Object scope = claimEvaluationScope(key, context);
     final DependencyTelemetryToken token =
         scope instanceof DependencyTelemetryToken ? (DependencyTelemetryToken) scope : null;
-    // Dependency roots claim a token that pins the configuration snapshot for their complete
-    // graph. Ordinary roots deliberately have no scope and read the current snapshot directly.
-    final ConfigurationSnapshot snapshot = token == null ? configurationSnapshot : token.snapshot;
+    // Every client invocation pins a snapshot before evaluation, including roots that acquire
+    // prerequisites in a later configuration. Direct provider calls read the current snapshot.
+    final ServerConfiguration snapshot = token == null ? configurationSnapshot : token.snapshot;
     final FlagEvaluator.EvaluationResult<T> evaluation =
-        core.evaluateWithTrace(snapshot.config, target, key, defaultValue, context);
+        core.evaluateWithTrace(snapshot, target, key, defaultValue, context);
     final ProviderEvaluation<T> result = evaluation.details;
     stageDependencyTelemetry(token, evaluation);
     return result;
@@ -415,10 +410,7 @@ class DDEvaluator implements Evaluator, Consumer<ServerConfiguration> {
 
   Object beginDependencyExposureScope(
       final String rootFlagKey, final EvaluationContext evaluationContext) {
-    final ConfigurationSnapshot snapshot = configurationSnapshot;
-    if (!snapshot.dependencyFlags.contains(rootFlagKey)) {
-      return null;
-    }
+    final ServerConfiguration snapshot = configurationSnapshot;
     final Object scope = new DependencyTelemetryToken(snapshot, rootFlagKey, evaluationContext);
     Deque<Object> scopes = dependencyTelemetryScopes.get();
     if (scopes == null) {
@@ -630,7 +622,7 @@ class DDEvaluator implements Evaluator, Consumer<ServerConfiguration> {
   }
 
   static final class DependencyTelemetryToken {
-    private final ConfigurationSnapshot snapshot;
+    private final ServerConfiguration snapshot;
     private final String rootFlagKey;
     private final EvaluationContext evaluationContext;
     private DependencyEvaluationTrace evaluationTrace = DependencyEvaluationTrace.EMPTY;
@@ -640,7 +632,7 @@ class DDEvaluator implements Evaluator, Consumer<ServerConfiguration> {
     private boolean sealed;
 
     private DependencyTelemetryToken(
-        final ConfigurationSnapshot snapshot,
+        final ServerConfiguration snapshot,
         final String rootFlagKey,
         final EvaluationContext evaluationContext) {
       this.snapshot = snapshot;
@@ -653,58 +645,6 @@ class DDEvaluator implements Evaluator, Consumer<ServerConfiguration> {
       return rootFlagKey != null
           && rootFlagKey.equals(evaluatedFlagKey)
           && evaluationContext == evaluatedContext;
-    }
-  }
-
-  private static final class ConfigurationSnapshot {
-    private static final ConfigurationSnapshot EMPTY =
-        new ConfigurationSnapshot(null, Collections.<String>emptySet());
-
-    private final ServerConfiguration config;
-    private final Set<String> dependencyFlags;
-
-    private ConfigurationSnapshot(
-        final ServerConfiguration config, final Set<String> dependencyFlags) {
-      this.config = config;
-      this.dependencyFlags = dependencyFlags;
-    }
-
-    private static ConfigurationSnapshot create(final ServerConfiguration config) {
-      if (config == null || config.flags == null || config.flags.isEmpty()) {
-        return config == null ? EMPTY : new ConfigurationSnapshot(config, Collections.emptySet());
-      }
-      final Set<String> dependencyFlags = new HashSet<>();
-      for (final Map.Entry<String, Flag> entry : config.flags.entrySet()) {
-        final Flag flag = entry.getValue();
-        if (flag == null || flag.allocations == null) {
-          continue;
-        }
-        boolean found = false;
-        for (final Allocation allocation : flag.allocations) {
-          if (allocation == null || allocation.rules == null) {
-            continue;
-          }
-          for (final Rule rule : allocation.rules) {
-            if (rule == null || rule.conditions == null) {
-              continue;
-            }
-            for (final ConditionConfiguration condition : rule.conditions) {
-              if (condition != null && condition.flagEvaluationKey != null) {
-                dependencyFlags.add(entry.getKey());
-                found = true;
-                break;
-              }
-            }
-            if (found) {
-              break;
-            }
-          }
-          if (found) {
-            break;
-          }
-        }
-      }
-      return new ConfigurationSnapshot(config, Collections.unmodifiableSet(dependencyFlags));
     }
   }
 
