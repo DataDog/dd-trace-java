@@ -84,6 +84,8 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "com.datadog.profiling.controller.openjdk.events.TimelineEvent:build_time,"
               + "com.datadog.profiling.controller.openjdk.events.SmapEntryEvent:build_time,"
               + "datadog.config.ConfigOrigin:build_time,"
+              + "datadog.config.internal.ValueParsing:build_time,"
+              + "datadog.config.internal.ValueParsing$IntegerRanges:build_time,"
               + "datadog.context.ContextKey:build_time,"
               + "datadog.context.ContextProviders$ProvidedManager:build_time,"
               + "datadog.environment.JavaVirtualMachine:rerun,"

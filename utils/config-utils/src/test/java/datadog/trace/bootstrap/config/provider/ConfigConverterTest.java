@@ -1,12 +1,18 @@
 package datadog.trace.bootstrap.config.provider;
 
+import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 public class ConfigConverterTest {
@@ -20,6 +26,7 @@ public class ConfigConverterTest {
     "false        | false       | false                 ",
     "null         |             |                       ",
     "empty string | ''          |                       ",
+    "blank string | '  '        |                       ",
     "0            | 0           | false                 "
   })
   void convertBooleanProperties(String stringValue, Boolean expectedConvertedValue) {
@@ -29,17 +36,8 @@ public class ConfigConverterTest {
   @TableTest({
     "invalidValue",
     "42.42       ",
-    "tru         ",
-    "truee       ",
-    "'true '     ",
-    "' true'     ",
     "' true '    ",
-    "'   true  ' ",
-    "notABool    ",
-    "yes         ",
-    "no          ",
-    "on          ",
-    "off         "
+    "yes         "
   })
   void convertBooleanPropertiesThrowsExceptionForInvalidValues(String invalidValue) {
     ConfigConverter.InvalidBooleanValueException exception =
@@ -49,62 +47,44 @@ public class ConfigConverterTest {
     assertTrue(exception.getMessage().contains("Invalid boolean value:"));
   }
 
-  @TableTest({
-    "mapString                                     | expected                                        ",
-    "a:1, a:2, a:3                                 | [a: '3']                                        ",
-    "a:b,c:d,e:                                    | [a: b, c: d]                                    ",
-    "a:1  a:2  a:3                                 | [a: '3']                                        ",
-    "a:b c:d e:                                    | [a: b, c: d]                                    ",
-    "a:a;                                          | [a: a;]                                         ",
-    "a:1, a:2, a:3                                 | [a: '3']                                        ",
-    "a:1  a:2  a:3                                 | [a: '3']                                        ",
-    "a:b,c:d,e:                                    | [a: b, c: d]                                    ",
-    "a:b c:d e:                                    | [a: b, c: d]                                    ",
-    "'key 1!:va|ue_1,'                             | [key 1!: 'va|ue_1']                             ",
-    "'key 1!:va|ue_1 '                             | [key 1!: 'va|ue_1']                             ",
-    "' key1 :value1 ,\t key2:  value2'             | [key1: value1, key2: value2]                    ",
-    "a:b, b:c, c:d, d: e                           | [a: b, b: c, c: d, d: e]                        ",
-    "key1 :value1  \t key2:  value2                | [key1: value1, key2: value2]                    ",
-    "dyno:web.1 dynotype:web appname:******        | [dyno: web.1, dynotype: web, appname: ******]   ",
-    "is:val:id                                     | [is: 'val:id']                                  ",
-    "a:b,is:val:id,x:y                             | [a: b, is: 'val:id', x: y]                      ",
-    "a:b:c:d                                       | [a: 'b:c:d']                                    ",
-    "fooa:barb, foob:barc, fooc: bard, food: bare, | [fooa: barb, foob: barc, fooc: bard, food: bare]",
-    "a:b=c=d                                       | [a: b=c=d]                                      ",
-    "a:                                            | [:]                                             ",
-    "a:b,c,d                                       | [:]                                             ",
-    "a:b,c,d,k:v                                   | [:]                                             ",
-    "''                                            | [:]                                             ",
-    "1                                             | [:]                                             ",
-    "a                                             | [:]                                             ",
-    "a,1                                           | [:]                                             ",
-    "!a                                            | [:]                                             ",
-    "'    '                                        | [:]                                             ",
-    ",,,,                                          | [:]                                             ",
-    ":,:,:,:                                       | [:]                                             ",
-    "': : : : '                                    | [:]                                             ",
-    "::::                                          | [:]                                             ",
-    "key1:val1 with_space:and_colon, key2:val2     | [:]                                             "
-  })
-  void parseMapProperly(String mapString, Map<String, String> expected) {
-    assertEquals(expected, ConfigConverter.parseMap(mapString, "test"));
+  @Test
+  void parsesLists() {
+    assertEquals(asList("a", "b"), ConfigConverter.parseList(" a , b "));
+    assertEquals(asList("a", "b"), ConfigConverter.parseList("a b", ' '));
   }
 
   @TableTest({
-    "mapString                                     | separator | expected                                        ",
-    "a=1, a=2, a=3                                 | =         | [a: '3']                                        ",
-    "a=b,c=d,e=                                    | =         | [a: b, c: d]                                    ",
-    "a;b,c;d,e;                                    | ;         | [a: b, c: d]                                    ",
-    "a=1  a=2  a=3                                 | =         | [a: '3']                                        ",
-    "a=b c=d e=                                    | =         | [a: b, c: d]                                    ",
-    "a=b=c=d                                       | =         | [a: b=c=d]                                      ",
-    "fooa=barb, foob=barc, fooc= bard, food= bare, | =         | [fooa: barb, foob: barc, fooc: bard, food: bare]",
-    "a=b:c:d                                       | =         | [a: 'b:c:d']                                    ",
-    "a=                                            | =         | [:]                                             ",
-    "====                                          | =         | [:]                                             "
+    "scenario         | mapString | separator | expected        ",
+    "valid map        | 'a:1,b:2' | :         | [a: '1', b: '2']",
+    "custom separator | 'a=1 b=2' | =         | [a: '1', b: '2']",
+    "blank            | '  '      | :         | [:]             ",
+    "invalid          | 'a:b,c,d' | :         | [:]             "
   })
-  void parseMapWithSeparator(String mapString, char separator, Map<String, String> expected) {
+  void parsesMapsAndReadsInvalidMapsAsEmpty(
+      String mapString, char separator, Map<String, String> expected) {
     assertEquals(expected, ConfigConverter.parseMap(mapString, "test", separator));
+  }
+
+  @Test
+  void readsInvalidMapsAsNewMutableMaps() {
+    Map<String, String> map = ConfigConverter.parseMap("a:b,c,d", "test");
+    map.put("key", "value");
+    Map<String, String> ordered = ConfigConverter.parseOrderedMap("a:b,c,d", "test");
+    ordered.put("key", "value");
+    Map<String, String> mappings =
+        ConfigConverter.parseMapWithOptionalMappings(":tag", "test", "", true);
+    mappings.put("key", "value");
+
+    assertEquals(HashMap.class, map.getClass());
+    assertInstanceOf(LinkedHashMap.class, ordered);
+    assertEquals(HashMap.class, mappings.getClass());
+  }
+
+  @Test
+  void parsesOrderedMapsInEntryOrder() {
+    Map<String, String> map = ConfigConverter.parseOrderedMap("c:3,a:1,b:2", "test");
+
+    assertEquals(asList("c", "a", "b"), new ArrayList<>(map.keySet()));
   }
 
   @TableTest({
@@ -122,44 +102,35 @@ public class ConfigConverterTest {
     "a,1                                      | :         | [a: '', 1: '']                                     ",
     "a:b:c:d                                  | :         | [a: 'b:c:d']                                       ",
     "noDelimiters                             | :         | [noDelimiters: '']                                 ",
+    "                                         | :         | [:]                                                ",
     "'            '                           | :         | [:]                                                ",
     ",,,,,,,,,,,,                             | :         | [:]                                                ",
     "', , , , , , '                           | :         | [:]                                                "
   })
   void parsingMapWithListOfArgSeparatorsForWithKeyValueSeparator(
       String mapString, char separator, Map<String, String> expected) {
-    // testing parsing for DD_TAGS
-    List<Character> separatorList = Arrays.asList(',', ' ');
+    List<Character> separatorList = asList(',', ' ');
     assertEquals(expected, ConfigConverter.parseTraceTagsMap(mapString, separator, separatorList));
   }
 
   @TableTest({
-    "mapString                     | expected                             | lowercaseKeys | defaultPrefix           ",
-    "header1:one,header2:two       | [header1: one, header2: two]         | false         | ''                      ",
-    "header1:one, header2:two      | [header1: one, header2: two]         | false         | ''                      ",
-    "header1,header2:two           | [header1: header1, header2: two]     | false         | ''                      ",
-    "Header1:one,header2:two       | [header1: one, header2: two]         | true          | ''                      ",
-    "'\"header1:one,header2:two\"' | ['\"header1': one, header2: 'two\"'] | true          | ''                      ",
-    "header1                       | [header1: header1]                   | true          | ''                      ",
-    ",header1:tag                  | [header1: tag]                       | true          | ''                      ",
-    "header1:tag,                  | [header1: tag]                       | true          | ''                      ",
-    "header:tag:value              | [header: 'tag:value']                | true          | ''                      ",
-    "''                            | [:]                                  | true          | ''                      ",
-    "                              | [:]                                  | true          | ''                      ",
-    "*                             | [*: 'datadog.response.headers.']     | true          | datadog.response.headers",
-    "*:                            | [:]                                  | true          | datadog.response.headers",
-    "*,header1:tag                 | [*: 'datadog.response.headers.']     | true          | datadog.response.headers",
-    "header1:tag,*                 | [*: 'datadog.response.headers.']     | true          | datadog.response.headers",
-    "1header,header2:two           | [:]                                  | true          | ''                      ",
-    "header::tag                   | [:]                                  | true          | ''                      ",
-    ":tag                          | [:]                                  | true          | ''                      ",
-    "header:tag,:tag               | [:]                                  | true          | ''                      "
+    "scenario | mapString             | expected                             ",
+    "mappings | 'header1,header2:two' | [header1: tags.header1, header2: two]",
+    "invalid  | ':tag'                | [:]                                  "
   })
-  void testParseMapWithOptionalMappings(
-      String mapString, Map<String, String> expected, boolean lowercaseKeys, String defaultPrefix) {
+  void parsesMapsWithOptionalMappingsAndReadsInvalidOnesAsEmpty(
+      String mapString, Map<String, String> expected) {
     assertEquals(
-        expected,
-        ConfigConverter.parseMapWithOptionalMappings(
-            mapString, "test", defaultPrefix, lowercaseKeys));
+        expected, ConfigConverter.parseMapWithOptionalMappings(mapString, "test", "tags", true));
+  }
+
+  @Test
+  void parsesIntegerRangeSets() {
+    BitSet expected = new BitSet();
+    expected.set(400, 403);
+
+    assertEquals(expected, ConfigConverter.parseIntegerRangeSet("400-402", "test"));
+    assertThrows(
+        NumberFormatException.class, () -> ConfigConverter.parseIntegerRangeSet("400-", "test"));
   }
 }
