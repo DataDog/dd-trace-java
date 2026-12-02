@@ -179,17 +179,43 @@ class StreamFusionTransformerTest {
             new WrapperOfWrapper<>(java.util.Collections.unmodifiableList(list)).wrapper)) {
       assertSame(wrapper, StreamFusion.source(wrapper), wrapper.getClass().getName());
     }
-    // ...and falls back when what it wraps isn't trusted, or when it wraps each entry
-    for (java.util.Collection<?> wrapper :
+    // any other collection is fused over the head its own stream() returned (called in source())
+    for (java.util.Collection<?> other :
         java.util.Arrays.<java.util.Collection<?>>asList(
+            new java.util.ArrayList<Integer>() {},
             java.util.Collections.unmodifiableList(new java.util.ArrayList<Integer>() {}),
-            java.util.Collections.unmodifiableCollection(
-                java.util.Collections.synchronizedList(list)),
-            java.util.Collections.unmodifiableMap(hash).entrySet())) {
+            java.util.Collections.synchronizedList(list),
+            java.util.Collections.unmodifiableMap(hash).entrySet(),
+            new java.util.TreeSet<Integer>())) {
       assertTrue(
-          StreamFusion.source(wrapper) instanceof StreamFusion.Fallback,
-          wrapper.getClass().getName());
+          StreamFusion.source(other) instanceof StreamFusion.Headed, other.getClass().getName());
     }
+    // ...unless that stream is parallel or already has operations: then the real stream runs
+    for (java.util.Collection<?> other :
+        java.util.Arrays.<java.util.Collection<?>>asList(
+            new java.util.ArrayList<Integer>() {
+              @Override
+              public java.util.stream.Stream<Integer> stream() {
+                return super.stream().parallel();
+              }
+            },
+            new java.util.ArrayList<Integer>() {
+              @Override
+              public java.util.stream.Stream<Integer> stream() {
+                return super.stream().map(x -> x);
+              }
+            })) {
+      assertTrue(
+          StreamFusion.source(other) instanceof StreamFusion.Fallback, other.getClass().getName());
+    }
+  }
+
+  @Test
+  void generatedSiteClassesAreNeverRewritten() throws Exception {
+    TransformingClassLoader loader = new TransformingClassLoader();
+    byte[] bytes = loader.read(FIXTURES + "Cases");
+    String siteName = "streamfusion/fixtures/Cases" + StreamFusionTransformer.SITE_MARKER + "1";
+    assertEquals(null, loader.transformer.transform(loader, siteName, null, null, bytes));
   }
 
   /** Nests two unmodifiable wrappers: a collection wrapper around a list wrapper. */

@@ -19,6 +19,7 @@ import java.util.LinkedList;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.Spliterator;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -166,6 +167,30 @@ public final class StreamFusion {
     }
   }
 
+  /** {@code java.util.stream.ReferencePipeline$Head}: what {@code Collection.stream()} returns. */
+  private static final Class<?> HEAD = jdkClass("java.util.stream.ReferencePipeline$Head");
+
+  private static Class<?> jdkClass(String name) {
+    try {
+      return Class.forName(name, false, null);
+    } catch (ClassNotFoundException e) {
+      return null;
+    }
+  }
+
+  /**
+   * An untrusted collection whose {@code stream()}, called at its original point, returned a fresh
+   * sequential pipeline head. The pipeline is fused over that head's source spliterator, which is
+   * taken only at the terminal and without calling it, just as the stream implementation does.
+   */
+  public static final class Headed {
+    final BaseStream<?, ?> stream;
+
+    Headed(BaseStream<?, ?> stream) {
+      this.stream = stream;
+    }
+  }
+
   /** Holds the real stream for sources that aren't fused; operations are applied as they occur. */
   public static final class Fallback {
     public BaseStream<?, ?> stream;
@@ -221,7 +246,28 @@ public final class StreamFusion {
     if (TRUSTED.contains(type) || (WRAPPERS.contains(type) && wrapsTrusted(collection))) {
       return collection;
     }
-    return new Fallback(((Collection<?>) collection).stream());
+    // any other collection: its stream() runs here, at the original point, with whatever side
+    // effects it has; if that produced a plain sequential head, the rest can still be fused
+    BaseStream<?, ?> stream = ((Collection<?>) collection).stream();
+    if (null != stream && stream.getClass() == HEAD && !stream.isParallel()) {
+      return new Headed(stream);
+    }
+    return new Fallback(stream);
+  }
+
+  /**
+   * The spliterator a fused pipeline traverses: a trusted collection's own, or a head's source
+   * spliterator, handed over without any call on it.
+   */
+  public static Spliterator<?> spliterator(Object source) {
+    return source instanceof Headed
+        ? ((Headed) source).stream.spliterator()
+        : ((Collection<?>) source).spliterator();
+  }
+
+  /** The stream a replayed pipeline starts from: the head already created, or a new one. */
+  public static BaseStream<?, ?> stream(Object source) {
+    return source instanceof Headed ? ((Headed) source).stream : ((Collection<?>) source).stream();
   }
 
   /**

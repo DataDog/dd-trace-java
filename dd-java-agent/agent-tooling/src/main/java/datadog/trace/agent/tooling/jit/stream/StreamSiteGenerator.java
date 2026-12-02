@@ -59,6 +59,7 @@ import org.objectweb.asm.Type;
  * loop for String.chars()).
  */
 final class StreamSiteGenerator {
+  private static final String FUSE = "datadog/trace/bootstrap/jit/StreamFusion";
   private static final String FALLBACK = "datadog/trace/bootstrap/jit/StreamFusion$Fallback";
   private static final String FUNCTION = "Ljava/util/function/Function;";
 
@@ -557,13 +558,8 @@ final class StreamSiteGenerator {
 
     if (shape.source == Source.COLLECTION) {
       mv.visitVarInsn(ALOAD, 0);
-      mv.visitTypeInsn(CHECKCAST, "java/util/Collection");
       mv.visitMethodInsn(
-          INVOKEINTERFACE,
-          "java/util/Collection",
-          "spliterator",
-          "()Ljava/util/Spliterator;",
-          true);
+          INVOKESTATIC, FUSE, "spliterator", "(Ljava/lang/Object;)Ljava/util/Spliterator;", false);
       mv.visitVarInsn(ASTORE, sp);
       // AbstractPipeline.copyInto: begin(spliterator.getExactSizeIfKnown()) binds a late-binding
       // spliterator first
@@ -702,13 +698,14 @@ final class StreamSiteGenerator {
         break;
     }
     if (replay != null) {
-      // trusted collection source: stream() has no side effects, and the ops' null checks
-      // already ran in place, so this repeats exactly what the original code would do
+      // the source's stream (the head created at the original point, or a new one for a trusted
+      // collection, whose stream() has no side effects); the ops' null checks already ran in place,
+      // so this repeats exactly what the original code would do
       mv.visitLabel(replay);
       mv.visitVarInsn(ALOAD, 0);
-      mv.visitTypeInsn(CHECKCAST, "java/util/Collection");
       mv.visitMethodInsn(
-          INVOKEINTERFACE, "java/util/Collection", "stream", "()Ljava/util/stream/Stream;", true);
+          INVOKESTATIC, FUSE, "stream", "(Ljava/lang/Object;)Ljava/util/stream/BaseStream;", false);
+      mv.visitTypeInsn(CHECKCAST, "java/util/stream/Stream");
       for (int i = 0; i < nOps; i++) {
         Op op = shape.ops.get(i);
         mv.visitVarInsn(ALOAD, 1 + i);
