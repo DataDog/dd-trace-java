@@ -37,6 +37,7 @@ abstract class DockerContext @Inject constructor(
 
     when {
       result?.exitValue != 0 -> null
+
       else -> runCatching {
         val host = output.toString(Charsets.UTF_8).trim()
         val uri = URI(host)
