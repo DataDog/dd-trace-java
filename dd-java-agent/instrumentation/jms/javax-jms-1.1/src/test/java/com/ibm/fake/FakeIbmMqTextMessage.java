@@ -5,8 +5,8 @@ import org.apache.activemq.command.ActiveMQTextMessage;
 import org.apache.activemq.command.Message;
 
 /**
- * ActiveMQ text message whose class name reads as IBM MQ, the only JMS technology with Data Streams
- * checkpoints. Keeps its class across the copies made by the in-VM broker.
+ * ActiveMQ text message whose class name reads as IBM MQ, whose Data Streams checkpoints are set
+ * without injecting the pathway. Keeps its class across the copies made by the in-VM broker.
  */
 public class FakeIbmMqTextMessage extends ActiveMQTextMessage {
   /** Creates a text message with the given body. */

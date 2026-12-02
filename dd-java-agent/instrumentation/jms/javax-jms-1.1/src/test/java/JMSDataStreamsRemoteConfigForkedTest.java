@@ -1,4 +1,7 @@
+import static datadog.trace.api.datastreams.PathwayContext.PROPAGATION_KEY_BASE64;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ibm.fake.FakeIbmMqTextMessage;
@@ -22,13 +25,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Data Streams off at startup, then toggled at runtime the way remote config does. Covers the live
- * config gating of JMS checkpoints with an IBM MQ message, whose checkpoints are set without
- * injecting the pathway, so only stats are checked.
+ * Data Streams off at startup, then toggled at runtime the way remote config does. IBM MQ messages
+ * get checkpoints without pathway injection; ActiveMQ messages also carry the injected pathway.
  */
 @WithConfig(key = "data.streams.enabled", value = "false")
 class JMSDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest {
   private static final String QUEUE = "dsmremoteconfig";
+  private static final String ACTIVEMQ_QUEUE = "dsmremoteconfigactivemq";
+  private static final String PATHWAY_PROPERTY = PROPAGATION_KEY_BASE64.replace("-", "__dash__");
 
   private static DataStreamsRemoteConfigTracer dataStreams;
 
@@ -100,6 +104,50 @@ class JMSDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest {
     } finally {
       session.close();
     }
+  }
+
+  @Test
+  void pathwayInjectionFollowsTheLiveConfigForActiveMqMessages() throws Exception {
+    Session session = connection.createSession(false, Session.AUTO_ACKNOWLEDGE);
+    try {
+      Queue queue = session.createQueue(ACTIVEMQ_QUEUE);
+      MessageProducer producer = session.createProducer(queue);
+      MessageConsumer consumer = session.createConsumer(queue);
+
+      // data streams is off
+      assertNull(sendAndReceiveActiveMq(session, producer, consumer, "off"));
+      assertEquals(0, dataStreams.settledGroupCount());
+
+      // remote config enables data streams: the propagator registered on enable injects the pathway
+      dataStreams.toggleDataStreams(true);
+      assertNotNull(sendAndReceiveActiveMq(session, producer, consumer, "on"));
+      new PollingConditions(5)
+          .eventually(() -> {
+            assertTrue(
+                dataStreams.hasGroup("direction:out", "topic:" + ACTIVEMQ_QUEUE, "type:activemq"));
+            assertTrue(
+                dataStreams.hasGroup("direction:in", "topic:" + ACTIVEMQ_QUEUE, "type:activemq"));
+          });
+
+      // remote config disables data streams again
+      dataStreams.toggleDataStreams(false);
+      int groupsBeforeOffAgain = dataStreams.settledGroupCount();
+      assertNull(sendAndReceiveActiveMq(session, producer, consumer, "off again"));
+      assertEquals(groupsBeforeOffAgain, dataStreams.settledGroupCount());
+    } finally {
+      session.close();
+    }
+  }
+
+  /** Sends one plain ActiveMQ message and returns the pathway property it was received with. */
+  private static Object sendAndReceiveActiveMq(
+      Session session, MessageProducer producer, MessageConsumer consumer, String text)
+      throws Exception {
+    producer.send(session.createTextMessage(text));
+    Message received = consumer.receive(TimeUnit.SECONDS.toMillis(5));
+    assertNotNull(received);
+    assertEquals(text, ((TextMessage) received).getText());
+    return received.getObjectProperty(PATHWAY_PROPERTY);
   }
 
   /** Sends one message and receives it back. */
