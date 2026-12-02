@@ -51,8 +51,9 @@ import net.bytebuddy.asm.Advice.OnMethodExit;
  *   <li>On JDK 22 and later, {@code run(Runnable)} seeds the virtual thread's saved context once
  *       and retains its state in the continuation frame across park/unpark cycles.
  *   <li>On JDK 21, or when context listeners require per-mount notification, {@code mount()} and
- *       {@code unmount()} retain state-backed context swaps. Otherwise they only update
- *       carrier-local profiler context when required.
+ *       {@code unmount()} retain state-backed context swaps. Otherwise, and for a thread created
+ *       without a context, they only update carrier-local profiler context when required. Every
+ *       {@code unmount()} clears the carrier-local profiler context.
  *   <li>{@code afterDone()} / {@code afterTerminate()} releases the retained continuation so the
  *       enclosing context scope can complete.
  * </ol>
@@ -230,14 +231,16 @@ public final class VirtualThreadInstrumentation extends InstrumenterModule.Conte
   public static final class Mount {
     @OnMethodExit(suppress = Throwable.class)
     public static void onMount(@Advice.This Object virtualThread) {
+      VirtualThreadState state = null;
       if (VirtualThreadState.usePerMountContext()) {
         ContextStore<Object, VirtualThreadState> store =
             InstrumentationContext.get(VIRTUAL_THREAD_CLASS_NAME, VIRTUAL_THREAD_STATE_CLASS_NAME);
-        VirtualThreadState state = store.get(virtualThread);
-        if (state != null) {
-          state.onMount();
-        }
+        state = store.get(virtualThread);
+      }
+      if (state != null) {
+        state.onMount();
       } else {
+        // also a thread created without a context: its own scopes still bind the carrier
         VirtualThreadState.onMountWithoutStore();
       }
     }
@@ -251,11 +254,11 @@ public final class VirtualThreadInstrumentation extends InstrumenterModule.Conte
             InstrumentationContext.get(VIRTUAL_THREAD_CLASS_NAME, VIRTUAL_THREAD_STATE_CLASS_NAME);
         VirtualThreadState state = store.get(virtualThread);
         if (state != null) {
+          // swapping the context back leaves the carrier's profiler context bound: cleared below
           state.onUnmount();
         }
-      } else {
-        VirtualThreadState.onUnmountWithoutStore();
       }
+      VirtualThreadState.onUnmountWithoutStore();
     }
   }
 
