@@ -2376,32 +2376,32 @@ public class Config {
     //   2. DD_DOGSTATSD_URL (injected by the Admission Controller in socket and csi modes)
     //   3. DD_DOGSTATSD_HOST/PORT
     //   4. auto-detected /var/run/datadog/dsd.socket, then DD_AGENT_HOST (see
-    // DDAgentStatsDConnection)
+    //      DDAgentStatsDConnection)
     // This matches the other tracers, which all rank DD_DOGSTATSD_URL above DD_DOGSTATSD_HOST/PORT.
     // Health metrics keep their own DD_TRACE_HEALTH_METRICS_STATSD_HOST/PORT override on top.
-    String statsdHost = configProvider.getString(JMX_FETCH_STATSD_HOST);
-    Integer statsdPort = configProvider.getInteger(JMX_FETCH_STATSD_PORT);
     String[] dogStatsDUrl = null;
-    if (null == statsdHost && null == statsdPort) {
+    if (null == configProvider.getString(JMX_FETCH_STATSD_HOST)
+        && null == configProvider.getInteger(JMX_FETCH_STATSD_PORT)) {
       String dogStatsDUrlValue = configProvider.getString(DOGSTATSD_URL);
       if (null != dogStatsDUrlValue) {
         dogStatsDUrl = parseDogStatsDUrl(dogStatsDUrlValue);
       }
     }
+    String statsdHost;
+    Integer statsdPort;
     if (null != dogStatsDUrl) {
       statsdHost = dogStatsDUrl[0];
       statsdPort = null != dogStatsDUrl[1] ? Integer.valueOf(dogStatsDUrl[1]) : null;
     } else {
-      if (null == statsdPort) {
-        statsdPort = configProvider.getInteger(DOGSTATSD_PORT);
-      }
-      if (null == statsdHost) {
-        statsdHost = configProvider.getString(DOGSTATSD_HOST);
-      }
-      if (null == statsdHost && null != statsdPort && statsdPort > 0) {
-        // default to agent host if an explicit port has been set
-        statsdHost = agentHost;
-      }
+      // Unchanged resolution: each config source is checked for the JMXFetch key, then for its
+      // DD_DOGSTATSD_* fallback, so source precedence (system property over env, ...) still holds.
+      statsdPort = configProvider.getInteger(JMX_FETCH_STATSD_PORT, DOGSTATSD_PORT);
+      statsdHost =
+          configProvider.getString(
+              JMX_FETCH_STATSD_HOST,
+              // default to agent host if an explicit port has been set
+              null != statsdPort && statsdPort > 0 ? agentHost : null,
+              DOGSTATSD_HOST);
     }
     jmxFetchStatsdHost = statsdHost;
     jmxFetchStatsdPort = statsdPort;
@@ -4163,11 +4163,12 @@ public class Config {
       try {
         URI uri = new URI(trimmed);
         String host = uri.getHost();
-        if (null != host && !host.isEmpty()) {
+        // URI.getPort() is -1 when no port is given, but accepts any non-negative number otherwise
+        int port = uri.getPort() == -1 ? DEFAULT_DOGSTATSD_PORT : uri.getPort();
+        if (null != host && !host.isEmpty() && port >= 1 && port <= 65535) {
           if (host.startsWith("[") && host.endsWith("]")) {
             host = host.substring(1, host.length() - 1);
           }
-          int port = uri.getPort() > 0 ? uri.getPort() : DEFAULT_DOGSTATSD_PORT;
           return new String[] {host, Integer.toString(port)};
         }
       } catch (URISyntaxException ignored) {

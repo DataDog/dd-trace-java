@@ -94,6 +94,31 @@ class ConfigDogStatsDUrlTest {
   }
 
   @Test
+  void withoutUrlSourcePrecedenceIsKeptForHost() {
+    // system properties outrank env: -Ddd.dogstatsd.host wins over env DD_JMXFETCH_STATSD_HOST,
+    // as it did before DD_DOGSTATSD_URL support
+    env("DD_JMXFETCH_STATSD_HOST", "10.0.0.6");
+    WithConfigExtension.injectSysConfig("dd.dogstatsd.host", "10.0.0.5", false);
+
+    assertStatsd("10.0.0.5", null);
+  }
+
+  @Test
+  void withoutUrlSourcePrecedenceIsKeptForPort() {
+    env("DD_JMXFETCH_STATSD_PORT", "9126");
+    WithConfigExtension.injectSysConfig("dd.dogstatsd.port", "9125", false);
+
+    assertStatsd(DEFAULT_AGENT_HOST, 9125);
+  }
+
+  @Test
+  void udpUrlWithHighestValidPort() {
+    env("DD_DOGSTATSD_URL", "udp://127.0.0.1:65535");
+
+    assertStatsd("127.0.0.1", 65535);
+  }
+
+  @Test
   void udpUrlWithPort() {
     env("DD_DOGSTATSD_URL", "udp://10.0.0.5:8126");
 
@@ -145,7 +170,17 @@ class ConfigDogStatsDUrlTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"unix://", "udp://", "http://", "https://localhost:8125", "not a url"})
+  @ValueSource(
+      strings = {
+        "unix://",
+        "udp://",
+        "http://",
+        "https://localhost:8125",
+        "not a url",
+        "udp://127.0.0.1:65536",
+        "http://127.0.0.1:65536",
+        "udp://127.0.0.1:0"
+      })
   void unsupportedUrlFallsBackToDogStatsDHostAndPort(String url) {
     env("DD_DOGSTATSD_URL", url);
     env("DD_DOGSTATSD_PORT", "9125");
