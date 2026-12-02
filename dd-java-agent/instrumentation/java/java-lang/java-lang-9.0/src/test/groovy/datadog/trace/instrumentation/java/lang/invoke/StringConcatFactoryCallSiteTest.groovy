@@ -192,4 +192,17 @@ class StringConcatFactoryCallSiteTest extends InstrumentationSpecification {
     'Hello World! in 2023.0' | ['Hello World! in ', '2023.0'] | { it -> stringPlusWithPrimitive('Hello World! in ', (float) 2023.0) }
     'Hello World! in 2023.0' | ['Hello World! in ', '2023.0'] | { it -> stringPlusWithPrimitive('Hello World! in ', (double) 2023.0) }
   }
+
+  void 'test string concat factory skips primitive-only concats'() {
+    setup:
+    final iastModule = Mock(StringModule)
+    InstrumentationBridge.registerIastModule(iastModule)
+
+    when:
+    final result = TestStringConcatFactorySuite.primitiveOnlyConcat(42, 100L, true, 3.5d)
+
+    then:
+    result == 'a=42, b=100, c=true, d=3.5'
+    0 * _
+  }
 }

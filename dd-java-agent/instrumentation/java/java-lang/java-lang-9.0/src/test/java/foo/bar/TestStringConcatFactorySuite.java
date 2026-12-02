@@ -111,4 +111,12 @@ public abstract class TestStringConcatFactorySuite {
     LOGGER.debug("After string plus with primitive {}", result);
     return result;
   }
+
+  public static String primitiveOnlyConcat(
+      final int a, final long b, final boolean c, final double d) {
+    LOGGER.debug("Before primitive-only concat {} {} {} {}", a, b, c, d);
+    final String result = "a=" + a + ", b=" + b + ", c=" + c + ", d=" + d;
+    LOGGER.debug("After primitive-only concat {}", result);
+    return result;
+  }
 }
