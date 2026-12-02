@@ -7,6 +7,7 @@ import static datadog.config.internal.ConfigInternals.family;
 import static datadog.config.internal.ConfigInternals.freeze;
 import static datadog.config.internal.ConfigInternals.resolve;
 import static datadog.config.internal.TestSources.source;
+import static datadog.config.test.ConfigAssertions.assertRuntimeKeyAtBuildTime;
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,8 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import datadog.config.internal.Conversion;
 import datadog.config.internal.FamilySpec;
 import datadog.config.internal.KeySpec;
-import datadog.config.internal.RecordingReporter;
 import datadog.config.source.ConfigSource;
+import datadog.config.test.RecordingConfigReporter;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
@@ -28,7 +29,7 @@ class KeyFamilyTest {
   private static final String BINDING = "InstrumentationConfig.integrationToggles()";
   private static final FamilySpec<Boolean> TOGGLES = toggles(BUILD_TIME);
 
-  private final RecordingReporter reporter = new RecordingReporter();
+  private final RecordingConfigReporter reporter = new RecordingConfigReporter();
   private final RecordingDiagnostics diagnostics = new RecordingDiagnostics();
 
   @TableTest({
@@ -67,7 +68,7 @@ class KeyFamilyTest {
             "DD_TRACE_GRPC_ENABLED 1 DEFAULT false",
             "DD_TRACE_GRPC_ENABLED 2 ENV true",
             "DD_TRACE_GRPC_ENABLED 3 ENV true"),
-        this.reporter.reports);
+        this.reporter.reports());
   }
 
   @TableTest({
@@ -111,13 +112,8 @@ class KeyFamilyTest {
     Config config = Config.builder().buildTime().build();
     KeyFamily<Boolean> toggles = family(config, toggles(Lifecycle.RUNTIME));
 
-    ConfigLifecycleException exception =
-        assertThrows(ConfigLifecycleException.class, () -> toggles.get("kafka", true));
-    assertEquals(
-        BINDING
-            + " reads DD_TRACE_KAFKA_ENABLED, a runtime setting, from build-time code. "
-            + "Either declare it BUILD_TIME, or read it at runtime instead.",
-        exception.getMessage());
+    assertRuntimeKeyAtBuildTime(
+        BINDING, "DD_TRACE_KAFKA_ENABLED", () -> toggles.get("kafka", true));
   }
 
   @Test

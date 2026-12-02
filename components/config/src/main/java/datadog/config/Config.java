@@ -8,6 +8,7 @@ import static java.util.Collections.emptyList;
 import datadog.config.internal.ConfigInternals;
 import datadog.config.internal.ConfigResolver;
 import datadog.config.internal.FamilySpec;
+import datadog.config.internal.GroupDescriptor;
 import datadog.config.internal.KeySpec;
 import datadog.config.source.ConfigSource;
 import java.util.ArrayList;
@@ -19,9 +20,11 @@ import javax.annotation.Nullable;
 
 /**
  * Resolves configuration keys from a snapshot of sources and reports them to telemetry. Config
- * groups are created from it, through their static factory: {@code ExampleConfig.get(config)}.
+ * groups are loaded from it with their {@linkplain ConfigGroupKey key}: {@code
+ * config.load(EXAMPLE_CONFIG_DESC)}. A config keeps the groups loaded from it: it returns the same
+ * instance of a group on every load.
  *
- * <p>A config is opaque: code holding one can create groups from it, and nothing else. Startup code
+ * <p>A config is opaque: code holding one can load groups from it, and nothing else. Startup code
  * builds it and passes groups, not the config, to the products.
  *
  * <p>A config has a phase, fixed when it is built:
@@ -52,6 +55,9 @@ public final class Config {
   /** The first binding resolved of each key, whose lifecycle every other binding must have. */
   private final ConcurrentHashMap<String, KeySpec<?>> bindings = new ConcurrentHashMap<>();
 
+  /** The group created from this config by each descriptor. */
+  private final ConcurrentHashMap<GroupDescriptor<?>, Object> groups = new ConcurrentHashMap<>();
+
   private Config(Builder builder) {
     this.resolver = new ConfigResolver(builder.sources, builder.reporter, builder.diagnostics);
     this.diagnostics = builder.diagnostics;
@@ -66,6 +72,24 @@ public final class Config {
    */
   public static Builder builder() {
     return new Builder();
+  }
+
+  /**
+   * Loads a group. The first load creates the group, and the next ones return the same instance.
+   * Build-time and runtime configs are distinct, so each keeps its own group.
+   *
+   * @param key the key of the group, such as {@code EXAMPLE_CONFIG_DESC}
+   * @param <G> the type of the group
+   * @return the group created from this config
+   * @throws IllegalArgumentException if the key is not the descriptor that the config annotation
+   *     processor generates for the group
+   */
+  public <G> G load(ConfigGroupKey<G> key) {
+    if (!(key instanceof GroupDescriptor)) {
+      throw new IllegalArgumentException(
+          key + " is not a config group key: use the key that the group declares");
+    }
+    return group((GroupDescriptor<G>) key);
   }
 
   @Nullable
@@ -134,6 +158,26 @@ public final class Config {
       }
     }
     return value;
+  }
+
+  /**
+   * Returns the group of a descriptor, created on first use. Without locking, groups created in a
+   * race are all valid and only the first one stored is kept.
+   *
+   * @param descriptor the descriptor of the group
+   * @param <G> the type of the group
+   * @return the group created from this config
+   */
+  private <G> G group(GroupDescriptor<G> descriptor) {
+    Object group = this.groups.get(descriptor);
+    if (group == null) {
+      G created = descriptor.create(this);
+      group = this.groups.putIfAbsent(descriptor, created);
+      if (group == null) {
+        return created;
+      }
+    }
+    return descriptor.groupType().cast(group);
   }
 
   private FrozenConfig freeze() {
