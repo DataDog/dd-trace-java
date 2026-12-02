@@ -202,13 +202,19 @@ public final class CompletableFutureAdvice {
       }
       // only a CPA task needs the dispatch check: other continuations resume either way
       if (state.carriesLogicalTask()) {
-        // JDK 8 fires a stage once at registration, while its inputs are still pending
+        // JDK 8 fires a stage once at registration, while its inputs are still pending; read src
+        // and snd once, since a thread firing the same stage concurrently nulls them
+        CompletableFuture<?> src = zis.src;
+        CompletableFuture<?> snd =
+            zis instanceof CompletableFuture.BiCompletion
+                ? ((CompletableFuture.BiCompletion) zis).snd
+                : null;
         boolean pending =
-            zis.src != null
-                && zis.src.result == null
+            src != null
+                && src.result == null
                 && (!(zis instanceof CompletableFuture.BiCompletion)
-                    || ((CompletableFuture.BiCompletion) zis).snd == null
-                    || ((CompletableFuture.BiCompletion) zis).snd.result == null);
+                    || snd == null
+                    || snd.result == null);
         if (hadExecutor || wasClaimed || pending) {
           // this call cannot run the callback, at most claim it and hand it to its executor
           return state.activateForDispatch(hadExecutor && !wasClaimed && !pending);
