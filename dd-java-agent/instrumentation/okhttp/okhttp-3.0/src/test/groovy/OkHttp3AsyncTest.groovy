@@ -193,7 +193,7 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
       .build()
 
     when:
-    def (ctx, thrown) = runUnderAppSecTrace {
+    def thrown = runUnderAppSecTrace {
       final appSec = AgentTracer.activeSpan().requestContext.getData(RequestContextSlot.APPSEC) as HttpClientTest.IGCallbacks.Context
       appSec.blockRequestUrlSuffix = '/json'
       try {
@@ -209,7 +209,7 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
       } catch (final Throwable t) {
         return t
       }
-    }
+    }.v2
 
     then:
     // OkHttp 3.14+/4.x executeOn() finishes the call a second time when the inline run throws, so
@@ -268,7 +268,7 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
     def escaped = []
 
     when:
-    def (ctx, queued) = runUnderAppSecTrace {
+    def queued = runUnderAppSecTrace {
       final appSec = AgentTracer.activeSpan().requestContext.getData(RequestContextSlot.APPSEC) as HttpClientTest.IGCallbacks.Context
       appSec.blockRequestUrlSuffix = '/json'
       client.newCall(request).enqueue(new Callback() {
@@ -293,7 +293,7 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
         }
       }
       return count
-    }
+    }.v2
 
     then:
     queued == 1
