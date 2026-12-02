@@ -87,6 +87,25 @@ class SQLCommenterTest extends AbstractInstrumentationTest {
         "dddb='orders'", SharedDBCommenter.buildComment("", "mysql", null, "orders", null));
   }
 
+  static Stream<Arguments> statementHashComments() {
+    String comment =
+        "/*dddbs='orders',ddh='db.internal',dddb='shop',ddsth='-3794175747871737656'*/";
+    return Stream.of(
+        arguments("prepend", "SELECT 1", false, comment + " SELECT 1"),
+        arguments("append", "SELECT 1;", true, "SELECT 1 " + comment + ";"),
+        arguments("already commented", "/*ddsth='1'*/ SELECT 1", false, "/*ddsth='1'*/ SELECT 1"));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("statementHashComments")
+  void injectsTheStatementHashLast(String scenario, String sql, boolean append, String expected) {
+    configureSizingTest();
+    assertEquals(
+        expected,
+        SQLCommenter.inject(
+            sql, "orders", "mysql", "db.internal", "shop", null, "-3794175747871737656", append));
+  }
+
   private static void configureSizingTest() {
     injectSysConfig("service", "");
     injectSysConfig("env", "");
