@@ -3,6 +3,7 @@ package datadog.trace.core.datastreams;
 import static datadog.trace.core.datastreams.DefaultDataStreamsMonitoring.FEATURE_CHECK_INTERVAL_NANOS;
 import static datadog.trace.core.datastreams.DefaultDataStreamsMonitoringTestBridge.getThreadState;
 import static datadog.trace.core.datastreams.DefaultDataStreamsMonitoringTestBridge.isInboxEmpty;
+import static datadog.trace.core.datastreams.DefaultDataStreamsMonitoringTestBridge.isParkedOnInbox;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -1658,6 +1659,22 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams.setCheckpoint(span, mock(DataStreamsContext.class));
 
     verify(span, never()).setTag(eq(DDTags.PATHWAY_HASH), any(String.class));
+  }
+
+  @Test
+  void idleWorkerParksOnInboxAndClosesCleanly() throws InterruptedException {
+    DefaultDataStreamsMonitoring dataStreams = newDataStreamsMonitoring();
+    dataStreams.start();
+    try {
+      long deadline = System.currentTimeMillis() + 2000;
+      while (System.currentTimeMillis() < deadline && !isParkedOnInbox(dataStreams)) {
+        Thread.sleep(10);
+      }
+      assertTrue(isParkedOnInbox(dataStreams));
+    } finally {
+      dataStreams.close();
+    }
+    assertEquals(Thread.State.TERMINATED, getThreadState(dataStreams));
   }
 
   static class CustomContextCarrier implements DataStreamsContextCarrier {

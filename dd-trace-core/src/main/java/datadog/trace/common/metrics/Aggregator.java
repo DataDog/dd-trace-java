@@ -2,6 +2,7 @@ package datadog.trace.common.metrics;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 
+import datadog.common.queue.MessagePassingBlockingQueue;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.metrics.StatsMetrics;
 import datadog.trace.common.metrics.SignalItem.ClearSignal;
@@ -15,11 +16,9 @@ import org.slf4j.LoggerFactory;
 
 final class Aggregator implements Runnable {
 
-  private static final long DEFAULT_SLEEP_MILLIS = 10;
-
   private static final Logger log = LoggerFactory.getLogger(Aggregator.class);
 
-  private final MessagePassingQueue<InboxItem> inbox;
+  private final MessagePassingBlockingQueue<InboxItem> inbox;
   private final AggregateTable aggregates;
   private final MetricWriter writer;
   private final HealthMetrics healthMetrics;
@@ -27,8 +26,6 @@ final class Aggregator implements Runnable {
   // when the agent is unresponsive (only 10 pending requests will be
   // buffered by OkHttpSink)
   private final long reportingIntervalNanos;
-
-  private final long sleepMillis;
 
   /**
    * Per-cycle hook run on the aggregator thread at the start of each report cycle, before the
@@ -46,32 +43,10 @@ final class Aggregator implements Runnable {
 
   Aggregator(
       MetricWriter writer,
-      MessagePassingQueue<InboxItem> inbox,
+      MessagePassingBlockingQueue<InboxItem> inbox,
       int maxAggregates,
       long reportingInterval,
       TimeUnit reportingIntervalTimeUnit,
-      HealthMetrics healthMetrics,
-      AdditionalTagsSchema additionalTagsSchema,
-      Runnable onReportCycle) {
-    this(
-        writer,
-        inbox,
-        maxAggregates,
-        reportingInterval,
-        reportingIntervalTimeUnit,
-        DEFAULT_SLEEP_MILLIS,
-        healthMetrics,
-        additionalTagsSchema,
-        onReportCycle);
-  }
-
-  Aggregator(
-      MetricWriter writer,
-      MessagePassingQueue<InboxItem> inbox,
-      int maxAggregates,
-      long reportingInterval,
-      TimeUnit reportingIntervalTimeUnit,
-      long sleepMillis,
       HealthMetrics healthMetrics,
       AdditionalTagsSchema additionalTagsSchema,
       Runnable onReportCycle) {
@@ -79,7 +54,6 @@ final class Aggregator implements Runnable {
     this.inbox = inbox;
     this.aggregates = new AggregateTable(maxAggregates, additionalTagsSchema);
     this.reportingIntervalNanos = reportingIntervalTimeUnit.toNanos(reportingInterval);
-    this.sleepMillis = sleepMillis;
     this.healthMetrics = healthMetrics;
     this.onReportCycle = onReportCycle;
   }
@@ -99,11 +73,9 @@ final class Aggregator implements Runnable {
     Drainer drainer = new Drainer();
     while (!currentThread.isInterrupted() && !drainer.stopped) {
       try {
-        if (!inbox.isEmpty()) {
-          inbox.drain(drainer);
-        } else {
-          Thread.sleep(sleepMillis);
-        }
+        InboxItem first = inbox.take();
+        drainer.accept(first);
+        inbox.drain(drainer);
       } catch (InterruptedException e) {
         currentThread.interrupt();
       } catch (Throwable error) {

@@ -16,6 +16,7 @@ import static datadog.trace.util.AgentThreadFactory.newAgentThread;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 
+import datadog.common.queue.MessagePassingBlockingQueue;
 import datadog.common.queue.Queues;
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.SharedCommunicationObjects;
@@ -39,7 +40,6 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import org.jctools.queues.MessagePassingQueue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -77,7 +77,7 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
 
   private final Set<String> ignoredResources;
   private final Thread thread;
-  private final MessagePassingQueue<InboxItem> inbox;
+  private final MessagePassingBlockingQueue<InboxItem> inbox;
   private final Sink sink;
   private final MetricWriter metricWriter;
   private final Aggregator aggregator;
@@ -275,7 +275,7 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
     this.additionalTagsSchema = additionalTagsSchema;
     this.includeEndpointInMetrics = includeEndpointInMetrics;
     this.otlpStatsExportEnabled = metricWriter instanceof OtlpStatsMetricWriter;
-    this.inbox = Queues.mpscArrayQueue(queueSize);
+    this.inbox = Queues.mpscBlockingConsumerArrayQueue(queueSize);
     this.features = features;
     this.healthMetrics = healthMetric;
     this.sink = sink;
@@ -681,7 +681,9 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
     if (null != cancellation) {
       cancellation.cancel();
     }
-    inbox.offer(STOP);
+    if (!inbox.offer(STOP)) {
+      thread.interrupt();
+    }
   }
 
   @Override
