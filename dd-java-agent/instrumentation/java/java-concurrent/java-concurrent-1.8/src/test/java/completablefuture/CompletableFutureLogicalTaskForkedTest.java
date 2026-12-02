@@ -20,6 +20,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -28,6 +29,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
@@ -35,6 +37,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -845,6 +848,86 @@ class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest
     }
     assertEquals(listOf(), selfEdges, "inline children completing each other link no two tasks");
     assertFalse(sink.edgesOfKind(COMPLETE).isEmpty(), "recorded stages keep their inputs");
+  }
+
+  @Test
+  void exceptionallyStageGetsACompleteEdgeFromItsSource() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+
+    underRoot(() -> {
+      CompletableFuture<String> supplied = CompletableFuture.supplyAsync(await(release), executor);
+      CompletableFuture<String> recovered = supplied.exceptionally(error -> "fallback");
+      release.countDown();
+      return recovered;
+    });
+
+    assertEquals(listOf(edge(1, 2, FORK), edge(1, 3, FORK)), sink.edgesOfKind(FORK));
+    assertEquals(listOf(edge(2, 3, COMPLETE)), sink.edgesOfKind(COMPLETE));
+  }
+
+  @Test
+  void exceptionallyAsyncStageGetsACompleteEdgeFromItsSource() throws Exception {
+    Method exceptionallyAsync = jdk12Method("exceptionallyAsync", Function.class, Executor.class);
+    assumeTrue(exceptionallyAsync != null, "exceptionallyAsync needs JDK 12+");
+    CountDownLatch release = new CountDownLatch(1);
+    Function<Throwable, String> fallback = error -> "fallback";
+
+    underRoot(() -> {
+      CompletableFuture<String> supplied = CompletableFuture.supplyAsync(await(release), executor);
+      CompletableFuture<String> recovered =
+          invoke(exceptionallyAsync, supplied, fallback, stageExecutor);
+      release.countDown();
+      return recovered;
+    });
+
+    assertEquals(listOf(edge(1, 2, FORK), edge(1, 3, FORK)), sink.edgesOfKind(FORK));
+    assertEquals(listOf(edge(2, 3, COMPLETE)), sink.edgesOfKind(COMPLETE));
+  }
+
+  /**
+   * Micronaut's execution flow: an onErrorResume ({@code exceptionallyCompose}) then an onComplete
+   * ({@code whenComplete}) stage, registered at request start on a promise that a task completes
+   * later and run inline by it. Each stage's input edge names the task that completed that input.
+   */
+  @Test
+  void flowRegisteredEarlyGetsEdgesFromTheTaskThatCompletesItsInput() throws Exception {
+    Method exceptionallyCompose = jdk12Method("exceptionallyCompose", Function.class);
+    assumeTrue(exceptionallyCompose != null, "exceptionallyCompose needs JDK 12+");
+    CountDownLatch release = new CountDownLatch(1);
+    Function<Throwable, CompletionStage<String>> resume =
+        error -> CompletableFuture.completedFuture("fallback");
+
+    underRoot(() -> {
+      CompletableFuture<String> controller = new CompletableFuture<>();
+      CompletableFuture<String> resumed = invoke(exceptionallyCompose, controller, resume);
+      CompletableFuture<String> written = resumed.whenComplete((value, error) -> {});
+      CompletableFuture.runAsync(() -> controller.complete(await(release).get()), executor);
+      release.countDown();
+      return written;
+    });
+
+    // tasks: 2 onErrorResume, 3 onComplete, 4 the runnable that completes the controller
+    assertEquals(
+        listOf(edge(1, 2, FORK), edge(1, 3, FORK), edge(1, 4, FORK)), sink.edgesOfKind(FORK));
+    assertEquals(listOf(edge(4, 2, COMPLETE), edge(2, 3, COMPLETE)), sink.edgesOfKind(COMPLETE));
+  }
+
+  private static Method jdk12Method(String name, Class<?>... parameterTypes) {
+    try {
+      return CompletableFuture.class.getMethod(name, parameterTypes);
+    } catch (NoSuchMethodException e) {
+      return null;
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  private static CompletableFuture<String> invoke(
+      Method method, CompletableFuture<String> source, Object... args) {
+    try {
+      return (CompletableFuture<String>) method.invoke(source, args);
+    } catch (ReflectiveOperationException e) {
+      throw new AssertionError(method.getName(), e);
+    }
   }
 
   private static void runOnThread(Runnable body) throws Exception {

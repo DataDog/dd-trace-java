@@ -42,7 +42,14 @@ public final class CompletableFutureCombinatorInstrumentation
     String inline = ADVICE_BASE + "Inline";
     // a non-async stage whose inputs are done at entry runs inline and needs no gate
     transformer.applyAdvice(
-        publicMethod("thenApply", "thenAccept", "thenRun", "handle", "whenComplete"),
+        publicMethod(
+            "thenApply",
+            "thenAccept",
+            "thenRun",
+            "handle",
+            "whenComplete",
+            "exceptionally",
+            "exceptionallyCompose"),
         inline + "UniStage");
     transformer.applyAdvice(
         publicMethod(
@@ -52,7 +59,9 @@ public final class CompletableFutureCombinatorInstrumentation
             "thenCompose",
             "thenComposeAsync",
             "handleAsync",
-            "whenCompleteAsync"),
+            "whenCompleteAsync",
+            "exceptionallyAsync",
+            "exceptionallyComposeAsync"),
         name + "$UniStage");
     transformer.applyAdvice(
         publicMethod("thenCombine", "thenAcceptBoth", "runAfterBoth"), inline + "BothStage");
