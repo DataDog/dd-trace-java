@@ -596,10 +596,21 @@ public final class LogicalFutureState {
 
     /** Arms this Waiter again for a wait of {@code toTaskId}; false if it is not that wait's. */
     boolean rearm(LogicalTraceState expected, int toTaskId, byte kind) {
+      return rearm(expected, toTaskId, kind, () -> {});
+    }
+
+    /** {@code beforeArm} runs between the {@code fired} check and the arming (test seam). */
+    boolean rearm(LogicalTraceState expected, int toTaskId, byte kind, Runnable beforeArm) {
       if (fired || this.toTaskId != toTaskId || this.kind != kind || !isWaitOf(expected)) {
         return false;
       }
+      beforeArm.run();
       trace = expected;
+      // a completer that set fired after the check above read the null trace and emitted no edge
+      if (fired) {
+        trace = null;
+        return false;
+      }
       return true;
     }
 
