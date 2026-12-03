@@ -7,9 +7,11 @@ import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.HISTOGRAM;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.UP_DOWN_COUNTER;
 import static java.util.Collections.emptyList;
 
+import datadog.trace.api.Config;
 import datadog.trace.bootstrap.otel.api.common.AttributeKey;
 import datadog.trace.bootstrap.otel.api.common.Attributes;
 import datadog.trace.bootstrap.otel.api.common.AttributesBuilder;
+import datadog.trace.bootstrap.otel.logs.data.OtelLogRecordProcessor;
 import datadog.trace.bootstrap.otel.metrics.OtelInstrumentBuilder;
 import datadog.trace.bootstrap.otel.metrics.OtelInstrumentType;
 import datadog.trace.bootstrap.otel.metrics.data.OtelMetricStorage;
@@ -50,6 +52,11 @@ import org.slf4j.LoggerFactory;
  *       datadog_trace_processor/0}). The queue holds trace chunks, so the queue metrics count
  *       chunks, in {@code {chunk}}; {@code processed} counts spans, on the hot path through {@link
  *       LongAdder}s.
+ *   <li>{@code otel.sdk.log.created}, and {@code otel.sdk.processor.log.queue.capacity}, {@code
+ *       .queue.size} and {@code otel.sdk.processor.log.processed} for the OTLP log exporter's log
+ *       record processor ({@code batching_log_processor/0}), read at collection from the
+ *       processor's own counts. Registered only when OTel logs are exported over OTLP, so other
+ *       JVMs don't report a log pipeline that never runs.
  * </ul>
  *
  * Every other callback stays a no-op.
@@ -87,18 +94,25 @@ final class OtelHealthMetrics extends HealthMetrics {
 
   static final Attributes PROCESSOR_ATTRIBUTES = componentAttributes(PROCESSOR).build();
 
-  private static final String STARTED = "otel.sdk.span.started";
-  private static final String LIVE = "otel.sdk.span.live";
-  private static final String PROCESSED = "otel.sdk.processor.span.processed";
-  private static final String QUEUE_CAPACITY = "otel.sdk.processor.span.queue.capacity";
-  private static final String QUEUE_SIZE = "otel.sdk.processor.span.queue.size";
+  private static final String SPAN_STARTED = "otel.sdk.span.started";
+  private static final String SPAN_LIVE = "otel.sdk.span.live";
+  private static final String SPAN_PROCESSED = "otel.sdk.processor.span.processed";
+  private static final String SPAN_QUEUE_CAPACITY = "otel.sdk.processor.span.queue.capacity";
+  private static final String SPAN_QUEUE_SIZE = "otel.sdk.processor.span.queue.size";
   private static final String SPANS = "{span}";
 
   /** The span processor's queue holds trace chunks, not spans, so its metrics count chunks. */
   private static final String CHUNKS = "{chunk}";
 
-  private static final String PROCESSED_DESCRIPTION =
+  private static final String SPAN_PROCESSED_DESCRIPTION =
       "The number of spans for which the processing has finished, either successful or failed.";
+
+  private static final String LOG_PROCESSOR = "batching_log_processor";
+  private static final String LOG_PROCESSED = "otel.sdk.processor.log.processed";
+  private static final String LOG_RECORDS = "{log_record}";
+  private static final String LOG_PROCESSED_DESCRIPTION =
+      "The number of log records for which the processing has finished, either successful or"
+          + " failed.";
 
   /**
    * One per JVM: the observables read these adders, and a second set would double-report. Declared
@@ -124,10 +138,16 @@ final class OtelHealthMetrics extends HealthMetrics {
 
   private OtelHealthMetrics() {
     for (int i = 0; i < ORIGINS.length; i++) {
-      observe(STARTED, COUNTER, SPANS, "The number of created spans.", ORIGINS[i], started[i]::sum);
+      observe(
+          SPAN_STARTED,
+          COUNTER,
+          SPANS,
+          "The number of created spans.",
+          ORIGINS[i],
+          started[i]::sum);
     }
     observe(
-        LIVE,
+        SPAN_LIVE,
         UP_DOWN_COUNTER,
         SPANS,
         "The number of created spans with recording=true for which the end operation has not"
@@ -135,35 +155,43 @@ final class OtelHealthMetrics extends HealthMetrics {
         Attributes.empty(),
         live::sum);
     observe(
-        PROCESSED, COUNTER, SPANS, PROCESSED_DESCRIPTION, PROCESSOR_ATTRIBUTES, processedOk::sum);
-    observe(
-        PROCESSED,
+        SPAN_PROCESSED,
         COUNTER,
         SPANS,
-        PROCESSED_DESCRIPTION,
-        withErrorType("queue_full"),
+        SPAN_PROCESSED_DESCRIPTION,
+        PROCESSOR_ATTRIBUTES,
+        processedOk::sum);
+    observe(
+        SPAN_PROCESSED,
+        COUNTER,
+        SPANS,
+        SPAN_PROCESSED_DESCRIPTION,
+        withErrorType(PROCESSOR_ATTRIBUTES, "queue_full"),
         processedQueueFull::sum);
     observe(
-        PROCESSED,
+        SPAN_PROCESSED,
         COUNTER,
         SPANS,
-        PROCESSED_DESCRIPTION,
-        withErrorType("already_shutdown"),
+        SPAN_PROCESSED_DESCRIPTION,
+        withErrorType(PROCESSOR_ATTRIBUTES, "already_shutdown"),
         processedAlreadyShutdown::sum);
     observe(
-        QUEUE_CAPACITY,
+        SPAN_QUEUE_CAPACITY,
         UP_DOWN_COUNTER,
         CHUNKS,
         "The maximum number of trace chunks the queue of the span processor can hold.",
         PROCESSOR_ATTRIBUTES,
         this::currentQueueCapacity);
     observe(
-        QUEUE_SIZE,
+        SPAN_QUEUE_SIZE,
         UP_DOWN_COUNTER,
         CHUNKS,
         "The number of trace chunks in the queue of the span processor.",
         PROCESSOR_ATTRIBUTES,
         this::currentQueueSize);
+    if (Config.get().isOtlpLogsExportEnabled()) {
+      observeLogProcessor(OtelLogRecordProcessor.INSTANCE);
+    }
     exports.put(Signal.SPAN, new ExportInstruments("span", "{span}", "spans"));
     exports.put(Signal.LOG, new ExportInstruments("log", "{log_record}", "log records"));
     exports.put(
@@ -219,6 +247,58 @@ final class OtelHealthMetrics extends HealthMetrics {
     } else {
       processedAlreadyShutdown.add(spanCount);
     }
+  }
+
+  /**
+   * Registers {@code otel.sdk.log.created} and the instruments of the log record processor, a
+   * JVM-wide singleton read directly at collection: its counts live in otel-bootstrap, which can't
+   * reach this sink. Every emitted record reaches the processor, so it counts creations too.
+   */
+  private static void observeLogProcessor(OtelLogRecordProcessor processor) {
+    observe(
+        "otel.sdk.log.created",
+        COUNTER,
+        LOG_RECORDS,
+        "The number of logs submitted to enabled SDK Loggers.",
+        Attributes.empty(),
+        processor::createdCount);
+    Attributes component = componentAttributes(OtelComponentId.next(LOG_PROCESSOR)).build();
+    observe(
+        "otel.sdk.processor.log.queue.capacity",
+        UP_DOWN_COUNTER,
+        LOG_RECORDS,
+        "The maximum number of log records the queue of a given instance of an SDK Log Record"
+            + " processor can hold.",
+        component,
+        processor::queueCapacity);
+    observe(
+        "otel.sdk.processor.log.queue.size",
+        UP_DOWN_COUNTER,
+        LOG_RECORDS,
+        "The number of log records in the queue of a given instance of an SDK log processor.",
+        component,
+        processor::queueSize);
+    observe(
+        LOG_PROCESSED,
+        COUNTER,
+        LOG_RECORDS,
+        LOG_PROCESSED_DESCRIPTION,
+        component,
+        processor::processedCount);
+    observe(
+        LOG_PROCESSED,
+        COUNTER,
+        LOG_RECORDS,
+        LOG_PROCESSED_DESCRIPTION,
+        withErrorType(component, "queue_full"),
+        processor::queueFullCount);
+    observe(
+        LOG_PROCESSED,
+        COUNTER,
+        LOG_RECORDS,
+        LOG_PROCESSED_DESCRIPTION,
+        withErrorType(component, "already_shutdown"),
+        processor::alreadyShutdownCount);
   }
 
   /** The queue capacity, or 0 while no span processor runs. */
@@ -370,9 +450,9 @@ final class OtelHealthMetrics extends HealthMetrics {
         OtelMetricStorage::newLongDeltaStorage);
   }
 
-  /** The processor's attributes plus {@code error.type}. */
-  private static Attributes withErrorType(String errorType) {
-    return PROCESSOR_ATTRIBUTES.toBuilder().put(ERROR_TYPE, errorType).build();
+  /** A component's attributes plus {@code error.type}. */
+  private static Attributes withErrorType(Attributes component, String errorType) {
+    return component.toBuilder().put(ERROR_TYPE, errorType).build();
   }
 
   /** A span processor's primary queue: its capacity, and a supplier of how many chunks it holds. */
