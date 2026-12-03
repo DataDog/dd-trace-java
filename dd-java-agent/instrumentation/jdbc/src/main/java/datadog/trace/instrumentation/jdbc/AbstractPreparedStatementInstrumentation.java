@@ -99,6 +99,8 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
         AbstractPreparedStatementInstrumentation.class.getName() + "$CaptureQueryParametersAdvice",
         AbstractPreparedStatementInstrumentation.class.getName()
             + "$InvalidateOutParametersAdvice");
+    // Advice take `@Advice.This Statement`: some instrumented types declare the setters without
+    // implementing PreparedStatement (Postgres `AbstractJdbc4Statement`), which ByteBuddy rejects.
     // index for PreparedStatement, name for CallableStatement
     ElementMatcher.Junction<MethodDescription> parameterSetter =
         isPublic().and(takesArgument(0, int.class).or(takesArgument(0, String.class)));
@@ -216,7 +218,7 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void onExit(
         @Advice.Enter final int depth,
-        @Advice.This final PreparedStatement statement,
+        @Advice.This final Statement statement,
         @Advice.Argument(value = 0, typing = Assigner.Typing.DYNAMIC) final Object key,
         @Advice.Argument(value = 1, typing = Assigner.Typing.DYNAMIC) final Object value,
         @Advice.Origin("#m") final String setter,
@@ -225,11 +227,12 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
         return;
       }
       CallDepthThreadLocalMap.decrementCallDepth(QueryParameters.class);
-      if (depth > 0 || null != throwable) {
+      if (depth > 0 || null != throwable || !(statement instanceof PreparedStatement)) {
         return;
       }
       QueryParameters.getOrCreate(
-              InstrumentationContext.get(PreparedStatement.class, QueryParameters.class), statement)
+              InstrumentationContext.get(PreparedStatement.class, QueryParameters.class),
+              (PreparedStatement) statement)
           .bind(key, setter, value);
     }
   }
@@ -246,7 +249,7 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void onExit(
         @Advice.Enter final int depth,
-        @Advice.This final PreparedStatement statement,
+        @Advice.This final Statement statement,
         @Advice.Argument(value = 0, typing = Assigner.Typing.DYNAMIC) final Object key,
         @Advice.Argument(1) final Object value,
         @Advice.Argument(value = 2, typing = Assigner.Typing.DYNAMIC) final Object sqlType,
@@ -255,11 +258,12 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
         return;
       }
       CallDepthThreadLocalMap.decrementCallDepth(QueryParameters.class);
-      if (depth > 0 || null != throwable) {
+      if (depth > 0 || null != throwable || !(statement instanceof PreparedStatement)) {
         return;
       }
       QueryParameters.getOrCreate(
-              InstrumentationContext.get(PreparedStatement.class, QueryParameters.class), statement)
+              InstrumentationContext.get(PreparedStatement.class, QueryParameters.class),
+              (PreparedStatement) statement)
           .bindWithSqlType(key, value, sqlType);
     }
   }
@@ -276,7 +280,7 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void onExit(
         @Advice.Enter final int depth,
-        @Advice.This final PreparedStatement statement,
+        @Advice.This final Statement statement,
         @Advice.Argument(value = 0, typing = Assigner.Typing.DYNAMIC) final Object key,
         @Advice.Argument(1) final int sqlType,
         @Advice.Thrown final Throwable throwable) {
@@ -284,11 +288,12 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
         return;
       }
       CallDepthThreadLocalMap.decrementCallDepth(QueryParameters.class);
-      if (depth > 0 || null != throwable) {
+      if (depth > 0 || null != throwable || !(statement instanceof PreparedStatement)) {
         return;
       }
       QueryParameters.getOrCreate(
-              InstrumentationContext.get(PreparedStatement.class, QueryParameters.class), statement)
+              InstrumentationContext.get(PreparedStatement.class, QueryParameters.class),
+              (PreparedStatement) statement)
           .bindNull(key, sqlType);
     }
   }
@@ -346,12 +351,13 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
 
   public static class ClearParametersAdvice {
     @Advice.OnMethodExit(suppress = Throwable.class)
-    public static void onExit(@Advice.This final PreparedStatement statement) {
-      if (!CAPTURE_QUERY_PARAMETERS) {
+    public static void onExit(@Advice.This final Statement statement) {
+      if (!CAPTURE_QUERY_PARAMETERS || !(statement instanceof PreparedStatement)) {
         return;
       }
       final QueryParameters queryParameters =
-          InstrumentationContext.get(PreparedStatement.class, QueryParameters.class).get(statement);
+          InstrumentationContext.get(PreparedStatement.class, QueryParameters.class)
+              .get((PreparedStatement) statement);
       if (null != queryParameters) {
         queryParameters.clear();
       }
