@@ -312,7 +312,6 @@
 /dd-java-agent/instrumentation-testing/src/main/groovy/datadog/trace/agent/test/datastreams  @DataDog/apm-java @DataDog/data-streams-monitoring
 /dd-trace-core/src/*/*/datadog/trace/core/datastreams                                        @DataDog/apm-java @DataDog/data-streams-monitoring
 /internal-api/src/*/*/datadog/trace/api/datastreams                                          @DataDog/apm-java @DataDog/data-streams-monitoring
-/dd-smoke-tests/datastreams/                                                                 @DataDog/apm-java @DataDog/data-streams-monitoring
 **/datastreams/                                                                              @DataDog/apm-java @DataDog/data-streams-monitoring
 **/DataStreams*                                                                              @DataDog/apm-java @DataDog/data-streams-monitoring
 **/dsmTest/**                                                                                @DataDog/apm-java @DataDog/data-streams-monitoring
