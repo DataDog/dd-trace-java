@@ -24,7 +24,7 @@ collapse_gradle_stacktraces() (
       if (bytes <= limit) {
         if (!section_bytes) {
           section = prefix "_" ++count
-          printf "\033[0Ksection_start:%s:%s[collapsed=true]\r\033[0KGradle stacktrace\n", timestamp, section
+          printf "\033[0Ksection_start:%s:%s[collapsed=true]\r\033[0K\033[31mGRADLE STACKTRACE\033[39m\n", timestamp, section
         }
         section_bytes += bytes
       }
@@ -87,14 +87,14 @@ run_gradle() (
   trap 'rm -rf -- "$stderr_dir"' EXIT
 
   local stderr_pipe="$stderr_dir/stderr"
-  local exception_file="$stderr_dir/exception"
+  local failure_file="$stderr_dir/failure"
   mkfifo "$stderr_pipe" || { ./gradlew "$@"; exit $?; }
 
   local sgr=$'\033\\[[0-9;]*m'
-  local exception_report="/^($sgr)*\\* Exception is:($sgr)*$/,\$"
-  # Hold the exception report until Gradle finishes writing stdout.
-  sed -Eu "$exception_report{
-    w $exception_file
+  local failure_report="/^($sgr)*FAILURE:/,\$"
+  # Hold the failure report until Gradle finishes writing stdout.
+  sed -Eu "$failure_report{
+    w $failure_file
     d
   }" < "$stderr_pipe" >&2 &
   local stderr_pid=$!
@@ -103,11 +103,11 @@ run_gradle() (
   ./gradlew "$@" 2>"$stderr_pipe" || gradle_status=$?
   wait "$stderr_pid" || :
 
-  if [ -s "$exception_file" ]; then
+  if [ -s "$failure_file" ]; then
     if [ "$gradle_status" -eq 0 ]; then
-      cat "$exception_file" >&2 || :
+      cat "$failure_file" >&2 || :
     else
-      collapse_gradle_stacktraces < "$exception_file" >&2 || cat "$exception_file" >&2 || :
+      collapse_gradle_stacktraces < "$failure_file" >&2 || cat "$failure_file" >&2 || :
     fi
   fi
   exit "$gradle_status"
