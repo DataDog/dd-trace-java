@@ -52,12 +52,12 @@ public final class GlobalConfig {
   }
 
   /**
-   * Returns the process-wide config. Before any install, it is a runtime config built from the
-   * default sources when first read.
+   * Returns the process-wide config, for the legacy {@link datadog.trace.api.Config} to load its
+   * groups from. Before any install, it is a runtime config built from the default sources when
+   * first read.
    *
    * @return the process-wide config
    */
-  @VisibleForTesting
   static Config current() {
     Config config = GlobalConfig.config;
     return config != null ? config : installLazily();

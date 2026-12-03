@@ -3,7 +3,9 @@ package com.datadog.aiguard;
 import static com.datadog.aiguard.AIGuardInternal.META_STRUCT_MESSAGES;
 import static com.datadog.aiguard.AIGuardInternal.META_STRUCT_TAG;
 import static com.datadog.aiguard.AIGuardInternal.REDACTED_TAG;
+import static datadog.trace.api.aiguard.AIGuardConfig.AI_GUARD_CONFIG_DESC;
 import static java.util.Arrays.asList;
+import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -21,19 +23,19 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import datadog.config.test.TestConfigs;
 import datadog.context.ContextScope;
 import datadog.trace.api.aiguard.AIGuard.AIGuardAbortError;
 import datadog.trace.api.aiguard.AIGuard.AIGuardClientError;
 import datadog.trace.api.aiguard.AIGuard.Evaluation;
 import datadog.trace.api.aiguard.AIGuard.Message;
 import datadog.trace.api.aiguard.AIGuard.Options;
+import datadog.trace.api.aiguard.AIGuardConfig;
 import datadog.trace.api.telemetry.MetricCollector;
 import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
-import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import java.io.IOException;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import okhttp3.Call;
@@ -47,10 +49,8 @@ import okhttp3.ResponseBody;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
 /** Covers how {@link AIGuardInternal} wires the backend redaction decision into an evaluation. */
-@ExtendWith(WithConfigExtension.class)
 class AIGuardInternalRedactionTest {
 
   private static final HttpUrl URL =
@@ -64,6 +64,7 @@ class AIGuardInternalRedactionTest {
           Message.message("system", "You are a helpful assistant."),
           Message.message("user", SENSITIVE));
 
+  private AIGuardConfig config = TestConfigs.create(AI_GUARD_CONFIG_DESC);
   private AgentSpan span;
   private AgentTracer.TracerAPI originalTracer;
   private Map<String, Object> metaStruct;
@@ -139,7 +140,8 @@ class AIGuardInternalRedactionTest {
 
   @Test
   void killSwitchLeavesMessagesUntouchedAndEmitsNoTag() {
-    WithConfigExtension.injectEnvConfig("DD_AI_GUARD_REDACTION_ENABLED", "false", false);
+    this.config =
+        TestConfigs.create(AI_GUARD_CONFIG_DESC, "DD_AI_GUARD_REDACTION_ENABLED", "false");
 
     final Evaluation evaluation = evaluate(responseWith("ALLOW", false, replacements(REDACTED)));
 
@@ -172,7 +174,7 @@ class AIGuardInternalRedactionTest {
    */
   @Test
   void reportsContentTruncationOnlyOnceWhenRedacting() {
-    WithConfigExtension.injectEnvConfig("DD_AI_GUARD_MAX_CONTENT_SIZE", "8", false);
+    this.config = TestConfigs.create(AI_GUARD_CONFIG_DESC, "DD_AI_GUARD_MAX_CONTENT_SIZE", "8");
     drainTelemetry();
 
     evaluate(responseWith("ALLOW", false, replacements(REDACTED)));
@@ -200,7 +202,8 @@ class AIGuardInternalRedactionTest {
 
   @Test
   void reportsNoRedactedTagInTelemetryWhenKillSwitchIsOff() {
-    WithConfigExtension.injectEnvConfig("DD_AI_GUARD_REDACTION_ENABLED", "false", false);
+    this.config =
+        TestConfigs.create(AI_GUARD_CONFIG_DESC, "DD_AI_GUARD_REDACTION_ENABLED", "false");
     drainTelemetry();
 
     evaluate(responseWith("ALLOW", false, replacements(REDACTED)));
@@ -255,7 +258,8 @@ class AIGuardInternalRedactionTest {
 
   @Test
   void reportsTheServiceReplacementsEvenWhenTheKillSwitchIsOff() {
-    WithConfigExtension.injectEnvConfig("DD_AI_GUARD_REDACTION_ENABLED", "false", false);
+    this.config =
+        TestConfigs.create(AI_GUARD_CONFIG_DESC, "DD_AI_GUARD_REDACTION_ENABLED", "false");
 
     final Evaluation evaluation = evaluate(responseWith("ALLOW", false, replacements(REDACTED)));
 
@@ -291,7 +295,8 @@ class AIGuardInternalRedactionTest {
 
   @Test
   void emitsNoTagWhenTheEvaluationFailsAndTheKillSwitchIsOff() {
-    WithConfigExtension.injectEnvConfig("DD_AI_GUARD_REDACTION_ENABLED", "false", false);
+    this.config =
+        TestConfigs.create(AI_GUARD_CONFIG_DESC, "DD_AI_GUARD_REDACTION_ENABLED", "false");
 
     assertThrows(
         AIGuardClientError.class, () -> evaluate("{\"data\":{\"attributes\":{\"tags\":[]}}}"));
@@ -334,7 +339,8 @@ class AIGuardInternalRedactionTest {
 
   @Test
   void reportsNoRedactionErrorWhenTheKillSwitchIsOff() {
-    WithConfigExtension.injectEnvConfig("DD_AI_GUARD_REDACTION_ENABLED", "false", false);
+    this.config =
+        TestConfigs.create(AI_GUARD_CONFIG_DESC, "DD_AI_GUARD_REDACTION_ENABLED", "false");
     drainTelemetry();
 
     // no redaction work is attempted, so a malformed payload is not even looked at
@@ -404,7 +410,7 @@ class AIGuardInternalRedactionTest {
       throw new AssertionError(e);
     }
     lenient().when(client.newCall(any(Request.class))).thenReturn(call);
-    return new AIGuardInternal(URL, Collections.emptyMap(), client)
+    return new AIGuardInternal(this.config, emptyMap(), URL, emptyMap(), client)
         .evaluate(MESSAGES, new Options().block(true));
   }
 

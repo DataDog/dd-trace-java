@@ -17,11 +17,10 @@ import static datadog.trace.api.aiguard.AIGuard.Action.DENY;
 import static datadog.trace.api.aiguard.AIGuard.ContentPart.Type.IMAGE_URL;
 import static datadog.trace.api.aiguard.AIGuard.ContentPart.Type.TEXT;
 import static datadog.trace.api.aiguard.AIGuard.Options.DEFAULT;
+import static datadog.trace.api.aiguard.AIGuardConfig.AI_GUARD_CONFIG_DESC;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_CLIENT_IP;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_USER_AGENT;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.NETWORK_CLIENT_IP;
-import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectEnvConfig;
-import static datadog.trace.test.junit.utils.config.WithConfigExtension.removeEnvConfig;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
@@ -61,8 +60,8 @@ import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.squareup.moshi.JsonAdapter;
 import com.squareup.moshi.Moshi;
 import datadog.common.version.VersionInfo;
+import datadog.config.test.TestConfigs;
 import datadog.context.ContextScope;
-import datadog.trace.api.Config;
 import datadog.trace.api.ProductTraceSource;
 import datadog.trace.api.aiguard.AIGuard.AIGuardAbortError;
 import datadog.trace.api.aiguard.AIGuard.AIGuardClientError;
@@ -72,6 +71,7 @@ import datadog.trace.api.aiguard.AIGuard.Evaluation;
 import datadog.trace.api.aiguard.AIGuard.Message;
 import datadog.trace.api.aiguard.AIGuard.Options;
 import datadog.trace.api.aiguard.AIGuard.ToolCall;
+import datadog.trace.api.aiguard.AIGuardConfig;
 import datadog.trace.api.aiguard.AIGuardTestHelper;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.telemetry.MetricCollector.Metric;
@@ -83,7 +83,6 @@ import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
-import datadog.trace.test.junit.utils.config.WithConfig;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -116,16 +115,20 @@ import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.tabletest.junit.TableTest;
 
-@WithConfig(key = "SERVICE", value = "ai_guard_test", env = true)
-@WithConfig(key = "ENV", value = "test", env = true)
 class AIGuardInternalTests {
 
   private static final HttpUrl URL =
       HttpUrl.parse("https://app.datadoghq.com/api/v2/ai-guard/evaluate");
 
+  private static final AIGuardConfig CONFIG = TestConfigs.create(AI_GUARD_CONFIG_DESC);
+
+  private static final Map<String, String> META = new HashMap<>();
+
   private static final Map<String, String> HEADERS = new HashMap<>();
 
   static {
+    META.put("service", "ai_guard_test");
+    META.put("env", "test");
     HEADERS.put("DD-API-KEY", "api");
     HEADERS.put("DD-APPLICATION-KEY", "app");
     HEADERS.put("DD-AI-GUARD-VERSION", VersionInfo.VERSION);
@@ -198,14 +201,9 @@ class AIGuardInternalTests {
     "both keys empty   | ''       | ''      "
   })
   void testMissingApiAppKeys(String apiKey, String appKey) {
-    if (apiKey != null && !apiKey.isEmpty()) {
-      injectEnvConfig("API_KEY", apiKey);
-    }
-    if (appKey != null && !appKey.isEmpty()) {
-      injectEnvConfig("APP_KEY", appKey);
-    }
-
-    assertThrows(AIGuardInternal.BadConfigurationException.class, AIGuardInternal::install);
+    assertThrows(
+        AIGuardInternal.BadConfigurationException.class,
+        () -> AIGuardInternal.install(CONFIG, apiKey, appKey, "ai_guard_test", "test"));
   }
 
   @TableTest({
@@ -215,21 +213,11 @@ class AIGuardInternalTests {
     "datadoghq site  |                | 'datadoghq.com' | 'https://app.datadoghq.com/api/v2/ai-guard/evaluate'",
     "datad0g site    |                | 'datad0g.com'   | 'https://app.datad0g.com/api/v2/ai-guard/evaluate'  "
   })
-  @WithConfig(key = "API_KEY", value = "api", env = true)
-  @WithConfig(key = "APP_KEY", value = "app", env = true)
   void testEndpointDiscovery(String endpoint, String site, String expected) {
-    if (endpoint != null) {
-      injectEnvConfig("AI_GUARD_ENDPOINT", endpoint);
-    } else {
-      removeEnvConfig("AI_GUARD_ENDPOINT");
-    }
-    if (site != null) {
-      injectEnvConfig("SITE", site);
-    } else {
-      removeEnvConfig("SITE");
-    }
+    AIGuardConfig config =
+        TestConfigs.create(AI_GUARD_CONFIG_DESC, "DD_AI_GUARD_ENDPOINT", endpoint, "DD_SITE", site);
 
-    AIGuardInternal.install();
+    AIGuardInternal.install(config, "api", "app", "ai_guard_test", "test");
 
     AIGuardInternal internal = (AIGuardInternal) AIGuardTestHelper.installedEvaluator();
     assertEquals(expected, internal.url.toString());
@@ -491,7 +479,7 @@ class AIGuardInternalTests {
     when(call.execute()).thenThrow(new IOException("connection reset"));
     OkHttpClient client = mock(OkHttpClient.class);
     when(client.newCall(any(Request.class))).thenReturn(call);
-    AIGuardInternal aiguard = new AIGuardInternal(URL, HEADERS, client);
+    AIGuardInternal aiguard = new AIGuardInternal(CONFIG, META, URL, HEADERS, client);
 
     assertThrows(AIGuardClientError.class, () -> aiguard.evaluate(TOOL_CALL, DEFAULT));
 
@@ -502,7 +490,7 @@ class AIGuardInternalTests {
 
   @Test
   void testMessageLengthTruncation() throws IOException {
-    int maxMessages = Config.get().getAiGuardMaxMessagesLength();
+    int maxMessages = CONFIG.maxMessagesLength();
     AIGuardInternal aiguard = mockClient(200, evaluation("ALLOW", "It is fine"));
     List<Message> messages = new ArrayList<>();
     for (int i = 0; i <= maxMessages; i++) {
@@ -520,7 +508,7 @@ class AIGuardInternalTests {
 
   @Test
   void testMessageContentTruncation() throws IOException {
-    int maxContent = Config.get().getAiGuardMaxContentSize();
+    int maxContent = CONFIG.maxContentSize();
     AIGuardInternal aiguard = mockClient(200, evaluation("ALLOW", "It is fine"));
     Message message = Message.message("user", repeat('A', maxContent + 1));
 
@@ -540,7 +528,8 @@ class AIGuardInternalTests {
     "null messages  |         "
   })
   void testNoMessages(List<Message> messages) {
-    AIGuardInternal aiguard = new AIGuardInternal(URL, HEADERS, mock(OkHttpClient.class));
+    AIGuardInternal aiguard =
+        new AIGuardInternal(CONFIG, META, URL, HEADERS, mock(OkHttpClient.class));
 
     assertThrows(IllegalArgumentException.class, () -> aiguard.evaluate(messages, DEFAULT));
   }
@@ -871,7 +860,7 @@ class AIGuardInternalTests {
     // Tags evaluate() sets on its own for an ALLOW prompt evaluation; the local root span mock
     // carries no anomaly detection tags, so none are copied
     Set<Object> expectedTagKeys = new HashSet<>(asList(TARGET_TAG, ACTION_TAG, REASON_TAG));
-    if (Config.get().isAiGuardRedactionEnabled()) {
+    if (CONFIG.redactionEnabled()) {
       expectedTagKeys.add(REDACTED_TAG);
     }
 
@@ -1280,7 +1269,7 @@ class AIGuardInternalTests {
 
   @Test
   void testContentPartTextTruncation() throws IOException {
-    int maxContent = Config.get().getAiGuardMaxContentSize();
+    int maxContent = CONFIG.maxContentSize();
     AIGuardInternal aiguard = mockClient(200, evaluation("ALLOW", "Good"));
     String longText = repeat('A', maxContent + 1);
     List<Message> messages =
@@ -1301,7 +1290,7 @@ class AIGuardInternalTests {
 
   @Test
   void testContentPartImageUrlNotTruncatedEvenWithLongDataUri() throws IOException {
-    int maxContent = Config.get().getAiGuardMaxContentSize();
+    int maxContent = CONFIG.maxContentSize();
     AIGuardInternal aiguard = mockClient(200, evaluation("ALLOW", "Good"));
     // Create a very long data URI (longer than max content size)
     String longDataUri = "data:image/png;base64," + repeat('A', maxContent + 1001);
@@ -1395,7 +1384,7 @@ class AIGuardInternalTests {
           request = invocation.getArgument(0);
           return call;
         });
-    return new AIGuardInternal(URL, HEADERS, client);
+    return new AIGuardInternal(CONFIG, META, URL, HEADERS, client);
   }
 
   private static Map<String, Object> evaluation(String action, String reason) {
@@ -1466,7 +1455,7 @@ class AIGuardInternalTests {
     assertEquals("It is fine", result.getReason(), scenario);
     // Tags evaluate() sets on its own for an ALLOW prompt evaluation, plus the applied extras
     Set<Object> expectedTagKeys = new HashSet<>(asList(TARGET_TAG, ACTION_TAG, REASON_TAG));
-    if (Config.get().isAiGuardRedactionEnabled()) {
+    if (CONFIG.redactionEnabled()) {
       expectedTagKeys.add(REDACTED_TAG);
     }
     expectedTagKeys.addAll(expectedTags.keySet());
@@ -1594,12 +1583,9 @@ class AIGuardInternalTests {
     HEADERS.forEach((name, value) -> assertEquals(value, request.header(name)));
     assertTrue(request.body().contentType().toString().contains("application/json"));
     String receivedBody = readRequestBody(request.body());
-    Map<String, Object> meta = new HashMap<>();
-    meta.put("service", "ai_guard_test");
-    meta.put("env", "test");
     Map<String, Object> attributes = new HashMap<>();
     attributes.put("messages", messages);
-    attributes.put("meta", meta);
+    attributes.put("meta", META);
     String expectedBody = snakeCaseJson(evaluation(attributes));
     JSONAssert.assertEquals(expectedBody, receivedBody, JSONCompareMode.NON_EXTENSIBLE);
   }
