@@ -1,9 +1,16 @@
 package datadog.config.processor;
 
+import static datadog.config.processor.Names.ARRAYS;
+import static datadog.config.processor.Names.COLLECTIONS;
+import static datadog.config.processor.Names.CONVERSION;
 import static datadog.config.processor.Names.INTEGER_RANGE_SET;
+import static datadog.config.processor.Names.LINKED_HASH_SET;
+import static datadog.config.processor.Names.MAP_FORMAT;
 import static datadog.config.processor.Names.STRING;
+import static datadog.config.processor.Names.VALUE_PARSING;
 import static datadog.config.processor.Names.isType;
 import static datadog.config.processor.Names.or;
+import static datadog.config.processor.Names.quote;
 import static java.util.Arrays.asList;
 import static javax.lang.model.element.ElementKind.ENUM;
 import static javax.lang.model.element.ElementKind.ENUM_CONSTANT;
@@ -20,8 +27,8 @@ import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 
 /**
- * The Java type a key binds to: which types of the declaration file it accepts, and which declared
- * defaults convert to it.
+ * The Java type a key binds to: which types of the declaration file it accepts, its conversion and
+ * how its declared default is written in generated code.
  *
  * <p>Each declared type binds to the types of its kinds, its primitive forms included, and the
  * declared types that a {@code ValueParser} can parse also bind to the type of any parser.
@@ -32,23 +39,24 @@ final class ValueType {
 
   /** The kinds of values, each with the declared type it accepts and the Java type it binds to. */
   enum Kind {
-    BOOLEAN("boolean", "boolean", "java.lang.Boolean", 0),
-    INT("int", "int", "java.lang.Integer", 0),
-    LONG("int", "long", "java.lang.Long", 0),
-    FLOAT("decimal", "float", "java.lang.Float", 0),
-    DOUBLE("decimal", "double", "java.lang.Double", 0),
-    STRING("string", null, Names.STRING, 0),
-    ENUM("string", null, null, 0),
-    INTEGER_RANGES("string", null, INTEGER_RANGE_SET, 0),
-    LIST("array", null, Names.LIST, 1),
-    SET("array", null, Names.SET, 1),
-    MAP("map", null, Names.MAP, 2),
-    PARSED(null, null, null, 0);
+    BOOLEAN("boolean", "boolean", "java.lang.Boolean", 0, "BOOLEAN"),
+    INT("int", "int", "java.lang.Integer", 0, "INTEGER"),
+    LONG("int", "long", "java.lang.Long", 0, "LONG"),
+    FLOAT("decimal", "float", "java.lang.Float", 0, "FLOAT"),
+    DOUBLE("decimal", "double", "java.lang.Double", 0, "DOUBLE"),
+    STRING("string", null, Names.STRING, 0, "STRING"),
+    ENUM("string", null, null, 0, null),
+    INTEGER_RANGES("string", null, INTEGER_RANGE_SET, 0, "INTEGER_RANGES"),
+    LIST("array", null, Names.LIST, 1, "LIST"),
+    SET("array", null, Names.SET, 1, "SET"),
+    MAP("map", null, Names.MAP, 2, null),
+    PARSED(null, null, null, 0, null);
 
     private final String declaredType;
     private final String primitive;
     private final String qualifiedName;
     private final int stringArguments;
+    private final String conversion;
 
     /**
      * Creates a kind.
@@ -58,12 +66,20 @@ final class ValueType {
      * @param qualifiedName the class or interface it binds to, or {@code null} for enums and parsed
      *     values
      * @param stringArguments the number of {@code String} type arguments of that type
+     * @param conversion the constant of {@code Conversion} for it, or {@code null} for the
+     *     conversions that take an argument
      */
-    Kind(String declaredType, String primitive, String qualifiedName, int stringArguments) {
+    Kind(
+        String declaredType,
+        String primitive,
+        String qualifiedName,
+        int stringArguments,
+        String conversion) {
       this.declaredType = declaredType;
       this.primitive = primitive;
       this.qualifiedName = qualifiedName;
       this.stringArguments = stringArguments;
+      this.conversion = conversion;
     }
 
     /**
@@ -248,38 +264,90 @@ final class ValueType {
    */
   boolean converts(String raw) {
     try {
-      convert(raw);
+      literal(null, raw);
       return true;
     } catch (IllegalArgumentException e) {
       return false;
     }
   }
 
-  /** Converts a declared default, and throws an {@link IllegalArgumentException} if it does not. */
-  private void convert(String raw) {
+  /**
+   * Returns the type argument of the specs of keys of this type.
+   *
+   * @param file the generated unit
+   * @return the boxed type, such as {@code Integer}
+   */
+  String specType(JavaFile file) {
+    switch (this.kind) {
+      case ENUM:
+        return file.type(this.element);
+      case PARSED:
+        return file.type(this.parsedType);
+      default:
+        return file.type(this.kind.qualifiedName) + this.kind.typeArguments(file.type(STRING));
+    }
+  }
+
+  /**
+   * Returns the conversion of the raw values of keys of this type.
+   *
+   * @param file the generated unit
+   * @return the source of the {@code Conversion}
+   */
+  String conversion(JavaFile file) {
+    String conversion = file.type(CONVERSION);
+    switch (this.kind) {
+      case ENUM:
+        return conversion + ".enumOf(" + file.type(this.element) + ".class)";
+      case MAP:
+        return conversion + ".map(" + file.type(MAP_FORMAT) + ".KEY_VALUE)";
+      case PARSED:
+        return conversion + ".parsedBy(new " + file.type(this.element) + "())";
+      default:
+        return conversion + "." + this.kind.conversion;
+    }
+  }
+
+  /**
+   * Returns the source of a declared default, converted to this type.
+   *
+   * @param file the generated unit
+   * @param raw the raw declared default, which {@link #converts} accepts
+   * @return the source of the default value
+   */
+  String defaultValue(JavaFile file, String raw) {
+    return literal(file, raw);
+  }
+
+  /** Converts a declared default, and returns its source if a unit is given. */
+  private String literal(JavaFile file, String raw) {
+    boolean render = file != null;
     switch (this.kind) {
       case BOOLEAN:
-        ValueRules.parseBoolean(raw);
-        return;
+        return Boolean.toString(ValueRules.parseBoolean(raw));
       case INT:
-        Integer.parseInt(raw);
-        return;
+        return Integer.toString(Integer.parseInt(raw));
       case LONG:
-        Long.parseLong(raw);
-        return;
+        return Long.parseLong(raw) + "L";
       case FLOAT:
-        Float.parseFloat(raw);
-        return;
+        float floatValue = Float.parseFloat(raw);
+        if (Float.isNaN(floatValue) || Float.isInfinite(floatValue)) {
+          return "Float." + special(floatValue);
+        }
+        return floatValue + "f";
       case DOUBLE:
-        Double.parseDouble(raw);
-        return;
+        double doubleValue = Double.parseDouble(raw);
+        if (Double.isNaN(doubleValue) || Double.isInfinite(doubleValue)) {
+          return "Double." + special(doubleValue);
+        }
+        return Double.toString(doubleValue);
       case STRING:
-        return;
+        return quote(raw);
       case ENUM:
         String constant = ValueRules.enumConstant(raw);
         for (VariableElement field : ElementFilter.fieldsIn(this.element.getEnclosedElements())) {
           if (field.getKind() == ENUM_CONSTANT && field.getSimpleName().contentEquals(constant)) {
-            return;
+            return render ? file.type(this.element) + "." + constant : constant;
           }
         }
         throw new IllegalArgumentException(raw);
@@ -287,19 +355,55 @@ final class ValueType {
         if (!ValueRules.isIntegerRanges(raw)) {
           throw new IllegalArgumentException(raw);
         }
-        return;
+        if (!render) {
+          return raw;
+        }
+        return file.type(INTEGER_RANGE_SET)
+            + ".of("
+            + file.staticMethod(VALUE_PARSING, "parseIntegerRangeSet")
+            + "("
+            + quote(raw)
+            + "))";
       case LIST:
       case SET:
-        items(raw);
-        return;
-      case MAP:
-        // TODO(CFG-7) Check non-empty map defaults at compile time; no declared map has one today.
-        return;
-      case PARSED:
-        if (this.declaredType.equals("array")) {
-          items(raw);
+        List<String> items = items(raw);
+        if (!render) {
+          return raw;
         }
-        return;
+        if (items.isEmpty()) {
+          return file.staticMethod(COLLECTIONS, this.kind == Kind.LIST ? "emptyList" : "emptySet")
+              + "()";
+        }
+        StringJoiner joiner =
+            new StringJoiner(", ", file.staticMethod(ARRAYS, "asList") + "(", ")");
+        for (String item : items) {
+          joiner.add(quote(item));
+        }
+        return this.kind == Kind.LIST
+            ? file.staticMethod(COLLECTIONS, "unmodifiableList") + "(" + joiner + ")"
+            : file.staticMethod(COLLECTIONS, "unmodifiableSet")
+                + "(new "
+                + file.type(LINKED_HASH_SET)
+                + "<>("
+                + joiner
+                + "))";
+      case MAP:
+        if (!render) {
+          return raw;
+        }
+        if (raw.trim().isEmpty()) {
+          return file.staticMethod(COLLECTIONS, "emptyMap") + "()";
+        }
+        // TODO(CFG-7) Check non-empty map defaults at compile time; no declared map has one today.
+        return file.staticMethod(COLLECTIONS, "unmodifiableMap")
+            + "("
+            + file.staticMethod(VALUE_PARSING, "parseMap")
+            + "("
+            + quote(raw)
+            + ", ':'))";
+      case PARSED:
+        String value = this.declaredType.equals("array") ? String.join(",", items(raw)) : raw;
+        return render ? "new " + file.type(this.element) + "().parse(" + quote(value) + ")" : value;
     }
     throw new IllegalStateException(this.kind.name());
   }
@@ -325,6 +429,13 @@ final class ValueType {
       items.add((String) item);
     }
     return items;
+  }
+
+  private static String special(double value) {
+    if (Double.isNaN(value)) {
+      return "NaN";
+    }
+    return value > 0 ? "POSITIVE_INFINITY" : "NEGATIVE_INFINITY";
   }
 
   private static boolean strings(List<? extends TypeMirror> arguments, int count) {
