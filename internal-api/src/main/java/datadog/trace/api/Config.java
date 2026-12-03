@@ -534,6 +534,8 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_BACKPRESSURE_SA
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_BACKPRESSURE_SAMPLING_ENABLED_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET_DEFAULT;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_COALESCE_SEGMENTS;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_COALESCE_SEGMENTS_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_INLINE_DETACHED_ACTIVATIONS;
@@ -1160,6 +1162,7 @@ public class Config {
   private final double profilingCpaSampleRate;
   private final int profilingCpaBudget;
   private final int profilingCpaTtl;
+  private final boolean profilingCpaCoalesceSegments;
   private final boolean profilingCpaInlineDetachedActivations;
   private final boolean profilingCpaReuseResubmittedTasks;
 
@@ -2645,6 +2648,9 @@ public class Config {
     profilingCpaBudget =
         configProvider.getInteger(PROFILING_CPA_BUDGET, PROFILING_CPA_BUDGET_DEFAULT);
     profilingCpaTtl = configProvider.getInteger(PROFILING_CPA_TTL, PROFILING_CPA_TTL_DEFAULT);
+    profilingCpaCoalesceSegments =
+        configProvider.getBoolean(
+            PROFILING_CPA_COALESCE_SEGMENTS, PROFILING_CPA_COALESCE_SEGMENTS_DEFAULT);
     profilingCpaInlineDetachedActivations =
         configProvider.getBoolean(
             PROFILING_CPA_INLINE_DETACHED_ACTIVATIONS,
@@ -4436,6 +4442,10 @@ public class Config {
   /** CPA per-trace time-to-live, in seconds. */
   public int getProfilingCpaTtl() {
     return profilingCpaTtl;
+  }
+
+  public boolean isProfilingCpaCoalesceSegments() {
+    return profilingCpaCoalesceSegments;
   }
 
   public boolean isProfilingCpaInlineDetachedActivations() {
@@ -7209,6 +7219,8 @@ public class Config {
         + profilingCpaBudget
         + ", profilingCpaTtl="
         + profilingCpaTtl
+        + ", profilingCpaCoalesceSegments="
+        + profilingCpaCoalesceSegments
         + ", profilingCpaInlineDetachedActivations="
         + profilingCpaInlineDetachedActivations
         + ", profilingCpaReuseResubmittedTasks="
