@@ -5,6 +5,8 @@ import datadog.context.ContextContinuation;
 import datadog.context.ContextHandle;
 import datadog.trace.api.GenericClassValue;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -37,6 +39,17 @@ public final class DatadogThreadContextElement
               // older timeout coroutines are scoped but don't extend ScopeCoroutine
               || (AbstractCoroutine.class.isAssignableFrom(type)
                   && "kotlinx.coroutines.TimeoutCoroutine".equals(type.getName())));
+
+  /**
+   * Coroutines that run as a CPA task of their own: those that queue on a dispatcher. Scoped
+   * coroutines run in their caller's task, except a {@code withContext} that changes dispatcher,
+   * and {@code runBlocking} runs its body inline on the caller's thread.
+   */
+  private static final ClassValue<Boolean> FORKS_TASK =
+      GenericClassValue.of(type ->
+          "kotlinx.coroutines.DispatchedCoroutine".equals(type.getName())
+              || !(SCOPED_COROUTINE.get(type)
+                  || "kotlinx.coroutines.BlockingCoroutine".equals(type.getName())));
 
   /** null before the Datadog element, false after it, true once a later hook is found. */
   private static final Function2<Boolean, CoroutineContext.Element, Boolean> HAS_LATER_HOOK =
@@ -123,6 +136,12 @@ public final class DatadogThreadContextElement
   /** The local root of the trace kept open by this coroutine or its parent. */
   @Nullable private volatile AgentSpan localRootSpan;
 
+  /** The CPA task this coroutine runs as, null until captured or when its trace is unsampled. */
+  @Nullable private volatile LogicalTask task;
+
+  /** Whether {@link #task} was forked for this coroutine, not inherited from its launcher. */
+  private volatile boolean ownsTask;
+
   private DatadogThreadContextElement(@Nullable AgentSpan parentLocalRootSpan) {
     this.parentLocalRootSpan = parentLocalRootSpan;
   }
@@ -183,9 +202,36 @@ public final class DatadogThreadContextElement
           }
         }
       }
-      context = initial.checkpoint();
+      context = withTask(initial, owned);
       parentLocalRootSpan = null;
     }
+  }
+
+  /**
+   * Returns the handle to resume the coroutine with. In a live sampled trace a coroutine that
+   * queues on a dispatcher is forked as a task of the one that launched it, and carries it in the
+   * context so every resumption, on any thread, runs as that task. Other coroutines run as the
+   * launching task. Unsampled traffic pays one static read.
+   */
+  private ContextHandle withTask(Context initial, boolean owned) {
+    if (!LogicalTasks.hasLiveTraces()) {
+      return initial.checkpoint();
+    }
+    LogicalTask launching = LogicalTasks.taskOf(initial);
+    if (launching == null) {
+      return initial.checkpoint();
+    }
+    Object coroutine = owner;
+    if (owned && coroutine instanceof AbstractCoroutine && FORKS_TASK.get(coroutine.getClass())) {
+      LogicalTask forked = LogicalTasks.forkTask(initial, coroutine.getClass());
+      if (forked != null) {
+        task = forked;
+        ownsTask = true;
+        return initial.with(LogicalTask.CONTEXT_KEY, forked);
+      }
+    }
+    task = launching;
+    return initial.checkpoint();
   }
 
   @Nullable
@@ -238,6 +284,10 @@ public final class DatadogThreadContextElement
   public void restoreThreadContext(
       @Nonnull CoroutineContext coroutineContext, ContextHandle originalContext) {
     context = originalContext.swap();
+    if (LogicalTasks.hasLiveTraces() && ownsTask) {
+      // the run's segment is emitted; the next one waits on an event until a resume stamps it
+      LogicalTasks.deferReady(task);
+    }
   }
 
   /** Tracing state does not change the logical coroutine context used by flow equality checks. */
