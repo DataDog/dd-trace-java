@@ -159,7 +159,7 @@ class LogicalTaskInlineStageEdgeForkedTest extends AbstractInstrumentationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"copy", "minimalCompletionStage"})
+  @ValueSource(strings = {"copy", "minimalCompletionStage", "minimalToCompletableFuture"})
   void stageOnACopyOfACompletedFutureGetsTheCompleteEdgeFromItsProducer(String relay)
       throws Exception {
     Method method = relayMethod(relay);

@@ -101,6 +101,7 @@ public class CompletableFutureModule extends InstrumenterModule.ContextTracking
         new AsyncTaskInstrumentation(),
         new CompletableFutureUniCompletionInstrumentation(),
         new CompletableFutureUniCompletionSubclassInstrumentation(),
-        new CompletableFutureCombinatorInstrumentation());
+        new CompletableFutureCombinatorInstrumentation(),
+        new CompletableFutureMinimalStageInstrumentation());
   }
 }
