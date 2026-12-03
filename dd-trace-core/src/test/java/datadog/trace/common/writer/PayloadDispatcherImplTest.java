@@ -9,6 +9,7 @@ import static java.util.Arrays.asList;
 import static java.util.Collections.nCopies;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -249,11 +250,77 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     assertEquals(sent, dispatcher.bufferedChunks());
   }
 
-  private static PayloadDispatcherImpl newDispatcher(ControllableTimeSource time) {
-    DDAgentFeaturesDiscovery discovery = mock(DDAgentFeaturesDiscovery.class);
-    when(discovery.getTraceEndpoint()).thenReturn("v0.4/traces");
+  /** The buffer is in use until a send returns, so a slow send doesn't eat into the delay. */
+  @Test
+  void theIdleDelayStartsWhenTheSendFinishes() throws Exception {
+    ControllableTimeSource time = new ControllableTimeSource();
+    DDAgentApi api = mock(DDAgentApi.class);
+    when(api.sendSerializedTraces(any()))
+        .thenAnswer(invocation -> {
+          time.advance(IDLE_TRIM_DELAY_NANOS);
+          return RemoteApi.Response.success(200);
+        });
+    PayloadDispatcherImpl dispatcher = newDispatcher(time, api);
+    fillToChunks(dispatcher, 4);
+    dispatcher.flush(); // a send that takes the whole delay
+    int sent = dispatcher.bufferedChunks();
+
+    dispatcher.flush();
+    assertEquals(sent, dispatcher.bufferedChunks());
+  }
+
+  /** A protocol change lets the old buffer go before discovery, which can fail to allocate. */
+  @Test
+  void aProtocolChangeReleasesTheOldBufferBeforeDiscovery() throws Exception {
+    RemoteMapper mapper = new TraceMapperV0_4();
+    boolean[] outdated = {false};
+    RemoteMapperDiscovery discovery =
+        new RemoteMapperDiscovery() {
+          @Override
+          public void discover() {
+            if (outdated[0]) {
+              throw new OutOfMemoryError("the new mapper's dictionary");
+            }
+          }
+
+          @Override
+          public RemoteMapper getMapper() {
+            return outdated[0] ? null : mapper;
+          }
+
+          @Override
+          public boolean isOutdated() {
+            return outdated[0];
+          }
+        };
     DDAgentApi api = mock(DDAgentApi.class);
     when(api.sendSerializedTraces(any())).thenReturn(RemoteApi.Response.success(200));
+    PayloadDispatcherImpl dispatcher =
+        new PayloadDispatcherImpl(
+            discovery,
+            api,
+            mock(HealthMetrics.class),
+            monitoring,
+            ExportRecorder.NO_OP,
+            new ControllableTimeSource());
+    fillToChunks(dispatcher, 4);
+    dispatcher.flush();
+    assertTrue(dispatcher.bufferedChunks() >= 4);
+
+    outdated[0] = true;
+    assertThrows(OutOfMemoryError.class, () -> dispatcher.addTrace(singletonList(realSpan())));
+    assertEquals(0, dispatcher.bufferedChunks());
+  }
+
+  private static PayloadDispatcherImpl newDispatcher(ControllableTimeSource time) {
+    DDAgentApi api = mock(DDAgentApi.class);
+    when(api.sendSerializedTraces(any())).thenReturn(RemoteApi.Response.success(200));
+    return newDispatcher(time, api);
+  }
+
+  private static PayloadDispatcherImpl newDispatcher(ControllableTimeSource time, DDAgentApi api) {
+    DDAgentFeaturesDiscovery discovery = mock(DDAgentFeaturesDiscovery.class);
+    when(discovery.getTraceEndpoint()).thenReturn("v0.4/traces");
     return new PayloadDispatcherImpl(
         new DDAgentMapperDiscovery(discovery),
         api,

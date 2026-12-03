@@ -44,7 +44,7 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
   private ChunkedStreamingBuffer buffer;
   private WritableFormatter packer;
 
-  // when the last payload was handed over, or the buffer created: the start of any idle period
+  // when the last send finished, or the buffer was created: the start of any idle period
   @SuppressFBWarnings(
       value = "AT_NONATOMIC_64BIT_PRIMITIVE",
       justification = "confined to the one thread that encodes traces, which also runs the flushes")
@@ -175,10 +175,13 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
     if (mapper != null && !payloadStarted && mapperDiscovery.isOutdated()) {
       // The destination now takes another protocol: encode the next payload with a newly discovered
       // mapper. This happens between payloads, never inside the buffer's flush, so no trace is
-      // stranded in the old mapper's buffer; the flush is normally a no-op.
+      // stranded in the old mapper's buffer; the flush is normally a no-op. The old buffer is let
+      // go
+      // before discovery, so its chunks don't stay pinned if the new mapper fails to allocate.
       packer.flush();
       mapper = null;
       packer = null;
+      buffer = null;
       mapperDiscovery.discover();
     }
     if (null == mapper) {
@@ -213,7 +216,6 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
       payloadStarted = false;
       long spanCount = pendingSpanCount;
       pendingSpanCount = 0;
-      lastPayloadTicks = timeSource.getNanoTicks();
       batchTimer.reset();
       Payload payload = newPayload(messageCount, chunks);
       final int sizeInBytes = payload.sizeInBytes();
@@ -225,6 +227,9 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
       } catch (Throwable e) {
         export.failure(e);
         throw e;
+      } finally {
+        // the buffer is in use until the synchronous send returns, so the idle delay starts here
+        lastPayloadTicks = timeSource.getNanoTicks();
       }
       export.finish(response);
       mapper.reset();
