@@ -68,6 +68,9 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
     boolean awsClientCall = request.headers().contains("amz-sdk-invocation-id");
     if (!AWS_LEGACY_TRACING && awsClientCall) {
       // avoid creating an extra HTTP client span beneath the AWS client call
+      if (LogicalTasks.CONFIGURED) {
+        NettyHttpClientDecorator.clearRemoteCall(ctx.channel());
+      }
       try {
         ctx.write(msg, prm);
         return;

@@ -84,4 +84,21 @@ class NettyClientCallForkedTest extends NettyLogicalTaskSupport {
         sink.segmentsOf(trace, call.id()).size(),
         "the stale call runs nothing: " + sink.describe(trace));
   }
+
+  @Test
+  void anAwsRequestClearsTheSlotOfTheEarlierCall() throws Exception {
+    long trace = underRoot(this::get);
+    LogicalTask call = channel.attr(CALL_KEY).get();
+    assertNotNull(call, "the first request set the slot");
+    int segmentsBefore = sink.segmentsOf(trace, call.id()).size();
+
+    underRoot(() -> getWithHeader("amz-sdk-invocation-id", "invocation"));
+    loopBarrier();
+
+    assertNull(channel.attr(CALL_KEY).get(), "the AWS request left the call of the one before");
+    assertEquals(
+        segmentsBefore,
+        sink.segmentsOf(trace, call.id()).size(),
+        "the stale call runs nothing: " + sink.describe(trace));
+  }
 }

@@ -147,6 +147,23 @@ abstract class NettyLogicalTaskSupport extends AbstractInstrumentationTest {
     return get(true);
   }
 
+  /** Writes a bodiless GET carrying the header {@code name: value}, as an AWS SDK call does. */
+  CompletableFuture<String> getWithHeader(String name, String value) {
+    DefaultFullHttpRequest request =
+        new DefaultFullHttpRequest(
+            HttpVersion.HTTP_1_1, HttpMethod.GET, "/", Unpooled.EMPTY_BUFFER);
+    request.headers().set("Host", host());
+    request.headers().set(name, value);
+    CompletableFuture<String> result = handler.expect();
+    channel.writeAndFlush(request);
+    return result;
+  }
+
+  /** Returns once the event loop finished what it was running when called. */
+  void loopBarrier() throws Exception {
+    channel.eventLoop().submit(() -> {}).get(10, SECONDS);
+  }
+
   CompletableFuture<String> get(boolean withHostHeader) {
     DefaultFullHttpRequest request =
         new DefaultFullHttpRequest(

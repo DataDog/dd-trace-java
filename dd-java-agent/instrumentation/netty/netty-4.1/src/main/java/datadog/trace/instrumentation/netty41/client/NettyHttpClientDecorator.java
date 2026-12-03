@@ -94,7 +94,18 @@ public class NettyHttpClientDecorator extends HttpClientDecorator<HttpRequest, H
             : null;
     if (call != null) {
       channel.attr(CLIENT_CALL_TASK_ATTRIBUTE_KEY).set(call);
-    } else if (channel.hasAttr(CLIENT_CALL_TASK_ATTRIBUTE_KEY)) {
+    } else {
+      clearRemoteCall(channel);
+    }
+  }
+
+  /**
+   * CPA only: drops the call of {@code channel}, so a callback that runs later (an idle event on a
+   * pooled keep-alive channel) does not run as a finished call and the channel does not retain its
+   * task and trace state.
+   */
+  public static void clearRemoteCall(Channel channel) {
+    if (channel.hasAttr(CLIENT_CALL_TASK_ATTRIBUTE_KEY)) {
       channel.attr(CLIENT_CALL_TASK_ATTRIBUTE_KEY).set(null);
     }
   }
