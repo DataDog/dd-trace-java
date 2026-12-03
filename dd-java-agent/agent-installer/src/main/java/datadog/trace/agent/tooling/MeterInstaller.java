@@ -56,11 +56,11 @@ public class MeterInstaller {
     if (host != null) {
       return host;
     }
-    // a health metrics port override means UDP on that port, so it keeps the host resolved
-    // without DD_DOGSTATSD_URL instead of being paired with a DD_DOGSTATSD_URL socket
-    return config.getHealthMetricsStatsdPort() != null
+    host = config.getJmxFetchStatsdHost();
+    // Only a socket endpoint conflicts with a health metrics port override.
+    return config.getHealthMetricsStatsdPort() != null && host != null && host.startsWith("unix://")
         ? config.getStatsdHostWithoutDogStatsDUrl()
-        : config.getJmxFetchStatsdHost();
+        : host;
   }
 
   @VisibleForTesting

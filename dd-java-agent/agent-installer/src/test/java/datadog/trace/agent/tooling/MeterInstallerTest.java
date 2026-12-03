@@ -29,6 +29,8 @@ import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
 class MeterInstallerTest extends DDJavaSpecification {
@@ -117,6 +119,22 @@ class MeterInstallerTest extends DDJavaSpecification {
     injectSysConfig(HEALTH_METRICS_STATSD_PORT, "9125");
 
     assertNull(healthMetricsStatsdHost(Config.get()));
+    assertEquals(Integer.valueOf(9125), healthMetricsStatsdPort(Config.get()));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "udp://10.0.0.5:8125",
+        "http://10.0.0.5:8125",
+        "udp://10.0.0.5",
+        "http://10.0.0.5"
+      })
+  void healthMetricsPortOverrideKeepsDogStatsDUrlHost(String url) {
+    injectSysConfig(DOGSTATSD_URL, url);
+    injectSysConfig(HEALTH_METRICS_STATSD_PORT, "9125");
+
+    assertEquals("10.0.0.5", healthMetricsStatsdHost(Config.get()));
     assertEquals(Integer.valueOf(9125), healthMetricsStatsdPort(Config.get()));
   }
 
