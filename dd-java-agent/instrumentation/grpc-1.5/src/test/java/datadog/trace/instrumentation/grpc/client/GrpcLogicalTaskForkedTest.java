@@ -63,6 +63,7 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
   static final String SERVICE = "cpa.Truth";
   static final String UNARY_TYPE = "remote:grpc:UNARY:" + SERVICE + "/Unary";
   static final String STREAM_TYPE = "remote:grpc:SERVER_STREAMING:" + SERVICE + "/Stream";
+  static final String BIDI_TYPE = "remote:grpc:BIDI_STREAMING:" + SERVICE + "/Bidi";
   static final String TRANSPORT = "test-transport-";
   static final String CALL_POOL = "test-call-";
   static final int ROOT = 1;
@@ -106,6 +107,14 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
       MethodDescriptor.<Long, Long>newBuilder()
           .setType(MethodDescriptor.MethodType.SERVER_STREAMING)
           .setFullMethodName(MethodDescriptor.generateFullMethodName(SERVICE, "Stream"))
+          .setRequestMarshaller(LONG)
+          .setResponseMarshaller(LONG)
+          .build();
+
+  static final MethodDescriptor<Long, Long> BIDI =
+      MethodDescriptor.<Long, Long>newBuilder()
+          .setType(MethodDescriptor.MethodType.BIDI_STREAMING)
+          .setFullMethodName(MethodDescriptor.generateFullMethodName(SERVICE, "Bidi"))
           .setRequestMarshaller(LONG)
           .setResponseMarshaller(LONG)
           .build();
@@ -286,7 +295,8 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
     int call = sink.taskIdsOfType(trace, STREAM_TYPE).get(0);
     List<List<Long>> requests = new ArrayList<>();
     for (List<Long> e : sink.edges(trace)) {
-      if (e.get(2) == JOIN_AND && e.get(1) == call) {
+      // the root's halfClose edge is the sender's, not a request
+      if (e.get(2) == JOIN_AND && e.get(1) == call && e.get(0) != ROOT) {
         requests.add(e);
       }
     }
@@ -306,9 +316,49 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
 
     int call = sink.taskIdsOfType(trace, STREAM_TYPE).get(0);
     for (List<Long> e : sink.edges(trace)) {
+      // the root's halfClose edge is the sender's, not a request
       assertFalse(
-          e.get(1) == call && e.get(2) != FORK, "an input into the call: " + sink.edges(trace));
+          e.get(1) == call && e.get(2) != FORK && !e.equals(edge(ROOT, call, JOIN_AND)),
+          "an input into the call: " + sink.edges(trace));
     }
+  }
+
+  @Test
+  void halfCloseJoinsTheSenderIntoTheCallOnce() throws Exception {
+    long trace = underRoot(() -> unary(9L));
+
+    int call = sink.taskIdsOfType(trace, UNARY_TYPE).get(0);
+    int sends = 0;
+    for (List<Long> e : sink.edges(trace)) {
+      if (e.get(1) == call && e.get(2) == JOIN_AND) {
+        assertEquals(edge(ROOT, call, JOIN_AND), e, "from the sending task: " + sink.edges(trace));
+        sends++;
+      }
+    }
+    // the one request message of a unary call adds none: the halfClose edge covers it
+    assertEquals(1, sends, "one send edge into the call: " + sink.edges(trace));
+  }
+
+  @Test
+  void eachMessageOfAStreamingCallJoinsItsSenderIntoTheCall() throws Exception {
+    int sent = 4;
+    long trace = underRoot(() -> bidiStream(sent));
+
+    int call = sink.taskIdsOfType(trace, BIDI_TYPE).get(0);
+    int sender = 0;
+    int sends = 0;
+    for (List<Long> e : sink.edges(trace)) {
+      if (e.get(1) == call && e.get(2) == JOIN_AND) {
+        assertTrue(
+            e.get(0) != ROOT && e.get(0) != call && e.get(0) != 0,
+            "from the task that sends, not the issuer: " + sink.edges(trace));
+        assertTrue(sender == 0 || sender == e.get(0), "one sender: " + sink.edges(trace));
+        sender = e.get(0).intValue();
+        sends++;
+      }
+    }
+    assertEquals(
+        sent + 1, sends, "a send edge per message and one for halfClose: " + sink.edges(trace));
   }
 
   @Test
@@ -396,6 +446,24 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
     return result;
   }
 
+  /**
+   * A bidi call whose messages and halfClose are sent by a task of the stage pool, not the issuer.
+   */
+  CompletableFuture<Long> bidiStream(int count) {
+    CompletableFuture<Long> result = new CompletableFuture<>();
+    StreamObserver<Long> requests =
+        ClientCalls.asyncBidiStreamingCall(
+            channel.newCall(BIDI, CallOptions.DEFAULT), completingObserver(result));
+    stagePool.execute(() -> {
+      for (long i = 0; i < count; i++) {
+        sleep(3);
+        requests.onNext(i);
+      }
+      requests.onCompleted();
+    });
+    return result;
+  }
+
   /** prof-viz-java's CompletableFutureUnaryObserver shape: completes in onCompleted. */
   static StreamObserver<Long> completingObserver(CompletableFuture<Long> result) {
     return new StreamObserver<Long>() {
@@ -438,6 +506,23 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
               sleep(trailersMillis);
               out.onCompleted();
             }))
+        .addMethod(
+            BIDI,
+            ServerCalls.asyncBidiStreamingCall((StreamObserver<Long> out) ->
+                new StreamObserver<Long>() {
+                  @Override
+                  public void onNext(Long value) {
+                    out.onNext(value);
+                  }
+
+                  @Override
+                  public void onError(Throwable error) {}
+
+                  @Override
+                  public void onCompleted() {
+                    out.onCompleted();
+                  }
+                }))
         .build();
   }
 

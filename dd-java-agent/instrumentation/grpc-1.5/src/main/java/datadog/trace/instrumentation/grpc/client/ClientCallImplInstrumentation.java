@@ -62,6 +62,13 @@ public final class ClientCallImplInstrumentation
           named("request").and(isMethod()).and(takesArguments(int.class)),
           getClass().getName() + "$RequestLogicalTask");
     }
+    if (LogicalTasks.CONFIGURED) {
+      transformer.applyAdvice(
+          named("halfClose").and(isMethod()).and(takesArguments(0)),
+          getClass().getName() + "$HalfCloseLogicalTask");
+      transformer.applyAdvice(
+          named("sendMessage").and(isMethod()), getClass().getName() + "$SendMessageLogicalTask");
+    }
     transformer.applyAdvice(
         named("sendMessage").and(isMethod()), getClass().getName() + "$SendMessage");
     transformer.applyAdvice(
@@ -178,6 +185,43 @@ public final class ClientCallImplInstrumentation
                 .get(call);
         if (task != null) {
           LogicalTasks.onRemoteCallRequest((LogicalTask) task);
+        }
+      }
+    }
+  }
+
+  /** CPA only: the end of the request is sent by the calling task, which the call waited for. */
+  public static final class HalfCloseLogicalTask {
+    @Advice.OnMethodExit(suppress = Throwable.class)
+    public static void after(@Advice.This ClientCall<?, ?> call) {
+      if (LogicalTasks.mayRunSampledTask()) {
+        Object task =
+            InstrumentationContext.get(
+                    GrpcClientDecorator.CLIENT_CALL_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+                .get(call);
+        if (task != null) {
+          LogicalTasks.onRemoteCallSend((LogicalTask) task);
+        }
+      }
+    }
+  }
+
+  /**
+   * CPA only: a message of a streaming request is sent by the calling task, which the call waited
+   * for. The single message of a unary or server-streaming call is covered by its halfClose.
+   */
+  public static final class SendMessageLogicalTask {
+    @Advice.OnMethodExit(suppress = Throwable.class)
+    public static void after(
+        @Advice.This ClientCall<?, ?> call,
+        @Advice.FieldValue("method") MethodDescriptor<?, ?> method) {
+      if (!method.getType().clientSendsOneMessage() && LogicalTasks.mayRunSampledTask()) {
+        Object task =
+            InstrumentationContext.get(
+                    GrpcClientDecorator.CLIENT_CALL_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+                .get(call);
+        if (task != null) {
+          LogicalTasks.onRemoteCallSend((LogicalTask) task);
         }
       }
     }
