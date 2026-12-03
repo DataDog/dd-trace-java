@@ -15,6 +15,8 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.annotation.AppliesOn;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import io.grpc.ClientCall;
 import io.grpc.Grpc;
 import io.grpc.Metadata;
@@ -36,10 +38,18 @@ public final class ClientCallImplInstrumentation
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(isConstructor(), getClass().getName() + "$Capture");
-    transformer.applyAdvices(
-        named("start").and(isMethod()),
-        getClass().getName() + "$Start",
-        getClass().getName() + "$StartContextPropagationAdvice");
+    if (LogicalTasks.CONFIGURED) {
+      transformer.applyAdvices(
+          named("start").and(isMethod()),
+          getClass().getName() + "$Start",
+          getClass().getName() + "$StartContextPropagationAdvice",
+          getClass().getName() + "$StartLogicalTask");
+    } else {
+      transformer.applyAdvices(
+          named("start").and(isMethod()),
+          getClass().getName() + "$Start",
+          getClass().getName() + "$StartContextPropagationAdvice");
+    }
     transformer.applyAdvice(named("cancel").and(isMethod()), getClass().getName() + "$Cancel");
     transformer.applyAdvice(
         named("request")
@@ -47,6 +57,11 @@ public final class ClientCallImplInstrumentation
             .and(takesArguments(int.class))
             .or(isMethod().and(named("halfClose").and(takesArguments(0)))),
         getClass().getName() + "$ActivateSpan");
+    if (LogicalTasks.CONFIGURED) {
+      transformer.applyAdvice(
+          named("request").and(isMethod()).and(takesArguments(int.class)),
+          getClass().getName() + "$RequestLogicalTask");
+    }
     transformer.applyAdvice(
         named("sendMessage").and(isMethod()), getClass().getName() + "$SendMessage");
     transformer.applyAdvice(
@@ -108,6 +123,32 @@ public final class ClientCallImplInstrumentation
     }
   }
 
+  /**
+   * CPA only: forks the call's remote call task from the task that issues it. Its listener's
+   * callbacks run in it, so transport threads do not run the issuing task.
+   */
+  public static final class StartLogicalTask {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static void before(
+        @Advice.This ClientCall<?, ?> call,
+        @Advice.FieldValue("method") MethodDescriptor<?, ?> method) {
+      if (!LogicalTasks.hasLiveTraces()) {
+        return;
+      }
+      AgentSpan span = InstrumentationContext.get(ClientCall.class, AgentSpan.class).get(call);
+      if (span != null) {
+        // the call span is a child of the issuing context: same trace, and the issuer's task
+        LogicalTask task =
+            LogicalTasks.forkRemoteCall(span, GrpcClientDecorator.remoteCallType(method));
+        if (task != null) {
+          InstrumentationContext.get(
+                  GrpcClientDecorator.CLIENT_CALL_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+              .put(call, task);
+        }
+      }
+    }
+  }
+
   public static final class ActivateSpan {
     @Advice.OnMethodEnter
     public static ContextScope before(@Advice.This ClientCall<?, ?> call) {
@@ -122,6 +163,22 @@ public final class ClientCallImplInstrumentation
     public static void after(@Advice.Enter ContextScope scope) {
       if (null != scope) {
         scope.close();
+      }
+    }
+  }
+
+  /** CPA only: a consumer's flow-control request gates the call's next message. */
+  public static final class RequestLogicalTask {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static void before(@Advice.This ClientCall<?, ?> call) {
+      if (LogicalTasks.mayRunSampledTask()) {
+        Object task =
+            InstrumentationContext.get(
+                    GrpcClientDecorator.CLIENT_CALL_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+                .get(call);
+        if (task != null) {
+          LogicalTasks.onRemoteCallRequest((LogicalTask) task);
+        }
       }
     }
   }

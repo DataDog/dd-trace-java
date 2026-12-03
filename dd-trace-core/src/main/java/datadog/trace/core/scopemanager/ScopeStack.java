@@ -183,6 +183,14 @@ final class ScopeStack {
     } else {
       segment = task != null && task.ownsSegments() ? task : null;
     }
+    if (segment != null
+        && openSegment != null
+        && segment != openSegment
+        && segment.id() == openSegment.id()
+        && segment.isRemoteCall()) {
+      // a delivery run inside the drain run of the same remote call: the open segment continues
+      segment = openSegment;
+    }
     if (segment != null && segment == waitingTask) {
       // back on top mid-wait (a task run while waiting ended, or a remount): still blocked
       segment = null;

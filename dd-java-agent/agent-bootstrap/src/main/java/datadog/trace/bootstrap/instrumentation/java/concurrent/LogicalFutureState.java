@@ -9,6 +9,8 @@ import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import javax.annotation.Nullable;
@@ -171,21 +173,123 @@ public final class LogicalFutureState {
   }
 
   /**
-   * Ends the CPA wait of {@code waiting} on {@code future}: the edges its state describes (one per
-   * join input, else one COMPLETE from its producer) into the waiting task, stamped at wake, then
-   * its segment reopens. No edge for a future without a known producer or not done (timeout).
+   * Starts the CPA wait of {@code waiting} on the pending {@code future}. A future nothing
+   * describes (a promise completed by application code), and each pending input of a join that
+   * nothing describes, gets a {@link Waiter}: it names the completer's task when the future
+   * completes, so the waiting task gets that edge instead of none (a promise) or one from 0 at wake
+   * (an input).
+   *
+   * @return the token to pass to {@link #onWaitEnd}: {@code waiting}, or a {@link WaitWatch} of the
+   *     futures a Waiter now covers
    */
-  public static void onWaitEnd(
+  public static Object onWaitStart(
       ContextStore<CompletableFuture, LogicalFutureState> store,
       CompletableFuture<?> future,
       LogicalTask waiting) {
     try {
-      if (isDone(future)) {
-        emitKnown(store, waiting.trace(), future, waiting.id(), COMPLETE, 0);
+      LogicalTraceState trace = waiting.trace();
+      LogicalFutureState state = store.get(future);
+      if (state == null) {
+        Waiter.register(store, trace, future, waiting.id(), COMPLETE, 0);
+        return new WaitWatch(waiting, future, null);
+      }
+      List<CompletableFuture<?>> inputs = state.watchPendingInputs(store, trace, waiting.id());
+      return inputs != null ? new WaitWatch(waiting, null, inputs) : waiting;
+    } catch (RuntimeException e) {
+      return waiting; // the wait must still end through onWaitEnd
+    }
+  }
+
+  /**
+   * Returns the waiting task of an {@link #onWaitStart} token, or {@code null} for another token.
+   */
+  @Nullable
+  public static LogicalTask waitingTask(@Nullable Object token) {
+    if (token instanceof WaitWatch) {
+      return ((WaitWatch) token).waiting;
+    }
+    return token instanceof LogicalTask ? (LogicalTask) token : null;
+  }
+
+  /**
+   * Ends the CPA wait of the {@link #onWaitStart} token {@code token} on {@code future}: the edges
+   * its state describes (one per join input, else one COMPLETE from its producer) into the waiting
+   * task, stamped at wake, then its segment reopens. Futures a Waiter covers get no edge here. No
+   * edge for a future without a known producer or not done (timeout).
+   */
+  public static void onWaitEnd(
+      ContextStore<CompletableFuture, LogicalFutureState> store,
+      CompletableFuture<?> future,
+      Object token) {
+    LogicalTask waiting = waitingTask(token);
+    if (waiting == null) {
+      return;
+    }
+    try {
+      WaitWatch watch = token instanceof WaitWatch ? (WaitWatch) token : null;
+      if (isDone(future) && (watch == null || watch.future != future)) {
+        emitKnown(
+            store,
+            waiting.trace(),
+            future,
+            waiting.id(),
+            COMPLETE,
+            0,
+            watch != null ? watch.inputs : null);
       }
     } finally {
       LogicalTasks.endWait(waiting);
     }
+  }
+
+  /** {@link #onWaitStart} token of a wait whose future or join inputs a {@link Waiter} covers. */
+  static final class WaitWatch {
+    final LogicalTask waiting;
+    // the waited future itself, when it is covered
+    @Nullable final CompletableFuture<?> future;
+    // the covered inputs of the waited join
+    @Nullable final List<CompletableFuture<?>> inputs;
+
+    WaitWatch(
+        LogicalTask waiting,
+        @Nullable CompletableFuture<?> future,
+        @Nullable List<CompletableFuture<?>> inputs) {
+      this.waiting = waiting;
+      this.future = future;
+      this.inputs = inputs;
+    }
+  }
+
+  /**
+   * Registers a {@link Waiter} into {@code toTaskId} on each pending input of this join that
+   * nothing describes; returns those inputs, or {@code null} for none or no join of {@code trace}.
+   */
+  @Nullable
+  private List<CompletableFuture<?>> watchPendingInputs(
+      ContextStore<CompletableFuture, LogicalFutureState> store,
+      LogicalTraceState expected,
+      int toTaskId) {
+    WeakReference<CompletableFuture<?>>[] refs;
+    byte kind;
+    synchronized (this) {
+      if (trace != expected || joinTasks == null || joinRefs == null) {
+        return null;
+      }
+      refs = joinRefs;
+      kind = joinKind;
+    }
+    List<CompletableFuture<?>> watched = null;
+    for (WeakReference<CompletableFuture<?>> ref : refs) {
+      CompletableFuture<?> input = ref != null ? ref.get() : null;
+      if (input != null && store.get(input) == null && !isDone(input)) {
+        Waiter.register(store, expected, input, toTaskId, kind, 1);
+        if (watched == null) {
+          watched = new ArrayList<>();
+        }
+        watched.add(input);
+      }
+    }
+    return watched;
   }
 
   /** Emits the edges from {@code input} into {@code toTaskId}, now or once the input completes. */
@@ -201,7 +305,7 @@ public final class LogicalFutureState {
       return;
     }
     CompletableFuture<?> future = (CompletableFuture<?>) input;
-    if (emitKnown(store, trace, future, toTaskId, kind, depth)) {
+    if (emitKnown(store, trace, future, toTaskId, kind, depth, null)) {
       return;
     }
     if (isDone(future)) {
@@ -211,14 +315,18 @@ public final class LogicalFutureState {
     }
   }
 
-  /** Emits the edges that the state of {@code future} describes; false if it describes none. */
+  /**
+   * Emits the edges that the state of {@code future} describes, leaving out the join inputs in
+   * {@code covered} (a Waiter emits theirs); false if it describes none.
+   */
   private static boolean emitKnown(
       ContextStore<CompletableFuture, LogicalFutureState> store,
       LogicalTraceState trace,
       CompletableFuture<?> future,
       int toTaskId,
       byte kind,
-      int depth) {
+      int depth,
+      @Nullable List<CompletableFuture<?>> covered) {
     LogicalFutureState state = store.get(future);
     if (state == null) {
       return false;
@@ -249,7 +357,9 @@ public final class LogicalFutureState {
       for (int i = 0; i < tasks.length; i++) {
         CompletableFuture<?> input = refs != null && refs[i] != null ? refs[i].get() : null;
         if (input != null) {
-          emitInput(store, trace, input, toTaskId, inputKind, depth + 1);
+          if (covered == null || !containsIdentity(covered, input)) {
+            emitInput(store, trace, input, toTaskId, inputKind, depth + 1);
+          }
         } else {
           trace.emitEdge(tasks[i], toTaskId, inputKind);
         }
@@ -273,6 +383,15 @@ public final class LogicalFutureState {
     if (stage != 0) {
       trace.emitEdge(stage, toTaskId, kind);
       return true;
+    }
+    return false;
+  }
+
+  private static boolean containsIdentity(List<CompletableFuture<?>> list, CompletableFuture<?> f) {
+    for (CompletableFuture<?> x : list) {
+      if (x == f) {
+        return true;
+      }
     }
     return false;
   }
@@ -391,7 +510,7 @@ public final class LogicalFutureState {
     @Override
     public void accept(Object value, Throwable error) {
       // a compose's relayed future is known by now
-      if (emitKnown(store, trace, future, toTaskId, kind, depth)) {
+      if (emitKnown(store, trace, future, toTaskId, kind, depth, null)) {
         return;
       }
       LogicalTask completer =

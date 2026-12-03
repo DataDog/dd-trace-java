@@ -13,6 +13,8 @@ import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import io.grpc.Status;
 import io.grpc.internal.ClientStreamListener;
 import net.bytebuddy.asm.Advice;
@@ -28,6 +30,10 @@ public class ClientStreamListenerImplInstrumentation
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(isConstructor(), getClass().getName() + "$Construct");
+    if (LogicalTasks.CONFIGURED) {
+      transformer.applyAdvice(isConstructor(), getClass().getName() + "$ConstructLogicalTask");
+      transformer.applyAdvice(named("closed"), getClass().getName() + "$RecordClose");
+    }
     transformer.applyAdvice(
         named("exceptionThrown")
             .and(takesArgument(0, named("io.grpc.Status")))
@@ -45,6 +51,51 @@ public class ClientStreamListenerImplInstrumentation
       AgentSpan span = activeSpan();
       if (null != span) {
         InstrumentationContext.get(ClientStreamListener.class, AgentSpan.class).put(listener, span);
+      }
+    }
+  }
+
+  /** CPA only: the listener's callbacks run in the remote call task of its call. */
+  public static final class ConstructLogicalTask {
+    @Advice.OnMethodExit(suppress = Throwable.class)
+    public static void capture(
+        @Advice.This ClientStreamListener listener, @Advice.FieldValue("this$0") Object call) {
+      Object task =
+          InstrumentationContext.get(
+                  GrpcClientDecorator.CLIENT_CALL_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+              .get(call);
+      if (task != null) {
+        InstrumentationContext.get(
+                GrpcClientDecorator.LISTENER_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+            .put(listener, task);
+      }
+    }
+  }
+
+  /**
+   * CPA only: the transport closes a sampled call in its call task, so the close delivery it
+   * schedules (the observer's {@code onClose}, which completes the caller's futures) runs in the
+   * call, and the consumer gets its edge from the call instead of from no task.
+   */
+  public static final class RecordClose {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static ContextScope before(@Advice.This ClientStreamListener listener) {
+      Object call =
+          InstrumentationContext.get(
+                  GrpcClientDecorator.LISTENER_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+              .get(listener);
+      if (call == null) {
+        return null;
+      }
+      AgentSpan span =
+          InstrumentationContext.get(ClientStreamListener.class, AgentSpan.class).get(listener);
+      return span != null ? LogicalTasks.attachRemoteCall(span, (LogicalTask) call) : null;
+    }
+
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void after(@Advice.Enter ContextScope scope) {
+      if (null != scope) {
+        scope.close();
       }
     }
   }
@@ -74,6 +125,16 @@ public class ClientStreamListenerImplInstrumentation
       AgentSpan span =
           InstrumentationContext.get(ClientStreamListener.class, AgentSpan.class).get(listener);
       if (span != null) {
+        if (LogicalTasks.CONFIGURED) {
+          Object call =
+              InstrumentationContext.get(
+                      GrpcClientDecorator.LISTENER_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+                  .get(listener);
+          if (call != null) {
+            ((LogicalTask) call).markRemoteOutput();
+            return LogicalTasks.attachRemoteCall(span, (LogicalTask) call);
+          }
+        }
         return activateSpan(span);
       }
       return null;
@@ -102,6 +163,15 @@ public class ClientStreamListenerImplInstrumentation
       AgentSpan span =
           InstrumentationContext.get(ClientStreamListener.class, AgentSpan.class).get(listener);
       if (span != null) {
+        if (LogicalTasks.CONFIGURED) {
+          Object call =
+              InstrumentationContext.get(
+                      GrpcClientDecorator.LISTENER_IMPL, GrpcClientDecorator.LOGICAL_TASK)
+                  .get(listener);
+          if (call != null) {
+            return LogicalTasks.attachRemoteCall(span, (LogicalTask) call);
+          }
+        }
         return activateSpan(span);
       }
       return null;

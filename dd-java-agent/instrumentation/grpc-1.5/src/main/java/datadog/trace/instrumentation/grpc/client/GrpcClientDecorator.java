@@ -19,6 +19,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.InstrumentationTags;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.ClientDecorator;
@@ -55,6 +56,27 @@ public class GrpcClientDecorator extends ClientDecorator {
           });
 
   private static final DDCache<String, String> RPC_SERVICE_CACHE = DDCaches.newFixedSizeCache(64);
+
+  /** Context store keys and value of the CPA remote call task of a sampled call. */
+  public static final String CLIENT_CALL_IMPL = "io.grpc.internal.ClientCallImpl";
+
+  public static final String LISTENER_IMPL =
+      "io.grpc.internal.ClientCallImpl$ClientStreamListenerImpl";
+  public static final String LOGICAL_TASK =
+      "datadog.trace.bootstrap.instrumentation.api.LogicalTask";
+
+  private static final DDCache<String, String> REMOTE_CALL_TYPES = DDCaches.newFixedSizeCache(64);
+
+  /**
+   * Returns the CPA task type of a call of {@code method}, e.g. {@code
+   * remote:grpc:UNARY:pkg.Service/Method}: the service comes before the {@code /}.
+   */
+  public static String remoteCallType(MethodDescriptor<?, ?> method) {
+    final MethodDescriptor.MethodType type = method.getType();
+    return REMOTE_CALL_TYPES.computeIfAbsent(
+        method.getFullMethodName(),
+        name -> LogicalTasks.REMOTE_CALL_PREFIX + "grpc:" + type + ":" + name);
+  }
 
   public UTF8BytesString requestMessageType(MethodDescriptor<?, ?> method) {
     return messageType(method.getRequestMarshaller());

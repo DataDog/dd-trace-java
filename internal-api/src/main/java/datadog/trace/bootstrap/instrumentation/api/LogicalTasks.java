@@ -40,6 +40,12 @@ public final class LogicalTasks implements LogicalTaskApi {
   public static final boolean INLINE_DETACHED =
       CONFIGURED && Config.get().isProfilingCpaInlineDetachedActivations();
 
+  /**
+   * Task type prefix of a remote call task, one per call to another service, e.g. {@code
+   * remote:grpc:UNARY:pkg.Service/Method}. The analyzer reports its waits as remote time.
+   */
+  public static final String REMOTE_CALL_PREFIX = "remote:";
+
   /** JVM-wide cap on newly sampled traces per second. */
   static final int MAX_TRACES_PER_SECOND = 10;
 
@@ -55,6 +61,20 @@ public final class LogicalTasks implements LogicalTaskApi {
           (ForkJoinTask.class.isAssignableFrom(type)
                   && type.getName().startsWith("java.util.stream."))
               || type.getName().startsWith(VIRTUAL_THREAD_LAMBDA));
+
+  /**
+   * Runnables that deliver a remote call's callbacks on the application's executor: the drain of
+   * grpc-java's call executor and the listener deliveries it runs. Forked inside a call, they run
+   * as the call ({@link LogicalTask#describe}), not as a task per message.
+   */
+  private static final ClassValue<Boolean> REMOTE_CALL_RUN_TYPES =
+      GenericClassValue.of(type -> {
+        String name = type.getName();
+        return name.equals("io.grpc.internal.SerializingExecutor")
+            || name.equals(
+                "io.grpc.internal.ClientCallImpl$ClientStreamListenerImpl$1MessagesAvailable")
+            || name.equals("io.grpc.internal.ClientCallImpl$ClientStreamListenerImpl$1MessageRead");
+      });
 
   /**
    * Sampled traces that have not ended: their root has not finished, their TTL has not passed when
@@ -400,6 +420,64 @@ public final class LogicalTasks implements LogicalTaskApi {
     return collector != null ? collector.getLogicalTraceState() : null;
   }
 
+  /**
+   * Forks the task of a remote call that the task of {@code context} issues: a FORK edge from that
+   * task, type {@code taskType} (starting with {@link #REMOTE_CALL_PREFIX}). Its readiness is
+   * unknown: it waits on the remote service, not in a queue. Its callbacks run in it ({@link
+   * #attachRemoteCall}).
+   *
+   * @return the call task, inline past its parent's child cap; {@code null} when {@code context} is
+   *     not of a live sampled trace or the trace records no more tasks
+   */
+  @Nullable
+  public static LogicalTask forkRemoteCall(Context context, String taskType) {
+    LogicalTasks engine = active();
+    LogicalTraceState trace = engine != null ? traceOf(context) : null;
+    if (trace == null || trace.isExpired()) {
+      return null;
+    }
+    LogicalTask call = engine.fork(context, trace);
+    if (call != null) {
+      call.describeRemoteCall(taskType);
+    }
+    return call;
+  }
+
+  /**
+   * {@link #forkRemoteCall(Context, String)} from the calling thread's context with the call's
+   * {@code span} added: the span's trace, and the task of the context that issues the call.
+   */
+  @Nullable
+  public static LogicalTask forkRemoteCall(AgentSpan span, String taskType) {
+    return forkRemoteCall(Context.current().with(span), taskType);
+  }
+
+  /**
+   * Attaches {@code span} on the calling thread to run a callback of the remote call {@code call}:
+   * the span is the active one, as {@code activateSpan} makes it, and the work runs in the call's
+   * task instead of the task the span was created in.
+   */
+  public static ContextScope attachRemoteCall(AgentSpan span, LogicalTask call) {
+    return Context.current().with(span).with(LogicalTask.CONTEXT_KEY, call).attach();
+  }
+
+  /**
+   * The calling thread's task asks the remote call {@code call} for more messages (flow control).
+   * Once the call delivered a message, a request from another task gates it: a JOIN_AND edge from
+   * that task into the call, so the time the call waited for the request is not remote time. The
+   * initial request, and requests the call's own deliveries make (automatic flow control), add
+   * none.
+   */
+  public static void onRemoteCallRequest(LogicalTask call) {
+    if (!call.hasRemoteOutput()) {
+      return;
+    }
+    LogicalTask current = currentTask();
+    if (current != null && current.trace() == call.trace() && current.id() != call.id()) {
+      call.trace().emitEdge(current.id(), call.id(), LogicalTaskSink.JOIN_AND);
+    }
+  }
+
   /** Names the task carried by {@code continuation} after the object it was captured for. */
   public static void describe(ContextContinuation continuation, Object task) {
     if (CONFIGURED && continuation instanceof LogicalTask.Holder && task != null) {
@@ -722,6 +800,11 @@ public final class LogicalTasks implements LogicalTaskApi {
   /** Returns the stable, address-free type name recorded as {@code taskType}. */
   public static String taskType(Class<?> type) {
     return TASK_TYPES.get(type);
+  }
+
+  /** Deliveries of a remote call run as the call; see {@link #REMOTE_CALL_RUN_TYPES}. */
+  static boolean runsInRemoteCall(Class<?> type) {
+    return REMOTE_CALL_RUN_TYPES.get(type);
   }
 
   /**
