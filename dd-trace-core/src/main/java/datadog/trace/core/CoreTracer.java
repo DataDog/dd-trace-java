@@ -356,7 +356,10 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
             sink,
             config.getProfilingCpaSampleRate(),
             config.getProfilingCpaBudget(),
-            SECONDS.toNanos(config.getProfilingCpaTtl()));
+            SECONDS.toNanos(config.getProfilingCpaTtl()),
+            config.getProfilingCpaBudgetMax(),
+            config.getProfilingCpaBudgetExtraRate(),
+            config.getProfilingCpaBudgetExtraChunk());
     engine.bindThreadHooks(scopeManager);
     LogicalTasks.install(engine);
     engine.startSweep();

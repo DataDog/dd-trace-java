@@ -279,6 +279,27 @@ public final class ProfilingConfig {
 
   public static final int PROFILING_CPA_BUDGET_DEFAULT = 2000;
 
+  /**
+   * Most CPA events a sampled trace may emit with extra budget drawn while it is still running; at
+   * or below {@code profiling.cpa.budget} the budget is fixed.
+   */
+  public static final String PROFILING_CPA_BUDGET_MAX = "profiling.cpa.budget.max";
+
+  public static final int PROFILING_CPA_BUDGET_MAX_DEFAULT = 20000;
+
+  /**
+   * CPA events per second that all running traces of the JVM together may draw as extra budget (a
+   * token bucket holding one second); 0 keeps the budget fixed.
+   */
+  public static final String PROFILING_CPA_BUDGET_EXTRA_RATE = "profiling.cpa.budget.extra.rate";
+
+  public static final int PROFILING_CPA_BUDGET_EXTRA_RATE_DEFAULT = 10000;
+
+  /** Events a running trace draws at once from the extra budget. */
+  public static final String PROFILING_CPA_BUDGET_EXTRA_CHUNK = "profiling.cpa.budget.extra.chunk";
+
+  public static final int PROFILING_CPA_BUDGET_EXTRA_CHUNK_DEFAULT = 500;
+
   /** Seconds after which a sampled trace stops emitting CPA events. */
   public static final String PROFILING_CPA_TTL = "profiling.cpa.ttl";
 

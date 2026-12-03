@@ -147,16 +147,43 @@ public final class LogicalTasks implements LogicalTaskApi {
   final LogicalTaskSink sink;
   private final double sampleRate;
   private final int budget;
+  private final int maxBudget;
+  private final int extraChunk;
+  @Nullable private final ExtraBudget extra;
   private final long ttlNanos;
   private final AtomicLong windowStart;
   private final AtomicInteger windowCount = new AtomicInteger();
   private volatile ThreadHooks threadHooks;
   @Nullable private volatile AgentTaskScheduler.Scheduled<LogicalTasks> sweepTask;
 
+  /** Creates an engine whose traces keep their starting budget. */
   public LogicalTasks(LogicalTaskSink sink, double sampleRate, int budget, long ttlNanos) {
+    this(sink, sampleRate, budget, ttlNanos, budget, 0, 0);
+  }
+
+  /**
+   * Creates an engine whose running traces may draw more than {@code budget}, up to {@code
+   * maxBudget} events each, in chunks of {@code extraChunk} from a bucket of {@code
+   * extraRatePerSecond} events per second shared by the JVM. A rate or chunk of 0, or a maximum not
+   * above the budget, keeps the budget fixed.
+   */
+  public LogicalTasks(
+      LogicalTaskSink sink,
+      double sampleRate,
+      int budget,
+      long ttlNanos,
+      int maxBudget,
+      int extraRatePerSecond,
+      int extraChunk) {
     this.sink = sink;
     this.sampleRate = sampleRate;
     this.budget = budget;
+    this.maxBudget = maxBudget;
+    this.extraChunk = extraChunk;
+    this.extra =
+        extraRatePerSecond > 0 && extraChunk > 0 && maxBudget > budget
+            ? new ExtraBudget(extraRatePerSecond, extraChunk, System.nanoTime())
+            : null;
     this.ttlNanos = ttlNanos;
     this.windowStart = new AtomicLong(System.nanoTime());
   }
@@ -353,7 +380,14 @@ public final class LogicalTasks implements LogicalTaskApi {
     }
     LogicalTraceState trace =
         new LogicalTraceState(
-            sink, localRootSpanId, nowNanos + ttlNanos, budget, sink.currentTicks());
+            sink,
+            localRootSpanId,
+            nowNanos + ttlNanos,
+            budget,
+            sink.currentTicks(),
+            extra,
+            maxBudget,
+            extraChunk);
     return trace.liveTrace.tracked ? trace : null;
   }
 

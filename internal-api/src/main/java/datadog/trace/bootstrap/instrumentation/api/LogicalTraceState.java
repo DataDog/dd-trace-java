@@ -2,11 +2,14 @@ package datadog.trace.bootstrap.instrumentation.api;
 
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.annotation.Nullable;
 
 /**
  * CPA state of one sampled local trace; unsampled traces have none. Emission stops once {@link
  * #budget} or {@link #deadlineNanos} runs out, bounding a trace whose context leaks; the trace
- * stops counting as live when its root finishes or a sweep finds it expired or unreachable.
+ * stops counting as live when its root finishes or a sweep finds it expired or unreachable. While
+ * its root is unfinished and it is unexpired, a trace whose budget runs out first draws more in
+ * chunks from the JVM's {@link ExtraBudget}, up to a hard maximum per trace.
  */
 public final class LogicalTraceState {
   /** Task id of the local root span's task. */
@@ -19,6 +22,18 @@ public final class LogicalTraceState {
 
   /** Remaining events; the root anchor uses a reserved slot so a full budget still closes. */
   final AtomicInteger budget;
+
+  /** The JVM-wide bucket extra budget is drawn from, or {@code null} for a fixed budget. */
+  @Nullable private final ExtraBudget extra;
+
+  /** Most slots this trace may hold in all, its own budget included. */
+  private final int maxBudget;
+
+  /** Slots drawn from {@link #extra} at once. */
+  private final int extraChunk;
+
+  /** Slots held in all: the starting budget and every chunk drawn; guarded by {@code this}. */
+  private int slotsHeld;
 
   /** Set once the budget refused an event or a task; flags the root anchor. */
   private volatile boolean budgetExhausted;
@@ -45,23 +60,76 @@ public final class LogicalTraceState {
       long deadlineNanos,
       int budget,
       long rootStartTicks) {
+    this(sink, localRootSpanId, deadlineNanos, budget, rootStartTicks, null, budget, 0);
+  }
+
+  LogicalTraceState(
+      LogicalTaskSink sink,
+      long localRootSpanId,
+      long deadlineNanos,
+      int budget,
+      long rootStartTicks,
+      @Nullable ExtraBudget extra,
+      int maxBudget,
+      int extraChunk) {
     this.sink = sink;
     this.localRootSpanId = localRootSpanId;
     this.deadlineNanos = deadlineNanos;
     this.budget = new AtomicInteger(budget);
+    this.slotsHeld = budget;
+    this.extra = extra;
+    this.maxBudget = maxBudget;
+    this.extraChunk = extraChunk;
     this.rootStartTicks = rootStartTicks;
     this.rootTask = LogicalTask.root(this);
     this.rootInlineView = LogicalTask.inlineUnder(rootTask);
     this.liveTrace = LogicalTasks.onTraceStarted(this);
   }
 
-  /** Consumes one budget slot; returns whether the caller may emit one event. */
+  /**
+   * Consumes one budget slot; returns whether the caller may emit one event. A call that finds the
+   * budget spent first tries to draw a chunk ({@link #drawExtra}); only a refused draw leaves the
+   * budget as it was, without this call's slot, and flags the trace.
+   */
   boolean tryEmit() {
-    if (budget.decrementAndGet() <= 0) {
-      budgetExhausted = true;
-      return false;
+    int left = budget.decrementAndGet();
+    while (left <= 0) {
+      if (!drawExtra()) {
+        budget.incrementAndGet();
+        markBudgetExhausted();
+        return false;
+      }
+      left = budget.get();
     }
     return System.nanoTime() < deadlineNanos;
+  }
+
+  /**
+   * Adds one chunk to the budget for a trace that is still running: root unfinished, unexpired,
+   * under {@link #maxBudget}, and the JVM's bucket holds the chunk. Returns whether the budget now
+   * has slots (a racing thread may have drawn them first).
+   */
+  private boolean drawExtra() {
+    ExtraBudget bucket = extra;
+    if (bucket == null || liveTrace.isEnded() || isExpired()) {
+      return false;
+    }
+    synchronized (this) {
+      if (budget.get() > 1) {
+        return true;
+      }
+      int chunk = Math.min(extraChunk, maxBudget - slotsHeld);
+      if (chunk <= 0 || !bucket.take(chunk, System.nanoTime())) {
+        return false;
+      }
+      slotsHeld += chunk;
+      budget.addAndGet(chunk);
+      return true;
+    }
+  }
+
+  private void markBudgetExhausted() {
+    budgetExhausted = true;
   }
 
   /** Whether the deadline passed: late events of the trace are dropped. */
@@ -71,7 +139,7 @@ public final class LogicalTraceState {
 
   /** Returns whether a later {@link #tryEmit()} can still succeed. */
   boolean isLive() {
-    return budget.get() > 1 && System.nanoTime() < deadlineNanos;
+    return (budget.get() > 1 || drawExtra()) && System.nanoTime() < deadlineNanos;
   }
 
   /** {@link #isLive()} for a new task, which is not recorded when this returns {@code false}. */
@@ -80,7 +148,7 @@ public final class LogicalTraceState {
       return true;
     }
     if (budget.get() <= 1) {
-      budgetExhausted = true;
+      markBudgetExhausted();
     }
     return false;
   }

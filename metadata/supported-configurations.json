@@ -2985,6 +2985,30 @@
         "aliases": []
       }
     ],
+    "DD_PROFILING_CPA_BUDGET_EXTRA_CHUNK": [
+      {
+        "version": "A",
+        "type": "int",
+        "default": "500",
+        "aliases": []
+      }
+    ],
+    "DD_PROFILING_CPA_BUDGET_EXTRA_RATE": [
+      {
+        "version": "A",
+        "type": "int",
+        "default": "10000",
+        "aliases": []
+      }
+    ],
+    "DD_PROFILING_CPA_BUDGET_MAX": [
+      {
+        "version": "A",
+        "type": "int",
+        "default": "20000",
+        "aliases": []
+      }
+    ],
     "DD_PROFILING_CPA_COALESCE_SEGMENTS": [
       {
         "version": "A",
