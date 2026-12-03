@@ -38,6 +38,9 @@ public final class LogicalTraceState {
   /** Set once the budget refused an event or a task; flags the root anchor. */
   private volatile boolean budgetExhausted;
 
+  /** Ticks when the budget first refused something, 0 before; the root anchor tells it. */
+  private volatile long truncatedAtTicks;
+
   /** Last minted task id; ids are per-trace and monotonic from {@link #ROOT_TASK_ID}. */
   final AtomicInteger nextTaskId = new AtomicInteger(ROOT_TASK_ID);
 
@@ -128,7 +131,11 @@ public final class LogicalTraceState {
     }
   }
 
+  /** Flags the trace and stamps the first refusal, which the root anchor tells. */
   private void markBudgetExhausted() {
+    if (truncatedAtTicks == 0) {
+      truncatedAtTicks = sink.currentTicks();
+    }
     budgetExhausted = true;
   }
 
@@ -156,6 +163,11 @@ public final class LogicalTraceState {
   /** Whether the budget refused an event or a task; a refusal past the deadline does not count. */
   boolean budgetExhausted() {
     return budgetExhausted;
+  }
+
+  /** Ticks of the first refusal that flagged the trace, 0 if none did. */
+  long truncatedAtTicks() {
+    return truncatedAtTicks;
   }
 
   void addSummary(LogicalTask summary) {
@@ -200,7 +212,13 @@ public final class LogicalTraceState {
           localRootSpanId, completerTaskId, ROOT_TASK_ID, LogicalTaskSink.COMPLETE);
     }
     sink.recordRootAnchor(
-        localRootSpanId, spanId, taskType, rootStartTicks, endTicks, budgetExhausted);
+        localRootSpanId,
+        spanId,
+        taskType,
+        rootStartTicks,
+        endTicks,
+        budgetExhausted,
+        truncatedAtTicks);
     return true;
   }
 

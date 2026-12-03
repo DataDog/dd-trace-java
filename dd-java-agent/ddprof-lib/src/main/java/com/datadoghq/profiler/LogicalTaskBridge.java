@@ -191,9 +191,31 @@ public final class LogicalTaskBridge {
       long startTicks,
       long endTicks,
       boolean budgetExhausted) {
+    recordRootAnchor(localRootSpanId, spanId, taskType, startTicks, endTicks, budgetExhausted, 0L);
+  }
+
+  /**
+   * Records the root task's anchor like {@link #recordRootAnchor(long, long, String, long, long,
+   * boolean)}. An anchor that carries the budget-exhausted flag has the tick of the first refused
+   * event, {@code truncatedAtTicks}, as its ready time (the anchor is otherwise ready at its
+   * start): the trace is partial from then. A 0 or out-of-range tick is clamped into {@code
+   * [startTicks, endTicks]}, and 0 reads as unknown, which leaves the start.
+   */
+  public void recordRootAnchor(
+      long localRootSpanId,
+      long spanId,
+      String taskType,
+      long startTicks,
+      long endTicks,
+      boolean budgetExhausted,
+      long truncatedAtTicks) {
     int flags = FLAG_ANCHOR | FLAG_READY_KNOWN;
+    long readyTicks = startTicks;
     if (budgetExhausted && BUDGET_FLAG_SUPPORTED) {
       flags |= FLAG_BUDGET_EXHAUSTED;
+      if (truncatedAtTicks > 0) {
+        readyTicks = Math.max(startTicks, Math.min(truncatedAtTicks, endTicks));
+      }
     }
     recordLogicalTask(
         localRootSpanId,
@@ -201,7 +223,7 @@ public final class LogicalTaskBridge {
         ROOT_TASK_ID,
         taskType,
         "",
-        startTicks,
+        readyTicks,
         startTicks,
         endTicks,
         (byte) flags);
