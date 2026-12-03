@@ -39,6 +39,7 @@ import org.slf4j.LoggerFactory;
 public class AppSecSystem {
 
   private static final Logger log = LoggerFactory.getLogger(AppSecSystem.class);
+  private static final Object LIFECYCLE_LOCK = new Object();
   private static final AtomicBoolean STARTED = new AtomicBoolean();
   private static final Map<AppSecModule, String> STARTED_MODULES_INFO = new HashMap<>();
   private static AppSecConfigServiceImpl APP_SEC_CONFIG_SERVICE;
@@ -49,18 +50,20 @@ public class AppSecSystem {
   private static final AtomicBoolean API_SECURITY_INITIALIZED = new AtomicBoolean(false);
   private static volatile ApiSecuritySampler API_SECURITY_SAMPLER = new ApiSecuritySampler.NoOp();
 
-  public static synchronized void start(SubscriptionService gw, SharedCommunicationObjects sco) {
-    if (isStarted()) {
-      return;
-    }
-    try {
-      doStart(gw, sco);
-    } catch (AbortStartupException ase) {
-      throw ase;
-    } catch (RuntimeException | Error e) {
-      StandardizedLogging.appSecStartupError(log, e);
-      setActive(false);
-      throw new AbortStartupException(e);
+  public static void start(SubscriptionService gw, SharedCommunicationObjects sco) {
+    synchronized (LIFECYCLE_LOCK) {
+      if (isStarted()) {
+        return;
+      }
+      try {
+        doStart(gw, sco);
+      } catch (AbortStartupException ase) {
+        throw ase;
+      } catch (RuntimeException | Error e) {
+        StandardizedLogging.appSecStartupError(log, e);
+        setActive(false);
+        throw new AbortStartupException(e);
+      }
     }
   }
 
@@ -133,20 +136,22 @@ public class AppSecSystem {
     }
   }
 
-  public static synchronized void stop() {
-    if (!STARTED.getAndSet(false)) {
-      return;
+  public static void stop() {
+    synchronized (LIFECYCLE_LOCK) {
+      if (!STARTED.getAndSet(false)) {
+        return;
+      }
+      REPLACEABLE_EVENT_PRODUCER = null;
+      final Runnable stop = STOP_SUBSCRIPTION_SERVICE;
+      if (stop != null) {
+        stop.run();
+        STOP_SUBSCRIPTION_SERVICE = null;
+        RESET_SUBSCRIPTION_SERVICE = null;
+      }
+      GATEWAY_BRIDGE = null;
+      Blocking.setBlockingService(BlockingService.NOOP);
+      APP_SEC_CONFIG_SERVICE.close();
     }
-    REPLACEABLE_EVENT_PRODUCER = null;
-    final Runnable stop = STOP_SUBSCRIPTION_SERVICE;
-    if (stop != null) {
-      stop.run();
-      STOP_SUBSCRIPTION_SERVICE = null;
-      RESET_SUBSCRIPTION_SERVICE = null;
-    }
-    GATEWAY_BRIDGE = null;
-    Blocking.setBlockingService(BlockingService.NOOP);
-    APP_SEC_CONFIG_SERVICE.close();
   }
 
   private static void loadModules(
