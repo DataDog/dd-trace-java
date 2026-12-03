@@ -93,19 +93,19 @@
 /dd-trace-core/src/*/*/datadog/trace/core/propagation                    @DataDog/apm-java @DataDog/apm-sdk-capabilities
 /dd-trace-core/src/*/*/datadog/trace/core/scopemanager                   @DataDog/apm-java @DataDog/apm-sdk-capabilities
 /dd-trace-core/src/*/*/opentelemetry/proto/                              @DataDog/apm-java @DataDog/apm-sdk-capabilities
-/internal-api/src/*/*/datadog/trace/api/flare/                           @DataDog/apm-java @DataDog/apm-sdk-capabilities
-/internal-api/src/*/*/datadog/trace/api/metrics/BaggageMetrics*          @DataDog/apm-java @DataDog/apm-sdk-capabilities
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/flare/                           @DataDog/apm-java @DataDog/apm-sdk-capabilities
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/metrics/BaggageMetrics*          @DataDog/apm-java @DataDog/apm-sdk-capabilities
 /dd-trace-api/src/*/*/datadog/trace/api/PropagationStyle*                @DataDog/apm-java @DataDog/apm-sdk-capabilities
 /dd-trace-api/src/*/*/datadog/trace/api/TracePropagation*                @DataDog/apm-java @DataDog/apm-sdk-capabilities
 /dd-trace-api/src/*/*/datadog/trace/api/sampling                         @DataDog/apm-java @DataDog/apm-sdk-capabilities
-/internal-api/src/*/*/datadog/trace/bootstrap                            @DataDog/apm-java @DataDog/apm-sdk-capabilities
-/internal-api/src/*/*/datadog/trace/bootstrap/instrumentation/api/http/  @DataDog/apm-java @DataDog/apm-sdk-capabilities
-/internal-api/src/*/*/datadog/trace/api/propagation/                     @DataDog/apm-java @DataDog/apm-sdk-capabilities
-/internal-api/src/*/*/datadog/trace/api/sampling                         @DataDog/apm-java @DataDog/apm-sdk-capabilities
-/internal-api/src/*/*/datadog/trace/api/scopemanager/                    @DataDog/apm-java @DataDog/apm-sdk-capabilities
+/internal-api/internal-api-common/src/*/*/datadog/trace/bootstrap                            @DataDog/apm-java @DataDog/apm-sdk-capabilities
+/internal-api/internal-api-common/src/*/*/datadog/trace/bootstrap/instrumentation/api/http/  @DataDog/apm-java @DataDog/apm-sdk-capabilities
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/propagation/                     @DataDog/apm-java @DataDog/apm-sdk-capabilities
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/sampling                         @DataDog/apm-java @DataDog/apm-sdk-capabilities
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/scopemanager/                    @DataDog/apm-java @DataDog/apm-sdk-capabilities
 /dd-trace-api/**/config/OtlpConfig*                                      @DataDog/apm-java @DataDog/apm-sdk-capabilities
-/internal-api/src/*/*/datadog/trace/api/telemetry/Otel*                  @DataDog/apm-java @DataDog/apm-sdk-capabilities
-/internal-api/src/*/*/datadog/trace/api/telemetry/Otlp*                  @DataDog/apm-java @DataDog/apm-sdk-capabilities
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/telemetry/Otel*                  @DataDog/apm-java @DataDog/apm-sdk-capabilities
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/telemetry/Otlp*                  @DataDog/apm-java @DataDog/apm-sdk-capabilities
 /utils/config-utils/                                                     @DataDog/apm-java @DataDog/apm-sdk-capabilities
 /utils/flare-utils/                                                      @DataDog/apm-java @DataDog/apm-sdk-capabilities
 
@@ -191,13 +191,13 @@
 /dd-smoke-tests/vertx-*/**/*Iast*                                   @DataDog/apm-java @DataDog/asm-java
 /dd-trace-api/src/*/*/datadog/trace/api/aiguard/                    @DataDog/apm-java @DataDog/asm-java
 /dd-trace-api/src/*/*/datadog/trace/api/EventTracker*               @DataDog/apm-java @DataDog/asm-java
-/internal-api/src/*/*/datadog/trace/api/gateway/                    @DataDog/apm-java @DataDog/asm-java
-/internal-api/src/*/*/datadog/trace/api/http/                       @DataDog/apm-java @DataDog/asm-java
-/internal-api/src/*/*/datadog/trace/api/telemetry/Login*            @DataDog/apm-java @DataDog/asm-java
-/internal-api/src/*/*/datadog/trace/api/telemetry/RuleType*         @DataDog/apm-java @DataDog/asm-java
-/internal-api/src/*/*/datadog/trace/api/telemetry/ScaReachability*  @DataDog/apm-java @DataDog/asm-java
-/internal-api/src/*/*/datadog/trace/api/UserIdCollectionMode*       @DataDog/apm-java @DataDog/asm-java
-/internal-api/src/*/*/datadog/trace/api/UserEventTrackingMode*      @DataDog/apm-java @DataDog/asm-java
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/gateway/                    @DataDog/apm-java @DataDog/asm-java
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/http/                       @DataDog/apm-java @DataDog/asm-java
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/telemetry/Login*            @DataDog/apm-java @DataDog/asm-java
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/telemetry/RuleType*         @DataDog/apm-java @DataDog/asm-java
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/telemetry/ScaReachability*  @DataDog/apm-java @DataDog/asm-java
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/UserIdCollectionMode*       @DataDog/apm-java @DataDog/asm-java
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/UserEventTrackingMode*      @DataDog/apm-java @DataDog/asm-java
 /telemetry/src/*/java/datadog/telemetry/sca/                        @DataDog/apm-java @DataDog/asm-java
 **/appsec/                                                          @DataDog/apm-java @DataDog/asm-java
 **/*CallSite*                                                       @DataDog/apm-java @DataDog/asm-java
@@ -266,7 +266,7 @@
 
 # Bootstrap and internal API blocking/RASP glue
 /dd-java-agent/agent-bootstrap/src/main/java/datadog/trace/bootstrap/blocking/                                      @DataDog/apm-java @DataDog/asm-java
-/internal-api/src/*/*/datadog/trace/bootstrap/instrumentation/api/java/lang/ProcessImplInstrumentationHelpers.java  @DataDog/apm-java @DataDog/asm-java
+/internal-api/internal-api-common/src/*/*/datadog/trace/bootstrap/instrumentation/api/java/lang/ProcessImplInstrumentationHelpers.java  @DataDog/apm-java @DataDog/asm-java
 
 # AppSec module - explicit rule so ownership does not depend only on the **/appsec/ wildcard
 /dd-java-agent/appsec/  @DataDog/apm-java @DataDog/asm-java
@@ -278,7 +278,7 @@
 /dd-smoke-tests/junit-console/                                                        @DataDog/apm-java @DataDog/ci-app-libraries
 /dd-smoke-tests/maven/                                                                @DataDog/apm-java @DataDog/ci-app-libraries
 /dd-trace-api/src/*/*/datadog/trace/api/DisableTestTrace*                             @DataDog/apm-java @DataDog/ci-app-libraries
-/internal-api/src/*/*/datadog/trace/api/git/                                          @DataDog/apm-java @DataDog/ci-app-libraries
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/git/                                          @DataDog/apm-java @DataDog/ci-app-libraries
 **/civisibility/                                                                      @DataDog/apm-java @DataDog/ci-app-libraries
 **/CiVisibility*                                                                      @DataDog/apm-java @DataDog/ci-app-libraries
 /dd-java-agent/instrumentation/**/civisibility/                                       @DataDog/apm-java @DataDog/ci-app-libraries @DataDog/apm-idm-java
@@ -296,12 +296,12 @@
 /dd-java-agent/instrumentation/maven                                                  @DataDog/apm-java @DataDog/ci-app-libraries @DataDog/apm-idm-java
 /dd-java-agent/instrumentation/weaver-0.9/                                            @DataDog/apm-java @DataDog/ci-app-libraries @DataDog/apm-idm-java
 /dd-trace-core/src/*/*/datadog/trace/common/writer/ddintake/DDIntakeMapperDiscovery*  @DataDog/apm-java @DataDog/ci-app-libraries @DataDog/ml-observability
-/internal-api/src/*/*/datadog/trace/api/intake/TrackType*                             @DataDog/apm-java @DataDog/ci-app-libraries @DataDog/ml-observability
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/intake/TrackType*                             @DataDog/apm-java @DataDog/ci-app-libraries @DataDog/ml-observability
 
 # @DataDog/debugger-java (Live Debugger)
 /dd-java-agent/agent-debugger/                                   @DataDog/apm-java @DataDog/debugger-java
 /dd-smoke-tests/debugger-integration-tests/                      @DataDog/apm-java @DataDog/debugger-java
-/internal-api/src/*/*/datadog/trace/api/debugger/                @DataDog/apm-java @DataDog/debugger-java
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/debugger/                @DataDog/apm-java @DataDog/debugger-java
 /dd-trace-api/**/config/DebuggerConfig*                          @DataDog/apm-java @DataDog/debugger-java
 /dd-java-agent/instrumentation/datadog/dynamic-instrumentation/  @DataDog/apm-java @DataDog/debugger-java @DataDog/apm-idm-java
 
@@ -311,7 +311,7 @@
 # @DataDog/data-streams-monitoring
 /dd-java-agent/instrumentation-testing/src/main/groovy/datadog/trace/agent/test/datastreams  @DataDog/apm-java @DataDog/data-streams-monitoring
 /dd-trace-core/src/*/*/datadog/trace/core/datastreams                                        @DataDog/apm-java @DataDog/data-streams-monitoring
-/internal-api/src/*/*/datadog/trace/api/datastreams                                          @DataDog/apm-java @DataDog/data-streams-monitoring
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/datastreams                                          @DataDog/apm-java @DataDog/data-streams-monitoring
 **/datastreams/                                                                              @DataDog/apm-java @DataDog/data-streams-monitoring
 **/DataStreams*                                                                              @DataDog/apm-java @DataDog/data-streams-monitoring
 **/dsmTest/**                                                                                @DataDog/apm-java @DataDog/data-streams-monitoring
@@ -354,9 +354,9 @@
 /dd-smoke-tests/crashtracking/                                                                          @DataDog/apm-java @DataDog/profiling-java
 /dd-smoke-tests/profiling-integration-tests/                                                            @DataDog/apm-java @DataDog/profiling-java
 /dd-trace-api/src/*/*/datadog/trace/api/profiling                                                       @DataDog/apm-java @DataDog/profiling-java
-/internal-api/src/*/*/datadog/trace/api/profiling                                                       @DataDog/apm-java @DataDog/profiling-java
-/internal-api/src/main/java/datadog/trace/api/EndpointCheckpointer.java                                 @DataDog/apm-java @DataDog/profiling-java
-/internal-api/src/main/java/datadog/trace/api/EndpointTracker.java                                      @DataDog/apm-java @DataDog/profiling-java
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/profiling                                                       @DataDog/apm-java @DataDog/profiling-java
+/internal-api/internal-api-common/src/main/java/datadog/trace/api/EndpointCheckpointer.java                                 @DataDog/apm-java @DataDog/profiling-java
+/internal-api/internal-api-common/src/main/java/datadog/trace/api/EndpointTracker.java                                      @DataDog/apm-java @DataDog/profiling-java
 /dd-trace-api/**/config/CrashTrackingConfig*                                                            @DataDog/apm-java @DataDog/profiling-java
 /dd-trace-api/**/config/ProfilingConfig*                                                                @DataDog/apm-java @DataDog/profiling-java
 /docs/manual_crash_tracking_setup.md                                                                    @DataDog/apm-java @DataDog/profiling-java
@@ -369,8 +369,8 @@
 /dd-trace-api/src/*/*/datadog/trace/api/llmobs/            @DataDog/apm-java @DataDog/ml-observability
 /dd-java-agent/agent-llmobs/                               @DataDog/apm-java @DataDog/ml-observability
 /dd-trace-core/src/*/*/datadog/trace/llmobs/               @DataDog/apm-java @DataDog/ml-observability
-/internal-api/src/*/*/datadog/trace/api/llmobs/            @DataDog/apm-java @DataDog/ml-observability
-/internal-api/src/*/*/datadog/trace/api/telemetry/LLMObs*  @DataDog/apm-java @DataDog/ml-observability
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/llmobs/            @DataDog/apm-java @DataDog/ml-observability
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/telemetry/LLMObs*  @DataDog/apm-java @DataDog/ml-observability
 /dd-trace-api/**/config/LlmObsConfig*                      @DataDog/apm-java @DataDog/ml-observability
 /dd-java-agent/instrumentation/openai-java/                @DataDog/apm-java @DataDog/ml-observability @DataDog/apm-idm-java
 
@@ -378,7 +378,7 @@
 /dd-java-agent/agent-bootstrap/src/*/*/datadog/trace/bootstrap/instrumentation/dbm/  @DataDog/apm-java @DataDog/database-monitoring @DataDog/apm-idm-java
 
 # @DataDog/rum
-/internal-api/src/*/*/datadog/trace/api/rum/  @DataDog/apm-java @DataDog/rum @DataDog/injection-platform
+/internal-api/internal-api-common/src/*/*/datadog/trace/api/rum/  @DataDog/apm-java @DataDog/rum @DataDog/injection-platform
 /dd-smoke-tests/rum/                          @DataDog/apm-java @DataDog/rum @DataDog/injection-platform
 /telemetry/src/*/*/datadog/telemetry/rum/     @DataDog/apm-java @DataDog/rum @DataDog/injection-platform
 /dd-trace-api/**/config/RumConfig*            @DataDog/apm-java @DataDog/rum @DataDog/injection-platform
