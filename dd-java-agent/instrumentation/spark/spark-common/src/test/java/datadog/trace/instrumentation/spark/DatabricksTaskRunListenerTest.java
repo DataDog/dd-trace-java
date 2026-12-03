@@ -599,6 +599,30 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     DDSpan job = onlySpan(all, "spark.job");
     assertEquals(task.getTraceId(), job.getTraceId());
     assertEquals(task.getSpanId(), job.getParentId());
+    assertNull(job.getTag("_dd.spark.late_to_task_run"));
+  }
+
+  @Test
+  void jobOfARunClosedAtShutdownIsTaggedLate() throws Exception {
+    TestListener listener = databricksListener(clock);
+    runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
+    writer.waitForTraces(1);
+    listener.finishApplication(102_000, null, 0, null);
+    writer.waitForTraces(2);
+
+    runJob(listener, 2, 103_000, 104_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
+    writer.waitForTraces(3);
+
+    DatabricksParentContext task = taskContext(TASK_RUN_ID);
+    DDSpan late =
+        spans(allReportedSpans(), "spark.job").stream()
+            .filter(j -> j.getStartTime() == MILLISECONDS.toNanos(103_000))
+            .findFirst()
+            .orElseThrow(AssertionError::new);
+    assertEquals(task.getTraceId(), late.getTraceId());
+    assertEquals(task.getSpanId(), late.getParentId());
+    assertEquals(Boolean.TRUE, late.getTag("_dd.spark.late_to_task_run"));
+    assertEquals(1, spans(allReportedSpans(), "spark.application").size());
   }
 
   // ---------------------------------------------------------------------------------------------
