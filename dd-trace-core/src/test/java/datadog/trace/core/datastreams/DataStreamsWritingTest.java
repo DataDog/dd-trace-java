@@ -752,7 +752,8 @@ public class DataStreamsWritingTest extends DDCoreJavaSpecification {
     }
 
     assertEquals("ProductMask", unpacker.unpackString());
-    assertEquals(1L, unpacker.unpackLong());
+    // APM | DSM: the live trace config enables DSM even though Config.get() doesn't
+    assertEquals(3L, unpacker.unpackLong());
 
     List<String> processTags = ProcessTags.getTagsAsStringList();
     if (processTags == null) {
@@ -779,13 +780,19 @@ public class DataStreamsWritingTest extends DDCoreJavaSpecification {
     Sink sink =
         new Sink() {
           @Override
-          public void accept(int messageCount, ByteBuffer buffer) {
+          public void accept(int messageCount, List<ByteBuffer> chunks) {
             if (failSink[0]) {
               throw new RuntimeException("simulated sink failure");
             }
             acceptedMessageCount.set(messageCount);
-            byte[] bytes = new byte[buffer.remaining()];
-            buffer.get(bytes);
+            int size = chunks.stream().mapToInt(ByteBuffer::remaining).sum();
+            byte[] bytes = new byte[size];
+            int offset = 0;
+            for (ByteBuffer chunk : chunks) {
+              int length = chunk.remaining();
+              chunk.duplicate().get(bytes, offset, length);
+              offset += length;
+            }
             acceptedPayloads.add(bytes);
           }
 
@@ -793,8 +800,10 @@ public class DataStreamsWritingTest extends DDCoreJavaSpecification {
           public void register(EventListener listener) {}
         };
 
+    TraceConfig traceConfig = mock(TraceConfig.class);
     MsgPackDatastreamsPayloadWriter payloadWriter =
-        new MsgPackDatastreamsPayloadWriter(sink, wellKnownTags, DDTraceCoreInfo.VERSION, "region");
+        new MsgPackDatastreamsPayloadWriter(
+            sink, wellKnownTags, DDTraceCoreInfo.VERSION, "region", () -> traceConfig);
 
     StatsBucket validBucket = new StatsBucket(1000L, defaultBucketDurationNanos);
     StatsBucket failingBucket;

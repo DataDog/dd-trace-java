@@ -87,6 +87,14 @@ public abstract class HealthMetrics implements AutoCloseable {
       final int traceCount, final int sizeInBytes, final RemoteApi.Response response) {}
 
   /**
+   * Whether this sink reports the export hooks below. When it doesn't, {@link
+   * ExportRecorder#create} returns {@link ExportRecorder#NO_OP} so sends skip the timing work.
+   */
+  public boolean recordsExports() {
+    return false;
+  }
+
+  /**
    * Reports that {@code exporter} started sending {@code itemCount} items. Called through {@link
    * ExportRecorder}, which pairs it with exactly one {@link #onExportEnd}.
    */
@@ -105,6 +113,14 @@ public abstract class HealthMetrics implements AutoCloseable {
       final long durationNanos,
       @Nullable final RemoteApi.Response response,
       @Nullable final Throwable error) {}
+
+  /**
+   * Reports that metric reader {@code reader} finished one collection after {@code durationNanos}.
+   *
+   * @param error the exception the collection threw, or null when it succeeded
+   */
+  public void onMetricCollection(
+      final OtelComponentId reader, final long durationNanos, @Nullable final Throwable error) {}
 
   public void onLongRunningUpdate(final int dropped, final int write, final int expired) {}
 
@@ -125,6 +141,9 @@ public abstract class HealthMetrics implements AutoCloseable {
   public void onClientStatErrorReceived() {}
 
   public void onClientStatDowngraded() {}
+
+  /** A stats payload was larger than the writer's cap, so it was dropped instead of sent. */
+  public void onClientStatPayloadDropped() {}
 
   public void onStatsAggregateDropped() {}
 

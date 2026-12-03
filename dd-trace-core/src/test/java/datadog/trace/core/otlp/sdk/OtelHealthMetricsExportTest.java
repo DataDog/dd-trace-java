@@ -47,6 +47,11 @@ class OtelHealthMetricsExportTest {
   }
 
   @Test
+  void recordsExports() {
+    assertTrue(SINK.recordsExports());
+  }
+
+  @Test
   void tracksInflightExportedAndDuration() {
     OtelExporterId id = exporter(SPAN, "otel_export_test_http", DESTINATION, false);
 

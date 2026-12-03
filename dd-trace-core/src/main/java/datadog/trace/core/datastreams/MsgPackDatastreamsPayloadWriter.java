@@ -2,21 +2,24 @@ package datadog.trace.core.datastreams;
 
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 
-import datadog.communication.serialization.GrowableBuffer;
+import datadog.communication.serialization.ChunkedStreamingBuffer;
 import datadog.communication.serialization.Writable;
 import datadog.communication.serialization.WritableFormatter;
 import datadog.communication.serialization.msgpack.MsgPackWriter;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProcessTags;
+import datadog.trace.api.TraceConfig;
 import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.api.datastreams.KafkaConfigReport;
 import datadog.trace.api.datastreams.TransactionInfo;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.common.metrics.Sink;
+import java.nio.BufferOverflowException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -62,23 +65,37 @@ public class MsgPackDatastreamsPayloadWriter implements DatastreamsPayloadWriter
   private static final byte[] CONFIG_MEMBER_PROTOCOL = "MemberProtocol".getBytes(ISO_8859_1);
   private static final byte[] CONFIG_ENTRIES = "Config".getBytes(ISO_8859_1);
 
-  private static final int INITIAL_CAPACITY = 512 * 1024;
+  private static final int MAX_PAYLOAD_SIZE = 5 << 20;
 
   private final WritableFormatter writer;
-  private final Sink sink;
-  private final GrowableBuffer buffer;
+  private final ChunkedStreamingBuffer buffer;
   private final WellKnownTags wellKnownTags;
   private final byte[] tracerVersionValue;
   private final byte[] primaryTagValue;
+  private final Supplier<TraceConfig> traceConfigSupplier;
 
   public MsgPackDatastreamsPayloadWriter(
-      Sink sink, WellKnownTags wellKnownTags, String tracerVersion, String primaryTag) {
-    buffer = new GrowableBuffer(INITIAL_CAPACITY);
+      Sink sink,
+      WellKnownTags wellKnownTags,
+      String tracerVersion,
+      String primaryTag,
+      Supplier<TraceConfig> traceConfigSupplier) {
+    this(sink, wellKnownTags, tracerVersion, primaryTag, traceConfigSupplier, MAX_PAYLOAD_SIZE);
+  }
+
+  MsgPackDatastreamsPayloadWriter(
+      Sink sink,
+      WellKnownTags wellKnownTags,
+      String tracerVersion,
+      String primaryTag,
+      Supplier<TraceConfig> traceConfigSupplier,
+      int maxPayloadSize) {
+    buffer = new ChunkedStreamingBuffer(maxPayloadSize, sink);
     writer = new MsgPackWriter(buffer);
-    this.sink = sink;
     this.wellKnownTags = wellKnownTags;
     tracerVersionValue = tracerVersion.getBytes(ISO_8859_1);
     primaryTagValue = primaryTag == null ? new byte[0] : primaryTag.getBytes(ISO_8859_1);
+    this.traceConfigSupplier = traceConfigSupplier;
   }
 
   public void reset() {
@@ -93,7 +110,7 @@ public class MsgPackDatastreamsPayloadWriter implements DatastreamsPayloadWriter
 
   public long getProductsMask() {
     long productsMask = APM_PRODUCT;
-    if (Config.get().isDataStreamsEnabled()) {
+    if (traceConfigSupplier.get().isDataStreamsEnabled()) {
       productsMask |= DSM_PRODUCT;
     }
     if (Config.get().isDataJobsEnabled()) {
@@ -108,103 +125,113 @@ public class MsgPackDatastreamsPayloadWriter implements DatastreamsPayloadWriter
 
   @Override
   public void writePayload(Collection<StatsBucket> data, String serviceNameOverride) {
+    try {
+      write(data, serviceNameOverride);
+    } catch (BufferOverflowException ignored) {
+      // the overflow stops write(); mark() below rewinds the partial payload and reports the drop
+    } catch (RuntimeException | Error e) {
+      buffer.rewind(); // drop the unfinished payload, so the next one isn't appended to it
+      throw e;
+    }
+    if (buffer.mark()) {
+      buffer.flush();
+    } else {
+      log.debug("dropping a data streams payload larger than {} bytes", buffer.capacity());
+      buffer.reset();
+    }
+  }
+
+  private void write(Collection<StatsBucket> data, String serviceNameOverride) {
     final List<UTF8BytesString> processTags = ProcessTags.getTagsAsUTF8ByteStringList();
     final boolean hasProcessTags = processTags != null;
-    try {
-      writer.startMap(8 + (hasProcessTags ? 1 : 0));
+    writer.startMap(8 + (hasProcessTags ? 1 : 0));
+    /* 1 */
+    writer.writeUTF8(ENV);
+    writer.writeUTF8(wellKnownTags.getEnv());
+
+    /* 2 */
+    writer.writeUTF8(SERVICE);
+    if (serviceNameOverride != null && !serviceNameOverride.isEmpty()) {
+      writer.writeUTF8(serviceNameOverride.getBytes(ISO_8859_1));
+    } else {
+      writer.writeUTF8(wellKnownTags.getService());
+    }
+
+    /* 3 */
+    writer.writeUTF8(LANG);
+    writer.writeUTF8(wellKnownTags.getLanguage());
+
+    /* 4 */
+    writer.writeUTF8(PRIMARY_TAG);
+    writer.writeUTF8(primaryTagValue);
+
+    /* 5 */
+    writer.writeUTF8(TRACER_VERSION);
+    writer.writeUTF8(tracerVersionValue);
+
+    /* 6 */
+    writer.writeUTF8(VERSION);
+    writer.writeUTF8(wellKnownTags.getVersion());
+
+    /* 7 */
+    writer.writeUTF8(STATS);
+    writer.startArray(data.size());
+
+    for (StatsBucket bucket : data) {
+      boolean hasBacklogs = !bucket.getBacklogs().isEmpty();
+      boolean hasTransactions = !bucket.getTransactions().isEmpty();
+      boolean hasSchemaRegistryUsages = !bucket.getSchemaRegistryUsages().isEmpty();
+      boolean hasKafkaConfigs = !bucket.getKafkaConfigs().isEmpty();
+      writer.startMap(
+          3
+              + (hasBacklogs ? 1 : 0)
+              + (hasTransactions ? 2 : 0)
+              + (hasSchemaRegistryUsages ? 1 : 0)
+              + (hasKafkaConfigs ? 1 : 0));
+
       /* 1 */
-      writer.writeUTF8(ENV);
-      writer.writeUTF8(wellKnownTags.getEnv());
+      writer.writeUTF8(START);
+      writer.writeLong(bucket.getStartTimeNanos());
 
       /* 2 */
-      writer.writeUTF8(SERVICE);
-      if (serviceNameOverride != null && !serviceNameOverride.isEmpty()) {
-        writer.writeUTF8(serviceNameOverride.getBytes(ISO_8859_1));
-      } else {
-        writer.writeUTF8(wellKnownTags.getService());
-      }
+      writer.writeUTF8(DURATION);
+      writer.writeLong(bucket.getBucketDurationNanos());
 
       /* 3 */
-      writer.writeUTF8(LANG);
-      writer.writeUTF8(wellKnownTags.getLanguage());
-
-      /* 4 */
-      writer.writeUTF8(PRIMARY_TAG);
-      writer.writeUTF8(primaryTagValue);
-
-      /* 5 */
-      writer.writeUTF8(TRACER_VERSION);
-      writer.writeUTF8(tracerVersionValue);
-
-      /* 6 */
-      writer.writeUTF8(VERSION);
-      writer.writeUTF8(wellKnownTags.getVersion());
-
-      /* 7 */
       writer.writeUTF8(STATS);
-      writer.startArray(data.size());
+      writeBucket(bucket, writer);
 
-      for (StatsBucket bucket : data) {
-        boolean hasBacklogs = !bucket.getBacklogs().isEmpty();
-        boolean hasTransactions = !bucket.getTransactions().isEmpty();
-        boolean hasSchemaRegistryUsages = !bucket.getSchemaRegistryUsages().isEmpty();
-        boolean hasKafkaConfigs = !bucket.getKafkaConfigs().isEmpty();
-        writer.startMap(
-            3
-                + (hasBacklogs ? 1 : 0)
-                + (hasTransactions ? 2 : 0)
-                + (hasSchemaRegistryUsages ? 1 : 0)
-                + (hasKafkaConfigs ? 1 : 0));
-
-        /* 1 */
-        writer.writeUTF8(START);
-        writer.writeLong(bucket.getStartTimeNanos());
-
-        /* 2 */
-        writer.writeUTF8(DURATION);
-        writer.writeLong(bucket.getBucketDurationNanos());
-
-        /* 3 */
-        writer.writeUTF8(STATS);
-        writeBucket(bucket, writer);
-
-        if (hasBacklogs) {
-          /* 4 */
-          writeBacklogs(bucket.getBacklogs(), writer);
-        }
-
-        if (hasSchemaRegistryUsages) {
-          /* 5 */
-          writeSchemaRegistryUsages(bucket.getSchemaRegistryUsages(), writer);
-        }
-
-        if (hasKafkaConfigs) {
-          writeKafkaConfigs(bucket.getKafkaConfigs(), writer);
-        }
-
-        if (hasTransactions) {
-          writer.writeUTF8(TRANSACTIONS);
-          writer.writeBinary(bucket.getTransactions().getData());
-          writer.writeUTF8(TRANSACTION_CHECKPOINT_IDS);
-          writer.writeBinary(TransactionInfo.getCheckpointIdCacheBytes());
-        }
+      if (hasBacklogs) {
+        /* 4 */
+        writeBacklogs(bucket.getBacklogs(), writer);
       }
 
-      /* 8 */
-      writer.writeUTF8(PRODUCTS_MASK);
-      writer.writeLong(getProductsMask());
-
-      /* 9 */
-      if (hasProcessTags) {
-        writer.writeUTF8(PROCESS_TAGS);
-        writer.startArray(processTags.size());
-        processTags.forEach(writer::writeUTF8);
+      if (hasSchemaRegistryUsages) {
+        /* 5 */
+        writeSchemaRegistryUsages(bucket.getSchemaRegistryUsages(), writer);
       }
 
-      buffer.mark();
-      sink.accept(buffer.messageCount(), buffer.slice());
-    } finally {
-      buffer.reset();
+      if (hasKafkaConfigs) {
+        writeKafkaConfigs(bucket.getKafkaConfigs(), writer);
+      }
+
+      if (hasTransactions) {
+        writer.writeUTF8(TRANSACTIONS);
+        writer.writeBinary(bucket.getTransactions().getData());
+        writer.writeUTF8(TRANSACTION_CHECKPOINT_IDS);
+        writer.writeBinary(TransactionInfo.getCheckpointIdCacheBytes());
+      }
+    }
+
+    /* 8 */
+    writer.writeUTF8(PRODUCTS_MASK);
+    writer.writeLong(getProductsMask());
+
+    /* 9 */
+    if (hasProcessTags) {
+      writer.writeUTF8(PROCESS_TAGS);
+      writer.startArray(processTags.size());
+      processTags.forEach(writer::writeUTF8);
     }
   }
 
