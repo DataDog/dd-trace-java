@@ -30,6 +30,13 @@ abstract class SpringWebfluxHttpClientBase extends HttpClientTest implements Tes
   abstract void check()
 
   @Override
+  protected void configureTestServer(Object jetty) {
+    // A shorter idle timeout speeds up tests when the client waits for Jetty to close a
+    // connection, such as while draining a HEAD response.
+    jetty.connectors.each { it.idleTimeout = 250L }
+  }
+
+  @Override
   int doRequest(String method, URI uri, Map<String, String> headers, String body, Closure callback) {
     def hasParent = activeSpan() != null
     def client = createClient(component())

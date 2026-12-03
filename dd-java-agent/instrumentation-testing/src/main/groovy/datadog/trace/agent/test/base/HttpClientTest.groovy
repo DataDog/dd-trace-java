@@ -57,6 +57,10 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
   @AutoCleanup
   @Shared
   def server = httpServer {
+    customizer { {
+        jetty -> this.configureTestServer(jetty)
+      }
+    }
     handlers {
       prefix("success") {
         handleDistributedRequest()
@@ -114,6 +118,8 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
       }
     }
   }
+
+  protected void configureTestServer(Object jetty) {}
 
   @AutoCleanup
   @Shared
