@@ -1,5 +1,6 @@
 package datadog.trace.api;
 
+import static datadog.config.internal.ValueParsing.trim;
 import static datadog.environment.JavaVirtualMachine.isJavaVersion;
 import static datadog.environment.JavaVirtualMachine.isJavaVersionAtLeast;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_HOST;
@@ -797,7 +798,6 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.config.inversion.ConfigHelper;
 import datadog.trace.context.TraceScope;
-import datadog.trace.util.ConfigStrings;
 import datadog.trace.util.PidHelper;
 import datadog.trace.util.RandomUtils;
 import datadog.trace.util.Strings;
@@ -6784,7 +6784,7 @@ public class Config {
       } catch (Throwable t) {
         // Ignore
       }
-      possibleHostname = ConfigStrings.trim(possibleHostname);
+      possibleHostname = trim(possibleHostname);
       if (!possibleHostname.isEmpty()) {
         log.debug("Determined hostname from file {}", hostNameFile);
         return possibleHostname;
