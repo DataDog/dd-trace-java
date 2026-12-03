@@ -19,7 +19,6 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.SpanLink;
-import datadog.trace.util.AgentThreadFactory;
 import datadog.trace.util.Strings;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
 import java.io.PrintWriter;
@@ -235,21 +234,17 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
             ? null
             : new PredeterminedTraceIdContext(idGenerationStrategy.generateTraceId());
 
-    // If JVM exiting with System.exit(code), it bypass the code closing the application span
-    //
-    // Using shutdown hook to close the span, but it is only best effort:
-    // - no guarantee it will be executed before the tracer shuts down
-    // - no access to the exit code
-    Runtime.getRuntime()
-        .addShutdownHook(
-            AgentThreadFactory.newAgentThread(
-                AgentThreadFactory.AgentThread.DATA_JOBS_MONITORING_SHUTDOWN_HOOK,
-                () -> {
-                  if (!applicationEnded) {
-                    log.info("Finishing application trace from shutdown hook");
-                    finishApplication(System.currentTimeMillis(), null, 0, null);
-                  }
-                }));
+    // A JVM exiting with System.exit(code) bypasses the code that closes the application span, and
+    // a Databricks job cluster is stopped before the idle close of its task runs. The tracer runs
+    // its shutdown listeners before it flushes and closes its writer, so spans finished here are
+    // still sent; a JVM shutdown hook of our own would race the tracer's and lose them. The exit
+    // code is not known here.
+    tracer.addShutdownListener(() -> {
+      if (!applicationEnded) {
+        log.info("Finishing application trace from tracer shutdown");
+        finishApplication(System.currentTimeMillis(), null, 0, null);
+      }
+    });
   }
 
   public void setupOpenLineage(DDTraceId traceId) {
