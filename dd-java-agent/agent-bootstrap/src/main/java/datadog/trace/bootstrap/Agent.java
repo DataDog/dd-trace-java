@@ -28,6 +28,7 @@ import datadog.instrument.classinject.ClassInjector;
 import datadog.instrument.utils.ClassLoaderValue;
 import datadog.metrics.api.statsd.StatsDClientManager;
 import datadog.trace.api.Config;
+import datadog.trace.api.GlobalConfig;
 import datadog.trace.api.Platform;
 import datadog.trace.api.WithGlobalTracer;
 import datadog.trace.api.appsec.AppSecEventTracker;
@@ -242,6 +243,7 @@ public class Agent {
     AgentTracer.maybeInstallLegacyContextManager();
 
     if (Platform.isNativeImageBuilder()) {
+      GlobalConfig.tryInstallDefault();
       // these default services are not used during native-image builds
       remoteConfigEnabled = false;
       telemetryEnabled = false;
@@ -313,6 +315,9 @@ public class Agent {
             WriterConstants.DD_INTAKE_WRITER_TYPE);
       }
     }
+
+    // the config is a snapshot: it must see the system property defaults set above
+    GlobalConfig.tryInstallDefault();
 
     boolean retryProfilerStart = false;
     if (profilingEnabled) {
@@ -1812,6 +1817,9 @@ public class Agent {
    * @return {@code true} if the agent feature is enabled
    */
   private static boolean isFeatureEnabled(AgentFeature feature) {
+    // TODO Read the features from GlobalConfig. Premain sets system property defaults from some
+    //  features (CI Visibility, Data Jobs, AppSec) that later feature reads must see, while the
+    //  config is a snapshot: these defaults must reach it another way first.
     // must be kept in sync with logic from Config!
     final String featureConfigKey = feature.getConfigKey();
     final String featureSystemProp = feature.getSystemProp();

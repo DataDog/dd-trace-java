@@ -56,6 +56,8 @@ extra["excludedClassesCoverage"] = listOf(
   "datadog.trace.api.UserEventTrackingMode",
   // Lazy holder idiom; exercised indirectly via TagMap.EMPTY
   "datadog.trace.api.OptimizedTagMap.EmptyHolder",
+  // Holder of a static field for the native image heap, without code
+  "datadog.trace.api.GlobalConfig.FrozenBuildTimeValues",
   // These are almost fully abstract classes so nothing to test
   "datadog.trace.api.profiling.RecordingData",
   "datadog.trace.api.appsec.AppSecEventTracker",

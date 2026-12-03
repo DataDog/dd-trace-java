@@ -5,6 +5,7 @@ import datadog.trace.config.inversion.ConfigHelper
 import de.thetaphi.forbiddenapis.SuppressForbidden
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
+import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import spock.lang.Shared
 import spock.lang.Specification
@@ -17,11 +18,13 @@ abstract class DDSpecification extends Specification {
   static final String CONTEXT_MANAGER = "datadog.context.ContextManager"
   static final String INST_CONFIG = "datadog.trace.api.InstrumenterConfig"
   static final String CONFIG = "datadog.trace.api.Config"
+  static final String GLOBAL_CONFIG = "datadog.trace.api.GlobalConfig"
 
   private static Field instConfigInstanceField
   private static Constructor instConfigConstructor
   private static Field configInstanceField
   private static Constructor configConstructor
+  private static Method installGlobalConfig
   private static ConfigHelper.StrictnessPolicy previousStrictnessPolicy
 
   static {
@@ -75,6 +78,7 @@ abstract class DDSpecification extends Specification {
       configInstanceField = configClass.getDeclaredField("INSTANCE")
       configConstructor = configClass.getDeclaredConstructor()
       configConstructor.setAccessible(true)
+      installGlobalConfig = Class.forName(GLOBAL_CONFIG).getMethod("installDefault")
 
       isConfigInstanceModifiable = true
     } catch (ClassNotFoundException e) {
@@ -255,12 +259,14 @@ abstract class DDSpecification extends Specification {
   }
 
   /**
-   * Reset the global configuration. Please note that Runtime ID is preserved to the pre-existing value.
+   * Reset the global configuration: the process-wide datadog.config.Config held by GlobalConfig, then the legacy
+   * configuration. Please note that Runtime ID is preserved to the pre-existing value.
    */
   void rebuildConfig() {
     synchronized (DDSpecification) {
       checkConfigTransformation()
 
+      installGlobalConfig.invoke(null)
       def newInstConfig = instConfigConstructor.newInstance()
       instConfigInstanceField.set(null, newInstConfig)
       def newConfig = configConstructor.newInstance()

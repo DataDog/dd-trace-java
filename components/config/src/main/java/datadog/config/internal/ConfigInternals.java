@@ -58,8 +58,9 @@ public final class ConfigInternals {
   }
 
   /**
-   * Freezes the build-time keys a build-time config resolved so far, for the native image builder
-   * to store in the image heap.
+   * Freezes the build-time keys a build-time config resolves, for the native image builder to store
+   * in the image heap. The frozen values follow the keys the config resolves after this call, so
+   * the builder freezes its config once, when it starts.
    *
    * @param config the build-time config
    * @return the frozen values
@@ -152,7 +153,7 @@ public final class ConfigInternals {
     boolean isBuildTime(Config config);
 
     /**
-     * Freezes the build-time keys a build-time config resolved so far.
+     * Freezes the build-time keys a build-time config resolves, now and later.
      *
      * @param config the build-time config
      * @return the frozen values
