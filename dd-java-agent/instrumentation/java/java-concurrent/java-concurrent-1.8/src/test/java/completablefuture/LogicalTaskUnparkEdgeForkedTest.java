@@ -26,6 +26,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
@@ -94,7 +95,7 @@ class LogicalTaskUnparkEdgeForkedTest extends AbstractInstrumentationTest {
     assertTrue(segments.size() >= 2, "the root's segment is split around its park: " + PROFILING);
     long edgeTicks = PROFILING.edgeTicks(2, ROOT);
     assertTrue(
-        segments.get(0)[1] < edgeTicks && edgeTicks <= segments.get(1)[0],
+        segments.get(0)[1] <= edgeTicks && edgeTicks < segments.get(1)[0],
         "the edge lies in the gap between the segments: " + PROFILING);
   }
 
@@ -199,13 +200,18 @@ class LogicalTaskUnparkEdgeForkedTest extends AbstractInstrumentationTest {
   void parkEndedByAHandoffShorterThanAMillisecondGetsNoEdge() throws Exception {
     LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>();
     Thread main = Thread.currentThread();
+    AtomicBoolean feederRunning = new AtomicBoolean();
     underRoot(() -> {
       executor.submit(() -> {
+        feederRunning.set(true);
         while (main.getState() != Thread.State.WAITING) {
           Thread.yield();
         }
         queue.add("v"); // right after the root parked
       });
+      while (!feederRunning.get()) {
+        Thread.yield(); // the feeder is up before the root parks, so the park ends at once
+      }
       queue.take();
     });
 
