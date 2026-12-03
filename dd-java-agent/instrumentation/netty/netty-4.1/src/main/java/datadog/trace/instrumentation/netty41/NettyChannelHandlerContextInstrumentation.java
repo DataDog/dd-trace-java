@@ -17,6 +17,7 @@ import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator;
 import datadog.trace.instrumentation.netty41.server.NettyHttpServerDecorator;
 import io.netty.channel.ChannelHandlerContext;
@@ -73,6 +74,14 @@ public class NettyChannelHandlerContextInstrumentation extends InstrumenterModul
     public static ContextScope scopeSpan(@Advice.This final ChannelHandlerContext ctx) {
       final AgentSpan channelSpan =
           spanFromContext(ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).get());
+      if (LogicalTasks.CONFIGURED) {
+        // a sampled client call: its callbacks run in the call, not as the root of a task-less loop
+        final ContextScope call =
+            NettyHttpClientDecorator.attachRemoteCall(ctx.channel(), channelSpan);
+        if (call != null) {
+          return call;
+        }
+      }
       if (channelSpan == null || channelSpan == activeSpan()) {
         // don't modify the scope
         return null;

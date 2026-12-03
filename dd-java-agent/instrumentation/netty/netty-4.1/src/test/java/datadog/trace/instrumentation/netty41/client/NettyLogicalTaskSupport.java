@@ -34,6 +34,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
@@ -46,6 +47,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 
@@ -59,6 +62,11 @@ abstract class NettyLogicalTaskSupport extends AbstractInstrumentationTest {
   static final String POOL = "test-pool-";
   static final int ROOT = 1;
 
+  // stage functions of the tests: linked before a stage is built on a pending response, since
+  // the first lambda linkage can outlast the server's delay and hand the stage a done future
+  static final Function<String, String> SAME = response -> response;
+  static final BiFunction<String, Throwable, Throwable> FAILURE = (response, failure) -> failure;
+
   final RecordingSink sink = new RecordingSink();
   // typed Object: test class signatures must not name bootstrap classes
   Object engine;
@@ -68,7 +76,7 @@ abstract class NettyLogicalTaskSupport extends AbstractInstrumentationTest {
   ClientHandler handler;
   RawServer server;
   // server behavior of the next requests
-  volatile long serverMillis = 20;
+  volatile long serverMillis = 100;
   volatile boolean serverClosesAfterHeaders = false;
 
   @BeforeEach
@@ -80,7 +88,8 @@ abstract class NettyLogicalTaskSupport extends AbstractInstrumentationTest {
     channel = connect();
     handler = channel.pipeline().get(ClientHandler.class);
     // connect and warm up before the engine samples anything: no measured call pays the setup
-    get().get(10, SECONDS);
+    get().thenApplyAsync(SAME, pool).get(10, SECONDS);
+    CompletableFuture.completedFuture("warm-up").handleAsync(FAILURE, pool).get(10, SECONDS);
     LogicalTasks installed = new LogicalTasks(sink, 1.0, 5000, SECONDS.toNanos(60));
     LogicalTasks.install(installed);
     engine = installed;
@@ -118,7 +127,17 @@ abstract class NettyLogicalTaskSupport extends AbstractInstrumentationTest {
   }
 
   String callType() {
-    return "remote:http:GET " + host();
+    return callType("GET", host());
+  }
+
+  static String callType(String method, String peer) {
+    return "remote:http:" + method + " " + peer;
+  }
+
+  /** The peer a request without a Host header is named after: the channel's remote address. */
+  String remoteAddress() {
+    InetSocketAddress address = (InetSocketAddress) channel.remoteAddress();
+    return address.getHostString() + ":" + address.getPort();
   }
 
   /** Writes a bodiless GET on {@link #channel} from the calling thread. */

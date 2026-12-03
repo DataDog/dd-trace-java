@@ -1,8 +1,10 @@
 package datadog.trace.instrumentation.netty41.client;
 
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_CALL_TASK_ATTRIBUTE_KEY;
 import static io.netty.handler.codec.http.HttpHeaderNames.HOST;
 
+import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
@@ -95,6 +97,30 @@ public class NettyHttpClientDecorator extends HttpClientDecorator<HttpRequest, H
     } else if (channel.hasAttr(CLIENT_CALL_TASK_ATTRIBUTE_KEY)) {
       channel.attr(CLIENT_CALL_TASK_ATTRIBUTE_KEY).set(null);
     }
+  }
+
+  /** CPA only: the call of the request in flight on {@code channel}, or null when not sampled. */
+  public static LogicalTask remoteCall(Channel channel) {
+    return LogicalTasks.CONFIGURED && channel.hasAttr(CLIENT_CALL_TASK_ATTRIBUTE_KEY)
+        ? channel.attr(CLIENT_CALL_TASK_ATTRIBUTE_KEY).get()
+        : null;
+  }
+
+  /**
+   * CPA only: attaches {@code span} in the task of the call of {@code channel}, for a callback the
+   * event loop runs outside the call (no task, or the root's). Null when the channel has no call or
+   * the callback already runs in it.
+   */
+  public static ContextScope attachRemoteCall(Channel channel, AgentSpan span) {
+    LogicalTask call = remoteCall(channel);
+    if (call == null) {
+      return null;
+    }
+    LogicalTask current = LogicalTasks.currentTask();
+    if (current != null && current.id() == call.id()) {
+      return null;
+    }
+    return LogicalTasks.attachRemoteCall(span != null ? span : noopSpan(), call);
   }
 
   /** The CPA task type of a call, e.g. {@code remote:http:GET host:8080}: method and peer. */
