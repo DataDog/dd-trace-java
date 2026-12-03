@@ -7,6 +7,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executor
 import kotlin.coroutines.CoroutineContext
@@ -73,5 +74,59 @@ object CpaCoroutineScenarios {
       }
       deferred.await()
     }
+  }
+
+  /** A launched coroutine awaits the deferred; the root joins it. */
+  @JvmStatic
+  fun launchedAwaitDeferredCompletedBy(
+    dispatcher: CoroutineDispatcher,
+    executor: Executor,
+    completer: Runnable,
+    resumed: Runnable
+  ) {
+    runBlocking<Unit> {
+      val deferred = CompletableDeferred<Long>()
+      executor.execute {
+        completer.run()
+        deferred.complete(1L)
+      }
+      launch(dispatcher) {
+        deferred.await()
+        resumed.run()
+      }
+        .join()
+    }
+  }
+
+  /** The thread is not instrumented, so it runs no task of the trace. */
+  @JvmStatic
+  fun awaitDeferredCompletedByPlainThread(millis: Long) {
+    runBlocking<Unit> {
+      val deferred = CompletableDeferred<Long>()
+      Thread {
+        Thread.sleep(millis)
+        deferred.complete(1L)
+      }
+        .start()
+      deferred.await()
+    }
+  }
+
+  /** Awaiting a child that runs on another dispatcher; the child suspends before it completes. */
+  @JvmStatic
+  fun awaitChild(dispatcher: CoroutineDispatcher, body: Runnable) {
+    runBlocking<Unit> {
+      async(dispatcher) {
+        delay(30)
+        body.run()
+      }
+        .await()
+    }
+  }
+
+  /** The coroutine resumes its own continuation: no other task is involved. */
+  @JvmStatic
+  fun selfResume() {
+    runBlocking<Unit> { suspendCancellableCoroutine<Unit> { it.resumeWith(Result.success(Unit)) } }
   }
 }

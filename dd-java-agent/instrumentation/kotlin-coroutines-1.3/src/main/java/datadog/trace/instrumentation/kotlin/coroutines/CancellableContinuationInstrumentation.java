@@ -1,0 +1,41 @@
+package datadog.trace.instrumentation.kotlin.coroutines;
+
+import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+
+import datadog.trace.agent.tooling.Instrumenter;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import kotlinx.coroutines.CancellableContinuationImpl;
+import net.bytebuddy.asm.Advice;
+
+/**
+ * CPA only: a coroutine suspended in {@code await}, {@code join}, {@code delay} or a similar call
+ * resumes through {@code resumeImpl}, whichever way it is resumed ({@code resumeWith}, {@code
+ * resume}, or the undispatched resume of a timer). The task that resumes it gets the edge to the
+ * task of the resumed coroutine, which is queued by its dispatcher from then on.
+ */
+public class CancellableContinuationInstrumentation
+    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+
+  @Override
+  public String instrumentedType() {
+    return "kotlinx.coroutines.CancellableContinuationImpl";
+  }
+
+  @Override
+  public void methodAdvice(MethodTransformer transformer) {
+    transformer.applyAdvice(
+        named("resumeImpl"),
+        CancellableContinuationInstrumentation.class.getName() + "$ResumeAdvice");
+  }
+
+  public static class ResumeAdvice {
+    // on enter: an unconfined resume runs the coroutine on this thread before resumeImpl returns
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static void beforeResume(@Advice.This CancellableContinuationImpl<?> continuation) {
+      // a continuation that is no longer active was resumed or cancelled: this resume is dropped
+      if (LogicalTasks.hasLiveTraces() && continuation.isActive()) {
+        DatadogThreadContextElement.resumed(continuation.getContext());
+      }
+    }
+  }
+}

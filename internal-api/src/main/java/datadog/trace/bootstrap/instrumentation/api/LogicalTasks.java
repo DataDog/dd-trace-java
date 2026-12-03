@@ -497,6 +497,29 @@ public final class LogicalTasks implements LogicalTaskApi {
   }
 
   /**
+   * The calling thread resumes {@code awaiter}, a task that was suspended waiting for an event. A
+   * COMPLETE edge from the calling task, when it is of the same trace and not the awaiter itself.
+   * With {@code queued}, the awaiter's dispatcher will queue it: its readiness is stamped now.
+   */
+  public static void resume(LogicalTask awaiter, boolean queued) {
+    LogicalTask current = mayRunSampledTask() ? currentTask() : null;
+    if (current != null && current.trace() == awaiter.trace()) {
+      int from = current.id();
+      int to = awaiter.id();
+      if (from == to) {
+        // a resume by the coroutine itself: its segment is open, so it neither queues nor waits
+        return;
+      }
+      if (from != 0 && to != 0) {
+        awaiter.trace().emitEdge(from, to, LogicalTaskSink.COMPLETE);
+      }
+    }
+    if (queued) {
+      awaiter.markReady();
+    }
+  }
+
+  /**
    * The calling thread's task asks the remote call {@code call} for more messages (flow control).
    * Once the call delivered a message, a request from another task gates it: a JOIN_AND edge from
    * that task into the call, so the time the call waited for the request is not remote time. The

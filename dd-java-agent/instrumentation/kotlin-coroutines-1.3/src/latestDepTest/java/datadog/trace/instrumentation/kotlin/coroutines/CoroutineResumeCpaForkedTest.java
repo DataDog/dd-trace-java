@@ -1,0 +1,161 @@
+package datadog.trace.instrumentation.kotlin.coroutines;
+
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE;
+import static java.util.Collections.singletonList;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import datadog.trace.test.junit.utils.config.WithConfig;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import kotlinx.coroutines.Dispatchers;
+import org.junit.jupiter.api.Test;
+
+/**
+ * A coroutine resumed by another task gets an edge from it, so the wait it ended is linked to the
+ * task that ended it.
+ */
+@WithConfig(key = PROFILING_CPA_ENABLED, value = "true")
+@WithConfig(key = PROFILING_CPA_SAMPLE_RATE, value = "1")
+class CoroutineResumeCpaForkedTest extends AbstractCoroutineCpaTest {
+  @Test
+  void deferredCompletedByATaskLinksItToTheAwaitingBody() throws Exception {
+    AtomicInteger completer = new AtomicInteger(-1);
+    Runnable record = recordTaskInto(completer);
+    underRoot(() ->
+        CpaCoroutineScenarios.awaitDeferredCompletedBy(
+            executor,
+            () -> {
+              sleep(50);
+              record.run();
+            }));
+
+    assertTrue(completer.get() > ROOT, "the completer is a task of its own: " + completer);
+    assertEquals(
+        singletonList(edge(completer.get(), ROOT, COMPLETE)),
+        PROFILING.edgesOfKind(COMPLETE),
+        "edges: " + PROFILING.edges());
+  }
+
+  @Test
+  void launchedCoroutineIsLinkedFromTheTaskThatCompletesWhatItAwaits() throws Exception {
+    AtomicInteger completer = new AtomicInteger(-1);
+    AtomicInteger resumed = new AtomicInteger(-1);
+    Runnable recordCompleter = recordTaskInto(completer);
+    Runnable recordResumed = recordTaskInto(resumed);
+    underRoot(() ->
+        CpaCoroutineScenarios.launchedAwaitDeferredCompletedBy(
+            Dispatchers.getDefault(),
+            executor,
+            () -> {
+              sleep(50);
+              recordCompleter.run();
+            },
+            () -> {
+              recordResumed.run();
+              sleep(20);
+            }));
+
+    assertTrue(completer.get() > ROOT && resumed.get() > ROOT, completer + " " + resumed);
+    assertNotEquals(completer.get(), resumed.get());
+    assertTrue(
+        PROFILING.edgesOfKind(COMPLETE).contains(edge(completer.get(), resumed.get(), COMPLETE)),
+        "completer to the coroutine it resumed: " + PROFILING.edges());
+    assertTrue(
+        PROFILING.edgesOfKind(COMPLETE).contains(edge(resumed.get(), ROOT, COMPLETE)),
+        "the coroutine to the root that joins it: " + PROFILING.edges());
+  }
+
+  @Test
+  void unconfinedResumeRunsAsTheCoroutineAndIsLinkedFromTheCompleter() throws Exception {
+    AtomicInteger completer = new AtomicInteger(-1);
+    AtomicInteger resumed = new AtomicInteger(-1);
+    Runnable recordCompleter = recordTaskInto(completer);
+    Runnable recordResumed = recordTaskInto(resumed);
+    underRoot(() ->
+        CpaCoroutineScenarios.launchedAwaitDeferredCompletedBy(
+            Dispatchers.getUnconfined(),
+            executor,
+            () -> {
+              sleep(50);
+              recordCompleter.run();
+            },
+            recordResumed));
+
+    assertTrue(completer.get() > ROOT, "completer task " + completer);
+    assertTrue(resumed.get() > ROOT, "not owned by the root: " + resumed);
+    assertNotEquals(completer.get(), resumed.get(), "the resumed work is the coroutine's");
+    assertTrue(
+        PROFILING.edgesOfKind(COMPLETE).contains(edge(completer.get(), resumed.get(), COMPLETE)),
+        "edges: " + PROFILING.edges());
+  }
+
+  @Test
+  void awaitingAChildLinksTheChildToTheAwaiter() throws Exception {
+    AtomicInteger child = new AtomicInteger(-1);
+    Runnable record = recordTaskInto(child);
+    underRoot(() ->
+        CpaCoroutineScenarios.awaitChild(
+            Dispatchers.getDefault(),
+            () -> {
+              record.run();
+              sleep(30);
+            }));
+
+    assertTrue(child.get() > ROOT, "task " + child);
+    assertEquals(
+        singletonList(edge(child.get(), ROOT, COMPLETE)),
+        PROFILING.edgesOfKind(COMPLETE),
+        "edges: " + PROFILING.edges());
+  }
+
+  @Test
+  void joiningAChildLinksTheChildToTheJoiner() throws Exception {
+    AtomicInteger child = new AtomicInteger(-1);
+    Runnable record = recordTaskInto(child);
+    underRoot(() ->
+        CpaCoroutineScenarios.launchJoin(
+            Dispatchers.getDefault(),
+            () -> {
+              record.run();
+              sleep(50);
+            }));
+
+    assertTrue(child.get() > ROOT, "task " + child);
+    assertEquals(
+        singletonList(edge(child.get(), ROOT, COMPLETE)),
+        PROFILING.edgesOfKind(COMPLETE),
+        "edges: " + PROFILING.edges());
+  }
+
+  @Test
+  void resumedCoroutineIsQueuedFromItsResumeNotFromItsFork() throws Exception {
+    AtomicInteger before = new AtomicInteger(-1);
+    underRoot(() ->
+        CpaCoroutineScenarios.launchSuspendResume(
+            Dispatchers.getDefault(), recordTaskInto(before), () -> {}));
+
+    List<long[]> segments = PROFILING.segmentsOf(before.get());
+    assertTrue(segments.size() >= 2, "one segment per run: " + segments.size());
+    long[] first = segments.get(0);
+    long[] second = segments.get(1);
+    assertTrue(second[2] >= first[1], "queued after the first run ended: " + second[2]);
+    assertTrue(second[2] <= second[0], "and before the second run started: " + second[2]);
+  }
+
+  @Test
+  void deferredCompletedOutsideTheTraceAddsNoEdge() throws Exception {
+    underRoot(() -> CpaCoroutineScenarios.awaitDeferredCompletedByPlainThread(50));
+
+    assertEquals(0, PROFILING.edgesOfKind(COMPLETE).size(), "edges: " + PROFILING.edges());
+  }
+
+  @Test
+  void resumeByTheCoroutineItselfAddsNoEdge() throws Exception {
+    underRoot(CpaCoroutineScenarios::selfResume);
+
+    assertEquals(0, PROFILING.edgesOfKind(COMPLETE).size(), "edges: " + PROFILING.edges());
+  }
+}
