@@ -2382,8 +2382,10 @@ public class Config {
     // Health metrics keep their own DD_TRACE_HEALTH_METRICS_STATSD_HOST/PORT override on top.
     // Resolve the legacy host and port by source priority. JVM properties beat environment
     // variables. Within each source, check the JMXFetch key before its DogStatsD fallback.
-    // Run this lookup first because telemetry keeps the first default recorded for each key.
+    // Resolve the legacy host before the host-only lookup: telemetry keeps the first default.
     // A valid DD_DOGSTATSD_URL replaces the result only when neither JMXFetch setting is set.
+    // Cache the port override first so the alias lookup writes the final telemetry priorities.
+    Integer jmxFetchPortOverride = configProvider.getInteger(JMX_FETCH_STATSD_PORT);
     Integer statsdPort = configProvider.getInteger(JMX_FETCH_STATSD_PORT, DOGSTATSD_PORT);
     String statsdHost =
         configProvider.getString(
@@ -2392,8 +2394,7 @@ public class Config {
             null != statsdPort && statsdPort > 0 ? agentHost : null,
             DOGSTATSD_HOST);
     statsdHostWithoutDogStatsDUrl = statsdHost;
-    if (null == configProvider.getString(JMX_FETCH_STATSD_HOST)
-        && null == configProvider.getInteger(JMX_FETCH_STATSD_PORT)) {
+    if (null == configProvider.getString(JMX_FETCH_STATSD_HOST) && null == jmxFetchPortOverride) {
       String dogStatsDUrlValue = configProvider.getString(DOGSTATSD_URL);
       DogStatsDEndpoint dogStatsDUrl =
           null != dogStatsDUrlValue ? parseDogStatsDUrl(dogStatsDUrlValue) : null;

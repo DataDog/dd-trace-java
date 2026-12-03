@@ -4,11 +4,14 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_HOST;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -110,6 +113,27 @@ class ConfigDogStatsDUrlTest {
     injectSysConfig("dd.dogstatsd.port", "9125", false);
 
     assertStatsd(DEFAULT_AGENT_HOST, 9125);
+  }
+
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = CSI_DOGSTATSD_URL)
+  void jmxFetchPortTelemetryPreservesSourcePrecedence(String url) {
+    if (url != null) {
+      env("DD_DOGSTATSD_URL", url);
+    }
+    env("DD_JMXFETCH_STATSD_PORT", "9126");
+    ConfigCollector.get().collect();
+    injectSysConfig("dd.dogstatsd.port", "9125", false);
+
+    assertStatsd(DEFAULT_AGENT_HOST, 9125);
+    Map<ConfigOrigin, Map<String, ConfigSetting>> settings = ConfigCollector.get().collect();
+    ConfigSetting jvmPort = settings.get(ConfigOrigin.JVM_PROP).get("jmxfetch.statsd.port");
+    ConfigSetting envPort = settings.get(ConfigOrigin.ENV).get("jmxfetch.statsd.port");
+    assertEquals("9125", jvmPort.stringValue());
+    assertEquals("9126", envPort.stringValue());
+    assertTrue(
+        jvmPort.seqId > envPort.seqId, "The effective port must have higher telemetry priority");
   }
 
   @Test
