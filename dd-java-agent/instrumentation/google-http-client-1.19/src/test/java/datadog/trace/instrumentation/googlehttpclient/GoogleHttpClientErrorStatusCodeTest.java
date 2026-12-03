@@ -18,8 +18,8 @@ import datadog.trace.core.DDSpan;
 import java.util.concurrent.ExecutionException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.tabletest.junit.TableTest;
 
 /**
  * Checks how the Google HTTP client span is tagged when the server answers with a non-2xx status,
@@ -29,21 +29,12 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class GoogleHttpClientErrorStatusCodeTest extends AbstractGoogleHttpClientErrorTest {
 
-  @ParameterizedTest
-  @CsvSource({
-    "400, true",
-    "401, true",
-    "403, true",
-    "404, true",
-    "409, true",
-    "429, true",
-    "500, true",
-    "502, true",
-    "503, true",
-    "504, true",
-    "404, false",
-    "500, false",
-    "503, false"
+  @TableTest({
+    "scenario      | status                         | throwOnError",
+    "4xx exception | {400, 401, 403, 404, 409, 429} | true        ",
+    "5xx exception | {500, 502, 503, 504}           | true        ",
+    "4xx response  | 404                            | false       ",
+    "5xx response  | {500, 503}                     | false       "
   })
   void executeTagsStatusAndFollowsClientErrorStatuses(int status, boolean throwOnError)
       throws Exception {

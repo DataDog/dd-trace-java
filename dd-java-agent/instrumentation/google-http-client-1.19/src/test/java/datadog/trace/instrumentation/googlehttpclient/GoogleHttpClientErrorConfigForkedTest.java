@@ -11,8 +11,7 @@ import com.google.api.client.http.HttpResponse;
 import com.google.api.client.http.HttpResponseException;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.tabletest.junit.TableTest;
 
 /**
  * Checks that client error statuses, OpenTelemetry error types, and response header tags work the
@@ -24,8 +23,13 @@ import org.junit.jupiter.params.provider.CsvSource;
 @WithConfig(key = "trace.response_header.tags", value = "x-request-id:test.request_id")
 class GoogleHttpClientErrorConfigForkedTest extends AbstractGoogleHttpClientErrorTest {
 
-  @ParameterizedTest
-  @CsvSource({"404, true", "503, true", "404, false", "503, false"})
+  @TableTest({
+    "scenario                                 | status | throwOnError",
+    "exception outside configured error range | 404    | true        ",
+    "exception inside configured error range  | 503    | true        ",
+    "response outside configured error range  | 404    | false       ",
+    "response inside configured error range   | 503    | false       "
+  })
   void executeFollowsConfiguredErrorStatusesAndHeaderTags(int status, boolean throwOnError)
       throws Exception {
     RESPONSE_STATUS.set(status);
