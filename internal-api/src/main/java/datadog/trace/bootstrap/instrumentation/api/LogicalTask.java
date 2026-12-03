@@ -43,6 +43,7 @@ public final class LogicalTask {
   @Nullable private volatile LogicalTask adopted;
   // a remote call delivered a response message: a later request from its consumer gates the call
   private volatile boolean remoteOutput;
+  private volatile boolean remoteClosed;
 
   private LogicalTask(LogicalTraceState trace, LogicalTask parent, long readyTicks, int id) {
     this.trace = trace;
@@ -111,6 +112,16 @@ public final class LogicalTask {
     if (!remoteOutput) {
       remoteOutput = true;
     }
+  }
+
+  /** Records that the transport closed this remote call: it takes no more request data. */
+  public void markRemoteClosed() {
+    remoteClosed = true;
+  }
+
+  /** Whether the transport closed this remote call ({@link #markRemoteClosed}). */
+  public boolean isRemoteClosed() {
+    return remoteClosed;
   }
 
   /** Whether this remote call delivered a response message ({@link #markRemoteOutput}). */

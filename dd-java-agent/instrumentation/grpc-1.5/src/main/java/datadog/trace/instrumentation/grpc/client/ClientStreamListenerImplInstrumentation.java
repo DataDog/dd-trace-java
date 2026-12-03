@@ -87,6 +87,7 @@ public class ClientStreamListenerImplInstrumentation
       if (call == null) {
         return null;
       }
+      ((LogicalTask) call).markRemoteClosed();
       AgentSpan span =
           InstrumentationContext.get(ClientStreamListener.class, AgentSpan.class).get(listener);
       return span != null ? LogicalTasks.attachRemoteCall(span, (LogicalTask) call) : null;

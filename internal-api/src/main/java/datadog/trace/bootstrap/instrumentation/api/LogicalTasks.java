@@ -478,10 +478,13 @@ public final class LogicalTasks implements LogicalTaskApi {
    * The calling thread's task has sent request data of the remote call {@code call} (a streaming
    * message, or the end of the request): a JOIN_AND edge from that task into the call, so the time
    * the call waited for its request is not remote time. Unlike {@link #onRemoteCallRequest}, it
-   * applies before the call delivered anything.
+   * applies before the call delivered anything. Data sent after the transport closed the call adds
+   * none: the call ended without waiting for it.
    */
   public static void onRemoteCallSend(LogicalTask call) {
-    joinCurrentTaskInto(call);
+    if (!call.isRemoteClosed()) {
+      joinCurrentTaskInto(call);
+    }
   }
 
   private static void joinCurrentTaskInto(LogicalTask call) {

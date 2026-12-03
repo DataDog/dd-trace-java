@@ -133,6 +133,8 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
   private volatile long unaryMillis = 20;
   private volatile long trailersMillis = 0;
   private volatile int messages = 5;
+  // the bidi server completes the call on its first message instead of on the halfClose
+  private volatile boolean bidiClosesAfterFirstMessage = false;
 
   @BeforeEach
   void start() throws Exception {
@@ -372,6 +374,22 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void sendingIntoAClosedCallAddsNoEdge() throws Exception {
+    bidiClosesAfterFirstMessage = true;
+    long trace = underRoot(this::bidiSendingAfterTheClose);
+
+    int call = sink.taskIdsOfType(trace, BIDI_TYPE).get(0);
+    int sends = 0;
+    for (List<Long> e : sink.edges(trace)) {
+      if (e.get(1) == call && e.get(2) == JOIN_AND) {
+        sends++;
+      }
+    }
+    // the message sent into the open call; the next message and the halfClose follow the close
+    assertEquals(1, sends, "one send edge, none after the close: " + sink.edges(trace));
+  }
+
+  @Test
   void callOfAnUnsampledTraceGetsNoTask() throws Exception {
     LogicalTasks.uninstall((LogicalTasks) engine);
     LogicalTasks unsampled = new LogicalTasks(sink, 0.0, 5000, SECONDS.toNanos(60));
@@ -474,6 +492,30 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
     return result;
   }
 
+  /**
+   * A bidi call that the server closes on the first message; the stage pool's task sends one more
+   * message and the halfClose only once the call's observer has been completed.
+   */
+  CompletableFuture<Long> bidiSendingAfterTheClose() {
+    CompletableFuture<Long> closed = new CompletableFuture<>();
+    CompletableFuture<Long> result = new CompletableFuture<>();
+    StreamObserver<Long> requests =
+        ClientCalls.asyncBidiStreamingCall(
+            channel.newCall(BIDI, CallOptions.DEFAULT), completingObserver(closed));
+    stagePool.execute(() -> {
+      try {
+        requests.onNext(0L);
+        closed.get(10, SECONDS);
+        requests.onNext(1L);
+        requests.onCompleted();
+        result.complete(1L);
+      } catch (Exception e) {
+        result.completeExceptionally(e);
+      }
+    });
+    return result;
+  }
+
   /** prof-viz-java's CompletableFutureUnaryObserver shape: completes in onCompleted. */
   static StreamObserver<Long> completingObserver(CompletableFuture<Long> result) {
     return new StreamObserver<Long>() {
@@ -520,9 +562,15 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
             BIDI,
             ServerCalls.asyncBidiStreamingCall((StreamObserver<Long> out) ->
                 new StreamObserver<Long>() {
+                  private boolean closed;
+
                   @Override
                   public void onNext(Long value) {
                     out.onNext(value);
+                    if (bidiClosesAfterFirstMessage && !closed) {
+                      closed = true;
+                      out.onCompleted();
+                    }
                   }
 
                   @Override
@@ -530,7 +578,10 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
 
                   @Override
                   public void onCompleted() {
-                    out.onCompleted();
+                    if (!closed) {
+                      closed = true;
+                      out.onCompleted();
+                    }
                   }
                 }))
         .build();
