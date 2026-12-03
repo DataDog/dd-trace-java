@@ -56,10 +56,18 @@ public final class State {
   }
 
   /**
-   * Makes the captured CPA task another run of {@code previous}; see {@link LogicalTasks#reuse}.
+   * Makes the CPA task of the captured continuation run as {@code inner}, the task of the work this
+   * task wraps; with none, makes it another run of {@code previous} ({@link LogicalTasks#reuse})
+   * and names it after {@code task} like {@link #describeLogicalTask}.
    */
-  public void reuseLogicalTask(@Nullable final LogicalTask previous) {
-    LogicalTasks.reuse(CONTINUATION.get(this), previous);
+  public void adoptOrDescribeLogicalTask(
+      @Nullable final LogicalTask inner, @Nullable final LogicalTask previous, final Object task) {
+    ContextContinuation continuation = CONTINUATION.get(this);
+    LogicalTasks.adoptOrDescribe(continuation, inner, previous, task);
+    LogicalTask own = LogicalTasks.logicalTaskOf(continuation);
+    if (own != null) {
+      logicalTask = own;
+    }
   }
 
   /** Returns the CPA task that was captured to run this task's work, or {@code null}. */

@@ -1,8 +1,10 @@
 package datadog.trace.instrumentation.java.lang.jdk21;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
+import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.logicalTaskOf;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.ExcludeType.RUNNABLE;
 import static datadog.trace.bootstrap.instrumentation.java.lang.VirtualThreadHelper.VIRTUAL_THREAD_CLASS_NAME;
 import static datadog.trace.bootstrap.instrumentation.java.lang.VirtualThreadHelper.VIRTUAL_THREAD_STATE_CLASS_NAME;
@@ -22,12 +24,16 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.InstrumentationContext;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.State;
 import datadog.trace.bootstrap.instrumentation.java.lang.VirtualThreadState;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RunnableFuture;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.asm.Advice.OnMethodEnter;
 import net.bytebuddy.asm.Advice.OnMethodExit;
@@ -45,8 +51,9 @@ import net.bytebuddy.asm.Advice.OnMethodExit;
  *   <li>On JDK 22 and later, {@code run(Runnable)} seeds the virtual thread's saved context once
  *       and retains its state in the continuation frame across park/unpark cycles.
  *   <li>On JDK 21, or when context listeners require per-mount notification, {@code mount()} and
- *       {@code unmount()} retain state-backed context swaps. Otherwise they only update
- *       carrier-local profiler context when required.
+ *       {@code unmount()} retain state-backed context swaps. Otherwise, and for a thread created
+ *       without a context, they only update carrier-local profiler context when required. Every
+ *       {@code unmount()} clears the carrier-local profiler context.
  *   <li>{@code afterDone()} / {@code afterTerminate()} releases the retained continuation so the
  *       enclosing context scope can complete.
  * </ol>
@@ -108,7 +115,12 @@ public final class VirtualThreadInstrumentation extends InstrumenterModule.Conte
 
   @Override
   public Map<String, String> contextStore() {
-    return singletonMap(VIRTUAL_THREAD_CLASS_NAME, VIRTUAL_THREAD_STATE_CLASS_NAME);
+    Map<String, String> stores = new HashMap<>();
+    stores.put(VIRTUAL_THREAD_CLASS_NAME, VIRTUAL_THREAD_STATE_CLASS_NAME);
+    // read only, for the CPA task of the task the thread runs
+    stores.put("java.lang.Runnable", State.class.getName());
+    stores.put("java.util.concurrent.RunnableFuture", State.class.getName());
+    return stores;
   }
 
   @Override
@@ -124,6 +136,17 @@ public final class VirtualThreadInstrumentation extends InstrumenterModule.Conte
           isMethod().and(named("run")).and(takesArguments(Runnable.class)).and(returns(void.class)),
           getClass().getName() + "$Run");
     }
+    transformer.applyAdvice(
+        isMethod()
+            .and(
+                namedOneOf(
+                    "submitRunContinuation",
+                    "lazySubmitRunContinuation",
+                    "externalSubmitRunContinuation",
+                    // JDK 25+ timed park; JDK 21 scheduleUnpark switches to the carrier thread, so
+                    // its unpark task is only inlined by type (VirtualThread$$Lambda)
+                    "schedule")),
+        getClass().getName() + "$SchedulerSubmit");
     transformer.applyAdvice(isMethod().and(named("mount")), getClass().getName() + "$Mount");
     transformer.applyAdvice(isMethod().and(named("unmount")), getClass().getName() + "$Unmount");
     transformer.applyAdvice(
@@ -147,8 +170,15 @@ public final class VirtualThreadInstrumentation extends InstrumenterModule.Conte
       }
       ContextContinuation continuation = context.capture();
       if (LogicalTasks.CONFIGURED) {
-        // the virtual thread runs its own CPA task, forked from the creating thread's task
-        context = LogicalTasks.taskContext(continuation, task, context);
+        // the virtual thread runs the CPA task of the executor task it runs (a TaskRunner or a
+        // ThreadBoundFuture), or its own one forked from the creating thread's task
+        LogicalTask inner =
+            task instanceof RunnableFuture
+                ? logicalTaskOf(
+                    InstrumentationContext.get(RunnableFuture.class, State.class)
+                        .get((RunnableFuture<?>) task))
+                : logicalTaskOf(InstrumentationContext.get(Runnable.class, State.class).get(task));
+        context = LogicalTasks.taskContext(continuation, task, inner, context);
       }
       VirtualThreadState state = new VirtualThreadState(context, continuation);
       ContextStore<Object, Object> store =
@@ -180,17 +210,41 @@ public final class VirtualThreadInstrumentation extends InstrumenterModule.Conte
     }
   }
 
+  /**
+   * The scheduler's continuation and timeout tasks run the thread's own work or unpark it: no CPA
+   * task of their own.
+   */
+  public static final class SchedulerSubmit {
+    @OnMethodEnter(suppress = Throwable.class)
+    public static boolean enter() {
+      return LogicalTasks.CONFIGURED && LogicalTasks.enterSchedulerSubmit();
+    }
+
+    @OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void exit(@Advice.Enter boolean entered) {
+      if (entered) {
+        LogicalTasks.exitSchedulerSubmit();
+      }
+    }
+  }
+
   public static final class Mount {
     @OnMethodExit(suppress = Throwable.class)
-    public static void onMount(@Advice.This Object virtualThread) {
+    public static void onMount(
+        @Advice.This Object virtualThread, @Advice.FieldValue("carrierThread") Thread carrier) {
+      if (LogicalTasks.CONFIGURED) {
+        LogicalTasks.onCarrier(carrier); // before the mount opens a segment that claims its pool
+      }
+      VirtualThreadState state = null;
       if (VirtualThreadState.usePerMountContext()) {
         ContextStore<Object, VirtualThreadState> store =
             InstrumentationContext.get(VIRTUAL_THREAD_CLASS_NAME, VIRTUAL_THREAD_STATE_CLASS_NAME);
-        VirtualThreadState state = store.get(virtualThread);
-        if (state != null) {
-          state.onMount();
-        }
+        state = store.get(virtualThread);
+      }
+      if (state != null) {
+        state.onMount();
       } else {
+        // also a thread created without a context: its own scopes still bind the carrier
         VirtualThreadState.onMountWithoutStore();
       }
     }
@@ -204,11 +258,11 @@ public final class VirtualThreadInstrumentation extends InstrumenterModule.Conte
             InstrumentationContext.get(VIRTUAL_THREAD_CLASS_NAME, VIRTUAL_THREAD_STATE_CLASS_NAME);
         VirtualThreadState state = store.get(virtualThread);
         if (state != null) {
+          // swapping the context back leaves the carrier's profiler context bound: cleared below
           state.onUnmount();
         }
-      } else {
-        VirtualThreadState.onUnmountWithoutStore();
       }
+      VirtualThreadState.onUnmountWithoutStore();
     }
   }
 

@@ -3,8 +3,8 @@ package datadog.trace.instrumentation.java.concurrent.virtualthread;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.capture;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.endTaskScope;
+import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.logicalTaskOf;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.startTaskScope;
-import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 
@@ -14,8 +14,13 @@ import datadog.environment.JavaVirtualMachine;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.InstrumentationContext;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.State;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ForkJoinTask;
+import java.util.concurrent.RunnableFuture;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.asm.Advice.OnMethodEnter;
 import net.bytebuddy.asm.Advice.OnMethodExit;
@@ -44,7 +49,12 @@ public final class TaskRunnerInstrumentation extends InstrumenterModule.ContextT
 
   @Override
   public Map<String, String> contextStore() {
-    return singletonMap("java.lang.Runnable", State.class.getName());
+    Map<String, String> stores = new HashMap<>();
+    stores.put("java.lang.Runnable", State.class.getName());
+    // read only, for the CPA task of the wrapped task
+    stores.put("java.util.concurrent.ForkJoinTask", State.class.getName());
+    stores.put("java.util.concurrent.RunnableFuture", State.class.getName());
+    return stores;
   }
 
   @Override
@@ -55,8 +65,26 @@ public final class TaskRunnerInstrumentation extends InstrumenterModule.ContextT
 
   public static final class Construct {
     @OnMethodExit(suppress = Throwable.class)
-    public static void captureScope(@Advice.This Runnable task) {
-      capture(InstrumentationContext.get(Runnable.class, State.class), task);
+    public static void captureScope(
+        @Advice.This Runnable runner, @Advice.FieldValue("task") Runnable task) {
+      LogicalTask inner = null;
+      if (LogicalTasks.CONFIGURED) {
+        // the runner only runs the submitted task: its CPA task is that task's, if one was forked
+        if (task instanceof ForkJoinTask) {
+          inner =
+              logicalTaskOf(
+                  InstrumentationContext.get(ForkJoinTask.class, State.class)
+                      .get((ForkJoinTask<?>) task));
+        } else if (task instanceof RunnableFuture) {
+          inner =
+              logicalTaskOf(
+                  InstrumentationContext.get(RunnableFuture.class, State.class)
+                      .get((RunnableFuture<?>) task));
+        } else {
+          inner = logicalTaskOf(InstrumentationContext.get(Runnable.class, State.class).get(task));
+        }
+      }
+      capture(InstrumentationContext.get(Runnable.class, State.class), runner, task, inner);
     }
   }
 

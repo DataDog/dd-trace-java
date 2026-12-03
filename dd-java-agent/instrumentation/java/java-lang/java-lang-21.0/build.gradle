@@ -21,6 +21,8 @@ tasks.named("compileTestJava", JavaCompile) {
 
 dependencies {
   testImplementation project(':dd-java-agent:instrumentation:datadog:tracing:trace-annotation')
+  // CPA tests run virtual threads from ThreadPerTaskExecutor, whose TaskRunner it instruments
+  testImplementation project(':dd-java-agent:instrumentation:java:java-concurrent:java-concurrent-21.0')
 }
 
 tasks.named('forkedTest', Test) {

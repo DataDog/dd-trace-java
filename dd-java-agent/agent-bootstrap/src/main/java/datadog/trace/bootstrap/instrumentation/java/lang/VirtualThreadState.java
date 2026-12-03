@@ -24,7 +24,9 @@ import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
  * context is instead seeded once when the virtual thread starts running, then follows the thread
  * across park/unpark and carrier migration via its virtual-thread-aware {@code ThreadLocal} scope
  * stack. The profiler context and CPA task id, which are keyed by carrier thread, are rebound on
- * mount and cleared on unmount.
+ * mount and cleared on unmount. So is the carrier's wall-clock thread filter entry while the
+ * virtual thread has a context: swapping a context in does not attach the carrier like a scope
+ * push.
  *
  * <p>JDK 21 retains the per-mount path because early update releases enter {@code run(Runnable)} on
  * the carrier thread before the first mount. Using one implementation for all JDK 21 updates avoids
@@ -75,11 +77,13 @@ public final class VirtualThreadState {
   public void onRun() {
     previousContext = context.swap();
     context = null;
+    AgentTracer.get().getProfilingContext().onAttach();
   }
 
   /** Restores the preceding context after the virtual thread's task exits. */
   public void afterRun() {
     if (previousContext != null) {
+      AgentTracer.get().getProfilingContext().onDetach();
       previousContext.swap();
       previousContext = null;
     }
@@ -88,11 +92,15 @@ public final class VirtualThreadState {
   /** Rebinds carrier-local profiler state after the virtual thread mounts. */
   public static void onMountWithoutStore() {
     ProfilingContextIntegration profilingContext = AgentTracer.get().getProfilingContext();
+    Context current = Context.current();
     if (profilingContext.isThreadContextBindingRequired()) {
-      profilingContext.setContext(Context.current());
+      profilingContext.setContext(current);
     }
     if (LogicalTasks.CONFIGURED) {
       LogicalTasks.onMount();
+    }
+    if (current != Context.root()) {
+      profilingContext.onAttach();
     }
   }
 
@@ -102,6 +110,9 @@ public final class VirtualThreadState {
       LogicalTasks.onUnmount();
     }
     ProfilingContextIntegration profilingContext = AgentTracer.get().getProfilingContext();
+    if (Context.current() != Context.root()) {
+      profilingContext.onDetach();
+    }
     if (profilingContext.isThreadContextBindingRequired()) {
       profilingContext.setContext(Context.root());
     }
@@ -110,11 +121,13 @@ public final class VirtualThreadState {
   /** Activates the virtual thread's context after it mounts on the state-backed path. */
   public void onMount() {
     previousContext = context.swap();
+    AgentTracer.get().getProfilingContext().onAttach();
   }
 
   /** Restores the preceding context before the virtual thread unmounts. */
   public void onUnmount() {
     if (previousContext != null) {
+      AgentTracer.get().getProfilingContext().onDetach();
       context = previousContext.swap();
       previousContext = null;
     }
