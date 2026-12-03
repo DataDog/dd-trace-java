@@ -320,8 +320,8 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
   @Test
   void requestsMadeWhileDemandIsOutstandingAddNoJoinIntoTheCall() throws Exception {
     messages = 5;
-    // each consumed message asks for two more, so every request after the first finds demand
-    long trace = underRoot(() -> manualFlowStream(10L, 2));
+    // the first message asks for ten, so the single requests after it find demand outstanding
+    long trace = underRoot(() -> manualFlowStream(10L, 10));
 
     int call = sink.taskIdsOfType(trace, STREAM_TYPE).get(0);
     List<List<Long>> requests = new ArrayList<>();
@@ -463,15 +463,17 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
   }
 
   /**
-   * {@link #manualFlowStream(long)} whose consumer asks for {@code perMessage} messages at a time.
+   * {@link #manualFlowStream(long)} whose consumer asks for {@code firstAsk} messages after the
+   * first one, then for one at a time.
    */
-  CompletableFuture<Long> manualFlowStream(long request, int perMessage) {
+  CompletableFuture<Long> manualFlowStream(long request, int firstAsk) {
     CompletableFuture<Long> result = new CompletableFuture<>();
     ClientCalls.asyncServerStreamingCall(
         channel.newCall(STREAM, CallOptions.DEFAULT),
         request,
         new ClientResponseObserver<Long, Long>() {
           private volatile ClientCallStreamObserver<Long> requests;
+          private final AtomicLong consumed = new AtomicLong();
 
           @Override
           public void beforeStart(ClientCallStreamObserver<Long> stream) {
@@ -481,11 +483,10 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
 
           @Override
           public void onNext(Long value) {
+            boolean first = consumed.getAndIncrement() == 0;
             stagePool.execute(() -> {
               sleep(3);
-              for (int i = 0; i < perMessage; i++) {
-                requests.request(1);
-              }
+              requests.request(first ? firstAsk : 1);
             });
           }
 

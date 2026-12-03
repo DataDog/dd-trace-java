@@ -24,7 +24,7 @@ public final class LockSupportInstrumentation extends InstrumenterModule.Context
     implements Instrumenter.ForBootstrap, Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
 
   public LockSupportInstrumentation() {
-    super(EXECUTOR_INSTRUMENTATION_NAME, "lock-support");
+    super(EXECUTOR_INSTRUMENTATION_NAME);
   }
 
   @Override

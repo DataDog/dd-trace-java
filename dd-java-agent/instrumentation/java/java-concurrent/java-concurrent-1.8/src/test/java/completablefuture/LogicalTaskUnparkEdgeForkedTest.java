@@ -199,7 +199,7 @@ class LogicalTaskUnparkEdgeForkedTest extends AbstractInstrumentationTest {
     underRoot(() -> {
       executor.submit(() -> {
         while (main.getState() != Thread.State.WAITING) {
-          Thread.onSpinWait();
+          Thread.yield();
         }
         queue.add("v"); // right after the root parked
       });
