@@ -294,17 +294,23 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
 
     int call = sink.taskIdsOfType(trace, STREAM_TYPE).get(0);
     List<List<Long>> requests = new ArrayList<>();
+    int rootJoins = 0;
     for (List<Long> e : sink.edges(trace)) {
-      // the root's halfClose edge is the sender's, not a request
-      if (e.get(2) == JOIN_AND && e.get(1) == call && e.get(0) != ROOT) {
-        requests.add(e);
+      if (e.get(2) == JOIN_AND && e.get(1) == call) {
+        if (e.get(0) == ROOT) {
+          rootJoins++;
+        } else {
+          requests.add(e);
+        }
       }
     }
+    // the root's halfClose edge is the sender's; its start-time request() adds none
+    assertEquals(1, rootJoins, "only the halfClose edge from the root: " + sink.edges(trace));
     assertTrue(
         requests.size() >= messages - 1, "a request per consumed message: " + sink.edges(trace));
     for (List<Long> e : requests) {
       assertTrue(
-          e.get(0) != call && e.get(0) != ROOT && e.get(0) != 0,
+          e.get(0) != call && e.get(0) != 0,
           "from the consumer task that asked: " + sink.describe(trace));
     }
   }
@@ -315,12 +321,16 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
     long trace = underRoot(() -> stream(8L));
 
     int call = sink.taskIdsOfType(trace, STREAM_TYPE).get(0);
+    int rootJoins = 0;
     for (List<Long> e : sink.edges(trace)) {
-      // the root's halfClose edge is the sender's, not a request
-      assertFalse(
-          e.get(1) == call && e.get(2) != FORK && !e.equals(edge(ROOT, call, JOIN_AND)),
-          "an input into the call: " + sink.edges(trace));
+      if (e.equals(edge(ROOT, call, JOIN_AND))) {
+        rootJoins++; // the sender's halfClose edge, not a request
+      } else {
+        assertFalse(
+            e.get(1) == call && e.get(2) != FORK, "an input into the call: " + sink.edges(trace));
+      }
     }
+    assertEquals(1, rootJoins, "only the halfClose edge from the root: " + sink.edges(trace));
   }
 
   @Test
