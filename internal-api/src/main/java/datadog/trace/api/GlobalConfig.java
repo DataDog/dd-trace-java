@@ -21,18 +21,19 @@ import org.slf4j.LoggerFactory;
 /**
  * Holds the process-wide {@link Config} while the products migrate to config groups.
  *
- * <p>It is temporary, and only for the code that cannot receive its groups as parameters: the
- * legacy {@link datadog.trace.api.Config} and {@link InstrumenterConfig}, advice, and decorators
- * built as static singletons. They {@linkplain #load load} the groups they need once from it, never
- * on each call. Other code receives its groups from startup code, and must not load them from it.
- * It holds the config only, never group instances.
+ * <p>It is temporary, and only for the agent startup code, which loads groups from it and passes
+ * them to the products, and for the code that cannot receive its groups as parameters: the legacy
+ * {@link datadog.trace.api.Config} and {@link InstrumenterConfig}, advice, and decorators built as
+ * static singletons. They {@linkplain #load load} the groups they need once from it, never on each
+ * call. Other code receives its groups from startup code, and must not load them from it. It holds
+ * the config only, never group instances.
  *
  * <p>The agent {@linkplain #installDefault() installs} the config at startup, and again at native
  * image runtime. Until then, {@link #load} builds a runtime config from the default sources.
  */
 public final class GlobalConfig {
-  // TODO Restrict the callers of load to the legacy config, advice and static decorators, with the
-  //  @Restricted contract and a forbidden-apis signature for the other modules.
+  // TODO Restrict the callers of load to the agent startup code, the legacy config, advice and
+  //  static decorators, with the @Restricted contract and a forbidden-apis signature elsewhere.
   private static final Object LOCK = new Object();
   @Nullable private static volatile Config config;
 
@@ -51,12 +52,12 @@ public final class GlobalConfig {
   }
 
   /**
-   * Returns the process-wide config. Before any install, it is a runtime config built from the
-   * default sources when first read.
+   * Returns the process-wide config, for the legacy {@link datadog.trace.api.Config} to load its
+   * groups from. Before any install, it is a runtime config built from the default sources when
+   * first read.
    *
    * @return the process-wide config
    */
-  @VisibleForTesting
   static Config current() {
     Config config = GlobalConfig.config;
     return config != null ? config : installLazily();

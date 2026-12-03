@@ -90,6 +90,7 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "datadog.config.internal.ConfigResolver:rerun,"
               + "datadog.config.internal.ConfigResolver$Candidate:build_time,"
               + "datadog.config.internal.ConfigResolver$ResolvedSource:build_time,"
+              + "datadog.config.internal.Conversion:rerun,"
               + "datadog.config.internal.ValueParsing:build_time,"
               + "datadog.config.source.ConfigSource:build_time,"
               + "datadog.config.source.EnvironmentConfigSource:rerun,"
@@ -106,6 +107,12 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "datadog.instrument.fieldinject.GlobalObjectStore$LookupKeyCache:build_time,"
               + "datadog.trace.agent.core.tagprocessor.TagsPostProcessorFactory$Lazy:run_time,"
               + "datadog.trace.api.Config:rerun,"
+              // Each config group loaded in the image builder, such as by the legacy Config, and
+              // its descriptor are initialized there and must both be listed here: the key
+              // constant of the group gives the group class a static initializer.
+              // TODO Derive these entries from the config groups rather than two lines per group.
+              + "datadog.trace.api.aiguard.AIGuardConfig:rerun,"
+              + "datadog.trace.api.aiguard.AIGuardConfigDescriptor:rerun,"
               + "datadog.trace.api.Platform:rerun,"
               + "datadog.trace.api.Platform$Captured:build_time,"
               + "datadog.trace.api.env.CapturedEnvironment:build_time,"

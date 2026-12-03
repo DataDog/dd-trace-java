@@ -22,8 +22,8 @@ Java 9+ APIs or syntax. It cannot depend on main-build projects, so it names the
 Its tests compile groups in-process against those types, which javac reads from the component
 source directories that the test task passes. `ValueRulesTest` checks the parsing rules the
 processor copies (`ValueRules`) against the component's `ValueParsing`. The main-build modules
-with config groups, such as `:components:config` (test sample groups), check the generated code
-end to end.
+with config groups, such as `:components:config` (test sample groups) and `:internal-api`, check
+the generated code end to end.
 
 ## Tests
 

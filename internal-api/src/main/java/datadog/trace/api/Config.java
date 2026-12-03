@@ -215,17 +215,7 @@ import static datadog.trace.api.DDTags.RUNTIME_VERSION_TAG;
 import static datadog.trace.api.DDTags.SCHEMA_VERSION_TAG_KEY;
 import static datadog.trace.api.DDTags.SERVICE;
 import static datadog.trace.api.DDTags.SERVICE_TAG;
-import static datadog.trace.api.config.AIGuardConfig.AI_GUARD_ENABLED;
-import static datadog.trace.api.config.AIGuardConfig.AI_GUARD_ENDPOINT;
-import static datadog.trace.api.config.AIGuardConfig.AI_GUARD_MAX_CONTENT_SIZE;
-import static datadog.trace.api.config.AIGuardConfig.AI_GUARD_MAX_MESSAGES_LENGTH;
-import static datadog.trace.api.config.AIGuardConfig.AI_GUARD_REDACTION_ENABLED;
-import static datadog.trace.api.config.AIGuardConfig.AI_GUARD_TIMEOUT;
-import static datadog.trace.api.config.AIGuardConfig.DEFAULT_AI_GUARD_ENABLED;
-import static datadog.trace.api.config.AIGuardConfig.DEFAULT_AI_GUARD_MAX_CONTENT_SIZE;
-import static datadog.trace.api.config.AIGuardConfig.DEFAULT_AI_GUARD_MAX_MESSAGES_LENGTH;
-import static datadog.trace.api.config.AIGuardConfig.DEFAULT_AI_GUARD_REDACTION_ENABLED;
-import static datadog.trace.api.config.AIGuardConfig.DEFAULT_AI_GUARD_TIMEOUT;
+import static datadog.trace.api.aiguard.AIGuardConfig.AI_GUARD_CONFIG_DESC;
 import static datadog.trace.api.config.AppSecConfig.API_SECURITY_DOWNSTREAM_BODY_ANALYSIS_SAMPLE_RATE;
 import static datadog.trace.api.config.AppSecConfig.API_SECURITY_DOWNSTREAM_REQUEST_ANALYSIS_SAMPLE_RATE;
 import static datadog.trace.api.config.AppSecConfig.API_SECURITY_DOWNSTREAM_REQUEST_BODY_ANALYSIS_SAMPLE_RATE;
@@ -773,6 +763,7 @@ import datadog.environment.JavaVirtualMachine;
 import datadog.environment.OperatingSystem;
 import datadog.environment.SystemProperties;
 import datadog.json.JsonReader;
+import datadog.trace.api.aiguard.AIGuardConfig;
 import datadog.trace.api.civisibility.CIConstants;
 import datadog.trace.api.civisibility.CiVisibilityWellKnownTags;
 import datadog.trace.api.config.GeneralConfig;
@@ -1509,12 +1500,7 @@ public class Config {
 
   private final RumInjectorConfig rumInjectorConfig;
 
-  private final boolean aiGuardEnabled;
-  private final String aiGuardEndpoint;
-  private final int aiGuardTimeout;
-  private final int aiGuardMaxMessagesLength;
-  private final int aiGuardMaxContentSize;
-  private final boolean aiGuardRedactionEnabled;
+  private final AIGuardConfig aiGuard;
 
   static {
     // Bind telemetry collector to config module before initializing ConfigProvider
@@ -1529,10 +1515,28 @@ public class Config {
   }
 
   private Config(final ConfigProvider configProvider) {
-    this(configProvider, new InstrumenterConfig(configProvider));
+    this(configProvider, GlobalConfig.current());
+  }
+
+  private Config(final ConfigProvider configProvider, final datadog.config.Config source) {
+    this(configProvider, new InstrumenterConfig(configProvider), source);
   }
 
   private Config(final ConfigProvider configProvider, final InstrumenterConfig instrumenterConfig) {
+    this(configProvider, instrumenterConfig, GlobalConfig.current());
+  }
+
+  /**
+   * Creates a config.
+   *
+   * @param configProvider the provider of the settings that are not in config groups yet
+   * @param instrumenterConfig the instrumenter config
+   * @param source the config to load the config groups from
+   */
+  private Config(
+      final ConfigProvider configProvider,
+      final InstrumenterConfig instrumenterConfig,
+      final datadog.config.Config source) {
     this.configProvider = configProvider;
     this.instrumenterConfig = instrumenterConfig;
     configFileStatus = configProvider.getConfigFileStatus();
@@ -3551,16 +3555,7 @@ public class Config {
 
     this.rumInjectorConfig = parseRumConfig(configProvider);
 
-    this.aiGuardEnabled = configProvider.getBoolean(AI_GUARD_ENABLED, DEFAULT_AI_GUARD_ENABLED);
-    this.aiGuardEndpoint = configProvider.getString(AI_GUARD_ENDPOINT);
-    this.aiGuardTimeout = configProvider.getInteger(AI_GUARD_TIMEOUT, DEFAULT_AI_GUARD_TIMEOUT);
-    this.aiGuardMaxContentSize =
-        configProvider.getInteger(AI_GUARD_MAX_CONTENT_SIZE, DEFAULT_AI_GUARD_MAX_CONTENT_SIZE);
-    this.aiGuardMaxMessagesLength =
-        configProvider.getInteger(
-            AI_GUARD_MAX_MESSAGES_LENGTH, DEFAULT_AI_GUARD_MAX_MESSAGES_LENGTH);
-    this.aiGuardRedactionEnabled =
-        configProvider.getBoolean(AI_GUARD_REDACTION_ENABLED, DEFAULT_AI_GUARD_REDACTION_ENABLED);
+    this.aiGuard = source.load(AI_GUARD_CONFIG_DESC);
 
     log.debug("New instance: {}", this);
   }
@@ -6499,33 +6494,15 @@ public class Config {
     return this.rumInjectorConfig;
   }
 
-  public boolean isAiGuardEnabled() {
-    return aiGuardEnabled;
-  }
-
-  public String getAiGuardEndpoint() {
-    return aiGuardEndpoint;
-  }
-
-  public int getAiGuardMaxContentSize() {
-    return aiGuardMaxContentSize;
-  }
-
-  public int getAiGuardMaxMessagesLength() {
-    return aiGuardMaxMessagesLength;
-  }
-
-  public int getAiGuardTimeout() {
-    return aiGuardTimeout;
-  }
-
   /**
-   * Global kill-switch for AI Guard sensitive data redaction. When {@code false}, the tracer never
-   * applies the redaction requested by the AI Guard service, even when the evaluation response asks
-   * for it.
+   * Tells whether AI Guard is enabled.
+   *
+   * @return {@code true} if AI Guard is enabled
+   * @deprecated Use {@link AIGuardConfig#enabled()}.
    */
-  public boolean isAiGuardRedactionEnabled() {
-    return aiGuardRedactionEnabled;
+  @Deprecated
+  public boolean isAiGuardEnabled() {
+    return this.aiGuard.enabled();
   }
 
   private <T> Set<T> getSettingsSetFromEnvironment(
@@ -6890,7 +6867,9 @@ public class Config {
     if (properties == null || properties.isEmpty()) {
       return INSTANCE;
     } else {
-      return new Config(ConfigProvider.withPropertiesOverride(properties));
+      return new Config(
+          ConfigProvider.withPropertiesOverride(properties),
+          GlobalConfig.withPropertiesOverride(properties));
     }
   }
 
@@ -7395,12 +7374,6 @@ public class Config {
         + processTagsMapping
         + ", rumInjectorConfig="
         + (rumInjectorConfig == null ? "null" : rumInjectorConfig.jsonPayload())
-        + ", aiGuardEnabled="
-        + aiGuardEnabled
-        + ", aiGuardEndpoint="
-        + aiGuardEndpoint
-        + ", aiGuardRedactionEnabled="
-        + aiGuardRedactionEnabled
         + ", logsOtelExporter="
         + logsOtelExporter
         + ", logsOtelInterval="

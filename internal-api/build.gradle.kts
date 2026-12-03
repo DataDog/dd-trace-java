@@ -7,6 +7,7 @@ plugins {
   id("dd-trace-java.module.internal-api")
   id("dd-trace-java.jmh-conventions")
   id("dd-trace-java.tag-registry-generator")
+  id("dd-trace-java.config-groups")
 }
 
 java {
@@ -289,6 +290,7 @@ dependencies {
 
   testImplementation("org.snakeyaml:snakeyaml-engine:2.9")
   testImplementation(project(":utils:test-utils"))
+  testImplementation(testFixtures(project(":components:config")))
   testImplementation(libs.bundles.junit5)
   testImplementation(libs.assertj.core)
   testImplementation(libs.commons.math)
