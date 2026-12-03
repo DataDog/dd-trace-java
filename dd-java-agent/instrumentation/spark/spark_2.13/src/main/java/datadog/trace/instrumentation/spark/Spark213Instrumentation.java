@@ -29,12 +29,15 @@ public class Spark213Instrumentation extends AbstractSparkInstrumentation {
       packageName + ".AbstractSparkPlanSerializer",
       packageName + ".AbstractSparkPlanUtils",
       packageName + ".DatabricksParentContext",
+      packageName + ".DatabricksTaskRun",
+      packageName + ".DatabricksTaskRunKey",
       packageName + ".EmrUtils",
       packageName + ".OpenlineageParentContext",
       packageName + ".DatadogSpark213Listener",
       packageName + ".PredeterminedTraceIdContext",
       packageName + ".RemoveEldestHashMap",
       packageName + ".SparkAggregatedTaskMetrics",
+      packageName + ".SparkApplicationRollup",
       packageName + ".SparkConfAllowList",
       packageName + ".SparkLauncherListener",
       packageName + ".SparkSQLUtils",
@@ -94,10 +97,12 @@ public class Spark213Instrumentation extends AbstractSparkInstrumentation {
       }
 
       // We want to add the Datadog listener as the first listener
-      AbstractDatadogSparkListener.listener =
+      DatadogSpark213Listener datadogListener =
           new DatadogSpark213Listener(
               sparkContext.getConf(), sparkContext.applicationId(), sparkContext.version());
-      sparkContext.listenerBus().addToSharedQueue(AbstractDatadogSparkListener.listener);
+      datadogListener.setSparkContext(sparkContext);
+      AbstractDatadogSparkListener.listener = datadogListener;
+      sparkContext.listenerBus().addToSharedQueue(datadogListener);
     }
   }
 

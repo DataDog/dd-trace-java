@@ -1,8 +1,5 @@
 package datadog.trace.instrumentation.spark
 
-import static datadog.trace.api.DDTags.SPAN_LINKS
-import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS
-
 import datadog.environment.JavaVirtualMachine
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.api.DDSpanId
@@ -462,52 +459,6 @@ abstract class AbstractSparkTest extends InstrumentationSpecification {
 
     cleanup:
     sparkSession.stop()
-  }
-
-  def "span links mode keeps the legacy Databricks topology"() {
-    setup:
-    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS, "true")
-    def sparkSession = SparkSession.builder()
-      .config("spark.master", "local")
-      .config("spark.default.parallelism", "2")
-      .config("spark.sql.shuffle.partitions", "2")
-      .config("spark.databricks.sparkContextId", "some_id")
-      .config("spark.databricks.clusterUsageTags.clusterName", "job-1234-run-8765-Job_cluster")
-      .getOrCreate()
-
-    sparkSession.sparkContext().setLocalProperty("spark.databricks.job.id", "1234")
-    sparkSession.sparkContext().setLocalProperty("spark.databricks.job.runId", "9012")
-    sparkSession.sparkContext().setLocalProperty("spark.databricks.job.parentRunId", "5678")
-    def externalContext = new DatabricksParentContext("1234", "5678", "9012", 0)
-
-    TestSparkComputation.generateTestSparkComputation(sparkSession)
-    sparkSession.stop()
-
-    expect:
-    assertTraces(1) {
-      trace(3) {
-        span {
-          operationName "spark.job"
-          spanType "spark"
-          assert span.traceId == externalContext.traceId
-          assert span.parentId == externalContext.spanId
-          assert !span.tags.containsKey(SPAN_LINKS)
-        }
-        span {
-          operationName "spark.stage"
-          spanType "spark"
-          childOf(span(0))
-        }
-        span {
-          operationName "spark.stage"
-          spanType "spark"
-          childOf(span(0))
-        }
-      }
-    }
-
-    cleanup:
-    sparkSession?.stop()
   }
 
   def "fallback to jobGroup.id when spark.databricks.job.runId equals parentRunId on Databricks 18.2+"() {
