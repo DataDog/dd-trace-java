@@ -113,6 +113,12 @@ public class GrpcClientDecorator extends ClientDecorator {
     return null;
   }
 
+  /** The call tasks of {@code ClientCallImplInstrumentation} are exact. */
+  @Override
+  protected boolean forksExactRemoteCall() {
+    return true;
+  }
+
   public <ReqT, RespT> AgentSpan startCall(MethodDescriptor<ReqT, RespT> method) {
     if (IGNORED_METHODS.contains(method.getFullMethodName())) {
       // if the method is ignored we want to preserve the old behaviour and not make injection

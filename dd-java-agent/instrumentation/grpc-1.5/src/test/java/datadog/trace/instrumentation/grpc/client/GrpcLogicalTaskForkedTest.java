@@ -390,6 +390,21 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void callsGetTheExactTaskAndNoBoundedOne() throws Exception {
+    long trace = underRoot(() -> unary(1L));
+
+    for (String type : sink.typesSeen()) {
+      assertFalse(type.contains(":bounded:"), "the generic client hook forked a call: " + type);
+    }
+    assertEquals(1, sink.taskIdsOfType(trace, UNARY_TYPE).size(), sink.describe(trace));
+    int remote = 0;
+    for (String type : sink.typesSeen()) {
+      remote += type.startsWith(LogicalTasks.REMOTE_CALL_PREFIX) ? 1 : 0;
+    }
+    assertEquals(1, remote, "one remote call type, not two: " + sink.typesSeen());
+  }
+
+  @Test
   void callOfAnUnsampledTraceGetsNoTask() throws Exception {
     LogicalTasks.uninstall((LogicalTasks) engine);
     LogicalTasks unsampled = new LogicalTasks(sink, 0.0, 5000, SECONDS.toNanos(60));

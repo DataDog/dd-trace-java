@@ -192,10 +192,18 @@ public class DDSpan implements AgentSpan, CoreSpan<DDSpan>, AttachableWrapper, S
     }
   }
 
-  /** Emits the CPA root task when this span is the local root of a CPA-sampled trace. */
+  /**
+   * Closes the CPA call of this span, and emits the CPA root task when this span is the local root
+   * of a CPA-sampled trace. The call closes here, not in a decorator, so that a client span that
+   * finishes on an error path or from another thread closes its call too.
+   */
   private void finishLogicalRoot(TraceCollector traceCollector) {
     LogicalTraceState state = traceCollector.getLogicalTraceState();
-    if (state != null && state.localRootSpanId == context.getSpanId()) {
+    if (state == null) {
+      return;
+    }
+    LogicalTasks.closeClientCall(state, context.getSpanId());
+    if (state.localRootSpanId == context.getSpanId()) {
       LogicalTasks engine = LogicalTasks.active();
       if (engine != null) {
         engine.onRootFinished(state, context.getSpanId(), context.getOperationName());

@@ -44,11 +44,17 @@ public final class LogicalTask {
   // a remote call delivered a response message: a later request from its consumer gates the call
   private volatile boolean remoteOutput;
   private volatile boolean remoteClosed;
+  // the thread that issued a bounded client call; cleared once the call is closed
+  @Nullable private volatile Thread issuerThread;
+
+  /** The tick this task was created at: for a pending child, the tick of its fork. */
+  private final long forkTicks;
 
   private LogicalTask(LogicalTraceState trace, LogicalTask parent, long readyTicks, int id) {
     this.trace = trace;
     this.parent = parent;
     this.readyTicks = readyTicks;
+    this.forkTicks = readyTicks;
     this.id = id;
   }
 
@@ -122,6 +128,44 @@ public final class LogicalTask {
   /** Whether the transport closed this remote call ({@link #markRemoteClosed}). */
   public boolean isRemoteClosed() {
     return remoteClosed;
+  }
+
+  /**
+   * Marks this remote call as a bounded client call issued by the calling thread: its time is an
+   * upper bound of the remote time, as the call's span also covers the client's own work.
+   */
+  void markBoundedCall() {
+    issuerThread = Thread.currentThread();
+  }
+
+  /** The thread that issued this bounded client call, or {@code null} once it was closed. */
+  @Nullable
+  public Thread issuerThread() {
+    return issuerThread;
+  }
+
+  void clearIssuer() {
+    issuerThread = null;
+  }
+
+  /** The tick this task was forked at. */
+  public long forkTicks() {
+    return forkTicks;
+  }
+
+  /** The recorded task that issued this call, or {@code null} for the root task. */
+  @Nullable
+  public LogicalTask issuer() {
+    return parent;
+  }
+
+  /**
+   * Emits the one-tick segment that records a bounded call task: only segments carry a task's type
+   * to the analyzer, and a synchronous client call runs no callback of its own.
+   */
+  void emitCallMarker(long spanId) {
+    long ticks = trace.sink.currentTicks();
+    emitSegment(spanId, ticks, ticks + 1);
   }
 
   /** Whether this remote call delivered a response message ({@link #markRemoteOutput}). */

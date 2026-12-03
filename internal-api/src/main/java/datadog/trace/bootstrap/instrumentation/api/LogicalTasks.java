@@ -452,6 +452,60 @@ public final class LogicalTasks implements LogicalTaskApi {
     return forkRemoteCall(Context.current().with(span), taskType);
   }
 
+  /** The {@code callType} of the task type of a bounded client call. */
+  public static final String BOUNDED_CALL_TYPE = "bounded";
+
+  /**
+   * The task type {@code remote:<component>:bounded:<service>} of a bounded client call: {@code
+   * bounded} marks its remote time as an upper bound.
+   */
+  public static String boundedCallType(CharSequence component, @Nullable String service) {
+    return REMOTE_CALL_PREFIX
+        + component
+        + ':'
+        + BOUNDED_CALL_TYPE
+        + ':'
+        + (service != null ? service : "");
+  }
+
+  /**
+   * Forks the remote call task of the client call that {@code span} times, from the task that
+   * issues it; {@link #closeClientCall} closes it when the span finishes. It records the time the
+   * span lasts as remote, which includes the client's own work: an upper bound, not an exact time.
+   * Nothing is forked for a span of an unsampled trace (no allocation), for a call a remote call's
+   * own callback issues, or for a span that already has a call.
+   */
+  public static void forkClientCall(AgentSpan span, String type) {
+    LogicalTasks engine = active();
+    LogicalTraceState trace = engine != null && hasLiveTraces() ? traceOf(span) : null;
+    if (trace == null || trace.isExpired() || trace.hasOpenCall(span.getSpanId())) {
+      return;
+    }
+    LogicalTask current = currentTask();
+    if (current != null && current.isRemoteCall()) {
+      return;
+    }
+    LogicalTask call = forkRemoteCall(span, type);
+    if (call != null && call.ownsSegments()) {
+      call.markBoundedCall();
+      trace.addOpenCall(span.getSpanId(), call);
+    }
+  }
+
+  /**
+   * Closes the bounded client call of the span {@code spanId}, which just finished, if it has one,
+   * and records it by a marker segment.
+   */
+  public static void closeClientCall(LogicalTraceState trace, long spanId) {
+    LogicalTask call = trace.removeOpenCall(spanId);
+    if (call == null) {
+      return;
+    }
+    call.markRemoteClosed();
+    call.emitCallMarker(spanId);
+    call.clearIssuer();
+  }
+
   /**
    * Attaches {@code span} on the calling thread to run a callback of the remote call {@code call}:
    * the span is the active one, as {@code activateSpan} makes it, and the work runs in the call's

@@ -1,5 +1,6 @@
 package datadog.trace.bootstrap.instrumentation.api;
 
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -32,6 +33,9 @@ public final class LogicalTraceState {
   /** Inline view of the root, for activations that must not open a root segment. */
   private final LogicalTask rootInlineView;
 
+  /** Bounded client calls not yet closed, by span id; created by the first one. */
+  private volatile ConcurrentHashMap<Long, LogicalTask> openCalls;
+
   /** Its entry in the live-trace registry; ending it also stops the root anchor. */
   final LogicalTasks.LiveTrace liveTrace;
 
@@ -49,6 +53,29 @@ public final class LogicalTraceState {
     this.rootTask = LogicalTask.root(this);
     this.rootInlineView = LogicalTask.inlineUnder(rootTask);
     this.liveTrace = LogicalTasks.onTraceStarted(this);
+  }
+
+  boolean hasOpenCall(long spanId) {
+    ConcurrentHashMap<Long, LogicalTask> calls = openCalls;
+    return calls != null && calls.containsKey(spanId);
+  }
+
+  void addOpenCall(long spanId, LogicalTask call) {
+    ConcurrentHashMap<Long, LogicalTask> calls = openCalls;
+    if (calls == null) {
+      synchronized (this) {
+        calls = openCalls;
+        if (calls == null) {
+          openCalls = calls = new ConcurrentHashMap<>();
+        }
+      }
+    }
+    calls.put(spanId, call);
+  }
+
+  LogicalTask removeOpenCall(long spanId) {
+    ConcurrentHashMap<Long, LogicalTask> calls = openCalls;
+    return calls != null ? calls.remove(spanId) : null;
   }
 
   /** Consumes one budget slot; returns whether the caller may emit one event. */
