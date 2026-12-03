@@ -52,6 +52,7 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_EXPERIMENTAL_FE
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_OPENLINEAGE_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_OPENLINEAGE_TIMEOUT_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_PARSE_SPARK_PLAN_ENABLED;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_SPARK_SPAN_LINKS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_STREAMS_BUCKET_DURATION;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_STREAMS_ENABLED;
@@ -397,6 +398,7 @@ import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEAT
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_OPENLINEAGE_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_OPENLINEAGE_TIMEOUT_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_PARSE_SPARK_PLAN_ENABLED;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_BUCKET_DURATION_SECONDS;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_ENABLED;
@@ -1421,6 +1423,7 @@ public class Config {
   private final boolean dataJobsParseSparkPlanEnabled;
   private final boolean dataJobsExperimentalFeaturesEnabled;
   private final boolean dataJobsSparkSpanLinksEnabled;
+  private final int dataJobsSparkDatabricksTaskIdleTimeoutSeconds;
 
   private final boolean dataStreamsEnabled;
   private final float dataStreamsBucketDurationSeconds;
@@ -3323,6 +3326,10 @@ public class Config {
             DEFAULT_DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED);
     dataJobsSparkSpanLinksEnabled =
         configProvider.getBoolean(DATA_JOBS_SPARK_SPAN_LINKS, DEFAULT_DATA_JOBS_SPARK_SPAN_LINKS);
+    dataJobsSparkDatabricksTaskIdleTimeoutSeconds =
+        configProvider.getInteger(
+            DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS,
+            DEFAULT_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS);
 
     dataStreamsEnabled =
         configProvider.getBoolean(DATA_STREAMS_ENABLED, DEFAULT_DATA_STREAMS_ENABLED);
@@ -5566,6 +5573,10 @@ public class Config {
     return dataJobsSparkSpanLinksEnabled;
   }
 
+  public int getDataJobsSparkDatabricksTaskIdleTimeoutSeconds() {
+    return dataJobsSparkDatabricksTaskIdleTimeoutSeconds;
+  }
+
   public boolean isApmTracingEnabled() {
     return apmTracingEnabled;
   }
@@ -7389,6 +7400,8 @@ public class Config {
         + dataJobsExperimentalFeaturesEnabled
         + ", dataJobsSparkSpanLinksEnabled="
         + dataJobsSparkSpanLinksEnabled
+        + ", dataJobsSparkDatabricksTaskIdleTimeoutSeconds="
+        + dataJobsSparkDatabricksTaskIdleTimeoutSeconds
         + ", apmTracingEnabled="
         + apmTracingEnabled
         + ", jdkSocketEnabled="
