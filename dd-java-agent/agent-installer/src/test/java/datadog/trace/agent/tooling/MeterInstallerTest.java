@@ -6,13 +6,19 @@ import static datadog.trace.agent.tooling.MeterInstaller.LANG_STATSD_TAG;
 import static datadog.trace.agent.tooling.MeterInstaller.LANG_VERSION_STATSD_TAG;
 import static datadog.trace.agent.tooling.MeterInstaller.TRACER_VERSION_STATSD_TAG;
 import static datadog.trace.agent.tooling.MeterInstaller.generateConstantTags;
+import static datadog.trace.agent.tooling.MeterInstaller.healthMetricsStatsdHost;
+import static datadog.trace.agent.tooling.MeterInstaller.healthMetricsStatsdPort;
+import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_URL;
 import static datadog.trace.api.config.GeneralConfig.ENV;
 import static datadog.trace.api.config.GeneralConfig.HEALTH_METRICS_ENABLED;
+import static datadog.trace.api.config.GeneralConfig.HEALTH_METRICS_STATSD_HOST;
+import static datadog.trace.api.config.GeneralConfig.HEALTH_METRICS_STATSD_PORT;
 import static datadog.trace.api.config.GeneralConfig.SERVICE_NAME;
 import static datadog.trace.api.config.GeneralConfig.VERSION;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.metrics.agent.AgentMeter;
@@ -91,5 +97,35 @@ class MeterInstallerTest extends DDJavaSpecification {
     assertTrue(
         tags.stream().anyMatch(tag -> tag.startsWith(prefix)),
         () -> "No tag starting with '" + prefix + "' in " + tags);
+  }
+
+  private static final String CSI_DOGSTATSD_URL = "unix:///var/run/datadog/dsd/dsd.socket";
+
+  @Test
+  void healthMetricsUseDogStatsDUrlSocketWithoutOverrides() {
+    injectSysConfig(DOGSTATSD_URL, CSI_DOGSTATSD_URL);
+
+    assertEquals(CSI_DOGSTATSD_URL, healthMetricsStatsdHost(Config.get()));
+    assertNull(healthMetricsStatsdPort(Config.get()));
+  }
+
+  @Test
+  void healthMetricsPortOverrideKeepsUdpRouteWithDogStatsDUrl() {
+    // as before DD_DOGSTATSD_URL support: no host, so the connection auto-detects the default
+    // socket or uses the agent host, on the overridden port
+    injectSysConfig(DOGSTATSD_URL, CSI_DOGSTATSD_URL);
+    injectSysConfig(HEALTH_METRICS_STATSD_PORT, "9125");
+
+    assertNull(healthMetricsStatsdHost(Config.get()));
+    assertEquals(Integer.valueOf(9125), healthMetricsStatsdPort(Config.get()));
+  }
+
+  @Test
+  void healthMetricsHostOverrideDoesNotInheritSocketPort() {
+    injectSysConfig(DOGSTATSD_URL, CSI_DOGSTATSD_URL);
+    injectSysConfig(HEALTH_METRICS_STATSD_HOST, "10.0.0.8");
+
+    assertEquals("10.0.0.8", healthMetricsStatsdHost(Config.get()));
+    assertNull(healthMetricsStatsdPort(Config.get()));
   }
 }

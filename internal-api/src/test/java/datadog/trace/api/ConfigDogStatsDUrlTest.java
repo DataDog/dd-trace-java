@@ -146,6 +146,35 @@ class ConfigDogStatsDUrlTest {
   }
 
   @Test
+  void csiUrlWithEnvJmxFetchHostKeepsJvmPropertyPrecedence() {
+    // a JMXFetch override disables the URL, and the JVM property still outranks the env variable
+    env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
+    env("DD_JMXFETCH_STATSD_HOST", "10.0.0.6");
+    WithConfigExtension.injectSysConfig("dd.dogstatsd.host", "10.0.0.5", false);
+
+    assertStatsd("10.0.0.5", null);
+  }
+
+  @Test
+  void dogStatsDUrlValueIsHiddenInTelemetry() {
+    ConfigCollector.get().collect();
+    env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
+
+    ConfigSetting url = ConfigCollector.get().collect().get(ConfigOrigin.ENV).get("dogstatsd.url");
+    assertEquals("<hidden>", url.stringValue());
+  }
+
+  @Test
+  void hostWithoutDogStatsDUrlIgnoresTheUrl() {
+    env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
+    assertNull(Config.get().getStatsdHostWithoutDogStatsDUrl());
+
+    env("DD_DOGSTATSD_HOST", "10.0.0.9");
+    assertEquals("10.0.0.9", Config.get().getStatsdHostWithoutDogStatsDUrl());
+    assertStatsd(CSI_DOGSTATSD_URL, null);
+  }
+
+  @Test
   void udpUrlWithPort() {
     env("DD_DOGSTATSD_URL", "udp://10.0.0.5:8126");
 

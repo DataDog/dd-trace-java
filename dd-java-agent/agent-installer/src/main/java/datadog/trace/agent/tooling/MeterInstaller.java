@@ -40,23 +40,33 @@ public class MeterInstaller {
     if (!config.isHealthMetricsEnabled()) {
       return StatsDClient.NO_OP;
     }
-    String host = config.getHealthMetricsStatsdHost();
-    if (host == null) {
-      host = config.getJmxFetchStatsdHost();
-    }
-    Integer port = config.getHealthMetricsStatsdPort();
-    if (port == null) {
-      port = config.getJmxFetchStatsdPort();
-    }
-
     return statsDClientManager()
         .statsDClient(
-            host,
-            port,
+            healthMetricsStatsdHost(config),
+            healthMetricsStatsdPort(config),
             config.getDogStatsDNamedPipe(),
             // use replace to stop string being changed to 'ddtrot.dd.tracer' in dd-trace-ot
             "datadog:tracer".replace(':', '.'),
             generateConstantTags(config));
+  }
+
+  @VisibleForTesting
+  static String healthMetricsStatsdHost(final Config config) {
+    String host = config.getHealthMetricsStatsdHost();
+    if (host != null) {
+      return host;
+    }
+    // a health metrics port override means UDP on that port, so it keeps the host resolved
+    // without DD_DOGSTATSD_URL instead of being paired with a DD_DOGSTATSD_URL socket
+    return config.getHealthMetricsStatsdPort() != null
+        ? config.getStatsdHostWithoutDogStatsDUrl()
+        : config.getJmxFetchStatsdHost();
+  }
+
+  @VisibleForTesting
+  static Integer healthMetricsStatsdPort(final Config config) {
+    Integer port = config.getHealthMetricsStatsdPort();
+    return port != null ? port : config.getJmxFetchStatsdPort();
   }
 
   @VisibleForTesting

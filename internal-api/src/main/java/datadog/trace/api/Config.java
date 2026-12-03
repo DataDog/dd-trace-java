@@ -1046,6 +1046,7 @@ public class Config {
   private final Integer jmxFetchRefreshBeansPeriod;
   private final String jmxFetchStatsdHost;
   private final Integer jmxFetchStatsdPort;
+  private final String statsdHostWithoutDogStatsDUrl;
   private final boolean jmxFetchMultipleRuntimeServicesEnabled;
   private final int jmxFetchMultipleRuntimeServicesLimit;
 
@@ -2379,10 +2380,10 @@ public class Config {
     //      DDAgentStatsDConnection)
     // This matches the other tracers, which all rank DD_DOGSTATSD_URL above DD_DOGSTATSD_HOST/PORT.
     // Health metrics keep their own DD_TRACE_HEALTH_METRICS_STATSD_HOST/PORT override on top.
-    // Unchanged resolution first: each config source is checked for the JMXFetch key, then for its
-    // DD_DOGSTATSD_* fallback, so source precedence (system property over env, ...) still holds.
-    // Running it first also records the real defaults in config telemetry, which keeps the first
-    // one.
+    // Resolve the legacy host and port by source priority. JVM properties beat environment
+    // variables. Within each source, check the JMXFetch key before its DogStatsD fallback.
+    // Run this lookup first because telemetry keeps the first default recorded for each key.
+    // A valid DD_DOGSTATSD_URL replaces the result only when neither JMXFetch setting is set.
     Integer statsdPort = configProvider.getInteger(JMX_FETCH_STATSD_PORT, DOGSTATSD_PORT);
     String statsdHost =
         configProvider.getString(
@@ -2390,15 +2391,15 @@ public class Config {
             // default to agent host if an explicit port has been set
             null != statsdPort && statsdPort > 0 ? agentHost : null,
             DOGSTATSD_HOST);
-    // DD_DOGSTATSD_URL replaces that result unless a JMXFetch-specific override is set
+    statsdHostWithoutDogStatsDUrl = statsdHost;
     if (null == configProvider.getString(JMX_FETCH_STATSD_HOST)
         && null == configProvider.getInteger(JMX_FETCH_STATSD_PORT)) {
       String dogStatsDUrlValue = configProvider.getString(DOGSTATSD_URL);
-      String[] dogStatsDUrl =
+      DogStatsDEndpoint dogStatsDUrl =
           null != dogStatsDUrlValue ? parseDogStatsDUrl(dogStatsDUrlValue) : null;
       if (null != dogStatsDUrl) {
-        statsdHost = dogStatsDUrl[0];
-        statsdPort = null != dogStatsDUrl[1] ? Integer.valueOf(dogStatsDUrl[1]) : null;
+        statsdHost = dogStatsDUrl.host;
+        statsdPort = dogStatsDUrl.port;
       }
     }
     jmxFetchStatsdHost = statsdHost;
@@ -4140,18 +4141,29 @@ public class Config {
     return jmxFetchInitialRefreshBeansPeriod;
   }
 
+  /** A DogStatsD endpoint parsed from {@code DD_DOGSTATSD_URL}. */
+  static final class DogStatsDEndpoint {
+    final String host;
+    final Integer port;
+
+    DogStatsDEndpoint(String host, Integer port) {
+      this.host = host;
+      this.port = port;
+    }
+  }
+
   /**
    * Parses a DogStatsD URL as defined by {@code DD_DOGSTATSD_URL}: {@code unix:///path/to/socket}
    * or {@code udp://host[:port]}. {@code http://host[:port]} is read as UDP, like in libdatadog, so
    * the documented default {@code http://localhost:8125} is a valid value.
    *
-   * @return {@code [host, port]}, or {@code null} if the URL is not supported. For sockets the host
-   *     keeps the {@code unix://} prefix and the port is {@code null}: the StatsD connection strips
-   *     the prefix and switches to UDS itself, and a {@code null} port keeps a UDP health metrics
-   *     host override from inheriting port 0. For UDP a missing port means the default port, set
+   * @return the endpoint, or {@code null} if the URL is not supported. For sockets the host keeps
+   *     the {@code unix://} prefix and the port is {@code null}: the StatsD connection strips the
+   *     prefix and switches to UDS itself, and a {@code null} port keeps a UDP health metrics host
+   *     override from inheriting port 0. For UDP a missing port means the default port, set
    *     explicitly so {@code DD_DOGSTATSD_PORT} or the agent-reported port cannot replace it.
    */
-  static String[] parseDogStatsDUrl(String url) {
+  static DogStatsDEndpoint parseDogStatsDUrl(String url) {
     String trimmed = url.trim();
     if (trimmed.startsWith("unix://")) {
       try {
@@ -4164,7 +4176,7 @@ public class Config {
             && null != path
             && path.length() > 1
             && path.charAt(0) == '/') {
-          return new String[] {"unix://" + path, null};
+          return new DogStatsDEndpoint("unix://" + path, null);
         }
       } catch (URISyntaxException ignored) {
         // fall through to the warning below
@@ -4187,13 +4199,16 @@ public class Config {
           if (host.startsWith("[") && host.endsWith("]")) {
             host = host.substring(1, host.length() - 1);
           }
-          return new String[] {host, Integer.toString(port)};
+          return new DogStatsDEndpoint(host, port);
         }
       } catch (URISyntaxException ignored) {
         // fall through to the warning below
       }
     }
-    log.warn("Ignoring unsupported {} value: {}", "DD_DOGSTATSD_URL", url);
+    // the value is not logged: a URL can carry credentials or other sensitive data
+    log.warn(
+        "Ignoring unsupported DD_DOGSTATSD_URL value. Expected unix:///path/to/socket,"
+            + " udp://host[:port] or http://host[:port]");
     return null;
   }
 
@@ -4203,6 +4218,14 @@ public class Config {
 
   public Integer getJmxFetchStatsdPort() {
     return jmxFetchStatsdPort;
+  }
+
+  /**
+   * The StatsD host resolved without {@code DD_DOGSTATSD_URL}, or {@code null} for auto-detection.
+   * Used when only a health metrics port override is set, so those metrics keep their UDP route.
+   */
+  public String getStatsdHostWithoutDogStatsDUrl() {
+    return statsdHostWithoutDogStatsDUrl;
   }
 
   public boolean isJmxFetchMultipleRuntimeServicesEnabled() {
