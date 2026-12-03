@@ -71,6 +71,19 @@ public class HttpClientResponseTracingHandler extends ChannelInboundHandlerAdapt
   }
 
   @Override
+  public void channelReadComplete(ChannelHandlerContext ctx) throws Exception {
+    final LogicalTask call = NettyHttpClientDecorator.remoteCall(ctx.channel());
+    try {
+      super.channelReadComplete(ctx);
+    } finally {
+      // the read that delivered the last content ends here: no later event belongs to the call
+      if (call != null && call.isRemoteClosed()) {
+        releaseCall(ctx);
+      }
+    }
+  }
+
+  @Override
   public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) throws Exception {
     final LogicalTask call = NettyHttpClientDecorator.remoteCall(ctx.channel());
     if (call != null) {
@@ -128,7 +141,16 @@ public class HttpClientResponseTracingHandler extends ChannelInboundHandlerAdapt
     // We want the callback in the scope of the parent, not the client span
     try (final ContextScope scope = activate(parent, call)) {
       super.channelInactive(ctx);
+    } finally {
+      if (call != null) {
+        releaseCall(ctx);
+      }
     }
+  }
+
+  /** The call's last delivery ran: later events of the channel do not belong to the call. */
+  private static void releaseCall(final ChannelHandlerContext ctx) {
+    NettyHttpClientDecorator.clearRemoteCall(ctx.channel());
   }
 
   /**

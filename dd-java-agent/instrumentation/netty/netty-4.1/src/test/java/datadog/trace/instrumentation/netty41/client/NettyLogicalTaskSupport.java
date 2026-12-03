@@ -239,6 +239,7 @@ abstract class NettyLogicalTaskSupport extends AbstractInstrumentationTest {
     final List<Integer> responseTasks = new ArrayList<>();
     final List<Integer> lastContentTasks = new ArrayList<>();
     volatile int inactiveTask = -2;
+    volatile int userEventTask = -2;
 
     CompletableFuture<String> expect() {
       CompletableFuture<String> next = new CompletableFuture<>();
@@ -266,6 +267,12 @@ abstract class NettyLogicalTaskSupport extends AbstractInstrumentationTest {
       inactiveTask = currentTaskId();
       pending.completeExceptionally(new IOException("closed by the server"));
       super.channelInactive(ctx);
+    }
+
+    @Override
+    public void userEventTriggered(ChannelHandlerContext ctx, Object event) throws Exception {
+      userEventTask = currentTaskId();
+      super.userEventTriggered(ctx, event);
     }
 
     @Override

@@ -5,9 +5,13 @@ import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.COMPLE
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import io.netty.util.AttributeKey;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -19,6 +23,9 @@ import org.junit.jupiter.api.Test;
 /** The callbacks of the Netty client's event loop run in the CPA task of their call. */
 @WithConfig(key = PROFILING_CPA_ENABLED, value = "true")
 class NettyClientDeliveryForkedTest extends NettyLogicalTaskSupport {
+  // by name: a test must not need the production constant to compile
+  static final AttributeKey<LogicalTask> CALL_KEY =
+      AttributeKey.valueOf("datadog.client.call.task");
 
   @Test
   void theUserHandlerRunsInTheCallTask() throws Exception {
@@ -125,6 +132,30 @@ class NettyClientDeliveryForkedTest extends NettyLogicalTaskSupport {
         Arrays.asList(edgeIntoTheStage(trace, call)),
         completeEdgesIntoStages(trace),
         "the failure completes the stage from the call: " + sink.edges(trace));
+  }
+
+  @Test
+  void aFinishedCallIsNotAttachedToLaterEventsOfTheChannel() throws Exception {
+    long trace = underRoot(this::get);
+    loopBarrier();
+
+    int call = sink.taskIdsOfType(trace, callType()).get(0);
+    assertNull(channel.attr(CALL_KEY).get(), "the channel keeps no finished call");
+    // an idle event of the pooled keep-alive channel, from the event loop like a timer's
+    channel
+        .eventLoop()
+        .submit(() -> channel.pipeline().firstContext().fireUserEventTriggered("idle"))
+        .get(10, SECONDS);
+    assertNotEquals(call, handler.userEventTask, "the idle event ran as the finished call");
+  }
+
+  @Test
+  void aCallClosedByTheServerIsReleasedAfterChannelInactive() throws Exception {
+    serverClosesAfterHeaders = true;
+    underRoot(() -> get().handleAsync(FAILURE, pool));
+    loopBarrier();
+
+    assertNull(channel.attr(CALL_KEY).get(), "the channel keeps no finished call");
   }
 
   @Test

@@ -15,6 +15,8 @@ import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import io.netty.util.AttributeKey;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 /** One CPA remote call task per HTTP request of the Netty client, forked at the request write. */
@@ -24,11 +26,31 @@ class NettyClientCallForkedTest extends NettyLogicalTaskSupport {
   static final AttributeKey<LogicalTask> CALL_KEY =
       AttributeKey.valueOf("datadog.client.call.task");
 
+  /**
+   * Runs a GET under a sampled root and returns the call the channel kept while it was in flight
+   * (the server answers late), in {@code inFlight}; the call is released when the response ends.
+   */
+  long getUnderRoot(AtomicReference<LogicalTask> inFlight) throws Exception {
+    serverMillis = 500;
+    long trace =
+        underRoot(() -> {
+          CompletableFuture<String> response = get();
+          long deadline = System.nanoTime() + SECONDS.toNanos(5);
+          while (inFlight.get() == null && System.nanoTime() < deadline) {
+            inFlight.set(channel.attr(CALL_KEY).get());
+          }
+          return response;
+        });
+    loopBarrier();
+    return trace;
+  }
+
   @Test
   void aRequestGetsARemoteCallTaskForkedFromTheIssuer() throws Exception {
-    long trace = underRoot(this::get);
+    AtomicReference<LogicalTask> inFlight = new AtomicReference<>();
+    long trace = getUnderRoot(inFlight);
 
-    LogicalTask call = channel.attr(CALL_KEY).get();
+    LogicalTask call = inFlight.get();
     assertNotNull(call, "the channel keeps the call of the request in flight");
     assertTrue(call.isRemoteCall(), "a remote call task");
     boolean forkedByAnEdge = false;
@@ -43,14 +65,14 @@ class NettyClientCallForkedTest extends NettyLogicalTaskSupport {
 
   @Test
   void eachRequestOfAChannelForksItsOwnCall() throws Exception {
-    underRoot(this::get);
-    LogicalTask first = channel.attr(CALL_KEY).get();
-    underRoot(this::get);
-    LogicalTask second = channel.attr(CALL_KEY).get();
+    AtomicReference<LogicalTask> first = new AtomicReference<>();
+    getUnderRoot(first);
+    AtomicReference<LogicalTask> second = new AtomicReference<>();
+    getUnderRoot(second);
 
-    assertNotNull(first);
-    assertNotNull(second);
-    assertNotSame(first, second, "the second request replaced the call of the first");
+    assertNotNull(first.get());
+    assertNotNull(second.get());
+    assertNotSame(first.get(), second.get(), "the second request replaced the call of the first");
   }
 
   @Test
@@ -68,9 +90,12 @@ class NettyClientCallForkedTest extends NettyLogicalTaskSupport {
 
   @Test
   void aChannelReusedByAnUnsampledRequestClearsTheSlotOfTheEarlierCall() throws Exception {
-    long trace = underRoot(this::get);
-    LogicalTask call = channel.attr(CALL_KEY).get();
+    AtomicReference<LogicalTask> inFlight = new AtomicReference<>();
+    long trace = getUnderRoot(inFlight);
+    LogicalTask call = inFlight.get();
     assertNotNull(call, "the sampled request set the slot");
+    // a call whose response did not end (an abandoned request) is still in the slot
+    channel.attr(CALL_KEY).set(call);
     int segmentsBefore = sink.segmentsOf(trace, call.id()).size();
 
     LogicalTasks unsampled = new LogicalTasks(sink, 0.0, 5000, SECONDS.toNanos(60));
@@ -87,9 +112,12 @@ class NettyClientCallForkedTest extends NettyLogicalTaskSupport {
 
   @Test
   void anAwsRequestClearsTheSlotOfTheEarlierCall() throws Exception {
-    long trace = underRoot(this::get);
-    LogicalTask call = channel.attr(CALL_KEY).get();
+    AtomicReference<LogicalTask> inFlight = new AtomicReference<>();
+    long trace = getUnderRoot(inFlight);
+    LogicalTask call = inFlight.get();
     assertNotNull(call, "the first request set the slot");
+    // a call whose response did not end (an abandoned request) is still in the slot
+    channel.attr(CALL_KEY).set(call);
     int segmentsBefore = sink.segmentsOf(trace, call.id()).size();
 
     underRoot(() -> getWithHeader("amz-sdk-invocation-id", "invocation"));
