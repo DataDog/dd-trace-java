@@ -1,6 +1,7 @@
 package datadog.trace.bootstrap;
 
 import static datadog.environment.JavaVirtualMachine.isHotspot;
+import static datadog.environment.JavaVirtualMachine.isIbm8;
 import static datadog.environment.JavaVirtualMachine.isJavaVersionAtLeast;
 import static datadog.environment.JavaVirtualMachine.isOracleJDK8;
 import static datadog.trace.api.Config.isExplicitlyDisabled;
@@ -73,6 +74,9 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.security.CodeSource;
 import java.util.EnumSet;
+import java.util.GregorianCalendar;
+import java.util.Locale;
+import java.util.SimpleTimeZone;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.PatternSyntaxException;
@@ -257,6 +261,12 @@ public class Agent {
     // Halt agent start if DJM is enabled and is not successfully configure
     if (!configureDataJobsMonitoring()) {
       return;
+    }
+
+    if (isIbm8()) {
+      // Signed JAR verification can look up calendar data while holding the SignerInfo lock.
+      // Initialize the locale provider lookup before an agent thread can lock a provider JAR.
+      new GregorianCalendar(new SimpleTimeZone(0, "GMT"), Locale.ROOT);
     }
 
     if (!isSupportedAppSecArch()) {
@@ -696,6 +706,7 @@ public class Agent {
       // included in the first poll.
       maybeStartDebugger(instrumentation, scoClass, sco);
       maybeStartFeatureFlagging(scoClass, sco);
+      maybeStartProfilingRemoteConfig(scoClass, sco);
       maybeStartRemoteConfig(scoClass, sco);
       maybeStartAiGuard();
 
@@ -1632,6 +1643,30 @@ public class Agent {
 
   private static boolean isAwsLambdaRuntime() {
     return !EnvironmentVariables.getOrDefault("AWS_LAMBDA_FUNCTION_NAME", "").isEmpty();
+  }
+
+  private static void maybeStartProfilingRemoteConfig(final Class<?> scoClass, final Object sco) {
+    // only armed profiling is driven by remote config: checked before calling into the profiling
+    // agent, whose lock its initialization holds
+    if (!profilingEnabled
+        || isAwsLambdaRuntime()
+        || Config.get().getProfilingEnablement() != ProfilingEnablement.ARMED) {
+      return;
+    }
+
+    StaticEventLogger.begin("Profiling Remote Config");
+
+    try {
+      final Class<?> profilingAgentClass =
+          AGENT_CLASSLOADER.loadClass("com.datadog.profiling.agent.ProfilingAgent");
+      final Method startRemoteConfigMethod =
+          profilingAgentClass.getMethod("startRemoteConfig", scoClass);
+      startRemoteConfigMethod.invoke(null, sco);
+    } catch (final Throwable e) {
+      log.warn("Not starting profiling remote config", e);
+    }
+
+    StaticEventLogger.end("Profiling Remote Config");
   }
 
   /**
