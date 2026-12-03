@@ -4198,7 +4198,7 @@ public class Config {
                 && (null == path || path.isEmpty() || "/".equals(path));
         if (null != host && !host.isEmpty() && port >= 1 && port <= 65535 && hostAndPortOnly) {
           if (host.startsWith("[") && host.endsWith("]")) {
-            host = host.substring(1, host.length() - 1);
+            host = host.substring(1, host.length() - 1).replace("%25", "%");
           }
           return new DogStatsDEndpoint(host, port);
         }
