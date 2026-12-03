@@ -525,10 +525,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       for (DatabricksTaskRun run : new ArrayList<>(databricksTaskRuns.values())) {
         closeRun(run, "shutdown");
       }
-      if (isRunningOnDatabricks) {
-        // The flush below is not reached on Databricks
-        tracer.flush();
-      }
+      // The flush below is not reached on Databricks
+      tracer.flush();
     }
 
     if ((applicationSpan == null && jobCount > 0) || isRunningOnDatabricks) {
@@ -702,7 +700,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     String batchKey = getStreamingBatchKey(props);
     DatabricksTaskRun run = null;
     boolean lateToTaskRun = false;
-    if (databricksTaskRunsEnabled) {
+    // After finishApplication no sweep runs, so a run opened now would never close
+    if (databricksTaskRunsEnabled && !applicationEnded) {
       sampleBusLag(jobStart.time());
       if (batchKey == null) {
         DatabricksTaskRunKey key = resolveDatabricksTaskRunKey(props);
@@ -711,6 +710,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
             lateToTaskRun = true;
           } else {
             run = getOrOpenDatabricksTaskRun(key, props, jobStart.time());
+            // A run opened by onSqlFailure starts at wall time, which can be after this job
+            run.extendStart(jobStart.time());
             run.touch(jobStart.time());
             jobToDatabricksTaskRun.put(jobStart.jobId(), run);
           }
@@ -969,7 +970,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   @Override
   public void onTaskEnd(SparkListenerTaskEnd taskEnd) {
-    if (databricksTaskRunsEnabled) {
+    // A Resubmitted task end reuses the task's original finish time, so failed ends give no lag
+    if (databricksTaskRunsEnabled && !(taskEnd.reason() instanceof TaskFailedReason)) {
       sampleBusLag(taskEnd.taskInfo().finishTime());
     }
 
@@ -1166,7 +1168,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     long lag = wallNowMs - lastTimedEventWallMs <= BUS_LAG_MAX_AGE_MS ? busLagMs : 0;
     long effectiveNow = wallNowMs - lag;
     long timeout = databricksTaskIdleTimeoutMs;
-    long guardCap = 4 * timeout;
+    long pendingSqlHoldMs = 4 * timeout;
     long staleAfter = Math.max(4 * timeout, MIN_STALE_RUN_MS);
 
     // DatabricksTaskRun does not override equals, so these sets compare by identity
@@ -1181,13 +1183,11 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       }
     }
 
-    // An unattributed SQL execution may still produce a run's next job
-    long latestUnattributedSqlStart = Long.MIN_VALUE;
+    // An SQL execution whose first job has not started may still produce a run's next job
+    long latestPendingSqlStart = Long.MIN_VALUE;
     for (Map.Entry<Long, SparkListenerSQLExecutionStart> entry : sqlQueries.entrySet()) {
-      long startMs = entry.getValue().time();
-      if (!sqlToDatabricksTaskRun.containsKey(entry.getKey())
-          && effectiveNow - startMs < guardCap) {
-        latestUnattributedSqlStart = Math.max(latestUnattributedSqlStart, startMs);
+      if (!sqlSpans.containsKey(entry.getKey())) {
+        latestPendingSqlStart = Math.max(latestPendingSqlStart, entry.getValue().time());
       }
     }
 
@@ -1199,7 +1199,9 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
         if (!withOpenStage.contains(run) && idleForMs >= staleAfter) {
           stale.add(run);
         }
-      } else if (latestUnattributedSqlStart < run.lastActivityMs() && idleForMs >= timeout) {
+      } else if (idleForMs >= timeout
+          // The pending-SQL hold ends pendingSqlHoldMs after the run's last activity
+          && (latestPendingSqlStart < run.lastActivityMs() || idleForMs >= pendingSqlHoldMs)) {
         idle.add(run);
       }
     }
@@ -1213,6 +1215,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   /** Emits the task run's {@code spark.application} span and tombstones its key. */
   private void closeRun(DatabricksTaskRun run, String reason) {
+    log.debug("Closing Databricks task run {} ({})", run.key, reason);
     AgentTracer.SpanBuilder builder =
         buildSparkSpan("spark.application", run.firstJobProperties)
             // span ID 0: a root with the pre-allocated trace ID, whatever span is active
