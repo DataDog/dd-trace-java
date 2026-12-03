@@ -514,6 +514,26 @@ public final class LogicalTasks implements LogicalTaskApi {
   }
 
   /**
+   * A virtual thread was just remounted to run {@code context}: it unmounted while blocked, so it
+   * waited for the bounded client calls it issued from the task of {@code context} and has not
+   * finished. Each completes that task, at the wake, so the unmounted gap is the call's time.
+   */
+  public static void wakeClientCalls(Context context) {
+    LogicalTraceState trace = hasLiveTraces() ? traceOf(context) : null;
+    Iterable<LogicalTask> calls = trace != null ? trace.openCalls() : null;
+    if (calls == null) {
+      return;
+    }
+    LogicalTask task = taskIn(context, trace).recorded();
+    Thread thread = Thread.currentThread();
+    for (LogicalTask call : calls) {
+      if (call.issuerThread() == thread && call.issuer() == task && call.ownsSegments()) {
+        trace.emitEdge(call.id(), task.id(), LogicalTaskSink.COMPLETE);
+      }
+    }
+  }
+
+  /**
    * Attaches {@code span} on the calling thread to run a callback of the remote call {@code call}:
    * the span is the active one, as {@code activateSpan} makes it, and the work runs in the call's
    * task instead of the task the span was created in.

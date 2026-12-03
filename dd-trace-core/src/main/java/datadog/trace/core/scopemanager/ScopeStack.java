@@ -371,6 +371,10 @@ final class ScopeStack {
     previous.trackSampledSlot(-1);
     profilerTaskId = previous.profilerTaskId;
     previous.profilerTaskId = 0;
+    if (top != null) {
+      // the edge precedes the segment this remount opens, so the gap before it is the wait
+      LogicalTasks.wakeClientCalls(top.context);
+    }
     syncLogicalTask();
   }
 
