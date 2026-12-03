@@ -1,4 +1,4 @@
-# Benchmarks run on master, merge queue, or when manually triggered.
+# Benchmarks run on master or when started manually.
 .parallel_benchmark_rules: &parallel_benchmark_rules
   - if: '$POPULATE_CACHE'
     when: never
@@ -8,12 +8,6 @@
   - if: '$CI_COMMIT_BRANCH == "master"'
     when: on_success
     interruptible: false
-  - if: '$CI_COMMIT_BRANCH =~ /^mq-working-branch-/'
-    when: on_success
-    interruptible: true
-  - if: '$CI_COMMIT_BRANCH =~ /^gh-readonly-queue\//'
-    when: on_success
-    interruptible: true
   - when: manual
     interruptible: true
     allow_failure: true
@@ -28,12 +22,6 @@
   - if: '$CI_COMMIT_BRANCH == "master"'
     when: on_success
     interruptible: false
-  - if: '$CI_COMMIT_BRANCH =~ /^mq-working-branch-/'
-    when: on_success
-    interruptible: true
-  - if: '$CI_COMMIT_BRANCH =~ /^gh-readonly-queue\//'
-    when: on_success
-    interruptible: true
   - when: on_success
     interruptible: true
     allow_failure: true

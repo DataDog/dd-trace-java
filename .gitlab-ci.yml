@@ -95,9 +95,6 @@ workflow:
   auto_cancel:
     on_new_commit: interruptible
   rules:
-    # Skip GitLab pipelines for GitHub merge queue branches.
-    - if: '$CI_COMMIT_BRANCH =~ /^gh-readonly-queue\//'
-      when: never
     - if: '$CI_COMMIT_BRANCH == "master"'
       variables:
         SYSTEM_TESTS_RUN_ALL_VMS: "true"
@@ -731,10 +728,6 @@ muzzle:
             CACHE_TYPE: "inst"
   stage: tests
   rules:
-    - if: '$CI_COMMIT_BRANCH =~ /^mq-working-branch-/'
-      when: never
-    - if: '$CI_COMMIT_BRANCH =~ /^gh-readonly-queue/'
-      when: never
     - when: on_success
   parallel:
     matrix:
@@ -769,10 +762,6 @@ muzzle-dep-report:
   needs: *needs_build_tests_inst
   stage: tests
   rules:
-    - if: '$CI_COMMIT_BRANCH =~ /^mq-working-branch-/'
-      when: never
-    - if: '$CI_COMMIT_BRANCH =~ /^gh-readonly-queue/'
-      when: never
     - when: on_success
   variables:
     CACHE_TYPE: "inst"
@@ -881,12 +870,8 @@ muzzle-dep-report:
   needs: [ build_tests ]
   stage: tests
   rules:
-    # Protected branches (master/mq/gh-readonly): all JVMs run unconditionally
+    # Run all JVMs on master.
     - if: '$CI_COMMIT_BRANCH == "master"'
-      when: on_success
-    - if: '$CI_COMMIT_BRANCH =~ /^mq-working-branch-/'
-      when: on_success
-    - if: '$CI_COMMIT_BRANCH =~ /^gh-readonly-queue/'
       when: on_success
     # Enable for default test JVMs or for NON_DEFAULT_JVMS
     - if: '$NON_DEFAULT_JVMS == "true"'
@@ -920,13 +905,7 @@ muzzle-dep-report:
       allow_failure: true
     - if: '$testJvm =~ /11$/ && $CI_COMMIT_MESSAGE !~ /\[ci:[^\]]*\bJAVA11\b[^\]]*\]/'
       when: never
-    # arm64 tests are newly introduced to the merge queue and master. Keep them
-    # non-blocking (allow_failure) for now so we can collect stability stats and
-    # fix flaky/failing jobs without blocking the whole team. Remove allow_failure
-    # once the arm64 suite is proven stable.
-    - if: '$CI_COMMIT_BRANCH =~ /^mq-working-branch-/'
-      when: on_success
-      allow_failure: true
+    # Keep arm64 tests non-blocking on master until the suite is stable.
     - if: '$CI_COMMIT_BRANCH == "master"'
       when: on_success
       allow_failure: true
@@ -1226,10 +1205,6 @@ test_ssi_smoke:
   rules:
     - if: $CI_COMMIT_BRANCH == "master"
       when: on_success
-    - if: '$CI_COMMIT_BRANCH =~ /^mq-working-branch-/'
-      when: on_success
-    - if: '$CI_COMMIT_BRANCH =~ /^gh-readonly-queue/'
-      when: on_success
   variables:
     <<: *tier_l_variables
     GRADLE_TARGET: "stageMainDist :smokeTest"
@@ -1272,8 +1247,8 @@ test_smoke_graalvm_arm64:
     GRADLE_TARGET: "stageMainDist :dd-smoke-test:spring-boot-3.0-native:test :dd-smoke-test:quarkus-native:test :dd-smoke-tests:native-image-jmx:test"
     CACHE_TYPE: "smoke"
     CI_NO_SPLIT: "true"
-    # Treat the GraalVM JVMs as this job's defaults, so it follows the arm64 rules like the other arm64 jobs:
-    # automatic on master and the merge queue, manual on PRs unless the commit message contains [ci: ARM64].
+    # With GraalVM as the default, the arm64 rules run these tests automatically on master
+    # and make them manual on PRs unless the commit message contains [ci: ARM64].
     DEFAULT_TEST_JVMS: /^graalvm(17|21|25)$/
   parallel:
     matrix:
@@ -1298,10 +1273,6 @@ aggregate_test_counts:
     - if: '$POPULATE_CACHE'
       when: never
     - if: '$CI_COMMIT_BRANCH == "master"'
-      when: on_success
-    - if: '$CI_COMMIT_BRANCH =~ /^mq-working-branch-/'
-      when: on_success
-    - if: '$CI_COMMIT_BRANCH =~ /^gh-readonly-queue/'
       when: on_success
     - if: '$CI_COMMIT_BRANCH'
       when: on_success
