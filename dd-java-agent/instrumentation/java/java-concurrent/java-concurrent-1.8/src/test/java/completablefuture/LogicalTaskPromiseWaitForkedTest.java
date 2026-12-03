@@ -7,8 +7,10 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.COMPLETE;
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.FORK;
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.JOIN_AND;
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import completablefuture.LogicalTaskWaitAndSinkForkedTest.RecordingIntegration;
@@ -27,6 +29,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -145,6 +148,68 @@ class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
                 executor)
             .join());
 
+    assertEquals(listOf(edge(2, ROOT, COMPLETE)), PROFILING.edgesOfKind(COMPLETE));
+  }
+
+  @Test
+  void promiseCompletedAfterATimedOutGetEmitsNoEdgeIntoTheWaiter() throws Exception {
+    underRoot(() -> {
+      CompletableFuture<String> abandoned = new CompletableFuture<>();
+      CompletableFuture<String> awaited = new CompletableFuture<>();
+      executor.submit(completeLater(abandoned, 100));
+      executor.submit(completeLater(awaited, 250));
+      assertThrows(TimeoutException.class, () -> abandoned.get(20, MILLISECONDS));
+      awaited.join(); // the root is in another wait when the abandoned promise completes
+    });
+
+    assertEquals(
+        listOf(edge(3, ROOT, COMPLETE)),
+        PROFILING.edgesOfKind(COMPLETE),
+        "only the promise the root waited for: " + PROFILING.edges());
+  }
+
+  @Test
+  void allOfInputsCompletedAfterATimedOutGetEmitNoEdgesIntoTheWaiter() throws Exception {
+    underRoot(() -> {
+      CompletableFuture<String> first = new CompletableFuture<>();
+      CompletableFuture<String> second = new CompletableFuture<>();
+      CompletableFuture<Void> both = CompletableFuture.allOf(first, second);
+      CompletableFuture<String> awaited = new CompletableFuture<>();
+      executor.submit(completeLater(first, 100));
+      executor.submit(completeLater(second, 150));
+      executor.submit(completeLater(awaited, 300));
+      assertThrows(TimeoutException.class, () -> both.get(20, MILLISECONDS));
+      awaited.join();
+    });
+
+    assertEquals(
+        new ArrayList<List<Long>>(),
+        PROFILING.edgesOfKind(JOIN_AND),
+        "the inputs completed after the wait ended: " + PROFILING.edges());
+    assertEquals(listOf(edge(4, ROOT, COMPLETE)), PROFILING.edgesOfKind(COMPLETE));
+  }
+
+  @Test
+  void pollingATimedGetEmitsOneEdgeAndKeepsOneDependent() throws Exception {
+    int[] dependents = new int[1];
+    underRoot(() -> {
+      CompletableFuture<String> promise = new CompletableFuture<>();
+      executor.submit(completeLater(promise, 300));
+      for (int i = 0; i < 5; i++) {
+        assertThrows(TimeoutException.class, () -> promise.get(10, MILLISECONDS));
+      }
+      dependents[0] = promise.getNumberOfDependents();
+      while (true) {
+        try {
+          promise.get(10, MILLISECONDS);
+          break;
+        } catch (TimeoutException e) {
+          // poll again
+        }
+      }
+    });
+
+    assertEquals(1, dependents[0], "one Waiter for the polling task, not one per get");
     assertEquals(listOf(edge(2, ROOT, COMPLETE)), PROFILING.edgesOfKind(COMPLETE));
   }
 

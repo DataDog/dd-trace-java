@@ -44,6 +44,8 @@ public final class LogicalFutureState {
   private WeakReference<CompletableFuture<?>>[] joinRefs;
   private int joinOverflow;
   private byte joinKind;
+  // Waiters of blocking waits on this future, one per waiting task: a wait reuses its own
+  @Nullable private List<Waiter> waiters;
 
   private LogicalFutureState() {}
 
@@ -189,12 +191,14 @@ public final class LogicalFutureState {
     try {
       LogicalTraceState trace = waiting.trace();
       LogicalFutureState state = store.get(future);
-      if (state == null) {
-        Waiter.register(store, trace, future, waiting.id(), COMPLETE, 0);
-        return new WaitWatch(waiting, future, null);
+      if (state == null || !state.describes()) {
+        Waiter waiter = watch(store, trace, future, waiting.id(), COMPLETE, 0);
+        return new WaitWatch(waiting, future, null, waiter);
       }
-      List<CompletableFuture<?>> inputs = state.watchPendingInputs(store, trace, waiting.id());
-      return inputs != null ? new WaitWatch(waiting, null, inputs) : waiting;
+      List<Waiter> waiters = new ArrayList<>();
+      List<CompletableFuture<?>> inputs =
+          state.watchPendingInputs(store, trace, waiting.id(), waiters);
+      return inputs != null ? new WaitWatch(waiting, null, inputs, waiters) : waiting;
     } catch (RuntimeException e) {
       return waiting; // the wait must still end through onWaitEnd
     }
@@ -215,7 +219,8 @@ public final class LogicalFutureState {
    * Ends the CPA wait of the {@link #onWaitStart} token {@code token} on {@code future}: the edges
    * its state describes (one per join input, else one COMPLETE from its producer) into the waiting
    * task, stamped at wake, then its segment reopens. Futures a Waiter covers get no edge here. No
-   * edge for a future without a known producer or not done (timeout).
+   * edge for a future without a known producer or not done (timeout). The wait's Waiters on futures
+   * still pending disarm: their later completion is no longer what the task waited for.
    */
   public static void onWaitEnd(
       ContextStore<CompletableFuture, LogicalFutureState> store,
@@ -238,6 +243,9 @@ public final class LogicalFutureState {
             watch != null ? watch.inputs : null);
       }
     } finally {
+      if (token instanceof WaitWatch) {
+        ((WaitWatch) token).disarmPending();
+      }
       LogicalTasks.endWait(waiting);
     }
   }
@@ -249,14 +257,34 @@ public final class LogicalFutureState {
     @Nullable final CompletableFuture<?> future;
     // the covered inputs of the waited join
     @Nullable final List<CompletableFuture<?>> inputs;
+    // the Waiters this wait armed
+    private final List<Waiter> waiters;
 
     WaitWatch(
         LogicalTask waiting,
         @Nullable CompletableFuture<?> future,
-        @Nullable List<CompletableFuture<?>> inputs) {
+        @Nullable List<CompletableFuture<?>> inputs,
+        List<Waiter> waiters) {
       this.waiting = waiting;
       this.future = future;
       this.inputs = inputs;
+      this.waiters = waiters;
+    }
+
+    WaitWatch(
+        LogicalTask waiting,
+        @Nullable CompletableFuture<?> future,
+        @Nullable List<CompletableFuture<?>> inputs,
+        Waiter waiter) {
+      this(waiting, future, inputs, new ArrayList<>(1));
+      waiters.add(waiter);
+    }
+
+    /** A Waiter whose future is done fires or has fired; one still pending must not. */
+    void disarmPending() {
+      for (Waiter waiter : waiters) {
+        waiter.disarmIfPending();
+      }
     }
   }
 
@@ -268,7 +296,8 @@ public final class LogicalFutureState {
   private List<CompletableFuture<?>> watchPendingInputs(
       ContextStore<CompletableFuture, LogicalFutureState> store,
       LogicalTraceState expected,
-      int toTaskId) {
+      int toTaskId,
+      List<Waiter> armed) {
     WeakReference<CompletableFuture<?>>[] refs;
     byte kind;
     synchronized (this) {
@@ -281,8 +310,9 @@ public final class LogicalFutureState {
     List<CompletableFuture<?>> watched = null;
     for (WeakReference<CompletableFuture<?>> ref : refs) {
       CompletableFuture<?> input = ref != null ? ref.get() : null;
-      if (input != null && store.get(input) == null && !isDone(input)) {
-        Waiter.register(store, expected, input, toTaskId, kind, 1);
+      LogicalFutureState inputState = input != null ? store.get(input) : null;
+      if (input != null && (inputState == null || !inputState.describes()) && !isDone(input)) {
+        armed.add(watch(store, expected, input, toTaskId, kind, 1));
         if (watched == null) {
           watched = new ArrayList<>();
         }
@@ -290,6 +320,53 @@ public final class LogicalFutureState {
       }
     }
     return watched;
+  }
+
+  /**
+   * Arms a {@link Waiter} of a blocking wait on {@code future}: the waiting task's own, kept from
+   * its earlier waits on it, so a polling {@code get(timeout)} adds one dependent, not one per
+   * call.
+   */
+  private static Waiter watch(
+      ContextStore<CompletableFuture, LogicalFutureState> store,
+      LogicalTraceState trace,
+      CompletableFuture<?> future,
+      int toTaskId,
+      byte kind,
+      int depth) {
+    LogicalFutureState state = store.getOrCreate(future, FACTORY);
+    Waiter waiter = state.rearmWaiter(trace, toTaskId, kind);
+    if (waiter == null) {
+      waiter = Waiter.register(store, trace, future, toTaskId, kind, depth);
+      state.keepWaiter(waiter);
+    }
+    return waiter;
+  }
+
+  /** Whether this state describes how its future completes, as opposed to only keeping Waiters. */
+  private synchronized boolean describes() {
+    return trace != null;
+  }
+
+  /** Re-arms and returns the unfired Waiter of the wait of {@code toTaskId}, or {@code null}. */
+  @Nullable
+  private synchronized Waiter rearmWaiter(LogicalTraceState expected, int toTaskId, byte kind) {
+    if (waiters != null) {
+      for (Waiter waiter : waiters) {
+        if (waiter.rearm(expected, toTaskId, kind)) {
+          return waiter;
+        }
+      }
+    }
+    return null;
+  }
+
+  private synchronized void keepWaiter(Waiter waiter) {
+    if (waiters == null) {
+      waiters = new ArrayList<>(1);
+    }
+    waiters.removeIf(Waiter::fired); // those of completed futures are spent
+    waiters.add(waiter);
   }
 
   /** Emits the edges from {@code input} into {@code toTaskId}, now or once the input completes. */
@@ -467,13 +544,17 @@ public final class LogicalFutureState {
   static final class Waiter
       implements BiConsumer<Object, Throwable>, SkipCompletableFutureContextCapture {
     private final ContextStore<CompletableFuture, LogicalFutureState> store;
-    private final LogicalTraceState trace;
+    // null while disarmed: a wait that ended on a pending future must not be completed into later,
+    // and the disarmed Waiter, still a dependent of the future, must not keep the trace alive
+    @Nullable private volatile LogicalTraceState trace;
     private final CompletableFuture<?> future;
     private final int toTaskId;
     private final byte kind;
     private final int depth;
     // set while registering: a completion racing the registration is an already-done input
     private volatile Thread registrar = Thread.currentThread();
+    // set once the future completed: the Waiter is spent
+    private volatile boolean fired;
 
     private Waiter(
         ContextStore<CompletableFuture, LogicalFutureState> store,
@@ -490,7 +571,7 @@ public final class LogicalFutureState {
       this.depth = depth;
     }
 
-    static void register(
+    static Waiter register(
         ContextStore<CompletableFuture, LogicalFutureState> store,
         LogicalTraceState trace,
         CompletableFuture<?> future,
@@ -501,22 +582,53 @@ public final class LogicalFutureState {
       try {
         future.whenComplete(waiter);
       } catch (RuntimeException e) {
+        waiter.fired = true; // never registered: nothing will complete it
         trace.emitEdge(0, toTaskId, kind); // a subclass refusing dependents: an external input
       } finally {
         waiter.registrar = null;
+      }
+      return waiter;
+    }
+
+    boolean fired() {
+      return fired;
+    }
+
+    /** Arms this Waiter again for a wait of {@code toTaskId}; false if it is not that wait's. */
+    boolean rearm(LogicalTraceState expected, int toTaskId, byte kind) {
+      if (fired || this.toTaskId != toTaskId || this.kind != kind || !isWaitOf(expected)) {
+        return false;
+      }
+      trace = expected;
+      return true;
+    }
+
+    // a disarmed Waiter forgot its trace: it is the one of the trace that last armed it
+    private boolean isWaitOf(LogicalTraceState expected) {
+      return trace == null || trace == expected;
+    }
+
+    void disarmIfPending() {
+      if (!isDone(future)) {
+        trace = null;
       }
     }
 
     @Override
     public void accept(Object value, Throwable error) {
+      fired = true;
+      LogicalTraceState armed = trace;
+      if (armed == null) {
+        return;
+      }
       // a compose's relayed future is known by now
-      if (emitKnown(store, trace, future, toTaskId, kind, depth, null)) {
+      if (emitKnown(store, armed, future, toTaskId, kind, depth, null)) {
         return;
       }
       LogicalTask completer =
           registrar == Thread.currentThread() ? null : LogicalTasks.currentTask();
-      trace.emitEdge(
-          completer != null && completer.trace() == trace ? completer.id() : 0, toTaskId, kind);
+      armed.emitEdge(
+          completer != null && completer.trace() == armed ? completer.id() : 0, toTaskId, kind);
     }
   }
 }
