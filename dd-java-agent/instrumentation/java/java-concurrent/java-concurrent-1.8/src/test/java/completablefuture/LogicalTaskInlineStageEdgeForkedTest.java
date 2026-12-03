@@ -158,6 +158,29 @@ class LogicalTaskInlineStageEdgeForkedTest extends AbstractInstrumentationTest {
     assertEquals(Arrays.asList(edge(3, 2, COMPLETE)), sink.edgesOfKind(COMPLETE));
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"copy", "minimalCompletionStage"})
+  void stageOnACopyOfACompletedFutureGetsTheCompleteEdgeFromItsProducer(String relay)
+      throws Exception {
+    Method method = relayMethod(relay);
+
+    underRoot(() -> {
+      CompletableFuture<String> supplied = CompletableFuture.supplyAsync(() -> "v", executor);
+      long deadline = System.nanoTime() + SECONDS.toNanos(10);
+      while (!supplied.isDone() && System.nanoTime() < deadline) {
+        Thread.yield();
+      }
+      assertTrue(supplied.isDone(), "the producer finished before the copy");
+      return relayOf(method, relay, supplied)
+          .thenApplyAsync(String::length, executor)
+          .toCompletableFuture();
+    });
+
+    // tasks: 2 the supplier, 3 the stage
+    assertEquals(Arrays.asList(edge(1, 2, FORK), edge(1, 3, FORK)), sink.edgesOfKind(FORK));
+    assertEquals(Arrays.asList(edge(2, 3, COMPLETE)), sink.edgesOfKind(COMPLETE));
+  }
+
   private void completeLater(CompletableFuture<String> promise) {
     CompletableFuture.runAsync(() -> promise.complete("v"), executor);
   }

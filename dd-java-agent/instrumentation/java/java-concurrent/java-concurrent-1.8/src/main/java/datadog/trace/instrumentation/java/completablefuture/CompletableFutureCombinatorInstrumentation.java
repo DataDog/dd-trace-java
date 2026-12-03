@@ -78,6 +78,8 @@ public final class CompletableFutureCombinatorInstrumentation
     transformer.applyAdvice(
         publicMethod("applyToEitherAsync", "acceptEitherAsync", "runAfterEitherAsync"),
         name + "$EitherStage");
+    // JDK 9+: a relay completes with its source and has no callback, so it is no stage
+    transformer.applyAdvice(publicMethod("copy", "minimalCompletionStage"), name + "$Copy");
     transformer.applyAdvice(pendingWaitMethods(), name + "$Wait");
     transformer.applyAdvice(
         isMethod().and(isPublic()).and(isStatic()).and(namedOneOf("allOf")), name + "$AllOf");
@@ -100,6 +102,23 @@ public final class CompletableFutureCombinatorInstrumentation
         .and(named("waitingGet"))
         .and(takesArguments(boolean.class))
         .or(privateWait.and(named("timedGet")).and(takesArguments(long.class)));
+  }
+
+  /**
+   * {@code copy()} and {@code minimalCompletionStage()}: a source done at the call gets no {@code
+   * UniRelay}, so the copy would take its stages' input edge from 0 instead of the source's
+   * producer. A pending source's relay is recorded again, to the same state.
+   */
+  public static final class Copy {
+    @Advice.OnMethodExit(suppress = Throwable.class)
+    public static void exit(@Advice.This CompletableFuture<?> source, @Advice.Return Object copy) {
+      if (LogicalTasks.mayRunSampledTask() && copy instanceof CompletableFuture) {
+        LogicalFutureState.recordRelay(
+            InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
+            (CompletableFuture<?>) copy,
+            source);
+      }
+    }
   }
 
   public static final class UniStage {
