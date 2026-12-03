@@ -16,7 +16,6 @@ import com.squareup.moshi.Types;
 import datadog.communication.http.OkHttpUtils;
 import datadog.context.Context;
 import datadog.context.ContextScope;
-import datadog.trace.api.Config;
 import datadog.trace.api.DDTags;
 import datadog.trace.api.KnownTagCodec;
 import datadog.trace.api.ProductTraceSource;
@@ -30,6 +29,7 @@ import datadog.trace.api.aiguard.AIGuard.Message;
 import datadog.trace.api.aiguard.AIGuard.Options;
 import datadog.trace.api.aiguard.AIGuard.ToolCall;
 import datadog.trace.api.aiguard.AIGuard.ToolCall.Function;
+import datadog.trace.api.aiguard.AIGuardConfig;
 import datadog.trace.api.aiguard.Evaluator;
 import datadog.trace.api.aiguard.noop.NoOpEvaluator;
 import datadog.trace.api.gateway.RequestContext;
@@ -42,7 +42,6 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.ClientIpAddressData;
 import datadog.trace.bootstrap.instrumentation.api.InstrumentationTags;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
-import datadog.trace.util.Strings;
 import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Type;
@@ -70,7 +69,7 @@ import org.slf4j.LoggerFactory;
  * Concrete implementation of the SDK used to interact with the AIGuard REST API.
  *
  * <p>An instance of this class is initialized and configured automatically during agent startup
- * through {@link AIGuardSystem#start()}.
+ * through {@link AIGuardSystem#start(AIGuardConfig)}.
  */
 public class AIGuardInternal implements Evaluator {
 
@@ -191,17 +190,25 @@ public class AIGuardInternal implements Evaluator {
     return RESERVED_META_STRUCT_KEYS.contains(key);
   }
 
-  public static void install() {
-    final Config config = Config.get();
-    final String apiKey = config.getApiKey();
-    final String appKey = config.getApplicationKey();
+  /**
+   * Installs the evaluator of the AI Guard SDK.
+   *
+   * @param config the AI Guard settings
+   * @param apiKey the API key
+   * @param appKey the application key
+   * @param serviceName the service sent along with each evaluation
+   * @param env the environment sent along with each evaluation
+   * @throws BadConfigurationException if the API key or the application key is missing
+   */
+  public static void install(
+      final AIGuardConfig config,
+      @Nullable final String apiKey,
+      @Nullable final String appKey,
+      final String serviceName,
+      @Nullable final String env) {
     if (isBlank(apiKey) || isBlank(appKey)) {
       throw new BadConfigurationException(
           "AI Guard: Missing api and/or application key, use DD_API_KEY and DD_APP_KEY");
-    }
-    String endpoint = config.getAiGuardEndpoint();
-    if (isBlank(endpoint)) {
-      endpoint = Strings.format("https://app.%s/api/v2/ai-guard", config.getSite());
     }
     final Map<String, String> headers =
         mapOf(
@@ -215,10 +222,11 @@ public class AIGuardInternal implements Evaluator {
             "SDK",
             "DD-AI-GUARD-LANGUAGE",
             "jvm");
-    final HttpUrl url = HttpUrl.get(endpoint).newBuilder().addPathSegment("evaluate").build();
-    final int timeout = config.getAiGuardTimeout();
-    final OkHttpClient client = buildClient(url, timeout);
-    Installer.install(new AIGuardInternal(url, headers, client));
+    final HttpUrl url =
+        HttpUrl.get(config.endpoint()).newBuilder().addPathSegment("evaluate").build();
+    final OkHttpClient client = buildClient(url, config.timeout());
+    final Map<String, String> meta = mapOf("service", serviceName, "env", env);
+    Installer.install(new AIGuardInternal(config, meta, url, headers, client));
   }
 
   /** Used by tests to reset status */
@@ -227,21 +235,27 @@ public class AIGuardInternal implements Evaluator {
   }
 
   @VisibleForTesting final HttpUrl url;
+  private final AIGuardConfig config;
   private final Moshi moshi;
   private final OkHttpClient client;
   private final Map<String, String> meta;
   private final Map<String, String> headers;
   private final MessageRedactor redactor;
 
-  AIGuardInternal(final HttpUrl url, final Map<String, String> headers, final OkHttpClient client) {
+  AIGuardInternal(
+      final AIGuardConfig config,
+      final Map<String, String> meta,
+      final HttpUrl url,
+      final Map<String, String> headers,
+      final OkHttpClient client) {
+    this.config = config;
     this.url = url;
     this.headers = headers;
     this.client = client;
     this.moshi = new Moshi.Builder().add(new AIGuardFactory()).build();
-    final Config config = Config.get();
-    this.meta = mapOf("service", config.getServiceName(), "env", config.getEnv());
+    this.meta = meta;
     this.redactor =
-        config.isAiGuardRedactionEnabled()
+        config.redactionEnabled()
             ? new MessageRedactor.DefaultRedactor()
             : new MessageRedactor.NoOp();
   }
@@ -250,14 +264,13 @@ public class AIGuardInternal implements Evaluator {
    * Creates a deep copy of the messages before storing them in the metastruct to avoid concurrent
    * modifications prior to trace serialization.
    */
-  private static List<Message> messagesForMetaStruct(final List<Message> messages) {
-    final Config config = Config.get();
-    final int size = Math.min(messages.size(), config.getAiGuardMaxMessagesLength());
+  private List<Message> messagesForMetaStruct(final List<Message> messages) {
+    final int size = Math.min(messages.size(), this.config.maxMessagesLength());
     if (size < messages.size()) {
       WafMetricCollector.get().aiGuardTruncated(MESSAGES);
     }
     final List<Message> result = new ArrayList<>(size);
-    final int maxContent = config.getAiGuardMaxContentSize();
+    final int maxContent = this.config.maxContentSize();
     boolean contentTruncated = false;
     for (int i = messages.size() - size; i < messages.size(); i++) {
       final Message source = messages.get(i);
