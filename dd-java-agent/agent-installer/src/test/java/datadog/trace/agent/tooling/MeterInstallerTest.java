@@ -112,9 +112,9 @@ class MeterInstallerTest extends DDJavaSpecification {
   }
 
   @Test
-  void healthMetricsPortOverrideKeepsUdpRouteWithDogStatsDUrl() {
-    // as before DD_DOGSTATSD_URL support: no host, so the connection auto-detects the default
-    // socket or uses the agent host, on the overridden port
+  void healthMetricsPortOverridePreservesLegacyDiscoveryWithDogStatsDUrl() {
+    // Preserve legacy discovery: auto-detect the default socket, or use the agent host
+    // on the overridden UDP port.
     injectSysConfig(DOGSTATSD_URL, CSI_DOGSTATSD_URL);
     injectSysConfig(HEALTH_METRICS_STATSD_PORT, "9125");
 

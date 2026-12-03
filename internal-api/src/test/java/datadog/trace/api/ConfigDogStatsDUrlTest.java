@@ -13,6 +13,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.tabletest.junit.TableTest;
 
 /**
  * StatsD endpoint resolution with {@code DD_DOGSTATSD_URL}. Uses environment variables because that
@@ -33,12 +34,22 @@ class ConfigDogStatsDUrlTest {
     assertEquals(expectedPort, Config.get().getJmxFetchStatsdPort());
   }
 
-  @Test
-  void csiDefaultsUseInjectedSocket() {
-    env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
+  @TableTest({
+    "scenario                 | url                                    | expectedHost                           | expectedPort",
+    "CSI injected socket      | unix:///var/run/datadog/dsd/dsd.socket | unix:///var/run/datadog/dsd/dsd.socket |             ",
+    "highest valid UDP port   | udp://127.0.0.1:65535                  | 127.0.0.1                              | 65535       ",
+    "decoded Unix socket path | unix:///tmp/dsd%20socket               | unix:///tmp/dsd socket                 |             ",
+    "UDP trailing slash       | udp://127.0.0.1:8125/                  | 127.0.0.1                              | 8125        ",
+    "explicit UDP port        | udp://10.0.0.5:8126                    | 10.0.0.5                               | 8126        ",
+    "IPv6 default UDP port    | udp://[::1]                            | ::1                                    | 8125        ",
+    "documented HTTP default  | http://localhost:8125                  | localhost                              | 8125        ",
+    "scoped IPv6 UDP host     | udp://[fe80::1%25eth0]:8125            | fe80::1%eth0                           | 8125        ",
+    "scoped IPv6 HTTP host    | http://[fe80::1%25eth0]:8125           | fe80::1%eth0                           | 8125        "
+  })
+  void urlResolvesStatsdEndpoint(String url, String expectedHost, Integer expectedPort) {
+    env("DD_DOGSTATSD_URL", url);
 
-    // the StatsD connection switches to UDS (port 0) when it sees the unix:// prefix
-    assertStatsd(CSI_DOGSTATSD_URL, null);
+    assertStatsd(expectedHost, expectedPort);
   }
 
   @Test
@@ -137,27 +148,6 @@ class ConfigDogStatsDUrlTest {
   }
 
   @Test
-  void udpUrlWithHighestValidPort() {
-    env("DD_DOGSTATSD_URL", "udp://127.0.0.1:65535");
-
-    assertStatsd("127.0.0.1", 65535);
-  }
-
-  @Test
-  void unixUrlPathIsDecoded() {
-    env("DD_DOGSTATSD_URL", "unix:///tmp/dsd%20socket");
-
-    assertStatsd("unix:///tmp/dsd socket", null);
-  }
-
-  @Test
-  void udpUrlWithTrailingSlashIsAccepted() {
-    env("DD_DOGSTATSD_URL", "udp://127.0.0.1:8125/");
-
-    assertStatsd("127.0.0.1", 8125);
-  }
-
-  @Test
   void portOnlyJmxFetchOverrideRecordsResolvedDefaultHostInTelemetry() {
     // config telemetry keeps the first default recorded for a key, so the resolved default host
     // (the agent host) must be recorded before any other lookup of the JMXFetch host key
@@ -200,20 +190,6 @@ class ConfigDogStatsDUrlTest {
   }
 
   @Test
-  void udpUrlWithPort() {
-    env("DD_DOGSTATSD_URL", "udp://10.0.0.5:8126");
-
-    assertStatsd("10.0.0.5", 8126);
-  }
-
-  @Test
-  void udpUrlWithoutPortUsesDefaultPort() {
-    env("DD_DOGSTATSD_URL", "udp://[::1]");
-
-    assertStatsd("::1", 8125);
-  }
-
-  @Test
   void udpUrlWithoutPortIsNotOverriddenByDogStatsDPort() {
     env("DD_DOGSTATSD_URL", "udp://10.0.0.5");
     env("DD_DOGSTATSD_PORT", "9125");
@@ -231,15 +207,6 @@ class ConfigDogStatsDUrlTest {
     assertEquals("10.0.0.8", Config.get().getHealthMetricsStatsdHost());
     assertNull(Config.get().getHealthMetricsStatsdPort());
     assertStatsd(CSI_DOGSTATSD_URL, null);
-  }
-
-  @Test
-  void documentedDefaultUrlIsReadAsUdp() {
-    // http://localhost:8125 is the registry default for DD_DOGSTATSD_URL; setting it explicitly
-    // must behave like the default endpoint
-    env("DD_DOGSTATSD_URL", "http://localhost:8125");
-
-    assertStatsd("localhost", 8125);
   }
 
   @Test

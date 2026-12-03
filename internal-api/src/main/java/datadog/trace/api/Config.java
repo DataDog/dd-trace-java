@@ -4223,8 +4223,8 @@ public class Config {
 
   /**
    * The StatsD host resolved without {@code DD_DOGSTATSD_URL}, or {@code null} for auto-detection.
-   * Used when a health metrics port override conflicts with a DogStatsD URL socket, so those
-   * metrics keep their UDP route.
+   * Health metrics use this host when a port override conflicts with a DogStatsD URL socket,
+   * preserving legacy endpoint discovery.
    */
   public String getStatsdHostWithoutDogStatsDUrl() {
     return statsdHostWithoutDogStatsDUrl;
