@@ -1,5 +1,7 @@
 package datadog.trace.instrumentation.googlehttpclient;
 
+import static datadog.trace.api.DDTags.ERROR_TYPE;
+
 import com.google.api.client.http.HttpHeaders;
 import com.google.api.client.http.HttpRequest;
 import com.google.api.client.http.HttpResponse;
@@ -63,9 +65,17 @@ public class GoogleHttpClientDecorator extends HttpClientDecorator<HttpRequest, 
       if (status > 0) {
         final boolean errorStatus = onResponseStatus(span, status);
         onResponseHeaders(span, responseException.getHeaders(), EXCEPTION_HEADER_GETTER);
-        if (!errorStatus) {
-          return;
+        if (errorStatus) {
+          final Object errorType = OTEL_SEMANTICS ? span.getTag(ERROR_TYPE) : null;
+          super.doOnError(span, throwable, errorPriority);
+          if (OTEL_SEMANTICS) {
+            // Restore the response error type after recording the exception details.
+            span.setTag(ERROR_TYPE, errorType);
+          }
         }
+        // Falling through would record the exception twice for configured error statuses
+        // and mark the span as an error for other statuses.
+        return;
       }
     }
     super.doOnError(span, throwable, errorPriority);

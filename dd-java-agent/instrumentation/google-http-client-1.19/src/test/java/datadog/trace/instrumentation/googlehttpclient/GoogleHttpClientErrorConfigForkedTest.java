@@ -1,5 +1,7 @@
 package datadog.trace.instrumentation.googlehttpclient;
 
+import static datadog.trace.api.DDTags.ERROR_TYPE;
+import static datadog.trace.api.config.GeneralConfig.TRACE_OTEL_SEMANTICS_ENABLED;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -13,10 +15,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /**
- * Checks that the configured client error statuses and response header tags apply to the Google
- * HTTP client span in the same way whether {@code HttpRequest.execute()} throws {@link
- * HttpResponseException} or returns the response.
+ * Checks that client error statuses, OpenTelemetry error types, and response header tags work the
+ * same way whether {@code HttpRequest.execute()} throws {@link HttpResponseException} or returns
+ * the response.
  */
+@WithConfig(key = TRACE_OTEL_SEMANTICS_ENABLED, value = "true")
 @WithConfig(key = "trace.http.client.error.statuses", value = "500-599")
 @WithConfig(key = "trace.response_header.tags", value = "x-request-id:test.request_id")
 class GoogleHttpClientErrorConfigForkedTest extends AbstractGoogleHttpClientErrorTest {
@@ -41,6 +44,11 @@ class GoogleHttpClientErrorConfigForkedTest extends AbstractGoogleHttpClientErro
     assertAll(
         () -> assertEquals(status, span.getHttpStatusCode(), "http.status_code"),
         () -> assertEquals(status >= 500, span.isError(), "error"),
+        () ->
+            assertEquals(
+                status >= 500 ? Integer.toString(status) : null,
+                span.getTag(ERROR_TYPE),
+                ERROR_TYPE),
         () -> assertEquals(REQUEST_ID, span.getTag("test.request_id"), "response header tag"));
   }
 }
