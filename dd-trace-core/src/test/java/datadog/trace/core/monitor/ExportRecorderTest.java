@@ -19,6 +19,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 import datadog.trace.api.config.OtlpConfig.Protocol;
 import datadog.trace.common.writer.RemoteApi;
@@ -33,7 +34,7 @@ class ExportRecorderTest {
 
   @Test
   void reportsStartThenOneEndWithTheResponse() {
-    HealthMetrics sink = mock(HealthMetrics.class);
+    HealthMetrics sink = recordingSink();
     OtelExporterId id = OtelExporterId.otlp(SPAN, Protocol.HTTP_PROTOBUF, DESTINATION);
     RemoteApi.Response response = success(200);
 
@@ -43,6 +44,7 @@ class ExportRecorderTest {
     export.failure(new IOException());
 
     InOrder order = inOrder(sink);
+    order.verify(sink).recordsExports();
     order.verify(sink).onExportStart(id, 3);
     order.verify(sink).onExportEnd(eq(id), eq(3L), anyLong(), same(response), isNull());
     verifyNoMoreInteractions(sink);
@@ -50,7 +52,7 @@ class ExportRecorderTest {
 
   @Test
   void reportsTheExceptionThrownBySend() {
-    HealthMetrics sink = mock(HealthMetrics.class);
+    HealthMetrics sink = recordingSink();
     OtelExporterId id = OtelExporterId.otlp(LOG, Protocol.GRPC, null);
     IOException error = new IOException();
 
@@ -71,9 +73,22 @@ class ExportRecorderTest {
   }
 
   @Test
+  void sinkThatDoesNotRecordExportsGetsTheNoOpRecorder() {
+    OtelExporterId id = OtelExporterId.otlp(SPAN, Protocol.HTTP_PROTOBUF, DESTINATION);
+
+    assertSame(ExportRecorder.NO_OP, ExportRecorder.create(mock(HealthMetrics.class), id));
+  }
+
+  @Test
   void realSinkRequiresAnExporter() {
-    assertThrows(
-        NullPointerException.class, () -> ExportRecorder.create(mock(HealthMetrics.class), null));
+    assertThrows(NullPointerException.class, () -> ExportRecorder.create(recordingSink(), null));
+  }
+
+  /** A mocked sink that records exports. */
+  private static HealthMetrics recordingSink() {
+    HealthMetrics sink = mock(HealthMetrics.class);
+    when(sink.recordsExports()).thenReturn(true);
+    return sink;
   }
 
   @TableTest({

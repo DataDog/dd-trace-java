@@ -26,9 +26,12 @@ public final class ExportRecorder {
     this.exporter = exporter;
   }
 
-  /** Returns the recorder of {@code exporter} reporting to {@code sink}, or {@link #NO_OP}. */
+  /**
+   * Returns the recorder of {@code exporter} reporting to {@code sink}, or {@link #NO_OP} when the
+   * sink {@linkplain HealthMetrics#recordsExports doesn't record exports}.
+   */
   public static ExportRecorder create(HealthMetrics sink, OtelExporterId exporter) {
-    if (sink == HealthMetrics.NO_OP) {
+    if (!sink.recordsExports()) {
       return NO_OP;
     }
     return new ExportRecorder(sink, Objects.requireNonNull(exporter, "exporter"));
