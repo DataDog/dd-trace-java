@@ -19,6 +19,12 @@ Check [Adding a New Configuration](docs/add_new_configurations.md) for instructi
 
 ## Code contributions
 
+### Agent instruction changes
+
+For changes to `AGENTS.md` or other agent guidance, follow the
+[instruction review and validation guide](.llm-validation/README.md).
+Check conventions, context growth, and whether detailed guidance belongs in a skill or scoped documentation.
+
 ### Development environment quick check
 
 Prior to contributing to the project, you can quickly check your development environment using the `./setup.sh` command
@@ -71,7 +77,21 @@ Prefer static imports over class-qualified calls for call-style helpers — JUni
 Same goes for production code: `Collections.emptyList()` is fine, but if you find yourself repeatedly writing
 `Foo.bar(...)` where `Foo` adds no information at the call site, static-import `bar`.
 
-Wildcard imports (`import x.*` or `import static x.*`) are disallowed — see the IntelliJ IDEA settings above.
+Wildcard imports (`import x.*` or `import static x.*`) are disallowed. Spotless enforces this for Java
+with `forbidWildcardImports()`, so `./gradlew spotlessCheck` fails on wildcard imports.
+Use the IntelliJ IDEA settings above to prevent your IDE from introducing them.
+
+### CI scripts
+
+Every `curl` that runs in CI (`.gitlab-ci.yml`, `.gitlab/`, GitHub Actions, the scripts they call, and the Dockerfiles they build) should:
+
+- **Fail on HTTP errors**: pass `-f`/`--fail`. Without it, a 4xx/5xx exits 0 and the error page is used as if it were the real response (e.g. piped into `bash` or `jq`).
+- **Retry transient errors**: pass `--retry 5 --retry-delay 2` (add `--retry-connrefused` for remote endpoints).
+- **Propagate the failure**: the job must stop when curl fails. Never pipe `curl` straight into `bash`/`sh`: download to a file with `-f`, then run it.
+
+Example: `curl -fsSL --retry 5 --retry-delay 2 --retry-connrefused -o out.tar.gz "$url"`
+
+Exception: a script that checks the HTTP status itself (`-w "%{http_code}"`) may skip `--fail`, but still needs `--retry`.
 
 ### Troubleshooting
 
@@ -97,12 +117,45 @@ Wildcard imports (`import x.*` or `import static x.*`) are disallowed — see th
 
 When opening a pull request, please open it as a [draft](https://github.blog/2019-02-14-introducing-draft-pull-requests/) to not auto-assign reviewers before the pull request is in a reviewable state.
 
+### Description
+
+Follow the section guidance in [the PR template](.github/pull_request_template.md).
+Write for a human reviewer first: short, plain and skimmable. Explain the intent and rationale of the change,
+not its content: the diff already shows the code, so don't walk through it file by file or list the classes and methods touched.
+
 ### Dependency changes
 
 When adding, updating, or removing dependencies, regenerate the `gradle.lockfile` files for all affected modules
 and include them in the same PR.
 This applies to changes in build scripts and `gradle/libs.versions.toml`.
 Follow the [lockfile update workflow](docs/how_to_work_with_gradle.md#updating-lock-files) before requesting review.
+
+### CODEOWNERS changes
+
+New files inherit ownership from matching rules in [.github/CODEOWNERS](.github/CODEOWNERS).
+Add a file-specific rule only when it changes the owners inherited from the last matching preceding rule.
+An explicit rule can still be needed to restore ownership after an intervening override.
+
+The GitLab `check-codeowners` job rejects redundant explicit file entries and reports both the
+redundant entry's line and the preceding rule that already assigns the same owners.
+Remove the redundant entry to resolve the failure.
+
+Run the check from the repository root with Python 3 and Git; no extra Python packages are required:
+
+```bash
+python3 tooling/check_codeowners.py
+```
+
+The check covers tracked files with rooted literal paths, such as `/src/Example.java`.
+Stage newly added files before checking them locally. Directory rules, wildcard rules, and
+paths containing escapes are excluded from redundancy detection; directory and wildcard rules
+can intentionally cover future files. The check does not validate GitHub team permissions.
+
+To test changes to the checker, run:
+
+```bash
+python3 -m unittest discover -s tooling/tests -p 'test_check_codeowners.py'
+```
 
 ### Pull request size
 
@@ -129,7 +182,7 @@ They should be a sentence starting with an infinitive verb and avoid using prefi
 > Do instead: _Fix span sampling rule parsing_
 
 >[!NOTE]
-> If the changes don't make sense for the users, add the [`tag: no release note` label](#labels).
+> If the changes don't make sense for the users, add the [`tag: no release notes` label](#labels).
 
 ### Labels
 
@@ -140,6 +193,8 @@ Both pull requests and issues should be labelled with at least a component or an
 
 >[!TIP]
 > Always add a `comp:` or `inst:` label, and a `type:` label. 
+
+Always add `tag: ai generated` to pull requests containing AI-generated changes.
 
 Labels are used to not only categorize but also alter the continuous integration behavior:
 
@@ -156,20 +211,9 @@ Labels are used to not only categorize but also alter the continuous integration
 > For reference, the [full list of all labels available](https://github.com/DataDog/dd-trace-java/labels).
 > If you feel one is missing, let [the maintainer team](https://github.com/orgs/DataDog/teams/apm-java) know!
 
-### Merge Queue
+### Merging pull requests
 
-Pull requests are merged into the protected branches using [the Datadog GitLab merge queue system](https://datadoghq.atlassian.net/wiki/spaces/DEVX/pages/3121612126/MergeQueue).
-Once approved, pull requests can be added to merge queue using the `Merge when ready` button at the bottom of the page, or by commenting `/merge`.
-The merge queue will run more tests than the pull request checks, meaning having test failures on merge queue while having pull request checks passing is an expected behavior - the pull request checks are lighter to provide quick feedback during development iterations.
-
-By default, the merge commit message uses the pull request title as its subject and the squashed pull request commit messages as its body.
-A custom commit message can be specified by commenting `/merge --commit-message "custom message"`.
-
-Pull requests can be force-merged by commenting: `/merge -f --reason "reason"`.
-
->[!WARNING]
-> By-passing merge queue will effectively merge pull request content without running all continuous integration tests and checks.
-> Only by-pass the merge queue to fix the build or help restore the continuous integration status.
+Once a pull request has the required approvals and status checks have passed, use **Squash and merge** on GitHub.
 
 ## Pull request reviews
 

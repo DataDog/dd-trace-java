@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.kafka_clients;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.hasClassNamed;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
@@ -51,7 +52,7 @@ public final class ConsumerCoordinatorInstrumentation extends InstrumenterModule
         "datadog.trace.instrumentation.kafka_common.MetadataState");
     contextStores.put(
         "org.apache.kafka.clients.consumer.internals.ConsumerCoordinator",
-        KafkaConsumerInfo.class.getName());
+        packageName + ".KafkaConsumerInfo");
     return contextStores;
   }
 
@@ -66,6 +67,7 @@ public final class ConsumerCoordinatorInstrumentation extends InstrumenterModule
       packageName + ".KafkaConsumerInfo",
       "datadog.trace.instrumentation.kafka_common.KafkaConfigHelper",
       "datadog.trace.instrumentation.kafka_common.PendingConfig",
+      "datadog.trace.instrumentation.kafka_common.PendingConsumerGroupMember",
       "datadog.trace.instrumentation.kafka_common.MetadataState",
     };
   }
@@ -89,7 +91,8 @@ public final class ConsumerCoordinatorInstrumentation extends InstrumenterModule
       if (requestFuture == null || requestFuture.failed()) {
         return;
       }
-      if (offsets == null) {
+      // Only Data Streams tracks committed offsets
+      if (offsets == null || !traceConfig().isDataStreamsEnabled()) {
         return;
       }
       KafkaConsumerInfo kafkaConsumerInfo =
@@ -157,14 +160,13 @@ public final class ConsumerCoordinatorInstrumentation extends InstrumenterModule
 
       String consumerGroup = kafkaConsumerInfo.getConsumerGroup();
       Metadata consumerMetadata = kafkaConsumerInfo.getClientMetadata();
-      String clusterId = null;
-      if (consumerMetadata != null) {
-        MetadataState metadataState =
-            InstrumentationContext.get(Metadata.class, MetadataState.class).get(consumerMetadata);
-        clusterId = metadataState != null ? metadataState.clusterId : null;
-      }
+      MetadataState metadataState =
+          consumerMetadata != null
+              ? InstrumentationContext.get(Metadata.class, MetadataState.class)
+                  .get(consumerMetadata)
+              : null;
       if (KafkaConfigHelper.reportConsumerGroupMember(
-          clusterId, consumerGroup, memberId, generationId, memberProtocol)) {
+          metadataState, consumerGroup, memberId, generationId, memberProtocol)) {
         kafkaConsumerInfo.setLastReportedMembership(memberId, generationId);
       }
     }

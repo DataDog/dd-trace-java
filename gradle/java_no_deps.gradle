@@ -13,7 +13,6 @@ apply plugin: 'dd-trace-java.test-jvm-constraints'
 apply plugin: 'dd-trace-java.conventions.forbidden-apis'
 apply plugin: 'dd-trace-java.conventions.spotbugs'
 
-apply from: "$rootDir/gradle/codenarc.gradle"
 apply from: "$rootDir/gradle/spotless.gradle"
 apply from: "$rootDir/gradle/repositories.gradle"
 apply from: "$rootDir/gradle/test-suites.gradle"
@@ -144,7 +143,7 @@ abstract class TestcontainersLimitService implements BuildService<BuildServicePa
 }
 
 ext.testcontainersLimit = gradle.sharedServices.registerIfAbsent("testcontainersLimit", TestcontainersLimitService) {
-  maxParallelUsages = project.findProperty("testcontainersMaxParallelUsages").toInteger()
+  maxParallelUsages = project.findProperty("testcontainers.max.parallel.usages").toInteger()
 }
 
 // Every project gets a forked test task for its default 'test' source set.
@@ -214,12 +213,6 @@ tasks.withType(Javadoc).configureEach {
   options.charSet = "utf-8"
 
   options.addStringOption('Xdoclint:none', '-quiet')
-
-  doFirst {
-    if (project.ext.has("apiLinks")) {
-      options.links(*project.apiLinks)
-    }
-  }
 }
 
 tasks.named("javadoc", Javadoc) {

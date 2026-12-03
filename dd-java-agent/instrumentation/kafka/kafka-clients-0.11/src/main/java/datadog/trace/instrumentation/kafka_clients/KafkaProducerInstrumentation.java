@@ -4,6 +4,7 @@ import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.hasClassNamed;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.api.KnownTags.TOMBSTONE;
 import static datadog.trace.api.datastreams.DataStreamsContext.fromTagsWithoutCheckpoint;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.createWithClusterId;
@@ -13,12 +14,14 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.JAVA_KAFKA;
 import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.KAFKA_PRODUCE;
 import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.PRODUCER_DECORATE;
 import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.TIME_IN_QUEUE_ENABLED;
 import static datadog.trace.instrumentation.kafka_common.StreamingContext.STREAMING_CONTEXT;
 import static datadog.trace.instrumentation.kafka_common.Utils.DSM_TRANSACTION_SOURCE_READER;
+import static datadog.trace.instrumentation.kafka_common.Utils.hasHeaders;
 import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -26,6 +29,7 @@ import static net.bytebuddy.matcher.ElementMatchers.isPrivate;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
+import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import com.google.auto.service.AutoService;
 import datadog.context.ContextScope;
@@ -43,7 +47,6 @@ import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
-import datadog.trace.bootstrap.instrumentation.api.InstrumentationTags;
 import datadog.trace.instrumentation.kafka_common.ClusterIdHolder;
 import datadog.trace.instrumentation.kafka_common.KafkaConfigHelper;
 import datadog.trace.instrumentation.kafka_common.MetadataState;
@@ -95,6 +98,7 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
       "datadog.trace.instrumentation.kafka_common.Utils",
       "datadog.trace.instrumentation.kafka_common.KafkaConfigHelper",
       "datadog.trace.instrumentation.kafka_common.PendingConfig",
+      "datadog.trace.instrumentation.kafka_common.PendingConsumerGroupMember",
       "datadog.trace.instrumentation.kafka_common.MetadataState",
     };
   }
@@ -108,9 +112,14 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
 
   @Override
   public void methodAdvice(MethodTransformer transformer) {
+    // The constructor that initialises the producer; the public Map and Properties overloads
+    // delegate to it. It takes a ProducerConfig first, except in 2.1 to 2.7, where it takes the
+    // config Map and six more arguments.
     transformer.applyAdvice(
         isConstructor()
-            .and(takesArgument(0, named("org.apache.kafka.clients.producer.ProducerConfig")))
+            .and(
+                takesArgument(0, named("org.apache.kafka.clients.producer.ProducerConfig"))
+                    .or(takesArgument(0, named("java.util.Map")).and(takesArguments(7))))
             .and(takesArgument(1, named("org.apache.kafka.common.serialization.Serializer")))
             .and(takesArgument(2, named("org.apache.kafka.common.serialization.Serializer"))),
         KafkaProducerInstrumentation.class.getName() + "$ProducerConstructorAdvice");
@@ -142,18 +151,23 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
         @Advice.FieldValue("metadata") Metadata metadata,
         @Advice.Argument(value = 0, readOnly = false) ProducerRecord record,
         @Advice.Argument(value = 1, readOnly = false) Callback callback) {
+      // getOrCreate: creates the state that the metadata update records the cluster ID on, if the
+      // constructor advice didn't, so the callback can read it for sends before the first update
       MetadataState metadataState =
-          InstrumentationContext.get(Metadata.class, MetadataState.class).get(metadata);
-      String clusterId = metadataState != null ? metadataState.clusterId : null;
+          InstrumentationContext.get(Metadata.class, MetadataState.class)
+              .getOrCreate(metadata, MetadataState::new);
+      String clusterId = metadataState.clusterId;
 
-      // Set cluster ID for Schema Registry instrumentation
-      if (clusterId != null) {
+      // Set cluster ID for Schema Registry instrumentation, which only reports to Data Streams
+      if (clusterId != null && traceConfig().isDataStreamsEnabled()) {
         ClusterIdHolder.set(clusterId);
       }
 
-      // Try to extract existing trace context from record headers
+      // Try to extract existing trace context from record headers, which most records don't have
       final AgentSpanContext extractedContext =
-          extractContextAndGetSpanContext(record.headers(), TextMapExtractAdapter.GETTER);
+          hasHeaders(record.headers())
+              ? extractContextAndGetSpanContext(record.headers(), TextMapExtractAdapter.GETTER)
+              : null;
 
       final AgentSpan localActiveSpan = activeSpan();
 
@@ -170,10 +184,11 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
       PRODUCER_DECORATE.afterStart(span);
       PRODUCER_DECORATE.onProduce(span, record, producerConfig, clusterId);
 
-      callback = new KafkaProducerCallback(callback, callbackParentSpan, span, clusterId);
+      callback =
+          new KafkaProducerCallback(callback, callbackParentSpan, span, clusterId, metadataState);
 
       if (record.value() == null) {
-        span.setTag(InstrumentationTags.TOMBSTONE, true);
+        span.setTag(TOMBSTONE, true);
       }
 
       return activateSpan(span);
@@ -185,9 +200,19 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
       // Clear cluster ID from Schema Registry instrumentation
       ClusterIdHolder.clear();
 
-      PRODUCER_DECORATE.onError(scope, throwable);
-      PRODUCER_DECORATE.beforeFinish(scope);
+      if (scope == null) {
+        return;
+      }
+      // Kafka can throw before handing the send to its completion callback.
+      AgentSpan span = throwable == null ? null : spanFromScope(scope);
+      if (span != null) {
+        PRODUCER_DECORATE.onError(span, throwable);
+        PRODUCER_DECORATE.beforeFinish(span);
+      }
       scope.close();
+      if (span != null) {
+        span.finish();
+      }
     }
   }
 
@@ -271,14 +296,12 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
     @Advice.OnMethodExit(suppress = Throwable.class)
     public static void captureConfiguration(
         @Advice.FieldValue("metadata") Metadata metadata,
-        @Advice.Argument(0) ProducerConfig producerConfig) {
+        @Advice.FieldValue("producerConfig") ProducerConfig producerConfig) {
       MetadataState state =
           InstrumentationContext.get(Metadata.class, MetadataState.class)
               .getOrCreate(metadata, MetadataState::new);
-      if (Config.get().isDataStreamsEnabled()) {
-        KafkaConfigHelper.storePendingProducerConfig(
-            state, KafkaConfigHelper.extractProducerConfig(producerConfig));
-      }
+      // Captured even with DSM off; only reported while DSM is enabled
+      KafkaConfigHelper.storePendingProducerConfig(state, producerConfig);
     }
   }
 

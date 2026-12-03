@@ -1,10 +1,10 @@
 package datadog.trace.instrumentation.kotlin.coroutines
 
+import datadog.context.Context
 import datadog.trace.api.Trace
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.get
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer.setAsyncPropagationEnabled
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
@@ -50,7 +50,7 @@ abstract class CoreKotlinCoroutineTests(private val dispatcher: CoroutineDispatc
 
   @Trace
   open fun scopedSpanSurvivesSuspension(mdc: Boolean, differentDispatcher: Boolean): Int {
-    setAsyncPropagationEnabled(true)
+    Context.setCaptureEnabled(true)
     val outer = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     val inner = if (differentDispatcher) Executors.newSingleThreadExecutor().asCoroutineDispatcher() else outer
     try {
@@ -620,19 +620,21 @@ abstract class CoreKotlinCoroutineTests(private val dispatcher: CoroutineDispatc
 
   protected suspend fun AgentSpan.activateAndUse(block: suspend () -> Unit) {
     try {
-      val scope = get().activateManualSpan(this)
+      // Coroutine instrumentation swaps this context out on suspension and back in on
+      // resumption. Unlike a manual scope, the saved context can be restored on any thread.
+      val previous = storeInto(Context.current()).swap()
       try {
         block()
       } finally {
-        scope.close()
+        previous.swap()
       }
     } finally {
       finish()
     }
   }
 
-  protected fun <T> runTest(asyncPropagation: Boolean = true, block: suspend CoroutineScope.() -> T): T {
-    setAsyncPropagationEnabled(asyncPropagation)
+  protected fun <T> runTest(captureEnabled: Boolean = true, block: suspend CoroutineScope.() -> T): T {
+    Context.setCaptureEnabled(captureEnabled)
     return runBlocking(jobName("test") + dispatcher, block = block)
   }
 

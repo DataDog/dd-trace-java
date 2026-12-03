@@ -542,25 +542,27 @@ class OtlpMetricsProtoTest {
     OtlpMetricsProtoCollector collector = new OtlpMetricsProtoCollector(timeSource);
     timeSource.set(END_EPOCH_NS); // captured during collection
     OtlpPayload payload =
-        collector.collectMetrics(
-            visitor -> {
-              for (ScopeSpec scope : expectedScopes) {
-                OtlpScopedMetricsVisitor sv = visitor.visitScopedMetrics(scope.toScope());
-                for (MetricSpec metric : scope.metrics) {
-                  OtlpMetricVisitor mv = sv.visitMetric(metric.toDescriptor());
-                  for (AttrSpec attr : metric.attrs) {
-                    mv.visitAttribute(attr.type, attr.key, attr.value);
-                  }
-                  mv.visitDataPoint(metric.point);
-                }
+        collector.collectMetrics(visitor -> {
+          for (ScopeSpec scope : expectedScopes) {
+            OtlpScopedMetricsVisitor sv = visitor.visitScopedMetrics(scope.toScope());
+            for (MetricSpec metric : scope.metrics) {
+              OtlpMetricVisitor mv = sv.visitMetric(metric.toDescriptor());
+              for (AttrSpec attr : metric.attrs) {
+                mv.visitAttribute(attr.type, attr.key, attr.value);
               }
-            });
+              mv.visitDataPoint(metric.point);
+            }
+          }
+        });
 
     // Scopes with no metrics produce no wire output — filter them for verification
     List<ScopeSpec> nonEmptyScopes = new ArrayList<>();
+    int dataPoints = 0;
     for (ScopeSpec scope : expectedScopes) {
       if (!scope.metrics.isEmpty()) nonEmptyScopes.add(scope);
+      dataPoints += scope.metrics.size(); // one data point per metric
     }
+    assertEquals(dataPoints, payload.getItemCount(), "data point count in case: " + caseName);
 
     if (nonEmptyScopes.isEmpty()) {
       assertEquals(0, payload.getContentLength(), "empty registry must produce empty payload");
