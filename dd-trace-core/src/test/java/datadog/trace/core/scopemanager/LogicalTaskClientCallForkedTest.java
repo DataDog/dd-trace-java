@@ -18,7 +18,10 @@ import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDCoreJavaSpecification;
 import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.RecordingSink;
 import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.SinkIntegration;
+import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.TaskEvent;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +57,35 @@ class LogicalTaskClientCallForkedTest extends DDCoreJavaSpecification {
   }
 
   @Test
+  void synchronousCallSplitsTheCallersSegmentAndCompletesItAtTheFinish() {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    AgentSpan client = tracer.buildSpan("test", "client.op").start();
+
+    LogicalTasks.forkClientCall(client, TYPE);
+    sink.ticks.addAndGet(1000); // the call takes time
+    client.finish();
+    scope.close();
+    root.finish();
+
+    long[] fork = edge(FORK);
+    int call = (int) fork[2];
+    assertEquals(ROOT, fork[1], "forked by the issuing task");
+    long[] complete = edge(COMPLETE);
+    assertEquals(call, complete[1], "the call completes ...");
+    assertEquals(ROOT, complete[2], "... the issuing task");
+    List<TaskEvent> segments = sink.segmentsOf(ROOT);
+    assertEquals(2, segments.size(), "the root's segment is split around the call");
+    assertTrue(segments.get(0).endTicks <= fork[4], "the first piece ends where the call began");
+    assertTrue(segments.get(0).endTicks < complete[4], "the call's window is a gap");
+    assertTrue(complete[4] < segments.get(1).startTicks, "the task runs again after the edge");
+    List<TaskEvent> marker = sink.segmentsOf(call);
+    assertEquals(1, marker.size(), "the call is recorded by one marker segment");
+    assertEquals(TYPE, marker.get(0).taskType);
+    assertTrue(marker.get(0).startTicks > complete[4], "the marker follows the edge");
+  }
+
+  @Test
   void callFinishedByAnotherThreadOnlyClosesAndEndsNoWait() throws Exception {
     AgentSpan root = tracer.buildSpan("test", "root.op").start();
     ContextScope scope = tracer.activateSpan(root);
@@ -68,6 +100,60 @@ class LogicalTaskClientCallForkedTest extends DDCoreJavaSpecification {
     assertEquals(0, sink.edgesOfKind(COMPLETE), "no wait ended: the issuing thread never blocked");
     assertEquals(1, sink.segmentsOf(ROOT).size(), "the issuing thread's segment is whole");
     assertEquals(1, sink.segmentsOf((int) fork[2]).size(), "the closed call is still recorded");
+  }
+
+  @Test
+  void callFinishedByAnotherThreadRunningTheCallersTaskIsNotSplit() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    AgentSpan client = tracer.buildSpan("test", "client.op").start();
+    CountDownLatch running = new CountDownLatch(1);
+    CountDownLatch finish = new CountDownLatch(1);
+    AtomicReference<Throwable> failure = new AtomicReference<>();
+    // the other thread runs the root's task from before the call: it never blocked in the call
+    Thread other =
+        new Thread(
+            () -> {
+              try (ContextScope ignored = tracer.activateSpan(root)) {
+                running.countDown();
+                finish.await();
+                client.finish();
+              } catch (Throwable t) {
+                failure.set(t);
+              }
+            },
+            "cpa-client-other");
+    other.start();
+    running.await();
+
+    LogicalTasks.forkClientCall(client, TYPE);
+    finish.countDown();
+    other.join();
+    scope.close();
+    root.finish();
+
+    assertEquals(null, failure.get());
+    assertEquals(
+        0, sink.edgesOfKind(COMPLETE), "a thread that did not issue the call is not split");
+    assertEquals(2, sink.segmentsOf(ROOT).size(), "one whole segment per thread");
+  }
+
+  @Test
+  void callerThatLeftItsSegmentSinceTheCallBeganGetsNoEdge() {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    AgentSpan client = tracer.buildSpan("test", "client.op").start();
+    LogicalTasks.forkClientCall(client, TYPE);
+
+    // the thread stopped running the task and ran it again: it did not stay blocked in the call
+    scope.close();
+    scope = tracer.activateSpan(root);
+    client.finish();
+    scope.close();
+    root.finish();
+
+    assertEquals(0, sink.edgesOfKind(COMPLETE), "a wait that was not observed moves no time");
+    assertEquals(2, sink.segmentsOf(ROOT).size(), "only the thread's own split");
   }
 
   @Test
@@ -101,6 +187,7 @@ class LogicalTaskClientCallForkedTest extends DDCoreJavaSpecification {
     root.finish();
 
     assertEquals(1, sink.edgesOfKind(FORK));
+    assertEquals(1, sink.edgesOfKind(COMPLETE));
   }
 
   @Test

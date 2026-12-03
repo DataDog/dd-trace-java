@@ -50,6 +50,7 @@ import org.junit.jupiter.api.Test;
 @WithConfig(key = PROFILING_CPA_SAMPLE_RATE, value = "1")
 class OkHttpLogicalTaskForkedTest extends AbstractInstrumentationTest {
   static final long CALL_MILLIS = 80;
+  static final long WORK_MILLIS = 12;
   static final int ROOT = 1;
 
   private static final RecordingSink sink = new RecordingSink();
@@ -106,6 +107,34 @@ class OkHttpLogicalTaskForkedTest extends AbstractInstrumentationTest {
     String type = sink.typeOf(trace, calls.get(0));
     assertTrue(type.startsWith("remote:okhttp:bounded:"), "a bounded call type: " + type);
     assertTrue(sink.edges(trace).contains(edge(ROOT, calls.get(0), FORK)), sink.describe(trace));
+  }
+
+  @Test
+  void callersWaitIsTheCallsWindowAndLaterWorkStaysActive() throws Exception {
+    long trace =
+        underRoot(() -> {
+          spin(WORK_MILLIS);
+          call();
+          spin(WORK_MILLIS);
+        });
+
+    int callId = sink.remoteCalls(trace).get(0);
+    List<Seg> root = sink.segmentsOf(trace, ROOT);
+    assertEquals(2, root.size(), "the root's segment is split around the call: " + root);
+    long wake = sink.edgeTime(trace, callId, ROOT, COMPLETE);
+    assertTrue(wake > 0, "the call completes the root: " + sink.describe(trace));
+    long gap = root.get(1).start - root.get(0).end;
+    assertTrue(
+        gap >= MILLISECONDS.toNanos(CALL_MILLIS - 5),
+        "the gap spans the server's time, got " + gap + " ns: " + root);
+    assertTrue(root.get(0).end <= wake && wake <= root.get(1).start, "the edge is in the gap");
+    assertTrue(
+        root.get(0).end - root.get(0).start >= MILLISECONDS.toNanos(WORK_MILLIS - 3)
+            && root.get(1).end - root.get(1).start >= MILLISECONDS.toNanos(WORK_MILLIS - 3),
+        "the work around the call stays active, none moved into the call: " + root);
+    assertTrue(
+        gap <= MILLISECONDS.toNanos(CALL_MILLIS + 40),
+        "the window is bounded by the client span, got " + gap + " ns");
   }
 
   @Test

@@ -493,8 +493,10 @@ public final class LogicalTasks implements LogicalTaskApi {
   }
 
   /**
-   * Closes the bounded client call of the span {@code spanId}, which just finished, if it has one,
-   * and records it by a marker segment.
+   * Closes the bounded client call of the span {@code spanId}, which just finished, if it has one.
+   * When the calling thread issued the call and stayed in one task segment since, the segment ends
+   * where the call began and the call completes the task at the finish: its wait is the call's
+   * time. A call finished by another thread (an asynchronous client) only closes.
    */
   public static void closeClientCall(LogicalTraceState trace, long spanId) {
     LogicalTask call = trace.removeOpenCall(spanId);
@@ -502,6 +504,11 @@ public final class LogicalTasks implements LogicalTaskApi {
       return;
     }
     call.markRemoteClosed();
+    LogicalTasks engine = active();
+    ThreadHooks hooks = engine != null ? engine.threadHooks : null;
+    if (hooks != null) {
+      hooks.endCallerWait(call);
+    }
     call.emitCallMarker(spanId);
     call.clearIssuer();
   }
@@ -855,6 +862,17 @@ public final class LogicalTasks implements LogicalTaskApi {
 
     /** Ends the wait {@link #beginWait} returned {@code waiting} for and reopens its segment. */
     void endWait(LogicalTask waiting);
+
+    /**
+     * Ends the wait of the task that issued the bounded client call {@code call}, if the calling
+     * thread issued it and has run only that task since: the task's segment is split around the
+     * call and the call completes it.
+     *
+     * @return whether the wait was ended
+     */
+    default boolean endCallerWait(LogicalTask call) {
+      return false;
+    }
 
     /**
      * Returns the task of {@code trace} that the calling thread runs below {@code context}, its top
