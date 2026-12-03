@@ -119,7 +119,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
     }
   }
 
-  protected void configureTestServer(Object jetty) {}
+  protected void configureTestServer(Object server) {}
 
   @AutoCleanup
   @Shared
