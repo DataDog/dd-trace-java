@@ -194,8 +194,10 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   // Listener-bus thread only
   private long lastSweepMs;
-  private long busLagMs;
-  private long lastTimedEventWallMs;
+
+  // Written by the unsynchronized onTaskEnd and read by the synchronized sweep
+  private volatile long busLagMs;
+  private volatile long lastTimedEventWallMs;
 
   private volatile boolean applicationEnded = false;
 
