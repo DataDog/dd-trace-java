@@ -1,7 +1,7 @@
 ---
 schema-version: v1
 kind: mergequeue # https://datadoghq.atlassian.net/wiki/x/XgUQug
-enable: true
+enable: false
 # Each PR in the MQ is processed in parallel
 # Conflicts between PRs in the MQ will not be detected
 workflow_type: noqueue

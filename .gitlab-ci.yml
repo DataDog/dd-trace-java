@@ -95,7 +95,7 @@ workflow:
   auto_cancel:
     on_new_commit: interruptible
   rules:
-    # skip gitlab pipeline for github merge queue - we are currently using the datadog merge queue
+    # Skip GitLab pipelines for GitHub merge queue branches.
     - if: '$CI_COMMIT_BRANCH =~ /^gh-readonly-queue\//'
       when: never
     - if: '$CI_COMMIT_BRANCH == "master"'
