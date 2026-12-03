@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import datadog.appsec.api.blocking.BlockingException;
 import java.io.IOException;
@@ -93,6 +94,13 @@ class AppSecBlockingCallbackTest {
     callback.onBlocked(new BlockingException("blocked again"));
 
     verify(delegate, times(1)).onFailure(any(), any());
+  }
+
+  @Test
+  void onClearedDoesNotSignalTheDelegate() {
+    callback.onCleared(new BlockingException("blocked"));
+
+    verifyNoInteractions(delegate);
   }
 
   @Test

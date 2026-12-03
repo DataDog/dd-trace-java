@@ -6,12 +6,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import okhttp3.Call;
 import okhttp3.Callback;
 import okhttp3.Response;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Wraps the user {@link Callback} of an async OkHttp call so that a request blocked by AppSec on
  * the dispatcher thread still completes the callback with {@link #onFailure}, exactly once.
  */
 public final class AppSecBlockingCallback implements Callback {
+
+  private static final Logger LOGGER = LoggerFactory.getLogger(AppSecBlockingCallback.class);
 
   private final Call call;
   private final Callback delegate;
@@ -66,6 +70,18 @@ public final class AppSecBlockingCallback implements Callback {
   public void onBlocked(final BlockingException e) {
     if (signalled.compareAndSet(false, true)) {
       delegate.onFailure(call, new IOException("Blocked request (for http downstream request)", e));
+    }
+  }
+
+  /**
+   * Logs a {@link BlockingException} that the async call does not rethrow, so that a block that the
+   * server did not apply (no block response handler) still leaves a trace. Never throws.
+   */
+  public void onCleared(final BlockingException e) {
+    try {
+      LOGGER.debug("Async OkHttp call blocked by AppSec, the exception is not rethrown", e);
+    } catch (final Throwable ignored) {
+      // logging must not replace the result of the call
     }
   }
 }

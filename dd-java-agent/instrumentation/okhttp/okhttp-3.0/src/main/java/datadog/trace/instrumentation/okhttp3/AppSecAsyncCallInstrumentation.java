@@ -100,10 +100,13 @@ public class AppSecAsyncCallInstrumentation extends InstrumenterModule.AppSec
       if (thrown instanceof BlockingException
           && callback instanceof AppSecBlockingCallback
           && !((AppSecBlockingCallback) callback).isRunningInsideEnqueue()) {
+        final AppSecBlockingCallback wrapper = (AppSecBlockingCallback) callback;
+        final BlockingException blocked = (BlockingException) thrown;
         try {
-          ((AppSecBlockingCallback) callback).onBlocked((BlockingException) thrown);
+          wrapper.onBlocked(blocked);
         } finally {
-          // the block was already applied, rethrowing only reaches the UncaughtExceptionHandler
+          // rethrowing only reaches the UncaughtExceptionHandler: log it at debug level instead
+          wrapper.onCleared(blocked);
           thrown = null;
         }
       }
