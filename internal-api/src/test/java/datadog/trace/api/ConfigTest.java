@@ -48,6 +48,7 @@ import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_ENABL
 import static datadog.trace.api.config.GeneralConfig.API_KEY;
 import static datadog.trace.api.config.GeneralConfig.API_KEY_FILE;
 import static datadog.trace.api.config.GeneralConfig.CONFIGURATION_FILE;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.ENV;
 import static datadog.trace.api.config.GeneralConfig.GLOBAL_TAGS;
@@ -287,6 +288,8 @@ class ConfigTest {
   private static final String DD_LLMOBS_AGENTLESS_ENABLED_ENV = "DD_LLMOBS_AGENTLESS_ENABLED";
   private static final String DD_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED_ENV =
       "DD_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED";
+  private static final String DD_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS_ENV =
+      "DD_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS";
   private static final String DD_TRACE_CLOUD_REQUEST_PAYLOAD_TAGGING_ENV =
       "DD_TRACE_CLOUD_REQUEST_PAYLOAD_TAGGING";
   private static final String DD_TRACE_CLOUD_RESPONSE_PAYLOAD_TAGGING_ENV =
@@ -4206,6 +4209,25 @@ class ConfigTest {
     }
 
     assertEquals(expected, newConfig().isDataJobsSparkSpanLinksEnabled());
+  }
+
+  @TableTest({
+    "scenario                      | sys | env | expected",
+    "unset defaults to 30          |     |     | 30      ",
+    "environment override          |     | 45  | 45      ",
+    "system property override      | 60  |     | 60      ",
+    "system property wins over env | 60  | 45  | 60      "
+  })
+  void dataJobsSparkDatabricksTaskIdleTimeoutSeconds(String sys, String env, int expected)
+      throws Exception {
+    if (sys != null) {
+      System.setProperty(PREFIX + DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS, sys);
+    }
+    if (env != null) {
+      setEnv(DD_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS_ENV, env);
+    }
+
+    assertEquals(expected, newConfig().getDataJobsSparkDatabricksTaskIdleTimeoutSeconds());
   }
 
   /** Reads a private {@link Config} field that has no getter. */
