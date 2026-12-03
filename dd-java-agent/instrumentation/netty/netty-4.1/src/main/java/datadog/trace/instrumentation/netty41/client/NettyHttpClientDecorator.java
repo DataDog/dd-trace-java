@@ -37,6 +37,12 @@ public class NettyHttpClientDecorator extends HttpClientDecorator<HttpRequest, H
     return NETTY_CLIENT;
   }
 
+  /** CPA only: the Netty HTTP client instrumentation forks the exact call task of each request. */
+  @Override
+  protected boolean forksExactRemoteCall() {
+    return true;
+  }
+
   @Override
   protected String method(final HttpRequest httpRequest) {
     return httpRequest.method().name();
