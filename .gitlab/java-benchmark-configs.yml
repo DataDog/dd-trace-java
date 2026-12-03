@@ -1,4 +1,4 @@
-# Benchmarks run on master or when started manually.
+# Benchmarks using parallel_benchmark_rules run on master or when started manually.
 .parallel_benchmark_rules: &parallel_benchmark_rules
   - if: '$POPULATE_CACHE'
     when: never
