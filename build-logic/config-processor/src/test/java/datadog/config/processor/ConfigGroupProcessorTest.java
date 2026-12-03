@@ -35,6 +35,9 @@ class ConfigGroupProcessorTest {
   /** The line of the first member that {@link #group} adds. */
   private static final int MEMBER = HEADER_LINES + 4;
 
+  /** As many integration toggles as the declaration file of the repository has. */
+  private static final int INTEGRATION_TOGGLES = 693;
+
   /** A parser of the members of {@link #group}, nested in the group. */
   private static final String PARSER =
       """
@@ -50,6 +53,346 @@ class ConfigGroupProcessorTest {
   @BeforeEach
   void copyDeclarations() {
     this.declarations = Compilation.declarations(this.directory, "");
+  }
+
+  @Test
+  void generatesTheClassesOfAGroup() {
+    Compilation compilation =
+        process(
+            group(
+                "AIGuardConfig",
+                """
+                @ConfigKey(value = "DD_AI_GUARD_ENABLED", lifecycle = BUILD_TIME)
+                public abstract boolean enabled();
+
+                @ConfigKey("DD_AI_GUARD_ENDPOINT")
+                @Nullable
+                abstract String configuredEndpoint();
+
+                @ConfigKey("DD_AI_GUARD_TIMEOUT")
+                public abstract int timeout();
+
+                @ConfigKeyFamily(value = "DD_TRACE_{name}_ENABLED", lifecycle = BUILD_TIME)
+                abstract KeyFamily<Boolean> integrationToggles();
+
+                @Derived
+                public String endpoint() {
+                  return configuredEndpoint() == null ? "default" : configuredEndpoint();
+                }
+                """));
+
+    assertThat(compilation.errors()).isEmpty();
+    assertThat(compilation.source("test.AIGuardConfigDescriptor"))
+        .contains(
+            """
+            @Generated
+            final class AIGuardConfigDescriptor implements GroupDescriptor<AIGuardConfig> {
+              static final KeySpec<Boolean> ENABLED =
+                  KeySpec.builder("DD_AI_GUARD_ENABLED", Conversion.BOOLEAN)
+                      .defaultValue(false)
+                      .lifecycle(BUILD_TIME)
+                      .binding("AIGuardConfig.enabled()")
+                      .build();
+              static final KeySpec<String> CONFIGURED_ENDPOINT =
+                  KeySpec.builder("DD_AI_GUARD_ENDPOINT", Conversion.STRING)
+                      .lifecycle(RUNTIME)
+                      .binding("AIGuardConfig.configuredEndpoint()")
+                      .build();
+            """,
+            """
+              static final FamilySpec<Boolean> INTEGRATION_TOGGLES =
+                  FamilySpec.builder("DD_TRACE_{name}_ENABLED", Conversion.BOOLEAN)
+                      .member(
+                          "DD_TRACE_KAFKA_ENABLED",
+                          "DD_TRACE_INTEGRATION_KAFKA_ENABLED",
+                          "DD_INTEGRATION_KAFKA_ENABLED")
+                      .member(
+                          "DD_TRACE_OPENAI_ENABLED",
+                          "DD_TRACE_INTEGRATION_OPENAI_ENABLED",
+                          "DD_INTEGRATION_OPENAI_ENABLED")
+                      .lifecycle(BUILD_TIME)
+                      .binding("AIGuardConfig.integrationToggles()")
+                      .build();
+
+              private static final List<KeySpec<?>> KEYS =
+                  unmodifiableList(asList(ENABLED, CONFIGURED_ENDPOINT, TIMEOUT));
+              private static final List<FamilySpec<?>> FAMILIES = singletonList(INTEGRATION_TOGGLES);
+            """,
+            """
+              public AIGuardConfig create(Config config) {
+                return isBuildTime(config)
+                    ? new AIGuardConfigBuildTimeImpl(config)
+                    : new AIGuardConfigImpl(config);
+              }
+            """,
+            """
+              public void readDerivedValues(AIGuardConfig group) {
+                group.endpoint();
+              }
+            """)
+        .doesNotContain("DD_TRACE_EXPERIMENTAL_FEATURES_ENABLED");
+    assertThat(compilation.source("test.AIGuardConfigImpl"))
+        .contains(
+            """
+            @Generated
+            final class AIGuardConfigImpl extends AIGuardConfig {
+            """,
+            """
+              AIGuardConfigImpl(Config config) {
+                Staging staging = new Staging(config);
+                this.enabled = staging.enabled;
+                this.configuredEndpoint = staging.configuredEndpoint;
+                this.timeout = staging.timeout;
+                this.integrationToggles = staging.integrationToggles;
+                this.endpoint = staging.endpoint();
+              }
+            """,
+            """
+              @Nullable
+              @Override
+              String configuredEndpoint() {
+                return this.configuredEndpoint;
+              }
+            """,
+            """
+              @Generated
+              private static final class Staging extends AIGuardConfig {
+                final boolean enabled;
+                @Nullable final String configuredEndpoint;
+                final int timeout;
+                final KeyFamily<Boolean> integrationToggles;
+                private String endpoint;
+                private boolean endpointComputed;
+
+                Staging(Config config) {
+                  this.enabled = resolve(config, ENABLED);
+                  this.configuredEndpoint = resolve(config, CONFIGURED_ENDPOINT);
+                  this.timeout = resolve(config, TIMEOUT);
+                  this.integrationToggles = family(config, INTEGRATION_TOGGLES);
+                }
+            """,
+            """
+                @Override
+                public String endpoint() {
+                  if (!this.endpointComputed) {
+                    String value = super.endpoint();
+                    if (value == null) {
+                      throw new NullPointerException(
+                          "AIGuardConfig.endpoint() returned null but is not annotated @Nullable");
+                    }
+                    this.endpoint = value;
+                    this.endpointComputed = true;
+                  }
+                  return this.endpoint;
+                }
+            """);
+    assertThat(compilation.source("test.AIGuardConfigBuildTimeImpl"))
+        .contains(
+            """
+            @Generated
+            final class AIGuardConfigBuildTimeImpl extends AIGuardConfig {
+            """,
+            """
+              @Override
+              public int timeout() {
+                throw runtimeKeyAtBuildTime(TIMEOUT);
+              }
+            """,
+            """
+              @Override
+              public synchronized String endpoint() {
+                if (!this.endpointComputed) {
+            """,
+            """
+                return describe("AIGuardConfig", ENABLED, this.enabled);
+            """);
+  }
+
+  @Test
+  void compilesGeneratedCodeForEveryValueTypeForJava8() {
+    StringBuilder libraries = new StringBuilder();
+    for (int i = 0; i < INTEGRATION_TOGGLES; i++) {
+      libraries.append(
+          """
+          "DD_TRACE_LIB%1$d_ENABLED": [{"version": "A", "type": "boolean", "default": "true",
+            "aliases": ["DD_TRACE_INTEGRATION_LIB%1$d_ENABLED", "DD_INTEGRATION_LIB%1$d_ENABLED"]}],
+          """
+              .formatted(i));
+    }
+    libraries.append(
+        """
+        "DD_GITHUB_TOKEN": [{"version": "A", "type": "string", "default": null,
+          "aliases": ["DD_GH_TOKEN"], "sensitive": true}],
+        "DD_HOSTS": [{"version": "A", "type": "array", "default": "[\\"a\\", \\"b\\"]", "aliases": []}],
+        "DD_NAMES": [{"version": "A", "type": "array", "default": "a, b", "aliases": []}],
+        "DD_RATIO": [{"version": "A", "type": "decimal", "default": "0.5", "aliases": []}]\
+        """);
+    // The family also matches the two toggles of the test declaration file.
+    int chunks =
+        (INTEGRATION_TOGGLES + 2 + GroupWriter.MEMBERS_PER_METHOD - 1)
+            / GroupWriter.MEMBERS_PER_METHOD;
+    Path declarations = Compilation.declarations(this.directory, libraries.toString());
+
+    Compilation compilation =
+        Compilation.compile(
+            this.directory,
+            declarations,
+            HEADER.replace("import javax", "import datadog.config.IntegerRangeSet;\nimport javax")
+                + """
+                import datadog.config.ValueParser;
+                import java.util.List;
+                import java.util.Map;
+                import java.util.Set;
+
+                @ConfigGroup(lifecycle = BUILD_TIME)
+                public abstract class KitchenSinkConfig {
+                  static final int TIMEOUT = 1;
+
+                  public static final ConfigGroupKey<KitchenSinkConfig> KITCHEN_SINK_CONFIG_DESC = KitchenSinkConfigDescriptor.INSTANCE;
+
+                  @ConfigKey("DD_AI_GUARD_ENABLED") public abstract boolean enabled();
+                  @ConfigKey("DD_AI_GUARD_TIMEOUT") abstract long timeout();
+                  @ConfigKey("DD_RATE") abstract float rate();
+                  @ConfigKey("DD_RATIO") abstract Double ratio();
+                  @ConfigKey(value = "DD_API_KEY", lifecycle = RUNTIME) @Nullable abstract String apiKey();
+                  @ConfigKey("DD_MODE") abstract Mode mode();
+                  @ConfigKey("DD_STATUSES") abstract IntegerRangeSet statuses();
+                  @ConfigKey("DD_ITEMS") abstract List<String> items();
+                  @ConfigKey("DD_NAMES") abstract Set<String> names();
+                  @ConfigKey(value = "DD_HEADERS", resolution = MERGE) abstract Map<String, String> headers();
+                  @ConfigKey(value = "DD_SITE", parser = SiteParser.class) abstract Site site();
+                  @ConfigKey(value = "DD_HOSTS", parser = SiteParser.class) abstract Site hosts();
+                  @ConfigKey("DD_PORT") @Nullable abstract Integer keys();
+                  @ConfigKeyFamily("DD_TRACE_{name}_ENABLED") abstract KeyFamily<Boolean> family();
+                  @ConfigKeyFamily("DD_TRACE_{name}_ENABLED") abstract KeyFamily<String> experimental();
+                  @ConfigKeyFamily("DD_{name}_TOKEN") abstract KeyFamily<String> tokens();
+
+                  @Derived @Nullable String derived() { return null; }
+                  @Derived boolean openAi() { return family().get("openai", true); }
+                  @Derived boolean derivedComputed() { return openAi(); }
+
+                  enum Mode { SAFE_FAST, SLOW }
+
+                  static final class Site {}
+
+                  public static final class SiteParser implements ValueParser<Site> {
+                    @Override
+                    public Site parse(String value) {
+                      return new Site();
+                    }
+                  }
+                }
+                """);
+
+    assertThat(compilation.errors()).isEmpty();
+    assertThat(compilation.success()).isTrue();
+    assertThat(compilation.compiled("test.KitchenSinkConfigImpl")).isTrue();
+    assertThat(compilation.compiled("test.KitchenSinkConfigBuildTimeImpl")).isTrue();
+    String descriptor = compilation.source("test.KitchenSinkConfigDescriptor");
+    assertThat(descriptor)
+        .contains(
+            "import datadog.config.internal.Generated;",
+            ".defaultValue(10000L)",
+            ".defaultValue(1.0f)",
+            ".defaultValue(0.5)",
+            ".aliases(\"DD_APP_KEY\")",
+            ".sensitive(true)",
+            "KeySpec.builder(\"DD_MODE\", Conversion.enumOf(Mode.class))",
+            ".defaultValue(Mode.SAFE_FAST)",
+            ".defaultValue(IntegerRangeSet.of(parseIntegerRangeSet(\"400-499\")))",
+            ".defaultValue(unmodifiableList(asList(\"main\", \"test\")))",
+            ".defaultValue(unmodifiableSet(new LinkedHashSet<>(asList(\"a\", \"b\"))))",
+            "Conversion.map(MapFormat.KEY_VALUE)",
+            ".defaultValue(emptyMap())",
+            ".resolution(MERGE)",
+            "Conversion.parsedBy(new SiteParser())",
+            ".defaultValue(new SiteParser().parse(\"datadoghq.com\"))",
+            ".defaultValue(new SiteParser().parse(\"a,b\"))",
+            "static final KeySpec<Integer> KEYS_2 =",
+            "static final FamilySpec<Boolean> FAMILY = familySpec();",
+            "familyMembers" + (chunks - 1) + "(builder);",
+            "builder.member(\n        \"DD_TRACE_LIB" + (INTEGRATION_TOGGLES - 1) + "_ENABLED\",",
+            "FamilySpec.builder(\"DD_TRACE_{name}_ENABLED\", Conversion.STRING)\n"
+                + "          .member(\"DD_TRACE_EXPERIMENTAL_FEATURES_ENABLED\")",
+            ".member(\"DD_GITHUB_TOKEN\", true, \"DD_GH_TOKEN\")")
+        .doesNotContain("familyMembers" + chunks);
+    assertThat(compilation.source("test.KitchenSinkConfigImpl"))
+        .contains(
+            "this.timeout = resolve(config, KitchenSinkConfigDescriptor.TIMEOUT);",
+            "this.family = ConfigInternals.family(config, FAMILY);",
+            "@Nullable private String derived;",
+            "private boolean derivedComputed2;",
+            "private boolean derivedComputedComputed;",
+            """
+                String derived() {
+                  if (!this.derivedComputed2) {
+                    String value = super.derived();
+                    this.derived = value;
+                    this.derivedComputed2 = true;
+                  }
+                  return this.derived;
+                }
+            """,
+            """
+                boolean openAi() {
+                  if (!this.openAiComputed) {
+                    boolean value = super.openAi();
+                    this.openAi = value;
+                    this.openAiComputed = true;
+                  }
+                  return this.openAi;
+                }
+            """);
+    assertThat(compilation.source("test.KitchenSinkConfigBuildTimeImpl"))
+        .contains("throw runtimeKeyAtBuildTime(API_KEY);");
+  }
+
+  @Test
+  void resolvesTheKeysOfAGroupWithoutDerivedValuesInItsConstructor() {
+    Compilation compilation =
+        Compilation.compile(
+            this.directory,
+            this.declarations,
+            group("TestConfig", "@ConfigKey(\"DD_SITE\") abstract String site();"));
+
+    assertThat(compilation.errors()).isEmpty();
+    assertThat(compilation.source("test.TestConfigImpl"))
+        .contains(
+            """
+              TestConfigImpl(Config config) {
+                this.site = resolve(config, SITE);
+              }
+            """)
+        .doesNotContain("Staging");
+  }
+
+  @Test
+  void namesTheStagingClassAfterNoTypeOfTheGroup() {
+    Compilation compilation =
+        Compilation.compile(
+            this.directory,
+            this.declarations,
+            group(
+                "Staging",
+                """
+                @ConfigKey("DD_SITE") abstract String site();
+                @Derived String host() { return site(); }
+                """),
+            group(
+                "TestConfig",
+                """
+                @ConfigKey("DD_MODE") abstract Staging mode();
+                @Derived boolean slow() { return mode() == Staging.SLOW; }
+                enum Staging { SAFE_FAST, SLOW }
+                """));
+
+    assertThat(compilation.errors()).isEmpty();
+    assertThat(compilation.source("test.StagingImpl"))
+        .contains(
+            "Staging2 staging = new Staging2(config);",
+            "private static final class Staging2 extends Staging {");
+    assertThat(compilation.source("test.TestConfigImpl"))
+        .contains("Staging mode() {", "private static final class Staging2 extends TestConfig {");
   }
 
   @Test
@@ -404,8 +747,8 @@ class ConfigGroupProcessorTest {
 
     assertThat(errors)
         .containsExactly(
-            "The option -Adatadog.config.declarations is not set: pass the path of the"
-                + " declaration file.");
+            "The option -Adatadog.config.declarations is not set: apply the"
+                + " dd-trace-java.config-groups plugin, or pass the path of the declaration file.");
   }
 
   private Compilation process(String... sources) {

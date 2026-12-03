@@ -13,14 +13,17 @@ for that reason; keep that launcher when changing the tests or toolchain configu
 
 ## Config group processor
 
-`config-processor` is the annotation processor of config groups. javac loads it in the JDK of
-each compile task, so its main code targets `release = 8`: no Java 9+ APIs or syntax. It cannot
-depend on main-build projects, so it names the `components/config` types it reads and generates
-code for as strings (`Names`).
+The `dd-trace-java.config-groups` convention adds `config-processor` to the annotation
+processor path of main-build modules, which reach it through the top-level `includeBuild`.
+javac loads it in the JDK of each compile task, so its main code targets `release = 8`: no
+Java 9+ APIs or syntax. It cannot depend on main-build projects, so it names the
+`components/config` types it reads and generates code for as strings (`Names`).
 
-Its tests check groups in-process against those types, which javac reads from the component
+Its tests compile groups in-process against those types, which javac reads from the component
 source directories that the test task passes. `ValueRulesTest` checks the parsing rules the
-processor copies (`ValueRules`) against the component's `ValueParsing`.
+processor copies (`ValueRules`) against the component's `ValueParsing`. The main-build modules
+with config groups, such as `:components:config` (test sample groups), check the generated code
+end to end.
 
 ## Tests
 

@@ -1,0 +1,40 @@
+{
+  "version": "2",
+  "supportedConfigurations": {
+    "DD_AGENT_HOST": [
+      {"version": "C", "type": "string", "default": null, "aliases": []}
+    ],
+    "DD_AI_GUARD_ENABLED": [
+      {"version": "A", "type": "boolean", "default": "false", "aliases": []}
+    ],
+    "DD_AI_GUARD_ENDPOINT": [
+      {"version": "A", "type": "string", "default": null, "aliases": []}
+    ],
+    "DD_AI_GUARD_TIMEOUT": [
+      {"version": "A", "type": "int", "default": "10000", "aliases": []}
+    ],
+    "DD_SITE": [
+      {"version": "C", "type": "string", "default": "datadoghq.com", "aliases": []}
+    ],
+    "DD_TRACE_AGENT_URL": [
+      {"version": "A", "type": "string", "default": null, "aliases": []}
+    ],
+    "DD_TRACE_LANGCHAIN_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_LANGCHAIN_ENABLED", "DD_INTEGRATION_LANGCHAIN_ENABLED"]
+      }
+    ],
+    "DD_TRACE_OPENAI_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_OPENAI_ENABLED", "DD_INTEGRATION_OPENAI_ENABLED"]
+      }
+    ]
+  },
+  "deprecations": {}
+}
