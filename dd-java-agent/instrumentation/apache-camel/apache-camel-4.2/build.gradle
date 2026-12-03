@@ -9,7 +9,7 @@ muzzle {
     // CamelTracingService is available from Camel 4.2.
     versions = '[4.2.0,)'
     assertInverse = true
-    javaVersion = '17'
+    javaVersion = '21'
   }
 }
 
