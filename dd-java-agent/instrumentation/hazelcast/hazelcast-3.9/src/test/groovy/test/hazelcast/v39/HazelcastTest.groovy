@@ -81,6 +81,9 @@ abstract class HazelcastTest extends VersionedNamingTestBase {
 
   def setup() {
     TEST_WRITER.setFilter(defaultFilter)
+    // The base setup resets the filter to accept all traces before clearing the writer, so a
+    // background Client trace can be recorded before the filter above is set. Drop it.
+    TEST_WRITER.clear()
     randomName = randomResourceName()
   }
 
