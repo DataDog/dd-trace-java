@@ -98,6 +98,7 @@ class LegacyAws2ClientForkedTest extends InstrumentationSpecification {
     def client = builder
       // tests that our instrumentation doesn't disturb any overridden configuration
       .overrideConfiguration({ watch(it, { executed = true }) })
+      .httpClientBuilder(ApacheHttpClient.builder())
       .endpointOverride(server.address)
       .region(Region.AP_NORTHEAST_1)
       .credentialsProvider(CREDENTIALS_PROVIDER)

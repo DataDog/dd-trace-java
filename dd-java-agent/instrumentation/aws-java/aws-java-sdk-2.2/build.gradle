@@ -92,8 +92,6 @@ dependencies {
   latestDepTestImplementation group: 'software.amazon.awssdk', name: 'lambda', version: '+'
 }
 
-configurations.latestDepTestRuntimeClasspath.exclude group: 'software.amazon.awssdk', module: 'apache5-client' // the tests expect Apache 4
-
 tasks.withType(Test).configureEach {
   usesService(testcontainersLimit)
 }
