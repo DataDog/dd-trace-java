@@ -28,6 +28,24 @@ muzzle {
 
 addTestSuiteForDir('latestDepTest', 'test')
 
+configurations {
+  // The test harness pulls in remote-config-wasm's org.json (20250517) transitively,
+  // which would win over the versions this module instruments; keep each suite on its
+  // declared version so the version-specific advice under test is the one that applies.
+  testCompileClasspath {
+    resolutionStrategy.force 'org.json:json:20230227'
+  }
+  testRuntimeClasspath {
+    resolutionStrategy.force 'org.json:json:20230227'
+  }
+  latestDepTestCompileClasspath {
+    resolutionStrategy.force 'org.json:json:20250107'
+  }
+  latestDepTestRuntimeClasspath {
+    resolutionStrategy.force 'org.json:json:20250107'
+  }
+}
+
 dependencies {
   compileOnly group: 'org.json', name: 'json', version: '20230227'
   testImplementation group: 'org.json', name: 'json', version: '20230227'
