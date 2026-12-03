@@ -1,4 +1,5 @@
 import groovy.json.JsonOutput
+import groovy.xml.XmlSlurper
 import static datadog.trace.agent.test.server.http.TestHttpServer.httpServer
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
 
@@ -70,6 +71,16 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
   private static final StaticCredentialsProvider CREDENTIALS_PROVIDER = StaticCredentialsProvider
   .create(AwsBasicCredentials.create("my-access-key", "my-secret-key"))
 
+  // SDK 2.21.18+ calls SQS with the JSON protocol: reply with the fields of the XML body as JSON
+  static void reply(request, response, String body) {
+    if (request.getHeader("X-Amz-Target")?.startsWith("AmazonSQS")) {
+      def fields = new XmlSlurper().parseText(body).depthFirst().findAll { it.children().size() == 0 }.collectEntries { [it.name(), it.text()] }
+      response.status(200).addHeader("x-amzn-RequestId", fields.RequestId).send(JsonOutput.toJson(fields))
+    } else {
+      response.status(200).send(body)
+    }
+  }
+
   // TODO: SDKs with S3 endpoint rules add the bucket to the request after the instrumentation tags http.url
   static String awsSpanPath(String service, String path) {
     def bucketMissing = service == "S3" && S3Client.classLoader.getResource("software/amazon/awssdk/services/s3/endpoints/S3EndpointProvider.class")
@@ -84,14 +95,7 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
   def server = httpServer {
     handlers {
       all {
-        def body = responseBody.get()
-        // SDK 2.21.18+ calls SQS with the JSON protocol: reply with the fields of the XML body as JSON
-        if (request.getHeader("X-Amz-Target")?.startsWith("AmazonSQS")) {
-          def fields = body.findAll(/<(\w+)>([^<]+)<\/\1>/) { all, name, value -> [name, value] }.collectEntries()
-          response.status(200).addHeader("x-amzn-RequestId", fields.RequestId).send(JsonOutput.toJson(fields))
-        } else {
-          response.status(200).send(body)
-        }
+        reply(request, response, responseBody.get())
       }
     }
   }

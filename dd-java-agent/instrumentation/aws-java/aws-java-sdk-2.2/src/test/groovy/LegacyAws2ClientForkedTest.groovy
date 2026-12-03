@@ -2,7 +2,6 @@ import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.api.DDSpanTypes
 import datadog.trace.bootstrap.instrumentation.api.Tags
 import datadog.trace.instrumentation.aws.ExpectedQueryParams
-import groovy.json.JsonOutput
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
 import software.amazon.awssdk.core.ResponseInputStream
@@ -71,14 +70,7 @@ class LegacyAws2ClientForkedTest extends InstrumentationSpecification {
   def server = httpServer {
     handlers {
       all {
-        def body = responseBody.get()
-        // SDK 2.21.18+ calls SQS with the JSON protocol: reply with the fields of the XML body as JSON
-        if (request.getHeader("X-Amz-Target")?.startsWith("AmazonSQS")) {
-          def fields = body.findAll(/<(\w+)>([^<]+)<\/\1>/) { all, name, value -> [name, value] }.collectEntries()
-          response.status(200).addHeader("x-amzn-RequestId", fields.RequestId).send(JsonOutput.toJson(fields))
-        } else {
-          response.status(200).send(body)
-        }
+        Aws2ClientTest.reply(request, response, responseBody.get())
       }
     }
   }

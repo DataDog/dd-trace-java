@@ -49,6 +49,7 @@ dependencies {
   testImplementation group: 'org.eclipse.jetty.http2', name: 'http2-server', version: '9.4.56.v20240826'
 
   testImplementation libs.testcontainers.localstack
+  testImplementation libs.groovy.xml
 
   // First version where dsm traced operations have required StreamARN parameter for kinesis
   // and publishBatch is available for SNS
