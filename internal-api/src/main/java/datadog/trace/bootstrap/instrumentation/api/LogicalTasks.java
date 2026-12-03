@@ -67,12 +67,14 @@ public final class LogicalTasks implements LogicalTaskApi {
 
   /**
    * What a coroutine dispatcher runs to start or resume a coroutine, or to drain its queue (see
-   * {@link #runsInline}); {@code DispatchedContinuation} moved to the {@code internal} package.
+   * {@link #runsInline}). Releases differ in package and in the drain: {@code LimitedDispatcher}
+   * itself before 1.8, its {@code Worker} after.
    */
   private static boolean isCoroutineDispatchUnit(String name) {
     return name.startsWith(COROUTINES_PACKAGE)
         && (name.endsWith(".DispatchedContinuation")
             || name.endsWith(".CancellableContinuationImpl")
+            || name.endsWith(".LimitedDispatcher")
             || name.endsWith(".LimitedDispatcher$Worker"));
   }
 
