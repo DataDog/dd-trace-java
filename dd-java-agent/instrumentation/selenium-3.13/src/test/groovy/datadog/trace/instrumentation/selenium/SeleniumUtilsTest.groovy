@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.selenium
 
 import datadog.trace.agent.test.InstrumentationSpecification
+import java.nio.charset.StandardCharsets
 
 class SeleniumUtilsTest extends InstrumentationSpecification {
 
@@ -35,5 +36,19 @@ class SeleniumUtilsTest extends InstrumentationSpecification {
     "http://website.com:8080/path?param=value"            | null
     "http://domain.website.com"                           | "website.com"
     "http://sub.domain.website.com:8080/path?param=value" | "website.com"
+  }
+
+  def "test Selenium version extraction"() {
+    expect:
+    SeleniumUtils.readSeleniumVersion(input == null ? null : new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8))) == expectedVersion
+
+    where:
+    input                                                                    | expectedVersion
+    null                                                                     | null
+    ""                                                                       | null
+    "Manifest-Version: 1.0\nCreated-By: mergejars\n"                         | null
+    "Selenium-Version =   \n"                                                | null
+    "Selenium-Version = 4.54.0 \nBuild-Revision = f37502c\n"                 | "4.54.0"
+    "Manifest-Version: 1.0\n\nName: Build-Info\nSelenium-Version: 3.141.59\n" | "3.141.59"
   }
 }

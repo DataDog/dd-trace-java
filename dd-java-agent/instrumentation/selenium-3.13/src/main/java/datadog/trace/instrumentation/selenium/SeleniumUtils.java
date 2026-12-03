@@ -9,6 +9,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
+import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.net.MalformedURLException;
@@ -32,6 +33,25 @@ public abstract class SeleniumUtils {
 
   @Nullable
   private static String getSeleniumVersion() {
+    String version = getSeleniumVersionFromBuildProperties();
+    if (version != null) {
+      return version;
+    }
+    return getSeleniumVersionFromManifest();
+  }
+
+  @Nullable
+  private static String getSeleniumVersionFromBuildProperties() {
+    try (InputStream stream =
+        WebDriver.class.getResourceAsStream("/META-INF/selenium-build.properties")) {
+      return readSeleniumVersion(stream);
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
+  @Nullable
+  private static String getSeleniumVersionFromManifest() {
     try {
       String className = '/' + WebDriver.class.getName().replace('.', '/') + ".class";
       URL classResource = WebDriver.class.getResource(className);
@@ -40,17 +60,33 @@ public abstract class SeleniumUtils {
       }
 
       String classPath = classResource.toString();
-      String manifestPath =
-          classPath.substring(0, classPath.lastIndexOf("!") + 1) + "/META-INF/MANIFEST.MF";
-      try (InputStream manifestStream = new java.net.URL(manifestPath).openStream()) {
-        Properties manifestProperties = new Properties();
-        manifestProperties.load(manifestStream);
-        return manifestProperties.getProperty("Selenium-Version");
+      int separatorIdx = classPath.lastIndexOf('!');
+      if (separatorIdx == -1) {
+        return null;
+      }
+      String manifestPath = classPath.substring(0, separatorIdx + 1) + "/META-INF/MANIFEST.MF";
+      try (InputStream manifestStream = new URL(manifestPath).openStream()) {
+        return readSeleniumVersion(manifestStream);
       }
 
     } catch (Exception e) {
       return null;
     }
+  }
+
+  @Nullable
+  static String readSeleniumVersion(@Nullable InputStream stream) throws IOException {
+    if (stream == null) {
+      return null;
+    }
+    Properties properties = new Properties();
+    properties.load(stream);
+    String version = properties.getProperty("Selenium-Version");
+    if (version == null) {
+      return null;
+    }
+    String trimmed = version.trim();
+    return trimmed.isEmpty() ? null : trimmed;
   }
 
   public static void afterPageOpen(WebDriver driver) {
