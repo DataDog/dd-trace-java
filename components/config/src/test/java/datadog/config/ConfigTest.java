@@ -235,7 +235,7 @@ class ConfigTest {
   }
 
   @Test
-  void freezesCopiesOfTheBuildTimeKeysResolvedSoFar() {
+  void freezesTheBuildTimeKeysResolvedBeforeAndAfterTheFreeze() {
     String legacy = "DD_LEGACY_CONTEXT_MANAGER_ENABLED";
     KeySpec<Boolean> legacySpec = buildTimeToggle(legacy);
     Map<String, String> values = new HashMap<>();
@@ -246,11 +246,26 @@ class ConfigTest {
     FrozenConfig frozen = freeze(build);
     values.put(KAFKA, "true");
     resolve(build, legacySpec);
+    values.put(legacy, "true");
 
     Config image = image(frozen, source(ENV, legacy, "true"));
 
-    assertEquals(false, resolve(image, KAFKA_SPEC));
-    assertEquals(true, resolve(image, legacySpec));
+    assertFalse(resolve(image, KAFKA_SPEC));
+    assertFalse(resolve(image, legacySpec));
+    assertEquals(
+        singletonList("ignored DD_LEGACY_CONTEXT_MANAGER_ENABLED false true"),
+        this.diagnostics.events);
+  }
+
+  @Test
+  void readsBuildTimeKeysTheImageBuildDidNotResolveFromLiveSources() {
+    Config build = buildTime(source(JVM_PROP, KAFKA, "false"));
+    FrozenConfig frozen = freeze(build);
+
+    Config image = image(frozen, source(ENV, KAFKA, "true"));
+
+    assertTrue(resolve(image, KAFKA_SPEC));
+    assertEquals(emptyList(), this.diagnostics.events);
   }
 
   private Config runtime(ConfigSource... sources) {
