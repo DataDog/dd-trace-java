@@ -1046,6 +1046,7 @@ public class Config {
   private final Integer jmxFetchRefreshBeansPeriod;
   private final String jmxFetchStatsdHost;
   private final Integer jmxFetchStatsdPort;
+  private final boolean statsdHostFromDogStatsDUrl;
   private final String statsdHostWithoutDogStatsDUrl;
   private final boolean jmxFetchMultipleRuntimeServicesEnabled;
   private final int jmxFetchMultipleRuntimeServicesLimit;
@@ -2372,19 +2373,11 @@ public class Config {
         configProvider.getInteger(JMX_FETCH_INITIAL_REFRESH_BEANS_PERIOD);
     jmxFetchRefreshBeansPeriod = configProvider.getInteger(JMX_FETCH_REFRESH_BEANS_PERIOD);
 
-    // StatsD endpoint precedence, highest first:
-    //   1. DD_JMXFETCH_STATSD_HOST/PORT (Java-specific, the documented UDS workaround)
-    //   2. DD_DOGSTATSD_URL (injected by the Admission Controller in socket and csi modes)
-    //   3. DD_DOGSTATSD_HOST/PORT
-    //   4. auto-detected /var/run/datadog/dsd.socket, then DD_AGENT_HOST (see
-    //      DDAgentStatsDConnection)
-    // This matches the other tracers, which all rank DD_DOGSTATSD_URL above DD_DOGSTATSD_HOST/PORT.
-    // Health metrics keep their own DD_TRACE_HEALTH_METRICS_STATSD_HOST/PORT override on top.
     // Resolve the legacy host and port by source priority. JVM properties beat environment
     // variables. Within each source, check the JMXFetch key before its DogStatsD fallback.
+    // Cache the JMXFetch-only port first so the combined lookup reports the winning priority.
     // Resolve the legacy host before the host-only lookup: telemetry keeps the first default.
     // A valid DD_DOGSTATSD_URL replaces the result only when neither JMXFetch setting is set.
-    // Cache the port override first so the alias lookup writes the final telemetry priorities.
     Integer jmxFetchPortOverride = configProvider.getInteger(JMX_FETCH_STATSD_PORT);
     Integer statsdPort = configProvider.getInteger(JMX_FETCH_STATSD_PORT, DOGSTATSD_PORT);
     String statsdHost =
@@ -2394,6 +2387,7 @@ public class Config {
             null != statsdPort && statsdPort > 0 ? agentHost : null,
             DOGSTATSD_HOST);
     statsdHostWithoutDogStatsDUrl = statsdHost;
+    boolean statsdHostFromDogStatsDUrl = false;
     if (null == configProvider.getString(JMX_FETCH_STATSD_HOST) && null == jmxFetchPortOverride) {
       String dogStatsDUrlValue = configProvider.getString(DOGSTATSD_URL);
       DogStatsDEndpoint dogStatsDUrl =
@@ -2401,10 +2395,12 @@ public class Config {
       if (null != dogStatsDUrl) {
         statsdHost = dogStatsDUrl.host;
         statsdPort = dogStatsDUrl.port;
+        statsdHostFromDogStatsDUrl = true;
       }
     }
     jmxFetchStatsdHost = statsdHost;
     jmxFetchStatsdPort = statsdPort;
+    this.statsdHostFromDogStatsDUrl = statsdHostFromDogStatsDUrl;
 
     jmxFetchMultipleRuntimeServicesEnabled =
         configProvider.getBoolean(
@@ -4206,7 +4202,7 @@ public class Config {
         // fall through to the warning below
       }
     }
-    // the value is not logged: a URL can carry credentials or other sensitive data
+    // Omit the supplied value: invalid URLs can contain credentials.
     log.warn(
         "Ignoring unsupported DD_DOGSTATSD_URL value. Expected unix:///path/to/socket,"
             + " udp://host[:port] or http://host[:port]");
@@ -4215,6 +4211,16 @@ public class Config {
 
   public String getJmxFetchStatsdHost() {
     return jmxFetchStatsdHost;
+  }
+
+  /** Returns the StatsD host with URL-derived values hidden for diagnostics. */
+  public String getJmxFetchStatsdHostForLogging() {
+    return statsdHostFromDogStatsDUrl ? "<hidden>" : jmxFetchStatsdHost;
+  }
+
+  /** Returns whether a host matches the sensitive endpoint selected by {@code DD_DOGSTATSD_URL}. */
+  public boolean isDogStatsDUrlHost(String host) {
+    return statsdHostFromDogStatsDUrl && jmxFetchStatsdHost.equals(host);
   }
 
   public Integer getJmxFetchStatsdPort() {
@@ -7167,7 +7173,7 @@ public class Config {
         + ", jmxFetchRefreshBeansPeriod="
         + jmxFetchRefreshBeansPeriod
         + ", jmxFetchStatsdHost='"
-        + jmxFetchStatsdHost
+        + getJmxFetchStatsdHostForLogging()
         + '\''
         + ", jmxFetchStatsdPort="
         + jmxFetchStatsdPort

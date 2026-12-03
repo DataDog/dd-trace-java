@@ -3,9 +3,14 @@ package datadog.trace.api;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_HOST;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -13,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.tabletest.junit.TableTest;
 
 /**
@@ -177,6 +183,39 @@ class ConfigDogStatsDUrlTest {
 
     ConfigSetting url = ConfigCollector.get().collect().get(ConfigOrigin.ENV).get("dogstatsd.url");
     assertEquals("<hidden>", url.stringValue());
+  }
+
+  @TableTest({
+    "scenario | url                                    | expectedHost                        ",
+    "socket   | unix:///tmp/private-dogstatsd%20socket | unix:///tmp/private-dogstatsd socket",
+    "UDP      | udp://private-dogstatsd.example:9125   | private-dogstatsd.example           ",
+    "HTTP     | http://private-dogstatsd.example:9125  | private-dogstatsd.example           "
+  })
+  void dogStatsDUrlEndpointIsHiddenInDiagnostics(String url, String expectedHost) {
+    Logger logger = (Logger) LoggerFactory.getLogger(Config.class);
+    Level previousLevel = logger.getLevel();
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    logger.setLevel(Level.DEBUG);
+    try {
+      env("DD_DOGSTATSD_URL", url);
+
+      Config config = Config.get();
+      assertEquals(expectedHost, config.getJmxFetchStatsdHost());
+      assertTrue(config.toString().contains("jmxFetchStatsdHost='<hidden>'"));
+      assertFalse(config.toString().contains("private-dogstatsd"));
+      assertTrue(
+          appender.list.stream()
+              .anyMatch(event -> event.getFormattedMessage().startsWith("New instance:")));
+      assertTrue(
+          appender.list.stream()
+              .noneMatch(event -> event.getFormattedMessage().contains("private-dogstatsd")));
+    } finally {
+      logger.setLevel(previousLevel);
+      logger.detachAppender(appender);
+      appender.stop();
+    }
   }
 
   @Test
