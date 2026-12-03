@@ -169,6 +169,9 @@ check and can invalidate cache correctness.
 
 When a test task needs a Docker host, this plugin runs `docker context inspect`
 once per Gradle invocation and passes the resolved local Unix socket to the test JVM.
+This covers local Unix socket contexts on macOS and Linux. Native Windows
+named-pipe contexts are outside the plugin's automatic discovery for now.
+Testcontainers continues to handle native Windows discovery.
 
 The plugin picks up the context you select with `docker context use <name>` or
 `DOCKER_CONTEXT`. Explicit host settings such as `DOCKER_HOST` take precedence.

@@ -44,18 +44,7 @@ class TestcontainersPluginTest {
         "\ntasks.withType<Test>().configureEach { systemProperty(\"user.home\", \"$home\") }\n",
       )
     }
-    directory.resolve("src/test/java/ImageTest.java").toFile().writeText(
-      """
-      import org.junit.jupiter.api.Test;
-
-      public class ImageTest {
-        @Test public void reportDockerHost() {
-          System.out.println("Docker host: " + System.getenv("DOCKER_HOST"));
-          System.out.println("Docker socket override: " + System.getenv("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE"));
-        }
-      }
-      """.trimIndent(),
-    )
+    writeDockerHostTest()
     val log = directory.resolve("inspections").toFile()
     val endpoint = directory.resolve("endpoint").toFile()
     val fakeDockerCli = directory.resolve("fixture-docker").toFile()
@@ -98,6 +87,58 @@ class TestcontainersPluginTest {
     assertThat(log).content().isEqualTo("$inspection\n$inspection\n")
     assertThat(testReport()).content().contains("Docker host: tcp://docker:2375")
     assertThat(otherReport).content().contains("Docker host: tcp://docker:2375")
+  }
+
+  @Test
+  @EnabledOnOs(OS.LINUX)
+  fun `Docker Desktop on Linux uses the VM socket for Ryuk`() {
+    fixture("cassandra@sha256:${"a".repeat(64)}")
+    writeDockerHostTest()
+    val home = Files.createDirectory(directory.resolve("home"))
+    directory.resolve("build.gradle.kts").toFile().appendText(
+      "\ntasks.test { systemProperty(\"user.home\", \"$home\") }\n",
+    )
+    val endpoint = directory.resolve("endpoint").toFile()
+    val fakeDockerCli = directory.resolve("fixture-docker").toFile()
+    fakeDockerCli.writeText("#!/bin/sh\ncat \"$endpoint\"\n")
+    assertThat(fakeDockerCli.setExecutable(true)).isTrue()
+    val environment = System.getenv().filterKeys {
+      it != "DOCKER_HOST" && it != "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE"
+    }
+    val tasks = arrayOf(":test", "--rerun-tasks", "-Ptestcontainers.docker.executable=$fakeDockerCli")
+
+    val desktopHost = "unix://$home/.docker/desktop/docker.sock"
+    endpoint.writeText("$desktopHost\n")
+    runner(*tasks).withEnvironment(environment).build()
+    assertThat(testReport()).content().contains(
+      "Docker host: $desktopHost",
+      "Docker socket override: /var/run/docker.sock",
+    )
+
+    runner(*tasks)
+      .withEnvironment(environment + ("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE" to "/tmp/user-supplied.sock"))
+      .build()
+    assertThat(testReport()).content().contains("Docker socket override: /tmp/user-supplied.sock")
+
+    val rootlessHost = "unix:///run/user/1000/docker.sock"
+    endpoint.writeText("$rootlessHost\n")
+    runner(*tasks).withEnvironment(environment).build()
+    assertThat(testReport()).content().contains("Docker host: $rootlessHost", "Docker socket override: null")
+  }
+
+  private fun writeDockerHostTest() {
+    directory.resolve("src/test/java/ImageTest.java").toFile().writeText(
+      """
+      import org.junit.jupiter.api.Test;
+
+      public class ImageTest {
+        @Test public void reportDockerHost() {
+          System.out.println("Docker host: " + System.getenv("DOCKER_HOST"));
+          System.out.println("Docker socket override: " + System.getenv("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE"));
+        }
+      }
+      """.trimIndent(),
+    )
   }
 
   @Test

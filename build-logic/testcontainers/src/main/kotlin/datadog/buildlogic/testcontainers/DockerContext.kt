@@ -13,7 +13,10 @@ import java.net.URI
 import java.util.Properties
 import javax.inject.Inject
 
-/** Resolves the build's Docker context on demand, once across all test projects. */
+/**
+ * Resolves the active local Unix socket on demand, once across all test projects.
+ * Native Windows named-pipe discovery stays with Testcontainers.
+ */
 abstract class DockerContext @Inject constructor(
   private val execOperations: ExecOperations,
 ) : BuildService<DockerContext.Parameters> {
@@ -21,7 +24,7 @@ abstract class DockerContext @Inject constructor(
     val executable: Property<String>
   }
 
-  private val endpoint: String? by lazy {
+  private val endpoint: URI? by lazy {
     val output = ByteArrayOutputStream()
 
     val result = try {
@@ -39,9 +42,8 @@ abstract class DockerContext @Inject constructor(
       result?.exitValue != 0 -> null
 
       else -> runCatching {
-        val host = output.toString(Charsets.UTF_8).trim()
-        val uri = URI(host)
-        host.takeIf { uri.scheme == "unix" && uri.path?.startsWith("/") == true && uri.path != DEFAULT_SOCKET }
+        val uri = URI(output.toString(Charsets.UTF_8).trim())
+        uri.takeIf { it.scheme == "unix" && it.path?.startsWith("/") == true && it.path != DEFAULT_SOCKET }
       }.getOrNull()
     }
   }
@@ -63,16 +65,25 @@ abstract class DockerContext @Inject constructor(
     }
 
     val host = endpoint ?: return
-    test.environment("DOCKER_HOST", host)
-    if (System.getProperty("os.name").startsWith("Mac") &&
+    test.environment("DOCKER_HOST", host.toString())
+    val osName = System.getProperty("os.name")
+    // Docker Desktop for Linux publishes `~/.docker/desktop/docker.sock` in its desktop-linux context.
+    // But setting `DOCKER_HOST` makes Testcontainers use its environment strategy, which bypasses
+    // the `DockerDesktopClientProviderStrategy` that maps to `/var/run/docker.sock` inside the VM.
+    // So it's required to restore that mapping for Ryuk when the discovered endpoint is Docker Desktop's
+    // socket.
+    // Other Linux daemons, including rootless Docker, use their own socket for the mount.
+    val usesVmSocket = osName.startsWith("Mac") ||
+      (osName == "Linux" && host.path == File(userHome, LINUX_DOCKER_DESKTOP_SOCKET).path)
+    if (usesVmSocket &&
       test.environment["TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE"]?.toString().isNullOrBlank()
     ) {
-      // Ryuk mounts the daemon's socket from inside the Docker VM.
       test.environment("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", DEFAULT_SOCKET)
     }
   }
 
   private companion object {
     const val DEFAULT_SOCKET = "/var/run/docker.sock"
+    const val LINUX_DOCKER_DESKTOP_SOCKET = ".docker/desktop/docker.sock"
   }
 }
