@@ -7,6 +7,7 @@ import com.datadog.debugger.probe.SpanDecorationProbe;
 import com.datadog.debugger.probe.SpanProbe;
 import com.datadog.debugger.probe.TriggerProbe;
 import com.squareup.moshi.Json;
+import datadog.trace.api.internal.Generated;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;

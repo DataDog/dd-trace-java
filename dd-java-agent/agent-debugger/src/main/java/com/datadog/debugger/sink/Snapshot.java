@@ -1,6 +1,6 @@
 package com.datadog.debugger.sink;
 
-import com.datadog.debugger.agent.Generated;
+import datadog.trace.api.internal.Generated;
 import datadog.trace.bootstrap.debugger.CapturedContext;
 import datadog.trace.bootstrap.debugger.CapturedContext.CapturedThrowable;
 import datadog.trace.bootstrap.debugger.CapturedStackFrame;

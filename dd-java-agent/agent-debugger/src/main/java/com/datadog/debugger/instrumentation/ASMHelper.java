@@ -4,7 +4,7 @@ import static com.datadog.debugger.instrumentation.Types.REFLECTIVE_FIELD_VALUE_
 import static org.objectweb.asm.Type.getMethodDescriptor;
 import static org.objectweb.asm.Type.getObjectType;
 
-import com.datadog.debugger.agent.Generated;
+import datadog.trace.api.internal.Generated;
 import datadog.trace.util.Strings;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
 import java.io.File;

@@ -45,14 +45,16 @@ dependencies {
   componentLibraries(libs.forbiddenapis)
 }
 
-// The tests run the processor against the config component sources, and check the parsing rules
-// the processor copies from the component against them, without depending on the component.
+// The tests run the processor against the sources of the components that generated code uses,
+// and check the parsing rules the processor copies from the config component against them,
+// without depending on the components.
 tasks.test {
   jvmArgumentProviders.add(
     objects.newInstance<ComponentSources>().apply {
       directories.from(
         layout.settingsDirectory.dir("../components/config/src/main/java"),
         layout.settingsDirectory.dir("../components/environment/src/main/java"),
+        layout.settingsDirectory.dir("../components/annotations/src/main/java"),
       )
       classpath.from(componentClasspath)
     },
