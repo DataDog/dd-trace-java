@@ -341,6 +341,21 @@ class ConfigCollectorTest {
   }
 
   @Test
+  void collectsDefaultReportedAgainAsValueInUse() {
+    ConfigCollector.get().collect();
+
+    ConfigCollector.get().report("DD_TEST_KEY", "default", DEFAULT, DEFAULT_SEQ_ID, null, false);
+    ConfigCollector.get().report("DD_TEST_KEY", "invalid", ENV, 2, null, false);
+    ConfigCollector.get().report("DD_TEST_KEY", "default", DEFAULT, 3, null, false);
+    Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
+
+    ConfigSetting reportedDefault = collected.get(DEFAULT).get("DD_TEST_KEY");
+    assertEquals("default", reportedDefault.value);
+    assertEquals(3, reportedDefault.seqId);
+    assertEquals(2, collected.get(ENV).get("DD_TEST_KEY").seqId);
+  }
+
+  @Test
   void hidesSensitiveReports() {
     ConfigCollector.get().collect();
 

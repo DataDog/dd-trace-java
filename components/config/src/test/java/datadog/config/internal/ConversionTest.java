@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import datadog.config.Resolution;
-import datadog.config.internal.Conversion.OnInvalid;
 import java.util.Collection;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -54,29 +53,23 @@ public class ConversionTest {
   }
 
   @TableTest({
-    "scenario             | conversion           | blankIsUnset | onInvalid    | invalidFallback",
-    "string               | STRING               | false        | USE_DEFAULT  |                ",
-    "boolean              | BOOLEAN              | true         | USE_FALLBACK | false          ",
-    "int                  | INTEGER              | true         | SKIP_SOURCE  |                ",
-    "long                 | LONG                 | true         | SKIP_SOURCE  |                ",
-    "float                | FLOAT                | true         | SKIP_SOURCE  |                ",
-    "double               | DOUBLE               | true         | SKIP_SOURCE  |                ",
-    "list                 | LIST                 | false        | USE_DEFAULT  |                ",
-    "space separated list | SPACE_SEPARATED_LIST | false        | USE_DEFAULT  |                ",
-    "set                  | SET                  | false        | USE_DEFAULT  |                ",
-    "integer ranges       | INTEGER_RANGES       | false        | USE_DEFAULT  |                ",
-    "enum                 | ENUM                 | false        | USE_DEFAULT  |                ",
-    "map                  | MAP                  | false        | USE_DEFAULT  |                ",
-    "parsed               | PARSED               | false        | USE_DEFAULT  |                "
+    "scenario             | conversion           | blankIsUnset",
+    "string               | STRING               | false       ",
+    "boolean              | BOOLEAN              | true        ",
+    "int                  | INTEGER              | true        ",
+    "long                 | LONG                 | true        ",
+    "float                | FLOAT                | true        ",
+    "double               | DOUBLE               | true        ",
+    "list                 | LIST                 | false       ",
+    "space separated list | SPACE_SEPARATED_LIST | false       ",
+    "set                  | SET                  | false       ",
+    "integer ranges       | INTEGER_RANGES       | false       ",
+    "enum                 | ENUM                 | false       ",
+    "map                  | MAP                  | false       ",
+    "parsed               | PARSED               | false       "
   })
-  void handlesBlankAndInvalidValuesByType(
-      Conversion<?> conversion,
-      boolean blankIsUnset,
-      OnInvalid onInvalid,
-      Boolean invalidFallback) {
+  void readsBlankValuesAsUnsetByType(Conversion<?> conversion, boolean blankIsUnset) {
     assertEquals(blankIsUnset, conversion.blankIsUnset());
-    assertEquals(onInvalid, conversion.onInvalid());
-    assertEquals(invalidFallback, conversion.invalidFallback());
   }
 
   @TableTest({
