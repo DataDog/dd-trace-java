@@ -8,6 +8,7 @@ import static datadog.trace.agent.tooling.MeterInstaller.TRACER_VERSION_STATSD_T
 import static datadog.trace.agent.tooling.MeterInstaller.generateConstantTags;
 import static datadog.trace.agent.tooling.MeterInstaller.healthMetricsStatsdHost;
 import static datadog.trace.agent.tooling.MeterInstaller.healthMetricsStatsdPort;
+import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_PORT;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_URL;
 import static datadog.trace.api.config.GeneralConfig.ENV;
 import static datadog.trace.api.config.GeneralConfig.HEALTH_METRICS_ENABLED;
@@ -138,12 +139,30 @@ class MeterInstallerTest extends DDJavaSpecification {
     assertEquals(Integer.valueOf(9125), healthMetricsStatsdPort(Config.get()));
   }
 
-  @Test
-  void healthMetricsHostOverrideDoesNotInheritSocketPort() {
-    injectSysConfig(DOGSTATSD_URL, CSI_DOGSTATSD_URL);
+  @TableTest({
+    "scenario               | url                                    | legacyPort | healthPort | expectedPort",
+    "legacy explicit port   |                                        | 9125       |            | 9125        ",
+    "legacy discovered port |                                        |            |            |             ",
+    "socket discovered port | unix:///var/run/datadog/dsd/dsd.socket |            |            |             ",
+    "socket legacy port     | unix:///var/run/datadog/dsd/dsd.socket | 9125       |            | 9125        ",
+    "explicit health port   | unix:///var/run/datadog/dsd/dsd.socket | 9125       | 9225       | 9225        ",
+    "UDP URL port           | udp://10.0.0.5:8225                    | 9125       |            | 8225        ",
+    "HTTP URL port          | http://10.0.0.5:8225                   | 9125       |            | 8225        "
+  })
+  void healthMetricsHostOverrideResolvesPort(
+      String url, String legacyPort, String healthPort, Integer expectedPort) {
+    if (url != null) {
+      injectSysConfig(DOGSTATSD_URL, url);
+    }
+    if (legacyPort != null) {
+      injectSysConfig(DOGSTATSD_PORT, legacyPort);
+    }
+    if (healthPort != null) {
+      injectSysConfig(HEALTH_METRICS_STATSD_PORT, healthPort);
+    }
     injectSysConfig(HEALTH_METRICS_STATSD_HOST, "10.0.0.8");
 
     assertEquals("10.0.0.8", healthMetricsStatsdHost(Config.get()));
-    assertNull(healthMetricsStatsdPort(Config.get()));
+    assertEquals(expectedPort, healthMetricsStatsdPort(Config.get()));
   }
 }

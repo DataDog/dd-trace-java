@@ -66,7 +66,14 @@ public class MeterInstaller {
   @VisibleForTesting
   static Integer healthMetricsStatsdPort(final Config config) {
     Integer port = config.getHealthMetricsStatsdPort();
-    return port != null ? port : config.getJmxFetchStatsdPort();
+    if (port == null) {
+      port = config.getJmxFetchStatsdPort();
+      // Keep the legacy port when a health host override replaces a URL socket.
+      if (port == null && config.getHealthMetricsStatsdHost() != null) {
+        port = config.getStatsdPortWithoutDogStatsDUrl();
+      }
+    }
+    return port;
   }
 
   @VisibleForTesting

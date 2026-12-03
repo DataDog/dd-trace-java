@@ -1048,6 +1048,7 @@ public class Config {
   private final Integer jmxFetchStatsdPort;
   private final boolean statsdHostFromDogStatsDUrl;
   private final String statsdHostWithoutDogStatsDUrl;
+  private final Integer statsdPortWithoutDogStatsDUrl;
   private final boolean jmxFetchMultipleRuntimeServicesEnabled;
   private final int jmxFetchMultipleRuntimeServicesLimit;
 
@@ -2387,6 +2388,7 @@ public class Config {
             null != statsdPort && statsdPort > 0 ? agentHost : null,
             DOGSTATSD_HOST);
     statsdHostWithoutDogStatsDUrl = statsdHost;
+    statsdPortWithoutDogStatsDUrl = statsdPort;
     boolean statsdHostFromDogStatsDUrl = false;
     if (null == configProvider.getString(JMX_FETCH_STATSD_HOST) && null == jmxFetchPortOverride) {
       String dogStatsDUrlValue = configProvider.getString(DOGSTATSD_URL);
@@ -4234,6 +4236,11 @@ public class Config {
    */
   public String getStatsdHostWithoutDogStatsDUrl() {
     return statsdHostWithoutDogStatsDUrl;
+  }
+
+  /** The StatsD port resolved without {@code DD_DOGSTATSD_URL}, or {@code null} for discovery. */
+  public Integer getStatsdPortWithoutDogStatsDUrl() {
+    return statsdPortWithoutDogStatsDUrl;
   }
 
   public boolean isJmxFetchMultipleRuntimeServicesEnabled() {
