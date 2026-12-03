@@ -1,6 +1,6 @@
 package datadog.trace.instrumentation.kotlin.coroutines;
 
-import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static net.bytebuddy.matcher.ElementMatchers.nameStartsWith;
 
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
@@ -24,8 +24,9 @@ public class CancellableContinuationInstrumentation
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     if (LogicalTasks.CONFIGURED) {
+      // resumeImpl before 1.9, resumeImpl$kotlinx_coroutines_core (an internal member) after
       transformer.applyAdvice(
-          named("resumeImpl"),
+          nameStartsWith("resumeImpl"),
           CancellableContinuationInstrumentation.class.getName() + "$ResumeAdvice");
     }
   }
