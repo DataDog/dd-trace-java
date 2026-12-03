@@ -3,12 +3,23 @@
 Use `gradle-best-practices` before changing Gradle code here. If it is missing or incomplete,
 follow the [skill setup](../docs/how_to_work_with_gradle.md#gradle-skills) before editing.
 
-This included build holds project conventions and the smoke-test, tag-registry and
-testcontainers plugins. Its settings import `../gradle/libs.versions.toml` and configure
-repository proxies separately from the main build.
+This included build holds project conventions, the smoke-test, tag-registry and
+testcontainers plugins, and the config group annotation processor (`config-processor`). Its
+settings import `../gradle/libs.versions.toml` and configure repository proxies separately from
+the main build.
 
 The smoke-test plugin runs nested builds with older Gradle versions. Its tests use Java 21
 for that reason; keep that launcher when changing the tests or toolchain configuration.
+
+## Config group processor
+
+`config-processor` is the annotation processor of config groups. javac loads it in the JDK of
+each compile task, so its main code targets `release = 8`: no Java 9+ APIs or syntax. It cannot
+depend on main-build projects, so it names the `components/config` types it reads and generates
+code for as strings (`Names`).
+
+`ValueRulesTest` checks the parsing rules the processor copies (`ValueRules`) against the
+component's `ValueParsing`, which it compiles from `components/config/src/main/java`.
 
 ## Tests
 

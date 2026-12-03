@@ -5,7 +5,7 @@ plugins {
   `kotlin-dsl` apply false
 }
 
-// Formats the Kotlin sources and build scripts of every build-logic project from here,
+// Formats the sources and build scripts of every build-logic project from here,
 // so the projects share one configuration.
 spotless {
   // The ktlint rules are in the repository .editorconfig. Spotless only tracks this build's
@@ -16,6 +16,15 @@ spotless {
     target("*/src/**/*.kt")
     targetExclude("*/src/*/resources/**")
     ktlint().setEditorConfigPath(editorConfig)
+  }
+  // The same Java formatting as the main build, in gradle/spotless.gradle.
+  java {
+    toggleOffOn()
+    target("*/src/**/*.java")
+    targetExclude("*/src/*/resources/**")
+    removeUnusedImports()
+    forbidWildcardImports()
+    googleJavaFormat()
   }
   kotlinGradle {
     toggleOffOn()
