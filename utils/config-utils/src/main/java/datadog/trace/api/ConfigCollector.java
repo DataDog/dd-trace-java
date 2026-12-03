@@ -4,6 +4,7 @@ import static datadog.config.ConfigOrigin.DEFAULT;
 import static datadog.config.ConfigOrigin.REMOTE;
 import static datadog.trace.api.ConfigSetting.ABSENT_SEQ_ID;
 import static datadog.trace.api.ConfigSetting.DEFAULT_SEQ_ID;
+import static datadog.trace.api.ConfigSetting.HIDDEN_VALUE;
 
 import datadog.config.ConfigOrigin;
 import datadog.config.ConfigReporter;
@@ -58,7 +59,9 @@ public class ConfigCollector implements ConfigReporter {
   /**
    * {@inheritDoc}
    *
-   * <p>A default does not replace a previous default of the key, and a sensitive value is hidden.
+   * <p>A default reported with the default sequence id does not replace a previous default of the
+   * key. A default reported with a higher sequence id, as the value in use when no configured value
+   * is valid, replaces it. A sensitive value is hidden.
    */
   @Override
   public void report(
@@ -68,8 +71,8 @@ public class ConfigCollector implements ConfigReporter {
       int seqId,
       @Nullable String configId,
       boolean sensitive) {
-    Object reported = sensitive && value != null ? "<hidden>" : value;
-    if (origin == DEFAULT) {
+    Object reported = sensitive && value != null ? HIDDEN_VALUE : value;
+    if (origin == DEFAULT && seqId == DEFAULT_SEQ_ID) {
       putDefault(name, reported);
     } else {
       put(name, reported, origin, seqId, configId);

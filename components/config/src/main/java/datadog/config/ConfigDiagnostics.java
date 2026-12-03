@@ -8,7 +8,9 @@ public interface ConfigDiagnostics {
   ConfigDiagnostics NO_OP = new ConfigDiagnostics() {};
 
   /**
-   * Reports a raw value that does not convert to the type of its key.
+   * Reports a raw value that does not convert to the type of its key. Resolution skips it: the key
+   * reads the next valid value of a lower-precedence source, else its default, or, if it merges
+   * maps, reads without the entries of that value.
    *
    * @param name the declaration name of the key
    * @param value the raw value
