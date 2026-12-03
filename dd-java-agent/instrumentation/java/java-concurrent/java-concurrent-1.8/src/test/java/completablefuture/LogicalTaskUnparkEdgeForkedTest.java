@@ -159,12 +159,15 @@ class LogicalTaskUnparkEdgeForkedTest extends AbstractInstrumentationTest {
   void parkWokenByATaskOfAnotherTraceGetsNoEdge() throws Exception {
     LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>();
     Thread main = Thread.currentThread();
+    // typed Object: test class signatures must not name bootstrap classes
+    AtomicReference<Object> other = new AtomicReference<>();
     underRoot(() -> {
-      AgentSpan other = startSpan("test", "other.root");
       Thread helper =
           new Thread(
               () -> {
-                try (ContextScope ignored = activateSpan(other)) {
+                AgentSpan span = startSpan("test", "other.root");
+                other.set(span);
+                try (ContextScope ignored = activateSpan(span)) {
                   // a task of the other trace unparks the root's thread, a spurious wake
                   executor.submit(() -> {
                     sleep(60);
@@ -185,7 +188,7 @@ class LogicalTaskUnparkEdgeForkedTest extends AbstractInstrumentationTest {
       feeder.start();
       queue.take();
       feeder.join();
-      other.finish();
+      ((AgentSpan) other.get()).finish();
     });
 
     assertEquals(
