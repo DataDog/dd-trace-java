@@ -700,15 +700,15 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     String batchKey = getStreamingBatchKey(props);
     DatabricksTaskRun run = null;
     boolean lateToTaskRun = false;
-    // After finishApplication no sweep runs, so a run opened now would never close
-    if (databricksTaskRunsEnabled && !applicationEnded) {
+    if (databricksTaskRunsEnabled) {
       sampleBusLag(jobStart.time());
       if (batchKey == null) {
         DatabricksTaskRunKey key = resolveDatabricksTaskRunKey(props);
         if (key != null) {
           if (closedDatabricksTaskRuns.containsKey(key)) {
             lateToTaskRun = true;
-          } else {
+          } else if (!applicationEnded) {
+            // After finishApplication no sweep runs, so a run opened then would never close
             run = getOrOpenDatabricksTaskRun(key, props, jobStart.time());
             // A run opened by onSqlFailure starts at wall time, which can be after this job
             run.extendStart(jobStart.time());
@@ -970,7 +970,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   @Override
   public void onTaskEnd(SparkListenerTaskEnd taskEnd) {
-    // A Resubmitted task end reuses the task's original finish time, so failed ends give no lag
+    // Failed task ends give no lag sample: a Resubmitted end reuses the original finish time
     if (databricksTaskRunsEnabled && !(taskEnd.reason() instanceof TaskFailedReason)) {
       sampleBusLag(taskEnd.taskInfo().finishTime());
     }
