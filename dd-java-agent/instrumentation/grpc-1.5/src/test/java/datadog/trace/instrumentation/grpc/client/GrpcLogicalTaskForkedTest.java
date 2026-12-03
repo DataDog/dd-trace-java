@@ -318,6 +318,25 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void requestsMadeWhileDemandIsOutstandingAddNoJoinIntoTheCall() throws Exception {
+    messages = 5;
+    // each consumed message asks for two more, so every request after the first finds demand
+    long trace = underRoot(() -> manualFlowStream(10L, 2));
+
+    int call = sink.taskIdsOfType(trace, STREAM_TYPE).get(0);
+    List<List<Long>> requests = new ArrayList<>();
+    for (List<Long> e : sink.edges(trace)) {
+      if (e.get(2) == JOIN_AND && e.get(1) == call && e.get(0) != ROOT && e.get(0) != call) {
+        requests.add(e);
+      }
+    }
+    assertEquals(
+        1,
+        requests.size(),
+        "only the request that found the call without demand: " + sink.describe(trace));
+  }
+
+  @Test
   void automaticFlowControlAddsNoJoinIntoTheCall() throws Exception {
     messages = 5;
     long trace = underRoot(() -> stream(8L));
@@ -440,6 +459,13 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
    * pool, which asks for the next one when it is done with it.
    */
   CompletableFuture<Long> manualFlowStream(long request) {
+    return manualFlowStream(request, 1);
+  }
+
+  /**
+   * {@link #manualFlowStream(long)} whose consumer asks for {@code perMessage} messages at a time.
+   */
+  CompletableFuture<Long> manualFlowStream(long request, int perMessage) {
     CompletableFuture<Long> result = new CompletableFuture<>();
     ClientCalls.asyncServerStreamingCall(
         channel.newCall(STREAM, CallOptions.DEFAULT),
@@ -457,7 +483,9 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
           public void onNext(Long value) {
             stagePool.execute(() -> {
               sleep(3);
-              requests.request(1);
+              for (int i = 0; i < perMessage; i++) {
+                requests.request(1);
+              }
             });
           }
 

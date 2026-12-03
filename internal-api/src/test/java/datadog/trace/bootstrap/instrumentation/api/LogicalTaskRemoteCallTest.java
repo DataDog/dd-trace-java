@@ -123,4 +123,79 @@ class LogicalTaskRemoteCallTest {
     assertTrue(task.readyKnown());
     assertEquals(1, sink.edges.size());
   }
+
+  @Test
+  void requestFindsNoDemandOnlyWhenEveryRequestedMessageWasDelivered() {
+    LogicalTask call = remoteCall(state.rootTask());
+
+    assertEquals(0, call.addRemoteDemand(1), "the initial request");
+    assertEquals(1, call.addRemoteDemand(2), "asked ahead of the delivery");
+    call.onRemoteMessageDelivered();
+    call.onRemoteMessageDelivered();
+    assertEquals(1, call.addRemoteDemand(1), "one message of three is still to deliver");
+    call.onRemoteMessageDelivered();
+    call.onRemoteMessageDelivered();
+    assertEquals(0, call.addRemoteDemand(1), "everything asked for was delivered");
+  }
+
+  @Test
+  void deliveryOfARunUsesUpTheDemandOfItsCall() {
+    LogicalTask call = remoteCall(state.rootTask());
+    LogicalTask run = LogicalTask.pendingChild(call, 50L);
+    run.describe(SerializingExecutor.class);
+    call.addRemoteDemand(1);
+
+    run.onRemoteMessageDelivered();
+
+    assertEquals(0, call.addRemoteDemand(1), "the run's delivery was the call's");
+  }
+
+  @Test
+  void deliveryNeverDrivesTheDemandBelowZero() {
+    LogicalTask call = remoteCall(state.rootTask());
+
+    call.onRemoteMessageDelivered();
+
+    assertEquals(0, call.addRemoteDemand(1));
+    assertEquals(1, call.addRemoteDemand(1), "no negative demand left from the early delivery");
+  }
+
+  @Test
+  void unboundedRequestNeverHoldsTheCallForARequest() {
+    LogicalTask call = remoteCall(state.rootTask());
+
+    assertEquals(0, call.addRemoteDemand(Integer.MAX_VALUE));
+    for (int i = 0; i < 5; i++) {
+      call.onRemoteMessageDelivered();
+    }
+
+    assertEquals(Integer.MAX_VALUE, call.addRemoteDemand(1), "still unbounded, no overflow");
+  }
+
+  @Test
+  void deliveryInATaskOfNoRemoteCallChangesNothing() {
+    LogicalTask plain = LogicalTask.pendingChild(state.rootTask(), 20L);
+    plain.describe(LogicalTaskRemoteCallTest.class);
+    LogicalTask call = remoteCall(state.rootTask());
+    call.addRemoteDemand(1);
+
+    plain.onRemoteMessageDelivered();
+    state.rootTask().onRemoteMessageDelivered();
+
+    assertEquals(1, call.addRemoteDemand(1), "the call's demand is untouched");
+  }
+
+  @Test
+  void requestAddsNoEdgeFromNoTaskAndCountsAsDemand() {
+    LogicalTask call = remoteCall(state.rootTask());
+    call.markRemoteOutput();
+    int edges = sink.edges.size();
+
+    LogicalTasks.onRemoteCallRequest(call, 3);
+
+    assertEquals(edges, sink.edges.size(), "no task on this thread asks");
+    assertEquals(3, call.addRemoteDemand(1), "the request still counted");
+    LogicalTasks.onRemoteCallRequest(call, 0);
+    assertEquals(4, call.addRemoteDemand(1), "a request of no messages adds no demand");
+  }
 }

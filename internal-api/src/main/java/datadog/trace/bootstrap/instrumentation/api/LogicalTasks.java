@@ -462,14 +462,15 @@ public final class LogicalTasks implements LogicalTaskApi {
   }
 
   /**
-   * The calling thread's task asks the remote call {@code call} for more messages (flow control).
-   * Once the call delivered a message, a request from another task gates it: a JOIN_AND edge from
-   * that task into the call, so the time the call waited for the request is not remote time. The
-   * initial request, and requests the call's own deliveries make (automatic flow control), add
-   * none.
+   * The calling thread's task asks the remote call {@code call} for {@code count} more messages
+   * (flow control). The request gates the call only when the call had delivered every message asked
+   * for before and had delivered one already: a JOIN_AND edge from that task into the call then
+   * says the time the call waited for the request is not remote time. A request made while demand
+   * was outstanding (asked ahead, or messages still to deliver), the initial request, and requests
+   * the call's own deliveries make (automatic flow control) add none.
    */
-  public static void onRemoteCallRequest(LogicalTask call) {
-    if (call.hasRemoteOutput()) {
+  public static void onRemoteCallRequest(LogicalTask call, int count) {
+    if (count > 0 && call.addRemoteDemand(count) <= 0 && call.hasRemoteOutput()) {
       joinCurrentTaskInto(call);
     }
   }

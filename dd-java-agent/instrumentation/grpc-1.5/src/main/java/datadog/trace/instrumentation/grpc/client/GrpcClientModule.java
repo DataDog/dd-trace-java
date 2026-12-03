@@ -36,6 +36,7 @@ public class GrpcClientModule extends InstrumenterModule.Tracing {
         new ClientCallImplInstrumentation(),
         new AbstractClientStreamInstrumentation(),
         new ClientStreamListenerImplInstrumentation(),
-        new MessagesAvailableInstrumentation());
+        new MessagesAvailableInstrumentation(),
+        new MethodDescriptorInstrumentation());
   }
 }
