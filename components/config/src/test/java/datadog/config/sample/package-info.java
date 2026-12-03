@@ -1,7 +1,7 @@
 /**
- * Sample config groups with hand-written implementations and descriptors, in the shape the config
- * annotation processor generates: {@code <Group>Impl}, {@code <Group>BuildTimeImpl} and {@code
- * <Group>Descriptor}. The processor output must keep that shape.
+ * Sample config groups, whose {@code <Group>Impl}, {@code <Group>BuildTimeImpl} and {@code
+ * <Group>Descriptor} classes the config annotation processor generates from {@code
+ * src/test/declarations/supported-configurations.json}. Their tests check the generated code.
  */
 @ParametersAreNonnullByDefault
 package datadog.config.sample;
