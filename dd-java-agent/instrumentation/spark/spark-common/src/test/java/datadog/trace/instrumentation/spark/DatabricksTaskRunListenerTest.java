@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.apache.spark.Resubmitted$;
 import org.apache.spark.SparkConf;
 import org.apache.spark.SparkContext;
 import org.apache.spark.Success$;
@@ -234,6 +235,26 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     listener.finishApplication(300_000, null, 0, null);
   }
 
+  @Test
+  void resubmittedTaskEndDoesNotDelayTheIdleClose() throws Exception {
+    TestListener listener = databricksListener(clock);
+    runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
+    writer.waitForTraces(1);
+    // After an executor loss, Spark resubmits a finished task with its original finish time
+    at(101_000 + TIMEOUT_MS);
+    TaskInfo info =
+        new TaskInfo(0L, 0, 0, 100_000, "exec-1", "host", TaskLocality.PROCESS_LOCAL(), false);
+    info.markFinished(TaskState.FINISHED(), 100_500);
+    listener.onTaskEnd(
+        new SparkListenerTaskEnd(
+            10, 0, "ResultTask", Resubmitted$.MODULE$, info, new TaskMetrics()));
+
+    DDSpan app = closeAndGetApplication(listener, 101_000, 1);
+    assertEquals("idle", app.getTag("_dd.spark.run_close_reason"));
+
+    listener.finishApplication(300_000, null, 0, null);
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Case 4: busy run (open SQL execution)
   // ---------------------------------------------------------------------------------------------
@@ -282,6 +303,47 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     listener.sweepIdleDatabricksTaskRuns(101_000 + 4 * TIMEOUT_MS);
     writer.waitForTraces(2);
     DDSpan app = onlySpan(allReportedSpans(), "spark.application");
+    assertEquals("idle", app.getTag("_dd.spark.run_close_reason"));
+    assertEquals(MILLISECONDS.toNanos(1_000), app.getDurationNano());
+
+    listener.finishApplication(400_000, null, 0, null);
+  }
+
+  @Test
+  void pendingSqlHoldEndsFourTimeoutsAfterTheRunsLastActivity() throws Exception {
+    TestListener listener = databricksListener(clock);
+    runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
+    writer.waitForTraces(1);
+    // Overlapping executions that never start a job, each started after the previous one
+    for (long executionId = 20; executionId < 24; executionId++) {
+      sqlStart(listener, executionId, 101_000 + (executionId - 20) * TIMEOUT_MS);
+    }
+
+    listener.sweepIdleDatabricksTaskRuns(101_000 + 4 * TIMEOUT_MS - 1);
+    assertTrue(spans(allReportedSpans(), "spark.application").isEmpty());
+
+    listener.sweepIdleDatabricksTaskRuns(101_000 + 4 * TIMEOUT_MS);
+    writer.waitForTraces(2);
+    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
+    assertEquals("idle", app.getTag("_dd.spark.run_close_reason"));
+    assertEquals(MILLISECONDS.toNanos(1_000), app.getDurationNano());
+
+    listener.finishApplication(400_000, null, 0, null);
+  }
+
+  @Test
+  void runningStreamingSqlExecutionDoesNotHoldTheRun() throws Exception {
+    TestListener listener = databricksListener(clock);
+    runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
+    writer.waitForTraces(1);
+    // A micro-batch of a stream on the same driver, still running
+    Properties stream = withSql(taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID), 7L);
+    stream.setProperty("sql.streaming.queryId", UUID.randomUUID().toString());
+    stream.setProperty("streaming.sql.batchId", "0");
+    sqlStart(listener, 7L, 102_000);
+    listener.onJobStart(jobStart(2, 102_000, stream, 20));
+
+    DDSpan app = closeAndGetApplication(listener, 101_000, 1);
     assertEquals("idle", app.getTag("_dd.spark.run_close_reason"));
     assertEquals(MILLISECONDS.toNanos(1_000), app.getDurationNano());
 
@@ -482,6 +544,27 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     listener.finishApplication(300_000, null, 0, null);
   }
 
+  @Test
+  void jobEventOlderThanTheAnalysisFailureMovesTheRunStart() throws Exception {
+    TestListener listener = databricksListener(clock);
+    Properties local = taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID);
+    SparkContext sparkContext = mock(SparkContext.class);
+    when(sparkContext.getLocalProperty(anyString()))
+        .thenAnswer(invocation -> local.getProperty(invocation.getArgument(0)));
+    listener.setSparkContext(sparkContext);
+
+    at(100_000);
+    listener.onSqlFailure(new RuntimeException("Table or view not found: missing_table"));
+    // The bus delivers a job of the same run that started before the failure
+    runJob(listener, 1, 99_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
+
+    DDSpan app = closeAndGetApplication(listener, 101_000, 1);
+    assertEquals(MILLISECONDS.toNanos(99_000), app.getStartTime());
+    assertEquals(MILLISECONDS.toNanos(2_000), app.getDurationNano());
+
+    listener.finishApplication(300_000, null, 0, null);
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Case 10: shutdown
   // ---------------------------------------------------------------------------------------------
@@ -500,6 +583,22 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     assertEquals("databricks_task_run", app.getTag("_dd.spark.application_scope"));
     assertEquals(MILLISECONDS.toNanos(100_000), app.getStartTime());
     assertEquals(MILLISECONDS.toNanos(1_000), app.getDurationNano());
+  }
+
+  @Test
+  void jobAfterFinishApplicationKeepsLegacyParent() throws Exception {
+    TestListener listener = databricksListener(clock);
+    listener.finishApplication(100_000, null, 0, null);
+
+    runJob(listener, 1, 101_000, 102_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
+    writer.waitForTraces(1);
+
+    List<DDSpan> all = allReportedSpans();
+    assertTrue(spans(all, "spark.application").isEmpty());
+    DatabricksParentContext task = taskContext(TASK_RUN_ID);
+    DDSpan job = onlySpan(all, "spark.job");
+    assertEquals(task.getTraceId(), job.getTraceId());
+    assertEquals(task.getSpanId(), job.getParentId());
   }
 
   // ---------------------------------------------------------------------------------------------
