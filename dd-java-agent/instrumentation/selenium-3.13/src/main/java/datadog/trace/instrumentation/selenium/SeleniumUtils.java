@@ -33,42 +33,45 @@ public abstract class SeleniumUtils {
 
   @Nullable
   private static String getSeleniumVersion() {
-    String version = getSeleniumVersionFromBuildProperties();
+    return getSeleniumVersion(WebDriver.class);
+  }
+
+  @Nullable
+  static String getSeleniumVersion(Class<?> webDriverClass) {
+    String className = '/' + webDriverClass.getName().replace('.', '/') + ".class";
+    URL classResource = webDriverClass.getResource(className);
+    if (classResource == null) {
+      return null;
+    }
+
+    String rootPath = getClassLocationRoot(classResource.toString(), className);
+    if (rootPath == null) {
+      return null;
+    }
+
+    String version = readSeleniumVersionFromUrl(rootPath + "/META-INF/selenium-build.properties");
     if (version != null) {
       return version;
     }
-    return getSeleniumVersionFromManifest();
+    return readSeleniumVersionFromUrl(rootPath + "/META-INF/MANIFEST.MF");
   }
 
   @Nullable
-  private static String getSeleniumVersionFromBuildProperties() {
-    try (InputStream stream =
-        WebDriver.class.getResourceAsStream("/META-INF/selenium-build.properties")) {
-      return readSeleniumVersion(stream);
-    } catch (Exception e) {
-      return null;
+  private static String getClassLocationRoot(String classPath, String className) {
+    int separatorIdx = classPath.lastIndexOf('!');
+    if (separatorIdx != -1) {
+      return classPath.substring(0, separatorIdx + 1);
     }
+    if (classPath.endsWith(className)) {
+      return classPath.substring(0, classPath.length() - className.length());
+    }
+    return null;
   }
 
   @Nullable
-  private static String getSeleniumVersionFromManifest() {
-    try {
-      String className = '/' + WebDriver.class.getName().replace('.', '/') + ".class";
-      URL classResource = WebDriver.class.getResource(className);
-      if (classResource == null) {
-        return null;
-      }
-
-      String classPath = classResource.toString();
-      int separatorIdx = classPath.lastIndexOf('!');
-      if (separatorIdx == -1) {
-        return null;
-      }
-      String manifestPath = classPath.substring(0, separatorIdx + 1) + "/META-INF/MANIFEST.MF";
-      try (InputStream manifestStream = new URL(manifestPath).openStream()) {
-        return readSeleniumVersion(manifestStream);
-      }
-
+  private static String readSeleniumVersionFromUrl(String url) {
+    try (InputStream stream = new URL(url).openStream()) {
+      return readSeleniumVersion(stream);
     } catch (Exception e) {
       return null;
     }
