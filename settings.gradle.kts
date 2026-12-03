@@ -42,13 +42,13 @@ plugins {
 
 val isCI = providers.environmentVariable("CI")
 val isGitLabCI = providers.environmentVariable("GITLAB_CI")
-val skipBuildscan = providers.environmentVariable("SKIP_BUILDSCAN").map { it.toBoolean() }.orElse(false)
 
 develocity {
   buildScan {
+    val publishBuildScan = isCI.isPresent && !providers.environmentVariable("SKIP_BUILDSCAN").orNull.toBoolean()
     termsOfUseUrl = "https://gradle.com/help/legal-terms-of-use"
     termsOfUseAgree = "yes"
-    publishing.onlyIf { isCI.isPresent && !skipBuildscan.get() }
+    publishing.onlyIf { publishBuildScan }
   }
 }
 
@@ -136,6 +136,7 @@ include(
   ":dd-java-agent:agent-profiling:profiling-controller-ddprof",
   ":dd-java-agent:agent-profiling:profiling-controller-openjdk",
   ":dd-java-agent:agent-profiling:profiling-controller-oracle",
+  ":dd-java-agent:agent-profiling:profiling-remote-config",
   ":dd-java-agent:agent-profiling:profiling-scrubber",
   ":dd-java-agent:agent-profiling:profiling-testing",
   ":dd-java-agent:agent-profiling:profiling-uploader",
@@ -324,7 +325,6 @@ include(
   ":dd-smoke-tests:appsec:springboot-graphql",
   ":dd-smoke-tests:appsec:springboot-security",
   ":dd-smoke-tests:debugger-integration-tests",
-  ":dd-smoke-tests:datastreams:kafkaschemaregistry",
   ":dd-smoke-tests:iast-propagation",
   ":dd-smoke-tests:iast-util",
   ":dd-smoke-tests:iast-util:iast-util-11",
@@ -351,6 +351,7 @@ include(
   ":dd-java-agent:instrumentation:akka:akka-http:akka-http-10.0",
   ":dd-java-agent:instrumentation:akka:akka-http:akka-http-10.2-iast",
   // dd-java-agent:instrumentation:akka:akka-http:akka-http-10.6 will be included when `akkaRepositoryToken` is present, see next `include` block.
+  ":dd-java-agent:instrumentation:apache-camel:apache-camel-4.2",
   ":dd-java-agent:instrumentation:apache-httpclient:apache-httpasyncclient-4.0",
   ":dd-java-agent:instrumentation:apache-httpclient:apache-httpclient-4.0",
   ":dd-java-agent:instrumentation:apache-httpclient:apache-httpclient-5.0",

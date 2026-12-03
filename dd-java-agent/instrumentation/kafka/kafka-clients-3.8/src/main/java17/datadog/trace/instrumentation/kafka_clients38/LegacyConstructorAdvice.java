@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
-import datadog.trace.api.Config;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.instrumentation.kafka_common.KafkaConfigHelper;
 import datadog.trace.instrumentation.kafka_common.MetadataState;
@@ -21,13 +20,19 @@ public class LegacyConstructorAdvice {
       @Advice.Argument(0) ConsumerConfig consumerConfig,
       @Advice.FieldValue("coordinator") ConsumerCoordinator coordinator,
       @Advice.FieldValue("metadata") Metadata metadata) {
-    ConsumerGroupMetadata groupMetadata = consumer.groupMetadata();
     String consumerGroup = consumerConfig.getString(ConsumerConfig.GROUP_ID_CONFIG);
     String normalizedConsumerGroup =
         consumerGroup != null && !consumerGroup.isEmpty() ? consumerGroup : null;
     if (normalizedConsumerGroup == null) {
-      if (groupMetadata != null) {
-        normalizedConsumerGroup = groupMetadata.groupId();
+      try {
+        // groupMetadata() throws InvalidGroupIdException for a consumer without a group, which
+        // would otherwise drop the bootstrap servers and cluster ID too
+        ConsumerGroupMetadata groupMetadata = consumer.groupMetadata();
+        if (groupMetadata != null) {
+          normalizedConsumerGroup = groupMetadata.groupId();
+        }
+      } catch (RuntimeException ignored) {
+        // no consumer group
       }
     }
     List<String> bootstrapServersList =
@@ -40,7 +45,8 @@ public class LegacyConstructorAdvice {
     kafkaConsumerInfo = new KafkaConsumerInfo(normalizedConsumerGroup, metadata, bootstrapServers);
     // new - search for the ConsumerDelegate instead of KafkaConsumer
     if (kafkaConsumerInfo.getConsumerGroup().isPresent()
-        || kafkaConsumerInfo.getmetadata().isPresent()) {
+        || kafkaConsumerInfo.getmetadata().isPresent()
+        || kafkaConsumerInfo.getBootstrapServers().isPresent()) {
       InstrumentationContext.get(ConsumerDelegate.class, KafkaConsumerInfo.class)
           .put(consumer, kafkaConsumerInfo);
       if (coordinator != null) {
@@ -49,13 +55,11 @@ public class LegacyConstructorAdvice {
       }
     }
 
-    if (Config.get().isDataStreamsEnabled()) {
-      MetadataState state =
-          InstrumentationContext.get(Metadata.class, MetadataState.class)
-              .getOrCreate(metadata, MetadataState::new);
-      KafkaConfigHelper.storePendingConsumerConfig(
-          state, normalizedConsumerGroup, KafkaConfigHelper.extractConsumerConfig(consumerConfig));
-    }
+    // Captured even with DSM off; only reported while DSM is enabled
+    MetadataState state =
+        InstrumentationContext.get(Metadata.class, MetadataState.class)
+            .getOrCreate(metadata, MetadataState::new);
+    KafkaConfigHelper.storePendingConsumerConfig(state, normalizedConsumerGroup, consumerConfig);
   }
 
   public static void muzzleCheck(ConsumerRecord record) {

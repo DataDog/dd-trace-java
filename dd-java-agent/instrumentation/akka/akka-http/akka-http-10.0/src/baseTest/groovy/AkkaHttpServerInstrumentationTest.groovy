@@ -16,6 +16,7 @@ import spock.lang.Shared
 
 import java.util.concurrent.atomic.AtomicInteger
 
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.BODY_JSON
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.BODY_MULTIPART
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.SUCCESS
@@ -443,7 +444,7 @@ class AkkaHttpRouteOtelSemanticsContextSwapForkedTest extends AkkaHttpRouteOtelS
   @Override
   void configurePreAgent() {
     super.configurePreAgent()
-    injectSysConfig(TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED, "false")
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
   }
 }
 
@@ -502,7 +503,7 @@ class AkkaHttpServerInstrumentationBindAndHandleContextSwapForkedTest extends Ak
   @Override
   void configurePreAgent() {
     super.configurePreAgent()
-    injectSysConfig(TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED, "false")
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
   }
 }
 
@@ -551,12 +552,6 @@ class AkkaHttpServerInstrumentationAsyncHttp2Test extends AkkaHttpServerInstrume
 
 
 abstract class AkkaHttpRouteConfigurationTest extends WithHttpServer<AkkaHttpTestWebServer> implements TestingGenericHttpNamingConventions.ServerV0 {
-  @Override
-  void configurePreAgent() {
-    super.configurePreAgent()
-    injectSysConfig(TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED, "true")
-  }
-
   @Override
   HttpServer server() {
     new AkkaHttpTestWebServer(AkkaHttpTestWebServer.BindAndHandle())
