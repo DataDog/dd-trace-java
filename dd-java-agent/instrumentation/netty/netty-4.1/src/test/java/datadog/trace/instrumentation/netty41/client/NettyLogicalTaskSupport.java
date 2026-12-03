@@ -78,6 +78,8 @@ abstract class NettyLogicalTaskSupport extends AbstractInstrumentationTest {
   // server behavior of the next requests
   volatile long serverMillis = 100;
   volatile boolean serverClosesAfterHeaders = false;
+  // the server answers a request as soon as it read the headers, as one that rejects it early
+  volatile boolean serverRespondsBeforeBody = false;
 
   @BeforeEach
   void start() throws Exception {
@@ -297,7 +299,9 @@ abstract class NettyLogicalTaskSupport extends AbstractInstrumentationTest {
             return;
           }
           String lower = headers.toLowerCase();
-          if (lower.contains("transfer-encoding: chunked")) {
+          if (serverRespondsBeforeBody) {
+            // leaves the body unread
+          } else if (lower.contains("transfer-encoding: chunked")) {
             readUntilLastChunk(in);
           } else {
             int at = lower.indexOf("content-length:");

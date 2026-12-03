@@ -23,6 +23,7 @@ import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
+import io.netty.handler.codec.http.HttpContent;
 import io.netty.handler.codec.http.HttpRequest;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
@@ -50,6 +51,9 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
   @Override
   public void write(final ChannelHandlerContext ctx, final Object msg, final ChannelPromise prm) {
     if (!(msg instanceof HttpRequest)) {
+      if (LogicalTasks.CONFIGURED && msg instanceof HttpContent) {
+        NettyHttpClientDecorator.joinSenderIntoCall(ctx.channel());
+      }
       ctx.write(msg, prm);
       return;
     }

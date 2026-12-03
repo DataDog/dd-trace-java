@@ -123,6 +123,18 @@ public class NettyHttpClientDecorator extends HttpClientDecorator<HttpRequest, H
     return LogicalTasks.attachRemoteCall(span != null ? span : noopSpan(), call);
   }
 
+  /**
+   * CPA only: the calling task sends a body chunk of the request in flight. It joins into the call
+   * so the time the call waited for the chunk is not remote time; the head (the fork covers it) and
+   * chunks sent after the transport closed the call add none.
+   */
+  public static void joinSenderIntoCall(Channel channel) {
+    LogicalTask call = remoteCall(channel);
+    if (call != null) {
+      LogicalTasks.onRemoteCallSend(call);
+    }
+  }
+
   /** The CPA task type of a call, e.g. {@code remote:http:GET host:8080}: method and peer. */
   public static String remoteCallType(HttpRequest request, Channel channel) {
     String peer = request.headers().get(HOST);
