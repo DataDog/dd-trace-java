@@ -3,6 +3,7 @@ package com.datadog.debugger.el;
 import com.datadog.debugger.el.expressions.BooleanExpression;
 import com.datadog.debugger.el.expressions.ValueExpression;
 import com.datadog.debugger.el.values.BooleanValue;
+import datadog.trace.api.internal.Generated;
 import java.util.Objects;
 
 public class BooleanValueExpressionAdapter implements ValueExpression<BooleanValue> {

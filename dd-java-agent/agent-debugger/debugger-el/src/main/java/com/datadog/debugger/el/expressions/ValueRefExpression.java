@@ -6,11 +6,11 @@ import static datadog.trace.bootstrap.debugger.util.Redaction.REDACTED_VALUE;
 
 import com.datadog.debugger.el.EvalContext;
 import com.datadog.debugger.el.EvaluationException;
-import com.datadog.debugger.el.Generated;
 import com.datadog.debugger.el.PrettyPrintVisitor;
 import com.datadog.debugger.el.Value;
 import com.datadog.debugger.el.ValueType;
 import com.datadog.debugger.el.Visitor;
+import datadog.trace.api.internal.Generated;
 import datadog.trace.bootstrap.debugger.CapturedContext;
 import datadog.trace.bootstrap.debugger.util.Redaction;
 import java.util.Objects;

@@ -28,11 +28,11 @@ final class Names {
   static final String CONFIG_INTERNALS = "datadog.config.internal.ConfigInternals";
   static final String CONVERSION = "datadog.config.internal.Conversion";
   static final String FAMILY_SPEC = "datadog.config.internal.FamilySpec";
-  static final String GENERATED = "datadog.config.internal.Generated";
   static final String GROUP_DESCRIPTOR = "datadog.config.internal.GroupDescriptor";
   static final String KEY_SPEC = "datadog.config.internal.KeySpec";
   static final String MAP_FORMAT = "datadog.config.internal.MapFormat";
   static final String VALUE_PARSING = "datadog.config.internal.ValueParsing";
+  static final String GENERATED = "datadog.trace.api.internal.Generated";
   static final String ARRAYS = "java.util.Arrays";
   static final String CLASS = "java.lang.Class";
   static final String COLLECTIONS = "java.util.Collections";

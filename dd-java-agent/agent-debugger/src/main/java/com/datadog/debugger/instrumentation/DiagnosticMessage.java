@@ -1,6 +1,6 @@
 package com.datadog.debugger.instrumentation;
 
-import com.datadog.debugger.agent.Generated;
+import datadog.trace.api.internal.Generated;
 import java.time.Instant;
 import java.util.Objects;
 

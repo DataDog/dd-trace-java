@@ -5,9 +5,9 @@ import static com.datadog.debugger.el.expressions.ExpressionHelper.checkTimeout;
 import com.datadog.debugger.el.EvalContext;
 import com.datadog.debugger.el.EvaluationException;
 import com.datadog.debugger.el.EvaluationTimeOutException;
-import com.datadog.debugger.el.Generated;
 import com.datadog.debugger.el.Value;
 import com.datadog.debugger.el.Visitor;
+import datadog.trace.api.internal.Generated;
 import java.util.Objects;
 
 /** Check whether a {@linkplain Value} was resolved correctly or symbol exists.<br> */
