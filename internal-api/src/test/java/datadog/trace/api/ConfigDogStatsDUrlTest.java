@@ -1,6 +1,7 @@
 package datadog.trace.api;
 
 import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_HOST;
+import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -98,7 +99,7 @@ class ConfigDogStatsDUrlTest {
     // system properties outrank env: -Ddd.dogstatsd.host wins over env DD_JMXFETCH_STATSD_HOST,
     // as it did before DD_DOGSTATSD_URL support
     env("DD_JMXFETCH_STATSD_HOST", "10.0.0.6");
-    WithConfigExtension.injectSysConfig("dd.dogstatsd.host", "10.0.0.5", false);
+    injectSysConfig("dd.dogstatsd.host", "10.0.0.5", false);
 
     assertStatsd("10.0.0.5", null);
   }
@@ -106,7 +107,7 @@ class ConfigDogStatsDUrlTest {
   @Test
   void withoutUrlSourcePrecedenceIsKeptForPort() {
     env("DD_JMXFETCH_STATSD_PORT", "9126");
-    WithConfigExtension.injectSysConfig("dd.dogstatsd.port", "9125", false);
+    injectSysConfig("dd.dogstatsd.port", "9125", false);
 
     assertStatsd(DEFAULT_AGENT_HOST, 9125);
   }
@@ -150,7 +151,7 @@ class ConfigDogStatsDUrlTest {
     // a JMXFetch override disables the URL, and the JVM property still outranks the env variable
     env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
     env("DD_JMXFETCH_STATSD_HOST", "10.0.0.6");
-    WithConfigExtension.injectSysConfig("dd.dogstatsd.host", "10.0.0.5", false);
+    injectSysConfig("dd.dogstatsd.host", "10.0.0.5", false);
 
     assertStatsd("10.0.0.5", null);
   }
@@ -255,8 +256,8 @@ class ConfigDogStatsDUrlTest {
 
   @Test
   void systemPropertiesFollowTheSamePrecedence() {
-    WithConfigExtension.injectSysConfig("dd.dogstatsd.url", CSI_DOGSTATSD_URL, false);
-    WithConfigExtension.injectSysConfig("dd.dogstatsd.port", "8125", false);
+    injectSysConfig("dd.dogstatsd.url", CSI_DOGSTATSD_URL, false);
+    injectSysConfig("dd.dogstatsd.port", "8125", false);
 
     assertStatsd(CSI_DOGSTATSD_URL, null);
   }
