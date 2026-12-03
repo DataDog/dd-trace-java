@@ -10,6 +10,7 @@ import static datadog.trace.api.config.AppSecConfig.APPSEC_RULES_FILE;
 import static datadog.trace.api.gateway.Events.EVENTS;
 import static datadog.trace.api.gateway.RequestContextSlot.APPSEC;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
+import static java.lang.Thread.State.BLOCKED;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
@@ -23,8 +24,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -54,7 +58,11 @@ import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.util.DDJavaSpecification;
+import datadog.trace.test.util.PollingConditions;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadInfo;
+import java.lang.management.ThreadMXBean;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.Callable;
@@ -62,6 +70,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.function.BiFunction;
 import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.AfterEach;
@@ -148,6 +157,73 @@ class AppSecSystemTest extends DDJavaSpecification {
     Object restarted = gateway.getCallbackProvider(APPSEC).getCallback(EVENTS.requestStarted());
     assertNotNull(restarted);
     assertNotSame(first, restarted);
+  }
+
+  @Test
+  void restartWaitsForGatewayCleanup() throws Exception {
+    InstrumentationGateway gateway = new InstrumentationGateway();
+    SubscriptionService gatewaySubscriptions = gateway.getSubscriptionService(APPSEC);
+    SubscriptionService pausedSubscriptions =
+        mock(SubscriptionService.class, delegatesTo(gatewaySubscriptions));
+    CountDownLatch resetEntered = new CountDownLatch(1);
+    CountDownLatch allowReset = new CountDownLatch(1);
+    doAnswer(
+            invocation -> {
+              resetEntered.countDown();
+              assertTrue(allowReset.await(10, SECONDS), "Gateway cleanup was never released");
+              gatewaySubscriptions.reset();
+              return null;
+            })
+        .when(pausedSubscriptions)
+        .reset();
+
+    AppSecSystem.start(pausedSubscriptions, sharedCommunicationObjects());
+    Object first = gateway.getCallbackProvider(APPSEC).getCallback(EVENTS.requestStarted());
+    assertNotNull(first);
+
+    SharedCommunicationObjects restartCommunication = sharedCommunicationObjects();
+    FutureTask<Void> stop = new FutureTask<>(AppSecSystem::stop, null);
+    FutureTask<Void> restart =
+        new FutureTask<>(
+            () -> AppSecSystem.start(gatewaySubscriptions, restartCommunication), null);
+    Thread stopThread = new Thread(stop, "appsec-test-stop");
+    Thread restartThread = new Thread(restart, "appsec-test-restart");
+    ThreadMXBean threads = ManagementFactory.getThreadMXBean();
+    stopThread.setDaemon(true);
+    restartThread.setDaemon(true);
+
+    try {
+      stopThread.start();
+      assertTrue(resetEntered.await(10, SECONDS), "Shutdown did not reach gateway cleanup");
+      restartThread.start();
+      // Observe the overlap before allowing shutdown to clear the original callback.
+      new PollingConditions(10)
+          .eventually(() -> {
+            ThreadInfo restartInfo = threads.getThreadInfo(restartThread.getId());
+            assertTrue(
+                restart.isDone()
+                    || (restartInfo != null
+                        && restartInfo.getThreadState() == BLOCKED
+                        && restartInfo.getLockOwnerId() == stopThread.getId()));
+          });
+      if (restart.isDone()) {
+        restart.get(10, SECONDS);
+        fail("Startup returned while gateway cleanup was paused");
+      }
+
+      allowReset.countDown();
+      stop.get(10, SECONDS);
+      restart.get(10, SECONDS);
+
+      Object restarted = gateway.getCallbackProvider(APPSEC).getCallback(EVENTS.requestStarted());
+      assertNotNull(restarted);
+      assertNotSame(first, restarted);
+      assertTrue(AppSecSystem.isActive());
+    } finally {
+      allowReset.countDown();
+      stopThread.join(SECONDS.toMillis(10));
+      restartThread.join(SECONDS.toMillis(10));
+    }
   }
 
   @Test
