@@ -6,6 +6,7 @@ import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.trace.api.GenericClassValue;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.websocket.HandlerContext;
 import io.netty.util.AttributeKey;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,6 +22,10 @@ public final class AttributeKeys {
 
   public static final AttributeKey<AgentSpan> CLIENT_PARENT_ATTRIBUTE_KEY =
       attributeKey("datadog.client.parent.span");
+
+  /** CPA only: the remote call task of the request in flight on a client channel. */
+  public static final AttributeKey<LogicalTask> CLIENT_CALL_TASK_ATTRIBUTE_KEY =
+      attributeKey("datadog.client.call.task");
 
   public static final AttributeKey<ContextContinuation> CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY =
       attributeKey("datadog.connect.parent.continuation");

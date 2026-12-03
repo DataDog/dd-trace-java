@@ -1,13 +1,20 @@
 package datadog.trace.instrumentation.netty41.client;
 
+import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_CALL_TASK_ATTRIBUTE_KEY;
 import static io.netty.handler.codec.http.HttpHeaderNames.HOST;
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.api.URIUtils;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.HttpClientDecorator;
+import io.netty.channel.Channel;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpRequest;
 import io.netty.handler.codec.http.HttpResponse;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 
@@ -71,5 +78,37 @@ public class NettyHttpClientDecorator extends HttpClientDecorator<HttpRequest, H
   @Override
   protected String getResponseHeader(HttpResponse response, String headerName) {
     return response.headers().get(headerName);
+  }
+
+  /**
+   * CPA only: forks the remote call task of {@code request} from the issuing task and keeps it on
+   * {@code channel} for the callbacks of its response. A request that is not sampled clears the
+   * task of the request before it, so a reused channel never runs a finished call.
+   */
+  public static void forkRemoteCall(Channel channel, AgentSpan span, HttpRequest request) {
+    LogicalTask call =
+        LogicalTasks.hasLiveTraces()
+            ? LogicalTasks.forkRemoteCall(span, remoteCallType(request, channel))
+            : null;
+    if (call != null) {
+      channel.attr(CLIENT_CALL_TASK_ATTRIBUTE_KEY).set(call);
+    } else if (channel.hasAttr(CLIENT_CALL_TASK_ATTRIBUTE_KEY)) {
+      channel.attr(CLIENT_CALL_TASK_ATTRIBUTE_KEY).set(null);
+    }
+  }
+
+  /** The CPA task type of a call, e.g. {@code remote:http:GET host:8080}: method and peer. */
+  public static String remoteCallType(HttpRequest request, Channel channel) {
+    String peer = request.headers().get(HOST);
+    if (peer == null) {
+      SocketAddress address = channel.remoteAddress();
+      peer =
+          address instanceof InetSocketAddress
+              ? ((InetSocketAddress) address).getHostString()
+                  + ':'
+                  + ((InetSocketAddress) address).getPort()
+              : String.valueOf(address);
+    }
+    return LogicalTasks.REMOTE_CALL_PREFIX + "http:" + request.method().name() + ' ' + peer;
   }
 }
