@@ -17,8 +17,12 @@ import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
+import static net.bytebuddy.matcher.ElementMatchers.isPrivate;
+import static net.bytebuddy.matcher.ElementMatchers.isStatic;
 import static net.bytebuddy.matcher.ElementMatchers.not;
+import static net.bytebuddy.matcher.ElementMatchers.returns;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
+import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import com.google.auto.service.AutoService;
 import datadog.context.ContextScope;
@@ -103,9 +107,21 @@ public final class RunnableFutureInstrumentation extends InstrumenterModule.Cont
     transformer.applyAdvice(
         isMethod().and(namedOneOf("set", "setException", "cancel")).and(not(nettyCancellation)),
         getClass().getName() + "$Cancel");
-    transformer.applyAdvice(
-        isMethod().and(named("get")).and(isDeclaredBy(named("java.util.concurrent.FutureTask"))),
-        getClass().getName() + "$Wait");
+    transformer.applyAdvice(pendingWaitMethod(), getClass().getName() + "$Wait");
+  }
+
+  /**
+   * {@code FutureTask.awaitDone(boolean, long)}: both {@code get} call it only while the task has
+   * no outcome yet (JDK 8 to 27). A JDK without it keeps no wait hook.
+   */
+  public static ElementMatcher.Junction<MethodDescription> pendingWaitMethod() {
+    return isMethod()
+        .and(isPrivate())
+        .and(not(isStatic()))
+        .and(named("awaitDone"))
+        .and(takesArguments(boolean.class, long.class))
+        .and(returns(int.class))
+        .and(isDeclaredBy(named("java.util.concurrent.FutureTask")));
   }
 
   @Override
@@ -175,13 +191,14 @@ public final class RunnableFutureInstrumentation extends InstrumenterModule.Cont
   }
 
   /**
-   * A blocking {@code FutureTask.get}: see {@code AdviceUtils.endWait}; a traced platform thread is
-   * not counted in its root's {@code activeCount} meanwhile ({@code LogicalTasks.enterWait}).
+   * A blocking {@code FutureTask.get} ({@link #pendingWaitMethod}): see {@code
+   * AdviceUtils.endWait}; a traced platform thread is not counted in its root's {@code activeCount}
+   * meanwhile ({@code LogicalTasks.enterWait}).
    */
   public static final class Wait {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static <T> Object enter(@Advice.This RunnableFuture<T> task) {
-      // a done task returns at once: check it before any thread lookup
+      // isDone once its outcome is being set: get then returns without parking, so no thread lookup
       return LogicalTasks.CONFIGURED && !task.isDone() ? LogicalTasks.enterWait() : null;
     }
 
