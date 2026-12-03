@@ -77,17 +77,18 @@ class LogicalFutureStateWaiterTest {
   }
 
   @Test
-  void completionBetweenTheFiredCheckAndTheArmingLeavesTheWaiterUnarmed() {
+  void completionAfterTheTraceWriteLeavesTheWaiterUnarmedAndEmitsNoEdge() {
     LogicalTraceState trace = trace();
     CompletableFuture<Object> future = new CompletableFuture<>();
     LogicalFutureState.Waiter waiter =
         LogicalFutureState.Waiter.register(store, trace, future, TO_TASK, KIND, 0);
     waiter.disarmIfPending();
 
-    // the completer fires the disarmed Waiter after rearm saw it unfired: it reads no trace
+    // the completer fires the disarmed Waiter after rearm wrote the trace: the caller's replacement
+    // Waiter emits the wait's edge, so this one must not as well
     boolean rearmed = waiter.rearm(trace, TO_TASK, KIND, () -> future.complete("v"));
 
-    assertTrue(edges.isEmpty(), "the completer emitted nothing: " + edges.size());
+    assertTrue(edges.isEmpty(), "the completer emitted nothing: " + edges);
     assertFalse(rearmed, "a Waiter that missed its completion must not be handed out as armed");
     assertTrue(waiter.fired());
   }
@@ -101,5 +102,91 @@ class LogicalFutureStateWaiterTest {
     future.complete("v");
 
     assertFalse(waiter.rearm(trace, TO_TASK, KIND));
+  }
+
+  @Test
+  void completionAfterThePendingCheckOfAnEndedWaitEmitsNoEdge() {
+    LogicalTraceState trace = trace();
+    CompletableFuture<Object> future = new CompletableFuture<>();
+    LogicalFutureState.Waiter waiter =
+        LogicalFutureState.Waiter.register(store, trace, future, TO_TASK, KIND, 0);
+
+    // the wait timed out on a pending future; the completion comes before the disarming commits
+    waiter.disarmIfPending(() -> {}, () -> future.complete("v"));
+
+    assertTrue(edges.isEmpty(), "an edge into a wait that had ended: " + edges);
+    assertTrue(waiter.fired());
+    assertFalse(waiter.rearm(trace, TO_TASK, KIND), "spent");
+  }
+
+  @Test
+  void completionThatEndedTheWaitKeepsItsEdgeWhenItRunsDuringTheDisarming() {
+    LogicalTraceState trace = trace();
+    CompletableFuture<Object> future = new CompletableFuture<>();
+    LogicalFutureState.Waiter waiter =
+        LogicalFutureState.Waiter.register(store, trace, future, TO_TASK, KIND, 0);
+
+    // the future completes after the wait ended its arming but before the pending check
+    waiter.disarmIfPending(() -> future.complete("v"), () -> {});
+
+    assertEquals(1, edges.size(), "the completion woke the wait: " + edges);
+    assertEquals(TO_TASK, edges.get(0)[2]);
+    assertTrue(waiter.fired());
+  }
+
+  @Test
+  void doneFutureWhoseCompletionHasNotRunYetEmitsItsEdgeOnce() {
+    LogicalTraceState trace = trace();
+    // reports done before its dependents ran, as a woken waiter sees a completing future
+    CompletableFuture<Object> future =
+        new CompletableFuture<Object>() {
+          @Override
+          public boolean isDone() {
+            return true;
+          }
+        };
+    LogicalFutureState.Waiter waiter = armedWaiterOn(trace, future);
+
+    waiter.disarmIfPending();
+    assertTrue(edges.isEmpty(), "the completer has not run: " + edges);
+    assertFalse(waiter.fired());
+    future.complete("v");
+
+    assertEquals(1, edges.size(), "exactly one edge: " + edges);
+    assertTrue(waiter.fired());
+  }
+
+  @Test
+  void pendingFutureDisarmsAndLaterCompletionEmitsNothing() {
+    LogicalTraceState trace = trace();
+    CompletableFuture<Object> future = new CompletableFuture<>();
+    LogicalFutureState.Waiter waiter =
+        LogicalFutureState.Waiter.register(store, trace, future, TO_TASK, KIND, 0);
+
+    waiter.disarmIfPending();
+    future.complete("v");
+
+    assertTrue(edges.isEmpty(), "the wait had ended: " + edges);
+    assertTrue(waiter.fired());
+  }
+
+  @Test
+  void waiterArmedByAnotherTraceIsNotHandedToThisOne() {
+    LogicalTraceState first = trace();
+    LogicalTraceState second = trace();
+    CompletableFuture<Object> future = new CompletableFuture<>();
+    LogicalFutureState.Waiter waiter =
+        LogicalFutureState.Waiter.register(store, first, future, TO_TASK, KIND, 0);
+
+    assertFalse(waiter.rearm(second, TO_TASK, KIND), "still armed for the first trace");
+    assertTrue(waiter.rearm(first, TO_TASK, KIND), "the armed trace keeps it");
+    assertFalse(waiter.rearm(first, TO_TASK + 1, KIND), "another task's wait");
+    assertFalse(waiter.rearm(first, TO_TASK, LogicalTaskSink.JOIN_AND), "another kind");
+  }
+
+  /** A Waiter armed on {@code future} that registered nothing, so only the test completes it. */
+  private LogicalFutureState.Waiter armedWaiterOn(
+      LogicalTraceState trace, CompletableFuture<Object> future) {
+    return LogicalFutureState.Waiter.register(store, trace, future, TO_TASK, KIND, 0);
   }
 }
