@@ -56,11 +56,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
 
   @AutoCleanup
   @Shared
-  def server = httpServer {
-    customizer { {
-        jetty -> this.configureTestServer(jetty)
-      }
-    }
+  def server = httpServer(testServerIdleTimeoutMillis()) {
     handlers {
       prefix("success") {
         handleDistributedRequest()
@@ -119,7 +115,9 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
     }
   }
 
-  protected void configureTestServer(Object server) {}
+  protected Long testServerIdleTimeoutMillis() {
+    return null
+  }
 
   @AutoCleanup
   @Shared

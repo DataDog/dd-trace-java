@@ -30,10 +30,10 @@ abstract class SpringWebfluxHttpClientBase extends HttpClientTest implements Tes
   abstract void check()
 
   @Override
-  protected void configureTestServer(Object server) {
+  protected Long testServerIdleTimeoutMillis() {
     // Jetty's default 30-second idle timeout slows tests that wait for the server to close
     // a connection, such as when the client drains a HEAD response.
-    server.connectors.each { it.idleTimeout = 250L }
+    return 250L
   }
 
   @Override
