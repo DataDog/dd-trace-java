@@ -2,10 +2,10 @@ package com.datadog.debugger.el.expressions;
 
 import com.datadog.debugger.el.EvalContext;
 import com.datadog.debugger.el.EvaluationException;
-import com.datadog.debugger.el.Generated;
 import com.datadog.debugger.el.PrettyPrintVisitor;
 import com.datadog.debugger.el.Value;
 import com.datadog.debugger.el.values.StringValue;
+import datadog.trace.api.internal.Generated;
 import java.util.Objects;
 import java.util.function.BiPredicate;
 

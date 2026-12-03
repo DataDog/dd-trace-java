@@ -9,6 +9,7 @@ import com.squareup.moshi.JsonDataException;
 import com.squareup.moshi.JsonReader;
 import com.squareup.moshi.JsonWriter;
 import datadog.trace.api.http.MediaType;
+import datadog.trace.api.internal.Generated;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
