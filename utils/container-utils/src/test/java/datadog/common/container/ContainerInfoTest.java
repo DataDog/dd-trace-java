@@ -16,7 +16,9 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.ParseException;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -393,6 +395,54 @@ public class ContainerInfoTest extends DDJavaSpecification {
     assertNull(ContainerInfo.sanitizeExternalEnv("it-false,\u0001cn-weblog"));
     assertNull(ContainerInfo.sanitizeExternalEnv("it-false,cn-w\u00e9blog"));
     assertNull(ContainerInfo.sanitizeExternalEnv("it-false,cn-weblog\u007f"));
+  }
+
+  @Test
+  void forEachOriginHeaderEmitsOnlyPresentHeaders() {
+    ContainerInfo allPresent =
+        new ContainerInfo() {
+          @Override
+          public String getContainerId() {
+            return "cid-1";
+          }
+
+          @Override
+          public String getEntityId() {
+            return "eid-1";
+          }
+
+          @Override
+          public String getExternalEnv() {
+            return "it-false,cn-weblog";
+          }
+        };
+    Map<String, String> headers = new LinkedHashMap<>();
+    ContainerInfo.forEachOriginHeader(allPresent, headers::put);
+    assertEquals(3, headers.size());
+    assertEquals("cid-1", headers.get(ContainerInfo.DATADOG_CONTAINER_ID));
+    assertEquals("eid-1", headers.get(ContainerInfo.DATADOG_ENTITY_ID));
+    assertEquals("it-false,cn-weblog", headers.get(ContainerInfo.DATADOG_EXTERNAL_ENV));
+
+    ContainerInfo nonePresent =
+        new ContainerInfo() {
+          @Override
+          public String getContainerId() {
+            return null;
+          }
+
+          @Override
+          public String getEntityId() {
+            return null;
+          }
+
+          @Override
+          public String getExternalEnv() {
+            return null;
+          }
+        };
+    Map<String, String> empty = new LinkedHashMap<>();
+    ContainerInfo.forEachOriginHeader(nonePresent, empty::put);
+    assertEquals(0, empty.size());
   }
 
   private static File createTempDir() throws IOException {

@@ -11,6 +11,7 @@ import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.annotation.Nullable;
@@ -57,6 +58,10 @@ public class ContainerInfo {
    * application containers. It is not meant to be set by users.
    */
   private static final String EXTERNAL_ENV_VARIABLE = "DD_EXTERNAL_ENV";
+
+  public static final String DATADOG_CONTAINER_ID = "Datadog-Container-ID";
+  public static final String DATADOG_ENTITY_ID = "Datadog-Entity-ID";
+  public static final String DATADOG_EXTERNAL_ENV = "Datadog-External-Env";
 
   private static final String ENTITY_ID;
   private static final String EXTERNAL_ENV;
@@ -120,6 +125,26 @@ public class ContainerInfo {
    */
   public @Nullable String getExternalEnv() {
     return EXTERNAL_ENV;
+  }
+
+  /**
+   * Passes each available origin detection header ({@code name}, {@code value}) from {@code
+   * containerInfo} to {@code consumer}.
+   */
+  public static void forEachOriginHeader(
+      ContainerInfo containerInfo, BiConsumer<String, String> consumer) {
+    String containerId = containerInfo.getContainerId();
+    if (containerId != null) {
+      consumer.accept(DATADOG_CONTAINER_ID, containerId);
+    }
+    String entityId = containerInfo.getEntityId();
+    if (entityId != null) {
+      consumer.accept(DATADOG_ENTITY_ID, entityId);
+    }
+    String externalEnv = containerInfo.getExternalEnv();
+    if (externalEnv != null) {
+      consumer.accept(DATADOG_EXTERNAL_ENV, externalEnv);
+    }
   }
 
   static {

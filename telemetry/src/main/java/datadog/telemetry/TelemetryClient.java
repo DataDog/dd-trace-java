@@ -74,15 +74,7 @@ public class TelemetryClient {
   /** Whether requests target the local Datadog Agent, which uses the origin detection headers. */
   private final boolean toAgent;
 
-  public TelemetryClient(
-      OkHttpClient okHttpClient,
-      HttpRetryPolicy.Factory httpRetryPolicy,
-      HttpUrl url,
-      String apiKey) {
-    this(okHttpClient, httpRetryPolicy, url, apiKey, apiKey == null);
-  }
-
-  private TelemetryClient(
+  TelemetryClient(
       OkHttpClient okHttpClient,
       HttpRetryPolicy.Factory httpRetryPolicy,
       HttpUrl url,

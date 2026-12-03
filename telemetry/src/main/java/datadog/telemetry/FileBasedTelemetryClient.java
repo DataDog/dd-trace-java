@@ -30,7 +30,7 @@ public class FileBasedTelemetryClient extends TelemetryClient {
   private final AtomicLong sequence = new AtomicLong(0);
 
   public FileBasedTelemetryClient(String outputDirPath) {
-    super(null, null, PLACEHOLDER_URL, null);
+    super(null, null, PLACEHOLDER_URL, null, false);
     this.outputDir = new File(outputDirPath);
   }
 

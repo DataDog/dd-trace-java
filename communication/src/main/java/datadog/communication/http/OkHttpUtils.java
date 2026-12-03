@@ -48,9 +48,9 @@ public final class OkHttpUtils {
   private static final String DATADOG_META_LANG_INTERPRETER = "Datadog-Meta-Lang-Interpreter";
   private static final String DATADOG_META_LANG_INTERPRETER_VENDOR =
       "Datadog-Meta-Lang-Interpreter-Vendor";
-  public static final String DATADOG_CONTAINER_ID = "Datadog-Container-ID";
-  static final String DATADOG_ENTITY_ID = "Datadog-Entity-ID";
-  static final String DATADOG_EXTERNAL_ENV = "Datadog-External-Env";
+  public static final String DATADOG_CONTAINER_ID = ContainerInfo.DATADOG_CONTAINER_ID;
+  static final String DATADOG_ENTITY_ID = ContainerInfo.DATADOG_ENTITY_ID;
+  static final String DATADOG_EXTERNAL_ENV = ContainerInfo.DATADOG_EXTERNAL_ENV;
   public static final String DATADOG_CONTAINER_TAGS_HASH = "Datadog-Container-Tags-Hash";
 
   private static final String DD_API_KEY = "DD-API-KEY";
@@ -317,18 +317,7 @@ public final class OkHttpUtils {
    */
   public static Request.Builder addOriginHeaders(
       final Request.Builder builder, final ContainerInfo containerInfo) {
-    final String containerId = containerInfo.getContainerId();
-    if (containerId != null) {
-      builder.addHeader(DATADOG_CONTAINER_ID, containerId);
-    }
-    final String entityId = containerInfo.getEntityId();
-    if (entityId != null) {
-      builder.addHeader(DATADOG_ENTITY_ID, entityId);
-    }
-    final String externalEnv = containerInfo.getExternalEnv();
-    if (externalEnv != null) {
-      builder.addHeader(DATADOG_EXTERNAL_ENV, externalEnv);
-    }
+    ContainerInfo.forEachOriginHeader(containerInfo, builder::addHeader);
     return builder;
   }
 
@@ -338,7 +327,9 @@ public final class OkHttpUtils {
     if (agentUrl == null) {
       return null;
     }
-    return HttpUrl.parse(toHttpUrl(agentUrl, config.getAgentHost(), config.getAgentPort()));
+    // Keep a trailing slash so relative endpoint resolution (e.g. resolve("info")) preserves any
+    // path prefix in the configured agent URL.
+    return HttpUrl.parse(toHttpUrl(agentUrl, config.getAgentHost(), config.getAgentPort()) + "/");
   }
 
   public static RequestBody msgpackRequestBodyOf(List<ByteBuffer> buffers) {

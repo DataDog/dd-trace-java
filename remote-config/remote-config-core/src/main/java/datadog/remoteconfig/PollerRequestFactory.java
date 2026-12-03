@@ -26,9 +26,6 @@ import org.slf4j.LoggerFactory;
 /** Factory for creating OkHttp requests */
 public class PollerRequestFactory {
   private static final String HEADER_DD_API_KEY = "DD-API-KEY";
-  private static final String HEADER_CONTAINER_ID = "Datadog-Container-ID";
-  private static final String HEADER_ENTITY_ID = "Datadog-Entity-ID";
-  private static final String HEADER_EXTERNAL_ENV = "Datadog-External-Env";
 
   private static final Logger log = LoggerFactory.getLogger(PollerRequestFactory.class);
 
@@ -101,24 +98,9 @@ public class PollerRequestFactory {
     }
     if (toAgent) {
       // only the local Datadog Agent uses the origin detection headers
-      addOriginHeaders(requestBuilder);
+      ContainerInfo.forEachOriginHeader(containerInfo, requestBuilder::addHeader);
     }
     return requestBuilder.build();
-  }
-
-  private void addOriginHeaders(Request.Builder requestBuilder) {
-    String containerId = containerInfo.getContainerId();
-    if (containerId != null) {
-      requestBuilder.addHeader(HEADER_CONTAINER_ID, containerId);
-    }
-    String entityId = containerInfo.getEntityId();
-    if (entityId != null) {
-      requestBuilder.addHeader(HEADER_ENTITY_ID, entityId);
-    }
-    String externalEnv = containerInfo.getExternalEnv();
-    if (externalEnv != null) {
-      requestBuilder.addHeader(HEADER_EXTERNAL_ENV, externalEnv);
-    }
   }
 
   private String buildRemoteConfigRequestJson(
