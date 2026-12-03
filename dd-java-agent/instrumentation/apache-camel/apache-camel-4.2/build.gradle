@@ -7,8 +7,20 @@ muzzle {
     group = 'org.apache.camel'
     module = 'camel-base-engine'
     // CamelTracingService is available from Camel 4.2.
-    versions = '[4.2.0,)'
-    assertInverse = true
+    versions = '[4.2.0,4.24.0)'
+    javaVersion = '17'
+  }
+  fail {
+    group = 'org.apache.camel'
+    module = 'camel-base-engine'
+    versions = '[,4.2.0)'
+    javaVersion = '17'
+  }
+  pass {
+    group = 'org.apache.camel'
+    module = 'camel-base-engine'
+    // Camel 4.24 requires Java 21 to load the types used during helper injection.
+    versions = '[4.24.0,)'
     javaVersion = '21'
   }
 }

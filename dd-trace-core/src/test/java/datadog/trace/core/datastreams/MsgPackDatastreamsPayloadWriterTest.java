@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.trace.api.TraceConfig;
 import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.api.datastreams.StatsPoint;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.metrics.EventListener;
 import datadog.trace.common.metrics.Sink;
 import java.nio.ByteBuffer;
@@ -15,24 +17,26 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 class MsgPackDatastreamsPayloadWriterTest {
 
   private static final WellKnownTags TAGS =
       new WellKnownTags("runtimeid", "hostname", "env", "service", "version", "language");
+  private static final Supplier<TraceConfig> TRACE_CONFIG = AgentTracer::traceConfig;
 
   @Test
   void payloadOverTheCapIsDroppedWithoutThrowing() {
     int size = payloadSize();
 
     CapturingSink tooSmall = new CapturingSink();
-    new MsgPackDatastreamsPayloadWriter(tooSmall, TAGS, "1.0", null, size - 1)
+    new MsgPackDatastreamsPayloadWriter(tooSmall, TAGS, "1.0", null, TRACE_CONFIG, size - 1)
         .writePayload(Collections.<StatsBucket>emptyList(), null);
     assertTrue(tooSmall.payloads.isEmpty());
 
     CapturingSink exact = new CapturingSink();
-    new MsgPackDatastreamsPayloadWriter(exact, TAGS, "1.0", null, size)
+    new MsgPackDatastreamsPayloadWriter(exact, TAGS, "1.0", null, TRACE_CONFIG, size)
         .writePayload(Collections.<StatsBucket>emptyList(), null);
     assertEquals(Collections.singletonList(size), exact.payloads);
   }
@@ -44,7 +48,7 @@ class MsgPackDatastreamsPayloadWriterTest {
     // one writer, reused as in production, whose cap fits only the empty payload
     CapturingSink sink = new CapturingSink();
     MsgPackDatastreamsPayloadWriter writer =
-        new MsgPackDatastreamsPayloadWriter(sink, TAGS, "1.0", null, expected.length);
+        new MsgPackDatastreamsPayloadWriter(sink, TAGS, "1.0", null, TRACE_CONFIG, expected.length);
     writer.writePayload(Collections.singletonList(bucketWithGroups(50)), null); // overflows
     assertTrue(sink.payloads.isEmpty());
 
@@ -61,7 +65,7 @@ class MsgPackDatastreamsPayloadWriterTest {
     // fits the header and the first group, overflows inside writeBucket on a later one
     CapturingSink sink = new CapturingSink();
     MsgPackDatastreamsPayloadWriter writer =
-        new MsgPackDatastreamsPayloadWriter(sink, TAGS, "1.0", null, oneGroup + 8);
+        new MsgPackDatastreamsPayloadWriter(sink, TAGS, "1.0", null, TRACE_CONFIG, oneGroup + 8);
     writer.writePayload(Collections.singletonList(bucketWithGroups(20)), null);
     assertTrue(sink.payloads.isEmpty());
 
@@ -75,7 +79,7 @@ class MsgPackDatastreamsPayloadWriterTest {
 
     CapturingSink sink = new CapturingSink();
     MsgPackDatastreamsPayloadWriter writer =
-        new MsgPackDatastreamsPayloadWriter(sink, TAGS, "1.0", null);
+        new MsgPackDatastreamsPayloadWriter(sink, TAGS, "1.0", null, TRACE_CONFIG);
     StatsBucket failing =
         new StatsBucket(0, 10) {
           @Override
@@ -99,7 +103,8 @@ class MsgPackDatastreamsPayloadWriterTest {
   /** The bytes a fresh writer, with the default cap, sends for {@code data}. */
   private static byte[] payloadBytes(List<StatsBucket> data) {
     CapturingSink sink = new CapturingSink();
-    new MsgPackDatastreamsPayloadWriter(sink, TAGS, "1.0", null).writePayload(data, null);
+    new MsgPackDatastreamsPayloadWriter(sink, TAGS, "1.0", null, TRACE_CONFIG)
+        .writePayload(data, null);
     assertEquals(1, sink.bytes.size());
     return sink.bytes.get(0);
   }
@@ -115,7 +120,7 @@ class MsgPackDatastreamsPayloadWriterTest {
 
   private static int payloadSize() {
     CapturingSink sink = new CapturingSink();
-    new MsgPackDatastreamsPayloadWriter(sink, TAGS, "1.0", null)
+    new MsgPackDatastreamsPayloadWriter(sink, TAGS, "1.0", null, TRACE_CONFIG)
         .writePayload(Collections.<StatsBucket>emptyList(), null);
     assertEquals(1, sink.payloads.size());
     return sink.payloads.get(0);
