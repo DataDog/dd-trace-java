@@ -73,13 +73,16 @@ import org.slf4j.LoggerFactory;
 final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   private static final Logger log = LoggerFactory.getLogger(OtelEnvironmentConfigSource.class);
 
+  /** Whether problems with the OpenTelemetry settings are logged and counted in telemetry. */
+  private final boolean reportProblems;
+
   private final boolean enabled;
 
   private final boolean sdkDisabled;
 
   private final Map<String, String> otelEnvironment = new HashMap<>();
 
-  private final Properties otelConfigFile = loadOtelConfigFile();
+  private final Properties otelConfigFile;
 
   private final Properties datadogConfigFile;
 
@@ -102,6 +105,19 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   }
 
   OtelEnvironmentConfigSource(Properties datadogConfigFile) {
+    this(datadogConfigFile, true);
+  }
+
+  /**
+   * Maps the OpenTelemetry settings.
+   *
+   * @param datadogConfigFile the Datadog properties file, or {@code null} if there is none
+   * @param reportProblems whether problems with the OpenTelemetry settings are logged and counted
+   *     in telemetry
+   */
+  OtelEnvironmentConfigSource(Properties datadogConfigFile, boolean reportProblems) {
+    this.reportProblems = reportProblems;
+    this.otelConfigFile = loadOtelConfigFile();
     this.datadogConfigFile = datadogConfigFile;
     // OTEL_SDK_DISABLED applies even when no OpenTelemetry signal is enabled
     this.sdkDisabled = "true".equalsIgnoreCase(getOtelProperty("otel.sdk.disabled"));
@@ -342,10 +358,7 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     }
     String ddValue = getDatadogProperty(ddSysProp);
     if (null != ddValue) {
-      String otelEnvVar = toEnvVar(otelSysProp);
-      log.warn("Both {} and {} are set, ignoring {}", toEnvVar(ddSysProp), otelEnvVar, otelEnvVar);
-      OtelEnvMetricCollectorProvider.get()
-          .setHidingOtelEnvVarMetric(toEnvVarLowerCase(otelSysProp), toEnvVarLowerCase(ddSysProp));
+      reportHidden(otelSysProp, ddSysProp);
       return null;
     }
     return otelValue;
@@ -403,10 +416,7 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     }
     String ddValue = getDatadogProperty(ddSysProp);
     if (null != ddValue) {
-      String otelEnvVar = toEnvVar(otelKey);
-      log.warn("Both {} and {} are set, ignoring {}", toEnvVar(ddSysProp), otelEnvVar, otelEnvVar);
-      OtelEnvMetricCollectorProvider.get()
-          .setHidingOtelEnvVarMetric(toEnvVarLowerCase(otelKey), toEnvVarLowerCase(ddSysProp));
+      reportHidden(otelKey, ddSysProp);
       return null;
     }
     return otelValue;
@@ -441,6 +451,38 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     return value;
   }
 
+  /** Logs a problem with the OpenTelemetry settings, if this source reports them. */
+  private void warn(String format, Object... arguments) {
+    if (this.reportProblems) {
+      log.warn(format, arguments);
+    }
+  }
+
+  /**
+   * Logs and counts in telemetry an OpenTelemetry setting that its Datadog equivalent hides, if
+   * this source reports problems.
+   */
+  private void reportHidden(String otelSysProp, String ddSysProp) {
+    if (this.reportProblems) {
+      String otelEnvVar = toEnvVar(otelSysProp);
+      log.warn("Both {} and {} are set, ignoring {}", toEnvVar(ddSysProp), otelEnvVar, otelEnvVar);
+      OtelEnvMetricCollectorProvider.get()
+          .setHidingOtelEnvVarMetric(toEnvVarLowerCase(otelSysProp), toEnvVarLowerCase(ddSysProp));
+    }
+  }
+
+  /**
+   * Logs and counts in telemetry an OpenTelemetry value that is not supported, if this source
+   * reports problems.
+   */
+  private void reportInvalid(String otelSysProp, String ddSysProp, String value) {
+    if (this.reportProblems) {
+      log.warn("{}={} is not supported", toEnvVar(otelSysProp), value);
+      OtelEnvMetricCollectorProvider.get()
+          .setInvalidOtelEnvVarMetric(toEnvVarLowerCase(otelSysProp), toEnvVarLowerCase(ddSysProp));
+    }
+  }
+
   /** Captures a mapped OpenTelemetry property. */
   private void capture(String key, String value) {
     if (null != value) {
@@ -449,7 +491,7 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   }
 
   /** Loads the optional OpenTelemetry configuration file. */
-  private static Properties loadOtelConfigFile() {
+  private Properties loadOtelConfigFile() {
     String path = getProperty("otel.javaagent.configuration-file");
     if (null != path && !path.isEmpty()) {
       // Inflate '~' prefix as home folder
@@ -464,7 +506,7 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
           properties.load(in);
           return properties;
         } catch (Throwable e) {
-          log.warn("Problem reading OTEL_JAVAAGENT_CONFIGURATION_FILE {} - {}", path, e.toString());
+          warn("Problem reading OTEL_JAVAAGENT_CONFIGURATION_FILE {} - {}", path, e.toString());
         }
       }
     }
@@ -522,7 +564,7 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   }
 
   /** Maps OpenTelemetry propagators to a list of accepted propagation styles. */
-  private static String mapPropagationStyle(String propagators) {
+  private String mapPropagationStyle(String propagators) {
     if (null == propagators) {
       return null;
     }
@@ -535,9 +577,7 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
         try {
           buf.append(TracePropagationStyle.valueOfDisplayName(style)).append(',');
         } catch (IllegalArgumentException e) {
-          log.warn("OTEL_PROPAGATORS={} is not supported", style);
-          OtelEnvMetricCollectorProvider.get()
-              .setInvalidOtelEnvVarMetric("otel_propagators", "dd_trace_propagation_style");
+          reportInvalid("otel.propagators", "dd." + TRACE_PROPAGATION_STYLE, style);
         }
       }
     }
@@ -555,7 +595,7 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     if ("traceidratio".equalsIgnoreCase(tracesSampler)
         || "always_on".equalsIgnoreCase(tracesSampler)
         || "always_off".equalsIgnoreCase(tracesSampler)) {
-      log.warn(
+      warn(
           "OTEL_TRACES_SAMPLER changed from {} to parentbased_{}; only parent based sampling is supported.",
           tracesSampler,
           tracesSampler);
@@ -570,9 +610,7 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
       return "0.0";
     }
 
-    log.warn("OTEL_TRACES_SAMPLER={} is not supported", tracesSampler);
-    OtelEnvMetricCollectorProvider.get()
-        .setInvalidOtelEnvVarMetric("otel_traces_sampler", "dd_trace_sample_rate");
+    reportInvalid("otel.traces.sampler", "dd." + TRACE_SAMPLE_RATE, tracesSampler);
     return null;
   }
 
@@ -600,7 +638,7 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
       }
       Exporter exporter = parseExporter(name);
       if (exporter == Exporter.UNSUPPORTED) {
-        log.warn("{}={} is not supported", envVar, name);
+        warn("{}={} is not supported", envVar, name);
         anyIgnored = true;
       } else if (exporter.compareTo(selected) > 0) {
         // a higher precedence entry replaces the entries selected so far
@@ -618,15 +656,15 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
         anyIgnored = true;
       }
     }
-    if (anyIgnored) {
+    if (anyIgnored && this.reportProblems) {
       OtelEnvMetricCollectorProvider.get()
           .setUnsupportedOtelEnvVarMetric(toEnvVarLowerCase(sysProp));
     }
     return selected;
   }
 
-  private static void warnIgnored(String envVar, String name, Exporter selected) {
-    log.warn(
+  private void warnIgnored(String envVar, String name, Exporter selected) {
+    warn(
         "{}: ignoring {} combined with {}", envVar, name, selected.name().toLowerCase(Locale.ROOT));
   }
 

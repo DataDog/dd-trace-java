@@ -320,6 +320,38 @@ class ConfigCollectorTest {
     assertEquals(DEFAULT_SEQ_ID, setting.seqId);
   }
 
+  @Test
+  void collectsReportsOfResolvedKeys() {
+    ConfigCollector.get().collect();
+
+    ConfigCollector.get().report("DD_TEST_KEY", "default", DEFAULT, DEFAULT_SEQ_ID, null, false);
+    ConfigCollector.get()
+        .report("DD_TEST_KEY", "other-default", DEFAULT, DEFAULT_SEQ_ID, null, false);
+    ConfigCollector.get().report("DD_TEST_KEY", "env", ENV, 2, null, false);
+    ConfigCollector.get().report("DD_TEST_KEY", "env", ENV, 3, "config-1", false);
+    Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
+
+    ConfigSetting reportedDefault = collected.get(DEFAULT).get("DD_TEST_KEY");
+    assertEquals("default", reportedDefault.value);
+    assertEquals(DEFAULT_SEQ_ID, reportedDefault.seqId);
+    ConfigSetting reportedEnv = collected.get(ENV).get("DD_TEST_KEY");
+    assertEquals("env", reportedEnv.value);
+    assertEquals(3, reportedEnv.seqId);
+    assertEquals("config-1", reportedEnv.configId);
+  }
+
+  @Test
+  void hidesSensitiveReports() {
+    ConfigCollector.get().collect();
+
+    ConfigCollector.get().report("DD_TEST_SECRET", "secret", JVM_PROP, 2, null, true);
+    ConfigCollector.get().report("DD_TEST_UNSET_SECRET", null, DEFAULT, DEFAULT_SEQ_ID, null, true);
+    Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
+
+    assertEquals("<hidden>", collected.get(JVM_PROP).get("DD_TEST_SECRET").value);
+    assertNull(collected.get(DEFAULT).get("DD_TEST_UNSET_SECRET").value);
+  }
+
   /**
    * Resolves {@code ClassName.CONSTANT} cells to the config key constant they name, looked up in
    * {@code datadog.trace.api.config} then {@code datadog.trace.api}.

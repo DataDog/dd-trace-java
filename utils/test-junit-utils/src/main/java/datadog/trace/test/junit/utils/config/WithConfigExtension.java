@@ -4,6 +4,7 @@ import datadog.environment.EnvironmentVariables;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -28,7 +29,9 @@ import org.junit.platform.commons.support.AnnotationSupport;
  *   <li>Managing test environment variables
  *   <li>Applying {@link WithConfig} annotations (class and method level, including composed
  *       annotations)
- *   <li>Rebuilding config from a clean slate before each test
+ *   <li>Rebuilding config from a clean slate before each test: the process-wide {@code
+ *       datadog.config.Config} held by {@code GlobalConfig}, then {@code InstrumenterConfig} and
+ *       {@code Config}
  * </ul>
  *
  * <p>This extension is auto-registered when using {@link WithConfig} annotations. It can also be
@@ -40,11 +43,13 @@ public class WithConfigExtension
 
   static final String INST_CONFIG = "datadog.trace.api.InstrumenterConfig";
   static final String CONFIG = "datadog.trace.api.Config";
+  static final String GLOBAL_CONFIG = "datadog.trace.api.GlobalConfig";
 
   private static final Field instConfigInstanceField;
   private static final Constructor<?> instConfigConstructor;
   private static final Field configInstanceField;
   private static final Constructor<?> configConstructor;
+  private static final Method installGlobalConfig;
 
   static {
     ensureConfigInstrumentationHasBeenApplied();
@@ -57,6 +62,7 @@ public class WithConfigExtension
       configInstanceField = cfg.getDeclaredField("INSTANCE");
       configConstructor = cfg.getDeclaredConstructor();
       configConstructor.setAccessible(true);
+      installGlobalConfig = Class.forName(GLOBAL_CONFIG).getMethod("installDefault");
     } catch (ReflectiveOperationException e) {
       throw new ExceptionInInitializerError(e);
     }
@@ -224,6 +230,7 @@ public class WithConfigExtension
   private static void rebuildConfig() {
     synchronized (WithConfigExtension.class) {
       try {
+        installGlobalConfig.invoke(null);
         Object newInstConfig = instConfigConstructor.newInstance();
         instConfigInstanceField.set(null, newInstConfig);
         Object newConfig = configConstructor.newInstance();
