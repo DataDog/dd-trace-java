@@ -89,7 +89,7 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
     final AgentSpan span = startSpan(NETTY_CLIENT.toString(), NETTY_CLIENT_REQUEST);
     final Context context = Context.current().with(span);
     if (LogicalTasks.CONFIGURED) {
-      NettyHttpClientDecorator.forkRemoteCall(ctx.channel(), span, request);
+      NettyHttpClientDecorator.forkRemoteCall(ctx.channel(), context, request);
     }
     try (final ContextScope scope = activateSpan(span)) {
       decorate.afterStart(span);

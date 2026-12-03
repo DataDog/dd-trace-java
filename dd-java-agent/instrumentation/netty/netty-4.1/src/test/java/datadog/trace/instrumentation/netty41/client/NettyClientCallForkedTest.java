@@ -1,6 +1,8 @@
 package datadog.trace.instrumentation.netty41.client;
 
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.FORK;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -10,9 +12,16 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.context.Context;
+import datadog.context.ContextScope;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import io.netty.handler.codec.http.DefaultHttpRequest;
+import io.netty.handler.codec.http.HttpHeaders;
+import io.netty.handler.codec.http.HttpMethod;
+import io.netty.handler.codec.http.HttpVersion;
 import io.netty.util.AttributeKey;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -128,5 +137,55 @@ class NettyClientCallForkedTest extends NettyLogicalTaskSupport {
         segmentsBefore,
         sink.segmentsOf(trace, call.id()).size(),
         "the stale call runs nothing: " + sink.describe(trace));
+  }
+
+  /** A request that counts the reads a call type is built from. */
+  static final class CountingRequest extends DefaultHttpRequest {
+    int reads;
+
+    CountingRequest() {
+      super(HttpVersion.HTTP_1_1, HttpMethod.GET, "/");
+    }
+
+    @Override
+    public HttpMethod method() {
+      reads++;
+      return super.method();
+    }
+
+    @Override
+    public HttpHeaders headers() {
+      reads++;
+      return super.headers();
+    }
+  }
+
+  @Test
+  void anUnsampledRequestBuildsNoCallWhileASampledTraceIsLive() throws Exception {
+    LogicalTasks sampling = (LogicalTasks) engine;
+    LogicalTasks unsampled = new LogicalTasks(sink, 0.0, 5000, SECONDS.toNanos(60));
+    LogicalTasks.install(unsampled);
+    AgentSpan unsampledSpan = startSpan("test", "unsampled.op");
+    LogicalTasks.install(sampling);
+    CountingRequest request = new CountingRequest();
+    request.headers().set("Host", host());
+    AgentSpan sampledRoot = startSpan("test", "sampled.op");
+    try (ContextScope ignored = activateSpan(sampledRoot)) {
+      assertTrue(LogicalTasks.hasLiveTraces(), "a sampled trace is live");
+
+      request.reads = 0;
+      NettyHttpClientDecorator.forkRemoteCall(
+          channel, Context.current().with(unsampledSpan), request);
+      assertEquals(0, request.reads, "the type of an unsampled request was built");
+      assertNull(channel.attr(CALL_KEY).get(), "an unsampled request has no call");
+
+      NettyHttpClientDecorator.forkRemoteCall(
+          channel, Context.current().with(sampledRoot), request);
+      assertTrue(request.reads > 0, "the type of a sampled request is built");
+      assertNotNull(channel.attr(CALL_KEY).get(), "a sampled request has its call");
+    } finally {
+      unsampledSpan.finish();
+      sampledRoot.finish();
+    }
   }
 }

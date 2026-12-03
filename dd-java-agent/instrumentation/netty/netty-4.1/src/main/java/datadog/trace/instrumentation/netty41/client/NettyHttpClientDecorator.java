@@ -4,6 +4,7 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_CALL_TASK_ATTRIBUTE_KEY;
 import static io.netty.handler.codec.http.HttpHeaderNames.HOST;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
@@ -83,14 +84,15 @@ public class NettyHttpClientDecorator extends HttpClientDecorator<HttpRequest, H
   }
 
   /**
-   * CPA only: forks the remote call task of {@code request} from the issuing task and keeps it on
-   * {@code channel} for the callbacks of its response. A request that is not sampled clears the
-   * task of the request before it, so a reused channel never runs a finished call.
+   * CPA only: forks the remote call task of {@code request} from the issuing task (of {@code
+   * context}, which holds the call's span) and keeps it on {@code channel} for the callbacks of its
+   * response. A request that is not sampled allocates nothing and clears the task of the request
+   * before it, so a reused channel never runs a finished call.
    */
-  public static void forkRemoteCall(Channel channel, AgentSpan span, HttpRequest request) {
+  public static void forkRemoteCall(Channel channel, Context context, HttpRequest request) {
     LogicalTask call =
-        LogicalTasks.hasLiveTraces()
-            ? LogicalTasks.forkRemoteCall(span, remoteCallType(request, channel))
+        LogicalTasks.hasLiveTraces() && LogicalTasks.traceOf(context) != null
+            ? LogicalTasks.forkRemoteCall(context, remoteCallType(request, channel))
             : null;
     if (call != null) {
       channel.attr(CLIENT_CALL_TASK_ATTRIBUTE_KEY).set(call);
