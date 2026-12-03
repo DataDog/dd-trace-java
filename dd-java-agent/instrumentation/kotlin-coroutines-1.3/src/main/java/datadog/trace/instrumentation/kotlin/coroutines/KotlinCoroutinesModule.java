@@ -8,8 +8,6 @@ import static net.bytebuddy.matcher.ElementMatchers.not;
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
-import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
-import java.util.ArrayList;
 import java.util.List;
 import net.bytebuddy.description.method.MethodDescription;
 import net.bytebuddy.matcher.ElementMatcher;
@@ -28,17 +26,13 @@ public class KotlinCoroutinesModule extends InstrumenterModule.ContextTracking {
 
   @Override
   public List<Instrumenter> typeInstrumentations() {
-    List<Instrumenter> instrumentations =
-        new ArrayList<>(
-            asList(
-                new CoroutineContextInstrumentation(),
-                new CoroutineInstrumentation(),
-                new LazyCoroutineInstrumentation(),
-                new CoroutineFlowInstrumentation(),
-                new CoroutineFlowContextCheckInstrumentation()));
-    if (LogicalTasks.CONFIGURED) {
-      instrumentations.add(new CancellableContinuationInstrumentation());
-    }
-    return instrumentations;
+    return asList(
+        new CoroutineContextInstrumentation(),
+        new CoroutineInstrumentation(),
+        new LazyCoroutineInstrumentation(),
+        new CoroutineFlowInstrumentation(),
+        new CoroutineFlowContextCheckInstrumentation(),
+        // listed whether or not CPA is on: the agent build indexes this list
+        new CancellableContinuationInstrumentation());
   }
 }

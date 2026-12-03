@@ -23,9 +23,11 @@ public class CancellableContinuationInstrumentation
 
   @Override
   public void methodAdvice(MethodTransformer transformer) {
-    transformer.applyAdvice(
-        named("resumeImpl"),
-        CancellableContinuationInstrumentation.class.getName() + "$ResumeAdvice");
+    if (LogicalTasks.CONFIGURED) {
+      transformer.applyAdvice(
+          named("resumeImpl"),
+          CancellableContinuationInstrumentation.class.getName() + "$ResumeAdvice");
+    }
   }
 
   public static class ResumeAdvice {
