@@ -129,4 +129,10 @@ object CpaCoroutineScenarios {
   fun selfResume() {
     runBlocking<Unit> { suspendCancellableCoroutine<Unit> { it.resumeWith(Result.success(Unit)) } }
   }
+
+  /** The scope's body ends at once; the caller resumes when the last child completes. */
+  @JvmStatic
+  fun scopeWithChild(dispatcher: CoroutineDispatcher, body: Runnable) {
+    runBlocking<Unit> { coroutineScope { launch(dispatcher) { body.run() } } }
+  }
 }
