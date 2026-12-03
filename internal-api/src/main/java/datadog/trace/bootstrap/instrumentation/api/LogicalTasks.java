@@ -53,6 +53,13 @@ public final class LogicalTasks implements LogicalTaskApi {
    */
   public static final String REMOTE_CALL_PREFIX = "remote:";
 
+  /**
+   * Task type prefix of a summary task: {@code summary:<members>:<type>} stands for the {@code
+   * <members>} children of one task past its child cap, which share one task id. Its segments give
+   * the first start, the last end and the total run time of those children.
+   */
+  public static final String SUMMARY_PREFIX = "summary:";
+
   /** JVM-wide cap on newly sampled traces per second. */
   static final int MAX_TRACES_PER_SECOND = 10;
 

@@ -9,14 +9,15 @@ import javax.annotation.Nullable;
 /**
  * A CPA task: the root span's task, or work forked from a task. A forked task stays pending until
  * named ({@link #describe}) or first run ({@link #resolve}); then it gets an id and a FORK edge, or
- * goes inline (stream subtask, child cap, spent trace) and runs under its parent's id. A pending
- * task can instead adopt the task it wraps ({@link #adopt}) and run as that task.
+ * goes inline (stream subtask, spent trace) and runs under its parent's id. Past {@link
+ * #MAX_CHILDREN} the children of a parent share one summary task instead ({@link Summary}). A
+ * pending task can instead adopt the task it wraps ({@link #adopt}) and run as that task.
  */
 public final class LogicalTask {
   /** Context key holding the task that the context's work belongs to. */
   public static final ContextKey<LogicalTask> CONTEXT_KEY = ContextKey.named("dd-logical-task");
 
-  /** Recorded children per task; later children run inline so fan-out cannot drain the budget. */
+  /** Recorded children per task; later children share one summary task so fan-out stays bounded. */
   static final int MAX_CHILDREN = 256;
 
   private static final int PENDING = 0;
@@ -41,6 +42,11 @@ public final class LogicalTask {
   private volatile String poolId;
   // written before id becomes ADOPTED, so a reader that saw ADOPTED sees it
   @Nullable private volatile LogicalTask adopted;
+  // on a parent: the task that stands for its children past MAX_CHILDREN, created by the first one
+  @Nullable private volatile LogicalTask summaryTask;
+  // on a summary task: what its members ran; on a member, the summary it reports to
+  @Nullable private volatile Summary summary;
+  @Nullable private volatile LogicalTask summarizedBy;
   // a remote call delivered a response message: a later request from its consumer gates the call
   private volatile boolean remoteOutput;
   private volatile boolean remoteClosed;
@@ -282,17 +288,56 @@ public final class LogicalTask {
 
   /** Caller holds the monitor and saw {@code PENDING}. */
   private void mint() {
-    if (trace.admitsTask() && parent.reserveChild()) {
+    if (!trace.admitsTask()) {
+      id = INLINE;
+    } else if (parent.reserveChild()) {
       int childId = trace.mintTaskId();
       id = childId;
       trace.emitEdge(parent.id, childId, LogicalTaskSink.FORK);
     } else {
-      id = INLINE;
+      joinSummary();
     }
   }
 
   private boolean reserveChild() {
     return CHILDREN.incrementAndGet(this) <= MAX_CHILDREN;
+  }
+
+  /**
+   * Makes this task a member of its parent's summary task: it reports that task's id and its
+   * segments only add to the summary's totals, so a fan-out past the cap costs one FORK edge and
+   * one flush however many tasks it holds. Caller holds the monitor and saw {@code PENDING}.
+   */
+  private void joinSummary() {
+    LogicalTask summaryOfParent = parent.summaryTask(taskType);
+    if (summaryOfParent == null) {
+      id = INLINE;
+      return;
+    }
+    summaryOfParent.summary.addMember();
+    summarizedBy = summaryOfParent;
+    id = summaryOfParent.id;
+  }
+
+  /** Returns the summary task of this parent's children past the cap, creating it on first use. */
+  @Nullable
+  private LogicalTask summaryTask(@Nullable String memberType) {
+    LogicalTask existing = summaryTask;
+    if (existing != null) {
+      return existing;
+    }
+    synchronized (this) {
+      if (summaryTask == null && trace.admitsTask()) {
+        LogicalTask created = new LogicalTask(trace, this, trace.sink.currentTicks(), id);
+        created.id = trace.mintTaskId();
+        created.taskType = memberType;
+        created.summary = new Summary(created.readyTicks);
+        trace.emitEdge(id, created.id, LogicalTaskSink.FORK);
+        trace.addSummary(created);
+        summaryTask = created;
+      }
+      return summaryTask;
+    }
   }
 
   /** Sets the pool the task first ran on; later activations keep it. */
@@ -307,7 +352,15 @@ public final class LogicalTask {
    * unknown readiness is sent as 0 without {@link LogicalTaskSink#READY_KNOWN}.
    */
   public void emitSegment(long spanId, long startTicks, long endTicks) {
-    if (!ownsSegments() || !trace.tryEmit()) {
+    if (!ownsSegments()) {
+      return;
+    }
+    LogicalTask summarizing = summarizedBy;
+    if (summarizing != null) {
+      summarizing.summary.addRun(poolId, startTicks, endTicks);
+      return;
+    }
+    if (!trace.tryEmit()) {
       return;
     }
     String type = taskType;
@@ -324,6 +377,102 @@ public final class LogicalTask {
         startTicks,
         endTicks,
         known ? LogicalTaskSink.READY_KNOWN : 0);
+  }
+
+  /**
+   * Emits the totals of this summary task, once the trace ends: one segment over its first start to
+   * its last end when its runs cover that span, else a segment of their total time from the first
+   * start and an empty one at the last end. The type becomes {@link LogicalTasks#SUMMARY_PREFIX} +
+   * member count + {@code ':'} + the first member's type. Bypasses the budget like the root anchor:
+   * there is at most one per parent that went past the cap.
+   */
+  void flushSummary(long spanId) {
+    Summary totals = summary;
+    if (totals == null) {
+      return;
+    }
+    totals.flush(this, spanId);
+  }
+
+  /** The runs of the tasks past a parent's child cap, summed. */
+  static final class Summary {
+    private final long readyTicks;
+    private int members;
+    private long runs;
+    private long totalTicks;
+    private long firstStart = Long.MAX_VALUE;
+    private long lastEnd = Long.MIN_VALUE;
+    @Nullable private String pool;
+
+    Summary(long readyTicks) {
+      this.readyTicks = readyTicks;
+    }
+
+    synchronized void addMember() {
+      members++;
+    }
+
+    synchronized void addRun(@Nullable String runPool, long startTicks, long endTicks) {
+      runs++;
+      totalTicks += Math.max(0, endTicks - startTicks);
+      firstStart = Math.min(firstStart, startTicks);
+      lastEnd = Math.max(lastEnd, endTicks);
+      if (pool == null) {
+        pool = runPool;
+      }
+    }
+
+    synchronized void flush(LogicalTask task, long spanId) {
+      String memberType = task.taskType != null ? task.taskType : "";
+      String type = LogicalTasks.SUMMARY_PREFIX + members + ':' + memberType;
+      String poolId = pool != null ? pool : "";
+      LogicalTaskSink sink = task.trace.sink;
+      long rootId = task.trace.localRootSpanId;
+      if (runs == 0) {
+        sink.recordLogicalTask(
+            rootId,
+            spanId,
+            task.id,
+            type,
+            poolId,
+            readyTicks,
+            readyTicks,
+            readyTicks,
+            LogicalTaskSink.READY_KNOWN);
+      } else if (totalTicks >= lastEnd - firstStart) {
+        sink.recordLogicalTask(
+            rootId,
+            spanId,
+            task.id,
+            type,
+            poolId,
+            readyTicks,
+            firstStart,
+            lastEnd,
+            LogicalTaskSink.READY_KNOWN);
+      } else {
+        sink.recordLogicalTask(
+            rootId,
+            spanId,
+            task.id,
+            type,
+            poolId,
+            readyTicks,
+            firstStart,
+            firstStart + totalTicks,
+            LogicalTaskSink.READY_KNOWN);
+        sink.recordLogicalTask(
+            rootId,
+            spanId,
+            task.id,
+            type,
+            poolId,
+            readyTicks,
+            lastEnd,
+            lastEnd,
+            LogicalTaskSink.READY_KNOWN);
+      }
+    }
   }
 
   /** Implemented by continuations that carry the task they will run. */

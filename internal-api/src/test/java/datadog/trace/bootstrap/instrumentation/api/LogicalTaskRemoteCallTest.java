@@ -3,6 +3,7 @@ package datadog.trace.bootstrap.instrumentation.api;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.grpc.internal.SerializingExecutor;
@@ -41,16 +42,16 @@ class LogicalTaskRemoteCallTest {
   }
 
   @Test
-  void remoteCallPastTheChildCapRunsInline() {
+  void remoteCallPastTheChildCapJoinsTheSummaryTask() {
     for (int i = 0; i < LogicalTask.MAX_CHILDREN; i++) {
       LogicalTask.pendingChild(state.rootTask(), 20L).describe(LogicalTaskRemoteCallTest.class);
     }
 
     LogicalTask call = remoteCall(state.rootTask());
 
-    assertTrue(call.isInline());
-    assertEquals(LogicalTraceState.ROOT_TASK_ID, call.id());
-    assertEquals(LogicalTask.MAX_CHILDREN, sink.edges.size(), "no FORK for the inline call");
+    assertFalse(call.isInline());
+    assertEquals(LogicalTask.MAX_CHILDREN + 2, call.id(), "the summary of the root's children");
+    assertEquals(LogicalTask.MAX_CHILDREN + 1, sink.edges.size(), "one FORK, for the summary");
   }
 
   @Test

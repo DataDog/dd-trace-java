@@ -1,5 +1,6 @@
 package datadog.trace.bootstrap.instrumentation.api;
 
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -31,6 +32,9 @@ public final class LogicalTraceState {
 
   /** Inline view of the root, for activations that must not open a root segment. */
   private final LogicalTask rootInlineView;
+
+  /** The summary tasks of parents that went past the child cap, flushed when the root ends. */
+  private final ConcurrentLinkedQueue<LogicalTask> summaries = new ConcurrentLinkedQueue<>();
 
   /** Its entry in the live-trace registry; ending it also stops the root anchor. */
   final LogicalTasks.LiveTrace liveTrace;
@@ -86,6 +90,10 @@ public final class LogicalTraceState {
     return budgetExhausted;
   }
 
+  void addSummary(LogicalTask summary) {
+    summaries.add(summary);
+  }
+
   int mintTaskId() {
     return nextTaskId.incrementAndGet();
   }
@@ -109,11 +117,15 @@ public final class LogicalTraceState {
    * the root first gets a COMPLETE edge into the root. Anchor and edge are the critical-path sink,
    * so they bypass the regular budget but not the deadline; the anchor carries {@link
    * LogicalTaskSink#BUDGET_EXHAUSTED} once the budget refused anything. Nothing is emitted for a
-   * trace a sweep already ended.
+   * trace a sweep already ended. The summary tasks of children past the cap are flushed first, from
+   * the calling thread: their runs ended on other threads and are only summed.
    */
   boolean emitRoot(long spanId, String taskType, int completerTaskId, long endTicks) {
     if (!liveTrace.end() || isExpired()) {
       return false;
+    }
+    for (LogicalTask summary : summaries) {
+      summary.flushSummary(spanId);
     }
     if (completerTaskId > ROOT_TASK_ID) {
       sink.recordLogicalEdge(
@@ -127,8 +139,9 @@ public final class LogicalTraceState {
   /**
    * Emits one edge of this trace when the budget allows it; a 0 source is an external input. A
    * COMPLETE or JOIN_AND self-edge is dropped without spending budget: it links no two tasks, e.g.
-   * when an inline child (past {@link LogicalTask#MAX_CHILDREN}) reports its parent's id. A JOIN_OR
-   * self-edge is kept: it tells that the task itself satisfied its OR group.
+   * when an inline child (a stream subtask) reports its parent's id, or two members of one summary
+   * task complete each other. A JOIN_OR self-edge is kept: it tells that the task itself satisfied
+   * its OR group.
    */
   public void emitEdge(int fromTaskId, int toTaskId, byte kind) {
     if (fromTaskId == toTaskId && kind != LogicalTaskSink.JOIN_OR) {

@@ -837,7 +837,8 @@ class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest
       return joined;
     });
 
-    assertEquals(256, sink.edgesOfKind(FORK).size(), "later children run inline under the root");
+    assertEquals(
+        257, sink.edgesOfKind(FORK).size(), "later children share one summary task under the root");
     List<List<Long>> selfEdges = new ArrayList<>();
     for (byte kind : new byte[] {COMPLETE, JOIN_AND, JOIN_OR}) {
       for (List<Long> e : sink.edgesOfKind(kind)) {
@@ -846,7 +847,7 @@ class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest
         }
       }
     }
-    assertEquals(listOf(), selfEdges, "inline children completing each other link no two tasks");
+    assertEquals(listOf(), selfEdges, "summary members completing each other link no two tasks");
     assertFalse(sink.edgesOfKind(COMPLETE).isEmpty(), "recorded stages keep their inputs");
   }
 
