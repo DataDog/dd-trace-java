@@ -20,6 +20,9 @@ import datadog.trace.api.DDTags;
 import datadog.trace.api.time.ControllableTimeSource;
 import datadog.trace.api.time.TimeSource;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanLink;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.common.writer.ListWriter;
+import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.lang.reflect.Field;
@@ -625,6 +628,27 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     assertEquals(1, spans(allReportedSpans(), "spark.application").size());
   }
 
+  @Test
+  void tracerShutdownClosesOpenRunsBeforeTheWriterCloses() throws Exception {
+    SpansWrittenBeforeClose ownWriter = new SpansWrittenBeforeClose();
+    CoreTracer ownTracer = CoreTracer.builder().writer(ownWriter).strictTraceWrites(true).build();
+    AgentTracer.TracerAPI sharedTracer = AgentTracer.get();
+    TestListener listener;
+    AgentTracer.forceRegister(ownTracer);
+    try {
+      listener = databricksListener(clock);
+    } finally {
+      AgentTracer.forceRegister(sharedTracer);
+    }
+    runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
+
+    // What the tracer's JVM shutdown hook runs when a Databricks job cluster stops
+    ownTracer.close();
+
+    DDSpan app = onlySpan(ownWriter.writtenBeforeClose, "spark.application");
+    assertEquals("shutdown", app.getTag("_dd.spark.run_close_reason"));
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Case 11: stale (job without end and without open stage)
   // ---------------------------------------------------------------------------------------------
@@ -1012,6 +1036,19 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     @Override
     protected List<AccumulatorV2> getExternalAccumulators(TaskMetrics metrics) {
       return Collections.emptyList();
+    }
+  }
+
+  /** Keeps what was written before {@link #close()}, which clears a {@link ListWriter}. */
+  private static final class SpansWrittenBeforeClose extends ListWriter {
+    final List<DDSpan> writtenBeforeClose = new ArrayList<>();
+
+    @Override
+    public void close() {
+      for (List<DDSpan> trace : this) {
+        writtenBeforeClose.addAll(trace);
+      }
+      super.close();
     }
   }
 }
