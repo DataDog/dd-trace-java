@@ -4,6 +4,7 @@ import static com.datadog.appsec.TestResources.readResource;
 import static com.datadog.appsec.gateway.AppSecRequestContextTestBridge.getRequestHeaders;
 import static com.datadog.appsec.gateway.AppSecRequestContextTestBridge.getResponseHeaders;
 import static com.datadog.appsec.gateway.AppSecRequestContextTestBridge.transferCollectedEvents;
+import static datadog.trace.api.config.AppSecConfig.APPSEC_ENABLED;
 import static datadog.trace.api.config.AppSecConfig.APPSEC_IP_ADDR_HEADER;
 import static datadog.trace.api.config.AppSecConfig.APPSEC_RULES_FILE;
 import static datadog.trace.api.gateway.Events.EVENTS;
@@ -13,15 +14,22 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
 import static java.util.Collections.singletonMap;
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.datadog.appsec.config.AppSecFeatures;
 import com.datadog.appsec.event.EventProducerService;
 import com.datadog.appsec.gateway.AppSecRequestContext;
 import com.datadog.appsec.report.AppSecEvent;
@@ -29,6 +37,7 @@ import com.datadog.appsec.util.AbortStartupException;
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.metrics.api.Monitoring;
+import datadog.remoteconfig.ConfigurationChangesTypedListener;
 import datadog.remoteconfig.ConfigurationEndListener;
 import datadog.remoteconfig.ConfigurationPoller;
 import datadog.remoteconfig.Product;
@@ -38,6 +47,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.TagMap;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.IGSpanInfo;
+import datadog.trace.api.gateway.InstrumentationGateway;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.SubscriptionService;
 import datadog.trace.api.internal.TraceSegment;
@@ -47,6 +57,11 @@ import datadog.trace.test.util.DDJavaSpecification;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.BiFunction;
 import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.AfterEach;
@@ -71,6 +86,98 @@ class AppSecSystemTest extends DDJavaSpecification {
 
     // then
     assertTrue(AppSecSystem.getStartedModulesInfo().contains("ddwaf"));
+  }
+
+  @Test
+  void duplicateStartKeepsTheExistingCallback() {
+    InstrumentationGateway gateway = new InstrumentationGateway();
+    SubscriptionService subscriptions = gateway.getSubscriptionService(APPSEC);
+    AppSecSystem.start(subscriptions, sharedCommunicationObjects());
+    Object callback = gateway.getCallbackProvider(APPSEC).getCallback(EVENTS.requestStarted());
+    assertNotNull(callback);
+
+    AppSecSystem.start(subscriptions, sharedCommunicationObjects());
+
+    assertTrue(AppSecSystem.isActive());
+    assertSame(callback, gateway.getCallbackProvider(APPSEC).getCallback(EVENTS.requestStarted()));
+  }
+
+  @Test
+  void concurrentStartsShareTheGateway() throws Exception {
+    InstrumentationGateway gateway = new InstrumentationGateway();
+    SubscriptionService subscriptions = gateway.getSubscriptionService(APPSEC);
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+    CountDownLatch ready = new CountDownLatch(2);
+    CountDownLatch start = new CountDownLatch(1);
+    Callable<Void> startAppSec =
+        () -> {
+          ready.countDown();
+          assertTrue(start.await(10, SECONDS));
+          AppSecSystem.start(subscriptions, sharedCommunicationObjects());
+          return null;
+        };
+
+    try {
+      Future<Void> first = executor.submit(startAppSec);
+      Future<Void> second = executor.submit(startAppSec);
+      assertTrue(ready.await(10, SECONDS));
+      start.countDown();
+      first.get(10, SECONDS);
+      second.get(10, SECONDS);
+    } finally {
+      executor.shutdownNow();
+      assertTrue(executor.awaitTermination(10, SECONDS));
+    }
+
+    assertTrue(AppSecSystem.isActive());
+    assertNotNull(gateway.getCallbackProvider(APPSEC).getCallback(EVENTS.requestStarted()));
+  }
+
+  @Test
+  void canRestartOnTheSameGatewayAfterStop() {
+    InstrumentationGateway gateway = new InstrumentationGateway();
+    SubscriptionService subscriptions = gateway.getSubscriptionService(APPSEC);
+    AppSecSystem.start(subscriptions, sharedCommunicationObjects());
+    Object first = gateway.getCallbackProvider(APPSEC).getCallback(EVENTS.requestStarted());
+    assertNotNull(first);
+
+    AppSecSystem.stop();
+    assertNull(gateway.getCallbackProvider(APPSEC).getCallback(EVENTS.requestStarted()));
+    AppSecSystem.start(subscriptions, sharedCommunicationObjects());
+
+    Object restarted = gateway.getCallbackProvider(APPSEC).getCallback(EVENTS.requestStarted());
+    assertNotNull(restarted);
+    assertNotSame(first, restarted);
+  }
+
+  @Test
+  @WithConfig(key = APPSEC_ENABLED, value = "inactive")
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  void duplicateStartPreservesRemoteConfigActivation() throws IOException {
+    InstrumentationGateway gateway = new InstrumentationGateway();
+    SubscriptionService subscriptions = gateway.getSubscriptionService(APPSEC);
+    AppSecSystem.start(subscriptions, sharedCommunicationObjects());
+    Object callback = gateway.getCallbackProvider(APPSEC).getCallback(EVENTS.requestStarted());
+    assertNotNull(callback);
+    assertFalse(AppSecSystem.isActive());
+
+    AppSecSystem.start(subscriptions, sharedCommunicationObjects());
+
+    ArgumentCaptor<ConfigurationChangesTypedListener> featuresListener =
+        ArgumentCaptor.forClass(ConfigurationChangesTypedListener.class);
+    ArgumentCaptor<ConfigurationEndListener> configEndListener =
+        ArgumentCaptor.forClass(ConfigurationEndListener.class);
+    verify(poller).addListener(eq(Product.ASM_FEATURES), any(), featuresListener.capture());
+    verify(poller).addConfigurationEndListener(configEndListener.capture());
+
+    AppSecFeatures features = new AppSecFeatures();
+    features.asm = new AppSecFeatures.Asm();
+    features.asm.enabled = true;
+    featuresListener.getValue().accept("asm-features", features, null);
+    configEndListener.getValue().onConfigurationEnd();
+
+    assertTrue(AppSecSystem.isActive());
+    assertSame(callback, gateway.getCallbackProvider(APPSEC).getCallback(EVENTS.requestStarted()));
   }
 
   @Test

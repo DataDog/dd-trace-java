@@ -49,7 +49,10 @@ public class AppSecSystem {
   private static final AtomicBoolean API_SECURITY_INITIALIZED = new AtomicBoolean(false);
   private static volatile ApiSecuritySampler API_SECURITY_SAMPLER = new ApiSecuritySampler.NoOp();
 
-  public static void start(SubscriptionService gw, SharedCommunicationObjects sco) {
+  public static synchronized void start(SubscriptionService gw, SharedCommunicationObjects sco) {
+    if (isStarted()) {
+      return;
+    }
     try {
       doStart(gw, sco);
     } catch (AbortStartupException ase) {
@@ -130,7 +133,7 @@ public class AppSecSystem {
     }
   }
 
-  public static void stop() {
+  public static synchronized void stop() {
     if (!STARTED.getAndSet(false)) {
       return;
     }
