@@ -4,7 +4,6 @@ import com.datastax.oss.driver.api.core.CqlSession
 import com.datastax.oss.driver.api.core.config.DefaultDriverOption
 import com.datastax.oss.driver.api.core.config.DriverConfigLoader
 import com.datastax.oss.driver.api.core.servererrors.SyntaxError
-import com.datastax.oss.driver.api.core.session.Session
 import datadog.trace.agent.test.asserts.TraceAssert
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
 import datadog.trace.api.Config
@@ -38,6 +37,9 @@ abstract class CassandraClientTest extends VersionedNamingTestBase {
   @Shared
   CassandraContainer container
 
+  @Shared
+  private final Map<String, CqlSession> cachedSessions = [:]
+
   def setupSpec() {
     def image = DockerImageName.parse(System.getProperty("test.cassandra.image"))
       .asCompatibleSubstituteFor("cassandra")
@@ -47,7 +49,7 @@ abstract class CassandraClientTest extends VersionedNamingTestBase {
     address = new InetSocketAddress(container.getHost(), port)
 
     runUnderTrace("setup") {
-      Session session = sessionBuilder().build()
+      CqlSession session = sessionForKeyspace(null)
       session.execute("DROP KEYSPACE IF EXISTS test_keyspace")
       session.execute("DROP KEYSPACE IF EXISTS a_ks")
       session.execute("CREATE KEYSPACE test_keyspace WITH REPLICATION = {'class':'SimpleStrategy', 'replication_factor':3}")
@@ -60,12 +62,16 @@ abstract class CassandraClientTest extends VersionedNamingTestBase {
   }
 
   def cleanupSpec() {
-    container?.stop()
+    try {
+      cachedSessions.values().each { it.close() }
+    } finally {
+      container?.stop()
+    }
   }
 
   def "test sync"() {
     setup:
-    Session session = sessionBuilder().withKeyspace((String) keyspace).build()
+    CqlSession session = sessionForKeyspace(keyspace)
     injectSysConfig(DB_CLIENT_HOST_SPLIT_BY_INSTANCE, "$renameService")
     if (extractFromStatement) {
       injectSysConfig(CASSANDRA_KEYSPACE_STATEMENT_EXTRACTION_ENABLED, "true")
@@ -80,9 +86,6 @@ abstract class CassandraClientTest extends VersionedNamingTestBase {
         cassandraSpan(it, statement, expectedKeySpace, renameService)
       }
     }
-
-    cleanup:
-    session?.close()
 
     where:
 
@@ -101,7 +104,7 @@ abstract class CassandraClientTest extends VersionedNamingTestBase {
   def "test sync with error"() {
     setup:
     def statement = "ILLEGAL STATEMENT"
-    Session session = sessionBuilder().withKeyspace((String) keyspace).build()
+    CqlSession session = sessionForKeyspace(keyspace)
     injectSysConfig(DB_CLIENT_HOST_SPLIT_BY_INSTANCE, "$renameService")
 
     when:
@@ -115,9 +118,6 @@ abstract class CassandraClientTest extends VersionedNamingTestBase {
       }
     }
 
-    cleanup:
-    session?.close()
-
     where:
     keyspace        | renameService
     null            | false
@@ -128,7 +128,7 @@ abstract class CassandraClientTest extends VersionedNamingTestBase {
 
   def "test async"() {
     setup:
-    CqlSession session = sessionBuilder().withKeyspace((String) keyspace).build()
+    CqlSession session = sessionForKeyspace(keyspace)
     injectSysConfig(DB_CLIENT_HOST_SPLIT_BY_INSTANCE, "$renameService")
     if (extractFromStatement) {
       injectSysConfig(CASSANDRA_KEYSPACE_STATEMENT_EXTRACTION_ENABLED, "true")
@@ -159,9 +159,6 @@ abstract class CassandraClientTest extends VersionedNamingTestBase {
       }
     }
 
-    cleanup:
-    session?.close()
-
     where:
     statement                                                                     | keyspace          | expectedKeySpace  | renameService   | extractFromStatement
     "DROP KEYSPACE IF EXISTS does_not_exist"                                      | null              | null              | false           | false
@@ -175,7 +172,7 @@ abstract class CassandraClientTest extends VersionedNamingTestBase {
   def "test async with error"() {
     setup:
     def statement = "ILLEGAL STATEMENT"
-    CqlSession session = sessionBuilder().withKeyspace((String) keyspace).build()
+    CqlSession session = sessionForKeyspace(keyspace)
     injectSysConfig(DB_CLIENT_HOST_SPLIT_BY_INSTANCE, "$renameService")
     def callbackExecuted = new BlockingVariable<Throwable>(TIMEOUT)
 
@@ -203,15 +200,18 @@ abstract class CassandraClientTest extends VersionedNamingTestBase {
       }
     }
 
-    cleanup:
-    session?.close()
-
     where:
     keyspace        | renameService
     null            | false
     null            | true
     "test_keyspace" | false
     "test_keyspace" | true
+  }
+
+  protected CqlSession sessionForKeyspace(String keyspace) {
+    return cachedSessions.computeIfAbsent(keyspace) { requestedKeyspace ->
+      sessionBuilder().withKeyspace((String) requestedKeyspace).build()
+    }
   }
 
   def sessionBuilder() {
