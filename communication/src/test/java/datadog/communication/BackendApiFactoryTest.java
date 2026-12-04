@@ -6,7 +6,6 @@ import static datadog.communication.EvpProxy.ORIGIN_VERSION_HEADER;
 import static datadog.communication.ddagent.DDAgentFeaturesDiscovery.V2_EVP_PROXY_ENDPOINT;
 import static datadog.communication.ddagent.DDAgentFeaturesDiscovery.V4_EVP_PROXY_ENDPOINT;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_AGENTLESS_URL;
-import static datadog.trace.api.config.GeneralConfig.API_KEY;
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,6 +22,7 @@ import datadog.metrics.api.Monitoring;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProtocolVersion;
 import datadog.trace.api.intake.Intake;
+import datadog.trace.test.junit.utils.config.WithConfig;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -375,6 +375,7 @@ class BackendApiFactoryTest {
   }
 
   @Test
+  @WithConfig(key = "API_KEY", value = "api-key", env = true)
   void directIntakeSendsConfiguredRequestHeaders() throws Exception {
     final MockWebServer intake = new MockWebServer();
     intake.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
@@ -383,7 +384,6 @@ class BackendApiFactoryTest {
         sharedCommunicationObjects(new FakeFeaturesDiscovery(null), null);
     try {
       final Properties properties = new Properties();
-      properties.setProperty(API_KEY, "api-key");
       properties.setProperty(
           CIVISIBILITY_AGENTLESS_URL, intake.url("/").toString().replaceAll("/$", ""));
       final Config config = Config.get(properties);

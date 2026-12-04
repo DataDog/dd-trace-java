@@ -157,7 +157,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_SECURE_RANDOM;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SERVICE_DISCOVERY_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SERVICE_NAME;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SERVLET_ROOT_CONTEXT_SERVICE_NAME;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_SITE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SPARK_APP_NAME_AS_SERVICE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SPARK_TASK_HISTOGRAM_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SSI_INJECTION_FORCE;
@@ -215,6 +214,7 @@ import static datadog.trace.api.DDTags.RUNTIME_VERSION_TAG;
 import static datadog.trace.api.DDTags.SCHEMA_VERSION_TAG_KEY;
 import static datadog.trace.api.DDTags.SERVICE;
 import static datadog.trace.api.DDTags.SERVICE_TAG;
+import static datadog.trace.api.Platform.isNativeImageBuilder;
 import static datadog.trace.api.aiguard.AIGuardConfig.AI_GUARD_CONFIG_DESC;
 import static datadog.trace.api.config.AppSecConfig.API_SECURITY_DOWNSTREAM_BODY_ANALYSIS_SAMPLE_RATE;
 import static datadog.trace.api.config.AppSecConfig.API_SECURITY_DOWNSTREAM_REQUEST_ANALYSIS_SAMPLE_RATE;
@@ -376,11 +376,6 @@ import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_ENABL
 import static datadog.trace.api.config.GeneralConfig.AGENTLESS_LOG_SUBMISSION_LEVEL;
 import static datadog.trace.api.config.GeneralConfig.AGENTLESS_LOG_SUBMISSION_QUEUE_SIZE;
 import static datadog.trace.api.config.GeneralConfig.AGENTLESS_LOG_SUBMISSION_URL;
-import static datadog.trace.api.config.GeneralConfig.API_KEY;
-import static datadog.trace.api.config.GeneralConfig.API_KEY_FILE;
-import static datadog.trace.api.config.GeneralConfig.APPLICATION_KEY;
-import static datadog.trace.api.config.GeneralConfig.APPLICATION_KEY_FILE;
-import static datadog.trace.api.config.GeneralConfig.APP_KEY;
 import static datadog.trace.api.config.GeneralConfig.APP_LOGS_COLLECTION_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.AZURE_APP_SERVICES;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED;
@@ -413,7 +408,6 @@ import static datadog.trace.api.config.GeneralConfig.RUNTIME_METRICS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.RUNTIME_METRICS_RUNTIME_ID_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.SERVICE_NAME;
 import static datadog.trace.api.config.GeneralConfig.SERVICE_NAME_SET_BY_USER;
-import static datadog.trace.api.config.GeneralConfig.SITE;
 import static datadog.trace.api.config.GeneralConfig.SSI_INJECTION_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.SSI_INJECTION_FORCE;
 import static datadog.trace.api.config.GeneralConfig.STACK_TRACE_LENGTH_LIMIT;
@@ -746,6 +740,7 @@ import static datadog.trace.api.config.TracerConfig.TRACE_X_DATADOG_TAGS_MAX_LEN
 import static datadog.trace.api.config.TracerConfig.WRITER_BAGGAGE_INJECT;
 import static datadog.trace.api.config.TracerConfig.WRITER_LINKS_INJECT;
 import static datadog.trace.api.config.TracerConfig.WRITER_TYPE;
+import static datadog.trace.api.intake.IntakeConfig.INTAKE_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.DD_INTAKE_WRITER_TYPE;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.LOGGING_WRITER_TYPE;
@@ -774,6 +769,7 @@ import datadog.trace.api.iast.IastContext;
 import datadog.trace.api.iast.IastDetectionMode;
 import datadog.trace.api.iast.telemetry.Verbosity;
 import datadog.trace.api.intake.Intake;
+import datadog.trace.api.intake.IntakeConfig;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.api.profiling.ProfilingEnablement;
 import datadog.trace.api.rum.RumInjectorConfig;
@@ -784,7 +780,6 @@ import datadog.trace.api.telemetry.OtelEnvMetricCollectorImpl;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorProvider;
 import datadog.trace.bootstrap.config.provider.CapturedEnvironmentConfigSource;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
-import datadog.trace.bootstrap.config.provider.SystemPropertiesConfigSource;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.config.inversion.ConfigHelper;
@@ -920,20 +915,10 @@ public class Config {
   /** This is the version of the runtime, ex: 1.8.0_332, 11.0.15, 17.0.3 */
   private final String runtimeVersion;
 
-  private final String applicationKey;
+  private final IntakeConfig intake;
 
-  /**
-   * Note: this has effect only on profiling site. Traces are sent to Datadog agent and are not
-   * affected by this setting. If CI Visibility is used with agentless mode, api key is used when
-   * sending data (including traces) to backend
-   */
-  private final String apiKey;
-
-  /**
-   * Note: this has effect only on profiling site. Traces are sent to Datadog agent and are not
-   * affected by this setting.
-   */
-  private final String site;
+  /** The API key of the legacy profiling settings, used when the intake settings have none. */
+  private final String legacyProfilingApiKey;
 
   private final String serviceName;
   private final boolean serviceNameSetByUser;
@@ -1544,37 +1529,7 @@ public class Config {
         configProvider.getBoolean(RUNTIME_ID_ENABLED, true, RUNTIME_METRICS_RUNTIME_ID_ENABLED);
     runtimeVersion = SystemProperties.getOrDefault("java.version", "unknown");
 
-    // Note: We do not want APiKey to be loaded from property for security reasons
-    // Note: we do not use defined default here
-    // FIXME: We should use better authentication mechanism
-    final String apiKeyFile = configProvider.getString(API_KEY_FILE);
-    String tmpApiKey =
-        configProvider.getStringExcludingSource(API_KEY, null, SystemPropertiesConfigSource.class);
-    if (apiKeyFile != null) {
-      try {
-        tmpApiKey =
-            new String(Files.readAllBytes(Paths.get(apiKeyFile)), StandardCharsets.UTF_8).trim();
-      } catch (final IOException e) {
-        log.error(
-            "Cannot read API key from file {}, skipping. Exception {}", apiKeyFile, e.getMessage());
-      }
-    }
-    site = configProvider.getString(SITE, DEFAULT_SITE);
-
-    String tmpApplicationKey =
-        configProvider.getStringExcludingSource(
-            APPLICATION_KEY, null, SystemPropertiesConfigSource.class, APP_KEY);
-    String applicationKeyFile = configProvider.getString(APPLICATION_KEY_FILE);
-    if (applicationKeyFile != null) {
-      try {
-        tmpApplicationKey =
-            new String(Files.readAllBytes(Paths.get(applicationKeyFile)), StandardCharsets.UTF_8)
-                .trim();
-      } catch (final IOException e) {
-        log.error("Cannot read API key from file {}, skipping", applicationKeyFile, e);
-      }
-    }
-    applicationKey = tmpApplicationKey;
+    this.intake = source.load(INTAKE_CONFIG_DESC);
 
     String userProvidedServiceName =
         configProvider.getStringExcludingSource(
@@ -2522,12 +2477,14 @@ public class Config {
             && !(Platform.isNativeImageBuilder() || Platform.isNativeImage());
     profilingUrl = configProvider.getString(PROFILING_URL);
 
-    if (tmpApiKey == null) {
+    // The native image builder cannot read the intake settings, which are runtime ones
+    String legacyProfilingApiKey = null;
+    if (!isNativeImageBuilder() && this.intake.apiKey() == null) {
       final String oldProfilingApiKeyFile = configProvider.getString(PROFILING_API_KEY_FILE_OLD);
-      tmpApiKey = getEnv(propertyNameToEnvironmentVariableName(PROFILING_API_KEY_OLD));
+      legacyProfilingApiKey = getEnv(propertyNameToEnvironmentVariableName(PROFILING_API_KEY_OLD));
       if (oldProfilingApiKeyFile != null) {
         try {
-          tmpApiKey =
+          legacyProfilingApiKey =
               new String(
                       Files.readAllBytes(Paths.get(oldProfilingApiKeyFile)), StandardCharsets.UTF_8)
                   .trim();
@@ -2535,23 +2492,25 @@ public class Config {
           log.error("Cannot read API key from file {}, skipping", oldProfilingApiKeyFile, e);
         }
       }
-    }
-    if (tmpApiKey == null) {
-      final String veryOldProfilingApiKeyFile =
-          configProvider.getString(PROFILING_API_KEY_FILE_VERY_OLD);
-      tmpApiKey = getEnv(propertyNameToEnvironmentVariableName(PROFILING_API_KEY_VERY_OLD));
-      if (veryOldProfilingApiKeyFile != null) {
-        try {
-          tmpApiKey =
-              new String(
-                      Files.readAllBytes(Paths.get(veryOldProfilingApiKeyFile)),
-                      StandardCharsets.UTF_8)
-                  .trim();
-        } catch (final IOException e) {
-          log.error("Cannot read API key from file {}, skipping", veryOldProfilingApiKeyFile, e);
+      if (legacyProfilingApiKey == null) {
+        final String veryOldProfilingApiKeyFile =
+            configProvider.getString(PROFILING_API_KEY_FILE_VERY_OLD);
+        legacyProfilingApiKey =
+            getEnv(propertyNameToEnvironmentVariableName(PROFILING_API_KEY_VERY_OLD));
+        if (veryOldProfilingApiKeyFile != null) {
+          try {
+            legacyProfilingApiKey =
+                new String(
+                        Files.readAllBytes(Paths.get(veryOldProfilingApiKeyFile)),
+                        StandardCharsets.UTF_8)
+                    .trim();
+          } catch (final IOException e) {
+            log.error("Cannot read API key from file {}, skipping", veryOldProfilingApiKeyFile, e);
+          }
         }
       }
     }
+    this.legacyProfilingApiKey = legacyProfilingApiKey;
 
     profilingTags = configProvider.getMergedMap(PROFILING_TAGS);
     int profilingStartDelayValue =
@@ -2846,7 +2805,7 @@ public class Config {
       llmObsSampleRate = 1.0;
     }
 
-    final String llmObsAgentlessUrlStr = getFinalLLMObsUrl();
+    final String llmObsAgentlessUrlStr = isNativeImageBuilder() ? null : getFinalLLMObsUrl();
     URI parsedLLMObsUri = null;
     if (llmObsAgentlessUrlStr != null && !llmObsAgentlessUrlStr.isEmpty()) {
       try {
@@ -3354,9 +3313,6 @@ public class Config {
               new ArrayList<>(parseStringIntoSetOfNonEmptyStrings(dogStatsDArgsString)));
     }
 
-    // Setting this last because we have a few places where this can come from
-    apiKey = tmpApiKey;
-
     boolean longRunningEnabled =
         configProvider.getBoolean(TRACE_LONG_RUNNING_ENABLED, DEFAULT_TRACE_LONG_RUNNING_ENABLED);
     long longRunningTraceInitialFlushInterval =
@@ -3433,7 +3389,8 @@ public class Config {
     }
 
     // if API key is not provided, check if any products are using agentless mode and require it
-    if (apiKey == null || apiKey.isEmpty()) {
+    String apiKey = isNativeImageBuilder() ? null : getApiKey();
+    if (!isNativeImageBuilder() && (apiKey == null || apiKey.isEmpty())) {
       // CI Visibility (skip validation in manifest/payloads-in-files mode - no network needed)
       if (isCiVisibilityEnabled()
           && ciVisibilityAgentlessEnabled
@@ -3672,16 +3629,36 @@ public class Config {
     return runtimeVersion;
   }
 
+  /**
+   * Returns the API key, else the API key of the legacy profiling settings.
+   *
+   * @return the API key, or {@code null} if none is configured
+   */
   public String getApiKey() {
-    return apiKey;
+    String apiKey = this.intake.apiKey();
+    return apiKey != null ? apiKey : this.legacyProfilingApiKey;
   }
 
+  /**
+   * Returns the application key.
+   *
+   * @return the application key, or {@code null} if none is configured
+   * @deprecated Use {@link IntakeConfig#applicationKey()}.
+   */
+  @Deprecated
   public String getApplicationKey() {
-    return applicationKey;
+    return this.intake.applicationKey();
   }
 
+  /**
+   * Returns the Datadog site.
+   *
+   * @return the site
+   * @deprecated Use {@link IntakeConfig#site()}.
+   */
+  @Deprecated
   public String getSite() {
-    return site;
+    return this.intake.site();
   }
 
   public String getHostName() {
@@ -5948,7 +5925,7 @@ public class Config {
       return profilingUrl;
     } else if (profilingAgentless) {
       // when agentless profiling is turned on we send directly to our intake
-      return "https://intake.profile." + site + "/api/v2/profile";
+      return "https://intake.profile." + getSite() + "/api/v2/profile";
     } else {
       // When profilingUrl and agentless are not set we send to the dd trace agent running locally
       // However, there are two gotchas:
@@ -5967,7 +5944,7 @@ public class Config {
 
   public String getFinalLLMObsUrl() {
     if (llmObsAgentlessEnabled) {
-      return "https://llmobs-intake." + site + "/api/v2/llmobs";
+      return "https://llmobs-intake." + getSite() + "/api/v2/llmobs";
     }
     return null;
   }
@@ -5985,7 +5962,7 @@ public class Config {
   public String getFinalCrashTrackingErrorTrackingUrl() {
     if (crashTrackingAgentless) {
       // when agentless crashTracking is turned on we send directly to our intake
-      return "https://error-tracking-intake." + site + "/api/v2/errorsintake";
+      return "https://error-tracking-intake." + getSite() + "/api/v2/errorsintake";
     } else {
       // when agentless are not set we send to the dd trace agent running locally
       return "http://" + agentHost + ":" + agentPort + "/evp_proxy/v4/api/v2/errorsintake";
@@ -6886,11 +6863,6 @@ public class Config {
         + '\''
         + ", runtimeVersion='"
         + runtimeVersion
-        + ", apiKey="
-        + (apiKey == null ? "null" : "****")
-        + ", site='"
-        + site
-        + '\''
         + ", hostName='"
         + getHostName()
         + '\''

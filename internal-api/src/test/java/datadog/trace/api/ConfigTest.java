@@ -2517,7 +2517,6 @@ class ConfigTest {
     Config config = newConfig();
 
     String configString = config.toString();
-    assertTrue(configString.contains("apiKey=null"));
     assertTrue(configString.contains("profilingProxyPassword=null"));
   }
 
@@ -2529,7 +2528,6 @@ class ConfigTest {
     Config config = newConfig();
 
     String configString = config.toString();
-    assertTrue(configString.contains("apiKey=****"));
     assertFalse(configString.contains("test-secret-api-key"));
     assertTrue(configString.contains("profilingProxyPassword=****"));
     assertFalse(configString.contains("test-secret-proxy-password"));
@@ -3483,7 +3481,7 @@ class ConfigTest {
     properties.setProperty(LLMOBS_ML_APP, "test-ml-app");
     properties.setProperty(API_KEY, "123456789");
 
-    Config config = newConfig(withPropertiesOverride(properties));
+    Config config = newConfig(properties);
 
     assertTrue(config.isLlmObsEnabled());
     assertTrue(config.isLlmObsAgentlessEnabled());
@@ -3524,7 +3522,7 @@ class ConfigTest {
     properties.setProperty(CIVISIBILITY_AGENTLESS_ENABLED, "true");
     properties.setProperty(API_KEY, "123456789");
 
-    Config config = newConfig(withPropertiesOverride(properties));
+    Config config = newConfig(properties);
 
     assertTrue(config.isCiVisibilityEnabled());
     assertTrue(config.isCiVisibilityAgentlessEnabled());
@@ -3553,7 +3551,7 @@ class ConfigTest {
       properties.setProperty(TRACE_SERVICE_DISCOVERY_ENABLED, serviceDiscovery);
     }
 
-    Config config = newConfig(withPropertiesOverride(properties));
+    Config config = newConfig(properties);
 
     assertEquals(expected, config.isServiceDiscoveryEnabled());
   }
@@ -4189,12 +4187,25 @@ class ConfigTest {
    * without replacing the global instance.
    */
   private static Config newConfig() throws ReflectiveOperationException {
+    GlobalConfig.installDefault();
     return instantiate(Config.class.getDeclaredConstructor());
+  }
+
+  /**
+   * Creates a new {@link Config} where the given properties override the default sources, as {@link
+   * Config#get(Properties)} does, config groups included.
+   */
+  private static Config newConfig(Properties properties) throws ReflectiveOperationException {
+    return instantiate(
+        Config.class.getDeclaredConstructor(ConfigProvider.class, datadog.config.Config.class),
+        withPropertiesOverride(properties),
+        GlobalConfig.withPropertiesOverride(properties));
   }
 
   /** Creates a new {@link Config} backed by the given provider. */
   private static Config newConfig(ConfigProvider configProvider)
       throws ReflectiveOperationException {
+    GlobalConfig.installDefault();
     return instantiate(Config.class.getDeclaredConstructor(ConfigProvider.class), configProvider);
   }
 
