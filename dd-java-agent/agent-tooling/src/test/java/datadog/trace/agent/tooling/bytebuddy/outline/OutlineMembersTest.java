@@ -104,8 +104,7 @@ class OutlineMembersTest {
     List<String> adapted = describeMethods(outline.getDeclaredMethods());
 
     List<Object> visited = new ArrayList<>();
-    OutlineMembers.visitMethods(
-        outline, new BitSet(), new BitSet(), (ids, m, memo) -> visited.add(m));
+    OutlineMembers.visitMethods(outline, new BitSet(), (m, memo) -> visited.add(m));
 
     assertEquals(adapted.size(), visited.size());
     for (int i = 0; i < visited.size(); i++) {
@@ -149,37 +148,23 @@ class OutlineMembersTest {
   }
 
   @Test
-  void contextIsPassedThrough() throws IOException {
+  void memoIsPassedThrough() throws IOException {
     TypeOutline outline = new TypeOutline(ClassFile.outline(bytecode(Sample.class)));
-    BitSet ids = new BitSet();
     BitSet memo = new BitSet();
-    OutlineMembers.visitFields(
-        outline,
-        ids,
-        memo,
-        (i, f, m) -> {
-          assertSame(ids, i);
-          assertSame(memo, m);
-        });
+    OutlineMembers.visitFields(outline, memo, (f, m) -> assertSame(memo, m));
   }
 
   private static List<String> visitFields(TypeDescription type) {
     List<String> seen = new ArrayList<>();
     OutlineMembers.visitFields(
-        type,
-        new BitSet(),
-        new BitSet(),
-        (ids, f, memo) -> seen.add(describe((FieldDescription.InDefinedShape) f)));
+        type, new BitSet(), (f, memo) -> seen.add(describe((FieldDescription.InDefinedShape) f)));
     return seen;
   }
 
   private static List<String> visitMethods(TypeDescription type) {
     List<String> seen = new ArrayList<>();
     OutlineMembers.visitMethods(
-        type,
-        new BitSet(),
-        new BitSet(),
-        (ids, m, memo) -> seen.add(describe((MethodDescription.InDefinedShape) m)));
+        type, new BitSet(), (m, memo) -> seen.add(describe((MethodDescription.InDefinedShape) m)));
     return seen;
   }
 

@@ -217,22 +217,31 @@ public final class MemberPattern
     throw new IllegalArgumentException("'*' must be at the start or end: " + name);
   }
 
-  /** Also requires the access flags selected by {@code mask} to equal {@code value}. */
+  /**
+   * Also requires the access flags selected by {@code mask} to equal {@code value}, in addition to
+   * any flags already required.
+   *
+   * @throws IllegalArgumentException if a flag is already required with the opposite value
+   */
   public MemberPattern withFlags(int mask, int value) {
+    int overlap = flagsMask & mask;
+    if ((flagsValue & overlap) != (value & overlap)) {
+      throw new IllegalArgumentException("contradictory access flags for " + this);
+    }
     return new MemberPattern(
         forMethods,
         names,
         prefix,
         suffix,
         null != descriptor ? descriptor : descriptorPattern(),
-        mask,
-        value,
+        flagsMask | mask,
+        flagsValue | (value & mask),
         annotations);
   }
 
   /** Also requires the member to be non-static. */
   public MemberPattern notStatic() {
-    return withFlags(flagsMask | 0x0008, flagsValue & ~0x0008);
+    return withFlags(0x0008, 0);
   }
 
   // anchors used for indexing; a member can only match if its name satisfies them
