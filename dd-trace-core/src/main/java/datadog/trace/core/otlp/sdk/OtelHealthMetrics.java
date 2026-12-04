@@ -243,6 +243,10 @@ final class OtelHealthMetrics extends HealthMetrics {
    * Records the finished export. {@code error.type} is the gRPC status name for a gRPC status
    * failure, {@code timeout} or the exception class name for other exceptions (see {@link
    * ErrorTypes}), the HTTP status code for a non-success response, and {@code _OTHER} otherwise.
+   *
+   * <p>An OTLP partial success counts its rejected items, bounded by {@code itemCount}, as {@code
+   * exported} with {@code error.type=rejected} and the rest without, and its duration carries
+   * {@code error.type=rejected} along with the status code.
    */
   @Override
   public void onExportEnd(
@@ -261,6 +265,7 @@ final class OtelHealthMetrics extends HealthMetrics {
     String errorType = null;
     String grpcStatus = null;
     int httpStatus = 0;
+    long errorItems = itemCount; // items counted under error.type
     if (error instanceof OtlpGrpcStatusException) {
       grpcStatus = ((OtlpGrpcStatusException) error).statusName();
       errorType = grpcStatus;
@@ -274,6 +279,12 @@ final class OtelHealthMetrics extends HealthMetrics {
         if (exporter.grpc()) {
           grpcStatus = GRPC_OK;
         }
+        errorItems = 0;
+        if (response.rejected() > 0) {
+          errorType = ErrorTypes.REJECTED;
+          // a buggy receiver or proxy can over-report, and uncounted payloads have itemCount 0
+          errorItems = Math.min(response.rejected(), itemCount);
+        }
       } else {
         errorType = httpStatus > 0 ? Integer.toString(httpStatus) : ErrorTypes.OTHER;
       }
@@ -281,7 +292,13 @@ final class OtelHealthMetrics extends HealthMetrics {
 
     Attributes outcome =
         errorType == null ? base : base.toBuilder().put(ERROR_TYPE, errorType).build();
-    instruments.exported.recordLong(itemCount, outcome);
+    long acceptedItems = itemCount - errorItems;
+    if (acceptedItems > 0 || errorType == null) {
+      instruments.exported.recordLong(acceptedItems, base);
+    }
+    if (errorType != null) {
+      instruments.exported.recordLong(errorItems, outcome);
+    }
     if (exporter.grpc() && grpcStatus != null) {
       outcome = outcome.toBuilder().put(RPC_STATUS_CODE, grpcStatus).build();
     } else if (!exporter.grpc() && httpStatus > 0) {

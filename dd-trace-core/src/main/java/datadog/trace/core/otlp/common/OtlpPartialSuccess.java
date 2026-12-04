@@ -1,0 +1,361 @@
+package datadog.trace.core.otlp.common;
+
+import static datadog.trace.common.writer.RemoteApi.Response.partialSuccess;
+import static datadog.trace.common.writer.RemoteApi.Response.success;
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+import com.squareup.moshi.JsonReader;
+import datadog.logging.RatelimitedLogger;
+import datadog.trace.common.writer.RemoteApi;
+import java.io.IOException;
+import java.util.concurrent.TimeUnit;
+import javax.annotation.Nullable;
+import okhttp3.ResponseBody;
+import okio.Buffer;
+import okio.BufferedSource;
+import okio.GzipSource;
+import okio.Okio;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The {@code partial_success} of an OTLP export response, read from the body of a successful
+ * response.
+ *
+ * <p>Traces, metrics and logs share its layout: in protobuf, {@code Export*ServiceResponse} field 1
+ * is {@code partial_success}, whose field 1 is the rejected count ({@code int64}) and field 2 the
+ * {@code error_message}. In JSON, {@code partialSuccess} holds {@code rejectedSpans}, {@code
+ * rejectedDataPoints} or {@code rejectedLogRecords}, and {@code errorMessage}.
+ *
+ * <p>Only rejected items make a partial success: a message alone is an OTLP warning, and a negative
+ * count is invalid. Reading never fails an export: an empty, malformed, over-size or undecodable
+ * body reads as no partial success, that is a full success.
+ */
+final class OtlpPartialSuccess {
+  private static final Logger LOGGER = LoggerFactory.getLogger(OtlpPartialSuccess.class);
+
+  /** Separate from the senders' limiter, so recurring rejections can't hide export failures. */
+  private static final RatelimitedLogger RATELIMITED_LOGGER =
+      new RatelimitedLogger(LOGGER, 5, TimeUnit.MINUTES);
+
+  /** The most {@code error_message} characters logged. */
+  static final int MAX_MESSAGE_CHARS = 256;
+
+  /** The most body bytes read, after any decompression; a larger body is ignored. */
+  static final int MAX_BODY_BYTES = 64 * 1024;
+
+  private static final int GRPC_HEADER_BYTES = 5;
+
+  private static final int WIRE_VARINT = 0;
+  private static final int WIRE_FIXED64 = 1;
+  private static final int WIRE_LENGTH_DELIMITED = 2;
+  private static final int WIRE_FIXED32 = 5;
+
+  /** How an export response body is encoded. */
+  enum Format {
+    PROTOBUF,
+    JSON,
+    /** A gRPC length-prefixed protobuf message. */
+    GRPC
+  }
+
+  /** The rejected count, always positive. */
+  final long rejected;
+
+  /**
+   * The receiver's {@code error_message}, made safe to log (see {@link #loggable}); null if none.
+   */
+  @Nullable final String errorMessage;
+
+  OtlpPartialSuccess(long rejected, @Nullable String errorMessage) {
+    this.rejected = rejected;
+    this.errorMessage = loggable(errorMessage);
+  }
+
+  /**
+   * The result of a successful send: a partial success, logged as a rate-limited warning, when the
+   * receiver rejected items, otherwise a full success.
+   */
+  static RemoteApi.Response successResponse(okhttp3.Response response, Format format) {
+    OtlpPartialSuccess partial = read(response, format);
+    if (partial == null) {
+      return success(response.code());
+    }
+    if (partial.errorMessage == null) {
+      RATELIMITED_LOGGER.warn(
+          "OTLP export to {} partially succeeded, {} items rejected",
+          response.request().url(),
+          partial.rejected);
+    } else {
+      RATELIMITED_LOGGER.warn(
+          "OTLP export to {} partially succeeded, {} items rejected: {}",
+          response.request().url(),
+          partial.rejected,
+          partial.errorMessage);
+    }
+    return partialSuccess(response.code(), partial.rejected);
+  }
+
+  /**
+   * Null for a missing or empty message. Otherwise at most {@link #MAX_MESSAGE_CHARS}, with control
+   * characters as spaces: the receiver chooses this text, and it must stay one short log line.
+   */
+  @Nullable
+  static String loggable(@Nullable String message) {
+    if (message == null || message.isEmpty()) {
+      return null;
+    }
+    int length = Math.min(message.length(), MAX_MESSAGE_CHARS);
+    if (length < message.length() && Character.isHighSurrogate(message.charAt(length - 1))) {
+      length--; // don't split a surrogate pair
+    }
+    StringBuilder loggable = new StringBuilder(length + 3);
+    for (int i = 0; i < length; i++) {
+      char c = message.charAt(i);
+      loggable.append(Character.isISOControl(c) ? ' ' : c);
+    }
+    if (length < message.length()) {
+      loggable.append("...");
+    }
+    return loggable.toString();
+  }
+
+  /**
+   * Reads the partial success of a successful response, or returns null when nothing was rejected
+   * or the body can't be read.
+   */
+  @Nullable
+  static OtlpPartialSuccess read(okhttp3.Response response, Format format) {
+    try {
+      byte[] body = readBody(response);
+      if (body == null || body.length == 0) {
+        return null;
+      }
+      switch (format) {
+        case JSON:
+          return decodeJson(body);
+        case GRPC:
+          byte[] message = grpcMessage(body, response.header("grpc-encoding"));
+          return message == null ? null : decodeProtobuf(message);
+        default:
+          return decodeProtobuf(body);
+      }
+    } catch (IOException | RuntimeException e) {
+      LOGGER.debug("Ignoring unreadable OTLP export response from {}", response.request().url(), e);
+      return null;
+    }
+  }
+
+  /**
+   * The body, or null when it's compressed or larger than {@link #MAX_BODY_BYTES}. OkHttp already
+   * decompresses gzip when it asked for it, and then drops {@code Content-Encoding}.
+   */
+  @Nullable
+  private static byte[] readBody(okhttp3.Response response) throws IOException {
+    String encoding = response.header("Content-Encoding");
+    if (encoding != null && !"identity".equalsIgnoreCase(encoding.trim())) {
+      LOGGER.debug("Ignoring OTLP export response with Content-Encoding {}", encoding);
+      return null;
+    }
+    ResponseBody body = response.body();
+    if (body == null) {
+      return null;
+    }
+    return readCapped(body.source());
+  }
+
+  /** Reads at most {@link #MAX_BODY_BYTES}, or returns null when the source holds more. */
+  @Nullable
+  private static byte[] readCapped(BufferedSource source) throws IOException {
+    if (source.request(MAX_BODY_BYTES + 1L)) {
+      LOGGER.debug("Ignoring OTLP export response over {} bytes", MAX_BODY_BYTES);
+      return null;
+    }
+    return source.getBuffer().readByteArray();
+  }
+
+  /**
+   * The message of a gRPC length-prefixed body (a compressed flag byte, then a 4-byte big-endian
+   * length), decompressed when it's gzip; null when it's compressed some other way.
+   */
+  @Nullable
+  static byte[] grpcMessage(byte[] body, @Nullable String grpcEncoding) throws IOException {
+    if (body.length < GRPC_HEADER_BYTES) {
+      throw new IOException("Truncated gRPC message header");
+    }
+    int flag = body[0];
+    long length =
+        ((body[1] & 0xFFL) << 24)
+            | ((body[2] & 0xFF) << 16)
+            | ((body[3] & 0xFF) << 8)
+            | (body[4] & 0xFF);
+    if (length > body.length - GRPC_HEADER_BYTES) {
+      throw new IOException("Truncated gRPC message");
+    }
+    Buffer message = new Buffer().write(body, GRPC_HEADER_BYTES, (int) length);
+    if (flag == 0) {
+      return message.readByteArray();
+    }
+    if (flag != 1) {
+      throw new IOException("Invalid gRPC compressed flag " + flag);
+    }
+    if (grpcEncoding == null || !"gzip".equalsIgnoreCase(grpcEncoding.trim())) {
+      LOGGER.debug("Ignoring OTLP export response with grpc-encoding {}", grpcEncoding);
+      return null;
+    }
+    try (BufferedSource gunzipped = Okio.buffer(new GzipSource(message))) {
+      return readCapped(gunzipped);
+    }
+  }
+
+  /** Decodes field 1 ({@code partial_success}) of an {@code Export*ServiceResponse}. */
+  @Nullable
+  static OtlpPartialSuccess decodeProtobuf(byte[] bytes) throws IOException {
+    ProtoReader response = new ProtoReader(bytes, 0, bytes.length);
+    long rejected = 0;
+    String errorMessage = null;
+    while (response.hasMore()) {
+      int tag = response.readTag();
+      if (tag >>> 3 != 1 || (tag & 7) != WIRE_LENGTH_DELIMITED) {
+        response.skip(tag & 7);
+        continue;
+      }
+      // repeated occurrences of a message field merge, and the last scalar value wins
+      int length = response.readLength();
+      ProtoReader partialSuccess = new ProtoReader(bytes, response.pos, response.pos + length);
+      response.pos += length;
+      while (partialSuccess.hasMore()) {
+        int field = partialSuccess.readTag();
+        if (field == (1 << 3 | WIRE_VARINT)) {
+          rejected = partialSuccess.readVarint();
+        } else if (field == (2 << 3 | WIRE_LENGTH_DELIMITED)) {
+          int messageLength = partialSuccess.readLength();
+          errorMessage = new String(bytes, partialSuccess.pos, messageLength, UTF_8);
+          partialSuccess.pos += messageLength;
+        } else {
+          partialSuccess.skip(field & 7);
+        }
+      }
+    }
+    return rejected > 0 ? new OtlpPartialSuccess(rejected, errorMessage) : null;
+  }
+
+  /**
+   * Decodes {@code partialSuccess} of a JSON export response. The rejected count is an {@code
+   * int64}, which proto JSON writes as a string; a number is accepted too.
+   */
+  @Nullable
+  static OtlpPartialSuccess decodeJson(byte[] bytes) throws IOException {
+    try (JsonReader reader = JsonReader.of(new Buffer().write(bytes))) {
+      long rejected = 0;
+      String errorMessage = null;
+      reader.beginObject();
+      while (reader.hasNext()) {
+        String name = reader.nextName();
+        if (!"partialSuccess".equals(name) || reader.peek() != JsonReader.Token.BEGIN_OBJECT) {
+          reader.skipValue();
+          continue;
+        }
+        reader.beginObject();
+        while (reader.hasNext()) {
+          String field = reader.nextName();
+          if (reader.peek() == JsonReader.Token.NULL) {
+            reader.skipValue();
+          } else if (isRejectedCount(field)) {
+            rejected = reader.nextLong(); // accepts a number or a numeric string
+          } else if ("errorMessage".equals(field)) {
+            errorMessage = reader.nextString();
+          } else {
+            reader.skipValue();
+          }
+        }
+        reader.endObject();
+      }
+      reader.endObject();
+      return rejected > 0 ? new OtlpPartialSuccess(rejected, errorMessage) : null;
+    }
+  }
+
+  /** OTLP/JSON uses lowerCamelCase keys only, so the proto field names aren't accepted. */
+  private static boolean isRejectedCount(String name) {
+    return "rejectedSpans".equals(name)
+        || "rejectedDataPoints".equals(name)
+        || "rejectedLogRecords".equals(name);
+  }
+
+  /** Reads protobuf wire format from {@code bytes[pos..limit)}. */
+  private static final class ProtoReader {
+    private final byte[] bytes;
+    private final int limit;
+    int pos;
+
+    ProtoReader(byte[] bytes, int pos, int limit) {
+      this.bytes = bytes;
+      this.pos = pos;
+      this.limit = limit;
+    }
+
+    boolean hasMore() {
+      return pos < limit;
+    }
+
+    int readTag() throws IOException {
+      long tag = readVarint();
+      if (tag >>> 3 == 0 || tag >>> 3 > 0x1FFFFFFF) {
+        throw new IOException("Invalid protobuf tag " + tag);
+      }
+      return (int) tag;
+    }
+
+    long readVarint() throws IOException {
+      long value = 0;
+      for (int shift = 0; shift < 64; shift += 7) {
+        if (pos >= limit) {
+          throw new IOException("Truncated protobuf varint");
+        }
+        byte b = bytes[pos++];
+        value |= (long) (b & 0x7F) << shift;
+        if (b >= 0) {
+          return value;
+        }
+      }
+      throw new IOException("Malformed protobuf varint");
+    }
+
+    /** Reads a length prefix that fits in what's left. */
+    int readLength() throws IOException {
+      long length = readVarint();
+      if (length < 0 || length > limit - pos) {
+        throw new IOException("Truncated protobuf field of length " + length);
+      }
+      return (int) length;
+    }
+
+    void skip(int wireType) throws IOException {
+      switch (wireType) {
+        case WIRE_VARINT:
+          readVarint();
+          return;
+        case WIRE_FIXED64:
+          advance(8);
+          return;
+        case WIRE_LENGTH_DELIMITED:
+          int length = readLength(); // before reading pos: the prefix moves it
+          pos += length;
+          return;
+        case WIRE_FIXED32:
+          advance(4);
+          return;
+        default: // groups are deprecated and unused by OTLP
+          throw new IOException("Unsupported protobuf wire type " + wireType);
+      }
+    }
+
+    private void advance(int count) throws IOException {
+      if (count > limit - pos) {
+        throw new IOException("Truncated protobuf field");
+      }
+      pos += count;
+    }
+  }
+}
