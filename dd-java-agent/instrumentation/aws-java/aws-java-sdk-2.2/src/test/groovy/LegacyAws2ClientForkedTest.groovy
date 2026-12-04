@@ -156,7 +156,7 @@ class LegacyAws2ClientForkedTest extends InstrumentationSpecification {
               "aws.stream.name" "somestream"
               "streamname" "somestream"
             }
-            urlTags("${server.address}${Aws2ClientTest.awsSpanPath(service, path)}", server.lastRequest.headers.get("X-Amz-Target") ? null : ExpectedQueryParams.getExpectedQueryParams(operation))
+            urlTags("${server.address}${Aws2ClientTest.awsSpanPath(service, path)}", Aws2ClientTest.isJsonProtocol(server.lastRequest) ? null : ExpectedQueryParams.getExpectedQueryParams(operation))
             defaultTags()
           }
         }
@@ -298,7 +298,7 @@ class LegacyAws2ClientForkedTest extends InstrumentationSpecification {
               "aws.stream.name" "somestream"
               "streamname" "somestream"
             }
-            urlTags("${server.address}${Aws2ClientTest.awsSpanPath(service, path)}", server.lastRequest.headers.get("X-Amz-Target") ? null : ExpectedQueryParams.getExpectedQueryParams(operation))
+            urlTags("${server.address}${Aws2ClientTest.awsSpanPath(service, path)}", Aws2ClientTest.isJsonProtocol(server.lastRequest) ? null : ExpectedQueryParams.getExpectedQueryParams(operation))
             defaultTags()
           }
         }

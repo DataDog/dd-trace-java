@@ -71,9 +71,14 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
   private static final StaticCredentialsProvider CREDENTIALS_PROVIDER = StaticCredentialsProvider
   .create(AwsBasicCredentials.create("my-access-key", "my-secret-key"))
 
-  // SDK 2.21.18+ calls SQS with the JSON protocol: reply with the fields of the XML body as JSON
+  // AWS JSON protocol requests (for example SQS since SDK 2.21.18) send application/x-amz-json-1.x
+  static boolean isJsonProtocol(request) {
+    request.getHeader("Content-Type")?.startsWith("application/x-amz-json")
+  }
+
+  // Reply to a JSON protocol request with the fields of the row's XML body as JSON
   static void reply(request, response, String body) {
-    if (request.getHeader("X-Amz-Target")?.startsWith("AmazonSQS")) {
+    if (isJsonProtocol(request) && body.trim().startsWith("<")) {
       def fields = new XmlSlurper().parseText(body).depthFirst().findAll { it.children().size() == 0 }.collectEntries { [it.name(), it.text()] }
       response.status(200).addHeader("x-amzn-RequestId", fields.RequestId).send(JsonOutput.toJson(fields))
     } else {
@@ -215,7 +220,7 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
               peerServiceFrom("aws.stream.name")
               checkPeerService = true
             }
-            urlTags("${server.address}${Aws2ClientTest.awsSpanPath(service, path)}", server.lastRequest.headers.get("X-Amz-Target") ? null : ExpectedQueryParams.getExpectedQueryParams(operation))
+            urlTags("${server.address}${Aws2ClientTest.awsSpanPath(service, path)}", Aws2ClientTest.isJsonProtocol(server.lastRequest) ? null : ExpectedQueryParams.getExpectedQueryParams(operation))
             if (service == "Sqs" && operation in ["SendMessage", "SendMessageBatch", "DeleteMessage", "DeleteMessageBatch"]) {
               // this is a corner case. The issues is that the aws integration should not set the service name
               // but it's doing it.
@@ -523,7 +528,7 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
               peerServiceFrom("aws.stream.name")
               checkPeerService = true
             }
-            urlTags("${server.address}${Aws2ClientTest.awsSpanPath(service, path)}", server.lastRequest.headers.get("X-Amz-Target") ? null : ExpectedQueryParams.getExpectedQueryParams(operation))
+            urlTags("${server.address}${Aws2ClientTest.awsSpanPath(service, path)}", Aws2ClientTest.isJsonProtocol(server.lastRequest) ? null : ExpectedQueryParams.getExpectedQueryParams(operation))
             if (service == "Sqs" && operation in ["SendMessage", "SendMessageBatch", "DeleteMessage", "DeleteMessageBatch"]) {
               // this is a corner case. The issues is that the aws integration should not set the service name
               // but it's doing it.
@@ -765,7 +770,7 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
               "streamname" "test-stream"
             }
 
-            urlTags("${server.address}${Aws2ClientTest.awsSpanPath(service, path)}", server.lastRequest.headers.get("X-Amz-Target") ? null : ExpectedQueryParams.getExpectedQueryParams(operation))
+            urlTags("${server.address}${Aws2ClientTest.awsSpanPath(service, path)}", Aws2ClientTest.isJsonProtocol(server.lastRequest) ? null : ExpectedQueryParams.getExpectedQueryParams(operation))
 
             // Test specific peer service assertions in serverless
             "peer.service" "${server.address.host}:${server.address.port}"
