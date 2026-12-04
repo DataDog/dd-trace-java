@@ -24,7 +24,7 @@ collapse_gradle_stacktraces() (
       if (bytes <= limit) {
         if (!section_bytes) {
           section = prefix "_" ++count
-          printf "\033[0Ksection_start:%s:%s[collapsed=true]\r\033[0K\033[31mGRADLE STACKTRACE\033[39m\n", timestamp, section
+          printf "\033[0Ksection_start:%s:%s[collapsed=true]\r\033[0K\033[1;31mGRADLE STACKTRACE\033[0m (click to expand or collapse)\n", timestamp, section
         }
         section_bytes += bytes
       }
