@@ -365,6 +365,46 @@ class TestSuiteSlotShardingTest : GradleFixture() {
     assertThat(counts).containsExactly(2, 2, 2, 2)
   }
 
+  @Test
+  fun `excluded finalizer tasks do not break task graph traversal`() {
+    setupAggregate("plain", "split")
+    writeFile(
+      "plain/build.gradle.kts",
+      """
+      plugins { java }
+
+      val cleanup = tasks.register("cleanup")
+      tasks.test {
+        actions.clear()
+        doLast { println("EXECUTED " + path) }
+        finalizedBy(cleanup)
+      }
+      tasks.register("allTests") { dependsOn(tasks.test) }
+      """,
+    )
+    writeFile(
+      "split/build.gradle.kts",
+      """
+      plugins { java }
+
+      val cleanup = tasks.register("cleanup")
+      val extraSuite = recordingTest("extraTest", sourceSets.test.get()) { finalizedBy(cleanup) }
+      tasks.test {
+        actions.clear()
+        doLast { println("EXECUTED " + path) }
+      }
+      tasks.register("allTests") { dependsOn(tasks.test, extraSuite) }
+      """ + recordingTestHelper,
+    )
+    writeJavaSource("Sample", "class Sample {}", "test", "plain")
+    writeJavaSource("Sample", "class Sample {}", "test", "split")
+
+    assertThat(executedTests(run("ciTest", "-x", "cleanup", "-Pslot=1/2")))
+      .containsExactlyInAnyOrder(":plain:test", ":split:extraTest")
+    assertThat(executedTests(run("ciTest", "-x", "cleanup", "-Pslot=2/2")))
+      .containsExactly(":split:test")
+  }
+
   @TableTest(
     """
     Scenario                    | Slot

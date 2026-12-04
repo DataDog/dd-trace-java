@@ -183,7 +183,7 @@ internal class TestSharding(val slot: Slot?, objects: ObjectFactory) {
     val testsReached = mutableMapOf<Task, Set<Test>>()
     fun linkedTests(task: Task): Set<Test> {
       val tests = linkedSetOf<Test>()
-      for (next in graph.getDependencies(task) + task.finalizedBy.getDependencies(task)) {
+      for (next in graph.scheduledNeighbors(task)) {
         if (next is Test) {
           tests.add(next)
         } else {
@@ -231,11 +231,14 @@ private fun collectSameProjectTests(
     if (task is Test && task.project.path == projectPath) {
       out.add(task.path)
     }
-    for (next in graph.getDependencies(task) + task.finalizedBy.getDependencies(task)) {
+    for (next in graph.scheduledNeighbors(task)) {
       pending.add(next)
     }
   }
 }
+
+/** Scheduled dependencies and finalizers of [task] present in this execution graph. */
+private fun TaskExecutionGraph.scheduledNeighbors(task: Task): List<Task> = (getDependencies(task) + task.finalizedBy.getDependencies(task)).filter(::hasTask)
 
 /** Memoized walk through non-Test tasks; a cycle contributes nothing. */
 private fun testsReachedThrough(task: Task, memo: MutableMap<Task, Set<Test>>, linkedTests: (Task) -> Set<Test>): Set<Test> = memo[task] ?: run {
