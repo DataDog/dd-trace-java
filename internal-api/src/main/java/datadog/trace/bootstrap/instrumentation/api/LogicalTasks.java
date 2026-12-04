@@ -76,11 +76,27 @@ public final class LogicalTasks implements LogicalTaskApi {
   private static final ClassValue<String> TASK_TYPES =
       GenericClassValue.of(type -> normalizeTypeName(type.getName()));
 
+  private static final String COROUTINES_PACKAGE = "kotlinx.coroutines.";
+
   private static final ClassValue<Boolean> INLINE_TYPES =
       GenericClassValue.of(type ->
           (ForkJoinTask.class.isAssignableFrom(type)
                   && type.getName().startsWith("java.util.stream."))
-              || type.getName().startsWith(VIRTUAL_THREAD_LAMBDA));
+              || type.getName().startsWith(VIRTUAL_THREAD_LAMBDA)
+              || isCoroutineDispatchUnit(type.getName()));
+
+  /**
+   * What a coroutine dispatcher runs to start or resume a coroutine, or to drain its queue (see
+   * {@link #runsInline}). Releases differ in package and in the drain: {@code LimitedDispatcher}
+   * itself before 1.8, its {@code Worker} after.
+   */
+  private static boolean isCoroutineDispatchUnit(String name) {
+    return name.startsWith(COROUTINES_PACKAGE)
+        && (name.endsWith(".DispatchedContinuation")
+            || name.endsWith(".CancellableContinuationImpl")
+            || name.endsWith(".LimitedDispatcher")
+            || name.endsWith(".LimitedDispatcher$Worker"));
+  }
 
   /**
    * Runnables that deliver a remote call's callbacks on the application's executor: the drain of
@@ -480,8 +496,8 @@ public final class LogicalTasks implements LogicalTaskApi {
    * unknown: it waits on the remote service, not in a queue. Its callbacks run in it ({@link
    * #attachRemoteCall}).
    *
-   * @return the call task, inline past its parent's child cap; {@code null} when {@code context} is
-   *     not of a live sampled trace or the trace records no more tasks
+   * @return the call task, a member of its parent's summary task past the child cap; {@code null}
+   *     when {@code context} is not of a live sampled trace or the trace records no more tasks
    */
   @Nullable
   public static LogicalTask forkRemoteCall(Context context, String taskType) {
@@ -513,6 +529,50 @@ public final class LogicalTasks implements LogicalTaskApi {
    */
   public static ContextScope attachRemoteCall(AgentSpan span, LogicalTask call) {
     return Context.current().with(span).with(LogicalTask.CONTEXT_KEY, call).attach();
+  }
+
+  /**
+   * Forks the task of a unit of work that the task of {@code context} launches (a coroutine): a
+   * FORK edge from that task, named after {@code type}. It is ready now: it queues on a dispatcher.
+   *
+   * @return the task, a member of its parent's summary task past the child cap; {@code null} when
+   *     {@code context} is not of a live sampled trace or the trace records no more tasks
+   */
+  @Nullable
+  public static LogicalTask forkTask(Context context, Class<?> type) {
+    LogicalTasks engine = active();
+    LogicalTraceState trace = engine != null ? traceOf(context) : null;
+    if (trace == null || trace.isExpired()) {
+      return null;
+    }
+    LogicalTask task = engine.fork(context, trace);
+    if (task != null) {
+      task.describeAs(taskType(type));
+    }
+    return task;
+  }
+
+  /**
+   * The calling thread resumes {@code awaiter}, a task that was suspended waiting for an event. A
+   * COMPLETE edge from the calling task, when it is of the same trace and not the awaiter itself.
+   * With {@code queued}, the awaiter's dispatcher will queue it: its readiness is stamped now.
+   */
+  public static void resume(LogicalTask awaiter, boolean queued) {
+    LogicalTask current = mayRunSampledTask() ? currentTask() : null;
+    if (current != null && current.trace() == awaiter.trace()) {
+      int from = current.id();
+      int to = awaiter.id();
+      if (from == to) {
+        // a resume by the coroutine itself: its segment is open, so it neither queues nor waits
+        return;
+      }
+      if (from != 0 && to != 0) {
+        awaiter.trace().emitEdge(from, to, LogicalTaskSink.COMPLETE);
+      }
+    }
+    if (queued) {
+      awaiter.markReady();
+    }
   }
 
   /**
@@ -634,6 +694,14 @@ public final class LogicalTasks implements LogicalTaskApi {
         task.deferReady();
       }
     }
+  }
+
+  /**
+   * Marks the readiness of {@code task} unknown until it is stamped again: after a run of a task
+   * that suspends, its next segment waited on inputs, not in a queue.
+   */
+  public static void deferReady(LogicalTask task) {
+    task.deferReady();
   }
 
   /**
@@ -1036,8 +1104,8 @@ public final class LogicalTasks implements LogicalTaskApi {
 
   /**
    * Stream subtasks are one logical step: they run under the task that started the stream. So are
-   * the virtual-thread scheduler's own continuations (mount, unpark): the virtual thread's task
-   * records the work they run.
+   * the virtual-thread scheduler's own continuations (mount, unpark) and a coroutine dispatcher's
+   * units: the virtual thread's or coroutine's own task records the work they run.
    */
   static boolean runsInline(Class<?> type) {
     return INLINE_TYPES.get(type);

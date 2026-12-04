@@ -265,6 +265,19 @@ public final class LogicalTask {
     }
   }
 
+  /** Names a pending task {@code type} and records it, whatever object it stands for. */
+  void describeAs(String type) {
+    if (id != PENDING) {
+      return;
+    }
+    synchronized (this) {
+      if (id == PENDING) {
+        taskType = type;
+        mint();
+      }
+    }
+  }
+
   /**
    * Names a pending task as the remote call {@code type} and records it. Its readiness is unknown:
    * the call waits on the remote service, not in a queue.

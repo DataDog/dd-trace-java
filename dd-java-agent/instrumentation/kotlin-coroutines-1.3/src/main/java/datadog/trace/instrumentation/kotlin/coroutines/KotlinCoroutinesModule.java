@@ -31,6 +31,9 @@ public class KotlinCoroutinesModule extends InstrumenterModule.ContextTracking {
         new CoroutineInstrumentation(),
         new LazyCoroutineInstrumentation(),
         new CoroutineFlowInstrumentation(),
-        new CoroutineFlowContextCheckInstrumentation());
+        new CoroutineFlowContextCheckInstrumentation(),
+        // listed whether or not CPA is on: the agent build indexes this list
+        new CancellableContinuationInstrumentation(),
+        new TimerTaskInstrumentation());
   }
 }
