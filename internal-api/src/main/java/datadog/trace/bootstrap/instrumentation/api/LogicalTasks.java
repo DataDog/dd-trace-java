@@ -687,6 +687,29 @@ public final class LogicalTasks implements LogicalTaskApi {
   }
 
   /**
+   * Forks the task of one tick of a periodic task that the task of {@code owner} scheduled (a FORK
+   * edge from it, named after {@code tick}) and attaches it with the span of {@code owner}. The
+   * tick is ready now: the scheduler's thread runs it when its time comes.
+   *
+   * @return the scope of the tick, to close when it ends; {@code null} when {@code owner} is not of
+   *     a live sampled trace, its root finished, or the trace records no more tasks
+   */
+  @Nullable
+  public static ContextScope forkTick(Context owner, Object tick) {
+    LogicalTasks engine = active();
+    LogicalTraceState trace = engine != null ? traceOf(owner) : null;
+    if (trace == null || trace.isExpired() || trace.isEnded()) {
+      return null;
+    }
+    LogicalTask task = engine.fork(owner, trace);
+    if (task == null) {
+      return null;
+    }
+    task.describe(TaskWrapper.getUnwrappedType(tick));
+    return owner.with(LogicalTask.CONTEXT_KEY, task).attach();
+  }
+
+  /**
    * The calling thread resumes {@code awaiter}, a task that was suspended waiting for an event. A
    * COMPLETE edge from the calling task, when it is of the same trace and not the awaiter itself.
    * With {@code queued}, the awaiter's dispatcher will queue it: its readiness is stamped now.

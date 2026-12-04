@@ -17,6 +17,8 @@ import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.PeriodicTick;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.matcher.ElementMatcher;
@@ -179,7 +181,7 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
     transformer.applyAdvice(
         namedOneOf("scheduleAtFixedRate", "scheduleWithFixedDelay")
             .and(isDeclaredBy(named("java.util.concurrent.ScheduledThreadPoolExecutor"))),
-        advice);
+        getClass().getName() + "$DisablePeriodicAdvice");
     transformer.applyAdvice(
         named("start").and(isDeclaredBy(named("rx.internal.util.ObjectPool"))), advice);
     transformer.applyAdvice(
@@ -270,6 +272,32 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
     transformer.applyAdvice(
         named("connect").and(isDeclaredBy(named("com.linecorp.armeria.client.HttpChannelPool"))),
         advice);
+  }
+
+  /**
+   * {@link DisableAsyncAdvice} for the periodic schedule methods, which also gives each run of a
+   * task scheduled from a sampled CPA task a CPA task of its own, see {@link PeriodicTick}.
+   */
+  public static class DisablePeriodicAdvice {
+
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static boolean before(@Advice.Argument(value = 0, readOnly = false) Runnable command) {
+      if (LogicalTasks.CONFIGURED) {
+        command = PeriodicTick.wrapIfSampled(command);
+      }
+      if (isContextCaptureEnabled()) {
+        setContextCaptureEnabled(false);
+        return true;
+      }
+      return false;
+    }
+
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void after(@Advice.Enter boolean wasDisabled) {
+      if (wasDisabled) {
+        setContextCaptureEnabled(true);
+      }
+    }
   }
 
   public static class DisableAsyncAdvice {
