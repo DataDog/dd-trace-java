@@ -155,7 +155,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_SCOPE_DEPTH_LIMIT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SCOPE_ITERATION_KEEP_ALIVE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SECURE_RANDOM;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SERVICE_DISCOVERY_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_SERVICE_NAME;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SERVLET_ROOT_CONTEXT_SERVICE_NAME;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SPARK_APP_NAME_AS_SERVICE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SPARK_TASK_HISTOGRAM_ENABLED;
@@ -212,7 +211,6 @@ import static datadog.trace.api.DDTags.PID_TAG;
 import static datadog.trace.api.DDTags.RUNTIME_ID_TAG;
 import static datadog.trace.api.DDTags.RUNTIME_VERSION_TAG;
 import static datadog.trace.api.DDTags.SCHEMA_VERSION_TAG_KEY;
-import static datadog.trace.api.DDTags.SERVICE;
 import static datadog.trace.api.DDTags.SERVICE_TAG;
 import static datadog.trace.api.Platform.isNativeImageBuilder;
 import static datadog.trace.api.aiguard.AIGuardConfig.AI_GUARD_CONFIG_DESC;
@@ -401,13 +399,10 @@ import static datadog.trace.api.config.GeneralConfig.INSTRUMENTATION_SOURCE;
 import static datadog.trace.api.config.GeneralConfig.JDK_SOCKET_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.LOG_LEVEL;
 import static datadog.trace.api.config.GeneralConfig.PERF_METRICS_ENABLED;
-import static datadog.trace.api.config.GeneralConfig.PRIMARY_TAG;
 import static datadog.trace.api.config.GeneralConfig.PROCESS_TAGS_MAPPING;
 import static datadog.trace.api.config.GeneralConfig.RUNTIME_ID_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.RUNTIME_METRICS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.RUNTIME_METRICS_RUNTIME_ID_ENABLED;
-import static datadog.trace.api.config.GeneralConfig.SERVICE_NAME;
-import static datadog.trace.api.config.GeneralConfig.SERVICE_NAME_SET_BY_USER;
 import static datadog.trace.api.config.GeneralConfig.SSI_INJECTION_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.SSI_INJECTION_FORCE;
 import static datadog.trace.api.config.GeneralConfig.STACK_TRACE_LENGTH_LIMIT;
@@ -741,6 +736,7 @@ import static datadog.trace.api.config.TracerConfig.WRITER_BAGGAGE_INJECT;
 import static datadog.trace.api.config.TracerConfig.WRITER_LINKS_INJECT;
 import static datadog.trace.api.config.TracerConfig.WRITER_TYPE;
 import static datadog.trace.api.intake.IntakeConfig.INTAKE_CONFIG_DESC;
+import static datadog.trace.api.service.ServiceIdentityConfig.SERVICE_IDENTITY_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.DD_INTAKE_WRITER_TYPE;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.LOGGING_WRITER_TYPE;
@@ -765,6 +761,7 @@ import datadog.trace.api.config.GeneralConfig;
 import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.api.config.ProfilingConfig;
 import datadog.trace.api.config.TracerConfig;
+import datadog.trace.api.env.CapturedEnvironment;
 import datadog.trace.api.iast.IastContext;
 import datadog.trace.api.iast.IastDetectionMode;
 import datadog.trace.api.iast.telemetry.Verbosity;
@@ -774,11 +771,12 @@ import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.api.profiling.ProfilingEnablement;
 import datadog.trace.api.rum.RumInjectorConfig;
 import datadog.trace.api.rum.RumInjectorConfig.PrivacyLevel;
+import datadog.trace.api.service.ServiceIdentityConfig;
+import datadog.trace.api.service.ServiceNaming;
 import datadog.trace.api.telemetry.ConfigInversionMetricCollectorImpl;
 import datadog.trace.api.telemetry.ConfigInversionMetricCollectorProvider;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorImpl;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorProvider;
-import datadog.trace.bootstrap.config.provider.CapturedEnvironmentConfigSource;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
@@ -920,8 +918,11 @@ public class Config {
   /** The API key of the legacy profiling settings, used when the intake settings have none. */
   private final String legacyProfilingApiKey;
 
-  private final String serviceName;
-  private final boolean serviceNameSetByUser;
+  private final ServiceIdentityConfig identity;
+
+  /** The service naming, created on first use in the native image builder, else at creation. */
+  @Nullable private ServiceNaming serviceNaming;
+
   private final String rootContextServiceName;
   private final boolean integrationSynapseLegacyOperationName;
   private final String writerType;
@@ -952,7 +953,10 @@ public class Config {
   private final Map<String, String> processTagsMapping;
   private final Map<String, String> peerServiceMapping;
   private final Map<String, String> serviceMapping;
-  private final Map<String, String> tags;
+
+  /** The global tags read with the experimental {@code DD_TAGS} format, or {@code null}. */
+  @Nullable private final Map<String, String> experimentalGlobalTags;
+
   private final Map<String, String> spanTags;
   private final Map<String, String> jmxTags;
   private final Map<String, String> requestHeaderTags;
@@ -1429,7 +1433,6 @@ public class Config {
 
   private String env;
   private String version;
-  private final String primaryTag;
 
   private final ConfigProvider configProvider;
 
@@ -1531,17 +1534,10 @@ public class Config {
 
     this.intake = source.load(INTAKE_CONFIG_DESC);
 
-    String userProvidedServiceName =
-        configProvider.getStringExcludingSource(
-            SERVICE, null, CapturedEnvironmentConfigSource.class, SERVICE_NAME);
-
-    if (userProvidedServiceName == null) {
-      serviceNameSetByUser = false;
-      serviceName = configProvider.getString(SERVICE, DEFAULT_SERVICE_NAME, SERVICE_NAME);
-    } else {
-      // might be an auto-detected name propagated from instrumented parent process
-      serviceNameSetByUser = configProvider.getBoolean(SERVICE_NAME_SET_BY_USER, true);
-      serviceName = userProvidedServiceName;
+    this.identity = source.load(SERVICE_IDENTITY_CONFIG_DESC);
+    // The native image builder cannot read the service identity, which is a runtime one
+    if (!isNativeImageBuilder()) {
+      this.serviceNaming = newServiceNaming();
     }
 
     rootContextServiceName =
@@ -1739,23 +1735,18 @@ public class Config {
         configProvider.getBoolean(TRACE_RESOLVER_ENABLED, DEFAULT_TRACE_RESOLVER_ENABLED);
     serviceMapping = configProvider.getMergedMap(SERVICE_MAPPING);
 
-    {
+    if (experimentalFeaturesEnabled.contains("DD_TAGS")) {
+      // TODO Read the experimental DD_TAGS format in ServiceIdentityConfig, once a group can pick
+      //  the format of a map from another key.
       final Map<String, String> tags = new HashMap<>(configProvider.getMergedMap(GLOBAL_TAGS));
-      if (experimentalFeaturesEnabled.contains("DD_TAGS")) {
-        tags.putAll(configProvider.getMergedTagsMap(TRACE_TAGS, TAGS));
-      } else {
-        tags.putAll(configProvider.getMergedMap(TRACE_TAGS, TAGS));
-      }
-      if (serviceNameSetByUser) { // prioritize service name set by DD_SERVICE over DD_TAGS config
-        tags.remove("service");
-      }
-      this.tags = getMapWithPropertiesDefinedByEnvironment(tags, ENV, VERSION);
+      tags.putAll(configProvider.getMergedTagsMap(TRACE_TAGS, TAGS));
+      experimentalGlobalTags = getMapWithPropertiesDefinedByEnvironment(tags, ENV, VERSION);
+    } else {
+      experimentalGlobalTags = null;
     }
 
     spanTags = configProvider.getMergedMap(SPAN_TAGS);
     jmxTags = configProvider.getMergedMap(JMX_TAGS);
-
-    primaryTag = configProvider.getString(PRIMARY_TAG);
 
     if (isEnabled(false, HEADER_TAGS, ".legacy.parsing.enabled")) {
       requestHeaderTags = configProvider.getMergedMap(HEADER_TAGS);
@@ -2790,8 +2781,7 @@ public class Config {
     llmObsAgentlessEnabled =
         configProvider.getBoolean(LLMOBS_AGENTLESS_ENABLED, DEFAULT_LLM_OBS_AGENTLESS_ENABLED);
     final String tempLlmObsMlApp = configProvider.getString(LLMOBS_ML_APP);
-    llmObsMlApp =
-        tempLlmObsMlApp == null || tempLlmObsMlApp.isEmpty() ? serviceName : tempLlmObsMlApp;
+    llmObsMlApp = tempLlmObsMlApp == null || tempLlmObsMlApp.isEmpty() ? null : tempLlmObsMlApp;
     // Fall back to "sample everything" rather than clamping
     final double configuredLlmObsSampleRate =
         configProvider.getDouble(LLMOBS_SAMPLE_RATE, DEFAULT_LLM_OBS_SAMPLE_RATE);
@@ -3381,10 +3371,10 @@ public class Config {
         configProvider.getLong(
             TRACE_POST_PROCESSING_TIMEOUT, DEFAULT_TRACE_POST_PROCESSING_TIMEOUT);
 
-    if (isLlmObsEnabled()) {
+    if (isLlmObsEnabled() && !isNativeImageBuilder()) {
       log.debug(
           "LLM Observability enabled for ML app {}, agentless mode {}",
-          llmObsMlApp,
+          getLlmObsMlApp(),
           llmObsAgentlessEnabled);
     }
 
@@ -3669,12 +3659,40 @@ public class Config {
     return HostNameHolder::getHostName;
   }
 
+  /**
+   * Returns the service name: the configured one, else the detected one, else the default.
+   *
+   * @return the service name
+   * @deprecated Use {@link ServiceNaming#serviceName()}.
+   */
+  @Deprecated
   public String getServiceName() {
-    return serviceName;
+    return serviceNaming().serviceName();
   }
 
+  /**
+   * Tells whether the user set the service name.
+   *
+   * @return {@code true} if the user set the service name
+   * @deprecated Use {@link ServiceIdentityConfig#serviceNameSetByUser()}.
+   */
+  @Deprecated
   public boolean isServiceNameSetByUser() {
-    return serviceNameSetByUser;
+    return this.identity.serviceNameSetByUser();
+  }
+
+  private ServiceNaming serviceNaming() {
+    // Racy but safe: the service naming is immutable and gives the same values on every thread.
+    ServiceNaming serviceNaming = this.serviceNaming;
+    if (serviceNaming == null) {
+      serviceNaming = newServiceNaming();
+      this.serviceNaming = serviceNaming;
+    }
+    return serviceNaming;
+  }
+
+  private ServiceNaming newServiceNaming() {
+    return new ServiceNaming(this.identity, CapturedEnvironment.get(), ConfigCollector.get());
   }
 
   public String getRootContextServiceName() {
@@ -4655,7 +4673,7 @@ public class Config {
   }
 
   public String getLlmObsMlApp() {
-    return llmObsMlApp;
+    return llmObsMlApp != null ? llmObsMlApp : getServiceName();
   }
 
   /**
@@ -5614,7 +5632,7 @@ public class Config {
         getRuntimeId(),
         reportHostName ? getHostName() : "",
         getEnv(),
-        serviceName,
+        getServiceName(),
         getVersion(),
         LANGUAGE_TAG_VALUE);
   }
@@ -5638,8 +5656,15 @@ public class Config {
     return override != null ? override : SystemProperties.get(systemProperty);
   }
 
+  /**
+   * Returns the primary tag.
+   *
+   * @return the primary tag, or {@code null} if none is configured
+   * @deprecated Use {@link ServiceIdentityConfig#primaryTag()}.
+   */
+  @Deprecated
   public String getPrimaryTag() {
-    return primaryTag;
+    return this.identity.primaryTag();
   }
 
   public Set<String> getMetricsIgnoredResources() {
@@ -5698,7 +5723,7 @@ public class Config {
     // service name set here instead of getRuntimeTags because apm already manages the service tag
     // and may chose to override it.
     // Additionally, infra/JMX metrics require `service` rather than APM's `service.name` tag
-    result.put(SERVICE_TAG, serviceName);
+    result.put(SERVICE_TAG, getServiceName());
     return Collections.unmodifiableMap(result);
   }
 
@@ -5717,7 +5742,7 @@ public class Config {
     result.putAll(runtimeTags);
     // service name set here instead of getRuntimeTags because apm already manages the service tag
     // and may chose to override it.
-    result.put(SERVICE_TAG, serviceName);
+    result.put(SERVICE_TAG, getServiceName());
     result.put(LANGUAGE_TAG_KEY, LANGUAGE_TAG_VALUE);
     result.put(RUNTIME_VERSION_TAG, runtimeVersion);
     if (azureAppServices) {
@@ -5743,7 +5768,7 @@ public class Config {
     result.putAll(runtimeTags);
     // service name set here instead of getRuntimeTags because apm already manages the service tag
     // and may chose to override it.
-    result.put(SERVICE_TAG, serviceName);
+    result.put(SERVICE_TAG, getServiceName());
     result.put(LANGUAGE_TAG_KEY, LANGUAGE_TAG_VALUE);
     result.put(VERSION, getVersion());
     result.put(ENV, getEnv());
@@ -5781,7 +5806,16 @@ public class Config {
    * version of this setting if new (dd.tags) version has not been specified.
    */
   public Map<String, String> getGlobalTags() {
-    return tags;
+    Map<String, String> tags = this.experimentalGlobalTags;
+    if (tags == null) {
+      return this.identity.tags();
+    }
+    if (!isServiceNameSetByUser() || !tags.containsKey(SERVICE_TAG)) {
+      return tags;
+    }
+    Map<String, String> withoutService = new HashMap<>(tags);
+    withoutService.remove(SERVICE_TAG);
+    return Collections.unmodifiableMap(withoutService);
   }
 
   /**
@@ -6866,11 +6900,6 @@ public class Config {
         + ", hostName='"
         + getHostName()
         + '\''
-        + ", serviceName='"
-        + serviceName
-        + '\''
-        + ", serviceNameSetByUser="
-        + serviceNameSetByUser
         + ", rootContextServiceName="
         + rootContextServiceName
         + ", experimentalFeaturesEnabled="
@@ -6910,8 +6939,6 @@ public class Config {
         + traceResolverEnabled
         + ", serviceMapping="
         + serviceMapping
-        + ", tags="
-        + tags
         + ", spanTags="
         + spanTags
         + ", jmxTags="

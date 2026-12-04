@@ -3,7 +3,7 @@ package datadog.trace.core.otlp.logs;
 import static datadog.trace.core.otlp.common.OtlpCommonJson.writeAttribute;
 import static datadog.trace.core.otlp.common.OtlpCommonJson.writeScopeAndSchema;
 import static datadog.trace.core.otlp.common.OtlpPayload.JSON_CONTENT_TYPE;
-import static datadog.trace.core.otlp.common.OtlpResourceJson.RESOURCE_FRAGMENT;
+import static datadog.trace.core.otlp.common.OtlpResourceJson.resourceFragment;
 import static datadog.trace.core.otlp.logs.OtlpLogsJson.writeLogRecordFields;
 
 import datadog.json.JsonWriter;
@@ -72,7 +72,7 @@ public final class OtlpLogsJsonCollector extends OtlpLogsCollector
     writer.beginObject();
     writer.name("resourceLogs").beginArray();
     writer.beginObject();
-    writer.name("resource").jsonValue(RESOURCE_FRAGMENT);
+    writer.name("resource").jsonValue(resourceFragment());
     writer.name("scopeLogs").beginArray();
   }
 
