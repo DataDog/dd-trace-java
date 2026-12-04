@@ -2,17 +2,8 @@ package datadog.trace.agent.tooling.bytebuddy.outline;
 
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 
-import datadog.instrument.classmatch.ClassFile;
 import datadog.instrument.classmatch.ClassOutline;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.BitSet;
-import java.util.Enumeration;
-import java.util.List;
-import java.util.jar.JarEntry;
-import java.util.jar.JarFile;
 import net.bytebuddy.description.ByteCodeElement;
 import net.bytebuddy.description.field.FieldDescription;
 import net.bytebuddy.description.method.MethodDescription;
@@ -70,32 +61,11 @@ import org.openjdk.jmh.infra.Blackhole;
 @Measurement(iterations = 5, time = 1)
 @Fork(3)
 public class TypeOutlineBenchmark {
-  /** Spring classes in the benchmark jar (a fat jar holding the agent and its dependencies). */
-  private static final String CORPUS_PREFIX = "org/springframework/";
-
   ClassOutline[] outlines;
 
   @Setup
   public void setup() throws Exception {
-    List<ClassOutline> parsed = new ArrayList<>();
-    String jar =
-        Class.forName("org.springframework.web.servlet.DispatcherServlet")
-            .getProtectionDomain()
-            .getCodeSource()
-            .getLocation()
-            .getPath();
-    try (JarFile jarFile = new JarFile(jar)) {
-      for (Enumeration<JarEntry> e = jarFile.entries(); e.hasMoreElements(); ) {
-        String name = e.nextElement().getName();
-        if (name.startsWith(CORPUS_PREFIX) && name.endsWith(".class")) {
-          try (InputStream in = jarFile.getInputStream(jarFile.getEntry(name))) {
-            parsed.add(ClassFile.outline(readAll(in)));
-          }
-        }
-      }
-    }
-    outlines = parsed.toArray(new ClassOutline[0]);
-    System.out.println("TypeOutlineBenchmark corpus: " + outlines.length + " classes");
+    outlines = OutlineBenchmarkSupport.springClassOutlines();
   }
 
   @Benchmark
@@ -125,10 +95,10 @@ public class TypeOutlineBenchmark {
     for (ClassOutline outline : outlines) {
       TypeOutline type = new TypeOutline(outline);
       for (FieldDescription.InDefinedShape field : type.getDeclaredFields()) {
-        touch(NO_IDS, field, memo);
+        touch(field, memo);
       }
       for (MethodDescription.InDefinedShape method : type.getDeclaredMethods()) {
-        touch(NO_IDS, method, memo);
+        touch(method, memo);
       }
     }
     blackhole.consume(memo);
@@ -139,27 +109,17 @@ public class TypeOutlineBenchmark {
     BitSet memo = new BitSet();
     for (ClassOutline outline : outlines) {
       TypeOutline type = new TypeOutline(outline);
-      OutlineMembers.visitFields(type, NO_IDS, memo, TOUCH);
-      OutlineMembers.visitMethods(type, NO_IDS, memo, TOUCH);
+      OutlineMembers.visitFields(type, memo, TOUCH);
+      OutlineMembers.visitMethods(type, memo, TOUCH);
     }
     blackhole.consume(memo);
   }
 
-  private static final BitSet NO_IDS = new BitSet();
   private static final OutlineMembers.Visitor TOUCH = TypeOutlineBenchmark::touch;
 
   /** Reads a member the way a member matcher does; the bit keeps the reads from being removed. */
-  private static void touch(BitSet ids, Object member, BitSet memo) {
+  private static void touch(Object member, BitSet memo) {
     ByteCodeElement element = (ByteCodeElement) member;
     memo.set((element.getActualName().length() * 31 + element.getDescriptor().length()) & 1023);
-  }
-
-  private static byte[] readAll(InputStream in) throws IOException {
-    ByteArrayOutputStream out = new ByteArrayOutputStream();
-    byte[] buffer = new byte[8192];
-    for (int n; (n = in.read(buffer)) > 0; ) {
-      out.write(buffer, 0, n);
-    }
-    return out.toByteArray();
   }
 }
