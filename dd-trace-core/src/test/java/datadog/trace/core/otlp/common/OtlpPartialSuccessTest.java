@@ -41,6 +41,16 @@ class OtlpPartialSuccessTest {
   }
 
   @Test
+  void loggedUrlHasNoCredentials() {
+    Request request =
+        new Request.Builder().url("https://user:secret@collector:4318/v1/traces?token=t#f").build();
+    Response response = response(new byte[0]).newBuilder().request(request).build();
+
+    assertEquals(
+        "https://collector:4318/v1/traces", OtlpPartialSuccess.loggableUrl(response).toString());
+  }
+
+  @Test
   void errorMessageIsMadeSafeToLog() {
     assertNull(loggable(null));
     assertNull(loggable(""));

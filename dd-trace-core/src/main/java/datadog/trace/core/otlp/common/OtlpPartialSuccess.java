@@ -10,6 +10,7 @@ import datadog.trace.common.writer.RemoteApi;
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.Nullable;
+import okhttp3.HttpUrl;
 import okhttp3.ResponseBody;
 import okio.Buffer;
 import okio.BufferedSource;
@@ -84,16 +85,32 @@ final class OtlpPartialSuccess {
     if (partial.errorMessage == null) {
       RATELIMITED_LOGGER.warn(
           "OTLP export to {} partially succeeded, {} items rejected",
-          response.request().url(),
+          loggableUrl(response),
           partial.rejected);
     } else {
       RATELIMITED_LOGGER.warn(
           "OTLP export to {} partially succeeded, {} items rejected: {}",
-          response.request().url(),
+          loggableUrl(response),
           partial.rejected,
           partial.errorMessage);
     }
     return partialSuccess(response.code(), partial.rejected);
+  }
+
+  /**
+   * The request URL without the user info, query and fragment, which may hold credentials, as
+   * {@code OtelStartupLogSettingsWriter} logs the endpoint.
+   */
+  static HttpUrl loggableUrl(okhttp3.Response response) {
+    return response
+        .request()
+        .url()
+        .newBuilder()
+        .username("")
+        .password("")
+        .query(null)
+        .fragment(null)
+        .build();
   }
 
   /**
@@ -141,7 +158,7 @@ final class OtlpPartialSuccess {
           return decodeProtobuf(body);
       }
     } catch (IOException | RuntimeException e) {
-      LOGGER.debug("Ignoring unreadable OTLP export response from {}", response.request().url(), e);
+      LOGGER.debug("Ignoring unreadable OTLP export response from {}", loggableUrl(response), e);
       return null;
     }
   }
