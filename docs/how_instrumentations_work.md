@@ -1187,8 +1187,8 @@ Dependency tests can be run like:
 
 ### Additional Test Suites
 
-The file [dd-trace-java/gradle/test-suites.gradle](../gradle/test-suites.gradle)
-contains the `addTestSuite`, `addTestSuiteForDir` and `addTestSuiteExtendingForDir` helpers for adding
+The [`dd-trace-java.configure-tests` convention](../buildSrc/src/main/kotlin/dd-trace-java.configure-tests.gradle.kts)
+provides the `addTestSuite`, `addTestSuiteForDir` and `addTestSuiteExtendingForDir` helpers for adding
 test suites to individual instrumentation builds. For example:
 
 ```groovy
