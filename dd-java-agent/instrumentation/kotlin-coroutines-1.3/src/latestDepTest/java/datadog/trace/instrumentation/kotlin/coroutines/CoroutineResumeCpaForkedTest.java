@@ -177,14 +177,6 @@ class CoroutineResumeCpaForkedTest extends AbstractCoroutineCpaTest {
   }
 
   @Test
-  void timeoutHandleResumeAddsNoEdgeFromTheParkedRoot() throws Exception {
-    AtomicInteger resumed = new AtomicInteger(-1);
-    underRoot(() -> CpaCoroutineScenarios.launchTimeoutHandle(recordTaskInto(resumed)));
-
-    assertNoCompleteEdgeInto(resumed);
-  }
-
-  @Test
   void completerOfACoroutineOnTheEventLoopStillGetsItsEdge() throws Exception {
     AtomicInteger completer = new AtomicInteger(-1);
     AtomicInteger resumed = new AtomicInteger(-1);

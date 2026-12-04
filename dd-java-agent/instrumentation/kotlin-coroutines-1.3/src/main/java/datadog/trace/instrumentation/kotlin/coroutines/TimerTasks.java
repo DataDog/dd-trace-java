@@ -3,11 +3,10 @@ package datadog.trace.instrumentation.kotlin.coroutines;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 
 /**
- * CPA only: marks a thread while the event loop of a coroutine dispatcher runs one of its timer
- * tasks (a {@code delay} that expires, a {@code withTimeout} that fires). A coroutine that the
- * timer resumes is not resumed by the task the thread runs: the loop fires the timer between the
- * coroutines it runs, with the context of whoever called the loop (for {@code runBlocking}, the
- * caller that is parked in it).
+ * CPA only: marks a thread while the event loop of a coroutine dispatcher runs the task of a {@code
+ * delay} that expired. The coroutine that the timer resumes is not resumed by the task the thread
+ * runs: the loop fires the timer between the coroutines it runs, with the context of whoever called
+ * the loop (for {@code runBlocking}, the caller that is parked in it).
  */
 public final class TimerTasks {
   // per thread, the timer tasks in progress; touched only on a thread that may run a sampled task
@@ -16,7 +15,7 @@ public final class TimerTasks {
   private TimerTasks() {}
 
   /**
-   * Marks the calling thread as running a timer task.
+   * Marks the calling thread as running a delay's timer task.
    *
    * @return whether it was marked, to pass to {@link #exit}; {@code false} on a thread that runs no
    *     sampled task: its resumes emit no edge anyway, and it gets no thread-local entry

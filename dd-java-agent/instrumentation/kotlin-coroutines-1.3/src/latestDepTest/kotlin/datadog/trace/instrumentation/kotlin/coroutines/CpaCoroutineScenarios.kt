@@ -2,8 +2,6 @@ package datadog.trace.instrumentation.kotlin.coroutines
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Delay
-import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -13,9 +11,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.Executor
-import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.resume
 
 /** Coroutine shapes of the CPA tests; the Java tests pass the bodies that record their task. */
 object CpaCoroutineScenarios {
@@ -161,24 +157,6 @@ object CpaCoroutineScenarios {
           delay(50)
           body.run()
         }
-      }
-    }
-  }
-
-  /**
-   * A timeout handle that the runBlocking loop fires (what a timeout builds on) resumes the launched
-   * coroutine on the root's thread.
-   */
-  @OptIn(InternalCoroutinesApi::class)
-  @JvmStatic
-  fun launchTimeoutHandle(body: Runnable) {
-    runBlocking<Unit> {
-      launch {
-        suspendCancellableCoroutine<Unit> { cont ->
-          val delay = cont.context[ContinuationInterceptor] as Delay
-          delay.invokeOnTimeout(50, Runnable { cont.resume(Unit) }, cont.context)
-        }
-        body.run()
       }
     }
   }

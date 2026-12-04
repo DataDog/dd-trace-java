@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.kotlin.coroutines;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.agent.tooling.Instrumenter;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -21,18 +20,13 @@ class KotlinCoroutinesModuleTest {
       if (instrumenter instanceof Instrumenter.ForSingleType) {
         types.add(((Instrumenter.ForSingleType) instrumenter).instrumentedType());
       }
-      if (instrumenter instanceof Instrumenter.ForKnownTypes) {
-        types.addAll(
-            Arrays.asList(((Instrumenter.ForKnownTypes) instrumenter).knownMatchingTypes()));
-      }
     }
 
     assertTrue(
         types.contains("kotlinx.coroutines.CancellableContinuationImpl"),
         "instrumented types: " + types);
     assertTrue(
-        types.contains("kotlinx.coroutines.EventLoopImplBase$DelayedResumeTask")
-            && types.contains("kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask"),
+        types.contains("kotlinx.coroutines.EventLoopImplBase$DelayedResumeTask"),
         "instrumented types: " + types);
   }
 }

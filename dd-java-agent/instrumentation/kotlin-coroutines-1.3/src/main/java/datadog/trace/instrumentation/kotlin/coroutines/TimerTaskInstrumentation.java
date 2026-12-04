@@ -9,20 +9,16 @@ import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import net.bytebuddy.asm.Advice;
 
 /**
- * CPA only: marks the thread while an event loop runs the task of an expired timer ({@code
- * DelayedResumeTask} of a {@code delay}, {@code DelayedRunnableTask} of a timeout handle), so the
- * resumes it triggers add no edge: no task of the trace owns the timer, and the task the thread
- * runs (the parked caller of {@code runBlocking}) did not cause them.
+ * CPA only: marks the thread while an event loop runs the task of an expired {@code delay}, so the
+ * resume it triggers adds no edge: no task of the trace owns the timer, and the task the thread
+ * runs (the parked caller of {@code runBlocking}) did not cause the resume.
  */
 public class TimerTaskInstrumentation
-    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
 
   @Override
-  public String[] knownMatchingTypes() {
-    return new String[] {
-      "kotlinx.coroutines.EventLoopImplBase$DelayedResumeTask",
-      "kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask"
-    };
+  public String instrumentedType() {
+    return "kotlinx.coroutines.EventLoopImplBase$DelayedResumeTask";
   }
 
   @Override
