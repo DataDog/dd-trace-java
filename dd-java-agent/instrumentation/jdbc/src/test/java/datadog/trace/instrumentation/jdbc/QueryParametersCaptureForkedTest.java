@@ -6,7 +6,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -14,6 +13,7 @@ import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.io.ByteArrayInputStream;
 import java.io.StringReader;
+import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.CallableStatement;
@@ -38,15 +38,32 @@ import org.postgresql.util.PGobject;
 @WithConfig(key = JDBC_CAPTURE_QUERY_PARAMETERS, value = "true")
 class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
 
+  /** Statements can stay reachable long after they are closed, for example in a statement cache. */
   @Test
-  void statementsGetCaptureState() throws SQLException {
-    assertTrue(
-        new PreparedStatementInstrumentation()
-            .contextStore()
-            .containsKey("java.sql.PreparedStatement"));
-    try (PreparedStatement statement = h2.prepareStatement("SELECT 1")) {
-      assertEquals(1, injectedContextFields(statement.getClass()).size());
+  void closedStatementsDropTheirValues() throws Exception {
+    PreparedStatement statement = h2.prepareStatement("SELECT ?");
+    statement.setString(1, "SHIPPED");
+    statement.executeQuery().close();
+    assertEquals(1, queryParametersHeldBy(statement));
+
+    statement.close();
+
+    assertEquals(0, queryParametersHeldBy(statement));
+  }
+
+  private static int queryParametersHeldBy(Object statement) throws IllegalAccessException {
+    int count = 0;
+    for (Class<?> type = statement.getClass(); type != null; type = type.getSuperclass()) {
+      for (Field field : type.getDeclaredFields()) {
+        if (field.getName().startsWith("__datadogContext$")) {
+          field.setAccessible(true);
+          if (field.get(statement) instanceof QueryParameters) {
+            count++;
+          }
+        }
+      }
     }
+    return count;
   }
 
   @Test
@@ -144,6 +161,19 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
 
     Map<String, Object> tags = parameterTags(preparedStatementSpans(1).get(0));
     assertEquals(status.substring(0, 1024), tags.get("db.query.parameter.0"));
+    assertEquals(true, tags.get(TRUNCATED_TAG));
+  }
+
+  @Test
+  void longNumbersAreTruncated() throws SQLException {
+    BigDecimal number = new BigDecimal(BigInteger.TEN.pow(5000));
+    try (PreparedStatement statement = h2.prepareStatement("SELECT ?")) {
+      statement.setBigDecimal(1, number);
+      statement.executeQuery().close();
+    }
+
+    Map<String, Object> tags = parameterTags(preparedStatementSpans(1).get(0));
+    assertEquals(number.toString().substring(0, 1024), tags.get("db.query.parameter.0"));
     assertEquals(true, tags.get(TRUNCATED_TAG));
   }
 

@@ -35,14 +35,18 @@ import java.util.Map;
  * statement runs. Held per statement instance, since {@code DBQueryInfo} is shared by all the
  * statements with the same SQL.
  *
- * <p>Immutable values are kept as bound and turned into strings when the statement runs. Other
- * values are turned into strings when bound, since the application may change them before the
- * statement runs, while drivers usually convert them when bound. Streams and LOBs are never read:
- * only their type is recorded.
+ * <p>Immutable values are kept as bound and turned into strings when the statement runs, except
+ * long strings and numbers, cut when bound so that the whole value isn't kept. Other values are
+ * turned into strings when bound, since the application may change them before the statement runs,
+ * while drivers usually convert them when bound. Streams and LOBs are never read: only their type
+ * is recorded.
  */
 public final class QueryParameters {
   static final int MAX_PARAMETERS = 64;
   static final int MAX_VALUE_LENGTH = 1024;
+
+  /** Below 1000 decimal digits (2^3300 has 994), so smaller numbers always fit when reported. */
+  private static final int MAX_NUMBER_BITS = 3300;
 
   static final String VALUE_TAG_PREFIX = "db.query.parameter.";
   static final String TYPE_TAG_PREFIX = "_dd.dbm.query.parameter_type.";
@@ -304,11 +308,18 @@ public final class QueryParameters {
   }
 
   /**
-   * Returns the value to keep until the statement runs: immutable values as is, the others as a
-   * string, cut just after the length limit so that they are still seen as truncated.
+   * Returns the value to keep until the statement runs: immutable values that fit as is, the others
+   * as a string, cut just after the length limit so that they are still seen as truncated. Long
+   * values are cut here so that only what can be reported is kept, not the whole bound value.
    */
   private static Object snapshot(Object value) {
-    if (null == value || isImmutable(value)) {
+    if (null == value) {
+      return null;
+    }
+    if (value instanceof String) {
+      return cut((String) value);
+    }
+    if (isImmutable(value) && !isLongNumber(value)) {
       return value;
     }
     if (isUnread(value)) {
@@ -318,9 +329,24 @@ public final class QueryParameters {
     if (null == string) {
       return UNREAD;
     }
+    return cut(string);
+  }
+
+  private static String cut(String string) {
     return string.length() > MAX_VALUE_LENGTH + 1
         ? string.substring(0, MAX_VALUE_LENGTH + 1)
         : string;
+  }
+
+  /** Numbers whose digits alone may not fit, so that they are cut when bound. */
+  private static boolean isLongNumber(Object value) {
+    if (value instanceof BigInteger) {
+      return ((BigInteger) value).bitLength() > MAX_NUMBER_BITS;
+    }
+    if (value instanceof BigDecimal) {
+      return ((BigDecimal) value).unscaledValue().bitLength() > MAX_NUMBER_BITS;
+    }
+    return false;
   }
 
   private static boolean isImmutable(Object value) {

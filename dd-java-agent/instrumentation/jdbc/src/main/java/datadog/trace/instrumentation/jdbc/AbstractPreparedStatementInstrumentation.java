@@ -125,6 +125,9 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
     transformer.applyAdvice(
         isPublic().and(named("clearParameters")).and(takesArguments(0)),
         AbstractPreparedStatementInstrumentation.class.getName() + "$ClearParametersAdvice");
+    transformer.applyAdvice(
+        isPublic().and(named("close")).and(takesArguments(0)),
+        AbstractPreparedStatementInstrumentation.class.getName() + "$ForgetQueryParametersAdvice");
   }
 
   public static class PreparedStatementAdvice {
@@ -346,6 +349,21 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
                 (PreparedStatement) statement)
             .registerOutParameter();
       }
+    }
+  }
+
+  /**
+   * Drops the values of a closed statement, which may stay reachable for long, for example in a
+   * statement cache.
+   */
+  public static class ForgetQueryParametersAdvice {
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void onExit(@Advice.This final Statement statement) {
+      if (!CAPTURE_QUERY_PARAMETERS || !(statement instanceof PreparedStatement)) {
+        return;
+      }
+      InstrumentationContext.get(PreparedStatement.class, QueryParameters.class)
+          .remove((PreparedStatement) statement);
     }
   }
 
