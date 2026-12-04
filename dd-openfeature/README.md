@@ -53,7 +53,7 @@ Settings are read from the Datadog Java agent configuration when attached, then 
 | `DD_FLAGGING_EVALUATION_COUNTS_ENABLED` | `true` | Sends aggregated flag evaluation counts. |
 | `DD_FEATURE_FLAGS_EXPOSURES_DATADOG_LOGGING_ENABLED` | `true` | Sends exposures to Datadog. See [Stop sending exposures to Datadog](#stop-sending-exposures-to-datadog). |
 | `DD_FEATURE_FLAGS_EXPERIMENTATION_OPT_OUT_MODE` | `disabled` | Controls per-subject experimentation opt-out: `disabled`, `immediate`, or `future_experiments_only`. See [Per-subject experimentation opt-out](#per-subject-experimentation-opt-out). |
-| `DD_FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED` | `false` | Lets the `dd_evaluation_telemetry_opt_out` context attribute opt subjects out of evaluation telemetry. See [Per-subject evaluation telemetry opt-out](#per-subject-evaluation-telemetry-opt-out). |
+| `DD_FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED` | `false` | Lets the `dd_evaluation_telemetry_opt_out` context attribute opt subjects out of identifiable evaluation telemetry. See [Per-subject evaluation telemetry opt-out](#per-subject-evaluation-telemetry-opt-out). |
 | `DD_EXPERIMENTAL_FLAGGING_PROVIDER_SPAN_ENRICHMENT_ENABLED` | `false` | Adds flag evaluations to the local root span. Requires `dd-java-agent`. |
 | `DD_API_KEY`, `DD_SITE`, `DD_ENV`, `DD_SERVICE`, `DD_VERSION` | | Credentials and event context. |
 | `DD_EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED` | | Deprecated: `true` selects `remote_config`, `false` disables Feature Flags. An explicit source wins. |
@@ -340,9 +340,10 @@ assignments. Normal exposure deduplication applies when its value changes.
 
 Opt-out suppresses new evaluation EVP events and counts and automatic flag-related span enrichment.
 The aggregate `feature_flag.evaluations` OpenTelemetry metric remains active because it does not
-contain subject identifiers or evaluation context. Opt-out does not change flag values, evaluation
-details, application defaults, experiment assignment, or exposure logging. Application hooks and
-unrelated tracing remain active. Previously recorded or queued data is not removed.
+contain subject identifiers or evaluation context, and opted-out measurements do not carry
+trace-correlated exemplars. Opt-out does not change flag values, evaluation details, application
+defaults, experiment assignment, or exposure logging. Application hooks and unrelated tracing
+remain active. Previously recorded or queued data is not removed.
 
 ## Migrating from earlier versions
 

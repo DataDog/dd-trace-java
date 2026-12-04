@@ -54,6 +54,7 @@ import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.metrics.LongCounter;
+import io.opentelemetry.context.Context;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.util.HashMap;
@@ -135,6 +136,9 @@ class EvaluationTelemetryOptOutTest {
     doAnswer(invocation -> this.metrics.incrementAndGet())
         .when(counter)
         .add(eq(1L), any(Attributes.class));
+    doAnswer(invocation -> this.metrics.incrementAndGet())
+        .when(counter)
+        .add(eq(1L), any(Attributes.class), eq(Context.root()));
     GlobalOpenTelemetry.set(otel);
     this.runtime = capturingRuntime(new CapturingPipeline(this.events));
     this.api.addHooks(new ExposureHook(this.customerEvaluations::add));

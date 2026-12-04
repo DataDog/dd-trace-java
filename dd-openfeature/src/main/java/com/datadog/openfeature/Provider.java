@@ -542,9 +542,9 @@ public class Provider extends EventProvider implements Metadata {
      *
      * <p>Only boolean {@code true} suppresses new Datadog evaluation events and automatic flag span
      * enrichment. The aggregate OpenTelemetry evaluation metric remains active because it contains
-     * no subject identifiers or evaluation context. Missing or other values preserve telemetry.
-     * This does not change flag results, exposure logging, application hooks, or previously
-     * recorded data.
+     * no subject identifiers or evaluation context; opted-out measurements do not carry
+     * trace-correlated exemplars. Missing or other values preserve telemetry. This does not change
+     * flag results, exposure logging, application hooks, or previously recorded data.
      *
      * <p>The attribute remains available for targeting and exposure reporting. Existing privacy and
      * reporting settings apply.
