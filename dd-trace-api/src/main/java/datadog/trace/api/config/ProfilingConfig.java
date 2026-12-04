@@ -334,14 +334,6 @@ public final class ProfilingConfig {
 
   public static final boolean PROFILING_CPA_REUSE_RESUBMITTED_TASKS_DEFAULT = false;
 
-  /**
-   * Whether a thread that switches from one run of a CPA task to another run of the same task (same
-   * id) keeps one active segment instead of ending it and opening the next at the same tick.
-   */
-  public static final String PROFILING_CPA_COALESCE_SEGMENTS = "profiling.cpa.coalesce.segments";
-
-  public static final boolean PROFILING_CPA_COALESCE_SEGMENTS_DEFAULT = true;
-
   public static final String PROFILING_ULTRA_MINIMAL = "profiling.ultra.minimal";
 
   public static final String PROFILING_HEAP_HISTOGRAM_ENABLED = "profiling.heap.histogram.enabled";

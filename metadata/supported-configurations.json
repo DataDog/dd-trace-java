@@ -3009,14 +3009,6 @@
         "aliases": []
       }
     ],
-    "DD_PROFILING_CPA_COALESCE_SEGMENTS": [
-      {
-        "version": "A",
-        "type": "boolean",
-        "default": "true",
-        "aliases": []
-      }
-    ],
     "DD_PROFILING_CPA_ENABLED": [
       {
         "version": "A",

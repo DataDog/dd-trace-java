@@ -35,13 +35,6 @@ public final class LogicalTasks implements LogicalTaskApi {
       CONFIGURED && Config.get().isProfilingCpaReuseResubmittedTasks();
 
   /**
-   * Whether a thread that moves between two runs of the same task keeps one segment: see {@code
-   * profiling.cpa.coalesce.segments}.
-   */
-  public static final boolean COALESCE_SEGMENTS =
-      CONFIGURED && Config.get().isProfilingCpaCoalesceSegments();
-
-  /**
    * Whether a non-root span activated off the trace's tasks runs inline under the root: opt-in, see
    * {@code profiling.cpa.inline.detached.activations}.
    */
