@@ -259,8 +259,8 @@ public final class StreamFusion {
 
   /**
    * Reads {@code UnmodifiableCollection.c}. Created on first use, after the agent has opened {@code
-   * java.util} to this module on 9+ ({@code StreamFusionModuleAccess}); on 8 no opening is needed.
-   * Null when access is denied, so wrappers are simply not trusted.
+   * java.util} to this module on 9+; on 8 no opening is needed. Null when access is denied, so
+   * wrappers are simply not trusted.
    */
   private static final class Wrapped {
     static final MethodHandle GETTER = getter();

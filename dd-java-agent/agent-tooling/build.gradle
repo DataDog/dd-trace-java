@@ -102,7 +102,4 @@ tasks.withType(Test).configureEach {
   // stream fusion equivalence tests compare exception messages; HotSpot's fast-throw drops implicit
   // NullPointerException messages once JDK code is compiled, at a point that depends on JIT timing
   jvmArgs += ["-XX:-OmitStackTraceInFastThrow"]
-  // stream fusion reads the collection inside unmodifiable wrappers; the agent opens java.util with
-  // Instrumentation.redefineModule, tests open it on the command line
-  conditionalJvmArgs(it, JavaVersion.VERSION_1_9, ['--add-opens', 'java.base/java.util=ALL-UNNAMED'])
 }

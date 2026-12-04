@@ -4,12 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.environment.JavaVirtualMachine;
 import datadog.trace.bootstrap.jit.StreamFusion;
+import datadog.trace.util.JDK9ModuleAccess;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.util.Set;
+import net.bytebuddy.agent.ByteBuddyAgent;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -19,6 +23,15 @@ import org.junit.jupiter.api.Test;
  */
 class StreamFusionTransformerTest {
   private static final String FIXTURES = "streamfusion.fixtures.";
+
+  /** Opens {@code java.util} the way the agent does, so unmodifiable wrappers can be fused. */
+  @BeforeAll
+  static void openJavaUtil() {
+    if (JavaVirtualMachine.isJavaVersionAtLeast(9)) {
+      JDK9ModuleAccess.openPackagesToModuleOf(
+          ByteBuddyAgent.install(), "java.base", new String[] {"java.util"}, StreamFusion.class);
+    }
+  }
 
   /** Defines the fixture classes itself, transformed; everything else comes from the parent. */
   static final class TransformingClassLoader extends ClassLoader {
