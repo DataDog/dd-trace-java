@@ -1,5 +1,8 @@
 package datadog.trace.lambda;
 
+import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_SERVER;
+
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.Config;
@@ -7,14 +10,15 @@ import datadog.trace.api.DDSpanTypes;
 import datadog.trace.api.DDTags;
 import datadog.trace.api.TagMap;
 import datadog.trace.api.gateway.RequestContextSlot;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.ResourceNamePriorities;
 import datadog.trace.bootstrap.instrumentation.api.TagContext;
-import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.config.inversion.ConfigHelper;
 import datadog.trace.core.CoreTracer;
+import java.io.Closeable;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -44,6 +48,12 @@ public final class LambdaInvocation implements AgentTracer.LambdaInvocation {
       String invokedArn) {
     functionName =
         valueOr(functionName, valueOr(ConfigHelper.env("AWS_LAMBDA_FUNCTION_NAME"), "lambda"));
+    String serviceName =
+        config.isServiceNameSetByUser()
+            ? config.getServiceName()
+            : config.isAwsServiceRepresentationEnabled()
+                ? functionName.toLowerCase(Locale.ROOT)
+                : "aws.lambda";
     AgentTracer.SpanBuilder builder =
         tracer
             .buildSpan("aws-lambda", "aws.lambda")
@@ -51,21 +61,22 @@ public final class LambdaInvocation implements AgentTracer.LambdaInvocation {
             .asChildOf((AgentSpanContext) null)
             .withSpanType(DDSpanTypes.SERVERLESS)
             .withResourceName(functionName)
-            .withServiceName(config.getServiceName())
+            .withServiceName(serviceName)
             .withTag("request_id", requestId)
             .withTag("functionname", functionName.toLowerCase(Locale.ROOT))
             .withTag("resource_names", functionName)
             .withTag("function_arn", invokedArn)
             .withTag("executedversion", functionVersion)
             .withTag(DDTags.ORIGIN_KEY, "lambda")
-            .withTag(Tags.SPAN_KIND, Tags.SPAN_KIND_SERVER);
+            .withTag(SPAN_KIND, SPAN_KIND_SERVER);
     AgentSpan span = null;
+    Object appSecData = null;
     try {
       AgentSpanContext appSec = LambdaAppSecHandler.processRequestStart(event);
       if (appSec instanceof TagContext) {
         TagContext data = (TagContext) appSec;
-        builder.withRequestContextData(
-            RequestContextSlot.APPSEC, data.getRequestContextDataAppSec());
+        appSecData = data.getRequestContextDataAppSec();
+        builder.withRequestContextData(RequestContextSlot.APPSEC, appSecData);
         if (data.getTags() != null) {
           for (TagMap.EntryReader tag : data.getTags()) {
             builder.withTag(tag.tag(), tag.stringValue());
@@ -77,9 +88,20 @@ public final class LambdaInvocation implements AgentTracer.LambdaInvocation {
     } catch (RuntimeException | Error failure) {
       try {
         LambdaAppSecHandler.processRequestEnd(span);
-      } finally {
+      } catch (Throwable cleanupFailure) {
+        if (cleanupFailure != failure) {
+          failure.addSuppressed(cleanupFailure);
+        }
+      }
+      try {
         if (span != null) {
           span.finish();
+        } else if (appSecData instanceof Closeable) {
+          ((Closeable) appSecData).close();
+        }
+      } catch (Throwable cleanupFailure) {
+        if (cleanupFailure != failure) {
+          failure.addSuppressed(cleanupFailure);
         }
       }
       throw failure;
@@ -91,6 +113,7 @@ public final class LambdaInvocation implements AgentTracer.LambdaInvocation {
   }
 
   @Override
+  @VisibleForTesting
   public AgentSpan span() {
     return invocation;
   }

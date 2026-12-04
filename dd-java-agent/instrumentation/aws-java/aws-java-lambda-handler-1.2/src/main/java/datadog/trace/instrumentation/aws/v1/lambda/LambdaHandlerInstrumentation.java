@@ -104,10 +104,7 @@ public class LambdaHandlerInstrumentation extends InstrumenterModule.Tracing
           if (nativeInvocation != null) {
             // Extract invocation/AppSec context before removing the injected carrier.
             if (Config.get().isLambdaStripInjectedContextEnabled()) {
-              InputStream stripped = StripInjectedContext.replaceInputStream(in);
-              if (stripped != null) {
-                in = stripped;
-              }
+              in = StripInjectedContext.replaceInputStreamOrKeep(in);
             }
             return nativeInvocation.activate();
           }
@@ -131,10 +128,7 @@ public class LambdaHandlerInstrumentation extends InstrumenterModule.Tracing
       AgentSpanContext lambdaContext = AgentTracer.get().notifyLambdaStart(in, lambdaRequestId);
       // Skip the strip pass entirely (extra read/parse/re-serialize) unless explicitly enabled.
       if (Config.get().isLambdaStripInjectedContextEnabled()) {
-        InputStream stripped = StripInjectedContext.replaceInputStream(in);
-        if (stripped != null) {
-          in = stripped;
-        }
+        in = StripInjectedContext.replaceInputStreamOrKeep(in);
       }
 
       final AgentSpan span;
