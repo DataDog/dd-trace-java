@@ -70,7 +70,10 @@ class TestSuiteSlotShardingTest : GradleFixture() {
     assertThat(baseline).containsExactlyInAnyOrderElementsOf(expected)
 
     val totalSlots = 4
-    val unaffectedSlot = slotFor(":unaffected", totalSlots)
+    // Sorted units for ciTest: :inst:siblingTest (1), :inst:test_legacy (2), :unaffected (3).
+    val siblingSlot = 1
+    val legacySlot = 2
+    val unaffectedSlot = 3
     val bySlot = (1..totalSlots).associateWith {
       val result = run(*targets, *gitArgs, "-Pslot=$it/$totalSlots")
       if (it != unaffectedSlot) {
@@ -81,9 +84,6 @@ class TestSuiteSlotShardingTest : GradleFixture() {
     // List comparison checks both the union and that each action ran exactly once.
     assertThat(bySlot.values.flatten()).containsExactlyInAnyOrderElementsOf(baseline)
 
-    val legacySlot = slotFor(":inst:test_legacy", totalSlots)
-    val siblingSlot = slotFor(":inst:siblingTest", totalSlots)
-    assertThat(legacySlot).isNotEqualTo(siblingSlot)
     assertThat(bySlot.getValue(legacySlot)).contains(":inst:test_legacy", ":inst:test_legacyForkedTest")
     assertThat(bySlot.getValue(siblingSlot)).contains(":inst:siblingTest")
     if (runsUnaffectedProject) {
@@ -95,23 +95,23 @@ class TestSuiteSlotShardingTest : GradleFixture() {
   }
 
   @Test
-  fun `sharded checks and direct tests execute in the project slot`() {
+  fun `sharded checks use round-robin and direct tests use the project hash slot`() {
     setupAggregate("modA", "modB")
     setupDefaultTestProject("modA")
     setupDefaultTestProject("modB")
 
     val totalSlots = 8
-    val projectSlot = slotFor(":modA", totalSlots)
-    val suiteSlot = slotFor(":modA:test", totalSlots)
-    assertThat(projectSlot).isNotEqualTo(suiteSlot)
-
-    val checkResult = run("ciCheck", "-Pslot=$projectSlot/$totalSlots")
+    // ciCheck assigns :modA to slot 1 and :modB to slot 2 via round-robin.
+    val checkResult = run("ciCheck", "-Pslot=1/$totalSlots")
     assertThat(executedTests(checkResult)).containsExactly(":modA:test")
     assertThat(checkResult.task(":modB:check")).isNull()
 
+    // Direct test invocations without a scheduled aggregate fall back to the project hash slot.
+    val projectSlot = slotFor(":modA", totalSlots)
+    val otherSlot = (projectSlot % totalSlots) + 1
     assertThat(executedTests(run(":modA:test", "-Pslot=$projectSlot/$totalSlots", "--rerun-tasks")))
       .containsExactly(":modA:test")
-    val wrongSlotResult = run(":modA:test", "-Pslot=$suiteSlot/$totalSlots", "--rerun-tasks")
+    val wrongSlotResult = run(":modA:test", "-Pslot=$otherSlot/$totalSlots", "--rerun-tasks")
     assertThat(executedTests(wrongSlotResult)).isEmpty()
     assertThat(wrongSlotResult.task(":modA:test")?.outcome).isEqualTo(SKIPPED)
   }
@@ -132,23 +132,20 @@ class TestSuiteSlotShardingTest : GradleFixture() {
       """ + recordingTestHelper,
     )
     val totalSlots = 8
-    val projectSlot = slotFor(":core", totalSlots)
-    val suiteSlot = slotFor(":core:extraTest", totalSlots)
-    assertThat(suiteSlot).isNotEqualTo(projectSlot)
 
-    val selected = run("ciTest", "-PcheckCoverage", "-Pslot=$projectSlot/$totalSlots", "--dry-run").output
+    val selected = run("ciTest", "-PcheckCoverage", "-Pslot=1/$totalSlots", "--dry-run").output
     assertThat(selected).contains(
       ":core:test SKIPPED",
       ":core:extraTest SKIPPED",
       ":core:jacocoTestReport SKIPPED",
       ":core:jacocoTestCoverageVerification SKIPPED",
     )
-    val other = run("ciTest", "-PcheckCoverage", "-Pslot=$suiteSlot/$totalSlots", "--dry-run").output
+    val other = run("ciTest", "-PcheckCoverage", "-Pslot=2/$totalSlots", "--dry-run").output
     assertThat(other).contains(":ciTest SKIPPED").doesNotContain(":core:")
   }
 
   @Test
-  fun `default suite keeps the project slot and suites sharing setup share a slot`() {
+  fun `default suite and suites sharing setup are grouped and non-split projects stay lazy`() {
     setupAggregate("multi", "plain")
     writeFile(
       "multi/build.gradle.kts",
@@ -195,11 +192,11 @@ class TestSuiteSlotShardingTest : GradleFixture() {
     writeJavaSource("Sample", "class Sample {}", "test", "plain")
 
     val totalSlots = 8
-    val projectSlot = slotFor(":multi", totalSlots)
-    val integrationSlot = slotFor(":multi:integrationTest", totalSlots)
-    val appSlot = slotFor(":multi:appTest", totalSlots)
-    assertThat(setOf(projectSlot, integrationSlot, appSlot)).hasSize(3)
-    val plainSlot = slotFor(":plain", totalSlots)
+    // Sorted units for ciTest: :multi (1), :multi:appTest (2), :multi:integrationTest (3), :plain (4).
+    val projectSlot = 1
+    val appSlot = 2
+    val integrationSlot = 3
+    val plainSlot = 4
 
     val bySlot = (1..totalSlots).associateWith {
       val result = run("ciTest", "--rerun-tasks", "-Pslot=$it/$totalSlots")
@@ -219,8 +216,8 @@ class TestSuiteSlotShardingTest : GradleFixture() {
       ":plain:test",
     )
     assertThat(bySlot.getValue(projectSlot)).contains(":multi:test", ":multi:forkedTest")
-    assertThat(bySlot.getValue(integrationSlot)).contains(":multi:integrationTest")
     assertThat(bySlot.getValue(appSlot)).contains(":multi:buildApp", ":multi:appTest", ":multi:otherAppTest")
+    assertThat(bySlot.getValue(integrationSlot)).contains(":multi:integrationTest")
     assertThat(bySlot.getValue(plainSlot)).contains(":plain:test")
   }
 
@@ -237,11 +234,10 @@ class TestSuiteSlotShardingTest : GradleFixture() {
       """ + recordingTestHelper,
     )
     val totalSlots = 8
-    val integrationSlot = slotFor(":multi:integrationTest", totalSlots)
-    assertThat(integrationSlot).isNotEqualTo(slotFor(":multi", totalSlots))
+    val otherSlot = (slotFor(":multi", totalSlots) % totalSlots) + 1
 
     // Excluding the aggregate configures it without scheduling it.
-    val result = run(":multi:integrationTest", "-x", ":ciTest", "--rerun-tasks", "-Pslot=$integrationSlot/$totalSlots")
+    val result = run(":multi:integrationTest", "-x", ":ciTest", "--rerun-tasks", "-Pslot=$otherSlot/$totalSlots")
     assertThat(executedTests(result)).isEmpty()
     assertThat(result.task(":multi:integrationTest")?.outcome).isEqualTo(SKIPPED)
   }
@@ -261,12 +257,129 @@ class TestSuiteSlotShardingTest : GradleFixture() {
       """ + recordingTestHelper,
     )
     val totalSlots = 4
-    val aSlot = slotFor(":linked:aTest", totalSlots)
 
-    val result = run("ciTest", "--dry-run", "-Pslot=$aSlot/$totalSlots", expectFailure = true)
+    val result = run("ciTest", "--dry-run", "-Pslot=1/$totalSlots", expectFailure = true)
     assertThat(result.output)
-      .contains("These Test tasks depend on tests that -Pslot places on other runners")
+      .contains("These Test dependencies cross -Pslot sharding groups")
       .contains(":linked:aTest -> :linked:bTest")
+  }
+
+  @Test
+  fun `inferred links to tests in another project fail the build`() {
+    setupAggregate("consumer", "provider")
+    setupDefaultTestProject("provider")
+    writeFile(
+      "consumer/build.gradle.kts",
+      """
+      plugins { java }
+
+      val extraSuite = recordingTest("extraTest", sourceSets.test.get()) {
+        inputs.files(project(":provider").tasks.named("test"))
+      }
+      tasks.register("allTests") { dependsOn(tasks.test, extraSuite) }
+      """ + recordingTestHelper,
+    )
+    val totalSlots = 4
+    // Sorted units: :consumer (1), :consumer:extraTest (2), :provider (3).
+    val result = run("ciTest", "--dry-run", "-Pslot=2/$totalSlots", expectFailure = true)
+    assertThat(result.output)
+      .contains("These Test dependencies cross -Pslot sharding groups")
+      .contains(":consumer:extraTest -> :provider:test")
+  }
+
+  @Test
+  fun `grouping ignores configurations and non-task providers in dependsOn`() {
+    setupAggregate("deps")
+    writeFile(
+      "deps/build.gradle.kts",
+      """
+      plugins { java }
+
+      val resConf = configurations.create("resConf") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+        incoming.beforeResolve { error("Configuration must not be resolved during grouping") }
+      }
+      val setup = tasks.register("setup") {
+        dependsOn(resConf, configurations.named(resConf.name))
+      }
+      abstract class Producer : DefaultTask() {
+        @get:OutputFile
+        abstract val outFile: RegularFileProperty
+        @TaskAction fun produce() { outFile.get().asFile.writeText("ok") }
+      }
+      val producer = tasks.register<Producer>("producer") {
+        outFile.set(layout.buildDirectory.file("out.txt"))
+      }
+      val extraSuite = recordingTest("extraTest", sourceSets.test.get()) {
+        dependsOn(setup)
+        dependsOn(producer.flatMap { it.outFile.map { f -> f.asFile.readText() } })
+      }
+      tasks.register("allTests") { dependsOn(tasks.test, extraSuite) }
+      """ + recordingTestHelper,
+    )
+    val totalSlots = 4
+
+    val result = run("ciTest", "--dry-run", "-Pslot=3/$totalSlots")
+    assertThat(result.output).contains("BUILD SUCCESSFUL")
+  }
+
+  @TableTest(
+    """
+    Scenario        | Lazy dependency
+    Callable        | Callable { prepare }
+    Task collection | tasks.withType<Sync>()
+    """,
+  )
+  fun `deferred task dependencies keep the aggregate on its project slot`(dependency: String) {
+    setupAggregate("multi")
+    writeFile(
+      "multi/build.gradle.kts",
+      """
+      import java.util.concurrent.Callable
+
+      plugins { java }
+
+      val prepare = tasks.register<Sync>("prepareApp") { println("CONFIGURED " + path) }
+      val extraSuite = recordingTest("extraTest", sourceSets.test.get()) { dependsOn($dependency) }
+      tasks.register("allTests") { dependsOn(tasks.test, extraSuite) }
+      """ + recordingTestHelper,
+    )
+    val totalSlots = 5
+
+    val other = run("ciTest", "--dry-run", "-Pslot=2/$totalSlots")
+    assertThat(other.output).contains(":ciTest SKIPPED")
+      .doesNotContain("CONFIGURED :multi:prepareApp", ":multi:extraTest SKIPPED")
+    val owner = run("ciTest", "--dry-run", "-Pslot=1/$totalSlots")
+    assertThat(owner.output).contains(":multi:prepareApp SKIPPED", ":multi:extraTest SKIPPED", ":multi:test SKIPPED")
+  }
+
+  @Test
+  fun `round-robin distributes projects uniformly across slots`() {
+    val projects = (1..8).map { "mod$it" }.toTypedArray()
+    setupAggregate(*projects)
+    projects.forEach(::setupDefaultTestProject)
+
+    val totalSlots = 4
+    val counts = (1..totalSlots).map { executedTests(run("ciTest", "--rerun-tasks", "-Pslot=$it/$totalSlots")).size }
+    assertThat(counts).containsExactly(2, 2, 2, 2)
+  }
+
+  @TableTest(
+    """
+    Scenario                    | Slot
+    zero selected slot          | 0/4
+    selected slot exceeds total | 5/4
+    negative selected slot      | -1/4
+    """,
+  )
+  fun `out-of-range slot falls back to selecting all projects`(slot: String) {
+    setupAggregate("one", "two")
+    setupDefaultTestProject("one")
+    setupDefaultTestProject("two")
+
+    assertThat(executedTests(run("ciTest", "-Pslot=$slot")))
+      .containsExactlyInAnyOrder(":one:test", ":two:test")
   }
 
   private fun setupAggregate(vararg projects: String) {

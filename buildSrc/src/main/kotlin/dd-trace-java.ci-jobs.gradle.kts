@@ -1,5 +1,4 @@
 import datadog.gradle.plugin.ci.CHANGED_FILES_BY_PROJECT
-import datadog.gradle.plugin.ci.isInSelectedSlot
 import datadog.gradle.plugin.ci.registerTestSharding
 import org.gradle.api.tasks.testing.Test
 import java.io.File
@@ -17,20 +16,25 @@ if (project != rootProject) {
   logger.error("This plugin has been applied on a non-root project: ${project.path}")
 }
 
-registerTestSharding().let { sharding ->
+private val testSharding = registerTestSharding().also { sharding ->
   allprojects {
-    // A deferred callback, so it sees JaCoCo whichever order the plugins are applied in.
+    // Deferred callbacks, so they see plugins whichever order they are applied in.
     pluginManager.withPlugin("jacoco") { sharding.jacocoProjects.add(path) }
+    pluginManager.withPlugin("dd-trace-java.testcontainers") { sharding.testcontainersProjects.add(path) }
   }
   sharding.slot?.let { slot ->
-    // Tests of projects outside the slot run only when a scheduled root aggregate placed their suite here.
+    // Scheduled root aggregates place tests via stratified round-robin; direct invocations use the project hash slot.
+    val hasScheduledAggregate = sharding.hasScheduledAggregate
     val selectedTests = sharding.selectedTests
     allprojects {
-      if (slot.slotFor(path) != slot.selected) {
-        tasks.withType<Test>().configureEach {
-          val testPath = path
-          onlyIf("Project or test suite is in selected slot") {
+      val inHashSlot = slot.slotFor(path) == slot.selected
+      tasks.withType<Test>().configureEach {
+        val testPath = path
+        onlyIf("Project or test suite is in selected slot") {
+          if (hasScheduledAggregate.get()) {
             testPath in selectedTests.get()
+          } else {
+            inHashSlot
           }
         }
       }
@@ -129,10 +133,11 @@ if (gitBaseRefProvider.isPresent) {
 }
 
 tasks.register("runMuzzle") {
-  val muzzleSubprojects = subprojects.filter { p ->
-    p.plugins.hasPlugin("java") &&
-      p.plugins.hasPlugin("dd-trace-java.muzzle") &&
-      p.isInSelectedSlot.get()
-  }
-  dependsOn(muzzleSubprojects.map { p -> "${p.path}:muzzle" })
+  val muzzleSubprojects = subprojects
+    .filter { p -> p.plugins.hasPlugin("java") && p.plugins.hasPlugin("dd-trace-java.muzzle") }
+    .sortedBy { it.path }
+  val selected = testSharding.slot?.let { slot ->
+    muzzleSubprojects.filterIndexed { index, p -> slot.selectsIndex(index, "Muzzle project ${p.path}") }
+  } ?: muzzleSubprojects
+  dependsOn(selected.map { p -> "${p.path}:muzzle" })
 }

@@ -4,11 +4,15 @@ import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.execution.TaskExecutionGraph
+import org.gradle.api.file.FileCollection
 import org.gradle.api.logging.Logging
 import org.gradle.api.model.ObjectFactory
+import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.SourceSetContainer
+import org.gradle.api.tasks.TaskCollection
+import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.extra
 import java.util.ArrayDeque
@@ -52,10 +56,24 @@ internal class SuiteSharding(val runs: (String) -> Boolean, val defaultSuite: St
 
 /** Parsed 1-based CI slot selection (`selected/total`). */
 internal data class Slot(val selected: Int, val total: Int) {
+  init {
+    require(total > 0 && selected in 1..total) {
+      "Invalid slot $selected/$total: expected 1 <= selected <= total"
+    }
+  }
+
   fun slotFor(key: String): Int = abs(key.hashCode() % total) + 1
 
   fun selects(key: String, subject: String): Boolean {
     val assignedSlot = slotFor(key)
+    logger.info("{} assigned to slot {}/{}, active slot is {}", subject, assignedSlot, total, selected)
+    return assignedSlot == selected
+  }
+
+  fun slotForIndex(index: Int): Int = (index % total) + 1
+
+  fun selectsIndex(index: Int, subject: String): Boolean {
+    val assignedSlot = slotForIndex(index)
     logger.info("{} assigned to slot {}/{}, active slot is {}", subject, assignedSlot, total, selected)
     return assignedSlot == selected
   }
@@ -81,8 +99,8 @@ internal fun parseSlot(slot: String): Slot? {
   val selectedSlot = parts[0].toIntOrNull()
   val totalSlots = parts[1].toIntOrNull()
 
-  if (selectedSlot == null || totalSlots == null || totalSlots <= 0) {
-    logger.warn("Invalid slot values '{}', expected numeric 'X/Y' with Y > 0. Treating all projects as selected.", slot)
+  if (selectedSlot == null || totalSlots == null || totalSlots <= 0 || selectedSlot !in 1..totalSlots) {
+    logger.warn("Invalid slot values '{}', expected numeric 'X/Y' with 1 <= X <= Y. Treating all projects as selected.", slot)
     return null
   }
 
@@ -99,13 +117,31 @@ internal class TestSharding(val slot: Slot?, objects: ObjectFactory) {
   /** Paths of the projects applying JaCoCo, which keep project placement for their coverage data. */
   val jacocoProjects = mutableSetOf<String>()
 
-  /** Test paths that run outside their project slot on this runner. */
+  /** Paths of the projects applying Testcontainers, stratified separately during round-robin sharding. */
+  val testcontainersProjects = mutableSetOf<String>()
+
+  /** Whether at least one root aggregate task is scheduled in the task graph. */
+  val hasScheduledAggregate: Property<Boolean> = objects.property(Boolean::class.java).apply { finalizeValueOnRead() }
+
+  /** Test paths allowed to run on this runner by the scheduled root aggregates. */
   val selectedTests: SetProperty<String> = objects.setProperty(String::class.java).apply { finalizeValueOnRead() }
 
+  private val recordedAggregates = mutableSetOf<String>()
   private val selectedByAggregate = mutableMapOf<String, MutableSet<String>>()
+  private val selectedProjectAggregatesByAggregate = mutableMapOf<String, MutableList<Pair<String, String>>>()
   private val groupKeysByAggregate = mutableMapOf<String, MutableMap<String, String>>()
 
+  fun recordAggregate(aggregatePath: String) {
+    recordedAggregates.add(aggregatePath)
+  }
+
+  fun recordProjectAggregate(aggregatePath: String, projectPath: String, projectAggregatePath: String) {
+    recordedAggregates.add(aggregatePath)
+    selectedProjectAggregatesByAggregate.getOrPut(aggregatePath) { mutableListOf() }.add(projectPath to projectAggregatePath)
+  }
+
   fun recordGroup(aggregatePath: String, key: String, group: Set<Test>, selected: Boolean) {
+    recordedAggregates.add(aggregatePath)
     val groupKeys = groupKeysByAggregate.getOrPut(aggregatePath) { mutableMapOf() }
     group.forEach { groupKeys[it.path] = key }
     if (selected) {
@@ -114,7 +150,24 @@ internal class TestSharding(val slot: Slot?, objects: ObjectFactory) {
   }
 
   fun onTaskGraphReady(graph: TaskExecutionGraph) {
-    selectedTests.set(selectedByAggregate.filterKeys(graph::hasTask).values.flatten())
+    val scheduledAggregates = recordedAggregates.filter(graph::hasTask)
+    hasScheduledAggregate.set(scheduledAggregates.isNotEmpty())
+    hasScheduledAggregate.finalizeValue()
+
+    val selected = mutableSetOf<String>()
+    selectedByAggregate.filterKeys(graph::hasTask).values.forEach(selected::addAll)
+
+    val projectAggregates = selectedProjectAggregatesByAggregate.filterKeys(graph::hasTask).values.flatten()
+    if (projectAggregates.isNotEmpty()) {
+      val tasksByPath = graph.allTasks.associateBy { it.path }
+      for ((projectPath, projectAggregatePath) in projectAggregates) {
+        val task = tasksByPath[projectAggregatePath] ?: continue
+        collectSameProjectTests(task, projectPath, graph, selected)
+      }
+    }
+    selectedTests.set(selected)
+    selectedTests.finalizeValue()
+
     val groupKeys = groupKeysByAggregate.filterKeys(graph::hasTask).values
     if (groupKeys.isNotEmpty()) {
       checkSuiteLinks(graph, groupKeys)
@@ -122,7 +175,7 @@ internal class TestSharding(val slot: Slot?, objects: ObjectFactory) {
   }
 
   /**
-   * Fails when a suite-placed test reaches a test of another group in its project, through a
+   * Fails when a suite-placed test reaches a test of another group or project, through a
    * dependency grouping could not see: an inferred one, such as an input wired to another test's
    * output. Gradle would schedule the other test on this runner while its slot skips it.
    */
@@ -145,16 +198,41 @@ internal class TestSharding(val slot: Slot?, objects: ObjectFactory) {
       for (test in graph.allTasks.filterIsInstance<Test>()) {
         val key = keys[test.path] ?: continue
         linkedTests(test)
-          .filter { it.project == test.project && keys[it.path] != key }
+          .filter { keys[it.path] != key }
           .forEach { problems.add("${test.path} -> ${it.path}") }
       }
     }
     if (problems.isNotEmpty()) {
       throw GradleException(
-        "These Test tasks depend on tests that -Pslot places on other runners:\n" +
+        "These Test dependencies cross -Pslot sharding groups:\n" +
           problems.joinToString("\n") { "  $it" } +
-          "\nDeclare the link with dependsOn or finalizedBy so both tests share a slot.",
+          "\nWithin a project, link the tests explicitly with dependsOn or finalizedBy." +
+          "\nFor cross-project setup, depend on a task that produces the required inputs.",
       )
+    }
+  }
+}
+
+/** Collects Test tasks in [projectPath] reachable from [root] in the execution graph. */
+private fun collectSameProjectTests(
+  root: Task,
+  projectPath: String,
+  graph: TaskExecutionGraph,
+  out: MutableSet<String>,
+) {
+  val visited = mutableSetOf<Task>()
+  val pending = ArrayDeque<Task>()
+  pending.add(root)
+  while (pending.isNotEmpty()) {
+    val task = pending.removeFirst()
+    if (!visited.add(task)) {
+      continue
+    }
+    if (task is Test && task.project.path == projectPath) {
+      out.add(task.path)
+    }
+    for (next in graph.getDependencies(task) + task.finalizedBy.getDependencies(task)) {
+      pending.add(next)
     }
   }
 }
@@ -184,7 +262,8 @@ internal fun Project.registerTestSharding(): TestSharding {
  * are checked once the task graph is ready, by [TestSharding.onTaskGraphReady].
  *
  * Return null to keep the original project placement when the aggregate has its own work, has
- * non-Test children, or reaches a Test in a different project.
+ * non-Test children, reaches a Test in a different project, or has a deferred task dependency
+ * that cannot be inspected without evaluating user code.
  */
 internal fun Task.testShardGroups(children: Set<Task>): Collection<Set<Test>>? {
   if (actions.isNotEmpty() || finalizedBy.getDependencies(this).isNotEmpty()) {
@@ -210,7 +289,7 @@ internal fun Task.testShardGroups(children: Set<Task>): Collection<Set<Test>>? {
     testBySuite.putIfAbsent(test.suiteName, test)?.let { groups.union(test, it) }
 
     val seen = mutableSetOf<Task>(test)
-    val pending = ArrayDeque(relatedTasks.getOrPut(test) { test.explicitlyRelatedTasks() })
+    val pending = ArrayDeque(relatedTasks.getOrPut(test) { test.explicitlyRelatedTasks() ?: return null })
     while (pending.isNotEmpty()) {
       val task = pending.removeFirst()
       if (!seen.add(task)) {
@@ -228,7 +307,7 @@ internal fun Task.testShardGroups(children: Set<Task>): Collection<Set<Test>>? {
       if (task.project == project && task.name !in buildTaskNames) {
         testBySetupTask.putIfAbsent(task, test)?.let { groups.union(test, it) }
       }
-      pending.addAll(relatedTasks.getOrPut(task) { task.explicitlyRelatedTasks() })
+      pending.addAll(relatedTasks.getOrPut(task) { task.explicitlyRelatedTasks() ?: return null })
     }
   }
   return groups.sets()
@@ -242,24 +321,27 @@ private fun Project.sourceSetBuildTaskNames(): Set<String> = extensions.findByTy
 }
 
 /**
- * Tasks this task finalizes on or explicitly depends on. Only task references are followed: other
- * `dependsOn` items, such as a configuration, are inferred dependencies and are left unresolved.
+ * Collects explicit task references without resolving file dependencies or querying value providers.
+ * A callable or task collection can hide links to other tests or shared setup. Keep the aggregate
+ * on its project slot when one is encountered.
  */
-private fun Task.explicitlyRelatedTasks(): Set<Task> {
+private fun Task.explicitlyRelatedTasks(): Set<Task>? {
   val tasks = linkedSetOf<Task>()
   tasks.addAll(finalizedBy.getDependencies(this))
+  var hasDeferredTasks = false
   fun add(item: Any?) {
     when (item) {
       is Task -> tasks.add(item)
+      is TaskProvider<*> -> tasks.add(item.get())
       is CharSequence -> project.tasks.findByPath(item.toString())?.let { tasks.add(it) }
-      is Provider<*> -> add(item.orNull)
-      is Callable<*> -> add(item.call())
+      is FileCollection, is Provider<*> -> Unit
+      is TaskCollection<*>, is Callable<*> -> hasDeferredTasks = true
       is Iterable<*> -> item.forEach(::add)
       is Array<*> -> item.forEach(::add)
     }
   }
   dependsOn.forEach(::add)
-  return tasks
+  return if (hasDeferredTasks) null else tasks
 }
 
 /** Union-find over identity-compared items. */
