@@ -3048,7 +3048,7 @@ class ConfigTest {
       properties.setProperty(TRACE_AGENT_PORT, propertyPort);
     }
 
-    Config childConfig = newConfig(withPropertiesOverride(properties));
+    Config childConfig = newConfig(properties);
 
     assertEquals(childConfiguredUsingDefault, childConfig.isAgentConfiguredUsingDefault());
   }
