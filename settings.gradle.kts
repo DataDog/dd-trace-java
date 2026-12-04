@@ -114,6 +114,8 @@ include(
 // agent projects
 include(
   ":internal-api",
+  ":internal-api:internal-api-common",
+  ":internal-api:internal-api-8",
   ":internal-api:internal-api-9",
   ":dd-trace-core",
   ":dd-java-agent",
