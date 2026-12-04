@@ -4,6 +4,7 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -157,5 +158,81 @@ class CoroutineResumeCpaForkedTest extends AbstractCoroutineCpaTest {
     underRoot(CpaCoroutineScenarios::selfResume);
 
     assertEquals(0, PROFILING.edgesOfKind(COMPLETE).size(), "edges: " + PROFILING.edges());
+  }
+
+  @Test
+  void timerResumeOfADelayAddsNoEdgeFromTheParkedRoot() throws Exception {
+    AtomicInteger resumed = new AtomicInteger(-1);
+    underRoot(() -> CpaCoroutineScenarios.launchDelay(recordTaskInto(resumed)));
+
+    assertNoCompleteEdgeInto(resumed);
+  }
+
+  @Test
+  void timerResumeInsideAWithTimeoutAddsNoEdgeFromTheParkedRoot() throws Exception {
+    AtomicInteger resumed = new AtomicInteger(-1);
+    underRoot(() -> CpaCoroutineScenarios.launchDelayInTimeout(recordTaskInto(resumed)));
+
+    assertNoCompleteEdgeInto(resumed);
+  }
+
+  @Test
+  void timeoutHandleResumeAddsNoEdgeFromTheParkedRoot() throws Exception {
+    AtomicInteger resumed = new AtomicInteger(-1);
+    underRoot(() -> CpaCoroutineScenarios.launchSelectTimeout(recordTaskInto(resumed)));
+
+    assertNoCompleteEdgeInto(resumed);
+  }
+
+  @Test
+  void completerOfACoroutineOnTheEventLoopStillGetsItsEdge() throws Exception {
+    AtomicInteger completer = new AtomicInteger(-1);
+    AtomicInteger resumed = new AtomicInteger(-1);
+    Runnable recordCompleter = recordTaskInto(completer);
+    Runnable recordResumed = recordTaskInto(resumed);
+    underRoot(() ->
+        CpaCoroutineScenarios.launchOnLoopAwaitDeferredCompletedBy(
+            executor,
+            () -> {
+              sleep(50);
+              recordCompleter.run();
+            },
+            recordResumed));
+
+    assertTrue(completer.get() > ROOT, "completer task " + completer);
+    assertTrue(resumed.get() > ROOT, "the coroutine is a task of its own: " + resumed);
+    assertEquals(
+        singletonList(edge(completer.get(), resumed.get(), COMPLETE)),
+        PROFILING.edgesOfKind(COMPLETE),
+        "edges: " + PROFILING.edges());
+  }
+
+  @Test
+  void timerMarkNestsAndIsPerThread() throws Exception {
+    AtomicInteger poolMarked = new AtomicInteger(-1);
+    underRoot(() -> {
+      assertFalse(TimerTasks.resumedByTimer(), "not inside a timer task");
+      assertTrue(TimerTasks.enter(), "the thread runs the sampled root");
+      assertTrue(TimerTasks.enter());
+      assertTrue(TimerTasks.resumedByTimer());
+      TimerTasks.exit();
+      assertTrue(TimerTasks.resumedByTimer(), "the outer timer task is still running");
+      executor.execute(
+          () -> poolMarked.set(TimerTasks.enter() || TimerTasks.resumedByTimer() ? 1 : 0));
+      sleep(100);
+      TimerTasks.exit();
+      assertFalse(TimerTasks.resumedByTimer(), "all timer tasks ended");
+    });
+
+    assertEquals(0, poolMarked.get(), "a thread that runs no sampled task is never marked");
+  }
+
+  /** The coroutine ran as a task of its own and its resume was not caused by another task. */
+  private static void assertNoCompleteEdgeInto(AtomicInteger resumed) {
+    assertTrue(resumed.get() > ROOT, "the coroutine is a task of its own: " + resumed);
+    for (List<Long> edge : PROFILING.edgesOfKind(COMPLETE)) {
+      assertNotEquals(
+          (long) resumed.get(), edge.get(1), "edge into the resumed coroutine: " + edge);
+    }
   }
 }

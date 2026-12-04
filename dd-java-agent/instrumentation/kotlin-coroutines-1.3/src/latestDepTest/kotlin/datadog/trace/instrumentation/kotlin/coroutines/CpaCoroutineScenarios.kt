@@ -7,8 +7,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.util.concurrent.Executor
 import kotlin.coroutines.CoroutineContext
 
@@ -134,5 +136,60 @@ object CpaCoroutineScenarios {
   @JvmStatic
   fun scopeWithChild(dispatcher: CoroutineDispatcher, body: Runnable) {
     runBlocking<Unit> { coroutineScope { launch(dispatcher) { body.run() } } }
+  }
+
+  /** The launched coroutine runs on the runBlocking loop; its timer resumes it on the root's thread. */
+  @JvmStatic
+  fun launchDelay(body: Runnable) {
+    runBlocking<Unit> {
+      launch {
+        delay(50)
+        body.run()
+      }
+    }
+  }
+
+  /** As [launchDelay], with a timeout around the delay: its handle is another timer of the loop. */
+  @JvmStatic
+  fun launchDelayInTimeout(body: Runnable) {
+    runBlocking<Unit> {
+      launch {
+        withTimeout(5000) {
+          delay(50)
+          body.run()
+        }
+      }
+    }
+  }
+
+  /** The timeout handle of a select fires on the runBlocking loop and resumes the launched coroutine. */
+  @JvmStatic
+  fun launchSelectTimeout(body: Runnable) {
+    runBlocking<Unit> {
+      launch {
+        select<Int> { onTimeout(50) { 1 } }
+        body.run()
+      }
+    }
+  }
+
+  /** A launched coroutine on the runBlocking loop awaits a deferred that a pool task completes. */
+  @JvmStatic
+  fun launchOnLoopAwaitDeferredCompletedBy(
+    executor: Executor,
+    completer: Runnable,
+    resumed: Runnable
+  ) {
+    runBlocking<Unit> {
+      val deferred = CompletableDeferred<Long>()
+      executor.execute {
+        completer.run()
+        deferred.complete(1L)
+      }
+      launch {
+        deferred.await()
+        resumed.run()
+      }
+    }
   }
 }

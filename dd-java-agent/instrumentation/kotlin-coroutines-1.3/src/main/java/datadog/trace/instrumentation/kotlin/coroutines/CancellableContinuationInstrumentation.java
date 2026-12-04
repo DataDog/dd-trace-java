@@ -11,7 +11,8 @@ import net.bytebuddy.asm.Advice;
  * CPA only: a coroutine suspended in {@code await}, {@code join}, {@code delay} or a similar call
  * resumes through {@code resumeImpl}, whichever way it is resumed ({@code resumeWith}, {@code
  * resume}, or the undispatched resume of a timer). The task that resumes it gets the edge to the
- * task of the resumed coroutine, which is queued by its dispatcher from then on.
+ * task of the resumed coroutine, which is queued by its dispatcher from then on. A timer's resume
+ * gets no edge: see {@link TimerTasks}.
  */
 public class CancellableContinuationInstrumentation
     implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
@@ -35,8 +36,9 @@ public class CancellableContinuationInstrumentation
     // on enter: an unconfined resume runs the coroutine on this thread before resumeImpl returns
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void beforeResume(@Advice.This CancellableContinuationImpl<?> continuation) {
-      // a continuation that is no longer active was resumed or cancelled: this resume is dropped
-      if (LogicalTasks.hasLiveTraces() && continuation.isActive()) {
+      // an inactive continuation was resumed or cancelled: this resume is dropped. A timer's resume
+      // has no causing task: its thread runs the context of the caller parked in the event loop.
+      if (LogicalTasks.hasLiveTraces() && continuation.isActive() && !TimerTasks.resumedByTimer()) {
         DatadogThreadContextElement.resumed(continuation.getContext());
       }
     }
