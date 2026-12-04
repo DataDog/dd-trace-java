@@ -1,5 +1,6 @@
 package datadog.trace.bootstrap.instrumentation.api;
 
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.annotation.Nullable;
@@ -54,6 +55,9 @@ public final class LogicalTraceState {
   /** The summary tasks of parents that went past the child cap, flushed when the root ends. */
   private final ConcurrentLinkedQueue<LogicalTask> summaries = new ConcurrentLinkedQueue<>();
 
+  /** Bounded client calls not yet closed, by span id; created by the first one. */
+  private volatile ConcurrentHashMap<Long, LogicalTask> openCalls;
+
   /** Its entry in the live-trace registry; ending it also stops the root anchor. */
   final LogicalTasks.LiveTrace liveTrace;
 
@@ -87,6 +91,35 @@ public final class LogicalTraceState {
     this.rootTask = LogicalTask.root(this);
     this.rootInlineView = LogicalTask.inlineUnder(rootTask);
     this.liveTrace = LogicalTasks.onTraceStarted(this);
+  }
+
+  /** The bounded client calls not yet closed, or {@code null} if the trace never had one. */
+  Iterable<LogicalTask> openCalls() {
+    ConcurrentHashMap<Long, LogicalTask> calls = openCalls;
+    return calls != null ? calls.values() : null;
+  }
+
+  boolean hasOpenCall(long spanId) {
+    ConcurrentHashMap<Long, LogicalTask> calls = openCalls;
+    return calls != null && calls.containsKey(spanId);
+  }
+
+  void addOpenCall(long spanId, LogicalTask call) {
+    ConcurrentHashMap<Long, LogicalTask> calls = openCalls;
+    if (calls == null) {
+      synchronized (this) {
+        calls = openCalls;
+        if (calls == null) {
+          openCalls = calls = new ConcurrentHashMap<>();
+        }
+      }
+    }
+    calls.put(spanId, call);
+  }
+
+  LogicalTask removeOpenCall(long spanId) {
+    ConcurrentHashMap<Long, LogicalTask> calls = openCalls;
+    return calls != null ? calls.remove(spanId) : null;
   }
 
   /**

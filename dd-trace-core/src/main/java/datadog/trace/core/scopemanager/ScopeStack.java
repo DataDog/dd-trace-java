@@ -6,6 +6,7 @@ import datadog.context.Context;
 import datadog.environment.ThreadSupport;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
@@ -293,6 +294,35 @@ final class ScopeStack {
   }
 
   /**
+   * Ends the wait of the task that issued the bounded client call {@code call}; see {@link
+   * LogicalTasks.ThreadHooks#endCallerWait}. The thread must have issued the call and still run the
+   * segment it was in: a segment opened since (another task ran, a virtual thread remounted) means
+   * the thread did not stay blocked, so no time is moved.
+   */
+  boolean endCallerWait(LogicalTask call) {
+    LogicalTasks engine = LogicalTasks.active();
+    LogicalTask segment = openSegment;
+    LogicalTask caller = call.issuer();
+    if (engine == null
+        || segment == null
+        || caller == null
+        || waitingTask != null
+        || !call.ownsSegments()
+        || call.issuerThread() != Thread.currentThread()
+        || segment.id() != caller.id()
+        || openSegmentStartTicks > call.forkTicks()) {
+      return false;
+    }
+    call.trace().emitEdge(call.id(), caller.id(), LogicalTaskSink.COMPLETE);
+    if (openSegmentStartTicks < call.forkTicks()) {
+      segment.emitSegment(openSegmentSpanId, openSegmentStartTicks, call.forkTicks());
+    }
+    // the caller runs again from here: the gap before it is the call's window
+    openSegmentStartTicks = engine.currentTicks();
+    return true;
+  }
+
+  /**
    * Returns the innermost recorded task of {@code trace} on this stack (inline tasks run in the
    * segment below them). A task of unknown readiness is a callback run inline by the task that
    * completed its input, below it, which is credited: the callback's input edge is a registration
@@ -375,6 +405,10 @@ final class ScopeStack {
     previous.trackSampledSlot(-1);
     profilerTaskId = previous.profilerTaskId;
     previous.profilerTaskId = 0;
+    if (top != null) {
+      // the edge precedes the segment this remount opens, so the gap before it is the wait
+      LogicalTasks.wakeClientCalls(top.context);
+    }
     syncLogicalTask();
   }
 

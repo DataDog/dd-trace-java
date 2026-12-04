@@ -454,6 +454,11 @@ public final class ContinuableScopeManager implements LogicalTasks.ThreadHooks {
     scopeStack().splitOpenSegment(waiting, parkTicks, unparker);
   }
 
+  @Override
+  public boolean endCallerWait(LogicalTask call) {
+    return scopeStack().endCallerWait(call);
+  }
+
   public ContextContinuation capture(@Nonnull Context context) {
     if (context == Context.root()) {
       return ROOT_CONTINUATION;

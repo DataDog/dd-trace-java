@@ -522,6 +522,87 @@ public final class LogicalTasks implements LogicalTaskApi {
     return forkRemoteCall(Context.current().with(span), taskType);
   }
 
+  /** The {@code callType} of the task type of a bounded client call. */
+  public static final String BOUNDED_CALL_TYPE = "bounded";
+
+  /**
+   * The task type {@code remote:<component>:bounded:<service>} of a bounded client call: {@code
+   * bounded} marks its remote time as an upper bound.
+   */
+  public static String boundedCallType(CharSequence component, @Nullable String service) {
+    return REMOTE_CALL_PREFIX
+        + component
+        + ':'
+        + BOUNDED_CALL_TYPE
+        + ':'
+        + (service != null ? service : "");
+  }
+
+  /**
+   * Forks the remote call task of the client call that {@code span} times, from the task that
+   * issues it; {@link #closeClientCall} closes it when the span finishes. It records the time the
+   * span lasts as remote, which includes the client's own work: an upper bound, not an exact time.
+   * Nothing is forked for a span of an unsampled trace (no allocation), for a call a remote call's
+   * own callback issues, or for a span that already has a call.
+   */
+  public static void forkClientCall(AgentSpan span, String type) {
+    LogicalTasks engine = active();
+    LogicalTraceState trace = engine != null && hasLiveTraces() ? traceOf(span) : null;
+    if (trace == null || trace.isExpired() || trace.hasOpenCall(span.getSpanId())) {
+      return;
+    }
+    LogicalTask current = currentTask();
+    if (current != null && current.isRemoteCall()) {
+      return;
+    }
+    LogicalTask call = forkRemoteCall(span, type);
+    if (call != null && call.ownsSegments()) {
+      call.markBoundedCall();
+      trace.addOpenCall(span.getSpanId(), call);
+    }
+  }
+
+  /**
+   * Closes the bounded client call of the span {@code spanId}, which just finished, if it has one.
+   * When the calling thread issued the call and stayed in one task segment since, the segment ends
+   * where the call began and the call completes the task at the finish: its wait is the call's
+   * time. A call finished by another thread (an asynchronous client) only closes.
+   */
+  public static void closeClientCall(LogicalTraceState trace, long spanId) {
+    LogicalTask call = trace.removeOpenCall(spanId);
+    if (call == null) {
+      return;
+    }
+    call.markRemoteClosed();
+    LogicalTasks engine = active();
+    ThreadHooks hooks = engine != null ? engine.threadHooks : null;
+    if (hooks != null) {
+      hooks.endCallerWait(call);
+    }
+    call.emitCallMarker(spanId);
+    call.clearIssuer();
+  }
+
+  /**
+   * A virtual thread was just remounted to run {@code context}: it unmounted while blocked, so it
+   * waited for the bounded client calls it issued from the task of {@code context} and has not
+   * finished. Each completes that task, at the wake, so the unmounted gap is the call's time.
+   */
+  public static void wakeClientCalls(Context context) {
+    LogicalTraceState trace = hasLiveTraces() ? traceOf(context) : null;
+    Iterable<LogicalTask> calls = trace != null ? trace.openCalls() : null;
+    if (calls == null) {
+      return;
+    }
+    LogicalTask task = taskIn(context, trace).recorded();
+    Thread thread = Thread.currentThread();
+    for (LogicalTask call : calls) {
+      if (call.issuerThread() == thread && call.issuer() == task && call.ownsSegments()) {
+        trace.emitEdge(call.id(), task.id(), LogicalTaskSink.COMPLETE);
+      }
+    }
+  }
+
   /**
    * Attaches {@code span} on the calling thread to run a callback of the remote call {@code call}:
    * the span is the active one, as {@code activateSpan} makes it, and the work runs in the call's
@@ -1080,6 +1161,17 @@ public final class LogicalTasks implements LogicalTaskApi {
      * one.
      */
     default void splitOpenSegment(LogicalTask waiting, long parkTicks, LogicalTask unparker) {}
+
+    /**
+     * Ends the wait of the task that issued the bounded client call {@code call}, if the calling
+     * thread issued it and has run only that task since: the task's segment is split around the
+     * call and the call completes it.
+     *
+     * @return whether the wait was ended
+     */
+    default boolean endCallerWait(LogicalTask call) {
+      return false;
+    }
 
     /**
      * Returns the task of {@code trace} that the calling thread runs below {@code context}, its top
