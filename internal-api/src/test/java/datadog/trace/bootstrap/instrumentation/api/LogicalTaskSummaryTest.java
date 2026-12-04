@@ -27,6 +27,8 @@ class LogicalTaskSummaryTest {
   private static final String REMOTE = "remote:grpc:UNARY:pkg.Service/Method";
   // LogicalTaskSink.OUTSTANDING_WINDOW; a literal so that the tests state the wire value
   private static final byte WINDOW = 16;
+  // LogicalTaskSink.BUDGET_EXHAUSTED: with WINDOW on an empty event, the mark of dropped windows
+  private static final byte DROPPED = 4;
   private static final int TASK_TYPE = 3;
   private static final int FLAGS = 8;
   private static final int START = 6;
@@ -68,6 +70,56 @@ class LogicalTaskSummaryTest {
       boolean isWindow = (((Byte) event[FLAGS]) & WINDOW) != 0;
       if ((int) event[2] == taskId && isWindow == windows) {
         out.add(event);
+      }
+    }
+    return out;
+  }
+
+  /** The window events of {@code taskId} that have a length: all but the marks. */
+  private List<Object[]> windowsOf(int taskId) {
+    List<Object[]> out = new ArrayList<>();
+    for (Object[] event : eventsOf(taskId, true)) {
+      if ((((Byte) event[FLAGS]) & DROPPED) == 0) {
+        out.add(event);
+      }
+    }
+    return out;
+  }
+
+  /** The starts of the marks of dropped windows of {@code taskId}, in the order written. */
+  private List<Long> marksOf(int taskId) {
+    List<Long> out = new ArrayList<>();
+    for (Object[] event : eventsOf(taskId, true)) {
+      if ((((Byte) event[FLAGS]) & DROPPED) != 0) {
+        assertEquals(event[START], event[END], "a mark has no length");
+        out.add((long) event[START]);
+      }
+    }
+    return out;
+  }
+
+  /** The threads that wrote the window events of {@code taskId}, marks included. */
+  private List<String> windowThreads(int taskId) {
+    List<String> out = new ArrayList<>();
+    for (int i = 0; i < sink.tasks.size(); i++) {
+      Object[] event = sink.tasks.get(i);
+      if ((int) event[2] == taskId && (((Byte) event[FLAGS]) & WINDOW) != 0) {
+        out.add(sink.taskThreads.get(i));
+      }
+    }
+    return out;
+  }
+
+  /** The threads that wrote an empty busy segment of {@code taskId} at {@code tick}. */
+  private List<String> markersAt(int taskId, long tick) {
+    List<String> out = new ArrayList<>();
+    for (int i = 0; i < sink.tasks.size(); i++) {
+      Object[] event = sink.tasks.get(i);
+      if ((int) event[2] == taskId
+          && (((Byte) event[FLAGS]) & WINDOW) == 0
+          && (long) event[START] == tick
+          && (long) event[END] == tick) {
+        out.add(sink.taskThreads.get(i));
       }
     }
     return out;
@@ -156,7 +208,8 @@ class LogicalTaskSummaryTest {
       }
     }
     assertArrayEquals(expected, union, "the windows are exactly the union of the members'");
-    assertTrue(eventsOf(SUMMARY_ID, true).size() <= 64);
+    assertEquals(
+        2, eventsOf(SUMMARY_ID, true).size(), "one window per stretch of outstanding time");
     assertFalse(union[1200], "no member outstanding between the clusters");
   }
 
@@ -251,7 +304,7 @@ class LogicalTaskSummaryTest {
   }
 
   @Test
-  void aWindowWritesOnlyWhatEarlierWindowsDoNotCover() {
+  void aWindowAddsOnlyWhatEarlierWindowsDoNotCoverAndTouchingPartsShareOneEvent() {
     LogicalTraceState state = trace(10_000);
     LogicalTask root = state.rootTask();
     fillTheCap(root);
@@ -266,13 +319,11 @@ class LogicalTaskSummaryTest {
 
     List<Object[]> windows = eventsOf(first.id(), true);
 
-    assertEquals(3, windows.size(), "the nested window adds none");
+    assertEquals(2, windows.size(), "the nested window adds none, the touching one joins");
     assertEquals(100L, windows.get(0)[START]);
-    assertEquals(200L, windows.get(0)[END]);
-    assertEquals(200L, windows.get(1)[START]);
-    assertEquals(260L, windows.get(1)[END]);
-    assertEquals(400L, windows.get(2)[START]);
-    assertEquals(500L, windows.get(2)[END]);
+    assertEquals(260L, windows.get(0)[END]);
+    assertEquals(400L, windows.get(1)[START]);
+    assertEquals(500L, windows.get(1)[END]);
     assertEquals(0L, windows.get(0)[5], "a window has no ready time");
     assertEquals(4, eventsOf(first.id(), false).size(), "every run is a busy segment");
   }
@@ -292,7 +343,7 @@ class LogicalTaskSummaryTest {
   }
 
   @Test
-  void windowsPastTheLimitAreDroppedNotMerged() {
+  void windowsPastTheLimitAreDroppedNotMergedAndMarkedFromTheFirstOneDropped() {
     LogicalTraceState state = trace(100_000);
     LogicalTask root = state.rootTask();
     fillTheCap(root);
@@ -301,14 +352,127 @@ class LogicalTaskSummaryTest {
       remoteCall(root, 1000L + 10 * i).emitSegment(5L, 1005L + 10 * i, 1006L + 10 * i);
     }
 
-    List<Object[]> windows = eventsOf(SUMMARY_ID, true);
+    List<Object[]> windows = windowsOf(SUMMARY_ID);
 
     assertEquals(LogicalTask.Summary.MAX_WINDOWS, windows.size());
     for (int i = 0; i < windows.size(); i++) {
       assertEquals(1000L + 10 * i, windows.get(i)[START], "no window bridges a gap");
       assertEquals(1005L + 10 * i, windows.get(i)[END]);
     }
+    assertEquals(
+        Collections.singletonList(1000L + 10 * LogicalTask.Summary.MAX_WINDOWS),
+        marksOf(SUMMARY_ID),
+        "one mark, where the windows stop being complete");
     assertEquals(calls, eventsOf(SUMMARY_ID, false).size(), "busy segments have their own limit");
+  }
+
+  @Test
+  void exactlyTheLimitOfSeparateStretchesIsWrittenWithoutAMark() {
+    LogicalTraceState state = trace(100_000);
+    LogicalTask root = state.rootTask();
+    fillTheCap(root);
+    for (int i = 0; i < LogicalTask.Summary.MAX_WINDOWS; i++) {
+      remoteCall(root, 1000L + 10 * i).emitSegment(5L, 1005L + 10 * i, 1006L + 10 * i);
+    }
+    state.emitRoot(7L, "root.op", 0, 100_000L);
+
+    assertEquals(LogicalTask.Summary.MAX_WINDOWS, windowsOf(SUMMARY_ID).size());
+    assertTrue(marksOf(SUMMARY_ID).isEmpty(), "nothing was dropped");
+  }
+
+  @Test
+  void callsOutstandingTogetherAreOneWindowWrittenByTheMemberWhoseWindowWasLast() throws Exception {
+    LogicalTraceState state = trace(100_000);
+    LogicalTask root = state.rootTask();
+    fillTheCap(root);
+    int calls = 100; // the S12R shape: forked together, responses one after another
+    List<LogicalTask> members = new ArrayList<>();
+    for (int i = 0; i < calls; i++) {
+      members.add(remoteCall(root, 1000L + i));
+    }
+    ExecutorService pool = workers();
+    String[] lastThread = new String[1];
+    try {
+      for (int i = 0; i < calls; i++) {
+        LogicalTask call = members.get(i);
+        long start = 2000L + 10 * i;
+        onWorker(
+            pool,
+            () -> {
+              lastThread[0] = Thread.currentThread().getName();
+              call.emitSegment(5L, start, start + 3);
+            });
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+
+    List<Object[]> windows = eventsOf(SUMMARY_ID, true);
+    assertEquals(1, windows.size(), "one stretch, not one event per response");
+    assertEquals(1000L, windows.get(0)[START]);
+    assertEquals(2000L + 10 * (calls - 1), windows.get(0)[END], "up to the last response");
+    assertEquals(
+        Collections.singletonList(lastThread[0]),
+        windowThreads(SUMMARY_ID),
+        "written by the member whose window was the last one outstanding");
+    int before = sink.tasks.size();
+    assertTrue(state.emitRoot(7L, "root.op", 0, 100_000L));
+    assertEquals(before + 1, sink.tasks.size(), "the trace end writes only the anchor");
+  }
+
+  @Test
+  void aWindowPendingWhileAMemberNeverRanIsWrittenAtTraceEnd() {
+    LogicalTraceState state = trace(10_000);
+    LogicalTask root = state.rootTask();
+    fillTheCap(root);
+    LogicalTask answered = remoteCall(root, 100L);
+    remoteCall(root, 150L); // never answered
+    answered.emitSegment(5L, 200L, 210L);
+    assertTrue(eventsOf(SUMMARY_ID, true).isEmpty(), "pending while a call is outstanding");
+
+    state.emitRoot(7L, "root.op", 0, 5000L);
+
+    List<Object[]> windows = eventsOf(SUMMARY_ID, true);
+    assertEquals(1, windows.size());
+    assertEquals(100L, windows.get(0)[START]);
+    assertEquals(200L, windows.get(0)[END]);
+  }
+
+  @Test
+  void aWindowDroppedLaterThatStartsEarlierMovesTheMarkBack() {
+    LogicalTraceState state = trace(100_000);
+    LogicalTask root = state.rootTask();
+    fillTheCap(root);
+    LogicalTask early = remoteCall(root, 500L); // outstanding while the others answer
+    int calls = LogicalTask.Summary.MAX_WINDOWS + 1;
+    for (int i = 0; i < calls; i++) {
+      remoteCall(root, 1000L + 10 * i).emitSegment(5L, 1005L + 10 * i, 1006L + 10 * i);
+    }
+    early.emitSegment(5L, 600L, 601L); // its window is dropped: the windows stop being complete
+    remoteCall(root, 5000L).emitSegment(5L, 5005L, 5006L); // dropped too, but after the mark
+
+    assertEquals(LogicalTask.Summary.MAX_WINDOWS, windowsOf(SUMMARY_ID).size());
+    assertEquals(
+        Arrays.asList(1000L + 10 * LogicalTask.Summary.MAX_WINDOWS, 500L), marksOf(SUMMARY_ID));
+  }
+
+  @Test
+  void aWindowTheBudgetRefusesIsMarkedForFree() {
+    LogicalTraceState state = trace(LogicalTask.MAX_CHILDREN + 8);
+    LogicalTask root = state.rootTask();
+    fillTheCap(root);
+    List<LogicalTask> calls = new ArrayList<>();
+    for (int i = 0; i < 10; i++) { // all join while the budget admits tasks
+      calls.add(remoteCall(root, 1000L + 100 * i));
+    }
+    for (int i = 0; i < 10; i++) {
+      calls.get(i).emitSegment(5L, 1050L + 100 * i, 1060L + 100 * i);
+    }
+
+    assertTrue(state.budgetExhausted());
+    int written = windowsOf(SUMMARY_ID).size();
+    assertTrue(written > 0 && written < 10, "the budget ran out among the calls: " + written);
+    assertEquals(Collections.singletonList(1000L + 100 * written), marksOf(SUMMARY_ID));
   }
 
   @Test
@@ -350,11 +514,12 @@ class LogicalTaskSummaryTest {
     }
     assertEquals(0, plainTyped, "no run of a summarized call is typed as a plain call");
     assertEquals(LogicalTask.Summary.MAX_BUSY, eventsOf(SUMMARY_ID, false).size() - 1);
-    assertEquals(LogicalTask.Summary.MAX_WINDOWS, eventsOf(SUMMARY_ID, true).size());
+    assertEquals(LogicalTask.Summary.MAX_WINDOWS, windowsOf(SUMMARY_ID).size());
+    assertEquals(1, marksOf(SUMMARY_ID).size());
     assertEquals(
-        1 + LogicalTask.Summary.MAX_BUSY + 1 + LogicalTask.Summary.MAX_WINDOWS,
+        1 + LogicalTask.Summary.MAX_BUSY + 1 + LogicalTask.Summary.MAX_WINDOWS + 1,
         sink.tasks.size(),
-        "anchor, busy segments, the last-end marker and the windows are all there is");
+        "anchor, busy segments, the last-end marker, the windows and their mark are all there is");
   }
 
   @Test
@@ -395,6 +560,71 @@ class LogicalTaskSummaryTest {
     assertEquals(1005L + 10 * (runs - 1), lastEnd, "the summary ends when its last member does");
     assertEquals(5L * LogicalTask.Summary.MAX_BUSY, busy, "dropped runs add no busy time");
     assertEquals(LogicalTask.Summary.MAX_BUSY + 1, eventsOf(SUMMARY_ID, false).size());
+  }
+
+  @Test
+  void theLastEndPastTheBusyLimitIsWrittenByTheMemberRunThatEndsOnceEveryCallIsClosed()
+      throws Exception {
+    LogicalTraceState state = trace(100_000);
+    LogicalTask root = state.rootTask();
+    fillTheCap(root);
+    LogicalTask first = remoteCall(root, 100L);
+    LogicalTask second = remoteCall(root, 100L);
+    for (int i = 0; i < LogicalTask.Summary.MAX_BUSY; i++) {
+      first.emitSegment(5L, 1000L + 10 * i, 1005L + 10 * i);
+    }
+    long lastEnd = 1005L + 10 * LogicalTask.Summary.MAX_BUSY + 100;
+    ExecutorService pool = workers();
+    String[] worker = new String[1];
+    try {
+      onWorker(
+          pool,
+          () -> {
+            first.markRemoteClosed();
+            first.markRemoteClosed(); // a transport can report the close twice: it counts once
+            LogicalTask delivery = LogicalTask.pendingChild(second, 200L);
+            delivery.describe(SerializingExecutor.class);
+            delivery.markRemoteClosed(); // a delivery is no call: it closes none
+            first.emitSegment(5L, lastEnd - 200, lastEnd - 100); // dropped, second still open
+            assertTrue(markersAt(SUMMARY_ID, lastEnd - 100).isEmpty(), "none while one is open");
+            second.markRemoteClosed();
+            worker[0] = Thread.currentThread().getName();
+            second.emitSegment(5L, lastEnd - 50, lastEnd); // dropped, the last run
+          });
+    } finally {
+      pool.shutdownNow();
+    }
+
+    assertEquals(
+        Collections.singletonList(worker[0]),
+        markersAt(SUMMARY_ID, lastEnd),
+        "the end marker, written by the member run that ended last");
+    int before = sink.tasks.size();
+    state.emitRoot(7L, "root.op", 0, 100_000L);
+    assertEquals(before + 1, sink.tasks.size(), "the trace end writes only the anchor");
+  }
+
+  @Test
+  void aSummaryWithACallStillOpenGetsItsLastEndAtTraceEnd() {
+    LogicalTraceState state = trace(100_000);
+    LogicalTask root = state.rootTask();
+    fillTheCap(root);
+    LogicalTask closed = remoteCall(root, 100L);
+    remoteCall(root, 100L); // never closed
+    closed.markRemoteClosed();
+    long lastEnd = 0;
+    for (int i = 0; i < LogicalTask.Summary.MAX_BUSY + 5; i++) {
+      lastEnd = 1005L + 10 * i;
+      closed.emitSegment(5L, 1000L + 10 * i, lastEnd);
+    }
+    assertTrue(markersAt(SUMMARY_ID, lastEnd).isEmpty());
+
+    state.emitRoot(7L, "root.op", 0, 100_000L);
+
+    assertEquals(
+        Collections.singletonList(Thread.currentThread().getName()),
+        markersAt(SUMMARY_ID, lastEnd),
+        "the trace end keeps the summary's end");
   }
 
   @Test

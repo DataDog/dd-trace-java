@@ -59,8 +59,10 @@ public final class LogicalTask {
   // on a summary task: what its members ran; on a member, the summary it reports to
   @Nullable private volatile Summary summary;
   @Nullable private volatile LogicalTask summarizedBy;
-  // on a member of a remote summary: its outstanding window was taken; guarded by the summary lock
+  // on a member of a remote summary, guarded by the summary lock: its outstanding window was
+  // taken, and its closing was counted
   private boolean windowTaken;
+  private boolean closeCounted;
   // a remote call delivered a response message: a later request from its consumer gates the call
   private volatile boolean remoteOutput;
   private volatile boolean remoteClosed;
@@ -150,6 +152,10 @@ public final class LogicalTask {
 
   /** Records that the transport closed this remote call: it takes no more request data. */
   public void markRemoteClosed() {
+    LogicalTask summarizing = summarizedBy;
+    if (summarizing != null && remoteCall == this) {
+      summarizing.summary.closeCall(this);
+    }
     remoteClosed = true;
   }
 
@@ -546,7 +552,10 @@ public final class LogicalTask {
     }
   }
 
-  /** Emits a marker for this summary task at trace end if none of its members recorded anything. */
+  /**
+   * At trace end, writes what this summary task still holds: a pending window, or a marker of its
+   * last end or, if none of its members recorded anything, of its existence.
+   */
   void flushSummary(long spanId) {
     Summary events = summary;
     if (events != null) {
@@ -563,36 +572,51 @@ public final class LogicalTask {
    * <ul>
    *   <li>busy segments, one per member run, the real run (flags {@code READY_KNOWN} or 0);
    *   <li>on a remote summary, outstanding windows ({@link LogicalTaskSink#OUTSTANDING_WINDOW}): a
-   *       member's remote call is outstanding from its fork until its first run starts. Each member
-   *       writes the part of its window that no earlier event covers, so the windows of all events
-   *       are exactly the union of the members' windows, and a gap in that union has no member
-   *       outstanding. A window is not busy time.
+   *       member's remote call is outstanding from its fork until its first run starts. The part of
+   *       a member's window that no earlier one covers joins a pending window while it touches it;
+   *       the pending window is written when a piece that does not touch it arrives, or on the
+   *       thread of the member whose window was the last one outstanding. The windows are exactly
+   *       the union of the members' windows: a gap in it has no member outstanding. A window is not
+   *       busy time.
    * </ul>
    *
    * Events go through the trace budget; the first one of a summary bypasses it so that the task has
    * a type. At most {@link #MAX_BUSY} busy and {@link #MAX_WINDOWS} window events are written per
-   * summary; later ones are dropped, which can only under-credit busy and outstanding time. Runs
-   * dropped still advance the latest member end: at trace end, if it is later than every busy
-   * segment written, one empty segment there keeps the summary's last end, with no busy time on any
-   * thread.
+   * summary; touching pieces share one window, so that cap counts separate stretches of outstanding
+   * time. A dropped busy segment under-credits busy time. A dropped window would read as no call
+   * outstanding, so the summary writes a mark at its start instead: a zero-length window that also
+   * carries {@link LogicalTaskSink#BUDGET_EXHAUSTED}, after which the windows are incomplete.
+   * Dropped runs still advance the latest member end: an empty segment there keeps the summary's
+   * last end with no busy time, written by a member run that ends once every call is closed, else
+   * at trace end.
    */
   static final class Summary {
     static final int MAX_BUSY = 512;
     static final int MAX_WINDOWS = 64;
 
+    private static final long NONE = Long.MAX_VALUE;
+
     private final LogicalTask task;
     private final boolean remote;
     private int members;
+    // remote members whose window was taken, and whose call its transport closed
+    private int windowsTaken;
+    private int closedCalls;
     private int busyEvents;
     private int windowEvents;
     private int droppedEvents;
     private String type;
     private int typedMembers = -1;
-    // the latest end of any run seen, and of any busy segment written
+    // the latest end of any run seen, and of any busy segment or end marker written
     private long seenEnd = Long.MIN_VALUE;
     private long writtenEnd = Long.MIN_VALUE;
-    // the windows written so far: sorted, disjoint and not touching, [covered[2i], covered[2i+1])
+    // the windows taken so far: sorted, disjoint and not touching, [covered[2i], covered[2i+1])
     private long[] covered = new long[0];
+    // the part of covered not written yet, [pendingFrom, pendingTo), NONE if there is none
+    private long pendingFrom = NONE;
+    private long pendingTo;
+    // the earliest start of a dropped window, the last mark written; NONE while none was dropped
+    private long markedFrom = NONE;
 
     Summary(LogicalTask task, boolean remote) {
       this.task = task;
@@ -611,30 +635,43 @@ public final class LogicalTask {
     synchronized void addRun(LogicalTask member, long spanId, long startTicks, long endTicks) {
       takeWindowLocked(member, spanId, startTicks);
       seenEnd = Math.max(seenEnd, endTicks);
-      if (busyEvents >= MAX_BUSY || !admit()) {
+      if (busyEvents < MAX_BUSY && admit()) {
+        busyEvents++;
+        writtenEnd = Math.max(writtenEnd, endTicks);
+        long ready = member.readyTicks;
+        boolean known = ready != READY_UNKNOWN;
+        write(
+            member,
+            spanId,
+            known ? ready : 0,
+            startTicks,
+            endTicks,
+            known ? LogicalTaskSink.READY_KNOWN : 0);
+      } else {
         droppedEvents++;
-        return;
       }
-      busyEvents++;
-      writtenEnd = Math.max(writtenEnd, endTicks);
-      long ready = member.readyTicks;
-      boolean known = ready != READY_UNKNOWN;
-      write(
-          member,
-          spanId,
-          known ? ready : 0,
-          startTicks,
-          endTicks,
-          known ? LogicalTaskSink.READY_KNOWN : 0);
+      // once every call is closed only their last deliveries run: one of them ends the summary
+      if (remote && closedCalls == members && seenEnd > writtenEnd && admit()) {
+        writeEndMarker(member, spanId);
+      }
     }
 
     synchronized void takeWindow(LogicalTask member, long spanId, long startTicks) {
       takeWindowLocked(member, spanId, startTicks);
     }
 
+    /** Counts {@code call}, a remote call member, as closed by its transport; idempotent. */
+    synchronized void closeCall(LogicalTask call) {
+      if (remote && !call.closeCounted) {
+        call.closeCounted = true;
+        closedCalls++;
+      }
+    }
+
     /**
-     * Writes the part of the window of {@code member}'s remote call, from its fork up to the start
-     * of its first run (or the ready time of that run, if known), that is not yet covered.
+     * Adds the window of {@code member}'s remote call, from its fork up to the start of its first
+     * run (or the ready time of that run, if known); writes the pending window if it was the last
+     * window outstanding.
      */
     private void takeWindowLocked(LogicalTask member, long spanId, long firstRunStart) {
       LogicalTask call = member.remoteCall != null ? member.remoteCall : member;
@@ -642,26 +679,30 @@ public final class LogicalTask {
         return;
       }
       call.windowTaken = true;
-      if (windowEvents >= MAX_WINDOWS) {
-        droppedEvents++;
-        return;
-      }
-      long from = call.forkTicks;
+      windowsTaken++;
       long ready = member.readyTicks;
       if (ready != READY_UNKNOWN && ready < firstRunStart) {
         firstRunStart = ready; // the wait in the executor's queue is not outstanding remote time
       }
-      if (firstRunStart <= from) {
+      addWindow(member, spanId, call.forkTicks, firstRunStart);
+      if (windowsTaken == members) {
+        flushWindow(member, spanId);
+      }
+    }
+
+    /** Adds each part of {@code [from, to)} that no window covers to the pending window. */
+    private void addWindow(LogicalTask member, long spanId, long from, long to) {
+      if (to <= from) {
         return;
       }
       long[] pieces = new long[2 * (covered.length / 2 + 1)];
       int count = 0;
       long cursor = from;
-      for (int i = 0; i < covered.length && cursor < firstRunStart; i += 2) {
+      for (int i = 0; i < covered.length && cursor < to; i += 2) {
         if (covered[i + 1] <= cursor) {
           continue;
         }
-        if (covered[i] >= firstRunStart) {
+        if (covered[i] >= to) {
           break;
         }
         if (covered[i] > cursor) {
@@ -670,19 +711,65 @@ public final class LogicalTask {
         }
         cursor = Math.max(cursor, covered[i + 1]);
       }
-      if (cursor < firstRunStart) {
+      if (cursor < to) {
         pieces[count++] = cursor;
-        pieces[count++] = firstRunStart;
+        pieces[count++] = to;
       }
       for (int i = 0; i < count; i += 2) {
-        if (windowEvents >= MAX_WINDOWS || !admit()) {
-          droppedEvents++;
+        long lo = pieces[i];
+        long hi = pieces[i + 1];
+        // pieces are disjoint from covered, so one touches the pending window only at an end
+        if (pendingFrom != NONE && hi != pendingFrom && lo != pendingTo) {
+          flushWindow(member, spanId);
+        }
+        if (markedFrom != NONE) {
+          // every later window would be dropped too; skipping cover keeps covered bounded
+          mark(member, spanId, lo);
           continue;
         }
-        windowEvents++;
-        write(member, spanId, 0, pieces[i], pieces[i + 1], LogicalTaskSink.OUTSTANDING_WINDOW);
-        cover(pieces[i], pieces[i + 1]);
+        if (pendingFrom == NONE) {
+          pendingFrom = lo;
+          pendingTo = hi;
+        } else {
+          pendingFrom = Math.min(pendingFrom, lo);
+          pendingTo = Math.max(pendingTo, hi);
+        }
+        cover(lo, hi);
       }
+    }
+
+    /** Writes the pending window, or marks its start when the cap or the budget drops it. */
+    private void flushWindow(LogicalTask member, long spanId) {
+      if (pendingFrom == NONE) {
+        return;
+      }
+      long from = pendingFrom;
+      pendingFrom = NONE;
+      if (windowEvents < MAX_WINDOWS && admit()) {
+        windowEvents++;
+        write(member, spanId, 0, from, pendingTo, LogicalTaskSink.OUTSTANDING_WINDOW);
+      } else {
+        droppedEvents++;
+        mark(member, spanId, from);
+      }
+    }
+
+    /**
+     * Writes a mark at {@code from} if it is earlier than the last one: a reader takes the earliest
+     * mark. The first mark bypasses the budget, as without it the time it marks reads as idle.
+     */
+    private void mark(LogicalTask member, long spanId, long from) {
+      if (from >= markedFrom || (markedFrom != NONE && !task.trace.tryEmit())) {
+        return;
+      }
+      markedFrom = from;
+      write(
+          member,
+          spanId,
+          0,
+          from,
+          from,
+          LogicalTaskSink.OUTSTANDING_WINDOW | LogicalTaskSink.BUDGET_EXHAUSTED);
     }
 
     /** Adds {@code [from, to)} to the covered windows, merging neighbours it touches. */
@@ -721,6 +808,12 @@ public final class LogicalTask {
       return busyEvents + windowEvents == 0 || task.trace.tryEmit();
     }
 
+    /** An empty segment at the latest member end, which no busy segment written reaches. */
+    private void writeEndMarker(LogicalTask writer, long spanId) {
+      writtenEnd = seenEnd;
+      write(writer, spanId, task.readyTicks, seenEnd, seenEnd, LogicalTaskSink.READY_KNOWN);
+    }
+
     private void write(
         LogicalTask member, long spanId, long ready, long start, long end, int flags) {
       if (typedMembers != members) {
@@ -742,13 +835,15 @@ public final class LogicalTask {
     }
 
     /**
-     * At trace end: a summary whose members recorded nothing still gets one empty segment; one
-     * whose latest run was dropped gets an empty segment at that end.
+     * At trace end: writes a window still pending; a summary whose members recorded nothing gets
+     * one empty segment; one whose latest run was dropped and that no member run ended gets an
+     * empty segment at that end.
      */
     synchronized void flushMarker(long spanId) {
+      flushWindow(task, spanId);
       if (busyEvents + windowEvents + droppedEvents > 0) {
         if (seenEnd > writtenEnd && admit()) {
-          write(task, spanId, task.readyTicks, seenEnd, seenEnd, LogicalTaskSink.READY_KNOWN);
+          writeEndMarker(task, spanId);
         }
         return;
       }

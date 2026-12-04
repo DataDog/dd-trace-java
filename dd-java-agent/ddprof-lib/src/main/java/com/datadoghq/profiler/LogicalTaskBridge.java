@@ -155,7 +155,8 @@ public final class LogicalTaskBridge {
    * Records one active segment of a logical task; {@code flags} bit 0 marks the root's lifetime
    * anchor instead, bit 1 that {@code readyTicks} is known, bit 3 a root segment credited by
    * fallback, dropped if the loaded ddprof lacks it, bit 4 an outstanding window of a summary task,
-   * whose event is dropped if the loaded ddprof lacks it.
+   * whose event is dropped if the loaded ddprof lacks it; bit 2 with bit 4 marks dropped windows,
+   * and every ddprof that has bit 4 accepts bit 2.
    */
   public void recordLogicalTask(
       long localRootSpanId,

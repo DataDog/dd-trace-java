@@ -24,8 +24,9 @@ public interface LogicalTaskSink {
   byte READY_KNOWN = 2;
 
   /**
-   * {@code LogicalTask.flags}, on the root's {@link #ANCHOR} only: the trace ran out of event
-   * budget, so it dropped events or ran tasks inline without recording them.
+   * {@code LogicalTask.flags}, on the root's {@link #ANCHOR}: the trace ran out of event budget, so
+   * it dropped events or ran tasks inline without recording them. On a zero-length {@link
+   * #OUTSTANDING_WINDOW}: the summary dropped windows from that tick on, so they are incomplete.
    */
   byte BUDGET_EXHAUSTED = 4;
 
@@ -66,7 +67,7 @@ public interface LogicalTaskSink {
    * task's {@link #ANCHOR}.
    *
    * @param flags {@link #ANCHOR}, {@link #READY_KNOWN}, {@link #ROOT_FALLBACK} and {@link
-   *     #OUTSTANDING_WINDOW} bits
+   *     #OUTSTANDING_WINDOW} bits, and {@link #BUDGET_EXHAUSTED} on a window mark
    */
   void recordLogicalTask(
       long localRootSpanId,
