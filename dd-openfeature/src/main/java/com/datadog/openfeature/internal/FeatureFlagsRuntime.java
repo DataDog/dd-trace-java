@@ -355,11 +355,12 @@ public final class FeatureFlagsRuntime {
   private void onConfiguration(@Nullable final ServerConfiguration configuration) {
     final Iterator<Consumer<ServerConfiguration>> snapshot;
     synchronized (this.listeners) {
+      // Before any listener can see the configuration, including one added now and replayed to,
+      // so a split it serves is prepared in this configuration's epoch.
+      EvaluationFeatureHandles.configurationChanged(this.handles, configuration);
       this.configuration = configuration;
       snapshot = this.listeners.iterator();
     }
-    // Before the listeners, so a split they serve is prepared in this configuration's epoch.
-    EvaluationFeatureHandles.configurationChanged(this.handles, configuration);
     while (snapshot.hasNext()) {
       final Consumer<ServerConfiguration> listener = snapshot.next();
       try {
