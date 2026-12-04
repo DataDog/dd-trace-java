@@ -3,6 +3,7 @@ package datadog.trace.core.scopemanager;
 import static datadog.trace.core.scopemanager.ContinuableScope.ITERATION;
 
 import datadog.context.Context;
+import datadog.environment.ThreadSupport;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
@@ -198,6 +199,10 @@ final class ScopeStack {
       segment = null;
     }
     if (segment != openSegment) {
+      if (segment != null && openSegment == null && ThreadSupport.isVirtual()) {
+        // a virtual thread mounting after a park: the task that unparked it ended its wait
+        LogicalTasks.onWake(segment);
+      }
       long now = engine.currentTicks();
       endOpenSegment(now);
       openSegment = segment;
@@ -253,6 +258,30 @@ final class ScopeStack {
     endOpenSegment(engine.currentTicks());
     waitingTask = segment;
     return segment;
+  }
+
+  /** Returns the task whose segment is open on this stack, or {@code null}. */
+  LogicalTask openSegmentTask() {
+    return openSegment;
+  }
+
+  /**
+   * Splits the open segment of {@code waiting} around a park of this stack's thread that began at
+   * {@code parkTicks}: the segment ends there, the edge from {@code unparker} is emitted at wake,
+   * and the segment restarts after it. A segment that is no longer open, or began after the park,
+   * stays as it is.
+   */
+  void splitOpenSegment(LogicalTask waiting, long parkTicks, LogicalTask unparker) {
+    LogicalTasks engine = LogicalTasks.active();
+    if (engine == null
+        || openSegment != waiting
+        || waitingTask != null
+        || parkTicks <= openSegmentStartTicks) {
+      return;
+    }
+    waiting.emitSegment(openSegmentSpanId, openSegmentStartTicks, parkTicks);
+    LogicalTasks.emitWakeEdge(unparker, waiting);
+    openSegmentStartTicks = engine.currentTicks();
   }
 
   /** Ends the wait that {@link #beginWait} returned {@code waiting} for: its segment reopens. */
@@ -339,6 +368,9 @@ final class ScopeStack {
     if (engine == null) {
       return;
     }
+    if (previous.openSegment != null && ThreadSupport.isVirtual()) {
+      LogicalTasks.dropUnparker(); // a virtual thread unmounting: an unpark so far woke nothing
+    }
     previous.endOpenSegment(engine.currentTicks());
     previous.trackSampledSlot(-1);
     profilerTaskId = previous.profilerTaskId;
@@ -351,6 +383,9 @@ final class ScopeStack {
     LogicalTasks engine = LogicalTasks.active();
     if (engine == null) {
       return;
+    }
+    if (openSegment != null && ThreadSupport.isVirtual()) {
+      LogicalTasks.dropUnparker(); // an unpark so far woke nothing
     }
     endOpenSegment(engine.currentTicks());
     trackSampledSlot(-1);

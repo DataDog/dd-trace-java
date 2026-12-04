@@ -313,24 +313,28 @@ class LogicalTaskWaitAndSinkForkedTest extends AbstractInstrumentationTest {
   private static Supplier<String> sleepAfter(CountDownLatch release) {
     Supplier<String> sleep = sleep();
     return () -> {
-      try {
-        release.await(10, SECONDS);
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-      }
+      awaitRelease(release);
       return sleep.get();
     };
   }
 
   private static Supplier<String> await(CountDownLatch release) {
     return () -> {
-      try {
-        release.await(10, SECONDS);
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-      }
+      awaitRelease(release);
       return "v";
     };
+  }
+
+  /**
+   * Waits for {@code release} without parking: a park that a sampled task ends (here the root's
+   * {@code countDown}) splits the waiting task's segment and links it to that task, which these
+   * tests do not model.
+   */
+  private static void awaitRelease(CountDownLatch release) {
+    long deadline = System.nanoTime() + SECONDS.toNanos(10);
+    while (release.getCount() > 0 && System.nanoTime() < deadline) {
+      Thread.yield();
+    }
   }
 
   private static Supplier<String> sleep() {

@@ -3033,6 +3033,14 @@
         "aliases": []
       }
     ],
+    "DD_PROFILING_CPA_PARK_EDGES": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_PROFILING_CPA_REUSE_RESUBMITTED_TASKS": [
       {
         "version": "A",

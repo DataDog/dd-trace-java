@@ -174,17 +174,21 @@ public final class ClientCallImplInstrumentation
     }
   }
 
-  /** CPA only: a consumer's flow-control request gates the call's next message. */
+  /**
+   * CPA only: a consumer's flow-control request gates the call's next message when no demand was
+   * outstanding. Every request counts as demand, so it runs on any thread while a trace is live.
+   */
   public static final class RequestLogicalTask {
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static void before(@Advice.This ClientCall<?, ?> call) {
-      if (LogicalTasks.mayRunSampledTask()) {
+    public static void before(
+        @Advice.This ClientCall<?, ?> call, @Advice.Argument(0) int numMessages) {
+      if (LogicalTasks.hasLiveTraces()) {
         Object task =
             InstrumentationContext.get(
                     GrpcClientDecorator.CLIENT_CALL_IMPL, GrpcClientDecorator.LOGICAL_TASK)
                 .get(call);
         if (task != null) {
-          LogicalTasks.onRemoteCallRequest((LogicalTask) task);
+          LogicalTasks.onRemoteCallRequest((LogicalTask) task, numMessages);
         }
       }
     }

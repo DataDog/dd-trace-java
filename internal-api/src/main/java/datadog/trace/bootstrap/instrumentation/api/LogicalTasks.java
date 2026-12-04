@@ -16,6 +16,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import javax.annotation.Nullable;
 
 /**
@@ -46,6 +47,11 @@ public final class LogicalTasks implements LogicalTaskApi {
    */
   public static final boolean INLINE_DETACHED =
       CONFIGURED && Config.get().isProfilingCpaInlineDetachedActivations();
+
+  /**
+   * Whether {@code LockSupport} park and unpark are instrumented: opt-in, see {@link #onUnpark}.
+   */
+  public static final boolean PARK_EDGES = CONFIGURED && Config.get().isProfilingCpaParkEdges();
 
   /**
    * Task type prefix of a remote call task, one per call to another service, e.g. {@code
@@ -510,14 +516,15 @@ public final class LogicalTasks implements LogicalTaskApi {
   }
 
   /**
-   * The calling thread's task asks the remote call {@code call} for more messages (flow control).
-   * Once the call delivered a message, a request from another task gates it: a JOIN_AND edge from
-   * that task into the call, so the time the call waited for the request is not remote time. The
-   * initial request, and requests the call's own deliveries make (automatic flow control), add
-   * none.
+   * The calling thread's task asks the remote call {@code call} for {@code count} more messages
+   * (flow control). The request gates the call only when the call had delivered every message asked
+   * for before and had delivered one already: a JOIN_AND edge from that task into the call then
+   * says the time the call waited for the request is not remote time. A request made while demand
+   * was outstanding (asked ahead, or messages still to deliver), the initial request, and requests
+   * the call's own deliveries make (automatic flow control) add none.
    */
-  public static void onRemoteCallRequest(LogicalTask call) {
-    if (call.hasRemoteOutput()) {
+  public static void onRemoteCallRequest(LogicalTask call, int count) {
+    if (count > 0 && call.addRemoteDemand(count) <= 0 && call.hasRemoteOutput()) {
       joinCurrentTaskInto(call);
     }
   }
@@ -728,6 +735,12 @@ public final class LogicalTasks implements LogicalTaskApi {
     return hooks != null ? hooks.beginWait() : null;
   }
 
+  private static final int UNPARK_SLOTS = 1024;
+  private static final AtomicReferenceArray<Unparker> UNPARKERS =
+      new AtomicReferenceArray<>(UNPARK_SLOTS);
+  // shorter parks are lock handoffs: a split would cost two events for a wait of no size
+  private static final long MIN_PARK_NANOS = MILLISECONDS.toNanos(1);
+
   /** {@link #enterWait} token of a wait that uncounted its thread but ended no task segment. */
   public static final Object UNCOUNTED_WAIT = new Object();
 
@@ -767,6 +780,142 @@ public final class LogicalTasks implements LogicalTaskApi {
     // a virtual thread stays virtual, so a task token of one was never uncounted
     if (engine != null && (token == UNCOUNTED_WAIT || !ThreadSupport.isVirtual())) {
       engine.sink.resumeActiveRoot();
+    }
+  }
+
+  /**
+   * Remembers the calling task as the one that unparks {@code target}, so the task that wakes from
+   * its park gets an edge from it ({@link #exitPark}, {@link #onWake}). A target that is not
+   * waiting has no park to end, so it is not recorded: its permit is not what a later park waits
+   * for. The caller gates on {@link #mayRunSampledTask}, so unsampled traffic pays nothing here.
+   */
+  public static void onUnpark(@Nullable Thread target) {
+    if (target == null) {
+      return;
+    }
+    Thread.State state = target.getState();
+    if (state != Thread.State.WAITING && state != Thread.State.TIMED_WAITING) {
+      return;
+    }
+    LogicalTask unparker = currentTask();
+    if (unparker != null) {
+      long threadId = target.getId();
+      UNPARKERS.set(unparkSlot(threadId), new Unparker(unparker, threadId));
+    }
+  }
+
+  /**
+   * Starts a park of the calling platform thread, which runs a sampled task: the token to pass to
+   * {@link #exitPark}, or {@code null} when the thread has no open segment (another wait hook ended
+   * it) or is virtual (its unmount ends the segment, its mount calls {@link #onWake}). The segment
+   * stays open: a park nothing sampled ends, such as a timeout, changes nothing.
+   */
+  @Nullable
+  public static Object enterPark() {
+    LogicalTasks engine = active();
+    ThreadHooks hooks = engine != null ? engine.threadHooks : null;
+    if (hooks == null || ThreadSupport.isVirtual()) {
+      return null;
+    }
+    LogicalTask segment = hooks.openSegmentTask();
+    if (segment == null) {
+      return null;
+    }
+    dropUnparker(); // a task that unparked this thread before the park woke nothing
+    return new Park(segment, engine.sink.currentTicks(), System.nanoTime());
+  }
+
+  /**
+   * Ends the park {@link #enterPark} returned {@code token} for. When a task of the same trace
+   * unparked the thread and the park lasted at least {@link #MIN_PARK_NANOS}, the segment is split
+   * around the park and the unparker gets a COMPLETE edge into the waiting task, stamped at wake.
+   * Any other end of the park (timeout, interrupt, an unparker outside the trace) adds nothing.
+   */
+  public static void exitPark(Object token) {
+    if (!(token instanceof Park)) {
+      return;
+    }
+    Park park = (Park) token;
+    LogicalTask unparker = takeUnparker(Thread.currentThread().getId());
+    LogicalTasks engine = active();
+    ThreadHooks hooks = engine != null ? engine.threadHooks : null;
+    if (unparker != null
+        && hooks != null
+        && System.nanoTime() - park.startNanos >= MIN_PARK_NANOS
+        && joinsWake(unparker, park.waiting)) {
+      hooks.splitOpenSegment(park.waiting, park.startTicks, unparker);
+    }
+  }
+
+  /**
+   * The calling virtual thread mounted again to run {@code resumed}: its unparker, if a task of the
+   * same trace unparked it while it was unmounted, gets a COMPLETE edge into it, stamped before the
+   * segment reopens.
+   */
+  public static void onWake(LogicalTask resumed) {
+    LogicalTask unparker = takeUnparker(Thread.currentThread().getId());
+    if (unparker != null) {
+      emitWakeEdge(unparker, resumed);
+    }
+  }
+
+  /** Forgets the task that unparked the calling thread: a new park or unmount starts clean. */
+  public static void dropUnparker() {
+    takeUnparker(Thread.currentThread().getId());
+  }
+
+  /** Emits the COMPLETE edge from {@code unparker} into {@code waiting} when they can be linked. */
+  public static void emitWakeEdge(LogicalTask unparker, LogicalTask waiting) {
+    if (joinsWake(unparker, waiting)) {
+      waiting.trace().emitEdge(unparker.id(), waiting.id(), LogicalTaskSink.COMPLETE);
+    }
+  }
+
+  private static boolean joinsWake(LogicalTask unparker, LogicalTask waiting) {
+    int from = unparker.id();
+    return unparker.trace() == waiting.trace() && from > 0 && from != waiting.id();
+  }
+
+  @Nullable
+  private static LogicalTask takeUnparker(long threadId) {
+    int slot = unparkSlot(threadId);
+    Unparker unparker = UNPARKERS.get(slot);
+    if (unparker == null
+        || unparker.threadId != threadId
+        || !UNPARKERS.compareAndSet(slot, unparker, null)) {
+      return null;
+    }
+    return unparker.get();
+  }
+
+  private static int unparkSlot(long threadId) {
+    return (int) (threadId ^ (threadId >>> 10)) & (UNPARK_SLOTS - 1);
+  }
+
+  /** {@link #enterPark} token. */
+  private static final class Park {
+    final LogicalTask waiting;
+    final long startTicks;
+    final long startNanos;
+
+    Park(LogicalTask waiting, long startTicks, long startNanos) {
+      this.waiting = waiting;
+      this.startTicks = startTicks;
+      this.startNanos = startNanos;
+    }
+  }
+
+  /**
+   * The task that last unparked a thread, kept in a slot of that thread's id. A slot shared by two
+   * threads keeps the later unparker, and a reader checks the id, so a collision loses an edge and
+   * never names the wrong task. Weak, so a finished trace is not held.
+   */
+  private static final class Unparker extends WeakReference<LogicalTask> {
+    final long threadId;
+
+    Unparker(LogicalTask task, long threadId) {
+      super(task);
+      this.threadId = threadId;
     }
   }
 
@@ -849,6 +998,20 @@ public final class LogicalTasks implements LogicalTaskApi {
 
     /** Ends the wait {@link #beginWait} returned {@code waiting} for and reopens its segment. */
     void endWait(LogicalTask waiting);
+
+    /** Returns the task whose segment is open on the calling thread, or {@code null}. */
+    @Nullable
+    default LogicalTask openSegmentTask() {
+      return null;
+    }
+
+    /**
+     * Splits the open segment of {@code waiting}, which the calling thread parked in from {@code
+     * parkTicks}: it ends there, the COMPLETE edge from {@code unparker} follows, and the segment
+     * restarts after the edge. Does nothing when {@code waiting}'s segment is no longer the open
+     * one.
+     */
+    default void splitOpenSegment(LogicalTask waiting, long parkTicks, LogicalTask unparker) {}
 
     /**
      * Returns the task of {@code trace} that the calling thread runs below {@code context}, its top

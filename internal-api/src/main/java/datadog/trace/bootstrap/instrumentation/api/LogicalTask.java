@@ -27,6 +27,11 @@ public final class LogicalTask {
   /** {@link #readyTicks} of a task that waits on inputs; a real tick count, 0 included, is not. */
   private static final long READY_UNKNOWN = Long.MIN_VALUE;
 
+  // request(Integer.MAX_VALUE) switches flow control off: the call is never held for a request
+  private static final int UNBOUNDED_DEMAND = Integer.MAX_VALUE;
+
+  private static final AtomicIntegerFieldUpdater<LogicalTask> REMOTE_DEMAND =
+      AtomicIntegerFieldUpdater.newUpdater(LogicalTask.class, "remoteDemand");
   private static final AtomicIntegerFieldUpdater<LogicalTask> CHILDREN =
       AtomicIntegerFieldUpdater.newUpdater(LogicalTask.class, "children");
 
@@ -50,6 +55,10 @@ public final class LogicalTask {
   // a remote call delivered a response message: a later request from its consumer gates the call
   private volatile boolean remoteOutput;
   private volatile boolean remoteClosed;
+  // messages the consumer requested and the call has not delivered; UNBOUNDED_DEMAND never drains
+  private volatile int remoteDemand;
+  // the call task this remote-call task or run belongs to: itself for the call, null otherwise
+  @Nullable private volatile LogicalTask remoteCall;
 
   private LogicalTask(LogicalTraceState trace, LogicalTask parent, long readyTicks, int id) {
     this.trace = trace;
@@ -130,6 +139,42 @@ public final class LogicalTask {
     return remoteClosed;
   }
 
+  /**
+   * Adds {@code count} requested messages to the demand of this remote call.
+   *
+   * @return the demand before: 0 means the call had delivered everything asked for, so it waited
+   *     for this request
+   */
+  int addRemoteDemand(int count) {
+    for (; ; ) {
+      int before = remoteDemand;
+      long sum = (long) before + count;
+      int after = sum >= UNBOUNDED_DEMAND ? UNBOUNDED_DEMAND : (int) sum;
+      if (REMOTE_DEMAND.compareAndSet(this, before, after)) {
+        return before;
+      }
+    }
+  }
+
+  /**
+   * Records that the remote call this task or run belongs to delivered one response message to its
+   * consumer, which uses up one requested message. No effect on a task of no remote call.
+   */
+  public void onRemoteMessageDelivered() {
+    LogicalTask call = recorded().remoteCall;
+    if (call == null) {
+      return;
+    }
+    for (; ; ) {
+      int before = call.remoteDemand;
+      if (before <= 0
+          || before == UNBOUNDED_DEMAND
+          || REMOTE_DEMAND.compareAndSet(call, before, before - 1)) {
+        return;
+      }
+    }
+  }
+
   /** Whether this remote call delivered a response message ({@link #markRemoteOutput}). */
   public boolean hasRemoteOutput() {
     return remoteOutput;
@@ -188,6 +233,7 @@ public final class LogicalTask {
           // a delivery of the call: another run of it, no FORK; it keeps its ready time and pool
           taskType = parent.taskType;
           id = parent.id;
+          remoteCall = parent.remoteCall;
         } else {
           taskType = LogicalTasks.taskType(type);
           mint();
@@ -231,6 +277,7 @@ public final class LogicalTask {
       if (id == PENDING) {
         taskType = type;
         readyTicks = READY_UNKNOWN;
+        remoteCall = this;
         mint();
       }
     }

@@ -316,6 +316,15 @@ public final class ProfilingConfig {
   public static final boolean PROFILING_CPA_INLINE_DETACHED_ACTIVATIONS_DEFAULT = false;
 
   /**
+   * Opt-in: a sampled task that wakes from a {@code LockSupport} park gets a COMPLETE edge from the
+   * sampled task that unparked it, and its segment is split around the park. Read when the agent
+   * installs its instrumentation: off, {@code LockSupport} is not instrumented.
+   */
+  public static final String PROFILING_CPA_PARK_EDGES = "profiling.cpa.park.edges";
+
+  public static final boolean PROFILING_CPA_PARK_EDGES_DEFAULT = false;
+
+  /**
    * Opt-in: a runnable submitted again after its CPA task ran is another run of that task, not a
    * new one, so a serial executor drained once per message records one task. Its later runs lose
    * their own FORK edges.

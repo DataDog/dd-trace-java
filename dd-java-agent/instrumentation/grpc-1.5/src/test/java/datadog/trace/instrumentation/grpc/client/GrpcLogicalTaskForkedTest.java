@@ -318,6 +318,25 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void requestsMadeWhileDemandIsOutstandingAddNoJoinIntoTheCall() throws Exception {
+    messages = 5;
+    // the first message asks for ten, so the single requests after it find demand outstanding
+    long trace = underRoot(() -> manualFlowStream(10L, 10));
+
+    int call = sink.taskIdsOfType(trace, STREAM_TYPE).get(0);
+    List<List<Long>> requests = new ArrayList<>();
+    for (List<Long> e : sink.edges(trace)) {
+      if (e.get(2) == JOIN_AND && e.get(1) == call && e.get(0) != ROOT && e.get(0) != call) {
+        requests.add(e);
+      }
+    }
+    assertEquals(
+        1,
+        requests.size(),
+        "only the request that found the call without demand: " + sink.describe(trace));
+  }
+
+  @Test
   void automaticFlowControlAddsNoJoinIntoTheCall() throws Exception {
     messages = 5;
     long trace = underRoot(() -> stream(8L));
@@ -440,12 +459,21 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
    * pool, which asks for the next one when it is done with it.
    */
   CompletableFuture<Long> manualFlowStream(long request) {
+    return manualFlowStream(request, 1);
+  }
+
+  /**
+   * {@link #manualFlowStream(long)} whose consumer asks for {@code firstAsk} messages after the
+   * first one, then for one at a time.
+   */
+  CompletableFuture<Long> manualFlowStream(long request, int firstAsk) {
     CompletableFuture<Long> result = new CompletableFuture<>();
     ClientCalls.asyncServerStreamingCall(
         channel.newCall(STREAM, CallOptions.DEFAULT),
         request,
         new ClientResponseObserver<Long, Long>() {
           private volatile ClientCallStreamObserver<Long> requests;
+          private final AtomicLong consumed = new AtomicLong();
 
           @Override
           public void beforeStart(ClientCallStreamObserver<Long> stream) {
@@ -455,9 +483,10 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
 
           @Override
           public void onNext(Long value) {
+            boolean first = consumed.getAndIncrement() == 0;
             stagePool.execute(() -> {
               sleep(3);
-              requests.request(1);
+              requests.request(first ? firstAsk : 1);
             });
           }
 

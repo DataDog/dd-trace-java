@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
 import java.util.function.BiConsumer;
 import javax.annotation.Nullable;
 
@@ -588,12 +589,29 @@ public final class LogicalFutureState {
    * Dependent of a pending input that nothing describes. It runs on the thread that completes the
    * input, through a public {@code complete*} or a JDK-internal path, and names that thread's task
    * as the source. It captures no context, so it is not a CPA task itself.
+   *
+   * <p>One atomic state decides every edge: {@link #accept} fires from {@code ARMED} once, and a
+   * wait that ended on a pending future leaves it {@code DISARMED} through {@code ENDING}, so no
+   * completion lands in a wait that has ended and none is emitted twice.
    */
   static final class Waiter
       implements BiConsumer<Object, Throwable>, SkipCompletableFutureContextCapture {
+    private static final AtomicIntegerFieldUpdater<Waiter> STATE =
+        AtomicIntegerFieldUpdater.newUpdater(Waiter.class, "state");
+    // no wait to complete into: a later wait may arm it again
+    private static final int DISARMED = 0;
+    // the wait is in progress: a completion emits its edge
+    private static final int ARMED = 1;
+    // the wait ended and its disarming is deciding whether the future was done at that point
+    private static final int ENDING = 2;
+    // the completer ran while ENDING and parked its task in deferredCompleter for the disarming
+    private static final int DEFERRED = 3;
+    // the future completed: spent
+    private static final int FIRED = 4;
+
     private final ContextStore<CompletableFuture, LogicalFutureState> store;
-    // null while disarmed: a wait that ended on a pending future must not be completed into later,
-    // and the disarmed Waiter, still a dependent of the future, must not keep the trace alive
+    // read only by the winner of ARMED -> FIRED (or the disarming that reverts ENDING), and null
+    // while DISARMED so a Waiter, still a dependent of the future, does not keep the trace alive
     @Nullable private volatile LogicalTraceState trace;
     private final CompletableFuture<?> future;
     private final int toTaskId;
@@ -601,8 +619,9 @@ public final class LogicalFutureState {
     private final int depth;
     // set while registering: a completion racing the registration is an already-done input
     private volatile Thread registrar = Thread.currentThread();
-    // set once the future completed: the Waiter is spent
-    private volatile boolean fired;
+    private volatile int state = ARMED;
+    // written by the completer before its ENDING -> DEFERRED, read by the disarming after it
+    @Nullable private volatile LogicalTask deferredCompleter;
 
     private Waiter(
         ContextStore<CompletableFuture, LogicalFutureState> store,
@@ -630,7 +649,7 @@ public final class LogicalFutureState {
       try {
         future.whenComplete(waiter);
       } catch (RuntimeException e) {
-        waiter.fired = true; // never registered: nothing will complete it
+        STATE.set(waiter, FIRED); // never registered: nothing will complete it
         trace.emitEdge(0, toTaskId, kind); // a subclass refusing dependents: an external input
       } finally {
         waiter.registrar = null;
@@ -639,7 +658,7 @@ public final class LogicalFutureState {
     }
 
     boolean fired() {
-      return fired;
+      return state == FIRED;
     }
 
     /** Arms this Waiter again for a wait of {@code toTaskId}; false if it is not that wait's. */
@@ -647,45 +666,106 @@ public final class LogicalFutureState {
       return rearm(expected, toTaskId, kind, () -> {});
     }
 
-    /** {@code beforeArm} runs between the {@code fired} check and the arming (test seam). */
-    boolean rearm(LogicalTraceState expected, int toTaskId, byte kind, Runnable beforeArm) {
-      if (fired || this.toTaskId != toTaskId || this.kind != kind || !isWaitOf(expected)) {
+    /**
+     * {@code afterTraceWrite} runs after the trace is written and before the arming commits (test
+     * seam). A completer in that window fires the still disarmed Waiter silently, so the arming
+     * fails and the caller's replacement Waiter emits the wait's only edge.
+     */
+    boolean rearm(LogicalTraceState expected, int toTaskId, byte kind, Runnable afterTraceWrite) {
+      if (this.toTaskId != toTaskId || this.kind != kind) {
         return false;
       }
-      beforeArm.run();
+      int current = state;
+      if (current == ARMED) {
+        return trace == expected;
+      }
+      if (current != DISARMED) {
+        return false; // spent, or its disarming is still deciding
+      }
+      // a disarmed Waiter fits any trace whose wait has these ids; depth is not compared
       trace = expected;
-      // a completer that set fired after the check above read the null trace and emitted no edge
-      if (fired) {
-        trace = null;
-        return false;
+      afterTraceWrite.run();
+      if (STATE.compareAndSet(this, DISARMED, ARMED)) {
+        return true;
       }
-      return true;
-    }
-
-    // a disarmed Waiter forgot its trace: it is the one of the trace that last armed it
-    private boolean isWaitOf(LogicalTraceState expected) {
-      return trace == null || trace == expected;
+      trace = null;
+      return false;
     }
 
     void disarmIfPending() {
-      if (!isDone(future)) {
+      disarmIfPending(() -> {}, () -> {});
+    }
+
+    /**
+     * The wait of this Waiter ended. A future still pending then is not what the task waited for:
+     * its later completion emits nothing. A done one ended the wait, so its completion (maybe not
+     * run yet) keeps its edge.
+     *
+     * <p>{@code afterEnding} and {@code afterPendingCheck} run after the state became {@code
+     * ENDING} and after the pending check (test seams): a completion in the first window belongs to
+     * the wait, one in the second came after it.
+     */
+    void disarmIfPending(Runnable afterEnding, Runnable afterPendingCheck) {
+      if (!STATE.compareAndSet(this, ARMED, ENDING)) {
+        return; // fired already (its edge is out), or not armed
+      }
+      afterEnding.run();
+      boolean pending = !isDone(future);
+      afterPendingCheck.run();
+      if (pending) {
         trace = null;
+        if (!STATE.compareAndSet(this, ENDING, DISARMED)) {
+          deferredCompleter = null; // completed after the wait ended: no edge
+          STATE.set(this, FIRED);
+        }
+      } else if (!STATE.compareAndSet(this, ENDING, ARMED)) {
+        // the completer ran in the ENDING window and left its edge to this disarming
+        LogicalTask completer = deferredCompleter;
+        deferredCompleter = null;
+        LogicalTraceState armed = trace;
+        STATE.set(this, FIRED);
+        emit(armed, completer);
       }
     }
 
     @Override
     public void accept(Object value, Throwable error) {
-      fired = true;
-      LogicalTraceState armed = trace;
-      if (armed == null) {
-        return;
+      for (; ; ) {
+        switch (state) {
+          case ARMED:
+            LogicalTask by = completer();
+            if (STATE.compareAndSet(this, ARMED, FIRED)) {
+              emit(trace, by);
+              return;
+            }
+            break;
+          case DISARMED:
+            if (STATE.compareAndSet(this, DISARMED, FIRED)) {
+              return;
+            }
+            break;
+          case ENDING:
+            deferredCompleter = completer();
+            if (STATE.compareAndSet(this, ENDING, DEFERRED)) {
+              return;
+            }
+            break;
+          default:
+            return; // DEFERRED or FIRED: the future completes once
+        }
       }
+    }
+
+    @Nullable
+    private LogicalTask completer() {
+      return registrar == Thread.currentThread() ? null : LogicalTasks.currentTask();
+    }
+
+    private void emit(LogicalTraceState armed, @Nullable LogicalTask completer) {
       // a compose's relayed future is known by now
       if (emitKnown(store, armed, future, toTaskId, kind, depth, null)) {
         return;
       }
-      LogicalTask completer =
-          registrar == Thread.currentThread() ? null : LogicalTasks.currentTask();
       armed.emitEdge(
           completer != null && completer.trace() == armed ? completer.id() : 0, toTaskId, kind);
     }
