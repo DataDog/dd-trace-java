@@ -4,8 +4,6 @@ import static datadog.config.ConfigOrigin.CALCULATED;
 import static datadog.config.ConfigOrigin.DEFAULT;
 import static datadog.config.Resolution.FIRST_NOT_BLANK;
 import static datadog.config.Resolution.MERGE;
-import static datadog.config.internal.Conversion.OnInvalid.SKIP_SOURCE;
-import static datadog.config.internal.Conversion.OnInvalid.USE_DEFAULT;
 import static java.util.Collections.unmodifiableList;
 import static java.util.Collections.unmodifiableMap;
 import static java.util.Collections.unmodifiableSet;
@@ -26,13 +24,22 @@ import javax.annotation.Nullable;
  *
  * <p>Inside one source, the declaration name of a key is looked up first, then its aliases in
  * order. Across sources, the {@linkplain KeySpec#resolution() resolution mode} of the key picks the
- * value. Invalid values are handled as their {@linkplain Conversion conversion} says.
+ * value: the highest-precedence source that sets the key to a valid value gives it. A value that
+ * does not convert, whatever its type, is skipped and reported to diagnostics, and the next
+ * lower-precedence source is consulted. When no source gives a valid value, the key reads as its
+ * default. A key that merges maps reads every source instead, and a value that does not convert
+ * contributes nothing.
  *
  * <p>The candidates of a key, the raw values of the sources that set it, are read once per
  * declaration name and cached, never with a default. The first resolution of a name reports it to
- * telemetry and diagnostics: the default with sequence id 1, then each candidate from the lowest to
- * the highest precedence source, with a sequence id that grows per source, then the value in use
- * with the highest sequence id when a source gives it. Later resolutions of the name, even with
+ * telemetry and diagnostics: the default with sequence id 1, then each candidate, invalid ones
+ * included, from the lowest to the highest precedence source, with a sequence id that grows per
+ * source. When a source sets the key, the value in use is then reported again with the highest
+ * sequence id: the first valid value with the origin of its source, or, if no value is valid or
+ * every value is blank, the default with origin {@link ConfigOrigin#DEFAULT}. A key that merges
+ * maps reports instead the entries of each candidate that gives some, then, if one does, the merged
+ * map with the highest sequence id and the origin of its only contributor, or {@link
+ * ConfigOrigin#CALCULATED} if several sources contribute. Later resolutions of the name, even with
  * another default, report nothing.
  *
  * <p>Resolvers are thread-safe. Resolution is deterministic, so concurrent resolutions of a name
@@ -67,7 +74,7 @@ public final class ConfigResolver {
    *
    * @param spec the spec of the key
    * @param <T> the type of the value of the key
-   * @return the value of the key, or its declared default if no source gives one
+   * @return the value of the key, or its declared default if no source sets it to a valid value
    */
   @Nullable
   public <T> T resolve(KeySpec<T> spec) {
@@ -81,7 +88,7 @@ public final class ConfigResolver {
    * @param spec the spec of the key
    * @param defaultValue the default of this call
    * @param <T> the type of the value of the key
-   * @return the value of the key, or {@code defaultValue} if no source gives one
+   * @return the value of the key, or {@code defaultValue} if no source sets it to a valid value
    */
   @Nullable
   public <T> T resolve(KeySpec<T> spec, @Nullable T defaultValue) {
@@ -196,14 +203,8 @@ public final class ConfigResolver {
         this.diagnostics.invalidValue(
             spec.name(), candidate.value, candidate.origin, failure, spec.sensitive());
       }
-      if (conversion.onInvalid() == USE_DEFAULT) {
-        return defaultValue;
-      }
-      if (conversion.onInvalid() != SKIP_SOURCE) {
-        return use(spec, conversion.invalidFallback(), CALCULATED, candidate.configId, report);
-      }
     }
-    return defaultValue;
+    return candidates.length == 0 ? defaultValue : use(spec, defaultValue, DEFAULT, null, report);
   }
 
   @SuppressWarnings("unchecked")
