@@ -23,7 +23,7 @@ public final class OutlineMembers {
   public static void visitFields(
       TypeDescription type, BitSet matcherIds, BitSet memo, Visitor visitor) {
     TypeOutline outline = outlineOf(type);
-    if (null == outline || !outline.visitPendingFields(matcherIds, memo, visitor)) {
+    if (outline == null || !outline.visitPendingFields(matcherIds, memo, visitor)) {
       for (FieldDescription.InDefinedShape field : type.getDeclaredFields()) {
         visitor.visit(matcherIds, field, memo);
       }
@@ -33,7 +33,7 @@ public final class OutlineMembers {
   public static void visitMethods(
       TypeDescription type, BitSet matcherIds, BitSet memo, Visitor visitor) {
     TypeOutline outline = outlineOf(type);
-    if (null == outline || !outline.visitPendingMethods(matcherIds, memo, visitor)) {
+    if (outline == null || !outline.visitPendingMethods(matcherIds, memo, visitor)) {
       for (MethodDescription.InDefinedShape method : type.getDeclaredMethods()) {
         visitor.visit(matcherIds, method, memo);
       }

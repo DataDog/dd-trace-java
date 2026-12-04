@@ -134,10 +134,10 @@ final class MethodOutline extends MethodDescription.InDefinedShape.AbstractBase 
   @Override
   public AnnotationList getDeclaredAnnotations() {
     AnnotationList adapted = adaptedAnnotations;
-    if (null != adapted) {
+    if (adapted != null) {
       return adapted;
     }
-    if (null != annotationNames) {
+    if (annotationNames != null) {
       adapted = adaptAnnotations(annotationNames);
       adaptedAnnotations = adapted;
       return adapted;
@@ -153,7 +153,7 @@ final class MethodOutline extends MethodDescription.InDefinedShape.AbstractBase 
     int count = 0;
     for (String name : names) {
       AnnotationDescription annotation = annotationOutline(name);
-      if (null != annotation) {
+      if (annotation != null) {
         annotations[count++] = annotation;
       }
     }
