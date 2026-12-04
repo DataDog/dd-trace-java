@@ -11,6 +11,8 @@ muzzle {
     coreJdk()
     extraDependency 'com.ibm.db2:jcc:11.1.4.4'
     extraDependency 'com.zaxxer:HikariCP:2.4.0'
+    extraDependency 'org.apache.tomcat:tomcat-jdbc:7.0.19'
+    extraDependency 'org.apache.tomcat:tomcat-juli:7.0.19'
   }
 }
 
@@ -32,6 +34,7 @@ dependencies {
   testContainerImage(image('gvenzl/oracle-free:23.5-slim-faststart', 'test.oracle.image'))
 
   compileOnly group: 'com.zaxxer', name: 'HikariCP', version: '2.4.0'
+  compileOnly group: 'org.apache.tomcat', name: 'tomcat-jdbc', version: '7.0.19'
   testImplementation project(':dd-java-agent:agent-iast:iast-test-fixtures')
 
   // jdbc unit testing

@@ -1,0 +1,131 @@
+package datadog.trace.instrumentation.jdbc;
+
+import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
+import static java.util.Collections.singletonList;
+import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
+
+import com.google.auto.service.AutoService;
+import datadog.context.ContextScope;
+import datadog.trace.agent.tooling.Instrumenter;
+import datadog.trace.agent.tooling.InstrumenterModule;
+import datadog.trace.api.InstrumenterConfig;
+import datadog.trace.bootstrap.instrumentation.api.BlackHoleSpan;
+import net.bytebuddy.asm.Advice;
+
+/**
+ * Stops connection pools' liveness checks from producing spans.
+ *
+ * <p>A pool checks that a connection is still usable by running a validation query, such as {@code
+ * SELECT 1 FROM DUAL}, or by calling {@link java.sql.Connection#isValid}. Those checks run on
+ * borrow, on return, and from keepalive timers, so they show up both inside application traces and
+ * as standalone root spans. The advice runs each check under a black-hole span: nothing it executes
+ * creates a span or injects trace context into the database.
+ *
+ * <p>Statements the pool runs on the application's behalf, such as connection init SQL, stay
+ * traced. So does validation through an application-supplied validator (a c3p0 {@code
+ * ConnectionTester} other than its default): it runs application code, and the black-hole span
+ * would also hide the request context that SQL RASP checks need. Tomcat JDBC is handled by {@link
+ * TomcatPoolValidationInstrumentation}, which needs Tomcat's types.
+ *
+ * <p>On by default with the {@code jdbc} integration; {@code DD_TRACE_JDBC_POOL_VALIDATION_ENABLED=
+ * false} turns it off, even when {@code jdbc} is enabled explicitly.
+ */
+@AutoService(InstrumenterModule.class)
+public final class PoolValidationInstrumentation extends InstrumenterModule.Tracing
+    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
+
+  private static final String HIKARI_POOL_BASE = "com.zaxxer.hikari.pool.PoolBase";
+  private static final String HIKARI_POOL_ELF = "com.zaxxer.hikari.pool.PoolElf";
+  private static final String DBCP2_CONNECTION = "org.apache.commons.dbcp2.PoolableConnection";
+  private static final String TOMCAT_DBCP2_CONNECTION =
+      "org.apache.tomcat.dbcp.dbcp2.PoolableConnection";
+  private static final String C3P0_POOL_MANAGER =
+      "com.mchange.v2.c3p0.impl.C3P0PooledConnectionPool$1PooledConnectionResourcePoolManager";
+
+  public PoolValidationInstrumentation() {
+    super("jdbc");
+  }
+
+  /**
+   * The pool-validation switch, read once: an explicit setting wins, so turning it off holds even
+   * when {@code jdbc} is enabled explicitly; unset, it follows {@code jdbc}.
+   */
+  static boolean poolValidationEnabled() {
+    return InstrumenterConfig.get()
+        .isIntegrationEnabled(singletonList("jdbc-pool-validation"), true);
+  }
+
+  @Override
+  public boolean isEnabled() {
+    return super.isEnabled() && poolValidationEnabled();
+  }
+
+  @Override
+  public String[] knownMatchingTypes() {
+    return new String[] {
+      HIKARI_POOL_BASE, // HikariCP 2.4.1+
+      HIKARI_POOL_ELF, // HikariCP 2.4.0
+      DBCP2_CONNECTION, // standalone
+      TOMCAT_DBCP2_CONNECTION, // bundled with Tomcat
+      C3P0_POOL_MANAGER
+    };
+  }
+
+  @Override
+  public void methodAdvice(MethodTransformer transformer) {
+    String muteAdvice = PoolValidationInstrumentation.class.getName() + "$MuteValidationAdvice";
+    // isConnectionAlive (isConnectionDead in 7.x) runs on borrow and from the keepalive timer;
+    // checkValidationSupport runs the test query once when a connection is created
+    transformer.applyAdvice(
+        namedOneOf("isConnectionAlive", "isConnectionDead", "checkValidationSupport")
+            .and(isDeclaredBy(namedOneOf(HIKARI_POOL_BASE, HIKARI_POOL_ELF))),
+        muteAdvice);
+    transformer.applyAdvice(
+        named("validate").and(isDeclaredBy(namedOneOf(DBCP2_CONNECTION, TOMCAT_DBCP2_CONNECTION))),
+        muteAdvice);
+    transformer.applyAdvice(
+        named("testPooledConnection").and(isDeclaredBy(named(C3P0_POOL_MANAGER))),
+        PoolValidationInstrumentation.class.getName() + "$C3p0ValidationAdvice");
+  }
+
+  public static final class MuteValidationAdvice {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static ContextScope onEnter() {
+      // a forwarding overload, or an outer mute, already silences this thread
+      if (activeSpan() instanceof BlackHoleSpan) {
+        return null;
+      }
+      return activateSpan(blackholeSpan());
+    }
+
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void onExit(@Advice.Enter final ContextScope scope) {
+      if (scope != null) {
+        scope.close();
+      }
+    }
+  }
+
+  /** c3p0 runs an application-supplied {@code ConnectionTester} here too; that stays traced. */
+  public static final class C3p0ValidationAdvice {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static ContextScope onEnter(
+        @Advice.FieldValue("connectionTesterIsDefault") final boolean testerIsDefault) {
+      if (!testerIsDefault || activeSpan() instanceof BlackHoleSpan) {
+        return null;
+      }
+      return activateSpan(blackholeSpan());
+    }
+
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void onExit(@Advice.Enter final ContextScope scope) {
+      if (scope != null) {
+        scope.close();
+      }
+    }
+  }
+}
