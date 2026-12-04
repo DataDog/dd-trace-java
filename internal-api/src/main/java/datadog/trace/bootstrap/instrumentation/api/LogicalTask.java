@@ -3,6 +3,7 @@ package datadog.trace.bootstrap.instrumentation.api;
 import datadog.context.Context;
 import datadog.context.ContextKey;
 import datadog.context.ContextScope;
+import datadog.trace.api.config.ProfilingConfig;
 import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
 import javax.annotation.Nullable;
 
@@ -17,8 +18,12 @@ public final class LogicalTask {
   /** Context key holding the task that the context's work belongs to. */
   public static final ContextKey<LogicalTask> CONTEXT_KEY = ContextKey.named("dd-logical-task");
 
-  /** Recorded children per task; later children share one summary task so fan-out stays bounded. */
-  static final int MAX_CHILDREN = 256;
+  /**
+   * Default of recorded children per task; later children share one summary task so fan-out stays
+   * bounded. The tracer's {@code profiling.cpa.child.cap} sets the cap in use, {@link
+   * LogicalTraceState#maxChildren}.
+   */
+  static final int MAX_CHILDREN = ProfilingConfig.PROFILING_CPA_CHILD_CAP_DEFAULT;
 
   private static final int PENDING = 0;
   private static final int INLINE = -1;
@@ -429,7 +434,7 @@ public final class LogicalTask {
   }
 
   private boolean reserveChild() {
-    return CHILDREN.incrementAndGet(this) <= MAX_CHILDREN;
+    return CHILDREN.incrementAndGet(this) <= trace.maxChildren;
   }
 
   /**

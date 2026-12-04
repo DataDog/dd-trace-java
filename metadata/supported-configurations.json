@@ -3009,6 +3009,14 @@
         "aliases": []
       }
     ],
+    "DD_PROFILING_CPA_CHILD_CAP": [
+      {
+        "version": "A",
+        "type": "int",
+        "default": "256",
+        "aliases": []
+      }
+    ],
     "DD_PROFILING_CPA_ENABLED": [
       {
         "version": "A",

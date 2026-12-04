@@ -311,6 +311,14 @@ public final class ProfilingConfig {
   public static final int PROFILING_CPA_TTL_DEFAULT = 60;
 
   /**
+   * Most children of one CPA task that are recorded one by one; the rest of its children share one
+   * summary task per parent, which costs one FORK edge however many tasks it holds.
+   */
+  public static final String PROFILING_CPA_CHILD_CAP = "profiling.cpa.child.cap";
+
+  public static final int PROFILING_CPA_CHILD_CAP_DEFAULT = 256;
+
+  /**
    * Opt-in: a non-root span of a sampled trace activated on a thread that runs no task of the trace
    * (a transport callback) runs inline under the root instead of opening a root segment. The root
    * loses that activation's active time.

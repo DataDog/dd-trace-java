@@ -18,7 +18,8 @@ class LogicalTaskExtraBudgetTest {
 
   private LogicalTraceState trace(
       int budget, ExtraBudget bucket, int maxBudget, int chunk, long deadlineNanos) {
-    return new LogicalTraceState(sink, LRS, deadlineNanos, budget, 10L, bucket, maxBudget, chunk);
+    return new LogicalTraceState(
+        sink, LRS, deadlineNanos, budget, 10L, bucket, maxBudget, chunk, LogicalTask.MAX_CHILDREN);
   }
 
   private LogicalTraceState trace(int budget, ExtraBudget bucket, int maxBudget, int chunk) {
