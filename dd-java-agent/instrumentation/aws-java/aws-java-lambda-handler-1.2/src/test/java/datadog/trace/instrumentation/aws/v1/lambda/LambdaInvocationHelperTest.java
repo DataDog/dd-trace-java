@@ -1,22 +1,21 @@
-package datadog.trace.lambda;
+package datadog.trace.instrumentation.aws.v1.lambda;
 
+import static datadog.trace.api.config.GeneralConfig.SERVICE_NAME_SET_BY_USER;
+import static datadog.trace.api.config.TracerConfig.TRACE_AWS_SERVICE_REPRESENTATION_ENABLED;
 import static datadog.trace.api.gateway.Events.EVENTS;
+import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import datadog.context.Context;
 import datadog.context.ContextScope;
+import datadog.metrics.api.statsd.StatsDClient;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDSpanTypes;
-import datadog.trace.api.IdGenerationStrategy;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.bootstrap.ActiveSubsystems;
@@ -24,28 +23,35 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
-import datadog.trace.core.DDCoreJavaSpecification;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.util.DDJavaSpecification;
 import java.io.ByteArrayInputStream;
 import java.io.Closeable;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
 @WithConfig(key = "service", value = "lambda-service")
-class LambdaNativeInvocationTest extends DDCoreJavaSpecification {
+class LambdaInvocationHelperTest extends DDJavaSpecification {
+  private CoreTracer.CoreTracerBuilder tracerBuilder() {
+    return CoreTracer.builder().statsDClient(StatsDClient.NO_OP).strictTraceWrites(true);
+  }
+
   @Test
   void realInvocationParentsChildrenAndFinishesOnce() {
     ListWriter writer = new ListWriter();
     CoreTracer tracer = tracerBuilder().writer(writer).build();
     try {
 
-      AgentTracer.LambdaInvocation invocation =
-          LambdaInvocation.start(
+      LambdaInvocationHelper invocation =
+          LambdaInvocationHelper.start(
               tracer,
               Config.get(),
               "{}",
@@ -85,8 +91,9 @@ class LambdaNativeInvocationTest extends DDCoreJavaSpecification {
     CoreTracer tracer = tracerBuilder().writer(writer).build();
     try {
 
-      AgentTracer.LambdaInvocation invocation =
-          LambdaInvocation.start(tracer, Config.get(), "{}", "request-1", "function", "1", null);
+      LambdaInvocationHelper invocation =
+          LambdaInvocationHelper.start(
+              tracer, Config.get(), "{}", "request-1", "function", "1", null);
       try (ContextScope scope = invocation.activate()) {
         invocation.span().setResourceName("GET /route");
         invocation.onExit(null, new IllegalStateException("handler failed"));
@@ -103,14 +110,8 @@ class LambdaNativeInvocationTest extends DDCoreJavaSpecification {
   }
 
   @Test
-  void hardcodedGateDoesNotCreateNativeInvocations() {
-    CoreTracer tracer = tracerBuilder().build();
-    try {
-      assertFalse(tracer.isNativeLambdaTracingEnabled());
-      assertNull(tracer.startLambdaInvocation("{}", "request-1", "function", "1", null));
-    } finally {
-      tracer.close();
-    }
+  void nativeTracingIsHardDisabled() {
+    assertFalse(LambdaInvocationHelper.isNativeLambdaTracingEnabled());
   }
 
   @TableTest({
@@ -122,14 +123,13 @@ class LambdaNativeInvocationTest extends DDCoreJavaSpecification {
   })
   void resolvesTheLambdaService(
       boolean userConfigured, boolean resourceNames, String expectedService) {
-    Config config = mock(Config.class);
-    when(config.isServiceNameSetByUser()).thenReturn(userConfigured);
-    when(config.getServiceName()).thenReturn("lambda-service");
-    when(config.isAwsServiceRepresentationEnabled()).thenReturn(resourceNames);
+    injectSysConfig(SERVICE_NAME_SET_BY_USER, Boolean.toString(userConfigured));
+    injectSysConfig(TRACE_AWS_SERVICE_REPRESENTATION_ENABLED, Boolean.toString(resourceNames));
+    Config config = Config.get();
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
     try {
-      AgentTracer.LambdaInvocation invocation =
-          LambdaInvocation.start(tracer, config, "{}", "request", "MyFunction", "1", null);
+      LambdaInvocationHelper invocation =
+          LambdaInvocationHelper.start(tracer, config, "{}", "request", "MyFunction", "1", null);
       assertEquals(expectedService, invocation.span().getServiceName());
       invocation.onExit(null, null);
       invocation.finish();
@@ -141,15 +141,32 @@ class LambdaNativeInvocationTest extends DDCoreJavaSpecification {
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void failedSpanCreationClosesAppSecDataAndPreservesTheCause(boolean closeFails) throws Exception {
-    IdGenerationStrategy ids = mock(IdGenerationStrategy.class);
-    IllegalStateException failure = new IllegalStateException("cannot create span");
-    when(ids.generateSpanId()).thenThrow(failure);
-    Closeable appSecData = mock(Closeable.class);
+    IllegalStateException failure = new IllegalStateException("cannot create span builder");
+    AtomicInteger closeCount = new AtomicInteger();
     IOException closeFailure = new IOException("cannot close AppSec data");
-    if (closeFails) {
-      doThrow(closeFailure).when(appSecData).close();
-    }
-    CoreTracer tracer = tracerBuilder().idGenerationStrategy(ids).build();
+    Closeable appSecData =
+        () -> {
+          closeCount.incrementAndGet();
+          if (closeFails) {
+            throw closeFailure;
+          }
+        };
+    CoreTracer tracer = tracerBuilder().build();
+    AgentTracer.TracerAPI failingTracer =
+        (AgentTracer.TracerAPI)
+            Proxy.newProxyInstance(
+                AgentTracer.TracerAPI.class.getClassLoader(),
+                new Class<?>[] {AgentTracer.TracerAPI.class},
+                (proxy, method, args) -> {
+                  if (method.getName().equals("buildSpan")) {
+                    throw failure;
+                  }
+                  try {
+                    return method.invoke(tracer, args);
+                  } catch (InvocationTargetException wrapper) {
+                    throw wrapper.getCause();
+                  }
+                });
     AgentTracer.TracerAPI previousTracer = AgentTracer.get();
     boolean previousAppSec = ActiveSubsystems.APPSEC_ACTIVE;
     try {
@@ -165,15 +182,15 @@ class LambdaNativeInvocationTest extends DDCoreJavaSpecification {
           assertThrows(
               IllegalStateException.class,
               () ->
-                  LambdaInvocation.start(
-                      tracer,
+                  LambdaInvocationHelper.start(
+                      failingTracer,
                       Config.get(),
                       new ByteArrayInputStream(event.getBytes(StandardCharsets.UTF_8)),
                       "request",
                       "MyFunction",
                       "1",
                       null)));
-      verify(appSecData).close();
+      assertEquals(1, closeCount.get());
       assertEquals(closeFails ? 1 : 0, failure.getSuppressed().length);
       if (closeFails) {
         assertSame(closeFailure, failure.getSuppressed()[0]);

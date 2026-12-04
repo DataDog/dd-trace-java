@@ -86,28 +86,27 @@ public class LambdaHandlerInstrumentation extends InstrumenterModule.Tracing
         @Advice.Argument(1) final Object out,
         @Advice.Argument(2) final Context awsContext,
         @Origin("#m") final String methodName,
-        @Advice.Local("nativeInvocation") AgentTracer.LambdaInvocation nativeInvocation) {
+        @Advice.Local("nativeInvocation") LambdaInvocationHelper nativeInvocation) {
 
       if (CallDepthThreadLocalMap.incrementCallDepth(RequestHandler.class) > 0) {
         return null;
       }
-      if (AgentTracer.get().isNativeLambdaTracingEnabled()) {
+      if (LambdaInvocationHelper.isNativeLambdaTracingEnabled()) {
         try {
           nativeInvocation =
-              AgentTracer.get()
-                  .startLambdaInvocation(
-                      in,
-                      awsContext.getAwsRequestId(),
-                      awsContext.getFunctionName(),
-                      awsContext.getFunctionVersion(),
-                      awsContext.getInvokedFunctionArn());
-          if (nativeInvocation != null) {
-            // Extract invocation/AppSec context before removing the injected carrier.
-            if (Config.get().isLambdaStripInjectedContextEnabled()) {
-              in = StripInjectedContext.replaceInputStreamOrKeep(in);
-            }
-            return nativeInvocation.activate();
+              LambdaInvocationHelper.start(
+                  AgentTracer.get(),
+                  Config.get(),
+                  in,
+                  awsContext.getAwsRequestId(),
+                  awsContext.getFunctionName(),
+                  awsContext.getFunctionVersion(),
+                  awsContext.getInvokedFunctionArn());
+          // Extract invocation/AppSec context before removing the injected carrier.
+          if (Config.get().isLambdaStripInjectedContextEnabled()) {
+            in = StripInjectedContext.replaceInputStreamOrKeep(in);
           }
+          return nativeInvocation.activate();
         } catch (Throwable failure) {
           try {
             if (nativeInvocation != null) {
@@ -151,7 +150,7 @@ public class LambdaHandlerInstrumentation extends InstrumenterModule.Tracing
         @Advice.Argument(1) final Object result,
         @Advice.Argument(2) final Context awsContext,
         @Advice.Thrown final Throwable throwable,
-        @Advice.Local("nativeInvocation") final AgentTracer.LambdaInvocation nativeInvocation) {
+        @Advice.Local("nativeInvocation") final LambdaInvocationHelper nativeInvocation) {
 
       if (scope == null) {
         return;

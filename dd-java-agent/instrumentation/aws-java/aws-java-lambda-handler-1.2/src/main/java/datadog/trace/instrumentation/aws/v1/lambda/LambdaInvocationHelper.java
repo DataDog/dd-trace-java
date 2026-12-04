@@ -1,4 +1,4 @@
-package datadog.trace.lambda;
+package datadog.trace.instrumentation.aws.v1.lambda;
 
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_SERVER;
@@ -17,29 +17,35 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.ResourceNamePriorities;
 import datadog.trace.bootstrap.instrumentation.api.TagContext;
 import datadog.trace.config.inversion.ConfigHelper;
-import datadog.trace.core.CoreTracer;
 import java.io.Closeable;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Owns the real invocation span in the native Lambda lifecycle. */
-public final class LambdaInvocation implements AgentTracer.LambdaInvocation {
-  private final CoreTracer tracer;
+public final class LambdaInvocationHelper {
+  /** Temporary development gate; remove together with the legacy Lambda path. */
+  private static final boolean NATIVE_LAMBDA_TRACING_ENABLED = false;
+
+  private final AgentTracer.TracerAPI tracer;
   private final AgentSpan invocation;
   private final Context context;
   private final String functionName;
   private final AtomicBoolean finished = new AtomicBoolean();
 
-  private LambdaInvocation(
-      CoreTracer tracer, AgentSpan invocation, Context context, String functionName) {
+  private LambdaInvocationHelper(
+      AgentTracer.TracerAPI tracer, AgentSpan invocation, Context context, String functionName) {
     this.tracer = tracer;
     this.invocation = invocation;
     this.context = context;
     this.functionName = functionName;
   }
 
-  public static LambdaInvocation start(
-      CoreTracer tracer,
+  public static boolean isNativeLambdaTracingEnabled() {
+    return NATIVE_LAMBDA_TRACING_ENABLED;
+  }
+
+  public static LambdaInvocationHelper start(
+      AgentTracer.TracerAPI tracer,
       Config config,
       Object event,
       String requestId,
@@ -54,28 +60,30 @@ public final class LambdaInvocation implements AgentTracer.LambdaInvocation {
             : config.isAwsServiceRepresentationEnabled()
                 ? functionName.toLowerCase(Locale.ROOT)
                 : "aws.lambda";
-    AgentTracer.SpanBuilder builder =
-        tracer
-            .buildSpan("aws-lambda", "aws.lambda")
-            .ignoreActiveSpan()
-            .asChildOf((AgentSpanContext) null)
-            .withSpanType(DDSpanTypes.SERVERLESS)
-            .withResourceName(functionName)
-            .withServiceName(serviceName)
-            .withTag("request_id", requestId)
-            .withTag("functionname", functionName.toLowerCase(Locale.ROOT))
-            .withTag("resource_names", functionName)
-            .withTag("function_arn", invokedArn)
-            .withTag("executedversion", functionVersion)
-            .withTag(DDTags.ORIGIN_KEY, "lambda")
-            .withTag(SPAN_KIND, SPAN_KIND_SERVER);
     AgentSpan span = null;
     Object appSecData = null;
     try {
-      AgentSpanContext appSec = LambdaAppSecHandler.processRequestStart(event);
-      if (appSec instanceof TagContext) {
-        TagContext data = (TagContext) appSec;
+      AgentSpanContext appSec = tracer.notifyLambdaRequestStart(event);
+      TagContext data = appSec instanceof TagContext ? (TagContext) appSec : null;
+      if (data != null) {
         appSecData = data.getRequestContextDataAppSec();
+      }
+      AgentTracer.SpanBuilder builder =
+          tracer
+              .buildSpan("aws-lambda", "aws.lambda")
+              .ignoreActiveSpan()
+              .asChildOf((AgentSpanContext) null)
+              .withSpanType(DDSpanTypes.SERVERLESS)
+              .withResourceName(functionName)
+              .withServiceName(serviceName)
+              .withTag("request_id", requestId)
+              .withTag("functionname", functionName.toLowerCase(Locale.ROOT))
+              .withTag("resource_names", functionName)
+              .withTag("function_arn", invokedArn)
+              .withTag("executedversion", functionVersion)
+              .withTag(DDTags.ORIGIN_KEY, "lambda")
+              .withTag(SPAN_KIND, SPAN_KIND_SERVER);
+      if (data != null) {
         builder.withRequestContextData(RequestContextSlot.APPSEC, appSecData);
         if (data.getTags() != null) {
           for (TagMap.EntryReader tag : data.getTags()) {
@@ -84,10 +92,10 @@ public final class LambdaInvocation implements AgentTracer.LambdaInvocation {
         }
       }
       span = builder.start();
-      return new LambdaInvocation(tracer, span, Context.root().with(span), functionName);
+      return new LambdaInvocationHelper(tracer, span, Context.root().with(span), functionName);
     } catch (RuntimeException | Error failure) {
       try {
-        LambdaAppSecHandler.processRequestEnd(span);
+        tracer.notifyAppSecEnd(span, null);
       } catch (Throwable cleanupFailure) {
         if (cleanupFailure != failure) {
           failure.addSuppressed(cleanupFailure);
@@ -112,13 +120,11 @@ public final class LambdaInvocation implements AgentTracer.LambdaInvocation {
     return value == null || value.isEmpty() ? fallback : value;
   }
 
-  @Override
   @VisibleForTesting
   public AgentSpan span() {
     return invocation;
   }
 
-  @Override
   public ContextScope activate() {
     ContextScope contextScope = context.attach();
     try {
@@ -144,24 +150,20 @@ public final class LambdaInvocation implements AgentTracer.LambdaInvocation {
     }
   }
 
-  @Override
   public void onExit(Object result, Throwable error) {
     try {
       if (error != null) {
         invocation.addThrowable(error);
-      } else {
-        LambdaAppSecHandler.processResponseData(invocation, result);
       }
     } finally {
       try {
-        LambdaAppSecHandler.processRequestEnd(invocation);
+        tracer.notifyAppSecEnd(invocation, error == null ? result : null);
       } finally {
         invocation.setResourceName(functionName, ResourceNamePriorities.TAG_INTERCEPTOR);
       }
     }
   }
 
-  @Override
   public void finish() {
     if (!finished.compareAndSet(false, true)) {
       return;

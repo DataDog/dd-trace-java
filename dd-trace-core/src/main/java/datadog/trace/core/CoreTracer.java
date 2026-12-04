@@ -120,7 +120,6 @@ import datadog.trace.core.taginterceptor.TagInterceptor;
 import datadog.trace.core.traceinterceptor.LatencyTraceInterceptor;
 import datadog.trace.lambda.LambdaAppSecHandler;
 import datadog.trace.lambda.LambdaHandler;
-import datadog.trace.lambda.LambdaInvocation;
 import datadog.trace.util.AgentTaskScheduler;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
@@ -151,9 +150,6 @@ import org.slf4j.LoggerFactory;
 public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   private static final Logger log = LoggerFactory.getLogger(CoreTracer.class);
-
-  /** Temporary development gate; remove together with the legacy Lambda path. */
-  private static final boolean NATIVE_LAMBDA_TRACING_ENABLED = false;
 
   public static CoreTracerBuilder builder() {
     return new CoreTracerBuilder();
@@ -1342,31 +1338,14 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
-  public AgentTracer.LambdaInvocation startLambdaInvocation(
-      Object event,
-      String requestId,
-      String functionName,
-      String functionVersion,
-      String invokedArn) {
-    if (!isNativeLambdaTracingEnabled()) {
-      return null;
-    }
+  public AgentSpanContext notifyLambdaRequestStart(Object event) {
     maybeResyncClockForLambdaInvocation();
-    return LambdaInvocation.start(
-        this, initialConfig, event, requestId, functionName, functionVersion, invokedArn);
-  }
-
-  @Override
-  public boolean isNativeLambdaTracingEnabled() {
-    return NATIVE_LAMBDA_TRACING_ENABLED;
+    return LambdaAppSecHandler.processRequestStart(event);
   }
 
   @Override
   public AgentSpanContext notifyLambdaStart(Object event, String lambdaRequestId) {
-    maybeResyncClockForLambdaInvocation();
-
-    // Get context from AppSec
-    AgentSpanContext appSecContext = LambdaAppSecHandler.processRequestStart(event);
+    AgentSpanContext appSecContext = notifyLambdaRequestStart(event);
 
     // Get context from extension
     AgentSpanContext extensionContext = LambdaHandler.notifyStartInvocation(event, lambdaRequestId);
