@@ -165,24 +165,23 @@ public final class ClassLoaderMatchers {
   /**
    * The has-class results for one class loader. Names added after the results were first computed
    * are probed when first asked about, so a matcher created later (e.g. by a lazily loaded module)
-   * still sees the classes the loader has.
+   * still sees the classes the loader has. It doesn't keep the loader: it's the value cached for
+   * that loader, so a strong reference back to it would keep the loader from being collected.
    */
   static final class HasClassMask {
-    private final ClassLoader loader;
     // the results for the first 'checked' names; replaced together when names are added
     private volatile Results results;
 
     HasClassMask(ClassLoader loader) {
-      this.loader = loader;
       String[] names = hasClassResourceNames;
       this.results =
           new Results(buildHasClassMask(loader, names, 0, NO_CLASS_NAME_MATCHES), names.length);
     }
 
-    boolean has(int hasClassId) {
+    boolean has(ClassLoader loader, int hasClassId) {
       Results current = results;
       if (hasClassId >= current.checked) {
-        current = extend(hasClassId);
+        current = extend(loader, hasClassId);
       }
       return current.mask.get(hasClassId);
     }
@@ -191,7 +190,7 @@ public final class ClassLoaderMatchers {
       return results.mask == INCOMPATIBLE_CLASS_LOADER;
     }
 
-    private synchronized Results extend(int hasClassId) {
+    private synchronized Results extend(ClassLoader loader, int hasClassId) {
       Results current = results;
       if (hasClassId < current.checked || current.mask == INCOMPATIBLE_CLASS_LOADER) {
         return current;
@@ -259,7 +258,7 @@ public final class ClassLoaderMatchers {
 
     @Override
     protected boolean doMatch(final ClassLoader loader) {
-      return hasClassCache.get(loader).has(hasClassId);
+      return hasClassCache.get(loader).has(loader, hasClassId);
     }
   }
 }
