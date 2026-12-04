@@ -41,6 +41,16 @@ public final class EvaluationFeatureHandles {
   }
 
   /**
+   * Starts an empty epoch with no configuration, once the last provider stops, so neither the
+   * configuration nor the table is retained after it.
+   */
+  public static void retire() {
+    synchronized (LOCK) {
+      current = new Epoch(current.id + 1, null);
+    }
+  }
+
+  /**
    * Registers prepared evaluation features in the current epoch.
    *
    * @return the handle, or {@code 0} if the table is full.

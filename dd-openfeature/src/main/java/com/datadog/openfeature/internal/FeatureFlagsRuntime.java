@@ -12,6 +12,7 @@ import com.datadog.openfeature.internal.delivery.DirectIntakeTransport;
 import com.datadog.openfeature.internal.delivery.FallbackTransport;
 import com.datadog.openfeature.internal.delivery.FlagSelectionRequest;
 import com.datadog.openfeature.internal.delivery.RemoteConfigurationService;
+import com.datadog.openfeature.internal.evaluation.EvaluationFeatureHandles;
 import com.datadog.openfeature.internal.exposure.ExposureDeduplicationCache;
 import com.datadog.openfeature.internal.exposure.ExposureEvent;
 import com.datadog.openfeature.internal.exposure.ExposurePipeline;
@@ -116,6 +117,8 @@ public final class FeatureFlagsRuntime {
       }
       stopped = shared;
       shared = null;
+      // Under the lock, so a runtime acquired next can't have its first configuration retired.
+      EvaluationFeatureHandles.retire();
     }
     stopped.stop();
   }

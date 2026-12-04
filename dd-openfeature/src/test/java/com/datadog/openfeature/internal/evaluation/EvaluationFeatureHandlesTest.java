@@ -38,6 +38,20 @@ class EvaluationFeatureHandlesTest {
   }
 
   @Test
+  void retiringDropsTheHandlesAndTheNextConfigurationStartsAnEpoch() {
+    final Map<String, Object> features = EvaluationFeatureHandles.prepared(singletonMap("k", "v"));
+    final long handle = EvaluationFeatureHandles.register(features);
+
+    EvaluationFeatureHandles.retire();
+    assertNull(EvaluationFeatureHandles.lookup(handle));
+
+    EvaluationFeatureHandles.configurationChanged(configuration);
+    final long next = EvaluationFeatureHandles.register(features);
+    assertNotEquals(handle, next);
+    assertSame(features, EvaluationFeatureHandles.lookup(next));
+  }
+
+  @Test
   void handlesOutsideTheTableResolveToNull() {
     final long handle = EvaluationFeatureHandles.register(singletonMap("k", (Object) "v"));
 
