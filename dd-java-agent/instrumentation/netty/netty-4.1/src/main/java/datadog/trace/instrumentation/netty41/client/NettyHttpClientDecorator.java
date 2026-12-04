@@ -93,7 +93,8 @@ public class NettyHttpClientDecorator extends HttpClientDecorator<HttpRequest, H
    * CPA only: forks the remote call task of {@code request} from the issuing task (of {@code
    * context}, which holds the call's span) and keeps it on {@code channel} for the callbacks of its
    * response. A request that is not sampled allocates nothing and clears the task of the request
-   * before it, so a reused channel never runs a finished call.
+   * before it, so a reused channel never runs a finished call. The exact call replaces the bounded
+   * call of the client span the request is issued under (a WebClient or Play-WS call over Netty).
    */
   public static void forkRemoteCall(Channel channel, Context context, HttpRequest request) {
     LogicalTask call =
@@ -101,6 +102,7 @@ public class NettyHttpClientDecorator extends HttpClientDecorator<HttpRequest, H
             ? LogicalTasks.forkRemoteCall(context, remoteCallType(request, channel))
             : null;
     if (call != null) {
+      LogicalTasks.supersedeBoundedCall(AgentSpan.fromContext(Context.current()));
       channel.attr(CLIENT_CALL_TASK_ATTRIBUTE_KEY).set(call);
     } else {
       clearRemoteCall(channel);
