@@ -59,7 +59,7 @@ public final class LogicalTaskBridge {
   private static final byte FLAG_BUDGET_EXHAUSTED = 4;
   private static final byte FLAG_ROOT_FALLBACK = 8;
   private static final int ROOT_TASK_ID = 1;
-  private static final String SUMMARY_TYPE_PREFIX = "summary:";
+  private static final byte FLAG_OUTSTANDING_WINDOW = 16;
 
   // a ddprof that accepts the flag declares this constant; an older one rejects an anchor with it
   private static final boolean BUDGET_FLAG_SUPPORTED =
@@ -68,6 +68,10 @@ public final class LogicalTaskBridge {
   // a ddprof that accepts the flag declares this constant; an older one rejects a segment with it
   private static final boolean ROOT_FALLBACK_FLAG_SUPPORTED =
       declaresField(JavaProfiler.class, "FLAG_ROOT_FALLBACK");
+
+  // a ddprof that accepts the flag declares this constant; an older one rejects a segment with it
+  private static final boolean OUTSTANDING_WINDOW_FLAG_SUPPORTED =
+      declaresField(JavaProfiler.class, "FLAG_OUTSTANDING_WINDOW");
 
   // the native library is loaded once per JVM, so one linkage failure disables every bridge
   private static volatile boolean linkageFailed;
@@ -150,8 +154,8 @@ public final class LogicalTaskBridge {
   /**
    * Records one active segment of a logical task; {@code flags} bit 0 marks the root's lifetime
    * anchor instead, bit 1 that {@code readyTicks} is known, bit 3 a root segment credited by
-   * fallback or, on another task, an outstanding window: dropped if the loaded ddprof lacks it, the
-   * window event with it.
+   * fallback, dropped if the loaded ddprof lacks it, bit 4 an outstanding window of a summary task,
+   * whose event is dropped if the loaded ddprof lacks it.
    */
   public void recordLogicalTask(
       long localRootSpanId,
@@ -166,10 +170,10 @@ public final class LogicalTaskBridge {
     if (!isSupported()) {
       return;
     }
+    if ((flags & FLAG_OUTSTANDING_WINDOW) != 0 && !OUTSTANDING_WINDOW_FLAG_SUPPORTED) {
+      return; // without the flag the window would read as busy time
+    }
     if (!ROOT_FALLBACK_FLAG_SUPPORTED) {
-      if ((flags & FLAG_ROOT_FALLBACK) != 0 && taskType.startsWith(SUMMARY_TYPE_PREFIX)) {
-        return; // an outstanding window of a summary: without the flag it would read as busy time
-      }
       flags &= ~FLAG_ROOT_FALLBACK;
     }
     try {

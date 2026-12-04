@@ -39,10 +39,9 @@ public interface LogicalTaskSink {
   /**
    * {@code LogicalTask.flags}, on a segment of a remote summary task ({@code
    * summary:<n>:remote:*}): not busy time but a window {@code [startTicks, endTicks]} in which a
-   * member's remote call was outstanding. Same bit as {@link #ROOT_FALLBACK}, which only root
-   * segments carry.
+   * member's remote call was outstanding. A ddprof that does not declare this bit cannot carry it.
    */
-  byte OUTSTANDING_WINDOW = 8;
+  byte OUTSTANDING_WINDOW = 16;
 
   /** Returns the profiler tick count that timestamps every CPA event. */
   long currentTicks();
@@ -66,7 +65,8 @@ public interface LogicalTaskSink {
    * Records one active segment of a logical task, attributed to the calling thread, or the root
    * task's {@link #ANCHOR}.
    *
-   * @param flags {@link #ANCHOR}, {@link #READY_KNOWN} and {@link #ROOT_FALLBACK} bits
+   * @param flags {@link #ANCHOR}, {@link #READY_KNOWN}, {@link #ROOT_FALLBACK} and {@link
+   *     #OUTSTANDING_WINDOW} bits
    */
   void recordLogicalTask(
       long localRootSpanId,

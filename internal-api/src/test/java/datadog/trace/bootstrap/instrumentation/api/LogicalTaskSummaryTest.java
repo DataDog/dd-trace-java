@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.grpc.internal.SerializingExecutor;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -25,7 +26,7 @@ class LogicalTaskSummaryTest {
   private static final int SUMMARY_ID = LogicalTask.MAX_CHILDREN + 2;
   private static final String REMOTE = "remote:grpc:UNARY:pkg.Service/Method";
   // LogicalTaskSink.OUTSTANDING_WINDOW; a literal so that the tests state the wire value
-  private static final byte WINDOW = 8;
+  private static final byte WINDOW = 16;
   private static final int TASK_TYPE = 3;
   private static final int FLAGS = 8;
   private static final int START = 6;
@@ -318,6 +319,93 @@ class LogicalTaskSummaryTest {
     for (int i = 0; i < LogicalTask.Summary.MAX_BUSY + 30; i++) {
       members.get(0).emitSegment(5L, 1000L + 10 * i, 1005L + 10 * i);
     }
+
+    assertEquals(LogicalTask.Summary.MAX_BUSY, eventsOf(SUMMARY_ID, false).size());
+  }
+
+  @Test
+  void deliveriesOfSummarizedCallsAreSummarizedAndTheEventCountStaysBounded() {
+    LogicalTraceState state = trace(1_000_000);
+    LogicalTask root = state.rootTask();
+    fillTheCap(root);
+    int calls = 5000;
+    for (int i = 0; i < calls; i++) {
+      long fork = 1000L + 10L * i;
+      LogicalTask call = remoteCall(root, fork);
+      for (int d = 0; d < 2; d++) {
+        LogicalTask delivery = LogicalTask.pendingChild(call, fork + 1 + d);
+        delivery.describe(SerializingExecutor.class);
+        assertEquals(SUMMARY_ID, delivery.id(), "a delivery runs as its call, the summary");
+        delivery.emitSegment(5L, fork + 3 + d, fork + 4 + d);
+      }
+    }
+    assertTrue(state.emitRoot(7L, "root.op", 0, 100_000L));
+
+    int plainTyped = 0;
+    for (Object[] event : sink.tasks) {
+      if ((int) event[2] == SUMMARY_ID
+          && !((String) event[TASK_TYPE]).startsWith(LogicalTasks.SUMMARY_PREFIX)) {
+        plainTyped++;
+      }
+    }
+    assertEquals(0, plainTyped, "no run of a summarized call is typed as a plain call");
+    assertEquals(LogicalTask.Summary.MAX_BUSY, eventsOf(SUMMARY_ID, false).size() - 1);
+    assertEquals(LogicalTask.Summary.MAX_WINDOWS, eventsOf(SUMMARY_ID, true).size());
+    assertEquals(
+        1 + LogicalTask.Summary.MAX_BUSY + 1 + LogicalTask.Summary.MAX_WINDOWS,
+        sink.tasks.size(),
+        "anchor, busy segments, the last-end marker and the windows are all there is");
+  }
+
+  @Test
+  void aDeliveryAsFirstRunEndsTheWindowOfItsCallOnceAtItsOwnReadyTime() {
+    LogicalTraceState state = trace(10_000);
+    LogicalTask root = state.rootTask();
+    fillTheCap(root);
+    LogicalTask call = remoteCall(root, 100L);
+    LogicalTask delivery = LogicalTask.pendingChild(call, 150L); // handed to its executor at 150
+    delivery.describe(SerializingExecutor.class);
+
+    delivery.emitSegment(5L, 200L, 210L); // ran at 200 after 50 ticks in the executor's queue
+    call.emitSegment(5L, 300L, 310L);
+
+    List<Object[]> windows = eventsOf(SUMMARY_ID, true);
+    assertEquals(1, windows.size(), "the call's window is taken once, not per run");
+    assertEquals(100L, windows.get(0)[START]);
+    assertEquals(150L, windows.get(0)[END], "the queue wait of the callback is not remote time");
+    assertEquals(2, eventsOf(SUMMARY_ID, false).size());
+  }
+
+  @Test
+  void lastEndOfASummaryPastTheBusyLimitIsTheLatestMemberEndWithNoExtraBusyTime() {
+    LogicalTraceState state = trace(100_000);
+    List<LogicalTask> members = pastTheCap(state.rootTask(), 1);
+    int runs = LogicalTask.Summary.MAX_BUSY + 88;
+    for (int i = 0; i < runs; i++) {
+      members.get(0).emitSegment(5L, 1000L + 10 * i, 1005L + 10 * i);
+    }
+    state.emitRoot(7L, "root.op", 0, 100_000L);
+
+    long lastEnd = 0;
+    long busy = 0;
+    for (Object[] event : eventsOf(SUMMARY_ID, false)) {
+      lastEnd = Math.max(lastEnd, (long) event[END]);
+      busy += (long) event[END] - (long) event[START];
+    }
+    assertEquals(1005L + 10 * (runs - 1), lastEnd, "the summary ends when its last member does");
+    assertEquals(5L * LogicalTask.Summary.MAX_BUSY, busy, "dropped runs add no busy time");
+    assertEquals(LogicalTask.Summary.MAX_BUSY + 1, eventsOf(SUMMARY_ID, false).size());
+  }
+
+  @Test
+  void runsPastTheBusyLimitThatEndBeforeAWrittenEndAddNoMarker() {
+    LogicalTraceState state = trace(100_000);
+    List<LogicalTask> members = pastTheCap(state.rootTask(), 1);
+    for (int i = 0; i < LogicalTask.Summary.MAX_BUSY; i++) {
+      members.get(0).emitSegment(5L, 1000L + 10 * i, 1005L + 10 * i);
+    }
+    members.get(0).emitSegment(5L, 100L, 105L); // dropped, but ends before the segments written
+    state.emitRoot(7L, "root.op", 0, 100_000L);
 
     assertEquals(LogicalTask.Summary.MAX_BUSY, eventsOf(SUMMARY_ID, false).size());
   }

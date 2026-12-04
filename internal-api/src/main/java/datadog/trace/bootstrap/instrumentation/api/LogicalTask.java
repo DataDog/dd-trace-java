@@ -293,7 +293,7 @@ public final class LogicalTask {
 
   /**
    * Names the task from the forked object's class and records it, inlines stream subtasks, or makes
-   * a delivery forked inside a remote call another run of the call.
+   * a delivery forked inside a remote call another run of the call, summarized like the call.
    */
   void describe(@Nullable Class<?> type) {
     if (id != PENDING || type == null) {
@@ -306,8 +306,9 @@ public final class LogicalTask {
         } else if (parent.isRemoteCall() && LogicalTasks.runsInRemoteCall(type)) {
           // a delivery of the call: another run of it, no FORK; it keeps its ready time and pool
           taskType = parent.taskType;
-          id = parent.id;
           remoteCall = parent.remoteCall;
+          summarizedBy = parent.summarizedBy; // a call of a summary: its runs obey the summary caps
+          id = parent.id;
         } else {
           taskType = LogicalTasks.taskType(type);
           mint();
@@ -570,7 +571,10 @@ public final class LogicalTask {
    *
    * Events go through the trace budget; the first one of a summary bypasses it so that the task has
    * a type. At most {@link #MAX_BUSY} busy and {@link #MAX_WINDOWS} window events are written per
-   * summary; later ones are dropped, which can only under-credit busy and outstanding time.
+   * summary; later ones are dropped, which can only under-credit busy and outstanding time. Runs
+   * dropped still advance the latest member end: at trace end, if it is later than every busy
+   * segment written, one empty segment there keeps the summary's last end, with no busy time on any
+   * thread.
    */
   static final class Summary {
     static final int MAX_BUSY = 512;
@@ -584,6 +588,9 @@ public final class LogicalTask {
     private int droppedEvents;
     private String type;
     private int typedMembers = -1;
+    // the latest end of any run seen, and of any busy segment written
+    private long seenEnd = Long.MIN_VALUE;
+    private long writtenEnd = Long.MIN_VALUE;
     // the windows written so far: sorted, disjoint and not touching, [covered[2i], covered[2i+1])
     private long[] covered = new long[0];
 
@@ -603,11 +610,13 @@ public final class LogicalTask {
     /** Records one run {@code [startTicks, endTicks]} of {@code member} as a busy segment. */
     synchronized void addRun(LogicalTask member, long spanId, long startTicks, long endTicks) {
       takeWindowLocked(member, spanId, startTicks);
+      seenEnd = Math.max(seenEnd, endTicks);
       if (busyEvents >= MAX_BUSY || !admit()) {
         droppedEvents++;
         return;
       }
       busyEvents++;
+      writtenEnd = Math.max(writtenEnd, endTicks);
       long ready = member.readyTicks;
       boolean known = ready != READY_UNKNOWN;
       write(
@@ -623,13 +632,25 @@ public final class LogicalTask {
       takeWindowLocked(member, spanId, startTicks);
     }
 
-    /** Writes the part of {@code member}'s window up to {@code firstRunStart} not yet covered. */
+    /**
+     * Writes the part of the window of {@code member}'s remote call, from its fork up to the start
+     * of its first run (or the ready time of that run, if known), that is not yet covered.
+     */
     private void takeWindowLocked(LogicalTask member, long spanId, long firstRunStart) {
-      if (!remote || member.windowTaken) {
+      LogicalTask call = member.remoteCall != null ? member.remoteCall : member;
+      if (!remote || call.windowTaken) {
         return;
       }
-      member.windowTaken = true;
-      long from = member.forkTicks;
+      call.windowTaken = true;
+      if (windowEvents >= MAX_WINDOWS) {
+        droppedEvents++;
+        return;
+      }
+      long from = call.forkTicks;
+      long ready = member.readyTicks;
+      if (ready != READY_UNKNOWN && ready < firstRunStart) {
+        firstRunStart = ready; // the wait in the executor's queue is not outstanding remote time
+      }
       if (firstRunStart <= from) {
         return;
       }
@@ -720,9 +741,15 @@ public final class LogicalTask {
           (byte) flags);
     }
 
-    /** At trace end: a summary whose members recorded nothing still gets one empty segment. */
+    /**
+     * At trace end: a summary whose members recorded nothing still gets one empty segment; one
+     * whose latest run was dropped gets an empty segment at that end.
+     */
     synchronized void flushMarker(long spanId) {
       if (busyEvents + windowEvents + droppedEvents > 0) {
+        if (seenEnd > writtenEnd && admit()) {
+          write(task, spanId, task.readyTicks, seenEnd, seenEnd, LogicalTaskSink.READY_KNOWN);
+        }
         return;
       }
       busyEvents++;

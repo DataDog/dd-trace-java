@@ -38,7 +38,7 @@ class VirtualThreadSummaryForkedTest extends AbstractInstrumentationTest {
   private static final CpaRecorder PROFILING = new CpaRecorder();
   private static final String REMOTE = "remote:grpc:UNARY:pkg.Service/Method";
   // LogicalTaskSink.OUTSTANDING_WINDOW; a literal so that the test states the wire value
-  private static final byte WINDOW = 8;
+  private static final byte WINDOW = 16;
   private static final int CAP = 256;
   private static final int MEMBERS = 60;
 

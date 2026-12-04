@@ -107,6 +107,13 @@ class LogicalTaskBridgeTest {
           "public final class JavaProfiler {\n",
           "public final class JavaProfiler {\n  static final byte FLAG_ROOT_FALLBACK = 8;\n");
 
+  // ROOT_FALLBACK_PROFILER plus the constant a ddprof that accepts the outstanding-window flag
+  // declares
+  private static final String WINDOW_PROFILER =
+      ROOT_FALLBACK_PROFILER.replace(
+          "public final class JavaProfiler {\n",
+          "public final class JavaProfiler {\n  static final byte FLAG_OUTSTANDING_WINDOW = 16;\n");
+
   @TempDir Path tempDir;
 
   @Test
@@ -345,10 +352,10 @@ class LogicalTaskBridgeTest {
 
   @Test
   void outstandingWindowOfASummaryIsDroppedForADdprofThatLacksTheFlag() throws Exception {
-    try (URLClassLoader loader = isolatedLoader(compileProfiler(LINKED_PROFILER))) {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(ROOT_FALLBACK_PROFILER))) {
       Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
 
-      recordLogicalTask(bridge, (byte) 8, "summary:3:remote:grpc:UNARY:p.S/M");
+      recordLogicalTask(bridge, (byte) 16, "summary:3:remote:grpc:UNARY:p.S/M");
 
       assertEquals(
           java.util.Collections.emptyList(),
@@ -360,14 +367,14 @@ class LogicalTaskBridgeTest {
 
   @Test
   void outstandingWindowOfASummaryKeepsItsFlagForADdprofThatDeclaresIt() throws Exception {
-    try (URLClassLoader loader = isolatedLoader(compileProfiler(ROOT_FALLBACK_PROFILER))) {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(WINDOW_PROFILER))) {
       Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
 
-      recordLogicalTask(bridge, (byte) 8, "summary:3:remote:grpc:UNARY:p.S/M");
+      recordLogicalTask(bridge, (byte) 16, "summary:3:remote:grpc:UNARY:p.S/M");
 
       assertEquals(
           java.util.Collections.singletonList(
-              "11/12/3/summary:3:remote:grpc:UNARY:p.S/M/cpu-intensive-/4/5/6/8"),
+              "11/12/3/summary:3:remote:grpc:UNARY:p.S/M/cpu-intensive-/4/5/6/16"),
           calls(loader));
     }
   }
