@@ -66,7 +66,7 @@ final class MemberIndex {
 
   MemberIndex with(MemberPattern pattern, int matcherId) {
     String[] names = pattern.exactNames();
-    if (null != names) {
+    if (names != null) {
       Map<String, Entry[]> newExact = new HashMap<>(exact);
       long mask = exactLengthMask;
       for (String name : names) {
@@ -76,7 +76,7 @@ final class MemberIndex {
       return new MemberIndex(
           newExact, mask, prefixes, suffixes, annotated, unconstrained, residual);
     }
-    if (null != pattern.namePrefix()) {
+    if (pattern.namePrefix() != null) {
       return new MemberIndex(
           exact,
           exactLengthMask,
@@ -86,7 +86,7 @@ final class MemberIndex {
           unconstrained,
           residual);
     }
-    if (null != pattern.nameSuffix()) {
+    if (pattern.nameSuffix() != null) {
       return new MemberIndex(
           exact,
           exactLengthMask,
@@ -129,7 +129,7 @@ final class MemberIndex {
     String name = element.getInternalName();
     if ((exactLengthMask & (1L << Math.min(name.length(), LONG_NAME_BUCKET))) != 0) {
       Entry[] entries = exact.get(name);
-      if (null != entries) {
+      if (entries != null) {
         evaluate(entries, element, memo);
       }
     }
@@ -170,7 +170,7 @@ final class MemberIndex {
   }
 
   private static Entry[] append(Entry[] entries, Entry entry) {
-    if (null == entries) {
+    if (entries == null) {
       return new Entry[] {entry};
     }
     Entry[] copy = Arrays.copyOf(entries, entries.length + 1);
