@@ -1503,7 +1503,7 @@ public class Config {
   }
 
   private Config(final ConfigProvider configProvider, final datadog.config.Config source) {
-    this(configProvider, new InstrumenterConfig(configProvider), source);
+    this(configProvider, new InstrumenterConfig(configProvider, source), source);
   }
 
   private Config(final ConfigProvider configProvider, final InstrumenterConfig instrumenterConfig) {

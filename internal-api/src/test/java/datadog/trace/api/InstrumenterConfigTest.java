@@ -43,6 +43,39 @@ class InstrumenterConfigTest {
   }
 
   @TableTest({
+    "scenario                                  | names          | defaultEnabled | expected",
+    "no names, default enabled                 | []             | true           | true    ",
+    "no names, default disabled                | []             | false          | false   ",
+    "invalid, default enabled                  | [invalid]      | true           | true    ",
+    "invalid, default disabled                 | [invalid]      | false          | false   ",
+    "enabled by sys prop                       | [kafka]        | false          | true    ",
+    "enabled by env var                        | [grpc]         | false          | true    ",
+    "disabled by sys prop                      | [jms]          | true           | false   ",
+    "disabled by env var                       | [netty]        | true           | false   ",
+    "other and enabled by sys prop             | [redis, kafka] | false          | true    ",
+    "other and enabled by env var              | [redis, grpc]  | false          | true    ",
+    "sys prop overrides env var                | [mongo]        | false          | true    ",
+    "enabled and disabled by sys prop          | [kafka, jms]   | false          | true    ",
+    "disabled and enabled by env var           | [netty, grpc]  | false          | true    ",
+    "enabled and disabled by sys prop, default | [kafka, jms]   | true           | false   ",
+    "disabled and enabled by env var, default  | [netty, grpc]  | true           | false   ",
+    "disabled by trace env var                 | [jetty]        | true           | false   "
+  })
+  @WithConfig(key = "DD_INTEGRATION_MONGO_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(key = "DD_INTEGRATION_GRPC_ENABLED", value = "true", env = true, addPrefix = false)
+  @WithConfig(key = "DD_TRACE_JETTY_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(key = "DD_INTEGRATION_NETTY_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(key = "dd.integration.mongo.enabled", value = "true")
+  @WithConfig(key = "dd.integration.kafka.enabled", value = "true")
+  @WithConfig(key = "dd.integration.jms.enabled", value = "false")
+  @SuppressWarnings("deprecation")
+  void verifyIntegrationConfig(List<String> names, boolean defaultEnabled, boolean expected) {
+    assertEquals(
+        expected,
+        InstrumenterConfig.get().isIntegrationEnabled(new TreeSet<>(names), defaultEnabled));
+  }
+
+  @TableTest({
     "scenario                                  | names                      | defaultEnabled | expected",
     "no names, default enabled                 | []                         | true           | true    ",
     "no names, default disabled                | []                         | false          | false   ",
@@ -61,21 +94,6 @@ class InstrumenterConfigTest {
     "disabled and enabled by env var, default  | [disabled-env, test-env]   | true           | false   ",
     "disabled by trace env var                 | [new-env]                  | true           | false   "
   })
-  @WithConfig(key = "DD_INTEGRATION_ORDER_ENABLED", value = "false", env = true, addPrefix = false)
-  @WithConfig(
-      key = "DD_INTEGRATION_TEST_ENV_ENABLED",
-      value = "true",
-      env = true,
-      addPrefix = false)
-  @WithConfig(key = "DD_TRACE_NEW_ENV_ENABLED", value = "false", env = true, addPrefix = false)
-  @WithConfig(
-      key = "DD_INTEGRATION_DISABLED_ENV_ENABLED",
-      value = "false",
-      env = true,
-      addPrefix = false)
-  @WithConfig(key = "dd.integration.order.enabled", value = "true")
-  @WithConfig(key = "dd.integration.test-prop.enabled", value = "true")
-  @WithConfig(key = "dd.integration.disabled-prop.enabled", value = "false")
   @WithConfig(
       key = "DD_INTEGRATION_ORDER_MATCHING_SHORTCUT_ENABLED",
       value = "false",
@@ -99,46 +117,44 @@ class InstrumenterConfigTest {
   @WithConfig(key = "dd.integration.order.matching.shortcut.enabled", value = "true")
   @WithConfig(key = "dd.integration.test-prop.matching.shortcut.enabled", value = "true")
   @WithConfig(key = "dd.integration.disabled-prop.matching.shortcut.enabled", value = "false")
-  void verifyIntegrationConfig(List<String> names, boolean defaultEnabled, boolean expected) {
-    TreeSet<String> integrationNames = new TreeSet<>(names);
-
-    assertEquals(
-        expected, InstrumenterConfig.get().isIntegrationEnabled(integrationNames, defaultEnabled));
+  void verifyIntegrationShortcutMatchingConfig(
+      List<String> names, boolean defaultEnabled, boolean expected) {
     assertEquals(
         expected,
         InstrumenterConfig.get()
-            .isIntegrationShortcutMatchingEnabled(integrationNames, defaultEnabled));
+            .isIntegrationShortcutMatchingEnabled(new TreeSet<>(names), defaultEnabled));
   }
 
-  private static boolean randomIntegrationEnabled() {
-    return InstrumenterConfig.get().isIntegrationEnabled(singletonList("random"), true);
+  @SuppressWarnings("deprecation")
+  private static boolean kafkaIntegrationEnabled() {
+    return InstrumenterConfig.get().isIntegrationEnabled(singletonList("kafka"), true);
   }
 
   @Test
   void verifyIntegrationEnabledHierarchy() {
     // the below should have no effect
-    injectEnvConfig("DD_RANDOM_ENABLED", "false", false);
-    injectSysConfig("dd.random.enabled", "false", false);
-    assertTrue(randomIntegrationEnabled());
+    injectEnvConfig("DD_KAFKA_ENABLED", "false", false);
+    injectSysConfig("dd.kafka.enabled", "false", false);
+    assertTrue(kafkaIntegrationEnabled());
 
-    injectEnvConfig("DD_INTEGRATION_RANDOM_ENABLED", "false", false);
-    assertFalse(randomIntegrationEnabled());
+    injectEnvConfig("DD_INTEGRATION_KAFKA_ENABLED", "false", false);
+    assertFalse(kafkaIntegrationEnabled());
 
-    injectEnvConfig("DD_TRACE_INTEGRATION_RANDOM_ENABLED", "true", false);
-    assertTrue(randomIntegrationEnabled());
+    injectEnvConfig("DD_TRACE_INTEGRATION_KAFKA_ENABLED", "true", false);
+    assertTrue(kafkaIntegrationEnabled());
 
-    injectEnvConfig("DD_TRACE_RANDOM_ENABLED", "false", false);
-    assertFalse(randomIntegrationEnabled());
+    injectEnvConfig("DD_TRACE_KAFKA_ENABLED", "false", false);
+    assertFalse(kafkaIntegrationEnabled());
 
     // assert all system properties take precedence over all env vars
-    injectSysConfig("dd.integration.random.enabled", "true", false);
-    assertTrue(randomIntegrationEnabled());
+    injectSysConfig("dd.integration.kafka.enabled", "true", false);
+    assertTrue(kafkaIntegrationEnabled());
 
-    injectSysConfig("dd.trace.integration.random.enabled", "false", false);
-    assertFalse(randomIntegrationEnabled());
+    injectSysConfig("dd.trace.integration.kafka.enabled", "false", false);
+    assertFalse(kafkaIntegrationEnabled());
 
-    injectSysConfig("dd.trace.random.enabled", "true", false);
-    assertTrue(randomIntegrationEnabled());
+    injectSysConfig("dd.trace.kafka.enabled", "true", false);
+    assertTrue(kafkaIntegrationEnabled());
   }
 
   @TableTest({

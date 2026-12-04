@@ -4,6 +4,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.INTEGRATIONS_E
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectEnvConfig;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.environment.EnvironmentVariables;
@@ -62,7 +63,7 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
     "override disabled | false  "
   })
   void defaultDisabledCanOverrideToEnabled(boolean enabled) {
-    injectSysConfig("integration.test.enabled", String.valueOf(enabled));
+    injectSysConfig("trace.test.enabled", String.valueOf(enabled));
     TestDefaultInstrumenter target = instrumenterWithDefault(false);
 
     assertEquals(enabled, target.isEnabled());
@@ -72,7 +73,7 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
     "scenario | value | enabled",
     "true     | true  | true   ",
     "false    | false | false  ",
-    "invalid  | asdf  | false  "
+    "invalid  | asdf  | true   "
   })
   void configureDefaultSysProp(String value, boolean enabled) {
     injectSysConfig(INTEGRATIONS_ENABLED, value);
@@ -88,7 +89,7 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
     "scenario | value | enabled",
     "true     | true  | true   ",
     "false    | false | false  ",
-    "invalid  | asdf  | false  "
+    "invalid  | asdf  | true   "
   })
   void configureDefaultEnvVar(String value, boolean enabled) {
     injectEnvConfig("DD_INTEGRATIONS_ENABLED", value);
@@ -110,7 +111,7 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
   @WithConfig(key = INTEGRATIONS_ENABLED, value = "false")
   void configureSysPropEnabledWhenDefaultIsDisabled(
       String value, boolean enabled, String name, String altName) {
-    injectSysConfig("integration." + value + ".enabled", "true");
+    injectSysConfig("trace." + value + ".enabled", "true");
     TestDefaultInstrumenter target = new TestDefaultInstrumenter(name, altName);
 
     assertEquals(enabled, target.isEnabled());
@@ -129,7 +130,7 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
   @WithConfig(key = "DD_INTEGRATIONS_ENABLED", value = "false", env = true)
   void configureEnvVarEnabledWhenDefaultIsDisabled(
       String value, boolean enabled, String name, String altName) {
-    String envVarName = "DD_INTEGRATION_" + value + "_ENABLED";
+    String envVarName = "DD_TRACE_" + value + "_ENABLED";
     injectEnvConfig(envVarName, "true");
 
     // when
@@ -138,6 +139,29 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
     // then
     assertEquals("true", EnvironmentVariables.get(envVarName));
     assertEquals(enabled, target.isEnabled());
+  }
+
+  /** Undeclared integrations have no declared alias, so only their trace spelling is read. */
+  @TableTest({
+    "scenario          | key                           ",
+    "short spelling    | integration.test.enabled      ",
+    "integration infix | trace.integration.test.enabled"
+  })
+  @WithConfig(key = INTEGRATIONS_ENABLED, value = "false")
+  void ignoresAliasesOfUndeclaredIntegrations(String key) {
+    injectSysConfig(key, "true");
+    TestDefaultInstrumenter target = new TestDefaultInstrumenter("test");
+
+    assertFalse(target.isEnabled());
+  }
+
+  @Test
+  @WithConfig(key = "DD_INTEGRATIONS_ENABLED", value = "false", env = true)
+  void ignoresTheShortEnvVarOfUndeclaredIntegrations() {
+    injectEnvConfig("DD_INTEGRATION_TEST_ENABLED", "true");
+    TestDefaultInstrumenter target = new TestDefaultInstrumenter("test");
+
+    assertFalse(target.isEnabled());
   }
 
   private static TestDefaultInstrumenter instrumenterWithDefault(boolean defaultEnabled) {

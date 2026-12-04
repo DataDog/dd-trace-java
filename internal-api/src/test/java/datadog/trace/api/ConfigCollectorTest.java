@@ -15,7 +15,6 @@ import static datadog.trace.api.config.IastConfig.IAST_TELEMETRY_VERBOSITY;
 import static datadog.trace.api.config.IastConfig.IAST_WEAK_HASH_ALGORITHMS;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_CHECK_PERIOD;
 import static datadog.trace.api.config.TraceInstrumentationConfig.JMS_PROPAGATION_DISABLED_TOPICS;
-import static datadog.trace.api.config.TraceInstrumentationConfig.RESOLVER_USE_URL_CACHES;
 import static datadog.trace.api.config.TracerConfig.HEADER_TAGS;
 import static datadog.trace.api.config.TracerConfig.PROXY_NO_PROXY;
 import static datadog.trace.api.config.TracerConfig.TRACE_HTTP_CLIENT_ERROR_STATUSES;
@@ -68,7 +67,7 @@ class ConfigCollectorTest {
     "ConfigProvider.getEnum                          | IastConfig.IAST_TELEMETRY_VERBOSITY                        | DEBUG                                         ",
     "ConfigProvider.getString                        | TracerConfig.TRACE_SPAN_ATTRIBUTE_SCHEMA                   | v1                                            ",
     "ConfigProvider.getStringNotEmpty                | AppSecConfig.APPSEC_AUTOMATED_USER_EVENTS_TRACKING         | extended                                      ",
-    "ConfigProvider.getBoolean                       | TraceInstrumentationConfig.RESOLVER_USE_URL_CACHES         | true                                          ",
+    "ConfigProvider.getBoolean                       | AppSecConfig.APPSEC_SCA_ENABLED                            | true                                          ",
     "ConfigProvider.getInteger                       | JmxFetchConfig.JMX_FETCH_CHECK_PERIOD                      | 60                                            ",
     "ConfigProvider.getLong                          | CiVisibilityConfig.CIVISIBILITY_GIT_COMMAND_TIMEOUT_MILLIS | 450273                                        ",
     "ConfigProvider.getFloat                         | GeneralConfig.TELEMETRY_HEARTBEAT_INTERVAL                 | 1.5                                           ",
@@ -148,7 +147,7 @@ class ConfigCollectorTest {
   @ValueSource(
       strings = {
         "DD_APPLICATION_KEY",
-        RESOLVER_USE_URL_CACHES,
+        "DD_RESOLVER_USE_URL_CACHES",
         JMX_FETCH_CHECK_PERIOD,
         CIVISIBILITY_DEBUG_PORT,
         TRACE_SAMPLE_RATE,
