@@ -52,6 +52,7 @@ public final class FeatureFlagsRuntime {
   @Nullable private final ExposurePipeline exposures;
   @Nullable private final FlagEvaluationPipeline evaluations;
   private final List<Consumer<ServerConfiguration>> listeners = new CopyOnWriteArrayList<>();
+  private final EvaluationFeatureHandles.Source handles = new EvaluationFeatureHandles.Source();
   private volatile ServerConfiguration configuration;
   private final AtomicBoolean stopped = new AtomicBoolean();
   @Nullable private volatile AutoCloseable shutdownRegistration;
@@ -117,9 +118,8 @@ public final class FeatureFlagsRuntime {
       }
       stopped = shared;
       shared = null;
-      // Under the lock, so a runtime acquired next can't have its first configuration retired.
-      EvaluationFeatureHandles.retire();
     }
+    EvaluationFeatureHandles.retire(stopped.handles);
     stopped.stop();
   }
 
@@ -358,6 +358,8 @@ public final class FeatureFlagsRuntime {
       this.configuration = configuration;
       snapshot = this.listeners.iterator();
     }
+    // Before the listeners, so a split they serve is prepared in this configuration's epoch.
+    EvaluationFeatureHandles.configurationChanged(this.handles, configuration);
     while (snapshot.hasNext()) {
       final Consumer<ServerConfiguration> listener = snapshot.next();
       try {

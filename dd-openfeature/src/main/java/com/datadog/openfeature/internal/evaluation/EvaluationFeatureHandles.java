@@ -18,6 +18,10 @@ import java.util.Set;
  * epoch resolves to {@code null}, and the hook falls back to reading the metadata entries, which
  * are still written.
  *
+ * <p>Each runtime delivers its configurations as its own {@link Source}. When the runtime stops,
+ * its source is retired: it ends the epoch it started, and a delivery still in flight from it no
+ * longer starts one, so neither the configuration nor the table outlives the runtime.
+ *
  * <p>Registration happens once per split, when it is first served, so it takes a lock; lookups
  * don't.
  */
@@ -26,27 +30,37 @@ public final class EvaluationFeatureHandles {
   static final int MAX_HANDLES = 1 << 16;
 
   private static final Object LOCK = new Object();
-  private static volatile Epoch current = new Epoch(1, null);
+  private static volatile Epoch current = new Epoch(1, null, null);
 
   private EvaluationFeatureHandles() {}
 
-  /** Starts a new epoch when the configuration being served changes. */
-  public static void configurationChanged(final ServerConfiguration configuration) {
+  /**
+   * Starts a new epoch when the configuration being served changes, unless its source is retired.
+   */
+  public static void configurationChanged(
+      final Source source, final ServerConfiguration configuration) {
     synchronized (LOCK) {
+      if (source.retired) {
+        return;
+      }
       final Epoch epoch = current;
-      if (epoch.configuration != configuration) {
-        current = new Epoch(epoch.id + 1, configuration);
+      if (epoch.source != source || epoch.configuration != configuration) {
+        current = new Epoch(epoch.id + 1, source, configuration);
       }
     }
   }
 
   /**
-   * Starts an empty epoch with no configuration, once the last provider stops, so neither the
-   * configuration nor the table is retained after it.
+   * Retires a source once its runtime stops: its later configurations are ignored, and its epoch,
+   * if current, is replaced by an empty one with no configuration.
    */
-  public static void retire() {
+  public static void retire(final Source source) {
     synchronized (LOCK) {
-      current = new Epoch(current.id + 1, null);
+      source.retired = true;
+      final Epoch epoch = current;
+      if (epoch.source == source) {
+        current = new Epoch(epoch.id + 1, null, null);
+      }
     }
   }
 
@@ -98,15 +112,23 @@ public final class EvaluationFeatureHandles {
     return new Prepared(features);
   }
 
+  /** The configurations of one runtime. */
+  public static final class Source {
+    // Guarded by LOCK.
+    private boolean retired;
+  }
+
   private static final class Epoch {
     final int id;
+    final Source source;
     final ServerConfiguration configuration;
     int size;
     volatile Map<String, Object>[] table;
 
     @SuppressWarnings("unchecked")
-    Epoch(final int id, final ServerConfiguration configuration) {
+    Epoch(final int id, final Source source, final ServerConfiguration configuration) {
       this.id = id;
+      this.source = source;
       this.configuration = configuration;
       this.table = new Map[16];
     }

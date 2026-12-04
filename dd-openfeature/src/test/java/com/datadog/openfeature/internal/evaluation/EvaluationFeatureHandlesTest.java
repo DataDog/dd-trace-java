@@ -3,6 +3,7 @@ package com.datadog.openfeature.internal.evaluation;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -15,11 +16,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class EvaluationFeatureHandlesTest {
+  private final EvaluationFeatureHandles.Source source = new EvaluationFeatureHandles.Source();
   private final ServerConfiguration configuration = configuration();
 
   @BeforeEach
   void startAnEpoch() {
-    EvaluationFeatureHandles.configurationChanged(configuration);
+    EvaluationFeatureHandles.configurationChanged(source, configuration);
   }
 
   @Test
@@ -30,10 +32,10 @@ class EvaluationFeatureHandlesTest {
     assertNotEquals(0L, handle);
     assertSame(features, EvaluationFeatureHandles.lookup(handle));
 
-    EvaluationFeatureHandles.configurationChanged(configuration);
+    EvaluationFeatureHandles.configurationChanged(source, configuration);
     assertSame(features, EvaluationFeatureHandles.lookup(handle), "same configuration, same epoch");
 
-    EvaluationFeatureHandles.configurationChanged(configuration());
+    EvaluationFeatureHandles.configurationChanged(source, configuration());
     assertNull(EvaluationFeatureHandles.lookup(handle));
   }
 
@@ -42,13 +44,35 @@ class EvaluationFeatureHandlesTest {
     final Map<String, Object> features = EvaluationFeatureHandles.prepared(singletonMap("k", "v"));
     final long handle = EvaluationFeatureHandles.register(features);
 
-    EvaluationFeatureHandles.retire();
+    EvaluationFeatureHandles.retire(source);
     assertNull(EvaluationFeatureHandles.lookup(handle));
 
-    EvaluationFeatureHandles.configurationChanged(configuration);
-    final long next = EvaluationFeatureHandles.register(features);
-    assertNotEquals(handle, next);
-    assertSame(features, EvaluationFeatureHandles.lookup(next));
+    final EvaluationFeatureHandles.Source next = new EvaluationFeatureHandles.Source();
+    EvaluationFeatureHandles.configurationChanged(next, configuration);
+    final long nextHandle = EvaluationFeatureHandles.register(features);
+    assertNotEquals(handle, nextHandle);
+    assertSame(features, EvaluationFeatureHandles.lookup(nextHandle));
+  }
+
+  @Test
+  void aRetiredSourceNoLongerStartsAnEpoch() {
+    EvaluationFeatureHandles.retire(source);
+    final long handle = EvaluationFeatureHandles.register(singletonMap("k", (Object) "v"));
+
+    EvaluationFeatureHandles.configurationChanged(source, configuration());
+
+    assertNotNull(EvaluationFeatureHandles.lookup(handle), "a late delivery starts no epoch");
+  }
+
+  @Test
+  void retiringAnOlderSourceKeepsTheEpochOfTheNextOne() {
+    final EvaluationFeatureHandles.Source next = new EvaluationFeatureHandles.Source();
+    EvaluationFeatureHandles.configurationChanged(next, configuration());
+    final long handle = EvaluationFeatureHandles.register(singletonMap("k", (Object) "v"));
+
+    EvaluationFeatureHandles.retire(source);
+
+    assertNotNull(EvaluationFeatureHandles.lookup(handle));
   }
 
   @Test
