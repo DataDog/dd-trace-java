@@ -59,18 +59,19 @@ public final class LambdaInvocation implements AgentTracer.LambdaInvocation {
             .withTag("executedversion", functionVersion)
             .withTag(DDTags.ORIGIN_KEY, "lambda")
             .withTag(Tags.SPAN_KIND, Tags.SPAN_KIND_SERVER);
-    AgentSpanContext appSec = LambdaAppSecHandler.processRequestStart(event);
-    if (appSec instanceof TagContext) {
-      TagContext data = (TagContext) appSec;
-      builder.withRequestContextData(RequestContextSlot.APPSEC, data.getRequestContextDataAppSec());
-      if (data.getTags() != null) {
-        for (TagMap.EntryReader tag : data.getTags()) {
-          builder.withTag(tag.tag(), tag.stringValue());
-        }
-      }
-    }
     AgentSpan span = null;
     try {
+      AgentSpanContext appSec = LambdaAppSecHandler.processRequestStart(event);
+      if (appSec instanceof TagContext) {
+        TagContext data = (TagContext) appSec;
+        builder.withRequestContextData(
+            RequestContextSlot.APPSEC, data.getRequestContextDataAppSec());
+        if (data.getTags() != null) {
+          for (TagMap.EntryReader tag : data.getTags()) {
+            builder.withTag(tag.tag(), tag.stringValue());
+          }
+        }
+      }
       span = builder.start();
       return new LambdaInvocation(tracer, span, Context.root().with(span), functionName);
     } catch (RuntimeException | Error failure) {
