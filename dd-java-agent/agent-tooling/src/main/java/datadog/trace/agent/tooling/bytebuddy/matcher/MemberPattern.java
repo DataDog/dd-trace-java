@@ -70,7 +70,7 @@ public final class MemberPattern
     this.flagsValue = flagsValue;
     this.annotations = annotations;
 
-    if (null != names) {
+    if (names != null) {
       long mask = 0;
       List<List<String>> buckets = new ArrayList<>();
       for (int i = 0; i <= LONG_NAME_BUCKET; i++) {
@@ -80,7 +80,7 @@ public final class MemberPattern
       for (String name : names) {
         int bucket = Math.min(name.length(), LONG_NAME_BUCKET);
         mask |= 1L << bucket;
-        if (null == buckets.get(bucket)) {
+        if (buckets.get(bucket) == null) {
           buckets.set(bucket, new ArrayList<>(1));
         }
         buckets.get(bucket).add(name);
@@ -89,7 +89,7 @@ public final class MemberPattern
       String[][] byLength = new String[LONG_NAME_BUCKET + 1][];
       for (int i = 0; i <= LONG_NAME_BUCKET; i++) {
         List<String> bucket = buckets.get(i);
-        byLength[i] = null == bucket ? null : bucket.toArray(new String[0]);
+        byLength[i] = bucket == null ? null : bucket.toArray(new String[0]);
       }
       this.nameLengthMask = mask;
       this.namesByLength = byLength;
@@ -97,10 +97,10 @@ public final class MemberPattern
     } else {
       this.nameLengthMask = 0;
       this.namesByLength = null;
-      this.minNameLength = null != prefix ? prefix.length() : null != suffix ? suffix.length() : 0;
+      this.minNameLength = prefix != null ? prefix.length() : suffix != null ? suffix.length() : 0;
     }
 
-    if (null == descriptorPattern
+    if (descriptorPattern == null
         || descriptorPattern.indexOf('?') < 0 && descriptorPattern.indexOf('*') < 0) {
       this.descriptor = descriptorPattern;
       this.parameterTokens = null;
@@ -146,7 +146,7 @@ public final class MemberPattern
       this.parameterTokens = tokens.toArray(new String[0]);
       this.moreParameters = more;
       this.returnToken = ret.equals("?") ? null : ret;
-      this.minDescriptorLength = minLength + (null == this.returnToken ? 1 : ret.length());
+      this.minDescriptorLength = minLength + (this.returnToken == null ? 1 : ret.length());
     }
   }
 
@@ -233,7 +233,7 @@ public final class MemberPattern
         names,
         prefix,
         suffix,
-        null != descriptor ? descriptor : descriptorPattern(),
+        descriptor != null ? descriptor : descriptorPattern(),
         flagsMask | mask,
         flagsValue | (value & mask),
         annotations);
@@ -248,7 +248,7 @@ public final class MemberPattern
 
   /** Exact names this pattern can match, or null if its name isn't exact. */
   public String[] exactNames() {
-    return null == names ? null : names.clone();
+    return names == null ? null : names.clone();
   }
 
   public String namePrefix() {
@@ -261,7 +261,7 @@ public final class MemberPattern
 
   /** True when the member must declare at least one annotation to match. */
   public boolean requiresAnnotations() {
-    return null != annotations;
+    return annotations != null;
   }
 
   @Override
@@ -278,7 +278,7 @@ public final class MemberPattern
     if (!matchesDescriptor(target.getDescriptor())) {
       return false;
     }
-    return null == annotations || declaresAnnotation(target);
+    return annotations == null || declaresAnnotation(target);
   }
 
   boolean matchesName(String name) {
@@ -286,7 +286,7 @@ public final class MemberPattern
     if (length < minNameLength) {
       return false;
     }
-    if (null != namesByLength) {
+    if (namesByLength != null) {
       int bucket = Math.min(length, LONG_NAME_BUCKET);
       if ((nameLengthMask & (1L << bucket)) == 0) {
         return false;
@@ -298,20 +298,20 @@ public final class MemberPattern
       }
       return false;
     }
-    if (null != prefix) {
+    if (prefix != null) {
       return name.startsWith(prefix);
     }
-    if (null != suffix) {
+    if (suffix != null) {
       return name.endsWith(suffix);
     }
     return true;
   }
 
   boolean matchesDescriptor(String desc) {
-    if (null != descriptor) {
+    if (descriptor != null) {
       return descriptor.equals(desc);
     }
-    if (null == parameterTokens) {
+    if (parameterTokens == null) {
       return true;
     }
     if (desc.length() < minDescriptorLength) {
@@ -323,7 +323,7 @@ public final class MemberPattern
         return false;
       }
       int end = typeEnd(desc, i);
-      if (null != token && (end - i != token.length() || !desc.startsWith(token, i))) {
+      if (token != null && (end - i != token.length() || !desc.startsWith(token, i))) {
         return false;
       }
       i = end;
@@ -336,7 +336,7 @@ public final class MemberPattern
       return false;
     }
     i++; // after ')'
-    return null == returnToken
+    return returnToken == null
         || desc.length() - i == returnToken.length() && desc.startsWith(returnToken, i);
   }
 
@@ -361,39 +361,39 @@ public final class MemberPattern
   }
 
   private String descriptorPattern() {
-    if (null == parameterTokens) {
+    if (parameterTokens == null) {
       return null;
     }
     StringBuilder buf = new StringBuilder("(");
     for (String token : parameterTokens) {
-      buf.append(null == token ? "?" : token);
+      buf.append(token == null ? "?" : token);
     }
     if (moreParameters) {
       buf.append('*');
     }
-    return buf.append(')').append(null == returnToken ? "?" : returnToken).toString();
+    return buf.append(')').append(returnToken == null ? "?" : returnToken).toString();
   }
 
   @Override
   public String toString() {
     StringBuilder buf = new StringBuilder(forMethods ? "method(" : "field(");
-    if (null != names) {
+    if (names != null) {
       buf.append(names.length == 1 ? names[0] : Arrays.toString(names));
-    } else if (null != prefix) {
+    } else if (prefix != null) {
       buf.append(prefix).append('*');
-    } else if (null != suffix) {
+    } else if (suffix != null) {
       buf.append('*').append(suffix);
     } else {
       buf.append('*');
     }
-    String desc = null != descriptor ? descriptor : descriptorPattern();
-    if (null != desc) {
+    String desc = descriptor != null ? descriptor : descriptorPattern();
+    if (desc != null) {
       buf.append(", ").append(desc);
     }
     if (0 != flagsMask) {
       buf.append(", flags ").append(flagsMask).append('=').append(flagsValue);
     }
-    if (null != annotations) {
+    if (annotations != null) {
       buf.append(", @").append(Arrays.toString(annotations));
     }
     return buf.append(')').toString();
