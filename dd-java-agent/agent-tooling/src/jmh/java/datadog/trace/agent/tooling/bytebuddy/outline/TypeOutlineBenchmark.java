@@ -8,10 +8,14 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import net.bytebuddy.description.ByteCodeElement;
+import net.bytebuddy.description.field.FieldDescription;
+import net.bytebuddy.description.method.MethodDescription;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -36,6 +40,10 @@ import org.openjdk.jmh.infra.Blackhole;
  *   <li>{@code withMembers}: the same, then the declared fields, methods and annotations, as when a
  *       type is memoized. Supertypes aren't resolved here: that goes through the type factory and
  *       isn't part of building the outline.
+ *   <li>{@code adaptMembers} vs {@code visitMembers}: each declared field and method is read the
+ *       way a member matcher reads it (name and descriptor), either from the adapted member lists
+ *       or through {@link OutlineMembers}, which visits members that haven't been adapted with one
+ *       flyweight per kind.
  * </ul>
  *
  * <p>Results per class (6,412 classes), eager member adaptation before this change vs lazy after
@@ -45,6 +53,14 @@ import org.openjdk.jmh.infra.Blackhole;
  *                 JDK 17                                JDK 8
  *   nameOnly      149.7 -> 44.8 ns (3.3x), 677 -> 112 B  205.4 -> 67.3 ns (3.1x), 745 -> 180 B
  *   withMembers   152.8 -> 147.8 ns (1.03x), 714 -> 670 B 210.5 -> 199.1 ns (1.06x), 782 -> 738 B
+ * </pre>
+ *
+ * <p>Reading every member, adapted vs visited with flyweights (same jar, 3 forks, per class):
+ *
+ * <pre>
+ *                 JDK 17               JDK 8
+ *   adaptMembers  275.9 ns, 786 B      326.6 ns, 854 B
+ *   visitMembers  137.1 ns, 168 B      167.3 ns, 236 B    (2.0x, -72 to -79% allocation)
  * </pre>
  */
 @State(Scope.Benchmark)
@@ -101,6 +117,41 @@ public class TypeOutlineBenchmark {
       blackhole.consume(type.getDeclaredFields());
       blackhole.consume(type.getDeclaredMethods());
     }
+  }
+
+  @Benchmark
+  public void adaptMembers(Blackhole blackhole) {
+    BitSet memo = new BitSet();
+    for (ClassOutline outline : outlines) {
+      TypeOutline type = new TypeOutline(outline);
+      for (FieldDescription.InDefinedShape field : type.getDeclaredFields()) {
+        touch(NO_IDS, field, memo);
+      }
+      for (MethodDescription.InDefinedShape method : type.getDeclaredMethods()) {
+        touch(NO_IDS, method, memo);
+      }
+    }
+    blackhole.consume(memo);
+  }
+
+  @Benchmark
+  public void visitMembers(Blackhole blackhole) {
+    BitSet memo = new BitSet();
+    for (ClassOutline outline : outlines) {
+      TypeOutline type = new TypeOutline(outline);
+      OutlineMembers.visitFields(type, NO_IDS, memo, TOUCH);
+      OutlineMembers.visitMethods(type, NO_IDS, memo, TOUCH);
+    }
+    blackhole.consume(memo);
+  }
+
+  private static final BitSet NO_IDS = new BitSet();
+  private static final OutlineMembers.Visitor TOUCH = TypeOutlineBenchmark::touch;
+
+  /** Reads a member the way a member matcher does; the bit keeps the reads from being removed. */
+  private static void touch(BitSet ids, Object member, BitSet memo) {
+    ByteCodeElement element = (ByteCodeElement) member;
+    memo.set((element.getActualName().length() * 31 + element.getDescriptor().length()) & 1023);
   }
 
   private static byte[] readAll(InputStream in) throws IOException {
