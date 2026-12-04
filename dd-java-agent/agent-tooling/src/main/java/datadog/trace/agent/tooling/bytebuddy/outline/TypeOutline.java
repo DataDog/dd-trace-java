@@ -74,9 +74,9 @@ final class TypeOutline extends WithName {
    */
   private Members members() {
     Members m = members;
-    if (null == m) {
+    if (m == null) {
       ClassOutline outline = pendingMembers;
-      if (null == outline) {
+      if (outline == null) {
         return members;
       }
       m = new Members(this, outline);
@@ -135,7 +135,7 @@ final class TypeOutline extends WithName {
       int count = 0;
       for (String name : names) {
         AnnotationDescription annotation = annotationOutline(name);
-        if (null != annotation) {
+        if (annotation != null) {
           annotationArray[count++] = annotation;
         }
       }
@@ -206,7 +206,7 @@ final class TypeOutline extends WithName {
   @Override
   public AnnotationList getDeclaredAnnotations() {
     Members m = members();
-    if (null != m) {
+    if (m != null) {
       return m.annotations;
     }
     return null == declaredAnnotations
@@ -217,19 +217,19 @@ final class TypeOutline extends WithName {
   @Override
   public FieldList<FieldDescription.InDefinedShape> getDeclaredFields() {
     Members m = members();
-    if (null != m) {
+    if (m != null) {
       return m.fields;
     }
-    return null == declaredFields ? NO_FIELDS : new FieldList.Explicit<>(declaredFields);
+    return declaredFields == null ? NO_FIELDS : new FieldList.Explicit<>(declaredFields);
   }
 
   @Override
   public MethodList<MethodDescription.InDefinedShape> getDeclaredMethods() {
     Members m = members();
-    if (null != m) {
+    if (m != null) {
       return m.methods;
     }
-    return null == declaredMethods ? NO_METHODS : new MethodList.Explicit<>(declaredMethods);
+    return declaredMethods == null ? NO_METHODS : new MethodList.Explicit<>(declaredMethods);
   }
 
   void declare(AnnotationDescription annotation) {
@@ -243,7 +243,7 @@ final class TypeOutline extends WithName {
 
   void declare(FieldDescription.InDefinedShape field) {
     if (null != field) {
-      if (null == declaredFields) {
+      if (declaredFields == null) {
         declaredFields = new ArrayList<>();
       }
       declaredFields.add(field);
@@ -252,7 +252,7 @@ final class TypeOutline extends WithName {
 
   void declare(MethodDescription.InDefinedShape method) {
     if (null != method) {
-      if (null == declaredMethods) {
+      if (declaredMethods == null) {
         declaredMethods = new ArrayList<>();
       }
       declaredMethods.add(method);
