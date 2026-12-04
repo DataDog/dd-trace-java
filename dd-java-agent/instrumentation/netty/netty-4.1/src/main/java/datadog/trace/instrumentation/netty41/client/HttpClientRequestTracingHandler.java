@@ -17,11 +17,13 @@ import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.api.Config;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
+import io.netty.handler.codec.http.HttpContent;
 import io.netty.handler.codec.http.HttpRequest;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
@@ -49,6 +51,9 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
   @Override
   public void write(final ChannelHandlerContext ctx, final Object msg, final ChannelPromise prm) {
     if (!(msg instanceof HttpRequest)) {
+      if (LogicalTasks.CONFIGURED && msg instanceof HttpContent) {
+        NettyHttpClientDecorator.joinSenderIntoCall(ctx.channel());
+      }
       ctx.write(msg, prm);
       return;
     }
@@ -63,6 +68,9 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
     boolean awsClientCall = request.headers().contains("amz-sdk-invocation-id");
     if (!AWS_LEGACY_TRACING && awsClientCall) {
       // avoid creating an extra HTTP client span beneath the AWS client call
+      if (LogicalTasks.CONFIGURED) {
+        NettyHttpClientDecorator.clearRemoteCall(ctx.channel());
+      }
       try {
         ctx.write(msg, prm);
         return;
@@ -80,6 +88,9 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
 
     final AgentSpan span = startSpan(NETTY_CLIENT.toString(), NETTY_CLIENT_REQUEST);
     final Context context = Context.current().with(span);
+    if (LogicalTasks.CONFIGURED) {
+      NettyHttpClientDecorator.forkRemoteCall(ctx.channel(), context, request);
+    }
     try (final ContextScope scope = activateSpan(span)) {
       decorate.afterStart(span);
       decorate.onRequest(span, request);
