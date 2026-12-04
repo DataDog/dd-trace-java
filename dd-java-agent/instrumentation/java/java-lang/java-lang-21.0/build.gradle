@@ -23,6 +23,8 @@ dependencies {
   testImplementation project(':dd-java-agent:instrumentation:datadog:tracing:trace-annotation')
   // CPA tests run virtual threads from ThreadPerTaskExecutor, whose TaskRunner it instruments
   testImplementation project(':dd-java-agent:instrumentation:java:java-concurrent:java-concurrent-21.0')
+  // the JDK HttpClient test runs the client span's whenComplete wrapper that wraps sendAsync
+  testImplementation project(':dd-java-agent:instrumentation:java:java-net:java-net-11.0')
 }
 
 tasks.named('forkedTest', Test) {

@@ -54,6 +54,8 @@ public final class LogicalFutureState {
   private byte joinKind;
   // Waiters of blocking waits on this future, one per waiting task: a wait reuses its own
   @Nullable private List<Waiter> waiters;
+  // Waiters of the inputs that complete the stage of this future; weak: the source holds them
+  @Nullable private List<WeakReference<Waiter>> inputWaiters;
 
   private LogicalFutureState() {}
 
@@ -125,12 +127,27 @@ public final class LogicalFutureState {
     if (stageTaskId == 0) {
       return;
     }
+    List<Waiter> armed = new ArrayList<>(2);
     if (other == null) {
-      emitInput(store, trace, source, stageTaskId, COMPLETE, 0);
+      emitInput(store, trace, source, stageTaskId, COMPLETE, 0, armed);
     } else {
       byte kind = all ? JOIN_AND : JOIN_OR;
-      emitInput(store, trace, source, stageTaskId, kind, 0);
-      emitInput(store, trace, other, stageTaskId, kind, 0);
+      emitInput(store, trace, source, stageTaskId, kind, 0, armed);
+      emitInput(store, trace, other, stageTaskId, kind, 0, armed);
+    }
+    state.keepInputWaiters(trace, armed);
+  }
+
+  /**
+   * Called by the thread that fires the stage of {@code dependent}, before the stage runs or is
+   * dispatched: emits the edges of its completed inputs whose Waiter has not run. A source that
+   * completes as a dependent runs its oldest stage before the Waiters registered after it.
+   */
+  public static void onDependentFire(
+      ContextStore<CompletableFuture, LogicalFutureState> store, CompletableFuture<?> dependent) {
+    LogicalFutureState state = dependent != null ? store.get(dependent) : null;
+    if (state != null) {
+      state.fireInputWaiters();
     }
   }
 
@@ -289,7 +306,8 @@ public final class LogicalFutureState {
             waiting.id(),
             COMPLETE,
             0,
-            watch != null ? watch.inputs : null);
+            watch != null ? watch.inputs : null,
+            null);
       }
     } finally {
       if (token instanceof WaitWatch) {
@@ -392,6 +410,37 @@ public final class LogicalFutureState {
     return waiter;
   }
 
+  /**
+   * Keeps the Waiters armed for the inputs of the stage of this future, which is of {@code trace}.
+   */
+  private synchronized void keepInputWaiters(LogicalTraceState expected, List<Waiter> armed) {
+    if (trace != expected || armed.isEmpty()) {
+      return;
+    }
+    List<WeakReference<Waiter>> kept = new ArrayList<>(armed.size());
+    for (Waiter waiter : armed) {
+      kept.add(new WeakReference<>(waiter));
+    }
+    inputWaiters = kept;
+  }
+
+  /** Fires the Waiters of the inputs of this stage that completed and have not run yet. */
+  private void fireInputWaiters() {
+    List<WeakReference<Waiter>> kept;
+    synchronized (this) {
+      kept = inputWaiters; // set once per stage and never changed after
+    }
+    if (kept == null) {
+      return;
+    }
+    for (WeakReference<Waiter> ref : kept) {
+      Waiter waiter = ref.get();
+      if (waiter != null) {
+        waiter.fireIfDone();
+      }
+    }
+  }
+
   /** Whether this state describes how its future completes, as opposed to only keeping Waiters. */
   private synchronized boolean describes() {
     return trace != null;
@@ -418,32 +467,40 @@ public final class LogicalFutureState {
     waiters.add(waiter);
   }
 
-  /** Emits the edges from {@code input} into {@code toTaskId}, now or once the input completes. */
+  /**
+   * Emits the edges from {@code input} into {@code toTaskId}, now or once the input completes; the
+   * Waiters it arms are added to {@code armed}, when given.
+   */
   static void emitInput(
       ContextStore<CompletableFuture, LogicalFutureState> store,
       LogicalTraceState trace,
       @Nullable Object input,
       int toTaskId,
       byte kind,
-      int depth) {
+      int depth,
+      @Nullable List<Waiter> armed) {
     if (!(input instanceof CompletableFuture) || depth > MAX_DEPTH) {
       trace.emitEdge(0, toTaskId, kind); // a foreign CompletionStage is an external input
       return;
     }
     CompletableFuture<?> future = (CompletableFuture<?>) input;
-    if (emitKnown(store, trace, future, toTaskId, kind, depth, null)) {
+    if (emitKnown(store, trace, future, toTaskId, kind, depth, null, armed)) {
       return;
     }
     if (isDone(future)) {
       trace.emitEdge(0, toTaskId, kind);
     } else {
-      Waiter.register(store, trace, future, toTaskId, kind, depth);
+      Waiter waiter = Waiter.register(store, trace, future, toTaskId, kind, depth);
+      if (armed != null) {
+        armed.add(waiter);
+      }
     }
   }
 
   /**
    * Emits the edges that the state of {@code future} describes, leaving out the join inputs in
-   * {@code covered} (a Waiter emits theirs); false if it describes none.
+   * {@code covered} (a Waiter emits theirs); false if it describes none. The Waiters it arms are
+   * added to {@code armed}, when given.
    */
   private static boolean emitKnown(
       ContextStore<CompletableFuture, LogicalFutureState> store,
@@ -452,7 +509,8 @@ public final class LogicalFutureState {
       int toTaskId,
       byte kind,
       int depth,
-      @Nullable List<CompletableFuture<?>> covered) {
+      @Nullable List<CompletableFuture<?>> covered,
+      @Nullable List<Waiter> armed) {
     LogicalFutureState state = store.get(future);
     if (state == null) {
       return false;
@@ -484,7 +542,7 @@ public final class LogicalFutureState {
         CompletableFuture<?> input = refs != null && refs[i] != null ? refs[i].get() : null;
         if (input != null) {
           if (covered == null || !containsIdentity(covered, input)) {
-            emitInput(store, trace, input, toTaskId, inputKind, depth + 1);
+            emitInput(store, trace, input, toTaskId, inputKind, depth + 1, armed);
           }
         } else {
           trace.emitEdge(tasks[i], toTaskId, inputKind);
@@ -500,7 +558,7 @@ public final class LogicalFutureState {
       return true;
     }
     if (relayed != null) {
-      emitInput(store, trace, relayed, toTaskId, kind, depth + 1);
+      emitInput(store, trace, relayed, toTaskId, kind, depth + 1, armed);
       return true;
     }
     if (composed && !isDone(future)) {
@@ -542,6 +600,7 @@ public final class LogicalFutureState {
       joinTasks = null;
       joinRefs = null;
       joinOverflow = 0;
+      inputWaiters = null;
     }
   }
 
@@ -661,6 +720,13 @@ public final class LogicalFutureState {
       return state == FIRED;
     }
 
+    /** Fires this Waiter as its future's completion would, if done and not yet run; once only. */
+    void fireIfDone() {
+      if (state == ARMED && isDone(future)) {
+        accept(null, null);
+      }
+    }
+
     /** Arms this Waiter again for a wait of {@code toTaskId}; false if it is not that wait's. */
     boolean rearm(LogicalTraceState expected, int toTaskId, byte kind) {
       return rearm(expected, toTaskId, kind, () -> {});
@@ -763,7 +829,7 @@ public final class LogicalFutureState {
 
     private void emit(LogicalTraceState armed, @Nullable LogicalTask completer) {
       // a compose's relayed future is known by now
-      if (emitKnown(store, armed, future, toTaskId, kind, depth, null)) {
+      if (emitKnown(store, armed, future, toTaskId, kind, depth, null, null)) {
         return;
       }
       armed.emitEdge(

@@ -21,9 +21,13 @@ final class CpaRecorder extends TestProfilingContextIntegration {
   /** One recorded edge. */
   record Edge(int from, int to, byte kind) {}
 
+  /** One recorded edge with the {@link System#nanoTime} at which the sink received it. */
+  record TimedEdge(int from, int to, byte kind, long nanos) {}
+
   private final AtomicLong ticks = new AtomicLong();
   private final List<Segment> segments = new ArrayList<>();
   private final List<Edge> edges = new ArrayList<>();
+  private final List<TimedEdge> timedEdges = new ArrayList<>();
   private final Map<String, List<Boolean>> bindings = new ConcurrentHashMap<>();
   private final Map<String, List<String>> filterCalls = new ConcurrentHashMap<>();
   private int anchors;
@@ -63,6 +67,7 @@ final class CpaRecorder extends TestProfilingContextIntegration {
             long localRootSpanId, int fromTaskId, int toTaskId, byte kind) {
           synchronized (CpaRecorder.this) {
             edges.add(new Edge(fromTaskId, toTaskId, kind));
+            timedEdges.add(new TimedEdge(fromTaskId, toTaskId, kind, System.nanoTime()));
           }
         }
       };
@@ -103,6 +108,7 @@ final class CpaRecorder extends TestProfilingContextIntegration {
   synchronized void reset() {
     segments.clear();
     edges.clear();
+    timedEdges.clear();
     bindings.clear();
     filterCalls.clear();
     anchors = 0;
@@ -116,6 +122,17 @@ final class CpaRecorder extends TestProfilingContextIntegration {
     List<Edge> matching = new ArrayList<>();
     for (Edge edge : edges) {
       if (edge.kind() == kind) {
+        matching.add(edge);
+      }
+    }
+    return matching;
+  }
+
+  /** The edges of {@code kind} into {@code to}, with the time each arrived. */
+  synchronized List<TimedEdge> edgesInto(int to, byte kind) {
+    List<TimedEdge> matching = new ArrayList<>();
+    for (TimedEdge edge : timedEdges) {
+      if (edge.to() == to && edge.kind() == kind) {
         matching.add(edge);
       }
     }

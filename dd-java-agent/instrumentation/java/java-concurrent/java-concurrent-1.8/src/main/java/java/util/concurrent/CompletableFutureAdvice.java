@@ -202,6 +202,9 @@ public final class CompletableFutureAdvice {
       }
       // only a CPA task needs the dispatch check: other continuations resume either way
       if (state.carriesLogicalTask()) {
+        // this thread fires the stage: the edge from the task that completed its input comes first
+        LogicalFutureState.onDependentFire(
+            InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class), zis.dep);
         // JDK 8 fires a stage once at registration, while its inputs are still pending; read src
         // and snd once, since a thread firing the same stage concurrently nulls them
         CompletableFuture<?> src = zis.src;
