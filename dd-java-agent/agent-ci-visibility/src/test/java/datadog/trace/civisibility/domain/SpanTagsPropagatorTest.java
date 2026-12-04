@@ -263,8 +263,11 @@ class SpanTagsPropagatorTest {
       });
     }
 
-    assertTrue(latch.await(5, TimeUnit.SECONDS));
-    executor.shutdown();
+    try {
+      assertTrue(latch.await(5, TimeUnit.SECONDS));
+    } finally {
+      executor.shutdown();
+    }
 
     // then
     assertEquals(emptyList(), exceptions);

@@ -1,6 +1,6 @@
 package datadog.trace.civisibility.diff;
 
-import static datadog.trace.civisibility.LinesTestHelper.linesByPath;
+import static datadog.trace.civisibility.TestUtils.linesByPath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import datadog.trace.civisibility.ipc.serialization.Serializer;
