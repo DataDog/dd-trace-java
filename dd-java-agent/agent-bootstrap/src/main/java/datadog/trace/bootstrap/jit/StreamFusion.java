@@ -249,7 +249,7 @@ public final class StreamFusion {
     // any other collection: its stream() runs here, at the original point, with whatever side
     // effects it has; if that produced a plain sequential head, the rest can still be fused
     BaseStream<?, ?> stream = ((Collection<?>) collection).stream();
-    if (null != stream && stream.getClass() == HEAD && !stream.isParallel()) {
+    if (stream != null && stream.getClass() == HEAD && !stream.isParallel()) {
       return new Headed(stream);
     }
     return new Fallback(stream);
