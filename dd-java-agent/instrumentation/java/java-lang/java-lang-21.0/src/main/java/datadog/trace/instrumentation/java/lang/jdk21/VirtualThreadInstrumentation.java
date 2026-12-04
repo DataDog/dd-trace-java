@@ -253,6 +253,9 @@ public final class VirtualThreadInstrumentation extends InstrumenterModule.Conte
   public static final class Unmount {
     @OnMethodEnter(suppress = Throwable.class)
     public static void onUnmount(@Advice.This Object virtualThread) {
+      if (LogicalTasks.CONFIGURED) {
+        LogicalTasks.beforeUnmount(); // before the unmount swaps the thread's scopes out
+      }
       if (VirtualThreadState.usePerMountContext()) {
         ContextStore<Object, VirtualThreadState> store =
             InstrumentationContext.get(VIRTUAL_THREAD_CLASS_NAME, VIRTUAL_THREAD_STATE_CLASS_NAME);

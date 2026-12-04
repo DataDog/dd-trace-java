@@ -8,6 +8,8 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.context.Context;
+import datadog.context.ContextHandle;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
@@ -16,6 +18,7 @@ import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDCoreJavaSpecification;
+import datadog.trace.core.ScopeManagerTestBridge;
 import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.RecordingSink;
 import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.SinkIntegration;
 import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.TaskEvent;
@@ -38,6 +41,7 @@ class LogicalTaskClientCallForkedTest extends DDCoreJavaSpecification {
 
   private RecordingSink sink;
   private CoreTracer tracer;
+  private ContinuableScopeManager scopeManager;
 
   @BeforeEach
   void buildTracer() {
@@ -48,6 +52,7 @@ class LogicalTaskClientCallForkedTest extends DDCoreJavaSpecification {
             .writer(new ListWriter())
             .profilingContextIntegration(new SinkIntegration(sink))
             .build();
+    scopeManager = ScopeManagerTestBridge.getScopeManager(tracer);
   }
 
   @Test
@@ -83,6 +88,52 @@ class LogicalTaskClientCallForkedTest extends DDCoreJavaSpecification {
     assertEquals(1, marker.size(), "the call is recorded by one marker segment");
     assertEquals(TYPE, marker.get(0).taskType);
     assertTrue(marker.get(0).startTicks > complete[4], "the marker follows the edge");
+  }
+
+  @Test
+  void unrelatedScopeSwapsOfTheIssuingThreadDuringTheCallGiveItNoEdge() {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    AgentSpan client = tracer.buildSpan("test", "client.op").start();
+    ContextScope inCall = tracer.activateSpan(client); // a synchronous client keeps its span active
+    LogicalTasks.forkClientCall(client, TYPE);
+
+    for (int i = 0; i < 3; i++) {
+      ContextHandle saved = scopeManager.swap(Context.root());
+      scopeManager.swap(saved);
+    }
+
+    assertEquals(0, sink.edgesOfKind(COMPLETE), "a swap that is no wake explains nothing");
+    inCall.close();
+    client.finish();
+    scope.close();
+    root.finish();
+    assertEquals(
+        0, sink.edgesOfKind(COMPLETE), "the thread left its segment: the wait was not observed");
+  }
+
+  @Test
+  void callCompletesItsCallerOnceAtTheFinishAndLaterSwapsAddNoEdge() {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    ContextHandle before = scopeManager.swap(Context.root());
+    scopeManager.swap(before);
+    AgentSpan client = tracer.buildSpan("test", "client.op").start();
+    ContextScope inCall = tracer.activateSpan(client);
+    LogicalTasks.forkClientCall(client, TYPE);
+
+    assertEquals(0, sink.edgesOfKind(COMPLETE), "nothing before the call closes");
+    inCall.close();
+    client.finish();
+    assertEquals(1, sink.edgesOfKind(COMPLETE), "one edge, when the call closes");
+    for (int i = 0; i < 3; i++) {
+      ContextHandle saved = scopeManager.swap(Context.root());
+      scopeManager.swap(saved);
+    }
+    scope.close();
+    root.finish();
+
+    assertEquals(1, sink.edgesOfKind(COMPLETE), "the closed call completes its caller once");
   }
 
   @Test

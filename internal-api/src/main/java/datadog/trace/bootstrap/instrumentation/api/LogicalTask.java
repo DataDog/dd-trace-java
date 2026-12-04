@@ -34,6 +34,10 @@ public final class LogicalTask {
       AtomicIntegerFieldUpdater.newUpdater(LogicalTask.class, "remoteDemand");
   private static final AtomicIntegerFieldUpdater<LogicalTask> CHILDREN =
       AtomicIntegerFieldUpdater.newUpdater(LogicalTask.class, "children");
+  private static final AtomicIntegerFieldUpdater<LogicalTask> CALLER_EDGE =
+      AtomicIntegerFieldUpdater.newUpdater(LogicalTask.class, "callerEdge");
+  private static final AtomicIntegerFieldUpdater<LogicalTask> BLOCKED =
+      AtomicIntegerFieldUpdater.newUpdater(LogicalTask.class, "blocked");
 
   final LogicalTraceState trace;
 
@@ -61,6 +65,10 @@ public final class LogicalTask {
   @Nullable private volatile LogicalTask remoteCall;
   // the thread that issued a bounded client call; cleared once the call is closed
   @Nullable private volatile Thread issuerThread;
+  // 1 once the call completed its issuer; a bounded call completes it at most once
+  private volatile int callerEdge;
+  // 1 while the issuer's virtual thread is unmounted from inside the call, until it remounts
+  private volatile int blocked;
 
   /** The tick this task was created at: for a pending child, the tick of its fork. */
   private final long forkTicks;
@@ -197,6 +205,23 @@ public final class LogicalTask {
 
   void clearIssuer() {
     issuerThread = null;
+  }
+
+  /** Claims the call's one completion of its issuer; {@code false} if it was already claimed. */
+  public boolean claimCallerEdge() {
+    return CALLER_EDGE.compareAndSet(this, 0, 1);
+  }
+
+  /** The issuing virtual thread unmounted while this call was the active span: it blocked in it. */
+  void markBlocked() {
+    blocked = 1;
+  }
+
+  /**
+   * Returns whether the issuing thread was blocked in this call since the last take, and ends it.
+   */
+  boolean takeBlocked() {
+    return BLOCKED.compareAndSet(this, 1, 0);
   }
 
   /** The tick this task was forked at. */

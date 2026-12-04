@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.kotlin.coroutines
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -38,6 +39,19 @@ object CpaCoroutineScenarios {
         before.run()
         delay(20)
         after.run()
+      }
+        .join()
+    }
+  }
+
+  /** A coroutine confined to one thread issues a call, suspends in delay and resumes on that thread. */
+  @JvmStatic
+  fun launchCallThenDelay(executor: Executor, call: Runnable, afterDelay: Runnable) {
+    runBlocking<Unit> {
+      launch(executor.asCoroutineDispatcher()) {
+        call.run()
+        delay(30)
+        afterDelay.run()
       }
         .join()
     }

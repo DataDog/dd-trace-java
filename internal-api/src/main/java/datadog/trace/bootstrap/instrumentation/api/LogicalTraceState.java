@@ -96,10 +96,10 @@ public final class LogicalTraceState {
     this.liveTrace = LogicalTasks.onTraceStarted(this);
   }
 
-  /** The bounded client calls not yet closed, or {@code null} if the trace never had one. */
-  Iterable<LogicalTask> openCalls() {
+  /** The open bounded client call of the span {@code spanId}, or {@code null} if it has none. */
+  LogicalTask openCall(long spanId) {
     ConcurrentHashMap<Long, LogicalTask> calls = openCalls;
-    return calls != null ? calls.values() : null;
+    return calls != null ? calls.get(spanId) : null;
   }
 
   boolean hasOpenCall(long spanId) {

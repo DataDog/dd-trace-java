@@ -204,6 +204,8 @@ final class ScopeStack {
       if (segment != null && openSegment == null && ThreadSupport.isVirtual()) {
         // a virtual thread mounting after a park: the task that unparked it ended its wait
         LogicalTasks.onWake(segment);
+        // the edge precedes the segment this remount opens, so the gap before it is the wait
+        LogicalTasks.wakeClientCall(scope.context);
       }
       long now = engine.currentTicks();
       endOpenSegment(now);
@@ -319,6 +321,9 @@ final class ScopeStack {
         || openSegmentStartTicks > call.forkTicks()) {
       return false;
     }
+    if (!call.claimCallerEdge()) {
+      return false;
+    }
     call.trace().emitEdge(call.id(), caller.id(), LogicalTaskSink.COMPLETE);
     if (openSegmentStartTicks < call.forkTicks()) {
       segment.emitSegment(
@@ -412,11 +417,15 @@ final class ScopeStack {
     previous.trackSampledSlot(-1);
     profilerTaskId = previous.profilerTaskId;
     previous.profilerTaskId = 0;
-    if (top != null) {
-      // the edge precedes the segment this remount opens, so the gap before it is the wait
-      LogicalTasks.wakeClientCalls(top.context);
-    }
     syncLogicalTask();
+  }
+
+  /** Called on a virtual thread about to unmount, before its scopes are swapped out. */
+  void blockInClientCall() {
+    ContinuableScope scope = top;
+    if (scope != null && LogicalTasks.hasLiveTraces()) {
+      LogicalTasks.blockInClientCall(scope.context);
+    }
   }
 
   /** Called on a virtual thread about to unmount: ends its segment and clears the carrier's id. */

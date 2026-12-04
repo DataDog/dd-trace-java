@@ -592,23 +592,42 @@ public final class LogicalTasks implements LogicalTaskApi {
   }
 
   /**
-   * A virtual thread was just remounted to run {@code context}: it unmounted while blocked, so it
-   * waited for the bounded client calls it issued from the task of {@code context} and has not
-   * finished. Each completes that task, at the wake, so the unmounted gap is the call's time.
+   * A virtual thread is about to unmount with {@code context} on top. If its active span is an open
+   * bounded client call that this thread issued, the thread blocks in that call: the call is marked
+   * so that the remount completes the issuing task. A call whose span is not active (an
+   * asynchronous client's, once the call is issued) is left alone, as the thread blocks elsewhere.
    */
-  public static void wakeClientCalls(Context context) {
-    LogicalTraceState trace = hasLiveTraces() ? traceOf(context) : null;
-    Iterable<LogicalTask> calls = trace != null ? trace.openCalls() : null;
-    if (calls == null) {
+  public static void blockInClientCall(Context context) {
+    LogicalTask call = activeOpenCall(context);
+    if (call != null && call.issuerThread() == Thread.currentThread() && call.ownsSegments()) {
+      call.markBlocked();
+    }
+  }
+
+  /**
+   * A virtual thread was just remounted to run {@code context}. If it had unmounted blocked in the
+   * bounded client call whose span is active there ({@link #blockInClientCall}), the call completes
+   * the issuing task at the wake, so the unmounted gap is the call's time. A call completes its
+   * task once: later remounts, and swaps of the thread's scopes that are no unmount, add no edge.
+   */
+  public static void wakeClientCall(Context context) {
+    LogicalTask call = activeOpenCall(context);
+    if (call == null || call.issuerThread() != Thread.currentThread() || !call.takeBlocked()) {
       return;
     }
+    LogicalTraceState trace = call.trace();
     LogicalTask task = taskIn(context, trace).recorded();
-    Thread thread = Thread.currentThread();
-    for (LogicalTask call : calls) {
-      if (call.issuerThread() == thread && call.issuer() == task && call.ownsSegments()) {
-        trace.emitEdge(call.id(), task.id(), LogicalTaskSink.COMPLETE);
-      }
+    if (call.ownsSegments() && call.issuer() == task && call.claimCallerEdge()) {
+      trace.emitEdge(call.id(), task.id(), LogicalTaskSink.COMPLETE);
     }
+  }
+
+  /** The open bounded client call of the active span of {@code context}, or {@code null}. */
+  @Nullable
+  private static LogicalTask activeOpenCall(Context context) {
+    AgentSpan span = hasLiveTraces() ? AgentSpan.fromContext(context) : null;
+    LogicalTraceState trace = span != null ? traceOf(span) : null;
+    return trace != null ? trace.openCall(span.getSpanId()) : null;
   }
 
   /**
@@ -900,6 +919,15 @@ public final class LogicalTasks implements LogicalTaskApi {
     ThreadHooks hooks = engine != null ? engine.threadHooks : null;
     if (hooks != null) {
       hooks.onMount();
+    }
+  }
+
+  /** Notes the bounded client call the calling virtual thread is about to block in, if any. */
+  public static void beforeUnmount() {
+    LogicalTasks engine = active();
+    ThreadHooks hooks = engine != null ? engine.threadHooks : null;
+    if (hooks != null) {
+      hooks.beforeUnmount();
     }
   }
 
@@ -1197,6 +1225,12 @@ public final class LogicalTasks implements LogicalTaskApi {
 
     /** The calling (virtual) thread is about to unmount from its carrier. */
     void onUnmount();
+
+    /**
+     * The calling virtual thread is about to unmount, before its scopes are swapped out: notes the
+     * bounded client call it blocks in.
+     */
+    default void beforeUnmount() {}
 
     /**
      * Returns the recorded task of {@code trace} whose work the calling thread just finished, or

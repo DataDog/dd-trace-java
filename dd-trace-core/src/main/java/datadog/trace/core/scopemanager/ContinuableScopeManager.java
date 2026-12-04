@@ -420,6 +420,11 @@ public final class ContinuableScopeManager implements LogicalTasks.ThreadHooks {
   }
 
   @Override
+  public void beforeUnmount() {
+    scopeStack().blockInClientCall();
+  }
+
+  @Override
   public void onUnmount() {
     scopeStack().suspendLogicalTask();
   }
