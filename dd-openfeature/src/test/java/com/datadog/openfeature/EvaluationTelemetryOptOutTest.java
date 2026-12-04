@@ -210,7 +210,7 @@ class EvaluationTelemetryOptOutTest {
     this.api.shutdown();
     start(options);
     evaluate("subject-2", new Value(true));
-    assertTelemetryCounts(1);
+    assertTelemetryCounts(1, 2);
   }
 
   @Test
@@ -803,9 +803,15 @@ class EvaluationTelemetryOptOutTest {
   }
 
   private void assertTelemetryCounts(final int expected) {
+    assertTelemetryCounts(expected, this.customerEvaluations.size());
+  }
+
+  private void assertTelemetryCounts(final int expected, final int expectedMetrics) {
     assertAll(
         () -> assertEquals(expected, this.events.size(), "evaluation EVP enqueue count"),
-        () -> assertEquals(expected, this.metrics.get(), "OTel evaluation count"),
+        // The aggregate OTel counter records every evaluation, including subjects whose
+        // identifiable telemetry is opted out.
+        () -> assertEquals(expectedMetrics, this.metrics.get(), "OTel evaluation count"),
         () -> assertEquals(expected, this.spans.size(), "automatic span enrichment count"));
   }
 

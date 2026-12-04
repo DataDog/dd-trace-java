@@ -338,10 +338,11 @@ The attribute remains available for targeting and exposure reporting with either
 Existing privacy and reporting settings apply. Targeting rules can use the attribute to select
 assignments. Normal exposure deduplication applies when its value changes.
 
-Opt-out suppresses new evaluation EVP events and counts, OpenTelemetry evaluation metrics, and
-automatic flag-related span enrichment. It does not change flag values, evaluation details,
-application defaults, experiment assignment, or exposure logging. Application hooks and unrelated
-tracing remain active. Previously recorded or queued data is not removed.
+Opt-out suppresses new evaluation EVP events and counts and automatic flag-related span enrichment.
+The aggregate `feature_flag.evaluations` OpenTelemetry metric remains active because it does not
+contain subject identifiers or evaluation context. Opt-out does not change flag values, evaluation
+details, application defaults, experiment assignment, or exposure logging. Application hooks and
+unrelated tracing remain active. Previously recorded or queued data is not removed.
 
 ## Migrating from earlier versions
 
