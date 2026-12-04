@@ -150,6 +150,11 @@ public class DBMCompatibleConnectionInstrumentation extends AbstractConnectionIn
               null,
               statementHash,
               append);
+      if (null != hashedQueryInfo && inputSql.equals(sql)) {
+        // no comment was added (the SQL already has one, or can't have one, like Postgres JDBC
+        // escapes): the span must not get a hash that the database never receives
+        hashedQueryInfo = null;
+      }
       return inputSql;
     }
 
@@ -166,8 +171,8 @@ public class DBMCompatibleConnectionInstrumentation extends AbstractConnectionIn
           InstrumentationContext.get(Statement.class, DBQueryInfo.class);
       if (null != statement) {
         if (null != hashedQueryInfo) {
-          // replaces any info stored by another instrumentation of the connection, so that the
-          // span gets the statement hash of the comment
+          // the comment carries the statement hash: replaces any info stored by another
+          // instrumentation of the connection, so that the span gets the same hash
           contextStore.put(statement, hashedQueryInfo);
           logQueryInfoInjection(connection, statement, hashedQueryInfo);
         } else if (null == contextStore.get(statement)) {

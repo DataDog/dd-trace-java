@@ -26,16 +26,28 @@ public final class DBQueryInfo {
   }
 
   /**
-   * Returns the same info as {@link #ofPreparedStatement}, with its {@link #getStatementHash()
-   * statement hash} of {@code sql}, which is computed once while the info stays cached.
+   * Returns the info of {@link #ofPreparedStatement} with the {@link #getStatementHash() statement
+   * hash} of {@code sql}, for statements whose comment carries the hash. It is a separate instance,
+   * created and hashed once while the info stays cached, so that statements whose comment doesn't
+   * carry the hash keep the cached info, without one.
    */
   public static DBQueryInfo ofPreparedStatementWithHash(String sql) {
     final DBQueryInfo info = ofPreparedStatement(sql);
-    if (null != info && null == info.statementHash) {
-      // concurrent callers compute the same value
-      info.statementHash = statementHash(sql);
+    return null == info ? null : info.withStatementHash(sql);
+  }
+
+  private DBQueryInfo withStatementHash(String rawSql) {
+    DBQueryInfo hashed = this.hashed;
+    if (null == hashed) {
+      synchronized (this) {
+        hashed = this.hashed;
+        if (null == hashed) {
+          hashed = new DBQueryInfo(this, statementHash(rawSql));
+          this.hashed = hashed;
+        }
+      }
     }
-    return info;
+    return hashed;
   }
 
   /**
@@ -54,11 +66,22 @@ public final class DBQueryInfo {
 
   private final UTF8BytesString operation;
   private final UTF8BytesString sql;
-  private volatile String statementHash;
+  private final String statementHash;
+
+  /** The same info with the statement hash: this instance when it has one. */
+  private volatile DBQueryInfo hashed;
 
   public DBQueryInfo(String sql) {
     this.sql = SQLNormalizer.normalize(sql);
     this.operation = UTF8BytesString.create(extractOperation(this.sql));
+    this.statementHash = null;
+  }
+
+  private DBQueryInfo(DBQueryInfo info, String statementHash) {
+    this.sql = info.sql;
+    this.operation = info.operation;
+    this.statementHash = statementHash;
+    this.hashed = this;
   }
 
   public UTF8BytesString getOperation() {
@@ -70,8 +93,8 @@ public final class DBQueryInfo {
   }
 
   /**
-   * @return the {@link #statementHash(String) statement hash}, or {@code null} if it wasn't
-   *     requested with {@link #ofPreparedStatementWithHash}
+   * @return the {@link #statementHash(String) statement hash} of an info returned by {@link
+   *     #ofPreparedStatementWithHash}, {@code null} for the others
    */
   public String getStatementHash() {
     return statementHash;
