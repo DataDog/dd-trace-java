@@ -5429,7 +5429,7 @@
     ],
     "DD_TRACE_AWS_SERVICE_REPRESENTATION_ENABLED": [
       {
-        "version": "A",
+        "version": "B",
         "type": "boolean",
         "default": "true",
         "aliases": []
