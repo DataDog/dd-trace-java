@@ -179,9 +179,27 @@ public final class StreamFusion {
   }
 
   /**
-   * An untrusted collection whose {@code stream()}, called at its original point, returned a fresh
-   * sequential pipeline head. The pipeline is fused over that head's source spliterator, which is
-   * taken only at the terminal and without calling it, just as the stream implementation does.
+   * True if no operation has been applied to the head, and it has been neither traversed nor
+   * closed. A used head falls back, so its {@code IllegalStateException} comes from the first
+   * operation, as in the original. False if the flag can't be read.
+   */
+  private static boolean isUnused(BaseStream<?, ?> head) {
+    MethodHandle linkedOrConsumed = Fields.LINKED_OR_CONSUMED;
+    if (linkedOrConsumed == null) {
+      return false;
+    }
+    try {
+      return !(boolean) linkedOrConsumed.invokeExact((Object) head);
+    } catch (Throwable e) {
+      return false;
+    }
+  }
+
+  /**
+   * An untrusted collection whose {@code stream()}, called at its original point, returned an
+   * unused sequential pipeline head. The pipeline is fused over that head's source spliterator,
+   * which is taken only at the terminal and without calling it, just as the stream implementation
+   * does.
    */
   public static final class Headed {
     final BaseStream<?, ?> stream;
@@ -249,7 +267,7 @@ public final class StreamFusion {
     // any other collection: its stream() runs here, at the original point, with whatever side
     // effects it has; if that produced a plain sequential head, the rest can still be fused
     BaseStream<?, ?> stream = ((Collection<?>) collection).stream();
-    if (stream != null && stream.getClass() == HEAD && !stream.isParallel()) {
+    if (stream != null && stream.getClass() == HEAD && !stream.isParallel() && isUnused(stream)) {
       return new Headed(stream);
     }
     return new Fallback(stream);
@@ -276,7 +294,7 @@ public final class StreamFusion {
    * spliterator()}, so fusing the wrapper traverses exactly what the original pipeline would.
    */
   private static boolean wrapsTrusted(Object wrapper) {
-    MethodHandle wrapped = Wrapped.GETTER;
+    MethodHandle wrapped = Fields.WRAPPED;
     if (wrapped == null) {
       return false; // no access to the wrapped collection: keep falling back
     }
@@ -304,23 +322,29 @@ public final class StreamFusion {
   }
 
   /**
-   * Reads {@code UnmodifiableCollection.c}. Created on first use, after the agent has opened {@code
-   * java.util} to this module on 9+; on 8 no opening is needed. Null when access is denied, so
-   * wrappers are simply not trusted.
+   * Private JDK fields read by fusion. Created on first use, after the agent has opened {@code
+   * java.util} and {@code java.util.stream} to this module on 9+; on 8 no opening is needed. Each
+   * is null when access is denied: wrappers are then not trusted, and pipeline heads not fused.
    */
-  private static final class Wrapped {
-    static final MethodHandle GETTER = getter();
+  private static final class Fields {
+    /** {@code Collections.UnmodifiableCollection.c}, the wrapped collection. */
+    static final MethodHandle WRAPPED =
+        getter("java.util.Collections$UnmodifiableCollection", "c", Object.class);
+
+    /**
+     * {@code AbstractPipeline.linkedOrConsumed}, set by the first operation, traversal or close.
+     */
+    static final MethodHandle LINKED_OR_CONSUMED =
+        getter("java.util.stream.AbstractPipeline", "linkedOrConsumed", boolean.class);
 
     @SuppressForbidden
-    private static MethodHandle getter() {
+    private static MethodHandle getter(String owner, String name, Class<?> type) {
       try {
-        Field c =
-            Class.forName("java.util.Collections$UnmodifiableCollection", false, null)
-                .getDeclaredField("c");
-        c.setAccessible(true);
+        Field field = Class.forName(owner, false, null).getDeclaredField(name);
+        field.setAccessible(true);
         return MethodHandles.lookup()
-            .unreflectGetter(c)
-            .asType(MethodType.methodType(Object.class, Object.class));
+            .unreflectGetter(field)
+            .asType(MethodType.methodType(type, Object.class));
       } catch (Throwable e) {
         return null;
       }

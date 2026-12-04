@@ -24,12 +24,15 @@ import org.junit.jupiter.api.Test;
 class StreamFusionTransformerTest {
   private static final String FIXTURES = "streamfusion.fixtures.";
 
-  /** Opens {@code java.util} the way the agent does, so unmodifiable wrappers can be fused. */
+  /** Opens {@code java.util} and {@code java.util.stream} the way the agent does. */
   @BeforeAll
   static void openJavaUtil() {
     if (JavaVirtualMachine.isJavaVersionAtLeast(9)) {
       JDK9ModuleAccess.openPackagesToModuleOf(
-          ByteBuddyAgent.install(), "java.base", new String[] {"java.util"}, StreamFusion.class);
+          ByteBuddyAgent.install(),
+          "java.base",
+          new String[] {"java.util", "java.util.stream"},
+          StreamFusion.class);
     }
   }
 

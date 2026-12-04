@@ -84,6 +84,61 @@ public class Cases {
     }
   }
 
+  /** A stream() that returns the same head every time: only its first pipeline can run. */
+  static final class SameHeadList<E> extends ArrayList<E> {
+    private Stream<E> head;
+
+    SameHeadList(Collection<E> c) {
+      super(c);
+    }
+
+    @Override
+    public Stream<E> stream() {
+      if (head == null) {
+        head = super.stream();
+      }
+      return head;
+    }
+  }
+
+  /**
+   * Two pipelines over one reused head: the second throws IllegalStateException at its first
+   * operation, after only that operation's argument has run.
+   */
+  static Object sameHeadTwice(String terminal) {
+    Collection<Integer> list = new SameHeadList<>(nums());
+    List<Object> out = new ArrayList<>();
+    for (int i = 0; i < 2; i++) {
+      try {
+        if (terminal.equals("collect")) {
+          out.add(
+              list.stream()
+                  .filter(log("filter" + i, (Predicate<Integer>) x -> x > 1))
+                  .map(log("map" + i, (Function<Integer, Integer>) x -> x * 2))
+                  .collect(Collectors.toList()));
+        } else {
+          out.add(
+              list.stream()
+                  .filter(log("filter" + i, (Predicate<Integer>) x -> x > 1))
+                  .map(log("map" + i, (Function<Integer, Integer>) x -> x * 2))
+                  .anyMatch(log("any" + i, (Predicate<Integer>) x -> x > 4)));
+        }
+      } catch (IllegalStateException e) {
+        out.add(e.getClass().getName() + ": " + e.getMessage());
+      }
+    }
+    return out;
+  }
+
+  /** A head closed before the pipeline: its first operation throws, as for a consumed head. */
+  static Object closedHead() {
+    Collection<Integer> list = new SameHeadList<>(nums());
+    list.stream().close();
+    return list.stream()
+        .filter(log("filter", (Predicate<Integer>) x -> x > 1))
+        .anyMatch(log("any", (Predicate<Integer>) x -> x > 4));
+  }
+
   /** A map built on AbstractMap, standing in for library maps such as protobuf's. */
   static final class DelegatingMap<K, V> extends java.util.AbstractMap<K, V> {
     final Map<K, V> delegate;
@@ -614,6 +669,9 @@ public class Cases {
         }
       }
     }
+    cases.put("sameHeadTwice/collect", () -> sameHeadTwice("collect"));
+    cases.put("sameHeadTwice/any", () -> sameHeadTwice("any"));
+    cases.put("closedHead", Cases::closedHead);
     cases.put("zipEntries", Cases::zipEntries);
     cases.put("superStream/collect", () -> new SuperStreamList().viaSuper());
     cases.put("superStream/any", () -> new SuperStreamList().anyViaSuper());
