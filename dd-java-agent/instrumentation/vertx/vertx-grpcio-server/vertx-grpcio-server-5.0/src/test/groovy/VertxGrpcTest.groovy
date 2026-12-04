@@ -2,6 +2,7 @@ import datadog.trace.instrumentation.grpc.testing.GrpcStreamingTest
 import datadog.trace.instrumentation.grpc.testing.GrpcTest
 import datadog.trace.instrumentation.grpc.testing.GrpcTestServer
 import io.grpc.BindableService
+import io.grpc.ClientInterceptor
 import io.grpc.ManagedChannel
 import io.grpc.ManagedChannelBuilder
 import io.vertx.core.Vertx
@@ -63,17 +64,17 @@ class VertxGrpcStreamingTest extends GrpcStreamingTest {
 }
 
 final class VertxGrpcTestServer implements GrpcTestServer {
-  private final Vertx vertx = Vertx.vertx()
+  final Vertx vertx = Vertx.vertx()
   private final HttpServer server
   final ManagedChannel channel
 
-  VertxGrpcTestServer(BindableService service) {
+  VertxGrpcTestServer(BindableService service, ClientInterceptor... interceptors) {
     try {
       def grpc = GrpcIoServer.server(vertx)
       GrpcIoServiceBridge.bridge(service).bind(grpc)
       server = vertx.createHttpServer(new HttpServerOptions().setHost("127.0.0.1").setPort(0))
         .requestHandler(grpc).listen().await(10, TimeUnit.SECONDS)
-      channel = ManagedChannelBuilder.forAddress("localhost", port).usePlaintext().build()
+      channel = ManagedChannelBuilder.forAddress("localhost", port).usePlaintext().intercept(interceptors).build()
     } catch (Exception error) {
       vertx.close().await(10, TimeUnit.SECONDS)
       throw error
