@@ -136,6 +136,7 @@ include(
   ":dd-java-agent:agent-profiling:profiling-controller-ddprof",
   ":dd-java-agent:agent-profiling:profiling-controller-openjdk",
   ":dd-java-agent:agent-profiling:profiling-controller-oracle",
+  ":dd-java-agent:agent-profiling:profiling-remote-config",
   ":dd-java-agent:agent-profiling:profiling-scrubber",
   ":dd-java-agent:agent-profiling:profiling-testing",
   ":dd-java-agent:agent-profiling:profiling-uploader",
@@ -324,7 +325,6 @@ include(
   ":dd-smoke-tests:appsec:springboot-graphql",
   ":dd-smoke-tests:appsec:springboot-security",
   ":dd-smoke-tests:debugger-integration-tests",
-  ":dd-smoke-tests:datastreams:kafkaschemaregistry",
   ":dd-smoke-tests:iast-propagation",
   ":dd-smoke-tests:iast-util",
   ":dd-smoke-tests:iast-util:iast-util-11",
@@ -617,6 +617,7 @@ include(
   ":dd-java-agent:instrumentation:resteasy:filter-resteasy:filter-resteasy-3.1",
   ":dd-java-agent:instrumentation:resteasy:resteasy-3.0",
   ":dd-java-agent:instrumentation:resteasy:resteasy-appsec-3.0",
+  ":dd-java-agent:instrumentation:restlet-2.2",
   ":dd-java-agent:instrumentation:rs:jakarta-rs-annotations-3.0",
   ":dd-java-agent:instrumentation:rs:jax-rs:jax-rs-annotations:jax-rs-annotations-1.1.1",
   ":dd-java-agent:instrumentation:rs:jax-rs:jax-rs-annotations:jax-rs-annotations-2.0",
@@ -717,13 +718,6 @@ include(
   ":dd-java-agent:instrumentation:ws:jax-ws:jax-ws-annotations-2.0",
   ":dd-java-agent:instrumentation:zio:zio-2.0",
 )
-
-// Restlet's public repository is unavailable; CI can use artifacts cached by the Maven proxy.
-if (isCI.isPresent) {
-  include(":dd-java-agent:instrumentation:restlet-2.2")
-} else {
-  logger.quiet("Omitting :dd-java-agent:instrumentation:restlet-2.2 outside CI: public artifact repository unavailable")
-}
 
 // Optional `akka-http-10.6` instrumentation (see BUILDING.md for how to enable it):
 if (providers.gradleProperty("akkaRepositoryToken").getOrElse("").isNotBlank()) {

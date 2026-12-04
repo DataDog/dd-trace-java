@@ -1,6 +1,14 @@
-# Container images as test inputs
+# Test Containers support
 
-Apply this plugin only in modules that use containers:
+This plugin fills the gap to support running test using test-containers, in particular
+it provides two useful mechanisms:
+
+1. It allows to declare image as dependencies, to properly track them as test tasks inputs,
+   via their digest, which allows correct invalidation of the build cache entries.
+2. Automatically detect the current docker context, which allow to use the current
+   Docker tooling. This is useful when the socket is not located in the usual places.
+
+How to use :
 
 ```kotlin
 import datadog.buildlogic.testcontainers.image
@@ -13,6 +21,8 @@ dependencies {
   testContainerImage(image("cassandra:4", "test.cassandra.image"))
 }
 ```
+
+## Container images as test inputs
 
 > [!NOTE]
 > `testContainerImage` is a configuration.
@@ -91,7 +101,7 @@ for that task, directly or through inherited configurations, will fail.
 
 Groovy DSL is declared the same `dependencies { testContainerImage(image('cassandra:4', 'test.cassandra.image')) }`.
 
-## Resolution and test execution
+### Resolution and test execution
 
 The plugin resolves declared tags to immutable reference like `registry/repository@sha256:...`
 before Gradle checks the build-cache for reusable test results. These references are
@@ -107,7 +117,7 @@ resolving within test code.
 > Only explicitly declared images can be tracked. Implicit Testcontainers helpers such as
 > Alpine/Ryuk are not included. This can't be avoided.
 
-## Local registries and CI mirrors
+### Local registries and CI mirrors
 
 This plugin honors `TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX` environment variable.
 
@@ -130,7 +140,7 @@ More precisely:
   `DOCKER_CONFIG`. Remote registries require TLS; loopback registries also allow
   local development certificates and HTTP.
 
-## Testcontainers configuration restrictions
+### Testcontainers configuration restrictions
 
 Testcontainers supports [configuration properties and environment variables](https://java.testcontainers.org/features/configuration/)
 that change its runtime behavior. In particular, its [image-substitution settings](https://java.testcontainers.org/features/image_name_substitution/)
@@ -154,3 +164,16 @@ image used by the test consistent with the image in Gradle's cache key.
 The plugin does not inspect `testcontainers.properties` inside dependency JARs.
 Testcontainers can still load substitutions from those files; they escape this
 check and can invalidate cache correctness.
+
+## Docker context
+
+When a test task needs a Docker host, this plugin runs `docker context inspect`
+once per Gradle invocation and passes the resolved local Unix socket to the test JVM.
+This covers local Unix socket contexts on macOS and Linux. Native Windows
+named-pipe contexts are outside the plugin's automatic discovery for now.
+Testcontainers continues to handle native Windows discovery.
+
+The plugin picks up the context you select with `docker context use <name>` or
+`DOCKER_CONTEXT`. Explicit host settings such as `DOCKER_HOST` take precedence.
+`TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE` controls the socket mounted by Ryuk and
+can be set alongside context discovery.
