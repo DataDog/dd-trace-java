@@ -343,6 +343,35 @@ class LogicalTaskBridgeTest {
     }
   }
 
+  @Test
+  void outstandingWindowOfASummaryIsDroppedForADdprofThatLacksTheFlag() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(LINKED_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      recordLogicalTask(bridge, (byte) 8, "summary:3:remote:grpc:UNARY:p.S/M");
+
+      assertEquals(
+          java.util.Collections.emptyList(),
+          calls(loader),
+          "without the bit the window would read as busy time");
+      assertEquals(true, invoke(bridge, "isSupported"));
+    }
+  }
+
+  @Test
+  void outstandingWindowOfASummaryKeepsItsFlagForADdprofThatDeclaresIt() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(ROOT_FALLBACK_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      recordLogicalTask(bridge, (byte) 8, "summary:3:remote:grpc:UNARY:p.S/M");
+
+      assertEquals(
+          java.util.Collections.singletonList(
+              "11/12/3/summary:3:remote:grpc:UNARY:p.S/M/cpu-intensive-/4/5/6/8"),
+          calls(loader));
+    }
+  }
+
   private static void recordRootAnchor(Object bridge, boolean budgetExhausted, long truncatedAt)
       throws Exception {
     bridge
@@ -421,6 +450,11 @@ class LogicalTaskBridgeTest {
   }
 
   private static void recordLogicalTask(Object bridge, byte flags) throws Exception {
+    recordLogicalTask(bridge, flags, "a.B$$Lambda");
+  }
+
+  private static void recordLogicalTask(Object bridge, byte flags, String taskType)
+      throws Exception {
     bridge
         .getClass()
         .getMethod(
@@ -434,7 +468,7 @@ class LogicalTaskBridgeTest {
             long.class,
             long.class,
             byte.class)
-        .invoke(bridge, 11L, 12L, 3, "a.B$$Lambda", "cpu-intensive-", 4L, 5L, 6L, flags);
+        .invoke(bridge, 11L, 12L, 3, taskType, "cpu-intensive-", 4L, 5L, 6L, flags);
   }
 
   private static void recordLogicalEdge(Object bridge) throws Exception {

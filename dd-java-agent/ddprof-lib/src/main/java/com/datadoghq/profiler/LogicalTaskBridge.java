@@ -59,6 +59,7 @@ public final class LogicalTaskBridge {
   private static final byte FLAG_BUDGET_EXHAUSTED = 4;
   private static final byte FLAG_ROOT_FALLBACK = 8;
   private static final int ROOT_TASK_ID = 1;
+  private static final String SUMMARY_TYPE_PREFIX = "summary:";
 
   // a ddprof that accepts the flag declares this constant; an older one rejects an anchor with it
   private static final boolean BUDGET_FLAG_SUPPORTED =
@@ -149,7 +150,8 @@ public final class LogicalTaskBridge {
   /**
    * Records one active segment of a logical task; {@code flags} bit 0 marks the root's lifetime
    * anchor instead, bit 1 that {@code readyTicks} is known, bit 3 a root segment credited by
-   * fallback, dropped if the loaded ddprof lacks it.
+   * fallback or, on another task, an outstanding window: dropped if the loaded ddprof lacks it, the
+   * window event with it.
    */
   public void recordLogicalTask(
       long localRootSpanId,
@@ -165,6 +167,9 @@ public final class LogicalTaskBridge {
       return;
     }
     if (!ROOT_FALLBACK_FLAG_SUPPORTED) {
+      if ((flags & FLAG_ROOT_FALLBACK) != 0 && taskType.startsWith(SUMMARY_TYPE_PREFIX)) {
+        return; // an outstanding window of a summary: without the flag it would read as busy time
+      }
       flags &= ~FLAG_ROOT_FALLBACK;
     }
     try {
