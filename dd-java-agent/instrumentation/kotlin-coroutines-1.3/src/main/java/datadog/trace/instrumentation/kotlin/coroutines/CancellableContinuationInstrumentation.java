@@ -12,7 +12,9 @@ import net.bytebuddy.asm.Advice;
  * resumes through {@code resumeImpl}, whichever way it is resumed ({@code resumeWith}, {@code
  * resume}, or the undispatched resume of a timer). The task that resumes it gets the edge to the
  * task of the resumed coroutine, which is queued by its dispatcher from then on. A timer's resume
- * gets no edge: see {@link DatadogThreadContextElement#enterTimerTask}.
+ * gets no edge: see {@link DatadogThreadContextElement#enterTimerTask}. With park edges on, the
+ * wake of the thread the dispatch unparks gets none either ({@link
+ * LogicalTasks#beginResumeDispatch}).
  */
 public class CancellableContinuationInstrumentation
     implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
@@ -35,13 +37,23 @@ public class CancellableContinuationInstrumentation
   public static class ResumeAdvice {
     // on enter: an unconfined resume runs the coroutine on this thread before resumeImpl returns
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static void beforeResume(@Advice.This CancellableContinuationImpl<?> continuation) {
+    public static Object beforeResume(@Advice.This CancellableContinuationImpl<?> continuation) {
       // an inactive continuation was resumed or cancelled: this resume is dropped. A timer's resume
       // has no causing task: its thread runs the context of the caller parked in the event loop.
       if (LogicalTasks.hasLiveTraces()
           && continuation.isActive()
-          && !DatadogThreadContextElement.resumedByTimer()) {
-        DatadogThreadContextElement.resumed(continuation.getContext());
+          && !DatadogThreadContextElement.resumedByTimer()
+          && DatadogThreadContextElement.resumed(continuation.getContext())) {
+        // the dispatch unparks the thread that runs the coroutine: its wake gets no second edge
+        return LogicalTasks.beginResumeDispatch();
+      }
+      return null;
+    }
+
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void afterResume(@Advice.Enter Object dispatch) {
+      if (dispatch != null) {
+        LogicalTasks.endResumeDispatch(dispatch);
       }
     }
   }

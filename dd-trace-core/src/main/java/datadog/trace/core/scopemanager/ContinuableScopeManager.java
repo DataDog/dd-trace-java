@@ -450,7 +450,8 @@ public final class ContinuableScopeManager implements LogicalTasks.ThreadHooks {
   }
 
   @Override
-  public void splitOpenSegment(LogicalTask waiting, long parkTicks, LogicalTask unparker) {
+  public void splitOpenSegment(
+      LogicalTask waiting, long parkTicks, @Nullable LogicalTask unparker) {
     scopeStack().splitOpenSegment(waiting, parkTicks, unparker);
   }
 

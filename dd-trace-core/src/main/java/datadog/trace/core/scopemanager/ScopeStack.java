@@ -12,6 +12,7 @@ import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import java.util.ArrayDeque;
 import java.util.Iterator;
+import javax.annotation.Nullable;
 
 /**
  * The invariant is that the top of a non-empty stack is always active. Anytime a scope is closed,
@@ -266,11 +267,11 @@ final class ScopeStack {
 
   /**
    * Splits the open segment of {@code waiting} around a park of this stack's thread that began at
-   * {@code parkTicks}: the segment ends there, the edge from {@code unparker} is emitted at wake,
-   * and the segment restarts after it. A segment that is no longer open, or began after the park,
-   * stays as it is.
+   * {@code parkTicks}: the segment ends there, the edge from {@code unparker} (if not {@code null})
+   * is emitted at wake, and the segment restarts after it. A segment that is no longer open, or
+   * began after the park, stays as it is.
    */
-  void splitOpenSegment(LogicalTask waiting, long parkTicks, LogicalTask unparker) {
+  void splitOpenSegment(LogicalTask waiting, long parkTicks, @Nullable LogicalTask unparker) {
     LogicalTasks engine = LogicalTasks.active();
     if (engine == null
         || openSegment != waiting
@@ -279,7 +280,9 @@ final class ScopeStack {
       return;
     }
     waiting.emitSegment(openSegmentSpanId, openSegmentStartTicks, parkTicks);
-    LogicalTasks.emitWakeEdge(unparker, waiting);
+    if (unparker != null) {
+      LogicalTasks.emitWakeEdge(unparker, waiting);
+    }
     openSegmentStartTicks = engine.currentTicks();
   }
 

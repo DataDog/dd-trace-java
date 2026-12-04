@@ -630,22 +630,58 @@ public final class LogicalTasks implements LogicalTaskApi {
    * The calling thread resumes {@code awaiter}, a task that was suspended waiting for an event. A
    * COMPLETE edge from the calling task, when it is of the same trace and not the awaiter itself.
    * With {@code queued}, the awaiter's dispatcher will queue it: its readiness is stamped now.
+   *
+   * @return whether the COMPLETE edge was emitted
    */
-  public static void resume(LogicalTask awaiter, boolean queued) {
+  public static boolean resume(LogicalTask awaiter, boolean queued) {
     LogicalTask current = mayRunSampledTask() ? currentTask() : null;
+    boolean linked = false;
     if (current != null && current.trace() == awaiter.trace()) {
       int from = current.id();
       int to = awaiter.id();
       if (from == to) {
         // a resume by the coroutine itself: its segment is open, so it neither queues nor waits
-        return;
+        return false;
       }
       if (from != 0 && to != 0) {
         awaiter.trace().emitEdge(from, to, LogicalTaskSink.COMPLETE);
+        linked = true;
       }
     }
     if (queued) {
       awaiter.markReady();
+    }
+    return linked;
+  }
+
+  /**
+   * Starts the dispatch of a coroutine resume whose edge the calling task just emitted ({@link
+   * #resume}). Until {@link #endResumeDispatch}, a park this task unparks still splits but gets no
+   * wake edge: the thread wakes to run the resumed coroutine, which has the edge already.
+   *
+   * @return the token to pass to {@link #endResumeDispatch}; {@code null} with park edges off
+   */
+  @Nullable
+  public static Object beginResumeDispatch() {
+    LogicalTask current = RESUMERS != null ? currentTask() : null;
+    if (current == null) {
+      return null;
+    }
+    LogicalTask[] resumer = RESUMERS.get();
+    if (resumer == null) {
+      resumer = new LogicalTask[1];
+      RESUMERS.set(resumer);
+    }
+    LogicalTask previous = resumer[0];
+    resumer[0] = current.recorded();
+    return previous != null ? previous : NO_RESUMER;
+  }
+
+  /** Ends the dispatch {@link #beginResumeDispatch} returned the non-null {@code token} for. */
+  public static void endResumeDispatch(Object token) {
+    LogicalTask[] resumer = RESUMERS != null ? RESUMERS.get() : null;
+    if (resumer != null) {
+      resumer[0] = token instanceof LogicalTask ? (LogicalTask) token : null; // nesting-safe
     }
   }
 
@@ -880,8 +916,16 @@ public final class LogicalTasks implements LogicalTaskApi {
   private static final int UNPARK_SLOTS = 1024;
   private static final AtomicReferenceArray<Unparker> UNPARKERS =
       new AtomicReferenceArray<>(UNPARK_SLOTS);
+
   // shorter parks are lock handoffs: a split would cost two events for a wait of no size
   private static final long MIN_PARK_NANOS = MILLISECONDS.toNanos(1);
+
+  // per thread, the task dispatching a coroutine resume it linked; null with park edges off
+  @Nullable
+  private static final ThreadLocal<LogicalTask[]> RESUMERS =
+      PARK_EDGES ? new ThreadLocal<>() : null;
+
+  private static final Object NO_RESUMER = new Object();
 
   /** {@link #enterWait} token of a wait that uncounted its thread but ended no task segment. */
   public static final Object UNCOUNTED_WAIT = new Object();
@@ -942,8 +986,15 @@ public final class LogicalTasks implements LogicalTaskApi {
     LogicalTask unparker = currentTask();
     if (unparker != null) {
       long threadId = target.getId();
-      UNPARKERS.set(unparkSlot(threadId), new Unparker(unparker, threadId));
+      UNPARKERS.set(
+          unparkSlot(threadId), new Unparker(unparker, threadId, !dispatchesResume(unparker)));
     }
+  }
+
+  /** Whether {@code unparker} is in a {@link #beginResumeDispatch} on the calling thread. */
+  private static boolean dispatchesResume(LogicalTask unparker) {
+    LogicalTask[] resumer = RESUMERS != null ? RESUMERS.get() : null;
+    return resumer != null && resumer[0] != null && resumer[0] == unparker.recorded();
   }
 
   /**
@@ -978,14 +1029,15 @@ public final class LogicalTasks implements LogicalTaskApi {
       return;
     }
     Park park = (Park) token;
-    LogicalTask unparker = takeUnparker(Thread.currentThread().getId());
+    Unparker unparker = takeUnparker(Thread.currentThread().getId());
+    LogicalTask task = unparker != null ? unparker.get() : null;
     LogicalTasks engine = active();
     ThreadHooks hooks = engine != null ? engine.threadHooks : null;
-    if (unparker != null
+    if (task != null
         && hooks != null
         && System.nanoTime() - park.startNanos >= MIN_PARK_NANOS
-        && joinsWake(unparker, park.waiting)) {
-      hooks.splitOpenSegment(park.waiting, park.startTicks, unparker);
+        && joinsWake(task, park.waiting)) {
+      hooks.splitOpenSegment(park.waiting, park.startTicks, unparker.linksWake ? task : null);
     }
   }
 
@@ -995,9 +1047,10 @@ public final class LogicalTasks implements LogicalTaskApi {
    * segment reopens.
    */
   public static void onWake(LogicalTask resumed) {
-    LogicalTask unparker = takeUnparker(Thread.currentThread().getId());
-    if (unparker != null) {
-      emitWakeEdge(unparker, resumed);
+    Unparker unparker = takeUnparker(Thread.currentThread().getId());
+    LogicalTask task = unparker != null && unparker.linksWake ? unparker.get() : null;
+    if (task != null) {
+      emitWakeEdge(task, resumed);
     }
   }
 
@@ -1019,7 +1072,7 @@ public final class LogicalTasks implements LogicalTaskApi {
   }
 
   @Nullable
-  private static LogicalTask takeUnparker(long threadId) {
+  private static Unparker takeUnparker(long threadId) {
     int slot = unparkSlot(threadId);
     Unparker unparker = UNPARKERS.get(slot);
     if (unparker == null
@@ -1027,7 +1080,7 @@ public final class LogicalTasks implements LogicalTaskApi {
         || !UNPARKERS.compareAndSet(slot, unparker, null)) {
       return null;
     }
-    return unparker.get();
+    return unparker;
   }
 
   private static int unparkSlot(long threadId) {
@@ -1054,10 +1107,13 @@ public final class LogicalTasks implements LogicalTaskApi {
    */
   private static final class Unparker extends WeakReference<LogicalTask> {
     final long threadId;
+    // false for an unpark that dispatches a linked coroutine resume: the wake gets no edge
+    final boolean linksWake;
 
-    Unparker(LogicalTask task, long threadId) {
+    Unparker(LogicalTask task, long threadId, boolean linksWake) {
       super(task);
       this.threadId = threadId;
+      this.linksWake = linksWake;
     }
   }
 
@@ -1149,11 +1205,12 @@ public final class LogicalTasks implements LogicalTaskApi {
 
     /**
      * Splits the open segment of {@code waiting}, which the calling thread parked in from {@code
-     * parkTicks}: it ends there, the COMPLETE edge from {@code unparker} follows, and the segment
-     * restarts after the edge. Does nothing when {@code waiting}'s segment is no longer the open
-     * one.
+     * parkTicks}: it ends there, the COMPLETE edge from {@code unparker} (if not {@code null})
+     * follows, and the segment restarts after it. Does nothing when {@code waiting}'s segment is no
+     * longer the open one.
      */
-    default void splitOpenSegment(LogicalTask waiting, long parkTicks, LogicalTask unparker) {}
+    default void splitOpenSegment(
+        LogicalTask waiting, long parkTicks, @Nullable LogicalTask unparker) {}
 
     /**
      * Ends the wait of the task that issued the bounded client call {@code call}, if the calling

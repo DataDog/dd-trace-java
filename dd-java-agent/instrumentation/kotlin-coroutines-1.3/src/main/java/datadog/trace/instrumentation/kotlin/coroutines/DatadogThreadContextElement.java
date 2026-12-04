@@ -173,13 +173,13 @@ public final class DatadogThreadContextElement
   /**
    * Called as the coroutine that runs in {@code awaiting} is resumed: the calling thread's task
    * gets an edge to its task, and a task of its own is queued by its dispatcher from now on.
+   *
+   * @return whether the edge was emitted
    */
-  public static void resumed(@Nonnull CoroutineContext awaiting) {
+  public static boolean resumed(@Nonnull CoroutineContext awaiting) {
     DatadogThreadContextElement element = awaiting.get(DATADOG_KEY);
     LogicalTask awaiter = element != null ? element.task : null;
-    if (awaiter != null) {
-      LogicalTasks.resume(awaiter, element.ownsTask);
-    }
+    return awaiter != null && LogicalTasks.resume(awaiter, element.ownsTask);
   }
 
   /**
