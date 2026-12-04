@@ -45,6 +45,17 @@ public final class OtelMetricStorage {
   private static final Map<ClassLoader, BiConsumer<Object, OtlpAttributeVisitor>>
       ATTRIBUTE_READERS = Collections.synchronizedMap(new WeakHashMap<>());
 
+  static {
+    // reads the bootstrap OTel API's Attributes, used by every agent-side metric producer
+    // (jmxfetch runtime metrics, otel.sdk.* self-monitoring); a copy of the shim injected into an
+    // application class-loader registers its own reader for that loader's Attributes
+    registerAttributeReader(
+        Attributes.class.getClassLoader(),
+        (attributes, visitor) ->
+            ((Attributes) attributes)
+                .forEach((a, v) -> visitor.visitAttribute(a.getType().ordinal(), a.getKey(), v)));
+  }
+
   private final OtelInstrumentDescriptor descriptor;
   private final boolean resetOnCollect;
   private final boolean toggleRecordings;

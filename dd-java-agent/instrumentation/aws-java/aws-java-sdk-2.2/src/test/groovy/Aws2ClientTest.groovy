@@ -71,12 +71,12 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
   private static final StaticCredentialsProvider CREDENTIALS_PROVIDER = StaticCredentialsProvider
   .create(AwsBasicCredentials.create("my-access-key", "my-secret-key"))
 
-  // AWS JSON protocol requests (for example SQS since SDK 2.21.18) send application/x-amz-json-1.x
+  /** AWS JSON protocol requests (for example SQS since SDK 2.21.18) send application/x-amz-json-1.x */
   static boolean isJsonProtocol(request) {
     request.getHeader("Content-Type")?.startsWith("application/x-amz-json")
   }
 
-  // Reply to a JSON protocol request with the fields of the row's XML body as JSON
+  /** Replies to a JSON protocol request with the fields of the row's XML body as JSON. */
   static void reply(request, response, String body) {
     if (isJsonProtocol(request) && body.trim().startsWith("<")) {
       def fields = new XmlSlurper().parseText(body).depthFirst().findAll { it.children().size() == 0 }.collectEntries { [it.name(), it.text()] }
@@ -86,7 +86,7 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
     }
   }
 
-  // TODO: SDKs with S3 endpoint rules add the bucket to the request after the instrumentation tags http.url
+  /** TODO APMSVLS-738: SDKs with S3 endpoint rules add the bucket to the request after the instrumentation tags http.url */
   static String awsSpanPath(String service, String path) {
     def bucketMissing = service == "S3" && S3Client.classLoader.getResource("software/amazon/awssdk/services/s3/endpoints/S3EndpointProvider.class")
     return bucketMissing ? path.replaceFirst("/[^/]+", "") ?: "/" : path
