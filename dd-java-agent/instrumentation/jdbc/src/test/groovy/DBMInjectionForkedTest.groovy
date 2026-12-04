@@ -7,6 +7,7 @@ import datadog.trace.api.config.TracerConfig
 import datadog.trace.bootstrap.instrumentation.api.Tags
 import test.TestCallableStatement
 import test.TestConnection
+import test.TestDatabaseMetaData
 import test.TestPreparedStatement
 import test.TestStatement
 
@@ -113,6 +114,44 @@ class DBMStatementHashInjectionForkedTest extends InjectionTest {
         }
       }
     }
+  }
+
+  def "prepared stmt that already has a comment has no statement hash"() {
+    setup:
+    def connection = new TestConnection(false)
+    def commented = "/*ddsth='1'*/ ${preparedQuery}"
+
+    when:
+    def statement = connection.prepareStatement(commented) as TestPreparedStatement
+    statement.execute()
+
+    then:
+    assert statement.sql == commented
+    TEST_WRITER.waitForTraces(1)
+    assert TEST_WRITER.flatten().every { it.getTag(STATEMENT_HASH_TAG) == null }
+  }
+
+  def "stmt whose comment is skipped has no statement hash, even when the same SQL got one"() {
+    setup:
+    def call = "{call get_order(?)}"
+    def postgres = new TestConnection(false)
+    def metadata = new TestDatabaseMetaData()
+    metadata.setURL("jdbc:postgresql://localhost:5432/testdb")
+    postgres.setMetaData(metadata)
+
+    when:
+    // the comment and hash are injected on this connection
+    (new TestConnection(false).prepareCall(call) as TestCallableStatement).execute()
+    def statement = postgres.prepareCall(call) as TestCallableStatement
+    statement.execute()
+
+    then:
+    // Postgres JDBC escapes can't have a comment
+    assert statement.sql == call
+    TEST_WRITER.waitForTraces(2)
+    def spans = TEST_WRITER.flatten()
+    assert spans.count { it.getTag(STATEMENT_HASH_TAG) != null } == 1
+    assert spans.find { it.getTag(Tags.DB_TYPE) == "postgresql" }.getTag(STATEMENT_HASH_TAG) == null
   }
 
   def "single query has no statement hash"() {
