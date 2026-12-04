@@ -52,7 +52,7 @@ class DefaultConfigSourcesTest {
     List<ConfigSource> sources = create(singletonMap("DD_ENV", "ci"));
 
     assertEquals(
-        asList(JVM_PROP, FLEET_STABLE_CONFIG, ENV, ENV, JVM_PROP, ENV, LOCAL_STABLE_CONFIG, ENV),
+        asList(JVM_PROP, FLEET_STABLE_CONFIG, ENV, ENV, JVM_PROP, ENV, LOCAL_STABLE_CONFIG),
         origins(sources));
     assertInstanceOf(SystemPropertiesConfigSource.class, sources.get(0));
     assertInstanceOf(MapConfigSource.class, sources.get(2));
@@ -66,8 +66,7 @@ class DefaultConfigSourcesTest {
     List<ConfigSource> sources = DefaultConfigSources.create();
 
     assertEquals(
-        asList(JVM_PROP, FLEET_STABLE_CONFIG, ENV, ENV, LOCAL_STABLE_CONFIG, ENV),
-        origins(sources));
+        asList(JVM_PROP, FLEET_STABLE_CONFIG, ENV, ENV, LOCAL_STABLE_CONFIG), origins(sources));
   }
 
   @Test
@@ -180,7 +179,7 @@ class DefaultConfigSourcesTest {
 
     List<ConfigSource> sources = create(null);
 
-    assertEquals(6, sources.size());
+    assertEquals(5, sources.size());
     for (ConfigSource source : sources) {
       assertFalse(source instanceof PropertiesConfigSource);
     }
@@ -211,17 +210,12 @@ class DefaultConfigSourcesTest {
   }
 
   @Test
-  void snapshotsCapturedEnvironmentByDeclarationName() {
-    Map<String, String> properties = CapturedEnvironment.get().getProperties();
-    properties.put("service.name", "captured-service");
-    List<ConfigSource> sources = create(null);
-    properties.put("service.name", "changed-service");
-    ConfigSource capturedEnvironment = capturedEnvironment(sources);
+  void givesNoDetectedServiceName() {
+    CapturedEnvironment.get().getProperties().put("service.name", "captured-service");
 
-    assertEquals("captured-service", capturedEnvironment.get("DD_SERVICE_NAME"));
-    assertNull(capturedEnvironment.get("service.name"));
-    assertEquals(ENV, capturedEnvironment.origin());
-    assertNull(capturedEnvironment.configId());
+    for (ConfigSource source : create(null)) {
+      assertNull(source.get("DD_SERVICE_NAME"));
+    }
   }
 
   @Test
@@ -308,23 +302,13 @@ class DefaultConfigSourcesTest {
   }
 
   /**
-   * Returns the settings mapped from OpenTelemetry: the third source from the end of a chain.
+   * Returns the settings mapped from OpenTelemetry: the second source from the end of a chain.
    *
    * @param sources the chain
    * @return the source
    */
   private static ConfigSource openTelemetry(List<ConfigSource> sources) {
-    return sources.get(sources.size() - 3);
-  }
-
-  /**
-   * Returns the captured environment: the last source of a chain.
-   *
-   * @param sources the chain
-   * @return the source
-   */
-  private static ConfigSource capturedEnvironment(List<ConfigSource> sources) {
-    return sources.get(sources.size() - 1);
+    return sources.get(sources.size() - 2);
   }
 
   private static List<ConfigOrigin> origins(List<ConfigSource> sources) {

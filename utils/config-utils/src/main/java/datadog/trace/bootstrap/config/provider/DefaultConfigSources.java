@@ -17,7 +17,6 @@ import datadog.config.source.EnvironmentConfigSource;
 import datadog.config.source.MapConfigSource;
 import datadog.config.source.PropertiesConfigSource;
 import datadog.config.source.SystemPropertiesConfigSource;
-import datadog.trace.api.env.CapturedEnvironment;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.config.provider.StableConfigSource.StableConfig;
 import datadog.trace.bootstrap.config.provider.civisibility.CiEnvironmentVariables;
@@ -39,9 +38,11 @@ import javax.annotation.Nullable;
  *   <li>the environment variables;
  *   <li>the properties file named by {@code DD_TRACE_CONFIG}, when it exists;
  *   <li>the Datadog settings mapped from the OpenTelemetry ones;
- *   <li>the stable configuration managed by users;
- *   <li>the captured environment.
+ *   <li>the stable configuration managed by users.
  * </ol>
+ *
+ * <p>No source gives values detected from the process, such as the service name detected from the
+ * jar or main class: {@link datadog.trace.api.env.CapturedEnvironment} holds them.
  *
  * <p>It also creates the chain of {@link ConfigProvider#withPropertiesOverride(Properties)}, where
  * given properties override some of these sources.
@@ -118,7 +119,6 @@ public final class DefaultConfigSources {
     }
     sources.add(otelEnvironment(null));
     sources.add(new StableConfigAdapter(localStableConfig));
-    sources.add(capturedEnvironment());
     return unmodifiableList(sources);
   }
 
@@ -133,8 +133,7 @@ public final class DefaultConfigSources {
    *   <li>the environment variables;
    *   <li>the given properties;
    *   <li>the Datadog settings mapped from the OpenTelemetry ones;
-   *   <li>the stable configuration managed by users;
-   *   <li>the captured environment.
+   *   <li>the stable configuration managed by users.
    * </ol>
    *
    * <p>With a properties file, which the given properties can also name:
@@ -146,8 +145,7 @@ public final class DefaultConfigSources {
    *   <li>the environment variables;
    *   <li>the properties file;
    *   <li>the Datadog settings mapped from the OpenTelemetry ones, which the file can also set;
-   *   <li>the stable configuration managed by users;
-   *   <li>the captured environment.
+   *   <li>the stable configuration managed by users.
    * </ol>
    *
    * <p>Neither chain reads the CI environment variables.
@@ -199,7 +197,6 @@ public final class DefaultConfigSources {
       sources.add(otelEnvironment(configurationFile));
     }
     sources.add(new StableConfigAdapter(localStableConfig));
-    sources.add(capturedEnvironment());
     return unmodifiableList(sources);
   }
 
@@ -233,15 +230,6 @@ public final class DefaultConfigSources {
         new OtelEnvironmentConfigSource(datadogConfigFile, false);
     return new MapConfigSource(
         byDeclarationName(otelEnvironment.getDatadogSettings()), otelEnvironment.origin());
-  }
-
-  /**
-   * Adapts the captured environment.
-   *
-   * @return the source over the captured environment
-   */
-  private static ConfigSource capturedEnvironment() {
-    return new MapConfigSource(byDeclarationName(CapturedEnvironment.get().getProperties()), ENV);
   }
 
   /**

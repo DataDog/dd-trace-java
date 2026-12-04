@@ -8,7 +8,7 @@ import static datadog.trace.core.otlp.common.OtlpCommonProto.LEN_WIRE_TYPE;
 import static datadog.trace.core.otlp.common.OtlpCommonProto.writeAttribute;
 import static datadog.trace.core.otlp.common.OtlpCommonProto.writeI64;
 import static datadog.trace.core.otlp.common.OtlpCommonProto.writeTag;
-import static datadog.trace.core.otlp.common.OtlpResourceProto.RESOURCE_MESSAGE;
+import static datadog.trace.core.otlp.common.OtlpResourceProto.resourceMessage;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsProto.recordDataPointMessage;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsProto.recordMetricMessage;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsProto.recordScopedMetricsMessage;
@@ -73,7 +73,7 @@ public final class OtlpMetricsProtoCollector extends OtlpMetricsCollector
   }
 
   OtlpMetricsProtoCollector(TimeSource timeSource, boolean forceHistogramDelta) {
-    this(timeSource, forceHistogramDelta, RESOURCE_MESSAGE);
+    this(timeSource, forceHistogramDelta, resourceMessage());
   }
 
   OtlpMetricsProtoCollector(
