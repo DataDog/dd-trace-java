@@ -1008,7 +1008,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   private void maybeStartLogsExport(Config config) {
     if (config.isLogsOtlpExporterEnabled()) {
-      OtlpLogsService.INSTANCE.start();
+      OtlpLogsService.get().start();
     }
   }
 
@@ -1602,7 +1602,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       OtlpMetricsService.get().shutdown();
     }
     if (initialConfig.isLogsOtlpExporterEnabled()) {
-      OtlpLogsService.INSTANCE.shutdown();
+      OtlpLogsService.get().shutdown();
     }
     dataStreamsMonitoring.close();
     externalAgentLauncher.close();
@@ -1648,7 +1648,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   @Override
   public void flushLogs() {
     if (initialConfig.isLogsOtlpExporterEnabled()) {
-      OtlpLogsService.INSTANCE.flush();
+      OtlpLogsService.get().flush();
     }
   }
 
