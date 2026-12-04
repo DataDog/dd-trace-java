@@ -1,5 +1,6 @@
 package datadog.trace.bootstrap.instrumentation.api;
 
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_TTL_DEFAULT;
 import static datadog.trace.bootstrap.instrumentation.api.InternalContextKeys.SPAN_KEY;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -48,6 +49,24 @@ class LogicalTasksTest {
     assertEquals(LRS, state.localRootSpanId);
     assertEquals(now + TTL, state.deadlineNanos);
     assertEquals(LogicalTraceState.ROOT_TASK_ID, state.rootTask().id());
+  }
+
+  @Test
+  void requestRunningNinetySecondsKeepsItsAnchorUnderTheDefaultTtl() {
+    LogicalTasks engine =
+        new LogicalTasks(sink, 1.0, 2000, SECONDS.toNanos(PROFILING_CPA_TTL_DEFAULT));
+    long rootStart = System.nanoTime() - SECONDS.toNanos(90);
+    LogicalTraceState state = engine.sampleRoot(LRS, 0.0, rootStart);
+    assertNotNull(state);
+
+    LogicalTasks.sweep(System.nanoTime());
+
+    assertFalse(state.liveTrace.isEnded(), "the sweep keeps an unfinished, reachable root");
+    assertFalse(state.isExpired());
+    assertTrue(state.tryEmit(), "events of a 90 s request are still recorded");
+    assertTrue(state.emitRoot(7L, "root.op", 0, 50L), "the anchor of a 90 s request is emitted");
+    assertEquals(1, sink.tasks.size());
+    assertEquals((Object) ANCHOR_FLAGS, sink.tasks.get(0)[8]);
   }
 
   @Test
@@ -371,7 +390,7 @@ class LogicalTasksTest {
     assertEquals(1, sink.tasks.size());
     assertEquals("servlet.request", sink.tasks.get(0)[3]);
     assertEquals(LogicalTraceState.ROOT_TASK_ID, sink.tasks.get(0)[2]);
-    assertEquals(ANCHOR_FLAGS, sink.tasks.get(0)[8]);
+    assertEquals((Object) ANCHOR_FLAGS, sink.tasks.get(0)[8]);
   }
 
   @Test
@@ -389,7 +408,7 @@ class LogicalTasksTest {
         new long[] {LRS, 2, LogicalTraceState.ROOT_TASK_ID, LogicalTaskSink.COMPLETE},
         sink.edges.get(1));
     assertEquals(1, sink.tasks.size());
-    assertEquals(ANCHOR_FLAGS, sink.tasks.get(0)[8]);
+    assertEquals((Object) ANCHOR_FLAGS, sink.tasks.get(0)[8]);
   }
 
   @Test

@@ -305,10 +305,14 @@ public final class ProfilingConfig {
 
   public static final int PROFILING_CPA_BUDGET_EXTRA_CHUNK_DEFAULT = 500;
 
-  /** Seconds after which a sampled trace stops emitting CPA events. */
+  /**
+   * Longest lifetime, in seconds, of a sampled trace whose root span is still unfinished and
+   * reachable; past it the trace stops emitting CPA events and emits no root anchor. A finished or
+   * unreachable root ends its trace earlier.
+   */
   public static final String PROFILING_CPA_TTL = "profiling.cpa.ttl";
 
-  public static final int PROFILING_CPA_TTL_DEFAULT = 60;
+  public static final int PROFILING_CPA_TTL_DEFAULT = 600;
 
   /**
    * Opt-in: a non-root span of a sampled trace activated on a thread that runs no task of the trace
