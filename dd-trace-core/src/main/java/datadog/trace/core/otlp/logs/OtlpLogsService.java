@@ -10,6 +10,7 @@ import datadog.trace.core.otlp.common.OtlpGrpcSender;
 import datadog.trace.core.otlp.common.OtlpHttpSender;
 import datadog.trace.core.otlp.common.OtlpPayload;
 import datadog.trace.core.otlp.common.OtlpSender;
+import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,13 +18,34 @@ import org.slf4j.LoggerFactory;
 public final class OtlpLogsService {
   private static final Logger LOGGER = LoggerFactory.getLogger(OtlpLogsService.class);
 
-  public static final OtlpLogsService INSTANCE = new OtlpLogsService(Config.get());
+  // Created on first use rather than at class initialization, which a native image can run at
+  // build time, before the runtime settings are known
+  @Nullable private static volatile OtlpLogsService instance;
 
   private final int intervalMillis;
   private final OtlpLogsCollector collector;
   private final OtlpSender sender;
 
   private volatile Thread exporterThread;
+
+  /**
+   * Returns the service of the process, created on first use.
+   *
+   * @return the service
+   */
+  public static OtlpLogsService get() {
+    OtlpLogsService service = instance;
+    if (service == null) {
+      synchronized (OtlpLogsService.class) {
+        service = instance;
+        if (service == null) {
+          service = new OtlpLogsService(Config.get());
+          instance = service;
+        }
+      }
+    }
+    return service;
+  }
 
   OtlpLogsService(Config config) {
     intervalMillis = config.getLogsOtelInterval();
