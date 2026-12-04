@@ -4,6 +4,7 @@ import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.normalize.SQLNormalizer;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
+import datadog.trace.util.FNV64Hash;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 
@@ -24,12 +25,63 @@ public final class DBQueryInfo {
     return CACHED_PREPARED_STATEMENTS.computeIfAbsent(sql, NORMALIZE);
   }
 
+  /**
+   * Returns the info of {@link #ofPreparedStatement} with the {@link #getStatementHash() statement
+   * hash} of {@code sql}, for statements whose comment carries the hash. It is a separate instance,
+   * created and hashed once while the info stays cached, so that statements whose comment doesn't
+   * carry the hash keep the cached info, without one.
+   */
+  public static DBQueryInfo ofPreparedStatementWithHash(String sql) {
+    final DBQueryInfo info = ofPreparedStatement(sql);
+    return null == info ? null : info.withStatementHash(sql);
+  }
+
+  private DBQueryInfo withStatementHash(String rawSql) {
+    DBQueryInfo hashed = this.hashed;
+    if (null == hashed) {
+      synchronized (this) {
+        hashed = this.hashed;
+        if (null == hashed) {
+          hashed = new DBQueryInfo(this, statementHash(rawSql));
+          this.hashed = hashed;
+        }
+      }
+    }
+    return hashed;
+  }
+
+  /**
+   * The statement hash links a prepared statement span to the SQL text the database receives. It is
+   * the 64-bit FNV-1a hash (offset basis {@code 0xcbf29ce484222325}, prime {@code 0x100000001b3})
+   * of the UTF-8 bytes of the SQL text passed to {@code Connection.prepareStatement} or {@code
+   * prepareCall}, before any comment is injected, written as the decimal string of the hash read as
+   * a signed 64-bit integer, like {@link Long#toString(long)}. Unpaired surrogates are encoded as
+   * {@code '?'}, as {@link String#getBytes} does.
+   *
+   * <p>For example, {@code SELECT 1} hashes to {@code 1846049006458406130}.
+   */
+  public static String statementHash(String sql) {
+    return Long.toString(FNV64Hash.generateHash(sql, FNV64Hash.Version.v1A));
+  }
+
   private final UTF8BytesString operation;
   private final UTF8BytesString sql;
+  private final String statementHash;
+
+  /** The same info with the statement hash: this instance when it has one. */
+  private volatile DBQueryInfo hashed;
 
   public DBQueryInfo(String sql) {
     this.sql = SQLNormalizer.normalize(sql);
     this.operation = UTF8BytesString.create(extractOperation(this.sql));
+    this.statementHash = null;
+  }
+
+  private DBQueryInfo(DBQueryInfo info, String statementHash) {
+    this.sql = info.sql;
+    this.operation = info.operation;
+    this.statementHash = statementHash;
+    this.hashed = this;
   }
 
   public UTF8BytesString getOperation() {
@@ -38,6 +90,14 @@ public final class DBQueryInfo {
 
   public UTF8BytesString getSql() {
     return sql;
+  }
+
+  /**
+   * @return the {@link #statementHash(String) statement hash} of an info returned by {@link
+   *     #ofPreparedStatementWithHash}, {@code null} for the others
+   */
+  public String getStatementHash() {
+    return statementHash;
   }
 
   int weight() {

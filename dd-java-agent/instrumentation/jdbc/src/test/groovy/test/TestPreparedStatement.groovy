@@ -1,7 +1,10 @@
 package test
 
+import groovy.transform.AutoImplement
+
 import java.sql.Array
 import java.sql.Blob
+import java.sql.CallableStatement
 import java.sql.Clob
 import java.sql.Connection
 import java.sql.Date
@@ -411,5 +414,13 @@ class TestPreparedStatement implements PreparedStatement {
   @Override
   boolean isWrapperFor(Class<?> iface) throws SQLException {
     return false
+  }
+}
+
+/** A {@link TestPreparedStatement} whose {@link CallableStatement} methods do nothing. */
+@AutoImplement
+class TestCallableStatement extends TestPreparedStatement implements CallableStatement {
+  TestCallableStatement(Connection connection, String sql) {
+    super(connection, sql)
   }
 }
