@@ -187,8 +187,10 @@ final class ScopeStack {
         && openSegment != null
         && segment != openSegment
         && segment.id() == openSegment.id()
-        && segment.isRemoteCall()) {
-      // a delivery run inside the drain run of the same remote call: the open segment continues
+        && segment.trace() == openSegment.trace()
+        && (segment.isRemoteCall() || LogicalTasks.COALESCE_SEGMENTS)) {
+      // another run of the open task (a delivery run inside the drain run of the same remote call,
+      // a resubmitted runnable run inline): ending and restarting at one tick would split it
       segment = openSegment;
     }
     if (segment != null && segment == waitingTask) {

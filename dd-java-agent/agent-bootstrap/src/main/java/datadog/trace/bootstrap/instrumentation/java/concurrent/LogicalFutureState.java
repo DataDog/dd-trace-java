@@ -10,6 +10,7 @@ import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
@@ -23,8 +24,14 @@ import javax.annotation.Nullable;
 public final class LogicalFutureState {
   public static final ContextStore.Factory<LogicalFutureState> FACTORY = LogicalFutureState::new;
 
-  /** Inputs remembered per join; later inputs still get an edge, from 0 (external). */
+  /**
+   * Inputs remembered per join. Later inputs of a task of the trace still get an edge, once per
+   * distinct task (the members of a summary task share one); the rest get one from 0 (external).
+   */
   static final int MAX_INPUTS = 256;
+
+  /** Inputs past {@link #MAX_INPUTS} looked at for their task, which bounds the cost of a join. */
+  static final int MAX_SCANNED_INPUTS = 4096;
 
   /** Relays and joins resolved per edge; deeper inputs are external. */
   private static final int MAX_DEPTH = 8;
@@ -157,9 +164,50 @@ public final class LogicalFutureState {
         refs[i] = new WeakReference<CompletableFuture<?>>(input);
       } // else done with no producer in this trace: an external input (0)
     }
+    int overflow = inputs.length - count;
+    if (overflow > 0) {
+      int[] extra = null;
+      int extras = 0;
+      int last = 0;
+      for (int i = count; i < Math.min(inputs.length, MAX_SCANNED_INPUTS); i++) {
+        int simple = inputs[i] != null ? simpleTaskIn(store, inputs[i], trace) : 0;
+        if (simple <= 0) {
+          continue; // stays an external input
+        }
+        if (simple != last && !contains(tasks, count, simple) && !contains(extra, extras, simple)) {
+          if (extras == MAX_INPUTS) {
+            continue;
+          }
+          if (extra == null) {
+            extra = new int[16];
+          } else if (extras == extra.length) {
+            extra = Arrays.copyOf(extra, extras * 2);
+          }
+          extra[extras++] = simple;
+          last = simple;
+        }
+        overflow--; // an edge from its task stands for this input
+      }
+      if (extras > 0) {
+        tasks = Arrays.copyOf(tasks, count + extras);
+        System.arraycopy(extra, 0, tasks, count, extras);
+        if (refs != null) {
+          refs = Arrays.copyOf(refs, tasks.length);
+        }
+      }
+    }
     store
         .getOrCreate(joined, FACTORY)
-        .setJoin(trace, tasks, refs, inputs.length - count, all ? JOIN_AND : JOIN_OR);
+        .setJoin(trace, tasks, refs, overflow, all ? JOIN_AND : JOIN_OR);
+  }
+
+  private static boolean contains(@Nullable int[] ids, int length, int id) {
+    for (int i = 0; i < length; i++) {
+      if (ids[i] == id) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

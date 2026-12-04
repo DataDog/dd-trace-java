@@ -34,6 +34,13 @@ public final class LogicalTasks implements LogicalTaskApi {
       CONFIGURED && Config.get().isProfilingCpaReuseResubmittedTasks();
 
   /**
+   * Whether a thread that moves between two runs of the same task keeps one segment: see {@code
+   * profiling.cpa.coalesce.segments}.
+   */
+  public static final boolean COALESCE_SEGMENTS =
+      CONFIGURED && Config.get().isProfilingCpaCoalesceSegments();
+
+  /**
    * Whether a non-root span activated off the trace's tasks runs inline under the root: opt-in, see
    * {@code profiling.cpa.inline.detached.activations}.
    */
@@ -45,6 +52,13 @@ public final class LogicalTasks implements LogicalTaskApi {
    * remote:grpc:UNARY:pkg.Service/Method}. The analyzer reports its waits as remote time.
    */
   public static final String REMOTE_CALL_PREFIX = "remote:";
+
+  /**
+   * Task type prefix of a summary task: {@code summary:<members>:<type>} stands for the {@code
+   * <members>} children of one task past its child cap, which share one task id. Its segments give
+   * the first start, the last end and the total run time of those children.
+   */
+  public static final String SUMMARY_PREFIX = "summary:";
 
   /** JVM-wide cap on newly sampled traces per second. */
   static final int MAX_TRACES_PER_SECOND = 10;
@@ -133,16 +147,43 @@ public final class LogicalTasks implements LogicalTaskApi {
   final LogicalTaskSink sink;
   private final double sampleRate;
   private final int budget;
+  private final int maxBudget;
+  private final int extraChunk;
+  @Nullable private final ExtraBudget extra;
   private final long ttlNanos;
   private final AtomicLong windowStart;
   private final AtomicInteger windowCount = new AtomicInteger();
   private volatile ThreadHooks threadHooks;
   @Nullable private volatile AgentTaskScheduler.Scheduled<LogicalTasks> sweepTask;
 
+  /** Creates an engine whose traces keep their starting budget. */
   public LogicalTasks(LogicalTaskSink sink, double sampleRate, int budget, long ttlNanos) {
+    this(sink, sampleRate, budget, ttlNanos, budget, 0, 0);
+  }
+
+  /**
+   * Creates an engine whose running traces may draw more than {@code budget}, up to {@code
+   * maxBudget} events each, in chunks of {@code extraChunk} from a bucket of {@code
+   * extraRatePerSecond} events per second shared by the JVM. A rate or chunk of 0, or a maximum not
+   * above the budget, keeps the budget fixed.
+   */
+  public LogicalTasks(
+      LogicalTaskSink sink,
+      double sampleRate,
+      int budget,
+      long ttlNanos,
+      int maxBudget,
+      int extraRatePerSecond,
+      int extraChunk) {
     this.sink = sink;
     this.sampleRate = sampleRate;
     this.budget = budget;
+    this.maxBudget = maxBudget;
+    this.extraChunk = extraChunk;
+    this.extra =
+        extraRatePerSecond > 0 && extraChunk > 0 && maxBudget > budget
+            ? new ExtraBudget(extraRatePerSecond, extraChunk, System.nanoTime())
+            : null;
     this.ttlNanos = ttlNanos;
     this.windowStart = new AtomicLong(System.nanoTime());
   }
@@ -339,7 +380,14 @@ public final class LogicalTasks implements LogicalTaskApi {
     }
     LogicalTraceState trace =
         new LogicalTraceState(
-            sink, localRootSpanId, nowNanos + ttlNanos, budget, sink.currentTicks());
+            sink,
+            localRootSpanId,
+            nowNanos + ttlNanos,
+            budget,
+            sink.currentTicks(),
+            extra,
+            maxBudget,
+            extraChunk);
     return trace.liveTrace.tracked ? trace : null;
   }
 

@@ -310,6 +310,35 @@ class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest
   }
 
   @Test
+  void allOfOverTheChildCapJoinsTheSummaryTaskOncePerInputTask() throws Exception {
+    int inputs = 300; // the task starting them records 256 children, the other 44 share a summary
+    CountDownLatch release = new CountDownLatch(1);
+
+    underRoot(() -> {
+      CompletableFuture<CompletableFuture<?>[]> starting =
+          CompletableFuture.supplyAsync(
+              () -> {
+                CompletableFuture<?>[] started = new CompletableFuture<?>[inputs];
+                for (int i = 0; i < inputs; i++) {
+                  started[i] = CompletableFuture.supplyAsync(await(release), executor);
+                }
+                return started;
+              },
+              executor);
+      CompletableFuture<String> joined =
+          CompletableFuture.allOf(starting.join()).thenApplyAsync(ignored -> "done", executor);
+      release.countDown();
+      return joined;
+    });
+
+    // tasks: 1 root, 2 the starter, 3-258 its recorded children, 259 their summary, 260 the stage
+    List<List<Long>> joins = sink.edgesOfKind(JOIN_AND);
+    assertEquals(257, joins.size(), "one edge per input task, the summary's once");
+    assertEquals(1, joins.stream().filter(e -> e.equals(edge(259, 260, JOIN_AND))).count());
+    assertTrue(joins.stream().noneMatch(e -> e.get(0) == 0L), "no input is external");
+  }
+
+  @Test
   void deferredAsyncStageIsReadyWhenDispatchedAndRunsOnlyOnItsPool() throws Exception {
     CountDownLatch release = new CountDownLatch(1);
 
@@ -837,7 +866,8 @@ class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest
       return joined;
     });
 
-    assertEquals(256, sink.edgesOfKind(FORK).size(), "later children run inline under the root");
+    assertEquals(
+        257, sink.edgesOfKind(FORK).size(), "later children share one summary task under the root");
     List<List<Long>> selfEdges = new ArrayList<>();
     for (byte kind : new byte[] {COMPLETE, JOIN_AND, JOIN_OR}) {
       for (List<Long> e : sink.edgesOfKind(kind)) {
@@ -846,7 +876,7 @@ class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest
         }
       }
     }
-    assertEquals(listOf(), selfEdges, "inline children completing each other link no two tasks");
+    assertEquals(listOf(), selfEdges, "summary members completing each other link no two tasks");
     assertFalse(sink.edgesOfKind(COMPLETE).isEmpty(), "recorded stages keep their inputs");
   }
 

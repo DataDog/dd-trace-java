@@ -1,6 +1,7 @@
 package datadog.trace.core.scopemanager;
 
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET_EXTRA_RATE;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_TTL;
@@ -44,6 +45,9 @@ import org.junit.jupiter.api.Test;
 /** Forked: {@link LogicalTasks#CONFIGURED} is read once per JVM. */
 @WithConfig(key = PROFILING_CPA_ENABLED, value = "true")
 @WithConfig(key = PROFILING_CPA_SAMPLE_RATE, value = "1")
+@WithConfig(
+    key = PROFILING_CPA_BUDGET_EXTRA_RATE,
+    value = "0") // the budget tests need a fixed budget
 class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
   private static final String WORKER = "cpa-worker-7";
   private static final String OTHER_WORKER = "cpa-other-3";

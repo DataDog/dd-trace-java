@@ -4,6 +4,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -54,7 +55,7 @@ class LogicalTaskEdgeTest {
   }
 
   @Test
-  void inlineChildPastTheCapCompletingItsParentEmitsNoEdge() {
+  void summaryMemberCompletingItsParentEmitsAnEdgeButNotIntoAnotherMember() {
     LogicalTraceState state = trace(10_000);
     LogicalTask parent = LogicalTask.pendingChild(state.rootTask(), 0L);
     parent.resolve("parent");
@@ -62,13 +63,18 @@ class LogicalTaskEdgeTest {
       LogicalTask.pendingChild(parent, 0L).resolve("child");
     }
     LogicalTask overCap = LogicalTask.pendingChild(parent, 0L);
+    LogicalTask other = LogicalTask.pendingChild(parent, 0L);
     overCap.resolve("child");
-    assertTrue(overCap.isInline());
+    other.resolve("child");
+    assertFalse(overCap.isInline());
+    assertNotEquals(parent.id(), overCap.id(), "a member reports its summary's id");
     int edgesBefore = sink.edges.size();
 
     state.emitEdge(overCap.id(), parent.id(), LogicalTaskSink.COMPLETE);
+    state.emitEdge(overCap.id(), other.id(), LogicalTaskSink.COMPLETE);
 
-    assertEquals(parent.id(), overCap.id(), "the inline child reports its parent's id");
-    assertEquals(edgesBefore, sink.edges.size());
+    assertEquals(edgesBefore + 1, sink.edges.size(), "the second edge links the summary to itself");
+    assertEquals(overCap.id(), sink.edges.get(edgesBefore)[1]);
+    assertEquals(parent.id(), sink.edges.get(edgesBefore)[2]);
   }
 }

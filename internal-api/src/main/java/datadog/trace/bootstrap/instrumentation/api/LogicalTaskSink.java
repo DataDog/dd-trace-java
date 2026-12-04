@@ -88,6 +88,23 @@ public interface LogicalTaskSink {
         (byte) (ANCHOR | READY_KNOWN));
   }
 
+  /**
+   * Records the root task's {@link #ANCHOR} like {@link #recordRootAnchor(long, long, String, long,
+   * long, boolean)}, and when {@code budgetExhausted} also tells from when the trace is partial:
+   * {@code truncatedAtTicks} is the tick at which the budget first refused an event or task, 0 if
+   * unknown. A sink that can carry it writes it as the anchor's ready time; the default drops it.
+   */
+  default void recordRootAnchor(
+      long localRootSpanId,
+      long spanId,
+      String taskType,
+      long startTicks,
+      long endTicks,
+      boolean budgetExhausted,
+      long truncatedAtTicks) {
+    recordRootAnchor(localRootSpanId, spanId, taskType, startTicks, endTicks, budgetExhausted);
+  }
+
   /** Records a dependency edge between two tasks of the same local trace, timestamped now. */
   void recordLogicalEdge(long localRootSpanId, int fromTaskId, int toTaskId, byte kind);
 

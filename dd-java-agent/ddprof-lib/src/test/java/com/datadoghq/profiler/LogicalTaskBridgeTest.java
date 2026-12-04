@@ -275,6 +275,56 @@ class LogicalTaskBridgeTest {
     }
   }
 
+  @Test
+  void rootAnchorOfATruncatedTraceCarriesTheTruncationTickAsItsReadyTime() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(BUDGET_FLAG_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      recordRootAnchor(bridge, true, 7L);
+      recordRootAnchor(bridge, true, 0L);
+      recordRootAnchor(bridge, true, 2L);
+      recordRootAnchor(bridge, true, 20L);
+      recordRootAnchor(bridge, false, 7L);
+
+      assertEquals(
+          java.util.Arrays.asList(
+              "11/12/1/root.op//7/5/9/7",
+              "11/12/1/root.op//5/5/9/7",
+              "11/12/1/root.op//5/5/9/7",
+              "11/12/1/root.op//9/5/9/7",
+              "11/12/1/root.op//5/5/9/3"),
+          calls(loader),
+          "in range; unknown, so the start; before the start; past the end; not truncated");
+    }
+  }
+
+  @Test
+  void rootAnchorKeepsItsStartAsReadyTimeForADdprofThatLacksTheBudgetFlag() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(LINKED_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      recordRootAnchor(bridge, true, 7L);
+
+      assertEquals(java.util.Collections.singletonList("11/12/1/root.op//5/5/9/3"), calls(loader));
+    }
+  }
+
+  private static void recordRootAnchor(Object bridge, boolean budgetExhausted, long truncatedAt)
+      throws Exception {
+    bridge
+        .getClass()
+        .getMethod(
+            "recordRootAnchor",
+            long.class,
+            long.class,
+            String.class,
+            long.class,
+            long.class,
+            boolean.class,
+            long.class)
+        .invoke(bridge, 11L, 12L, "root.op", 5L, 9L, budgetExhausted, truncatedAt);
+  }
+
   private static void recordRootAnchor(Object bridge, boolean budgetExhausted) throws Exception {
     bridge
         .getClass()

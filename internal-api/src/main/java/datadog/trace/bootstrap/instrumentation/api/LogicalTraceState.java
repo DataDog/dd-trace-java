@@ -1,11 +1,15 @@
 package datadog.trace.bootstrap.instrumentation.api;
 
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.annotation.Nullable;
 
 /**
  * CPA state of one sampled local trace; unsampled traces have none. Emission stops once {@link
  * #budget} or {@link #deadlineNanos} runs out, bounding a trace whose context leaks; the trace
- * stops counting as live when its root finishes or a sweep finds it expired or unreachable.
+ * stops counting as live when its root finishes or a sweep finds it expired or unreachable. While
+ * its root is unfinished and it is unexpired, a trace whose budget runs out first draws more in
+ * chunks from the JVM's {@link ExtraBudget}, up to a hard maximum per trace.
  */
 public final class LogicalTraceState {
   /** Task id of the local root span's task. */
@@ -19,8 +23,23 @@ public final class LogicalTraceState {
   /** Remaining events; the root anchor uses a reserved slot so a full budget still closes. */
   final AtomicInteger budget;
 
+  /** The JVM-wide bucket extra budget is drawn from, or {@code null} for a fixed budget. */
+  @Nullable private final ExtraBudget extra;
+
+  /** Most slots this trace may hold in all, its own budget included. */
+  private final int maxBudget;
+
+  /** Slots drawn from {@link #extra} at once. */
+  private final int extraChunk;
+
+  /** Slots held in all: the starting budget and every chunk drawn; guarded by {@code this}. */
+  private int slotsHeld;
+
   /** Set once the budget refused an event or a task; flags the root anchor. */
   private volatile boolean budgetExhausted;
+
+  /** Ticks when the budget first refused something, 0 before; the root anchor tells it. */
+  private volatile long truncatedAtTicks;
 
   /** Last minted task id; ids are per-trace and monotonic from {@link #ROOT_TASK_ID}. */
   final AtomicInteger nextTaskId = new AtomicInteger(ROOT_TASK_ID);
@@ -32,6 +51,9 @@ public final class LogicalTraceState {
   /** Inline view of the root, for activations that must not open a root segment. */
   private final LogicalTask rootInlineView;
 
+  /** The summary tasks of parents that went past the child cap, flushed when the root ends. */
+  private final ConcurrentLinkedQueue<LogicalTask> summaries = new ConcurrentLinkedQueue<>();
+
   /** Its entry in the live-trace registry; ending it also stops the root anchor. */
   final LogicalTasks.LiveTrace liveTrace;
 
@@ -41,23 +63,80 @@ public final class LogicalTraceState {
       long deadlineNanos,
       int budget,
       long rootStartTicks) {
+    this(sink, localRootSpanId, deadlineNanos, budget, rootStartTicks, null, budget, 0);
+  }
+
+  LogicalTraceState(
+      LogicalTaskSink sink,
+      long localRootSpanId,
+      long deadlineNanos,
+      int budget,
+      long rootStartTicks,
+      @Nullable ExtraBudget extra,
+      int maxBudget,
+      int extraChunk) {
     this.sink = sink;
     this.localRootSpanId = localRootSpanId;
     this.deadlineNanos = deadlineNanos;
     this.budget = new AtomicInteger(budget);
+    this.slotsHeld = budget;
+    this.extra = extra;
+    this.maxBudget = maxBudget;
+    this.extraChunk = extraChunk;
     this.rootStartTicks = rootStartTicks;
     this.rootTask = LogicalTask.root(this);
     this.rootInlineView = LogicalTask.inlineUnder(rootTask);
     this.liveTrace = LogicalTasks.onTraceStarted(this);
   }
 
-  /** Consumes one budget slot; returns whether the caller may emit one event. */
+  /**
+   * Consumes one budget slot; returns whether the caller may emit one event. A call that finds the
+   * budget spent first tries to draw a chunk ({@link #drawExtra}); only a refused draw leaves the
+   * budget as it was, without this call's slot, and flags the trace.
+   */
   boolean tryEmit() {
-    if (budget.decrementAndGet() <= 0) {
-      budgetExhausted = true;
-      return false;
+    int left = budget.decrementAndGet();
+    while (left <= 0) {
+      if (!drawExtra()) {
+        budget.incrementAndGet();
+        markBudgetExhausted();
+        return false;
+      }
+      left = budget.get();
     }
     return System.nanoTime() < deadlineNanos;
+  }
+
+  /**
+   * Adds one chunk to the budget for a trace that is still running: root unfinished, unexpired,
+   * under {@link #maxBudget}, and the JVM's bucket holds the chunk. Returns whether the budget now
+   * has slots (a racing thread may have drawn them first).
+   */
+  private boolean drawExtra() {
+    ExtraBudget bucket = extra;
+    if (bucket == null || liveTrace.isEnded() || isExpired()) {
+      return false;
+    }
+    synchronized (this) {
+      if (budget.get() > 1) {
+        return true;
+      }
+      int chunk = Math.min(extraChunk, maxBudget - slotsHeld);
+      if (chunk <= 0 || !bucket.take(chunk, System.nanoTime())) {
+        return false;
+      }
+      slotsHeld += chunk;
+      budget.addAndGet(chunk);
+      return true;
+    }
+  }
+
+  /** Flags the trace and stamps the first refusal, which the root anchor tells. */
+  private void markBudgetExhausted() {
+    if (truncatedAtTicks == 0) {
+      truncatedAtTicks = sink.currentTicks();
+    }
+    budgetExhausted = true;
   }
 
   /** Whether the deadline passed: late events of the trace are dropped. */
@@ -67,7 +146,7 @@ public final class LogicalTraceState {
 
   /** Returns whether a later {@link #tryEmit()} can still succeed. */
   boolean isLive() {
-    return budget.get() > 1 && System.nanoTime() < deadlineNanos;
+    return (budget.get() > 1 || drawExtra()) && System.nanoTime() < deadlineNanos;
   }
 
   /** {@link #isLive()} for a new task, which is not recorded when this returns {@code false}. */
@@ -76,7 +155,7 @@ public final class LogicalTraceState {
       return true;
     }
     if (budget.get() <= 1) {
-      budgetExhausted = true;
+      markBudgetExhausted();
     }
     return false;
   }
@@ -84,6 +163,15 @@ public final class LogicalTraceState {
   /** Whether the budget refused an event or a task; a refusal past the deadline does not count. */
   boolean budgetExhausted() {
     return budgetExhausted;
+  }
+
+  /** Ticks of the first refusal that flagged the trace, 0 if none did. */
+  long truncatedAtTicks() {
+    return truncatedAtTicks;
+  }
+
+  void addSummary(LogicalTask summary) {
+    summaries.add(summary);
   }
 
   int mintTaskId() {
@@ -109,26 +197,37 @@ public final class LogicalTraceState {
    * the root first gets a COMPLETE edge into the root. Anchor and edge are the critical-path sink,
    * so they bypass the regular budget but not the deadline; the anchor carries {@link
    * LogicalTaskSink#BUDGET_EXHAUSTED} once the budget refused anything. Nothing is emitted for a
-   * trace a sweep already ended.
+   * trace a sweep already ended. The summary tasks of children past the cap are flushed first, from
+   * the calling thread: their runs ended on other threads and are only summed.
    */
   boolean emitRoot(long spanId, String taskType, int completerTaskId, long endTicks) {
     if (!liveTrace.end() || isExpired()) {
       return false;
+    }
+    for (LogicalTask summary : summaries) {
+      summary.flushSummary(spanId);
     }
     if (completerTaskId > ROOT_TASK_ID) {
       sink.recordLogicalEdge(
           localRootSpanId, completerTaskId, ROOT_TASK_ID, LogicalTaskSink.COMPLETE);
     }
     sink.recordRootAnchor(
-        localRootSpanId, spanId, taskType, rootStartTicks, endTicks, budgetExhausted);
+        localRootSpanId,
+        spanId,
+        taskType,
+        rootStartTicks,
+        endTicks,
+        budgetExhausted,
+        truncatedAtTicks);
     return true;
   }
 
   /**
    * Emits one edge of this trace when the budget allows it; a 0 source is an external input. A
    * COMPLETE or JOIN_AND self-edge is dropped without spending budget: it links no two tasks, e.g.
-   * when an inline child (past {@link LogicalTask#MAX_CHILDREN}) reports its parent's id. A JOIN_OR
-   * self-edge is kept: it tells that the task itself satisfied its OR group.
+   * when an inline child (a stream subtask) reports its parent's id, or two members of one summary
+   * task complete each other. A JOIN_OR self-edge is kept: it tells that the task itself satisfied
+   * its OR group.
    */
   public void emitEdge(int fromTaskId, int toTaskId, byte kind) {
     if (fromTaskId == toTaskId && kind != LogicalTaskSink.JOIN_OR) {

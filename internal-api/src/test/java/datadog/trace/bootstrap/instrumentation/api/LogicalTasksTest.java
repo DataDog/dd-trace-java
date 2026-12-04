@@ -226,7 +226,7 @@ class LogicalTasksTest {
   }
 
   @Test
-  void childrenBeyondTheCapRunInline() {
+  void childrenBeyondTheCapShareOneSummaryTask() {
     LogicalTraceState state = trace(10_000);
     LogicalTask parent = state.rootTask();
     for (int i = 0; i < LogicalTask.MAX_CHILDREN; i++) {
@@ -235,12 +235,19 @@ class LogicalTasksTest {
       assertFalse(child.isInline(), "child " + i + " is under the cap");
     }
     LogicalTask overCap = LogicalTask.pendingChild(parent, 0);
+    LogicalTask another = LogicalTask.pendingChild(parent, 0);
 
     overCap.resolve("child");
+    another.resolve("child");
 
-    assertTrue(overCap.isInline());
-    assertEquals(parent.id(), overCap.id());
-    assertEquals(LogicalTask.MAX_CHILDREN, sink.edges.size());
+    assertFalse(overCap.isInline());
+    int summaryId = LogicalTask.MAX_CHILDREN + 2;
+    assertEquals(summaryId, overCap.id(), "after the root and the recorded children");
+    assertEquals(summaryId, another.id());
+    assertEquals(LogicalTask.MAX_CHILDREN + 1, sink.edges.size(), "one FORK for the summary");
+    assertArrayEquals(
+        new long[] {LRS, parent.id(), summaryId, LogicalTaskSink.FORK},
+        sink.edges.get(LogicalTask.MAX_CHILDREN));
   }
 
   @Test

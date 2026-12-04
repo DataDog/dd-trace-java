@@ -534,6 +534,14 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_BACKPRESSURE_SA
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_BACKPRESSURE_SAMPLING_ENABLED_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET_DEFAULT;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET_EXTRA_CHUNK;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET_EXTRA_CHUNK_DEFAULT;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET_EXTRA_RATE;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET_EXTRA_RATE_DEFAULT;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET_MAX;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET_MAX_DEFAULT;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_COALESCE_SEGMENTS;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_COALESCE_SEGMENTS_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_INLINE_DETACHED_ACTIVATIONS;
@@ -1159,7 +1167,11 @@ public class Config {
   private final boolean profilingCpaEnabled;
   private final double profilingCpaSampleRate;
   private final int profilingCpaBudget;
+  private final int profilingCpaBudgetMax;
+  private final int profilingCpaBudgetExtraRate;
+  private final int profilingCpaBudgetExtraChunk;
   private final int profilingCpaTtl;
+  private final boolean profilingCpaCoalesceSegments;
   private final boolean profilingCpaInlineDetachedActivations;
   private final boolean profilingCpaReuseResubmittedTasks;
 
@@ -2644,7 +2656,18 @@ public class Config {
         configProvider.getDouble(PROFILING_CPA_SAMPLE_RATE, PROFILING_CPA_SAMPLE_RATE_DEFAULT);
     profilingCpaBudget =
         configProvider.getInteger(PROFILING_CPA_BUDGET, PROFILING_CPA_BUDGET_DEFAULT);
+    profilingCpaBudgetMax =
+        configProvider.getInteger(PROFILING_CPA_BUDGET_MAX, PROFILING_CPA_BUDGET_MAX_DEFAULT);
+    profilingCpaBudgetExtraRate =
+        configProvider.getInteger(
+            PROFILING_CPA_BUDGET_EXTRA_RATE, PROFILING_CPA_BUDGET_EXTRA_RATE_DEFAULT);
+    profilingCpaBudgetExtraChunk =
+        configProvider.getInteger(
+            PROFILING_CPA_BUDGET_EXTRA_CHUNK, PROFILING_CPA_BUDGET_EXTRA_CHUNK_DEFAULT);
     profilingCpaTtl = configProvider.getInteger(PROFILING_CPA_TTL, PROFILING_CPA_TTL_DEFAULT);
+    profilingCpaCoalesceSegments =
+        configProvider.getBoolean(
+            PROFILING_CPA_COALESCE_SEGMENTS, PROFILING_CPA_COALESCE_SEGMENTS_DEFAULT);
     profilingCpaInlineDetachedActivations =
         configProvider.getBoolean(
             PROFILING_CPA_INLINE_DETACHED_ACTIVATIONS,
@@ -4433,9 +4456,31 @@ public class Config {
     return profilingCpaBudget;
   }
 
+  /**
+   * Most CPA events one running trace may emit with extra budget; see {@link
+   * #getProfilingCpaBudget}.
+   */
+  public int getProfilingCpaBudgetMax() {
+    return profilingCpaBudgetMax;
+  }
+
+  /** CPA events per second the JVM's running traces may draw as extra budget, 0 for none. */
+  public int getProfilingCpaBudgetExtraRate() {
+    return profilingCpaBudgetExtraRate;
+  }
+
+  /** CPA events a running trace draws at once from the extra budget. */
+  public int getProfilingCpaBudgetExtraChunk() {
+    return profilingCpaBudgetExtraChunk;
+  }
+
   /** CPA per-trace time-to-live, in seconds. */
   public int getProfilingCpaTtl() {
     return profilingCpaTtl;
+  }
+
+  public boolean isProfilingCpaCoalesceSegments() {
+    return profilingCpaCoalesceSegments;
   }
 
   public boolean isProfilingCpaInlineDetachedActivations() {
@@ -7207,8 +7252,16 @@ public class Config {
         + profilingCpaSampleRate
         + ", profilingCpaBudget="
         + profilingCpaBudget
+        + ", profilingCpaBudgetMax="
+        + profilingCpaBudgetMax
+        + ", profilingCpaBudgetExtraRate="
+        + profilingCpaBudgetExtraRate
+        + ", profilingCpaBudgetExtraChunk="
+        + profilingCpaBudgetExtraChunk
         + ", profilingCpaTtl="
         + profilingCpaTtl
+        + ", profilingCpaCoalesceSegments="
+        + profilingCpaCoalesceSegments
         + ", profilingCpaInlineDetachedActivations="
         + profilingCpaInlineDetachedActivations
         + ", profilingCpaReuseResubmittedTasks="
