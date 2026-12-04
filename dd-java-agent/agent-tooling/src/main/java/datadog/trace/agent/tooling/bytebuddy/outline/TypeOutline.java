@@ -93,7 +93,7 @@ final class TypeOutline extends WithName {
    */
   boolean visitPendingFields(BitSet matcherIds, BitSet memo, OutlineMembers.Visitor visitor) {
     ClassOutline outline = pendingMembers;
-    if (null == outline || null != members) {
+    if (outline == null || members != null) {
       return false;
     }
     datadog.instrument.classmatch.FieldOutline[] fields = outline.fields;
@@ -113,7 +113,7 @@ final class TypeOutline extends WithName {
    */
   boolean visitPendingMethods(BitSet matcherIds, BitSet memo, OutlineMembers.Visitor visitor) {
     ClassOutline outline = pendingMembers;
-    if (null == outline || null != members) {
+    if (outline == null || members != null) {
       return false;
     }
     datadog.instrument.classmatch.MethodOutline[] methods = outline.methods;
