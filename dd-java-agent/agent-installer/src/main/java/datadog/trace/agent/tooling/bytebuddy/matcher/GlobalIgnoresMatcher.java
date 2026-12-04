@@ -2,6 +2,7 @@ package datadog.trace.agent.tooling.bytebuddy.matcher;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.incompatibleClassLoader;
 
+import datadog.trace.agent.tooling.jit.stream.StreamFusionTransformer;
 import java.security.ProtectionDomain;
 import net.bytebuddy.agent.builder.AgentBuilder;
 import net.bytebuddy.description.type.TypeDescription;
@@ -36,6 +37,8 @@ public class GlobalIgnoresMatcher implements AgentBuilder.RawMatcher {
         || CustomExcludes.isExcluded(name)
         || CodeSourceExcludes.isExcluded(protectionDomain)
         || ProxyClassIgnores.isIgnored(name)
+        // stream fusion's generated sites stand in for JDK stream code, which nothing instruments
+        || name.contains(StreamFusionTransformer.SITE_MARKER)
         || incompatibleClassLoader(classLoader);
   }
 

@@ -111,6 +111,14 @@ class StreamFusionTransformerTest {
   }
 
   @Test
+  void generatedSiteClassesAreNeverRewritten() throws Exception {
+    TransformingClassLoader loader = new TransformingClassLoader();
+    byte[] bytes = loader.read(FIXTURES + "Cases");
+    String siteName = "streamfusion/fixtures/Cases" + StreamFusionTransformer.SITE_MARKER + "1";
+    assertEquals(null, loader.transformer.transform(loader, siteName, null, null, bytes));
+  }
+
+  @Test
   void trustedSourcesAreFusedNotWrapped() {
     java.util.Map<Integer, Integer> hash = new java.util.HashMap<>();
     java.util.Map<Integer, Integer> linked = new java.util.LinkedHashMap<>();

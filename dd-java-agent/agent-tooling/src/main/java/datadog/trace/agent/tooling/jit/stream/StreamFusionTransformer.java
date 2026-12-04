@@ -76,6 +76,13 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
     "java/", "jdk/", "sun/", "com/sun/", "datadog/", "com/datadog/", "net/bytebuddy/"
   };
 
+  /**
+   * Part of every generated site class name ({@code <caller>$$DDStreamFuse$<id>}). Site classes are
+   * never rewritten by this transformer, and {@code GlobalIgnoresMatcher} keeps every other
+   * instrumentation off them, so they expose nothing the JDK code they replace wouldn't.
+   */
+  public static final String SITE_MARKER = "$$DDStreamFuse$";
+
   static int nextSiteId() {
     return SITE_IDS.incrementAndGet();
   }
@@ -87,8 +94,12 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
       Class<?> classBeingRedefined,
       ProtectionDomain protectionDomain,
       byte[] bytes) {
-    if (null == name || null == loader || null != classBeingRedefined || isExcluded(name)) {
-      return null;
+    if (null == name
+        || null == loader
+        || null != classBeingRedefined
+        || isExcluded(name)
+        || name.contains(SITE_MARKER)) {
+      return null; // never rewrite the site classes this transformer generates
     }
     if (!mayCallTerminal(bytes)) {
       return null; // cheap pre-check before parsing the class

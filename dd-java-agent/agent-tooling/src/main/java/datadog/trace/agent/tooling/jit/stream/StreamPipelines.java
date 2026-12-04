@@ -283,7 +283,7 @@ final class StreamPipelines {
     }
     // 3. terminal: invokedynamic linked to a hidden class generated for this site.
     int id = StreamFusionTransformer.nextSiteId();
-    String siteName = cn.name + "$$DDStreamFuse$" + id;
+    String siteName = cn.name + StreamFusionTransformer.SITE_MARKER + id;
     byte[] site = StreamSiteGenerator.generate(siteName, m.shape);
     pending.add(new PendingSite(id, siteName.replace('/', '.'), site));
     Handle bsm =
