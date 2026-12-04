@@ -62,13 +62,20 @@ public final class RedissonInstrumentation extends InstrumenterModule.Tracing
 
     // Lives in this module, rather than its own, so muzzle limits it to the same versions.
     // Gated on its own switch, read once here rather than in the advice.
-    InstrumenterConfig config = InstrumenterConfig.get();
-    if (config.isIntegrationEnabled(
-        singletonList("redis-pool-validation"), config.isIntegrationsEnabled())) {
+    if (poolValidationEnabled()) {
       transformer.applyAdvice(
           named("sendPing").and(isDeclaredBy(named(PING_CONNECTION_HANDLER))),
           RedissonInstrumentation.class.getName() + "$MutePingAdvice");
     }
+  }
+
+  /**
+   * The pool-validation switch: an explicit setting wins, so turning it off holds even when {@code
+   * redisson} is enabled explicitly; unset, it follows {@code redisson}, which this module needs.
+   */
+  static boolean poolValidationEnabled() {
+    return InstrumenterConfig.get()
+        .isIntegrationEnabled(singletonList("redis-pool-validation"), true);
   }
 
   /**
