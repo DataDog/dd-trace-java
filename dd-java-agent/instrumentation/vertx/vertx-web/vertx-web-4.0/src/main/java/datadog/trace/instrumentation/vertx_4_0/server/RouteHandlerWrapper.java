@@ -136,13 +136,14 @@ public class RouteHandlerWrapper implements Handler<RoutingContext> {
   private void tagNormalizedRoute(final RoutingContext routingContext, final AgentSpan span) {
     try {
       final String declared = declaredPaths.get(routingContext.currentRoute());
+      final String mountPoint = routingContext.mountPoint();
       VertxNormalizedRoute.tag(
           span,
           declared,
           VertxNormalizedRoute.vertx4Grammar(),
-          routingContext.mountPoint(),
+          mountPoint,
           routingContext.normalizedPath(),
-          routingContext.pathParams());
+          VertxNormalizedRoute.usesPathParams(mountPoint) ? routingContext.pathParams() : null);
     } catch (Throwable t) {
       log.debug("Failed to collect the Vert.x normalized route", t);
     }

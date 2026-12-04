@@ -63,7 +63,8 @@ public final class VertxNormalizedRoute {
    * @param mountPoint {@code RoutingContext.mountPoint()}, null at the top level
    * @param normalizedPath {@code RoutingContext.normalisedPath()} (3.x) or {@code normalizedPath()}
    *     (4.x, 5.x): the full request path, mount included
-   * @param pathParams {@code RoutingContext.pathParams()}
+   * @param pathParams {@code RoutingContext.pathParams()}, read only when {@link
+   *     #usesPathParams(String)}; may be null otherwise
    */
   public static void tag(
       AgentSpan span,
@@ -90,6 +91,15 @@ public final class VertxNormalizedRoute {
     } catch (Throwable t) {
       log.debug("Failed to set the Vert.x normalized route tag", t);
     }
+  }
+
+  /**
+   * Whether {@link #tag} reads the path params for this mount point: only under a non-root mount,
+   * so callers skip {@code RoutingContext.pathParams()} (which allocates its map on Vert.x 4)
+   * otherwise.
+   */
+  public static boolean usesPathParams(String mountPoint) {
+    return !isRootMount(mountPoint);
   }
 
   /** Same computation as {@link #tag}; returns the rendered route, or null when there is no tag. */

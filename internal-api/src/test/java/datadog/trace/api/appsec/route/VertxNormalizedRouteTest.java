@@ -128,6 +128,18 @@ class VertxNormalizedRouteTest {
         RoutePresence.UNKNOWN, resolver.presenceOf(RoutePart.group(RoutePart.literal("a"))));
   }
 
+  @TableTest({
+    "Scenario    | Mount   | Uses ",
+    "no mount    |         | false",
+    "empty mount | ''      | false",
+    "root mount  | '/'     | false",
+    "sub mount   | '/sub/' | true ",
+    "no slash    | '/sub'  | true "
+  })
+  void readsPathParamsOnlyUnderANonRootMount(String mount, boolean uses) {
+    assertEquals(uses, VertxNormalizedRoute.usesPathParams(mount));
+  }
+
   @Test
   void vertx4GrammarDefaultsToDefault() {
     assertEquals(Grammar.DEFAULT, VertxNormalizedRoute.vertx4Grammar());
