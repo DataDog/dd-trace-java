@@ -1,5 +1,6 @@
 package completablefuture;
 
+import static datadog.trace.agent.test.scopediag.ScopeDiagnosticsCheck.ACTIVATE_AFTER_RESOLVE;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
@@ -16,6 +17,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.agent.test.scopediag.TrackScopeContinuations;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
@@ -310,6 +312,11 @@ class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest
   }
 
   @Test
+  @TrackScopeContinuations(
+      disabledChecks = ACTIVATE_AFTER_RESOLVE,
+      reason =
+          "dd-trace's designed relay race: two threads fire the same allOf relay and the loser's"
+              + " resume is a no-op")
   void allOfOverTheChildCapJoinsTheSummaryTaskOncePerInputTask() throws Exception {
     int inputs = 300; // the task starting them records 256 children, the other 44 share a summary
     CountDownLatch release = new CountDownLatch(1);
@@ -851,6 +858,11 @@ class CompletableFutureLogicalTaskForkedTest extends AbstractInstrumentationTest
   }
 
   @Test
+  @TrackScopeContinuations(
+      disabledChecks = ACTIVATE_AFTER_RESOLVE,
+      reason =
+          "dd-trace's designed relay race: two threads fire the same allOf relay and the loser's"
+              + " resume is a no-op")
   void fanOutPastTheChildCapEmitsNoSelfEdge() throws Exception {
     CountDownLatch release = new CountDownLatch(1);
 
