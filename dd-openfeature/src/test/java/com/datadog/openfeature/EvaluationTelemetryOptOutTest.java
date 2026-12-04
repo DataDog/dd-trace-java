@@ -54,7 +54,12 @@ import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.metrics.LongCounter;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanContext;
+import io.opentelemetry.api.trace.TraceFlags;
+import io.opentelemetry.api.trace.TraceState;
 import io.opentelemetry.context.Context;
+import io.opentelemetry.context.Scope;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.util.HashMap;
@@ -98,6 +103,8 @@ class EvaluationTelemetryOptOutTest {
   private final List<ExposureEvent> exposures = new CopyOnWriteArrayList<>();
   private final List<ExposureHook.Evaluation> customerEvaluations = new CopyOnWriteArrayList<>();
   private final AtomicInteger metrics = new AtomicInteger();
+  private final AtomicInteger ambientContextMetrics = new AtomicInteger();
+  private final AtomicInteger rootContextMetrics = new AtomicInteger();
   private final ExposureDeduplicationCache exposureCache = new ExposureDeduplicationCache();
   private final SpanEnricher spanEnricher =
       new SpanEnricher() {
@@ -133,10 +140,18 @@ class EvaluationTelemetryOptOutTest {
             .setDescription("Number of feature flag evaluations")
             .build())
         .thenReturn(counter);
-    doAnswer(invocation -> this.metrics.incrementAndGet())
+    doAnswer(
+            invocation -> {
+              this.metrics.incrementAndGet();
+              return this.ambientContextMetrics.incrementAndGet();
+            })
         .when(counter)
         .add(eq(1L), any(Attributes.class));
-    doAnswer(invocation -> this.metrics.incrementAndGet())
+    doAnswer(
+            invocation -> {
+              this.metrics.incrementAndGet();
+              return this.rootContextMetrics.incrementAndGet();
+            })
         .when(counter)
         .add(eq(1L), any(Attributes.class), eq(Context.root()));
     GlobalOpenTelemetry.set(otel);
@@ -428,11 +443,15 @@ class EvaluationTelemetryOptOutTest {
           }
         });
 
-    final FlagEvaluationDetails<Integer> details =
-        this.client.getIntegerDetails("flag", 0, invocationContext);
+    final FlagEvaluationDetails<Integer> details;
+    try (Scope ignored = sampledSpanContext().makeCurrent()) {
+      details = this.client.getIntegerDetails("flag", 0, invocationContext);
+    }
 
     assertNull(details.getErrorCode());
     assertTelemetryCounts(0);
+    assertEquals(0, this.ambientContextMetrics.get());
+    assertEquals(1, this.rootContextMetrics.get());
     assertEquals(1, this.exposures.size());
   }
 
@@ -451,11 +470,15 @@ class EvaluationTelemetryOptOutTest {
           }
         });
 
-    final FlagEvaluationDetails<Integer> details =
-        this.client.getIntegerDetails("flag", 0, invocationContext);
+    final FlagEvaluationDetails<Integer> details;
+    try (Scope ignored = sampledSpanContext().makeCurrent()) {
+      details = this.client.getIntegerDetails("flag", 0, invocationContext);
+    }
 
     assertNull(details.getErrorCode());
     assertTelemetryCounts(0);
+    assertEquals(0, this.ambientContextMetrics.get());
+    assertEquals(1, this.rootContextMetrics.get());
     assertEquals(1, this.exposures.size());
   }
 
@@ -800,6 +823,17 @@ class EvaluationTelemetryOptOutTest {
   private static EvaluationContext context(final String subject, final Value optOut) {
     return new MutableContext(
         subject, optOut == null ? emptyMap() : singletonMap(PARAMETER, optOut));
+  }
+
+  private static Context sampledSpanContext() {
+    return Context.root()
+        .with(
+            Span.wrap(
+                SpanContext.create(
+                    "0123456789abcdef0123456789abcdef",
+                    "0123456789abcdef",
+                    TraceFlags.getSampled(),
+                    TraceState.getDefault())));
   }
 
   private Object exposureAttribute(final int index) {

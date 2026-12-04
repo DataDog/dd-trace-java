@@ -145,7 +145,9 @@ final class CompositeProviderHook implements Hook<Object> {
     final boolean optedOut = this.optOutEnabled && optedOutAtFinal(context);
     // Make the final effective decision available to always-running aggregate telemetry hooks so
     // they can avoid trace-correlated exemplars without re-reading a mutable evaluation context.
-    context.getHookData().set(OPT_OUT_DECISION, optedOut);
+    if (this.optOutEnabled) {
+      context.getHookData().set(OPT_OUT_DECISION, optedOut);
+    }
     final Hook<Object>[] hooks = this.hooks;
     for (int i = 0; i < hooks.length; i++) {
       final Hook<Object> hook = hooks[i];
