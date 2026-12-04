@@ -17,6 +17,18 @@ import org.junit.jupiter.api.extension.ExtendWith;
 class JvmInfoFactoryImplTest {
 
   @Test
+  void testJvmInfoIsRetrieved() {
+    // given
+    Path currentJvmExecutable = currentJvmExecutable();
+
+    // when
+    JvmInfo jvmInfo = JvmInfoFactoryImpl.doGetJvmInfo(currentJvmExecutable);
+
+    // then
+    assertEquals(JvmInfo.CURRENT_JVM, jvmInfo);
+  }
+
+  @Test
   void appliesRuntimeTagOverridesToForkedJvmInfo() {
     JvmInfo currentJvm = JvmInfo.CURRENT_JVM;
     WithConfigExtension.injectSysConfig(

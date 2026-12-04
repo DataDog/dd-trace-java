@@ -229,6 +229,11 @@ that reproduced the failure and normal JIT execution.
 
 ## Tests that use containers
 
+Apply `dd-trace-java.testcontainers` to projects running container-backed tests.
+
+This plugin auto-detect the current docker context and propagates it to test tasks
+so Testcontainers can pick it up.
+
 > [!IMPORTANT]
 > Don't use image name in Test Container constructors like `new CassandraContainer("cassandra:4")`,
 > or `new GenericContainer("icr.io/appcafe/websphere-traditional:latest")`. Image tags can change.
