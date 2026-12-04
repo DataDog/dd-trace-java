@@ -1,4 +1,4 @@
-package datadog.config.internal;
+package datadog.config.test;
 
 import datadog.config.ConfigOrigin;
 import datadog.config.ConfigReporter;
@@ -9,15 +9,15 @@ import java.util.TreeMap;
 import javax.annotation.Nullable;
 
 /**
- * A reporter that records each report as a line: name, sequence id, origin and value, then the
- * config id and {@code sensitive} when present. Maps are rendered with sorted keys.
+ * A reporter that records each report as a line: the key, the sequence id, the origin and the
+ * value, then the configuration id and {@code sensitive} when present, such as {@code DD_SITE 2
+ * CODE datad0g.com}. Maps are rendered with sorted keys. Thread-safe.
  */
-public final class RecordingReporter implements ConfigReporter {
-  /** The recorded reports, in reception order. */
-  public final List<String> reports = new ArrayList<>();
+public final class RecordingConfigReporter implements ConfigReporter {
+  private final List<String> reports = new ArrayList<>();
 
   @Override
-  public void report(
+  public synchronized void report(
       String name,
       @Nullable Object value,
       ConfigOrigin origin,
@@ -34,5 +34,14 @@ public final class RecordingReporter implements ConfigReporter {
       report.append(" sensitive");
     }
     this.reports.add(report.toString());
+  }
+
+  /**
+   * Returns the recorded reports.
+   *
+   * @return a copy of the reports, in reception order
+   */
+  public synchronized List<String> reports() {
+    return new ArrayList<>(this.reports);
   }
 }
