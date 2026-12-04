@@ -68,8 +68,8 @@ public final class VertxNormalizedRoute {
    * @param mountPoint {@code RoutingContext.mountPoint()}, null at the top level
    * @param normalizedPath {@code RoutingContext.normalisedPath()} (3.x) or {@code normalizedPath()}
    *     (4.x, 5.x): the full request path, mount included
-   * @param pathParams {@code RoutingContext.pathParams()}, read only when {@link
-   *     #usesPathParams(String)}; may be null otherwise
+   * @param pathParams {@code RoutingContext.pathParams()}; required when {@link
+   *     #usesPathParams(String)} (null then gives no tag), may be null otherwise
    */
   public static void tag(
       AgentSpan span,
@@ -143,9 +143,9 @@ public final class VertxNormalizedRoute {
    * point holds request values. A mount with parameters returns the concrete matched prefix and
    * shares its {@code pathParams()} with the sub-router, so a bound parameter that the route does
    * not declare means a parameter mount (conservative: a middleware route may also have left it). A
-   * root mount ({@code /}) never holds request values, so it skips that check. A mount point with
-   * an encoded {@code /} gives no tag either: the prefix is rendered decoded, which would turn it
-   * into a separator.
+   * root mount ({@code /}) never holds request values, so it skips that check; under any other
+   * mount unknown params ({@code null}) give no tag. A mount point with an encoded {@code /} gives
+   * no tag either: the prefix is rendered decoded, which would turn it into a separator.
    */
   private static RouteTemplate template(
       String declaredPath, Grammar grammar, String mountPoint, Map<String, String> pathParams) {
@@ -153,7 +153,11 @@ public final class VertxNormalizedRoute {
     if (!template.isExpressible() || hasEncodedSlash(mountPoint)) {
       return null;
     }
-    if (pathParams != null && !isRootMount(mountPoint)) {
+    if (!isRootMount(mountPoint)) {
+      if (pathParams == null) {
+        // the bound params are required to tell a parameter mount apart: fail closed
+        return null;
+      }
       for (String name : pathParams.keySet()) {
         if (!REST_PARAM.equals(name)
             && !VertxRouteParser.declaresParam(declaredPath, name, grammar)) {
