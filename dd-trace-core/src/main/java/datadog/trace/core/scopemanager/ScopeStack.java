@@ -33,6 +33,8 @@ final class ScopeStack {
   private LogicalTask openSegment;
   private long openSegmentStartTicks;
   private long openSegmentSpanId;
+  // the open segment is the root credited by fallback: see LogicalTasks.isRootFallback
+  private boolean openSegmentRootFallback;
   private int profilerTaskId;
   // the task blocked in a future wait on this stack: its segment stays closed until the wait ends
   private LogicalTask waitingTask;
@@ -208,6 +210,8 @@ final class ScopeStack {
       openSegment = segment;
       openSegmentStartTicks = now;
       openSegmentSpanId = 0;
+      openSegmentRootFallback =
+          segment != null && LogicalTasks.isRootFallback(scope.context, segment);
       if (segment != null) {
         AgentSpan span = scope.span();
         openSegmentSpanId = span != null ? span.getSpanId() : 0;
@@ -279,7 +283,8 @@ final class ScopeStack {
         || parkTicks <= openSegmentStartTicks) {
       return;
     }
-    waiting.emitSegment(openSegmentSpanId, openSegmentStartTicks, parkTicks);
+    waiting.emitSegment(
+        openSegmentSpanId, openSegmentStartTicks, parkTicks, openSegmentRootFallback);
     if (unparker != null) {
       LogicalTasks.emitWakeEdge(unparker, waiting);
     }
@@ -316,7 +321,8 @@ final class ScopeStack {
     }
     call.trace().emitEdge(call.id(), caller.id(), LogicalTaskSink.COMPLETE);
     if (openSegmentStartTicks < call.forkTicks()) {
-      segment.emitSegment(openSegmentSpanId, openSegmentStartTicks, call.forkTicks());
+      segment.emitSegment(
+          openSegmentSpanId, openSegmentStartTicks, call.forkTicks(), openSegmentRootFallback);
     }
     // the caller runs again from here: the gap before it is the call's window
     openSegmentStartTicks = engine.currentTicks();
@@ -453,7 +459,8 @@ final class ScopeStack {
 
   private void endOpenSegment(long endTicks) {
     if (openSegment != null) {
-      openSegment.emitSegment(openSegmentSpanId, openSegmentStartTicks, endTicks);
+      openSegment.emitSegment(
+          openSegmentSpanId, openSegmentStartTicks, endTicks, openSegmentRootFallback);
       openSegment = null;
     }
   }

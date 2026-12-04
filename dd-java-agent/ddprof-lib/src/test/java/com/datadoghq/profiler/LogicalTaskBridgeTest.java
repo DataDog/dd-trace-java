@@ -101,6 +101,12 @@ class LogicalTaskBridgeTest {
           "public final class JavaProfiler {\n",
           "public final class JavaProfiler {\n  static final byte FLAG_BUDGET_EXHAUSTED = 4;\n");
 
+  // LINKED_PROFILER plus the constant a ddprof that accepts the root-fallback flag declares
+  private static final String ROOT_FALLBACK_PROFILER =
+      LINKED_PROFILER.replace(
+          "public final class JavaProfiler {\n",
+          "public final class JavaProfiler {\n  static final byte FLAG_ROOT_FALLBACK = 8;\n");
+
   @TempDir Path tempDir;
 
   @Test
@@ -309,6 +315,34 @@ class LogicalTaskBridgeTest {
     }
   }
 
+  @Test
+  void segmentKeepsTheRootFallbackFlagForADdprofThatDeclaresIt() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(ROOT_FALLBACK_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      recordLogicalTask(bridge, (byte) (2 | 8));
+
+      assertEquals(
+          java.util.Collections.singletonList("11/12/3/a.B$$Lambda/cpu-intensive-/4/5/6/10"),
+          calls(loader));
+    }
+  }
+
+  @Test
+  void segmentLosesTheRootFallbackFlagForADdprofThatLacksIt() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(LINKED_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      recordLogicalTask(bridge, (byte) (2 | 8));
+
+      assertEquals(
+          java.util.Collections.singletonList("11/12/3/a.B$$Lambda/cpu-intensive-/4/5/6/2"),
+          calls(loader),
+          "an older ddprof throws on the bit, which would disable the bridge");
+      assertEquals(true, invoke(bridge, "isSupported"));
+    }
+  }
+
   private static void recordRootAnchor(Object bridge, boolean budgetExhausted, long truncatedAt)
       throws Exception {
     bridge
@@ -383,6 +417,10 @@ class LogicalTaskBridgeTest {
   }
 
   private static void recordLogicalTask(Object bridge) throws Exception {
+    recordLogicalTask(bridge, (byte) 3);
+  }
+
+  private static void recordLogicalTask(Object bridge, byte flags) throws Exception {
     bridge
         .getClass()
         .getMethod(
@@ -396,7 +434,7 @@ class LogicalTaskBridgeTest {
             long.class,
             long.class,
             byte.class)
-        .invoke(bridge, 11L, 12L, 3, "a.B$$Lambda", "cpu-intensive-", 4L, 5L, 6L, (byte) 3);
+        .invoke(bridge, 11L, 12L, 3, "a.B$$Lambda", "cpu-intensive-", 4L, 5L, 6L, flags);
   }
 
   private static void recordLogicalEdge(Object bridge) throws Exception {

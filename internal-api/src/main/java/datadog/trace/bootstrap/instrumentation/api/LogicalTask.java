@@ -456,6 +456,14 @@ public final class LogicalTask {
    * unknown readiness is sent as 0 without {@link LogicalTaskSink#READY_KNOWN}.
    */
   public void emitSegment(long spanId, long startTicks, long endTicks) {
+    emitSegment(spanId, startTicks, endTicks, false);
+  }
+
+  /**
+   * Emits one active segment like {@link #emitSegment(long, long, long)}; {@code rootFallback} adds
+   * {@link LogicalTaskSink#ROOT_FALLBACK}, see {@link LogicalTasks#isRootFallback}.
+   */
+  public void emitSegment(long spanId, long startTicks, long endTicks, boolean rootFallback) {
     if (!ownsSegments()) {
       return;
     }
@@ -480,7 +488,9 @@ public final class LogicalTask {
         known ? ready : 0,
         startTicks,
         endTicks,
-        known ? LogicalTaskSink.READY_KNOWN : 0);
+        (byte)
+            ((known ? LogicalTaskSink.READY_KNOWN : 0)
+                | (rootFallback ? LogicalTaskSink.ROOT_FALLBACK : 0)));
   }
 
   /**

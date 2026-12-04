@@ -472,6 +472,21 @@ public final class LogicalTasks implements LogicalTaskApi {
     return task != null && task.trace == trace ? task : trace.rootTask;
   }
 
+  /**
+   * Whether the calling thread running {@code segment} in {@code context} credits it to the root by
+   * {@link #taskIn}'s fallback: the root task, reached because {@code context} names no task of its
+   * trace, on a thread other than the one that started the root span. The root's own thread runs it
+   * without a task key by design. Allocation-free, for the thread that opens a segment.
+   */
+  public static boolean isRootFallback(Context context, LogicalTask segment) {
+    LogicalTraceState trace = segment.trace;
+    if (segment != trace.rootTask || Thread.currentThread().getId() == trace.rootThreadId) {
+      return false;
+    }
+    LogicalTask named = context.get(LogicalTask.CONTEXT_KEY);
+    return named == null || named.trace != trace;
+  }
+
   @Nullable
   public static LogicalTraceState traceOf(Context context) {
     AgentSpan span = AgentSpan.fromContext(context);

@@ -57,11 +57,16 @@ public final class LogicalTaskBridge {
   private static final byte FLAG_ANCHOR = 1;
   private static final byte FLAG_READY_KNOWN = 2;
   private static final byte FLAG_BUDGET_EXHAUSTED = 4;
+  private static final byte FLAG_ROOT_FALLBACK = 8;
   private static final int ROOT_TASK_ID = 1;
 
   // a ddprof that accepts the flag declares this constant; an older one rejects an anchor with it
   private static final boolean BUDGET_FLAG_SUPPORTED =
       declaresField(JavaProfiler.class, "FLAG_BUDGET_EXHAUSTED");
+
+  // a ddprof that accepts the flag declares this constant; an older one rejects a segment with it
+  private static final boolean ROOT_FALLBACK_FLAG_SUPPORTED =
+      declaresField(JavaProfiler.class, "FLAG_ROOT_FALLBACK");
 
   // the native library is loaded once per JVM, so one linkage failure disables every bridge
   private static volatile boolean linkageFailed;
@@ -143,7 +148,8 @@ public final class LogicalTaskBridge {
 
   /**
    * Records one active segment of a logical task; {@code flags} bit 0 marks the root's lifetime
-   * anchor instead, bit 1 that {@code readyTicks} is known.
+   * anchor instead, bit 1 that {@code readyTicks} is known, bit 3 a root segment credited by
+   * fallback, dropped if the loaded ddprof lacks it.
    */
   public void recordLogicalTask(
       long localRootSpanId,
@@ -157,6 +163,9 @@ public final class LogicalTaskBridge {
       byte flags) {
     if (!isSupported()) {
       return;
+    }
+    if (!ROOT_FALLBACK_FLAG_SUPPORTED) {
+      flags &= ~FLAG_ROOT_FALLBACK;
     }
     try {
       RECORD_LOGICAL_TASK.invokeExact(

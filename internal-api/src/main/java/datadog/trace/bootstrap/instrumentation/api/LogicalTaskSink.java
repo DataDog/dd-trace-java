@@ -29,6 +29,13 @@ public interface LogicalTaskSink {
    */
   byte BUDGET_EXHAUSTED = 4;
 
+  /**
+   * {@code LogicalTask.flags}, on a segment of the root task: it ran in a context naming no task of
+   * the trace, on a thread other than the one that started the root span, so it was credited to the
+   * root by fallback.
+   */
+  byte ROOT_FALLBACK = 8;
+
   /** Returns the profiler tick count that timestamps every CPA event. */
   long currentTicks();
 
@@ -51,7 +58,7 @@ public interface LogicalTaskSink {
    * Records one active segment of a logical task, attributed to the calling thread, or the root
    * task's {@link #ANCHOR}.
    *
-   * @param flags {@link #ANCHOR} and {@link #READY_KNOWN} bits
+   * @param flags {@link #ANCHOR}, {@link #READY_KNOWN} and {@link #ROOT_FALLBACK} bits
    */
   void recordLogicalTask(
       long localRootSpanId,

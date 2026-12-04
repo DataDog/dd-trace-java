@@ -137,6 +137,92 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
   }
 
   @Test
+  void rootSegmentOnTheThreadThatStartedTheRootCarriesNoFallbackFlag() {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    AgentSpan child = tracer.buildSpan("test", "child.op").start();
+    tracer.activateSpan(child).close();
+    scope.close();
+    child.finish();
+    root.finish();
+
+    List<TaskEvent> segments = sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID);
+    assertEquals(1, segments.size());
+    assertEquals(LogicalTaskSink.READY_KNOWN, segments.get(0).flags);
+  }
+
+  @Test
+  void rootSegmentOnAnotherThreadWithoutATaskKeyIsFlaggedRootFallback() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    AgentSpan child = tracer.buildSpan("test", "child.op").start();
+
+    runOnWorker(() -> tracer.activateSpan(root).close());
+    runOnWorker(OTHER_WORKER, () -> tracer.activateSpan(child).close());
+    scope.close();
+    child.finish();
+    root.finish();
+
+    byte fallback = LogicalTaskSink.READY_KNOWN | LogicalTaskSink.ROOT_FALLBACK;
+    List<TaskEvent> segments = sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID);
+    assertEquals(3, segments.size());
+    for (TaskEvent segment : segments) {
+      byte expected = segment.thread.equals(Thread.currentThread().getName()) ? 2 : fallback;
+      assertEquals(expected, segment.flags, "segment on " + segment.thread);
+    }
+    assertEquals(0, sink.anchors().get(0).flags & LogicalTaskSink.ROOT_FALLBACK);
+  }
+
+  @Test
+  void forkedTaskOnAnotherThreadIsNotFlaggedRootFallback() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    ContextContinuation continuation = scopeManager.capture(scopeManager.currentContext());
+    LogicalTasks.describe(continuation, new Work());
+
+    runOnWorker(() -> continuation.resume().close());
+    scope.close();
+    root.finish();
+
+    List<TaskEvent> segments = sink.segmentsOf(2);
+    assertEquals(1, segments.size());
+    assertEquals(LogicalTaskSink.READY_KNOWN, segments.get(0).flags);
+    assertEquals(asList(2, 0), sink.idsOn(WORKER));
+  }
+
+  @Test
+  void rootStartedInsideAnotherTraceTaskOnAnotherThreadIsFlaggedRootFallback() throws Exception {
+    AgentSpan rootA = tracer.buildSpan("test", "a.op").start();
+    ContextScope scopeA = tracer.activateSpan(rootA);
+    AgentSpan rootB = tracer.buildSpan("test", "b.op").ignoreActiveSpan().start();
+    ContextContinuation continuation = scopeManager.capture(scopeManager.currentContext());
+    LogicalTasks.describe(continuation, new Work());
+
+    runOnWorker(() -> {
+      try (ContextScope ignored = continuation.resume()) {
+        // the context still names trace A's task, which is not a task of B
+        tracer.activateSpan(rootB).close();
+      }
+    });
+    scopeA.close();
+    rootA.finish();
+    rootB.finish();
+
+    List<TaskEvent> segments = sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID);
+    TaskEvent ofB = null;
+    for (TaskEvent segment : segments) {
+      if (segment.localRootSpanId == rootB.getSpanId()) {
+        ofB = segment;
+      }
+    }
+    assertNotNull(ofB, "a root segment of trace B");
+    assertEquals(LogicalTaskSink.READY_KNOWN | LogicalTaskSink.ROOT_FALLBACK, ofB.flags);
+    for (TaskEvent segment : sink.segmentsOf(2)) {
+      assertEquals(LogicalTaskSink.READY_KNOWN, segment.flags, "trace A's task is by its key");
+    }
+  }
+
+  @Test
   void nestedTaskSplitsTheRootSegment() {
     AgentSpan root = tracer.buildSpan("test", "root.op").start();
     ContextScope scope = tracer.activateSpan(root);

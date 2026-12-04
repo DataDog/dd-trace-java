@@ -49,6 +49,9 @@ public final class LogicalTraceState {
   final long rootStartTicks;
   final LogicalTask rootTask;
 
+  /** Id of the thread that started the root span; the root task runs there without a fallback. */
+  final long rootThreadId = Thread.currentThread().getId();
+
   /** Inline view of the root, for activations that must not open a root segment. */
   private final LogicalTask rootInlineView;
 
