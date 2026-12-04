@@ -231,7 +231,7 @@ public final class StreamFusion {
    */
   private static boolean wrapsTrusted(Object wrapper) {
     MethodHandle wrapped = Wrapped.GETTER;
-    if (null == wrapped) {
+    if (wrapped == null) {
       return false; // no access to the wrapped collection: keep falling back
     }
     Object current = wrapper;
@@ -242,7 +242,7 @@ public final class StreamFusion {
       } catch (Throwable e) {
         return false;
       }
-      if (null == inner) {
+      if (inner == null) {
         return false;
       }
       Class<?> type = inner.getClass();
