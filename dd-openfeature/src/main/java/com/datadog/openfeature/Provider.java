@@ -129,7 +129,9 @@ public class Provider extends EventProvider implements Metadata {
     // up a hook context for each registered hook on every evaluation.
     final CompositeProviderHook.Builder hooks = new CompositeProviderHook.Builder();
     if (flagEvalMetricsHook != null) {
-      hooks.addTelemetry(flagEvalMetricsHook);
+      // Per-subject telemetry opt-out applies to identifiable evaluation telemetry, not the
+      // aggregate OpenTelemetry counter.
+      hooks.add(flagEvalMetricsHook);
     }
     // EVP flagevaluation hook: registered when evaluation telemetry is enabled; no-op when the
     // pipeline is absent (killswitch off or provider not initialized). The pipeline is resolved
@@ -538,9 +540,11 @@ public class Provider extends EventProvider implements Metadata {
      * Without an explicit option, the provider reads configuration at construction. Disabled by
      * default.
      *
-     * <p>Only boolean {@code true} suppresses new Datadog evaluation events, evaluation metrics,
-     * and automatic flag span enrichment. Missing or other values preserve telemetry. This does not
-     * change flag results, exposure logging, application hooks, or previously recorded data.
+     * <p>Only boolean {@code true} suppresses new Datadog evaluation events and automatic flag span
+     * enrichment. The aggregate OpenTelemetry evaluation metric remains active because it contains
+     * no subject identifiers or evaluation context; opted-out measurements do not carry
+     * trace-correlated exemplars. Missing or other values preserve telemetry. This does not change
+     * flag results, exposure logging, application hooks, or previously recorded data.
      *
      * <p>The attribute remains available for targeting and exposure reporting. Existing privacy and
      * reporting settings apply.

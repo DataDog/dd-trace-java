@@ -31,10 +31,10 @@ import org.slf4j.LoggerFactory;
  * the others. The hooks share this hook's {@link HookContext}, including its hook data, so any hook
  * data keys they use must be distinct.
  *
- * <p>It also gates the evaluation telemetry hooks on the {@code dd_evaluation_telemetry_opt_out}
- * context parameter, deciding once per evaluation for all of them. If reading that parameter throws
- * at the final stage, the telemetry hooks are skipped and the others still run, as they did when
- * each telemetry hook was gated separately.
+ * <p>It also gates the identifiable evaluation telemetry hooks on the {@code
+ * dd_evaluation_telemetry_opt_out} context parameter, deciding once per evaluation for all of them.
+ * If reading that parameter throws at the final stage, those hooks are skipped and the others still
+ * run, as they did when each identifiable telemetry hook was gated separately.
  */
 final class CompositeProviderHook implements Hook<Object> {
   private static final Logger log = LoggerFactory.getLogger(CompositeProviderHook.class);
@@ -70,7 +70,7 @@ final class CompositeProviderHook implements Hook<Object> {
     private final List<Boolean> telemetry = new ArrayList<>(5);
     private boolean optOutEnabled;
 
-    /** Adds an evaluation telemetry hook, which the opt-out skips when it is enabled. */
+    /** Adds an identifiable evaluation telemetry hook, which the opt-out skips when enabled. */
     Builder addTelemetry(final Hook<?> hook) {
       return add(hook, true);
     }
@@ -143,6 +143,11 @@ final class CompositeProviderHook implements Hook<Object> {
       final FlagEvaluationDetails<Object> details,
       final Map<String, Object> hints) {
     final boolean optedOut = this.optOutEnabled && optedOutAtFinal(context);
+    // Make the final effective decision available to always-running aggregate telemetry hooks so
+    // they can avoid trace-correlated exemplars without re-reading a mutable evaluation context.
+    if (this.optOutEnabled) {
+      context.getHookData().set(OPT_OUT_DECISION, optedOut);
+    }
     final Hook<Object>[] hooks = this.hooks;
     for (int i = 0; i < hooks.length; i++) {
       final Hook<Object> hook = hooks[i];
@@ -156,6 +161,11 @@ final class CompositeProviderHook implements Hook<Object> {
         log.error("Unhandled exception when running finallyAfter hook {}", hook.getClass(), e);
       }
     }
+  }
+
+  /** Whether the composite's final effective decision opted this evaluation out. */
+  static boolean optedOutDecision(final HookContext<?> context) {
+    return context != null && Boolean.TRUE.equals(context.getHookData().get(OPT_OUT_DECISION));
   }
 
   /**
