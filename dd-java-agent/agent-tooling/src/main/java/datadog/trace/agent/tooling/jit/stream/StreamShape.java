@@ -9,8 +9,7 @@ final class StreamShape {
   enum Kind {
     REF("java/util/stream/Stream"),
     INT("java/util/stream/IntStream"),
-    LONG("java/util/stream/LongStream"),
-    DOUBLE("java/util/stream/DoubleStream");
+    LONG("java/util/stream/LongStream");
     final String owner;
 
     Kind(String owner) {
@@ -56,14 +55,6 @@ final class StreamShape {
         "java/util/function/ToLongFunction",
         "applyAsLong",
         "(Ljava/lang/Object;)J"),
-    MAP_TO_DOUBLE(
-        Kind.REF,
-        "mapToDouble",
-        "(Ljava/util/function/ToDoubleFunction;)Ljava/util/stream/DoubleStream;",
-        Kind.DOUBLE,
-        "java/util/function/ToDoubleFunction",
-        "applyAsDouble",
-        "(Ljava/lang/Object;)D"),
     MAP_TO_OBJ(
         Kind.INT,
         "mapToObj",

@@ -15,7 +15,6 @@ import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -124,7 +123,9 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
       return null;
     }
 
-    // pass 1 (streaming): which methods call a stream terminal? only those get a tree
+    // pass 1 (streaming): which methods call both a fusable source and a stream terminal? only
+    // those
+    // get a tree
     Set<String> marked = new HashSet<>();
     ClassNode header = new ClassNode();
     reader.accept(
@@ -150,10 +151,21 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
               int access, String methodName, String descriptor, String signature, String[] e) {
             String key = methodName + descriptor;
             return new MethodVisitor(Opcodes.ASM9) {
+              boolean source;
+              boolean terminal;
+
               @Override
               public void visitMethodInsn(
                   int opcode, String owner, String insnName, String desc, boolean isInterface) {
-                if (isTerminal(owner, insnName)) {
+                terminal |= isTerminal(owner, insnName);
+                source |=
+                    StreamPipelines.isCollectionStream(opcode, owner, insnName, desc)
+                        || StreamPipelines.isStringChars(owner, insnName, desc);
+              }
+
+              @Override
+              public void visitEnd() {
+                if (source && terminal) {
                   marked.add(key);
                 }
               }
@@ -166,7 +178,7 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
     }
 
     // pass 2: trees for the marked methods only
-    Map<String, MethodNode> trees = new LinkedHashMap<>();
+    Map<String, MethodNode> trees = new HashMap<>();
     reader.accept(
         new ClassVisitor(Opcodes.ASM9) {
           @Override
@@ -184,6 +196,7 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
         ClassReader.SKIP_FRAMES);
 
     Map<String, MethodNode> rewritten = new HashMap<>();
+    FrameTypes types = new FrameTypes(loader);
     List<StreamPipelines.PendingSite> pending = new ArrayList<>();
     List<String> fusedSites = new ArrayList<>();
     int fused = 0;
@@ -195,7 +208,7 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
       if (count == 0) {
         continue;
       }
-      MethodNode framed = withFrames(header, method, loader);
+      MethodNode framed = withFrames(header, method, types);
       if (framed == null) {
         log.debug(
             "Stream fusion skipped {}.{}: a type for its frames can't be resolved",
@@ -323,7 +336,7 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
    * Computes frames and maxs for one rewritten method, in a temporary class holding only that
    * method; null if a needed type can't be resolved.
    */
-  static MethodNode withFrames(ClassNode header, MethodNode method, ClassLoader loader) {
+  static MethodNode withFrames(ClassNode header, MethodNode method, FrameTypes types) {
     ClassNode temporary = new ClassNode();
     temporary.version = header.version;
     temporary.access = header.access;
@@ -331,7 +344,7 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
     temporary.superName = header.superName;
     temporary.interfaces = header.interfaces;
     temporary.methods.add(method);
-    ClassWriter writer = new StrictFrameWriter(loader);
+    ClassWriter writer = new StrictFrameWriter(types);
     try {
       temporary.accept(writer);
     } catch (UnresolvableType e) {
@@ -342,36 +355,45 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
     return back.methods.get(0);
   }
 
-  /** Resolves common superclasses from class-file resources: never loads classes, never guesses. */
+  /** Computes frames, resolving common superclasses through {@link FrameTypes}. */
   static final class StrictFrameWriter extends ClassWriter {
-    private final ClassLoader loader;
+    private final FrameTypes types;
 
-    /** Super name and access of each class file read, so each is read at most once. */
-    private final Map<String, String> superNames = new HashMap<>();
-
-    private final Map<String, Integer> accessFlags = new HashMap<>();
-
-    StrictFrameWriter(ClassLoader loader) {
+    StrictFrameWriter(FrameTypes types) {
       super(COMPUTE_FRAMES);
-      this.loader = loader;
+      this.types = types;
     }
 
     @Override
     protected String getCommonSuperClass(String a, String b) {
       // interfaces merge to Object, which is how the JVM's verifier treats them
-      if (isInterface(a) || isInterface(b)) {
+      if (types.isInterface(a) || types.isInterface(b)) {
         return "java/lang/Object";
       }
       Set<String> ancestors = new HashSet<>();
-      for (String c = a; c != null; c = superName(c)) {
+      for (String c = a; c != null; c = types.superName(c)) {
         ancestors.add(c);
       }
-      for (String c = b; c != null; c = superName(c)) {
+      for (String c = b; c != null; c = types.superName(c)) {
         if (ancestors.contains(c)) {
           return c;
         }
       }
       return "java/lang/Object";
+    }
+  }
+
+  /**
+   * Super names and access flags read from class-file resources, shared by every rewritten method
+   * of one class so each class file is read at most once: never loads classes, never guesses.
+   */
+  static final class FrameTypes {
+    private final ClassLoader loader;
+    private final Map<String, String> superNames = new HashMap<>();
+    private final Map<String, Integer> accessFlags = new HashMap<>();
+
+    FrameTypes(ClassLoader loader) {
+      this.loader = loader;
     }
 
     private void read(String name) {
@@ -390,7 +412,7 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
       }
     }
 
-    private String superName(String name) {
+    String superName(String name) {
       if (name.equals("java/lang/Object")) {
         return null;
       }
@@ -398,7 +420,7 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
       return superNames.get(name);
     }
 
-    private boolean isInterface(String name) {
+    boolean isInterface(String name) {
       read(name);
       return (accessFlags.get(name) & Opcodes.ACC_INTERFACE) != 0;
     }

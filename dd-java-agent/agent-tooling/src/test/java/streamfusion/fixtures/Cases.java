@@ -1,5 +1,8 @@
 package streamfusion.fixtures;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.util.AbstractCollection;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -18,6 +21,9 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 
 /**
  * Equivalence cases for stream fusion. Run with and without the agent and diff the output: every
@@ -344,6 +350,51 @@ public class Cases {
     return out;
   }
 
+  // ---------- stream() calls that are not collection sources ----------
+  /** {@code ZipFile.stream()} is a {@code java.util} type's stream, but not a collection's. */
+  static Object zipEntries() throws IOException {
+    File file = File.createTempFile("stream-fusion", ".zip");
+    try {
+      try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(file))) {
+        for (String name : new String[] {"a.txt", "b.class", "c.txt"}) {
+          out.putNextEntry(new ZipEntry(name));
+          out.closeEntry();
+        }
+      }
+      try (ZipFile zip = new ZipFile(file)) {
+        return zip.stream()
+            .map(ZipEntry::getName)
+            .filter(n -> n.endsWith(".txt"))
+            .collect(Collectors.toList());
+      }
+    } finally {
+      file.delete();
+    }
+  }
+
+  /** Overrides {@code stream()}, and also streams through {@code super.stream()}. */
+  static final class SuperStreamList extends ArrayList<Integer> {
+    SuperStreamList() {
+      super(nums());
+    }
+
+    @Override
+    public Stream<Integer> stream() {
+      LOG.add("override");
+      return super.stream();
+    }
+
+    /** {@code super.stream()} never runs the override: fusion must not dispatch to it. */
+    Object viaSuper() {
+      return super.stream().filter(x -> x % 2 == 0).collect(Collectors.toList());
+    }
+
+    /** An override whose own pipeline starts at {@code super.stream()}. */
+    Object anyViaSuper() {
+      return super.stream().anyMatch(x -> x > 4);
+    }
+  }
+
   interface Case {
     Object run() throws Exception;
   }
@@ -406,6 +457,10 @@ public class Cases {
         }
       }
     }
+    cases.put("zipEntries", Cases::zipEntries);
+    cases.put("superStream/collect", () -> new SuperStreamList().viaSuper());
+    cases.put("superStream/any", () -> new SuperStreamList().anyViaSuper());
+    cases.put("superStream/virtual", () -> filterMapToList(new SuperStreamList()));
     cases.put("nullSource", Cases::nullSource);
     cases.put("nullString", Cases::nullString);
     cases.put("nullFirstElement", Cases::nullFirstElement);

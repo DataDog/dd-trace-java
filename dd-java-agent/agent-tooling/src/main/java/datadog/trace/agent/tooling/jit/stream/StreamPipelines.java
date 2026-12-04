@@ -5,11 +5,13 @@ import datadog.trace.agent.tooling.jit.stream.StreamShape.Op;
 import datadog.trace.agent.tooling.jit.stream.StreamShape.Source;
 import datadog.trace.agent.tooling.jit.stream.StreamShape.Terminal;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
@@ -216,17 +218,54 @@ final class StreamPipelines {
   }
 
   private static boolean isCollectionStream(MethodInsnNode m) {
-    return m.name.equals("stream")
-        && m.desc.equals("()Ljava/util/stream/Stream;")
-        && m.owner.startsWith("java/util/")
-        && !m.owner.startsWith("java/util/stream/")
-        && m.getOpcode() != Opcodes.INVOKESTATIC;
+    return isCollectionStream(m.getOpcode(), m.owner, m.name, m.desc);
+  }
+
+  /**
+   * A {@code stream()} call on a JDK collection type. Only virtual and interface calls: {@code
+   * super.stream()} inside a collection that overrides {@code stream()} would re-enter the override
+   * when the source is checked. Only {@code Collection} types: other JDK types also have a {@code
+   * stream()} ({@code Optional}, {@code ZipFile}, {@code ServiceLoader}, ...).
+   */
+  static boolean isCollectionStream(int opcode, String owner, String name, String desc) {
+    return (opcode == Opcodes.INVOKEVIRTUAL || opcode == Opcodes.INVOKEINTERFACE)
+        && name.equals("stream")
+        && desc.equals("()Ljava/util/stream/Stream;")
+        && isJdkCollection(owner);
+  }
+
+  /** Whether each {@code java/util} type seen as a {@code stream()} owner is a collection. */
+  private static final Map<String, Boolean> JDK_COLLECTIONS = new ConcurrentHashMap<>();
+
+  private static boolean isJdkCollection(String owner) {
+    if (!owner.startsWith("java/util/") || owner.startsWith("java/util/stream/")) {
+      return false;
+    }
+    Boolean known = JDK_COLLECTIONS.get(owner);
+    if (known == null) {
+      known = isCollection(owner);
+      JDK_COLLECTIONS.put(owner, known); // racing threads compute the same answer
+    }
+    return known;
+  }
+
+  private static boolean isCollection(String owner) {
+    try {
+      // a JDK class from the bootstrap loader, not initialized
+      return Collection.class.isAssignableFrom(Class.forName(owner.replace('/', '.'), false, null));
+    } catch (Throwable e) {
+      return false;
+    }
   }
 
   private static boolean isStringChars(MethodInsnNode m) {
-    return m.owner.equals("java/lang/String")
-        && m.name.equals("chars")
-        && m.desc.equals("()Ljava/util/stream/IntStream;");
+    return isStringChars(m.owner, m.name, m.desc);
+  }
+
+  static boolean isStringChars(String owner, String name, String desc) {
+    return owner.equals("java/lang/String")
+        && name.equals("chars")
+        && desc.equals("()Ljava/util/stream/IntStream;");
   }
 
   private static Op op(MethodInsnNode m) {

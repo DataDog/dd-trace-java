@@ -1,5 +1,8 @@
 package datadog.trace.bootstrap.jit;
 
+import static java.util.Arrays.asList;
+import static java.util.Objects.requireNonNull;
+
 import de.thetaphi.forbiddenapis.SuppressForbidden;
 import java.lang.invoke.CallSite;
 import java.lang.invoke.ConstantCallSite;
@@ -10,20 +13,17 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
-import java.util.function.ToDoubleFunction;
 import java.util.function.ToIntFunction;
 import java.util.function.ToLongFunction;
 import java.util.stream.BaseStream;
@@ -82,7 +82,7 @@ public final class StreamFusion {
     TRUSTED.add(LinkedList.class);
     TRUSTED.add(HashSet.class);
     TRUSTED.add(LinkedHashSet.class);
-    TRUSTED.add(Arrays.asList(1).getClass());
+    TRUSTED.add(asList(1).getClass());
     for (String name :
         new String[] {
           "java.util.ImmutableCollections$List12",
@@ -204,7 +204,7 @@ public final class StreamFusion {
       Fallback fallback = (Fallback) source;
       fallback.stream = ((Stream) fallback.stream).filter((Predicate) predicate);
     } else {
-      Objects.requireNonNull(predicate);
+      requireNonNull(predicate);
     }
   }
 
@@ -214,7 +214,7 @@ public final class StreamFusion {
       Fallback fallback = (Fallback) source;
       fallback.stream = ((Stream) fallback.stream).map((Function) mapper);
     } else {
-      Objects.requireNonNull(mapper);
+      requireNonNull(mapper);
     }
   }
 
@@ -224,7 +224,7 @@ public final class StreamFusion {
       Fallback fallback = (Fallback) source;
       fallback.stream = ((Stream) fallback.stream).mapToInt((ToIntFunction) mapper);
     } else {
-      Objects.requireNonNull(mapper);
+      requireNonNull(mapper);
     }
   }
 
@@ -234,17 +234,7 @@ public final class StreamFusion {
       Fallback fallback = (Fallback) source;
       fallback.stream = ((Stream) fallback.stream).mapToLong((ToLongFunction) mapper);
     } else {
-      Objects.requireNonNull(mapper);
-    }
-  }
-
-  @SuppressWarnings({"unchecked", "rawtypes"})
-  public static void mapToDouble(Object source, Object mapper) {
-    if (source instanceof Fallback) {
-      Fallback fallback = (Fallback) source;
-      fallback.stream = ((Stream) fallback.stream).mapToDouble((ToDoubleFunction) mapper);
-    } else {
-      Objects.requireNonNull(mapper);
+      requireNonNull(mapper);
     }
   }
 
@@ -254,7 +244,7 @@ public final class StreamFusion {
       Fallback fallback = (Fallback) source;
       fallback.stream = ((IntStream) fallback.stream).mapToObj((IntFunction) mapper);
     } else {
-      Objects.requireNonNull(mapper);
+      requireNonNull(mapper);
     }
   }
 

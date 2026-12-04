@@ -5,6 +5,7 @@ import static datadog.trace.agent.tooling.ExtensionLoader.loadExtensions;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.GlobalIgnoresMatcher.globalIgnoresMatcher;
 import static net.bytebuddy.matcher.ElementMatchers.isDefaultFinalizer;
 
+import datadog.environment.JavaVirtualMachine;
 import datadog.environment.SystemProperties;
 import datadog.instrument.fieldinject.KeyWithValue;
 import datadog.trace.agent.tooling.bytebuddy.SharedTypePools;
@@ -36,6 +37,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.UnaryOperator;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.agent.builder.AgentBuilder;
 import net.bytebuddy.description.type.TypeDescription;
@@ -64,6 +66,30 @@ public class AgentInstaller {
       WeakMaps.registerAsSupplier();
     }
     circularityErrorWorkaround();
+  }
+
+  /**
+   * The stream fusion transformer, restricted on Java 9+ to classes in unnamed modules, or null if
+   * that restriction can't be loaded.
+   */
+  @SuppressWarnings("unchecked")
+  private static ClassFileTransformer streamFusionTransformer() {
+    ClassFileTransformer transformer = new StreamFusionTransformer();
+    if (!JavaVirtualMachine.isJavaVersionAtLeast(9)) {
+      return transformer;
+    }
+    try {
+      return ((UnaryOperator<ClassFileTransformer>)
+              AgentInstaller.class
+                  .getClassLoader()
+                  .loadClass("datadog.trace.agent.tooling.jit.stream.UnnamedModulesOnly")
+                  .getConstructor()
+                  .newInstance())
+          .apply(transformer);
+    } catch (Throwable e) {
+      log.debug("Stream fusion disabled: can't restrict it to unnamed modules", e);
+      return null;
+    }
   }
 
   @SuppressForbidden
@@ -190,8 +216,11 @@ public class AgentInstaller {
     }
 
     if (InstrumenterConfig.get().isStreamFusionEnabled()) {
-      // retransformation-incapable, so it sees application classes before ByteBuddy does
-      inst.addTransformer(new StreamFusionTransformer(), false);
+      ClassFileTransformer streamFusion = streamFusionTransformer();
+      if (streamFusion != null) {
+        // retransformation-incapable, so it sees application classes before ByteBuddy does
+        inst.addTransformer(streamFusion, false);
+      }
     }
 
     InstrumenterIndex instrumenterIndex = InstrumenterIndex.readIndex();

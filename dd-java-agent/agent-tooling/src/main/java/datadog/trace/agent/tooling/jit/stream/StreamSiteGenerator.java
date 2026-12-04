@@ -8,7 +8,6 @@ import static org.objectweb.asm.Opcodes.ALOAD;
 import static org.objectweb.asm.Opcodes.ARETURN;
 import static org.objectweb.asm.Opcodes.ASTORE;
 import static org.objectweb.asm.Opcodes.CHECKCAST;
-import static org.objectweb.asm.Opcodes.DSTORE;
 import static org.objectweb.asm.Opcodes.DUP;
 import static org.objectweb.asm.Opcodes.GETFIELD;
 import static org.objectweb.asm.Opcodes.GOTO;
@@ -166,11 +165,6 @@ final class StreamSiteGenerator {
           break;
         case MAP_TO_LONG:
           mv.visitVarInsn(LSTORE, next);
-          v = next;
-          next += 2;
-          break;
-        case MAP_TO_DOUBLE:
-          mv.visitVarInsn(DSTORE, next);
           v = next;
           next += 2;
           break;
