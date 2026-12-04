@@ -630,7 +630,7 @@ final class GroupAnalyzer {
             + " %3$s.INSTANCE;",
         name,
         field,
-        name + "Descriptor");
+        GroupWriter.descriptorName(name));
   }
 
   /** Tells whether a type is the {@code ConfigGroupKey} of a group. */

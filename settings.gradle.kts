@@ -103,6 +103,10 @@ if (isCI.isPresent) {
 
 rootProject.name = "dd-trace-java"
 
+// Also included outside pluginManagement, so build dependencies can resolve build-logic projects,
+// such as the config group annotation processor.
+includeBuild("build-logic")
+
 // external apis
 include(
   ":dd-openfeature",
