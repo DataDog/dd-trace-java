@@ -20,6 +20,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import datadog.trace.agent.tooling.WeakMaps;
 import datadog.trace.api.KnownTags;
 import datadog.trace.api.appsec.route.JaxRsRequestMatch;
 import datadog.trace.bootstrap.ActiveSubsystems;
@@ -31,6 +32,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
@@ -49,6 +51,12 @@ class JakartaRsNormalizedRouteTest {
 
   private final List<AgentSpan> storeKeys = new ArrayList<>();
   private boolean appSecActive;
+
+  /** The global context store needs a WeakMap supplier, which only the agent registers. */
+  @BeforeAll
+  static void registerWeakMapSupplier() {
+    WeakMaps.registerAsSupplier();
+  }
 
   @BeforeEach
   void activateAppSec() {

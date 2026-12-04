@@ -17,6 +17,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import datadog.trace.agent.tooling.WeakMaps;
 import datadog.trace.api.appsec.route.JaxRsRequestMatch;
 import datadog.trace.api.appsec.route.JaxRsRouteParser;
 import datadog.trace.api.appsec.route.RouteTemplate;
@@ -30,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -48,6 +50,12 @@ class JaxRsRequestMatchCaptureTest {
   private final Logger logger = (Logger) LoggerFactory.getLogger(JaxRsRequestMatchCapture.class);
   private Level loggerLevel;
   private boolean appSecActive;
+
+  /** The global context store needs a WeakMap supplier, which only the agent registers. */
+  @BeforeAll
+  static void registerWeakMapSupplier() {
+    WeakMaps.registerAsSupplier();
+  }
 
   @BeforeEach
   void activateAppSec() {
@@ -77,7 +85,23 @@ class JaxRsRequestMatchCaptureTest {
   @AfterEach
   void clearStore() {
     for (AgentSpan key : storeKeys) {
-      REQUEST_MATCHES.remove(key);
+      if (key != null) {
+        REQUEST_MATCHES.remove(key);
+      } else if (lookUpNullKey() != null) {
+        REQUEST_MATCHES.remove(null);
+      }
+    }
+  }
+
+  /**
+   * The value stored under a null key. Some WeakMap suppliers (the agent's) reject a null key,
+   * which means nothing can be stored under it.
+   */
+  private static Object lookUpNullKey() {
+    try {
+      return REQUEST_MATCHES.get(null);
+    } catch (NullPointerException e) {
+      return null;
     }
   }
 
@@ -157,7 +181,7 @@ class JaxRsRequestMatchCaptureTest {
     assertNull(REQUEST_MATCHES.get(span));
     // the guard returns early: nothing stored under the null local root, nothing swallowed
     storeKeys.add(null);
-    assertNull(REQUEST_MATCHES.get(null));
+    assertNull(lookUpNullKey());
     assertTrue(logged.list.isEmpty(), () -> "unexpected log: " + logged.list);
   }
 
