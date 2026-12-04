@@ -67,9 +67,10 @@ final class TypeOutline extends WithName {
    * Returns the members adapted from the library outline, adapting them on first use; null for
    * outlines whose members were declared one by one.
    *
-   * <p>Racing threads may each adapt the members; they build equal, immutable results and one is
-   * kept. {@link #members} is published before {@link #pendingMembers} is cleared, so a thread that
-   * sees the cleared field always finds the published members.
+   * <p>Racing threads may each adapt the members; they build equal, immutable results, and the last
+   * one published is returned from then on. {@link #members} is published before {@link
+   * #pendingMembers} is cleared, so a thread that sees the cleared field always finds the published
+   * members.
    */
   private Members members() {
     Members m = members;
