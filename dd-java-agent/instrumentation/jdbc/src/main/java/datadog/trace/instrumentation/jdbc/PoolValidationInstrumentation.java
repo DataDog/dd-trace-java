@@ -3,14 +3,17 @@ package datadog.trace.instrumentation.jdbc;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
+import static java.util.Collections.singletonList;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
-import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
 import com.google.auto.service.AutoService;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
+import datadog.trace.api.InstrumenterConfig;
+import datadog.trace.bootstrap.instrumentation.api.BlackHoleSpan;
 import net.bytebuddy.asm.Advice;
 
 /**
@@ -23,7 +26,13 @@ import net.bytebuddy.asm.Advice;
  * creates a span or injects trace context into the database.
  *
  * <p>Statements the pool runs on the application's behalf, such as connection init SQL, stay
- * traced.
+ * traced. So does validation through an application-supplied validator (a c3p0 {@code
+ * ConnectionTester} other than its default): it runs application code, and the black-hole span
+ * would also hide the request context that SQL RASP checks need. Tomcat JDBC is handled by {@link
+ * TomcatPoolValidationInstrumentation}, which needs Tomcat's types.
+ *
+ * <p>On by default with the {@code jdbc} integration; {@code DD_TRACE_JDBC_POOL_VALIDATION_ENABLED=
+ * false} turns it off, even when {@code jdbc} is enabled explicitly.
  */
 @AutoService(InstrumenterModule.class)
 public final class PoolValidationInstrumentation extends InstrumenterModule.Tracing
@@ -34,13 +43,25 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
   private static final String DBCP2_CONNECTION = "org.apache.commons.dbcp2.PoolableConnection";
   private static final String TOMCAT_DBCP2_CONNECTION =
       "org.apache.tomcat.dbcp.dbcp2.PoolableConnection";
-  private static final String TOMCAT_JDBC_CONNECTION =
-      "org.apache.tomcat.jdbc.pool.PooledConnection";
   private static final String C3P0_POOL_MANAGER =
       "com.mchange.v2.c3p0.impl.C3P0PooledConnectionPool$1PooledConnectionResourcePoolManager";
 
   public PoolValidationInstrumentation() {
-    super("jdbc", "jdbc-pool-validation");
+    super("jdbc");
+  }
+
+  /**
+   * The pool-validation switch, read once: an explicit setting wins, so turning it off holds even
+   * when {@code jdbc} is enabled explicitly; unset, it follows {@code jdbc}.
+   */
+  static boolean poolValidationEnabled() {
+    return InstrumenterConfig.get()
+        .isIntegrationEnabled(singletonList("jdbc-pool-validation"), true);
+  }
+
+  @Override
+  public boolean isEnabled() {
+    return super.isEnabled() && poolValidationEnabled();
   }
 
   @Override
@@ -50,7 +71,6 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
       HIKARI_POOL_ELF, // HikariCP 2.4.0
       DBCP2_CONNECTION, // standalone
       TOMCAT_DBCP2_CONNECTION, // bundled with Tomcat
-      TOMCAT_JDBC_CONNECTION,
       C3P0_POOL_MANAGER
     };
   }
@@ -68,17 +88,17 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
         named("validate").and(isDeclaredBy(namedOneOf(DBCP2_CONNECTION, TOMCAT_DBCP2_CONNECTION))),
         muteAdvice);
     transformer.applyAdvice(
-        named("testPooledConnection").and(isDeclaredBy(named(C3P0_POOL_MANAGER))), muteAdvice);
-    transformer.applyAdvice(
-        named("validate")
-            .and(takesArgument(0, int.class))
-            .and(isDeclaredBy(named(TOMCAT_JDBC_CONNECTION))),
-        PoolValidationInstrumentation.class.getName() + "$TomcatValidateAdvice");
+        named("testPooledConnection").and(isDeclaredBy(named(C3P0_POOL_MANAGER))),
+        PoolValidationInstrumentation.class.getName() + "$C3p0ValidationAdvice");
   }
 
-  public static class MuteValidationAdvice {
+  public static final class MuteValidationAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter() {
+      // a forwarding overload, or an outer mute, already silences this thread
+      if (activeSpan() instanceof BlackHoleSpan) {
+        return null;
+      }
       return activateSpan(blackholeSpan());
     }
 
@@ -90,17 +110,12 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
     }
   }
 
-  /**
-   * Tomcat JDBC runs the user's init SQL through {@code validate(VALIDATE_INIT)}, so that action
-   * stays traced, along with the test-on-connect check that shares it.
-   */
-  public static class TomcatValidateAdvice {
-    /** {@code org.apache.tomcat.jdbc.pool.PooledConnection.VALIDATE_INIT} */
-    public static final int VALIDATE_INIT = 4;
-
+  /** c3p0 runs an application-supplied {@code ConnectionTester} here too; that stays traced. */
+  public static final class C3p0ValidationAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static ContextScope onEnter(@Advice.Argument(0) final int validateAction) {
-      if (validateAction == VALIDATE_INIT) {
+    public static ContextScope onEnter(
+        @Advice.FieldValue("connectionTesterIsDefault") final boolean testerIsDefault) {
+      if (!testerIsDefault || activeSpan() instanceof BlackHoleSpan) {
         return null;
       }
       return activateSpan(blackholeSpan());

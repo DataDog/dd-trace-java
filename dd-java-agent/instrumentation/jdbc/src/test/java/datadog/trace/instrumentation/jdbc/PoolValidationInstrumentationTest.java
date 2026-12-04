@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.mchange.v2.c3p0.ComboPooledDataSource;
+import com.mchange.v2.c3p0.ConnectionTester;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.apache.commons.dbcp2.BasicDataSource;
+import org.apache.tomcat.jdbc.pool.Validator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -103,6 +105,121 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
     }
 
     assertChildOfParent("SELECT ? AS init_sql");
+  }
+
+  @Test
+  void tomcatTestOnConnectWithoutInitSqlCreatesNoSpans() throws Exception {
+    org.apache.tomcat.jdbc.pool.DataSource ds = tomcatDataSource();
+    ds.setValidationQuery(VALIDATION_QUERY);
+    ds.setTestOnConnect(true);
+    int pingsBefore = PINGS.get();
+    try {
+      runUnderTrace(
+          "parent",
+          () -> {
+            // the first borrow connects, so Tomcat validates with VALIDATE_INIT
+            try (Connection connection = ds.getConnection();
+                Statement statement = connection.createStatement()) {
+              statement.execute("SELECT 2 AS app_query");
+            }
+            return null;
+          });
+    } finally {
+      ds.close();
+    }
+    assertTrue(PINGS.get() > pingsBefore, "the pool didn't test on connect");
+
+    assertChildOfParent("SELECT ? AS app_query");
+    for (DDSpan span : allSpans()) {
+      assertFalse(
+          span.getResourceName().toString().contains("PING"), "validation query traced: " + span);
+    }
+  }
+
+  /**
+   * An application-supplied validator runs application code, and muting it would also hide the
+   * request context SQL RASP needs, so its statements stay traced.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"tomcat", "c3p0"})
+  void customValidatorsStayTraced(String pool) throws Exception {
+    try (Pool p = createPoolWithCustomValidator(pool)) {
+      DataSource ds = p.dataSource;
+      ds.getConnection().close();
+      runUnderTrace(
+          "parent",
+          () -> {
+            ds.getConnection().close();
+            return null;
+          });
+    }
+
+    // traced, not muted; c3p0 may run the check on one of its helper threads, outside the parent
+    blockUntilTracesMatch(traces -> find("SELECT ? AS custom_check") != null);
+  }
+
+  /** Runs {@code SELECT 4 AS custom_check} on the connection it checks. */
+  static boolean customCheck(Connection connection) {
+    try (Statement statement = connection.createStatement()) {
+      statement.execute("SELECT 4 AS custom_check");
+      return true;
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  /** A Tomcat JDBC validator supplied by the application. */
+  public static final class CustomTomcatValidator implements Validator {
+    @Override
+    public boolean validate(Connection connection, int validateAction) {
+      return customCheck(connection);
+    }
+  }
+
+  /** A c3p0 connection tester supplied by the application. */
+  public static final class CustomC3p0Tester implements ConnectionTester {
+    @Override
+    public int activeCheckConnection(Connection connection) {
+      return customCheck(connection) ? CONNECTION_IS_OKAY : CONNECTION_IS_INVALID;
+    }
+
+    @Override
+    public int statusOnException(Connection connection, Throwable throwable) {
+      return CONNECTION_IS_INVALID;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+      return other instanceof CustomC3p0Tester;
+    }
+
+    @Override
+    public int hashCode() {
+      return CustomC3p0Tester.class.hashCode();
+    }
+  }
+
+  private static Pool createPoolWithCustomValidator(String pool) throws Exception {
+    switch (pool) {
+      case "tomcat":
+        org.apache.tomcat.jdbc.pool.DataSource tomcat = tomcatDataSource();
+        tomcat.setValidator(new CustomTomcatValidator());
+        tomcat.setTestOnBorrow(true);
+        tomcat.setValidationInterval(0);
+        return new Pool(tomcat, tomcat::close);
+      case "c3p0":
+        ComboPooledDataSource c3p0 = new ComboPooledDataSource();
+        c3p0.setDriverClass("org.h2.Driver");
+        c3p0.setJdbcUrl(URL);
+        c3p0.setConnectionTesterClassName(CustomC3p0Tester.class.getName());
+        c3p0.setTestConnectionOnCheckout(true);
+        c3p0.setMinPoolSize(1);
+        c3p0.setInitialPoolSize(1);
+        c3p0.setMaxPoolSize(1);
+        return new Pool(c3p0, c3p0::close);
+      default:
+        throw new IllegalArgumentException(pool);
+    }
   }
 
   /** Waits for the span with {@code resource} and checks it is a child of the test's parent. */
