@@ -15,7 +15,6 @@ apply plugin: 'dd-trace-java.conventions.spotbugs'
 
 apply from: "$rootDir/gradle/spotless.gradle"
 apply from: "$rootDir/gradle/repositories.gradle"
-apply from: "$rootDir/gradle/test-suites.gradle"
 
 // Glue code for Groovy DSL.
 // TODO this extension need to go away once we move to convention plugins
@@ -145,9 +144,6 @@ abstract class TestcontainersLimitService implements BuildService<BuildServicePa
 ext.testcontainersLimit = gradle.sharedServices.registerIfAbsent("testcontainersLimit", TestcontainersLimitService) {
   maxParallelUsages = project.findProperty("testcontainers.max.parallel.usages").toInteger()
 }
-
-// Every project gets a forked test task for its default 'test' source set.
-addForkedTestTask('test')
 
 // testRuntimeActivation is registered in individual module build files after this convention is
 // applied, so tasks.named() won't work here — use a lazy hook that intercepts it on registration.
