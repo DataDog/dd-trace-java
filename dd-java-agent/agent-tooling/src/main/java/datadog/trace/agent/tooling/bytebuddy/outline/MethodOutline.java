@@ -6,6 +6,7 @@ import static datadog.trace.agent.tooling.bytebuddy.outline.TypeOutline.NO_ANNOT
 import static datadog.trace.agent.tooling.bytebuddy.outline.TypeOutline.NO_TYPES;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import net.bytebuddy.description.annotation.AnnotationDescription;
 import net.bytebuddy.description.annotation.AnnotationList;
@@ -36,8 +37,19 @@ final class MethodOutline extends MethodDescription.InDefinedShape.AbstractBase 
   private String name;
 
   /** Names of annotations of interest, adapted on request; null when declared one by one. */
+  /** Annotation names from a library outline, adapted on first request; null otherwise. */
   private String[] annotationNames;
 
+  /**
+   * Annotations adapted from {@link #annotationNames}, published once. Adapted outlines are shared
+   * between threads, so the list is built locally and published whole: {@code AnnotationList
+   * .Explicit} holds it in a final field, so a thread that sees the reference sees the complete
+   * list without a volatile, and racing threads at worst build equal lists. A flyweight resets it
+   * on every {@link #point}, which stays a plain write.
+   */
+  private AnnotationList adaptedAnnotations;
+
+  /** Annotations declared one at a time by the visitor parser. */
   private List<AnnotationDescription> declaredAnnotations;
 
   MethodOutline(TypeDescription declaringType, int access, String name, String descriptor) {
@@ -58,7 +70,7 @@ final class MethodOutline extends MethodDescription.InDefinedShape.AbstractBase 
     this.name = method.methodName;
     this.descriptor = method.descriptor;
     this.annotationNames = method.annotations;
-    this.declaredAnnotations = null;
+    this.adaptedAnnotations = null;
     return this;
   }
 
@@ -121,14 +133,36 @@ final class MethodOutline extends MethodDescription.InDefinedShape.AbstractBase 
 
   @Override
   public AnnotationList getDeclaredAnnotations() {
-    if (null == declaredAnnotations && null != annotationNames && annotationNames.length > 0) {
-      for (String annotationName : annotationNames) {
-        declare(annotationOutline(annotationName));
-      }
+    AnnotationList adapted = adaptedAnnotations;
+    if (null != adapted) {
+      return adapted;
+    }
+    if (null != annotationNames) {
+      adapted = adaptAnnotations(annotationNames);
+      adaptedAnnotations = adapted;
+      return adapted;
     }
     return null == declaredAnnotations
         ? NO_ANNOTATIONS
         : new AnnotationList.Explicit(declaredAnnotations);
+  }
+
+  /** Outlines of the annotations of interest among the given names, as one immutable list. */
+  private static AnnotationList adaptAnnotations(String[] names) {
+    AnnotationDescription[] annotations = new AnnotationDescription[names.length];
+    int count = 0;
+    for (String name : names) {
+      AnnotationDescription annotation = annotationOutline(name);
+      if (null != annotation) {
+        annotations[count++] = annotation;
+      }
+    }
+    if (count == 0) {
+      return NO_ANNOTATIONS;
+    }
+    return new AnnotationList.Explicit(
+        Arrays.asList(
+            count == annotations.length ? annotations : Arrays.copyOf(annotations, count)));
   }
 
   @Override
