@@ -127,21 +127,24 @@ public final class LogicalFutureState {
     if (stageTaskId == 0) {
       return;
     }
-    List<Waiter> armed = new ArrayList<>(2);
     if (other == null) {
+      List<Waiter> armed = new ArrayList<>(1);
       emitInput(store, trace, source, stageTaskId, COMPLETE, 0, armed);
+      state.keepInputWaiters(trace, armed);
     } else {
+      // the thread firing the stage may have completed only one input, and no state says which
       byte kind = all ? JOIN_AND : JOIN_OR;
-      emitInput(store, trace, source, stageTaskId, kind, 0, armed);
-      emitInput(store, trace, other, stageTaskId, kind, 0, armed);
+      emitInput(store, trace, source, stageTaskId, kind, 0, null);
+      emitInput(store, trace, other, stageTaskId, kind, 0, null);
     }
-    state.keepInputWaiters(trace, armed);
   }
 
   /**
    * Called by the thread that fires the stage of {@code dependent}, before the stage runs or is
-   * dispatched: emits the edges of its completed inputs whose Waiter has not run. A source that
-   * completes as a dependent runs its oldest stage before the Waiters registered after it.
+   * dispatched: emits the edge of its input whose Waiter has not run, if that input completed. A
+   * source that completes as a dependent runs its oldest stage before the Waiters registered after
+   * it. Only a stage of one input has such a Waiter: the firing thread cannot be tied to one input
+   * of a join.
    */
   public static void onDependentFire(
       ContextStore<CompletableFuture, LogicalFutureState> store, CompletableFuture<?> dependent) {
@@ -499,8 +502,8 @@ public final class LogicalFutureState {
 
   /**
    * Emits the edges that the state of {@code future} describes, leaving out the join inputs in
-   * {@code covered} (a Waiter emits theirs); false if it describes none. The Waiters it arms are
-   * added to {@code armed}, when given.
+   * {@code covered} (a Waiter emits theirs); false if it describes none. The Waiter it arms for a
+   * relay chain is added to {@code armed}, when given; a join arms none there.
    */
   private static boolean emitKnown(
       ContextStore<CompletableFuture, LogicalFutureState> store,
@@ -542,7 +545,8 @@ public final class LogicalFutureState {
         CompletableFuture<?> input = refs != null && refs[i] != null ? refs[i].get() : null;
         if (input != null) {
           if (covered == null || !containsIdentity(covered, input)) {
-            emitInput(store, trace, input, toTaskId, inputKind, depth + 1, armed);
+            // not armed: the thread firing the stage completed at most one of the join's inputs
+            emitInput(store, trace, input, toTaskId, inputKind, depth + 1, null);
           }
         } else {
           trace.emitEdge(tasks[i], toTaskId, inputKind);

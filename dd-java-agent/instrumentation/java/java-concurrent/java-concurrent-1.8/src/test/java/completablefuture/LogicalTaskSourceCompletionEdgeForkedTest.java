@@ -4,8 +4,11 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.COMPLETE;
+import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.JOIN_AND;
+import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.JOIN_OR;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.Context;
@@ -16,11 +19,14 @@ import datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -227,6 +233,130 @@ class LogicalTaskSourceCompletionEdgeForkedTest extends AbstractInstrumentationT
     });
 
     assertEquals(0, sink.edgeCount(), "an unsampled trace records no edge: " + sink.edgeCount());
+  }
+
+  @Test
+  void thenCombineGetsOneEdgePerInputFromTheTaskThatCompletedIt() throws Exception {
+    assertOneEdgePerInputOfARacingStage(
+        JOIN_AND,
+        (a, b, ran) ->
+            a.thenCombine(
+                b,
+                (x, y) -> {
+                  ran.run();
+                  return x + y;
+                }));
+  }
+
+  @Test
+  void applyToEitherGetsOneEdgePerInputFromTheTaskThatCompletedIt() throws Exception {
+    assertOneEdgePerInputOfARacingStage(
+        JOIN_OR,
+        (a, b, ran) ->
+            a.applyToEither(
+                b,
+                x -> {
+                  ran.run();
+                  return x;
+                }));
+  }
+
+  @Test
+  void dependentOfAllOfGetsOneEdgePerInputFromTheTaskThatCompletedIt() throws Exception {
+    assertOneEdgePerInputOfARacingStage(
+        JOIN_AND,
+        (a, b, ran) ->
+            CompletableFuture.allOf(a, b)
+                .thenApply(v -> {
+                  ran.run();
+                  return v;
+                }));
+  }
+
+  /** Builds the stage over the inputs {@code a} and {@code b}; {@code ran} runs in its callback. */
+  private interface TwoInputStage {
+    CompletableFuture<?> build(
+        CompletableFuture<String> a, CompletableFuture<String> b, Runnable ran);
+  }
+
+  /**
+   * Forces the race of a two-input stage: task X completes the nested source {@code a}, and the JDK
+   * moves the Waiter registered after the stage onto the outer future's stack before X parks in an
+   * older dependent of {@code a}. Task Y then completes {@code b} and fires the stage on its own
+   * thread while that Waiter is pending. Each input has one edge, from the task that completed it:
+   * Y must not stamp {@code a}, which X completed.
+   */
+  private void assertOneEdgePerInputOfARacingStage(byte kind, TwoInputStage stage)
+      throws Exception {
+    CompletableFuture<String> promiseA = new CompletableFuture<>();
+    CompletableFuture<String> a = untraced(() -> promiseA.whenComplete((value, error) -> {}));
+    CompletableFuture<String> b = new CompletableFuture<>();
+    CountDownLatch parked = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    CountDownLatch stageRan = new CountDownLatch(1);
+    AtomicInteger xTask = new AtomicInteger();
+    AtomicInteger yTask = new AtomicInteger();
+    AtomicInteger stageTask = new AtomicInteger();
+    AtomicReference<Thread> xThread = new AtomicReference<>();
+    AtomicReference<Thread> stageThread = new AtomicReference<>();
+    Runnable ran =
+        () -> {
+          stageTask.set(LogicalTasks.currentTask().id());
+          stageThread.set(Thread.currentThread());
+          stageRan.countDown();
+        };
+
+    underRoot(() -> {
+      try {
+        a.thenRun(() -> {
+          parked.countDown();
+          await(release);
+        });
+        CompletableFuture<?> built = stage.build(a, b, ran);
+        CompletableFuture.runAsync(
+            () -> {
+              xTask.set(LogicalTasks.currentTask().id());
+              xThread.set(Thread.currentThread());
+              promiseA.complete("a");
+            },
+            completers);
+        await(parked); // X completed a and runs its older dependent; the stage's Waiter is pending
+        CompletableFuture.runAsync(
+            () -> {
+              yTask.set(LogicalTasks.currentTask().id());
+              b.complete("b");
+            },
+            completers);
+        await(stageRan);
+        return built;
+      } finally {
+        release.countDown();
+      }
+    });
+
+    assertNotSame(xThread.get(), stageThread.get(), "the stage fired on Y while X was parked");
+    assertTrue(stageTask.get() > 0 && xTask.get() > 0 && yTask.get() > 0, "tasks of X, Y, stage");
+    List<TimedEdge> edges = sink.edgesInto(stageTask.get(), kind);
+    int[] from = new int[edges.size()];
+    for (int i = 0; i < from.length; i++) {
+      from[i] = edges.get(i).from;
+    }
+    Arrays.sort(from);
+    int[] expected = {xTask.get(), yTask.get()};
+    Arrays.sort(expected);
+    assertEquals(
+        Arrays.toString(expected),
+        Arrays.toString(from),
+        "one edge per input, from X for a and from Y for b: " + edges);
+  }
+
+  private static void await(CountDownLatch latch) {
+    try {
+      assertTrue(latch.await(10, SECONDS), "latch not released in time");
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new AssertionError(e);
+    }
   }
 
   private void assertOneEdgeBefore(int to, int from, long before) {
