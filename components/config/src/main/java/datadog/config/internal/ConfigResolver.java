@@ -6,6 +6,7 @@ import static datadog.config.Resolution.FIRST_NOT_BLANK;
 import static datadog.config.Resolution.MERGE;
 import static datadog.config.internal.Conversion.OnInvalid.SKIP_SOURCE;
 import static datadog.config.internal.Conversion.OnInvalid.USE_DEFAULT;
+import static java.util.Collections.unmodifiableList;
 import static java.util.Collections.unmodifiableMap;
 
 import datadog.config.ConfigDiagnostics;
@@ -13,6 +14,8 @@ import datadog.config.ConfigOrigin;
 import datadog.config.ConfigReporter;
 import datadog.config.source.ConfigSource;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -98,6 +101,30 @@ public final class ConfigResolver {
     return spec.resolution() == MERGE
         ? resolveMerge(spec, cached, defaultValue, report)
         : resolveFirst(spec, cached, defaultValue, report);
+  }
+
+  /**
+   * Copies the raw values of some keys from the sources: one source per source of this resolver, in
+   * the same order and with the same origin and configuration id, which holds only these keys,
+   * under their declaration names. A resolver over the copies resolves and reports these keys as
+   * this one does.
+   *
+   * @param specs the specs of the keys
+   * @return the unmodifiable copies, highest precedence first
+   */
+  public List<ConfigSource> snapshot(Collection<? extends KeySpec<?>> specs) {
+    List<ConfigSource> snapshot = new ArrayList<>(this.sources.length);
+    for (ConfigSource source : this.sources) {
+      Map<String, String> values = new HashMap<>();
+      for (KeySpec<?> spec : specs) {
+        String value = lookup(source, spec);
+        if (value != null) {
+          values.put(spec.name(), value);
+        }
+      }
+      snapshot.add(new SnapshotSource(unmodifiableMap(values), source.origin(), source.configId()));
+    }
+    return unmodifiableList(snapshot);
   }
 
   /** Reads the candidates of a key from the sources, highest precedence first. */
@@ -238,6 +265,36 @@ public final class ConfigResolver {
       int seqId,
       @Nullable String configId) {
     this.reporter.report(spec.name(), value, origin, seqId, configId, spec.sensitive());
+  }
+
+  /** A copy of the raw values of some keys in one source. */
+  private static final class SnapshotSource implements ConfigSource {
+    private final Map<String, String> values;
+    private final ConfigOrigin origin;
+    @Nullable private final String configId;
+
+    SnapshotSource(Map<String, String> values, ConfigOrigin origin, @Nullable String configId) {
+      this.values = values;
+      this.origin = origin;
+      this.configId = configId;
+    }
+
+    @Nullable
+    @Override
+    public String get(String name) {
+      return this.values.get(name);
+    }
+
+    @Override
+    public ConfigOrigin origin() {
+      return this.origin;
+    }
+
+    @Nullable
+    @Override
+    public String configId() {
+      return this.configId;
+    }
   }
 
   /** The raw value of a key in one source. */

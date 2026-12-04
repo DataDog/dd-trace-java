@@ -1,5 +1,7 @@
 package datadog.config.internal;
 
+import static datadog.config.Lifecycle.BUILD_TIME;
+import static datadog.config.Lifecycle.RUNTIME;
 import static datadog.config.Resolution.FIRST;
 import static datadog.config.Resolution.FIRST_NOT_BLANK;
 import static datadog.config.Resolution.MERGE;
@@ -17,7 +19,7 @@ import org.junit.jupiter.api.Test;
 
 class KeySpecTest {
   @Test
-  void hasNoAliasNoDefaultAndFirstResolutionByDefault() {
+  void hasNoAliasNoDefaultFirstResolutionAndRuntimeLifecycleByDefault() {
     KeySpec<String> spec = KeySpec.builder("DD_SERVICE", Conversion.STRING).build();
 
     assertEquals("DD_SERVICE", spec.name());
@@ -26,6 +28,8 @@ class KeySpecTest {
     assertFalse(spec.sensitive());
     assertNull(spec.defaultValue());
     assertEquals(FIRST, spec.resolution());
+    assertEquals(RUNTIME, spec.lifecycle());
+    assertNull(spec.binding());
   }
 
   @Test
@@ -36,12 +40,16 @@ class KeySpecTest {
             .sensitive(true)
             .defaultValue("none")
             .resolution(FIRST_NOT_BLANK)
+            .lifecycle(BUILD_TIME)
+            .binding("IntakeConfig.apiKey()")
             .build();
 
     assertArrayEquals(new String[] {"DD_APP_KEY", "DD_APPLICATION_KEY"}, spec.aliases());
     assertTrue(spec.sensitive());
     assertEquals("none", spec.defaultValue());
     assertEquals(FIRST_NOT_BLANK, spec.resolution());
+    assertEquals(BUILD_TIME, spec.lifecycle());
+    assertEquals("IntakeConfig.apiKey()", spec.binding());
   }
 
   @Test
