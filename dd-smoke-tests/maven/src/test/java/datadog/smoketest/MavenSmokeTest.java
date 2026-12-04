@@ -46,7 +46,6 @@ import org.junit.jupiter.api.condition.DisabledIf;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.tabletest.junit.TableTest;
@@ -111,7 +110,6 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     "succeed-multi-forks-j8     | test_successful_maven_run_multiple_forks          | 3.9.9                        | 5              | 1                 | true          | true          | false        | true           | []                                                               | 8                      ",
     "succeed-multi-forks-j17    | test_successful_maven_run_multiple_forks          | latest                       | 5              | 1                 | true          | true          | false        | true           | []                                                               | 17                     "
   })
-  @ParameterizedTest
   void testMavenRun(
       String projectName,
       String mavenVersion,
@@ -201,7 +199,6 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     "scenario        | projectName                               | mavenVersion",
     "test-management | test_successful_maven_run_test_management | 3.9.9       "
   })
-  @ParameterizedTest
   void testTestManagement(String projectName, String mavenVersion) throws Exception {
     givenWrapperPropertiesFile(mavenVersion);
     givenMavenProjectFiles(projectName);
@@ -247,7 +244,6 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     "junit4-provider-latest-surefire  | test_successful_maven_run_junit4_class_ordering          | 3.9.9        | latest-maven-surefire | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedC:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another'] | 15          ",
     "junit47-provider-latest-surefire | test_successful_maven_run_junit4_class_ordering_parallel | 3.9.9        | latest-maven-surefire | ['datadog.smoke.TestSucceedC:test_succeed']                                                                                               | ['datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedA:test_succeed']                                                    | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedA:test_succeed']                                                                                                                                                          | 12          "
   })
-  @ParameterizedTest
   void testJunit4ClassOrdering(
       String projectName,
       String mavenVersion,
@@ -299,7 +295,6 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     "scenario                  | projectName                                         | mavenVersion",
     "child-service-propagation | test_successful_maven_run_child_service_propagation | 3.9.9       "
   })
-  @ParameterizedTest
   void testServiceNamePropagation(String projectName, String mavenVersion) throws Exception {
     givenWrapperPropertiesFile(mavenVersion);
     givenMavenProjectFiles(projectName);
@@ -324,7 +319,6 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     "scenario           | projectName                          | mavenVersion",
     "failed-test-replay | test_failed_maven_failed_test_replay | 3.9.9       "
   })
-  @ParameterizedTest
   // Exception Replay is disabled by default on JDK8 due to JVM bug
   @EnabledForJreRange(min = JRE.JAVA_11)
   void testFailedTestReplay(String projectName, String mavenVersion) throws Exception {
