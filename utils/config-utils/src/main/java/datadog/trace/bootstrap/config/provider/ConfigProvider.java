@@ -588,8 +588,7 @@ public final class ConfigProvider {
             new EnvironmentConfigSource(),
             propertiesSource,
             new OtelEnvironmentConfigSource(),
-            localStableConfig,
-            new CapturedEnvironmentConfigSource()));
+            localStableConfig));
   }
 
   private static ConfigProvider.Source[] filterNonNull(ConfigProvider.Source... values) {
@@ -608,8 +607,7 @@ public final class ConfigProvider {
           StableConfigSource.FLEET,
           new EnvironmentConfigSource(),
           new OtelEnvironmentConfigSource(),
-          StableConfigSource.LOCAL,
-          new CapturedEnvironmentConfigSource());
+          StableConfigSource.LOCAL);
     } else {
       return new ConfigProvider(
           false,
@@ -618,8 +616,7 @@ public final class ConfigProvider {
           new EnvironmentConfigSource(),
           new PropertiesConfigSource(configProperties, true),
           new OtelEnvironmentConfigSource(configProperties),
-          StableConfigSource.LOCAL,
-          new CapturedEnvironmentConfigSource());
+          StableConfigSource.LOCAL);
     }
   }
 
@@ -655,8 +652,7 @@ public final class ConfigProvider {
           new EnvironmentConfigSource(),
           providedConfigSource,
           new OtelEnvironmentConfigSource(),
-          localStableConfig,
-          new CapturedEnvironmentConfigSource());
+          localStableConfig);
     } else {
       return new ConfigProvider(
           providedConfigSource,
@@ -665,8 +661,7 @@ public final class ConfigProvider {
           new EnvironmentConfigSource(),
           new PropertiesConfigSource(configProperties, true),
           new OtelEnvironmentConfigSource(configProperties),
-          localStableConfig,
-          new CapturedEnvironmentConfigSource());
+          localStableConfig);
     }
   }
 

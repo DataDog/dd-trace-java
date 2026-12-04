@@ -112,11 +112,11 @@ public final class OtlpStatsMetricWriter implements MetricWriter {
             ? new OtlpMetricsJsonCollector(
                 SystemTimeSource.INSTANCE,
                 true,
-                OtlpResourceJson.RESOURCE_FRAGMENT_WITH_DATADOG_ATTRS)
+                OtlpResourceJson.resourceFragmentWithDatadogAttrs())
             : new OtlpMetricsProtoCollector(
                 SystemTimeSource.INSTANCE,
                 true,
-                OtlpResourceProto.RESOURCE_MESSAGE_WITH_DATADOG_ATTRS);
+                OtlpResourceProto.resourceMessageWithDatadogAttrs());
   }
 
   @Override

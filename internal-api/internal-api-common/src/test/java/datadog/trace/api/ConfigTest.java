@@ -3376,7 +3376,7 @@ class ConfigTest {
     properties.setProperty(LLMOBS_ENABLED, "true");
     properties.setProperty(SERVICE, "test-service");
 
-    Config config = newConfig(withPropertiesOverride(properties));
+    Config config = newConfig(properties);
 
     assertTrue(config.isLlmObsEnabled());
     assertEquals("test-service", config.getLlmObsMlApp());
@@ -3390,7 +3390,7 @@ class ConfigTest {
     properties.setProperty(SERVICE, "test-service");
     properties.setProperty(LLMOBS_ML_APP, "");
 
-    Config config = newConfig(withPropertiesOverride(properties));
+    Config config = newConfig(properties);
 
     assertTrue(config.isLlmObsEnabled());
     assertEquals("test-service", config.getLlmObsMlApp());
