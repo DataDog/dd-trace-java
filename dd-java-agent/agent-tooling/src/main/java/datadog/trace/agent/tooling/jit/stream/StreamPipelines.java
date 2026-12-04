@@ -194,6 +194,9 @@ final class StreamPipelines {
     }
     // type-check the kinds flowing through the pipeline
     Source src = isStringChars(m.source) ? Source.STRING_CHARS : Source.COLLECTION;
+    if (src == Source.STRING_CHARS && term.collectorDesc != null) {
+      return null; // the generated collector code only handles collection sources
+    }
     Kind k = src == Source.STRING_CHARS ? Kind.INT : Kind.REF;
     List<Op> ops = new ArrayList<>();
     for (MethodInsnNode oi : m.opInsns) {

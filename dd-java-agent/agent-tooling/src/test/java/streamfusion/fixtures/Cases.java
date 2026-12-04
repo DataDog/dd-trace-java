@@ -263,6 +263,17 @@ public class Cases {
     return c.stream().collect(Collectors.toMap(x -> x, (Function<Integer, Integer>) null));
   }
 
+  /** Collectors over {@code String.chars()}: an int source boxed by {@code mapToObj}. */
+  static Object charsGroupingBy(String w) {
+    return w.chars()
+        .mapToObj(ch -> (char) ch)
+        .collect(Collectors.groupingBy(Character::isUpperCase));
+  }
+
+  static Object charsToMap(String w) {
+    return w.chars().mapToObj(ch -> (char) ch).collect(Collectors.toMap(ch -> ch, ch -> (int) ch));
+  }
+
   static Object toMapKeyCalls(Collection<Integer> c) {
     return typed(c.stream().collect(Collectors.toMap(x -> new Key(x % 3), x -> x)));
   }
@@ -547,6 +558,8 @@ public class Cases {
       cases.put("wordCode/" + w, () -> wordCode(w));
       cases.put("charsToList/" + w, () -> charsToList(w));
       cases.put("charsJoinCharSequence/" + w, () -> charsJoinCharSequence(w));
+      cases.put("charsGroupingBy/" + w, () -> charsGroupingBy(w));
+      cases.put("charsToMap/" + w, () -> charsToMap(w));
     }
     cases.put("entries/HashMap", () -> entries(filled(new HashMap<>())));
     cases.put("entries/LinkedHashMap", () -> entries(filled(new LinkedHashMap<>())));
