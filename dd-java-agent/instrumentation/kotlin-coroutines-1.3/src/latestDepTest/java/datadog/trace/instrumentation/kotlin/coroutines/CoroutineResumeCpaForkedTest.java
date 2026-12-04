@@ -179,7 +179,7 @@ class CoroutineResumeCpaForkedTest extends AbstractCoroutineCpaTest {
   @Test
   void timeoutHandleResumeAddsNoEdgeFromTheParkedRoot() throws Exception {
     AtomicInteger resumed = new AtomicInteger(-1);
-    underRoot(() -> CpaCoroutineScenarios.launchSelectTimeout(recordTaskInto(resumed)));
+    underRoot(() -> CpaCoroutineScenarios.launchTimeoutHandle(recordTaskInto(resumed)));
 
     assertNoCompleteEdgeInto(resumed);
   }
@@ -209,7 +209,7 @@ class CoroutineResumeCpaForkedTest extends AbstractCoroutineCpaTest {
 
   @Test
   void timerMarkNestsAndIsPerThread() throws Exception {
-    AtomicInteger poolMarked = new AtomicInteger(-1);
+    AtomicInteger plainMarked = new AtomicInteger(-1);
     underRoot(() -> {
       assertFalse(TimerTasks.resumedByTimer(), "not inside a timer task");
       assertTrue(TimerTasks.enter(), "the thread runs the sampled root");
@@ -217,14 +217,24 @@ class CoroutineResumeCpaForkedTest extends AbstractCoroutineCpaTest {
       assertTrue(TimerTasks.resumedByTimer());
       TimerTasks.exit();
       assertTrue(TimerTasks.resumedByTimer(), "the outer timer task is still running");
-      executor.execute(
-          () -> poolMarked.set(TimerTasks.enter() || TimerTasks.resumedByTimer() ? 1 : 0));
-      sleep(100);
+      Thread plain =
+          new Thread(
+              () -> plainMarked.set(TimerTasks.enter() || TimerTasks.resumedByTimer() ? 1 : 0));
+      plain.start();
+      joinQuietly(plain);
       TimerTasks.exit();
       assertFalse(TimerTasks.resumedByTimer(), "all timer tasks ended");
     });
 
-    assertEquals(0, poolMarked.get(), "a thread that runs no sampled task is never marked");
+    assertEquals(0, plainMarked.get(), "a thread that runs no sampled task is never marked");
+  }
+
+  private static void joinQuietly(Thread thread) {
+    try {
+      thread.join();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   /** The coroutine ran as a task of its own and its resume was not caused by another task. */
