@@ -1,20 +1,35 @@
 package datadog.trace.bootstrap.instrumentation.api;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 
-/** The summary task of the children a task forks past {@link LogicalTask#MAX_CHILDREN}. */
+/** The summary tasks of the children a task forks past {@link LogicalTask#MAX_CHILDREN}. */
 class LogicalTaskSummaryTest {
   private static final long TTL = SECONDS.toNanos(60);
   private static final long LRS = 42L;
   private static final int SUMMARY_ID = LogicalTask.MAX_CHILDREN + 2;
+  private static final String REMOTE = "remote:grpc:UNARY:pkg.Service/Method";
+  // LogicalTaskSink.OUTSTANDING_WINDOW; a literal so that the tests state the wire value
+  private static final byte WINDOW = 8;
+  private static final int TASK_TYPE = 3;
+  private static final int FLAGS = 8;
+  private static final int START = 6;
+  private static final int END = 7;
 
   private final RecordingLogicalTaskSink sink = new RecordingLogicalTaskSink();
 
@@ -22,11 +37,15 @@ class LogicalTaskSummaryTest {
     return new LogicalTraceState(sink, LRS, System.nanoTime() + TTL, budget, 10L);
   }
 
-  /** Fills {@code parent}'s child cap, then forks {@code extra} more children past it. */
-  private static List<LogicalTask> pastTheCap(LogicalTask parent, int extra) {
+  private static void fillTheCap(LogicalTask parent) {
     for (int i = 0; i < LogicalTask.MAX_CHILDREN; i++) {
       LogicalTask.pendingChild(parent, 0L).resolve("child");
     }
+  }
+
+  /** Fills {@code parent}'s child cap, then forks {@code extra} more children past it. */
+  private static List<LogicalTask> pastTheCap(LogicalTask parent, int extra) {
+    fillTheCap(parent);
     List<LogicalTask> members = new ArrayList<>();
     for (int i = 0; i < extra; i++) {
       LogicalTask member = LogicalTask.pendingChild(parent, 0L);
@@ -36,83 +55,299 @@ class LogicalTaskSummaryTest {
     return members;
   }
 
-  private static Object[] summaryEvent(List<Object[]> tasks, int index) {
-    List<Object[]> summaries = new ArrayList<>();
-    for (Object[] task : tasks) {
-      if (((String) task[3]).startsWith(LogicalTasks.SUMMARY_PREFIX)) {
-        summaries.add(task);
+  private static LogicalTask remoteCall(LogicalTask parent, long forkTicks) {
+    LogicalTask call = LogicalTask.pendingChild(parent, forkTicks);
+    call.describeRemoteCall(REMOTE);
+    return call;
+  }
+
+  private List<Object[]> eventsOf(int taskId, boolean windows) {
+    List<Object[]> out = new ArrayList<>();
+    for (Object[] event : sink.tasks) {
+      boolean isWindow = (((Byte) event[FLAGS]) & WINDOW) != 0;
+      if ((int) event[2] == taskId && isWindow == windows) {
+        out.add(event);
       }
     }
-    return summaries.get(index);
+    return out;
+  }
+
+  private List<Integer> summaryIds() {
+    List<Integer> ids = new ArrayList<>();
+    for (Object[] event : sink.tasks) {
+      if (((String) event[TASK_TYPE]).startsWith(LogicalTasks.SUMMARY_PREFIX)
+          && !ids.contains((Integer) event[2])) {
+        ids.add((Integer) event[2]);
+      }
+    }
+    return ids;
+  }
+
+  /** Runs {@code run} on a pool thread named {@code member-N}, returning when it is done. */
+  private static void onWorker(ExecutorService pool, Runnable run) throws Exception {
+    Future<?> done = pool.submit(run);
+    done.get();
+  }
+
+  private static ExecutorService workers() {
+    return Executors.newFixedThreadPool(
+        4,
+        r -> {
+          Thread t = new Thread(r);
+          t.setName("member-" + t.getId());
+          return t;
+        });
   }
 
   @Test
-  void overlappingRunsFlushAsOneSegmentFromFirstStartToLastEnd() {
-    LogicalTraceState state = trace(10_000);
-    List<LogicalTask> members = pastTheCap(state.rootTask(), 3);
-    members.get(0).emitSegment(5L, 1000L, 2000L);
-    members.get(1).emitSegment(5L, 1500L, 3000L);
-    assertTrue(sink.tasks.isEmpty(), "member runs are only summed while the request runs");
+  void remoteFanOutFinishingEarlyEndsItsSummaryAtTheLastMemberAndWindowsAreTheirUnion()
+      throws Exception {
+    LogicalTraceState state = trace(100_000);
+    LogicalTask root = state.rootTask();
+    fillTheCap(root);
+    boolean[] expected = new boolean[3000];
+    List<LogicalTask> calls = new ArrayList<>();
+    List<long[]> runs = new ArrayList<>();
+    long lastEnd = 0;
+    for (int i = 0; i < 300; i++) {
+      // two clusters of calls with a gap between them, all done well before the root ends
+      boolean first = i < 150;
+      long fork = first ? 1000 + i : 1300 + (i - 150);
+      long runStart = first ? 1100 + i % 10 : 1400 + i % 20;
+      calls.add(remoteCall(root, fork));
+      runs.add(new long[] {runStart, runStart + 5});
+      lastEnd = Math.max(lastEnd, runStart + 5);
+      for (long t = fork; t < runStart; t++) {
+        expected[(int) t] = true;
+      }
+    }
+    ExecutorService pool = workers();
+    try {
+      for (int i = 0; i < calls.size(); i++) {
+        LogicalTask call = calls.get(i);
+        long[] run = runs.get(i);
+        onWorker(pool, () -> call.emitSegment(5L, run[0], run[1]));
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+    root.emitSegment(5L, 500L, 5000L);
+    int before = sink.tasks.size();
 
     assertTrue(state.emitRoot(7L, "root.op", 0, 5000L));
 
-    assertEquals(2, sink.tasks.size(), "the summary segment, then the anchor");
-    Object[] summary = sink.tasks.get(0);
-    assertEquals(LRS, summary[0]);
-    assertEquals(7L, summary[1]);
-    assertEquals(SUMMARY_ID, summary[2]);
-    assertEquals("summary:3:child", summary[3]);
-    assertEquals(1000L, summary[6]);
-    assertEquals(3000L, summary[7], "2500 ticks of runs cover the 2000 ticks they span");
-    assertEquals(LogicalTaskSink.READY_KNOWN, summary[8]);
-    assertTrue((long) summary[5] < 1000L, "ready when the first member was forked");
-    assertEquals(
-        (byte) (LogicalTaskSink.ANCHOR | LogicalTaskSink.READY_KNOWN), sink.tasks.get(1)[8]);
+    assertEquals(before + 1, sink.tasks.size(), "the trace end writes the anchor, no summary");
+    assertEquals(Collections.singletonList(SUMMARY_ID), summaryIds());
+    List<Object[]> busy = eventsOf(SUMMARY_ID, false);
+    assertEquals(300, busy.size(), "one segment per member run");
+    long summaryLastEnd = 0;
+    for (Object[] event : busy) {
+      summaryLastEnd = Math.max(summaryLastEnd, (long) event[END]);
+    }
+    assertEquals(lastEnd, summaryLastEnd, "the summary ends when its last member does");
+    assertTrue(summaryLastEnd < 5000L, "not at the trace end");
+    boolean[] union = new boolean[3000];
+    for (Object[] window : eventsOf(SUMMARY_ID, true)) {
+      assertEquals("summary:300:" + REMOTE, window[TASK_TYPE]);
+      for (long t = (long) window[START]; t < (long) window[END]; t++) {
+        assertFalse(union[(int) t], "windows do not overlap: tick " + t);
+        union[(int) t] = true;
+      }
+    }
+    assertArrayEquals(expected, union, "the windows are exactly the union of the members'");
+    assertTrue(eventsOf(SUMMARY_ID, true).size() <= 64);
+    assertFalse(union[1200], "no member outstanding between the clusters");
   }
 
   @Test
-  void runsWithIdleGapsFlushTheirTotalTimeThenAnEmptySegmentAtTheLastEnd() {
+  void noSegmentOfASummaryIsOnTheRootsThreadUnlessAMemberRanThere() throws Exception {
     LogicalTraceState state = trace(10_000);
-    List<LogicalTask> members = pastTheCap(state.rootTask(), 2);
-    members.get(0).emitSegment(5L, 1000L, 1010L);
-    members.get(1).emitSegment(5L, 1900L, 2000L);
-
+    List<LogicalTask> members = pastTheCap(state.rootTask(), 4);
+    LogicalTask call = remoteCall(state.rootTask(), 900L);
+    ExecutorService pool = workers();
+    try {
+      for (int i = 0; i < 3; i++) {
+        LogicalTask member = members.get(i);
+        long start = 1000L + 10 * i;
+        onWorker(pool, () -> member.emitSegment(5L, start, start + 5));
+      }
+      onWorker(pool, () -> call.emitSegment(5L, 1100L, 1110L));
+    } finally {
+      pool.shutdownNow();
+    }
+    state.rootTask().emitSegment(5L, 100L, 5000L); // the root's own work, on this thread
     state.emitRoot(7L, "root.op", 0, 5000L);
 
-    assertEquals(3, sink.tasks.size(), "two summary segments, then the anchor");
-    assertEquals(1000L, summaryEvent(sink.tasks, 0)[6]);
-    assertEquals(1110L, summaryEvent(sink.tasks, 0)[7], "110 ticks of runs from the first start");
-    assertEquals(2000L, summaryEvent(sink.tasks, 1)[6]);
-    assertEquals(2000L, summaryEvent(sink.tasks, 1)[7], "empty: it only fixes the last end");
+    String rootThread = Thread.currentThread().getName();
+    int onRootThread = 0;
+    for (int i = 0; i < sink.tasks.size(); i++) {
+      if ((int) sink.tasks.get(i)[2] >= SUMMARY_ID && sink.taskThreads.get(i).equals(rootThread)) {
+        onRootThread++;
+      }
+    }
+    assertEquals(0, onRootThread, "a summary segment is written by the thread that ran a member");
+
+    members.get(3).emitSegment(5L, 2000L, 2010L); // now a member really runs on this thread
+
+    int summaryOnRoot = 0;
+    for (int i = 0; i < sink.tasks.size(); i++) {
+      if ((int) sink.tasks.get(i)[2] >= SUMMARY_ID && sink.taskThreads.get(i).equals(rootThread)) {
+        summaryOnRoot++;
+      }
+    }
+    assertEquals(1, summaryOnRoot, "exactly that run");
   }
 
   @Test
-  void membersThatNeverRanFlushAnEmptySegmentAtTheirReadyTime() {
-    LogicalTraceState state = trace(10_000);
-    pastTheCap(state.rootTask(), 2);
-
+  void remoteAndLocalChildrenPastTheCapShareNoSummary() {
+    LogicalTraceState state = trace(100_000);
+    LogicalTask root = state.rootTask();
+    fillTheCap(root);
+    List<LogicalTask> calls = new ArrayList<>();
+    List<LogicalTask> locals = new ArrayList<>();
+    for (int i = 0; i < 5; i++) {
+      calls.add(remoteCall(root, 1000L + i));
+      if (i < 4) {
+        LogicalTask local = LogicalTask.pendingChild(root, 0L);
+        local.resolve("child");
+        locals.add(local);
+      }
+    }
+    for (int i = 0; i < 5; i++) {
+      calls.get(i).emitSegment(5L, 1100L + i, 1105L + i);
+      if (i < 4) {
+        locals.get(i).emitSegment(5L, 1200L + i, 1205L + i);
+      }
+    }
     state.emitRoot(7L, "root.op", 0, 5000L);
 
-    assertEquals(2, sink.tasks.size());
-    Object[] summary = summaryEvent(sink.tasks, 0);
-    assertEquals("summary:2:child", summary[3]);
-    assertEquals(summary[5], summary[6], "a task with an event is known to the analyzer");
-    assertEquals(summary[5], summary[7]);
+    int remoteId = calls.get(0).id();
+    int localId = locals.get(0).id();
+    assertNotEquals(remoteId, localId);
+    assertEquals(remoteId, calls.get(4).id());
+    assertEquals(localId, locals.get(3).id());
+    int forks = 0;
+    for (long[] edge : sink.edges) {
+      if (edge[1] == root.id() && edge[3] == LogicalTaskSink.FORK && edge[2] >= SUMMARY_ID) {
+        forks++;
+      }
+    }
+    assertEquals(2, forks, "one FORK per summary");
+    for (Object[] event : eventsOf(remoteId, false)) {
+      assertEquals("summary:5:" + REMOTE, event[TASK_TYPE]);
+    }
+    for (Object[] event : sink.tasks) {
+      if ((int) event[2] == localId) {
+        assertEquals("summary:4:child", event[TASK_TYPE], "typed by its members, not remote");
+        assertEquals(0, ((Byte) event[FLAGS]) & WINDOW, "a local summary has no windows");
+      }
+    }
+    assertEquals(4, eventsOf(localId, false).size());
+    assertEquals(5, eventsOf(remoteId, false).size());
+    assertFalse(eventsOf(remoteId, true).isEmpty());
+    assertTrue(eventsOf(localId, true).isEmpty());
+    assertEquals(0, eventsOf(remoteId, true).stream().filter(e -> (long) e[START] < 1000L).count());
   }
 
   @Test
-  void memberRunsSpendNoBudget() {
+  void aWindowWritesOnlyWhatEarlierWindowsDoNotCover() {
+    LogicalTraceState state = trace(10_000);
+    LogicalTask root = state.rootTask();
+    fillTheCap(root);
+    LogicalTask first = remoteCall(root, 100L);
+    LogicalTask nested = remoteCall(root, 120L);
+    LogicalTask beyond = remoteCall(root, 150L);
+    LogicalTask apart = remoteCall(root, 400L);
+    first.emitSegment(5L, 200L, 210L); // window [100, 200)
+    nested.emitSegment(5L, 180L, 190L); // [120, 180) is inside it
+    beyond.emitSegment(5L, 260L, 270L); // [150, 260): only [200, 260) is new
+    apart.emitSegment(5L, 500L, 510L); // [400, 500)
+
+    List<Object[]> windows = eventsOf(first.id(), true);
+
+    assertEquals(3, windows.size(), "the nested window adds none");
+    assertEquals(100L, windows.get(0)[START]);
+    assertEquals(200L, windows.get(0)[END]);
+    assertEquals(200L, windows.get(1)[START]);
+    assertEquals(260L, windows.get(1)[END]);
+    assertEquals(400L, windows.get(2)[START]);
+    assertEquals(500L, windows.get(2)[END]);
+    assertEquals(0L, windows.get(0)[5], "a window has no ready time");
+    assertEquals(4, eventsOf(first.id(), false).size(), "every run is a busy segment");
+  }
+
+  @Test
+  void aMemberWindowEndsAtItsFirstRunOnly() {
+    LogicalTraceState state = trace(10_000);
+    LogicalTask root = state.rootTask();
+    fillTheCap(root);
+    LogicalTask call = remoteCall(root, 100L);
+
+    call.emitSegment(5L, 200L, 210L);
+    call.emitSegment(5L, 300L, 310L); // a later delivery: its gap is not credited as outstanding
+
+    assertEquals(1, eventsOf(call.id(), true).size());
+    assertEquals(2, eventsOf(call.id(), false).size());
+  }
+
+  @Test
+  void windowsPastTheLimitAreDroppedNotMerged() {
+    LogicalTraceState state = trace(100_000);
+    LogicalTask root = state.rootTask();
+    fillTheCap(root);
+    int calls = LogicalTask.Summary.MAX_WINDOWS + 20;
+    for (int i = 0; i < calls; i++) {
+      remoteCall(root, 1000L + 10 * i).emitSegment(5L, 1005L + 10 * i, 1006L + 10 * i);
+    }
+
+    List<Object[]> windows = eventsOf(SUMMARY_ID, true);
+
+    assertEquals(LogicalTask.Summary.MAX_WINDOWS, windows.size());
+    for (int i = 0; i < windows.size(); i++) {
+      assertEquals(1000L + 10 * i, windows.get(i)[START], "no window bridges a gap");
+      assertEquals(1005L + 10 * i, windows.get(i)[END]);
+    }
+    assertEquals(calls, eventsOf(SUMMARY_ID, false).size(), "busy segments have their own limit");
+  }
+
+  @Test
+  void busySegmentsPastTheLimitAreDropped() {
+    LogicalTraceState state = trace(100_000);
+    List<LogicalTask> members = pastTheCap(state.rootTask(), 1);
+
+    for (int i = 0; i < LogicalTask.Summary.MAX_BUSY + 30; i++) {
+      members.get(0).emitSegment(5L, 1000L + 10 * i, 1005L + 10 * i);
+    }
+
+    assertEquals(LogicalTask.Summary.MAX_BUSY, eventsOf(SUMMARY_ID, false).size());
+  }
+
+  @Test
+  void theFirstEventOfASummaryIsFreeAndLaterOnesSpendBudget() {
     LogicalTraceState state = trace(10_000);
     List<LogicalTask> members = pastTheCap(state.rootTask(), 1);
     int before = state.budget.get();
 
-    for (int i = 0; i < 1000; i++) {
-      members.get(0).emitSegment(5L, 1000L + i, 1001L + i);
+    members.get(0).emitSegment(5L, 1000L, 1001L);
+    assertEquals(before, state.budget.get(), "the first event gives the task its type");
+    members.get(0).emitSegment(5L, 1002L, 1003L);
+
+    assertEquals(before - 1, state.budget.get());
+    assertEquals(2, eventsOf(SUMMARY_ID, false).size());
+    assertFalse(state.budgetExhausted());
+  }
+
+  @Test
+  void runsPastASpentBudgetAreDroppedAndFlagTheTrace() {
+    LogicalTraceState state = trace(LogicalTask.MAX_CHILDREN + 3);
+    List<LogicalTask> members = pastTheCap(state.rootTask(), 1);
+
+    for (int i = 0; i < 10; i++) {
+      members.get(0).emitSegment(5L, 1000L + 10 * i, 1005L + 10 * i);
     }
 
-    assertEquals(before, state.budget.get());
-    assertTrue(sink.tasks.isEmpty());
-    assertFalse(state.budgetExhausted());
+    assertTrue(eventsOf(SUMMARY_ID, false).size() < 10);
+    assertTrue(state.budgetExhausted());
   }
 
   @Test
@@ -130,10 +365,41 @@ class LogicalTaskSummaryTest {
     state.emitRoot(7L, "root.op", 0, 5000L);
 
     assertNotEquals(firstMember.id(), secondMember.id());
-    assertEquals(3, sink.tasks.size());
-    assertEquals(firstMember.id(), summaryEvent(sink.tasks, 0)[2]);
-    assertEquals("summary:1:child", summaryEvent(sink.tasks, 0)[3]);
-    assertEquals(secondMember.id(), summaryEvent(sink.tasks, 1)[2]);
+    assertEquals(3, sink.tasks.size(), "two summary segments, then the anchor");
+    assertEquals(firstMember.id(), sink.tasks.get(0)[2]);
+    assertEquals("summary:1:child", sink.tasks.get(0)[TASK_TYPE]);
+    assertEquals(secondMember.id(), sink.tasks.get(1)[2]);
+  }
+
+  @Test
+  void memberCountOfTheTypeGrowsWithTheMembersThatJoined() {
+    LogicalTraceState state = trace(10_000);
+    List<LogicalTask> members = pastTheCap(state.rootTask(), 3);
+
+    members.get(0).emitSegment(5L, 1000L, 1010L);
+    LogicalTask.pendingChild(state.rootTask(), 0L).resolve("child");
+    members.get(1).emitSegment(5L, 1020L, 1030L);
+
+    assertEquals("summary:3:child", sink.tasks.get(0)[TASK_TYPE]);
+    Set<String> types = new HashSet<>();
+    for (Object[] event : sink.tasks) {
+      types.add((String) event[TASK_TYPE]);
+    }
+    assertEquals(new HashSet<>(Arrays.asList("summary:3:child", "summary:4:child")), types);
+  }
+
+  @Test
+  void membersThatNeverRanGetAnEmptySegmentAtTheirReadyTimeWhenTheTraceEnds() {
+    LogicalTraceState state = trace(10_000);
+    pastTheCap(state.rootTask(), 2);
+
+    state.emitRoot(7L, "root.op", 0, 5000L);
+
+    assertEquals(2, sink.tasks.size());
+    Object[] summary = sink.tasks.get(0);
+    assertEquals("summary:2:child", summary[TASK_TYPE]);
+    assertEquals(summary[5], summary[START], "a task with an event is known to the analyzer");
+    assertEquals(summary[5], summary[END]);
   }
 
   @Test

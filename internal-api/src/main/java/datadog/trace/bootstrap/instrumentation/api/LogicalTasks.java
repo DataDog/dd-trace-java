@@ -54,8 +54,10 @@ public final class LogicalTasks implements LogicalTaskApi {
 
   /**
    * Task type prefix of a summary task: {@code summary:<members>:<type>} stands for the {@code
-   * <members>} children of one task past its child cap, which share one task id. Its segments give
-   * the first start, the last end and the total run time of those children.
+   * <members>} children of one task past its child cap, which share one task id: one summary for
+   * its remote calls ({@code <type>} starts with {@link #REMOTE_CALL_PREFIX}), one for the others.
+   * Its segments are the members' runs and, on a remote summary, the windows in which a member's
+   * call was outstanding, see {@link LogicalTask.Summary}.
    */
   public static final String SUMMARY_PREFIX = "summary:";
 

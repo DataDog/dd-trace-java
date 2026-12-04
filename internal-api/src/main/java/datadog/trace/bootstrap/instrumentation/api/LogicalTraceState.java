@@ -233,8 +233,8 @@ public final class LogicalTraceState {
    * the root first gets a COMPLETE edge into the root. Anchor and edge are the critical-path sink,
    * so they bypass the regular budget but not the deadline; the anchor carries {@link
    * LogicalTaskSink#BUDGET_EXHAUSTED} once the budget refused anything. Nothing is emitted for a
-   * trace a sweep already ended. The summary tasks of children past the cap are flushed first, from
-   * the calling thread: their runs ended on other threads and are only summed.
+   * trace a sweep already ended. A summary task of children past the cap whose members recorded
+   * nothing gets a marker first, so that its type is known.
    */
   boolean emitRoot(long spanId, String taskType, int completerTaskId, long endTicks) {
     if (!liveTrace.end() || isExpired()) {

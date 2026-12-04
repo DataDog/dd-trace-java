@@ -36,6 +36,14 @@ public interface LogicalTaskSink {
    */
   byte ROOT_FALLBACK = 8;
 
+  /**
+   * {@code LogicalTask.flags}, on a segment of a remote summary task ({@code
+   * summary:<n>:remote:*}): not busy time but a window {@code [startTicks, endTicks]} in which a
+   * member's remote call was outstanding. Same bit as {@link #ROOT_FALLBACK}, which only root
+   * segments carry.
+   */
+  byte OUTSTANDING_WINDOW = 8;
+
   /** Returns the profiler tick count that timestamps every CPA event. */
   long currentTicks();
 
