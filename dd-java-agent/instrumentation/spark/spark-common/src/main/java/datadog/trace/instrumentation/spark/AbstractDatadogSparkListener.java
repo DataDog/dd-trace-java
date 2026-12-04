@@ -1028,6 +1028,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
         builder.withTag("application_name", applicationStart.appName());
       }
       captureApplicationParameters(builder);
+      OpenlineageParentContext.from(jobProperties)
+          .ifPresent(context -> captureOpenlineageContextIfPresent(builder, context));
 
       session.span = builder.start();
       setDataJobsSamplingPriority(session.span);

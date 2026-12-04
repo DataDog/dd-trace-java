@@ -1025,6 +1025,66 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     }
   }
 
+  def "spark connect: a session joins the OpenLineage parent trace set in its own settings"() {
+    setup:
+    def listener = getTestDatadogSparkListener()
+    def olParent = [
+      "spark.openlineage.parentRunId": "ad3b6baa-8d88-3b38-8dbe-f06232249a84",
+      "spark.openlineage.parentJobNamespace": "default",
+      "spark.openlineage.parentJobName": "dag-push-to-s3-spark.upload_to_s3",
+      "spark.openlineage.rootParentRunId": "01964820-5280-7674-b04e-82fbed085f39",
+      "spark.openlineage.rootParentJobNamespace": "default",
+      "spark.openlineage.rootParentJobName": "dag-push-to-s3-spark",
+    ]
+
+    when:
+    listener.onApplicationStart(applicationStartEvent(1000L))
+    listener.onOtherEvent(connectSessionStartedEvent("session-a", "alice", 2000L))
+    listener.onOtherEvent(connectSessionStartedEvent("session-b", "bob", 2100L))
+    listener.onJobStart(connectJobStartEvent(1, 3000L, "alice", "session-a", olParent))
+    listener.onJobEnd(jobEndEvent(1, 3500L))
+    listener.onJobStart(connectJobStartEvent(2, 3600L, "bob", "session-b"))
+    listener.onJobEnd(jobEndEvent(2, 4000L))
+    listener.onOtherEvent(connectSessionClosedEvent("session-a", "alice", 5000L))
+    listener.onOtherEvent(connectSessionClosedEvent("session-b", "bob", 6000L))
+    listener.onApplicationEnd(applicationEndEvent(9000L))
+
+    then:
+    assertTraces(2, SORT_TRACES_BY_START) {
+      trace(2) {
+        span {
+          operationName "spark.application"
+          spanType "spark"
+          // The same trace id the batch test above derives from the root parent run id.
+          assert span.context.traceId.toString() == "13959090542865903119"
+          assert span.tags["spark_connect.session_id"] == "session-a"
+          assert span.tags["openlineage_parent_run_id"] == "ad3b6baa-8d88-3b38-8dbe-f06232249a84"
+          assert span.tags["openlineage_root_parent_job_name"] == "dag-push-to-s3-spark"
+        }
+        span {
+          operationName "spark.job"
+          spanType "spark"
+          childOf(span(0))
+        }
+      }
+      trace(2) {
+        span {
+          operationName "spark.application"
+          spanType "spark"
+          parent()
+          assert span.context.traceId.toString() != "13959090542865903119"
+          assert span.tags["spark_connect.session_id"] == "session-b"
+          assert !span.tags.containsKey("openlineage_parent_run_id")
+        }
+        span {
+          operationName "spark.job"
+          spanType "spark"
+          childOf(span(0))
+        }
+      }
+    }
+  }
+
   def "spark connect: session id is read from the operation tag in spark.job.tags"() {
     expect:
     def properties = new Properties()
