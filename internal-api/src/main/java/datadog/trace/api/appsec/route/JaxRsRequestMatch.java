@@ -29,14 +29,17 @@ public final class JaxRsRequestMatch {
 
   /**
    * @param rawBasePath raw (encoded) path of the framework's base URI, e.g. {@code /ctx/api/}, or
-   *     null when there is none
+   *     null when there is none; the {@code ;} parameters of its segments (e.g. {@code
+   *     ;jsessionid=...}) are removed before decoding
    * @param boundValues path parameters bound by the framework (Jersey encoded template values,
    *     RESTEasy encoded path parameters), by name, with {@link String} or {@link java.util.List}
    *     values (the first element counts); kept by reference. Null or empty for none.
    */
   public static JaxRsRequestMatch of(String rawBasePath, Map<String, ?> boundValues) {
     return new JaxRsRequestMatch(
-        RouteEncoding.decodePath(rawBasePath),
+        rawBasePath == null
+            ? null
+            : RouteEncoding.decodePath(ServletMountPrefix.removeSemicolonContent(rawBasePath)),
         boundValues == null || boundValues.isEmpty() ? null : boundValues);
   }
 

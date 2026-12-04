@@ -39,7 +39,11 @@ public final class JaxRsRequestMatchCapture {
    * @param boundValues the path parameters RESTEasy bound, by name
    */
   public static void capture(URI baseUri, Map<String, ?> boundValues) {
-    capture(baseUri == null ? null : activeSpan(), baseUri, boundValues);
+    try {
+      capture(baseUri == null ? null : activeSpan(), baseUri, boundValues);
+    } catch (Throwable t) {
+      log.debug(EXCLUDE_TELEMETRY, "Failed to capture the JAX-RS request match", t);
+    }
   }
 
   /**

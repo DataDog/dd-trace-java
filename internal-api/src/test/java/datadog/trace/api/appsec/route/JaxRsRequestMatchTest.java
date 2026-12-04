@@ -18,11 +18,14 @@ import org.tabletest.junit.TableTest;
 class JaxRsRequestMatchTest {
 
   @TableTest({
-    "Scenario        | Raw base path         | Prefix        ",
-    "null            |                       |               ",
-    "empty           | ''                    | ''            ",
-    "plain           | '/ctx/api/'           | '/ctx/api/'   ",
-    "escapes decoded | '/my%20ctx/caf%C3%A9' | '/my ctx/café'"
+    "Scenario               | Raw base path              | Prefix        ",
+    "null                   |                            |               ",
+    "empty                  | ''                         | ''            ",
+    "plain                  | '/ctx/api/'                | '/ctx/api/'   ",
+    "escapes decoded        | '/my%20ctx/caf%C3%A9'      | '/my ctx/café'",
+    "session id removed     | '/ctx;jsessionid=abc/api/' | '/ctx/api/'   ",
+    "parameters removed     | '/ctx;x=y/api;a=1;b=2/'    | '/ctx/api/'   ",
+    "encoded semicolon kept | '/a%3Bb/api/'              | '/a;b/api/'   "
   })
   void decodesTheBasePath(String rawBasePath, String prefix) {
     assertEquals(prefix, JaxRsRequestMatch.of(rawBasePath, null).prefix());
