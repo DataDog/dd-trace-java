@@ -391,7 +391,10 @@ each scheduled shard, include the case-sensitive `[ci: RERUN_TESTS]` option in t
 message, or set the GitLab CI variable `RERUN_TESTS=true` when starting a pipeline.
 Combine it with other CI options as needed, for example `[ci: ARM64, RERUN_TESTS]`.
 
-The option skips affected-project filtering for both test preparation and execution.
+The option skips affected-project filtering for test preparation, test execution, and
+Gradle check jobs such as `check_base` and `check_inst`. Those check jobs still use
+`-PskipTests`.
+
 The job matrix, shard assignments, and per-task skip rules still apply. Test tasks run
 without result reuse, while compilation and other tasks can use the build cache.
 Successful test results are still stored in it. Use this to compare test durations or
