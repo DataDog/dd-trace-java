@@ -7,6 +7,7 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.method
 import static net.bytebuddy.matcher.ElementMatchers.fieldType;
 import static net.bytebuddy.matcher.ElementMatchers.isAnnotatedWith;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
+import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.isStatic;
 import static net.bytebuddy.matcher.ElementMatchers.nameEndsWith;
 import static net.bytebuddy.matcher.ElementMatchers.nameStartsWith;
@@ -179,6 +180,17 @@ class MemberPatternTest {
     assertSameMethods(not(isStatic()), method("*").notStatic());
     assertSameMethods(
         isMethod().and(named("valueOf")).and(not(isStatic())), method("valueOf").notStatic());
+  }
+
+  @Test
+  void flagsCombine() {
+    int publicFlag = 0x0001;
+    assertSameMethods(
+        not(isStatic()).and(isPublic()), method("*").notStatic().withFlags(publicFlag, publicFlag));
+    assertSameMethods(
+        not(isStatic()).and(isPublic()), method("*").withFlags(publicFlag, publicFlag).notStatic());
+    assertThrows(
+        IllegalArgumentException.class, () -> method("*").notStatic().withFlags(0x0008, 0x0008));
   }
 
   @Test

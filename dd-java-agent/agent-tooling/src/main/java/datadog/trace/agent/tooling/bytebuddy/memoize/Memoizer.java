@@ -49,11 +49,11 @@ public final class Memoizer {
   private static final OutlineMembers.Visitor MATCH_FIELD = Memoizer::matchField;
   private static final OutlineMembers.Visitor MATCH_METHOD = Memoizer::matchMethod;
 
-  private static void matchField(BitSet matcherIds, Object field, BitSet memo) {
+  private static void matchField(Object field, BitSet memo) {
     fieldIndex.match(field, memo, matchers);
   }
 
-  private static void matchMethod(BitSet matcherIds, Object method, BitSet memo) {
+  private static void matchMethod(Object method, BitSet memo) {
     methodIndex.match(method, memo, matchers);
   }
 
@@ -61,8 +61,6 @@ public final class Memoizer {
 
   // records the kind of matcher and whether matches should be inherited
   private static final BitSet annotationMatcherIds = new BitSet(SIZE_HINT);
-  private static final BitSet fieldMatcherIds = new BitSet(SIZE_HINT);
-  private static final BitSet methodMatcherIds = new BitSet(SIZE_HINT);
   private static final BitSet classMatcherIds = new BitSet(SIZE_HINT);
   private static final BitSet interfaceMatcherIds = new BitSet(SIZE_HINT);
   private static final BitSet inheritedMatcherIds = new BitSet(SIZE_HINT);
@@ -134,14 +132,12 @@ public final class Memoizer {
         annotationMatcherIds.set(matcherId);
         break;
       case FIELD:
-        fieldMatcherIds.set(matcherId);
         fieldIndex =
             matcher instanceof MemberPattern
                 ? fieldIndex.with((MemberPattern) matcher, matcherId)
                 : fieldIndex.withResidual(matcherId);
         break;
       case METHOD:
-        methodMatcherIds.set(matcherId);
         methodIndex =
             matcher instanceof MemberPattern
                 ? methodIndex.with((MemberPattern) matcher, matcherId)
@@ -230,8 +226,8 @@ public final class Memoizer {
       }
       // members are visited with flyweight outlines where possible; nearly all of them match
       // nothing
-      OutlineMembers.visitFields(type, fieldMatcherIds, memo, MATCH_FIELD);
-      OutlineMembers.visitMethods(type, methodMatcherIds, memo, MATCH_METHOD);
+      OutlineMembers.visitFields(type, memo, MATCH_FIELD);
+      OutlineMembers.visitMethods(type, memo, MATCH_METHOD);
       record(type.isInterface() ? interfaceMatcherIds : classMatcherIds, type, memo);
     } catch (Throwable e) {
       // we're missing some type information so record the result as partial
