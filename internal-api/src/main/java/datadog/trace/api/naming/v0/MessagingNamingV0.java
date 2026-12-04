@@ -6,13 +6,16 @@ import datadog.trace.api.naming.NamingSchema;
 import datadog.trace.api.remoteconfig.ServiceNameCollector;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 class MessagingNamingV0 implements NamingSchema.ForMessaging {
 
   private static class ClassloaderDependentNamingSupplier implements Supplier<String> {
     private static final ClassloaderDependentNamingSupplier INSTANCE =
         new ClassloaderDependentNamingSupplier();
-    private final String configServiceName = Config.get().getServiceName();
+    // Read on first use rather than at class initialization, which a native image can run at build
+    // time
+    @Nullable private volatile String configServiceName;
 
     @Override
     public String get() {
@@ -23,7 +26,16 @@ class MessagingNamingV0 implements NamingSchema.ForMessaging {
         ServiceNameCollector.get().addService(serviceName);
         return serviceName;
       }
-      return configServiceName;
+      return configServiceName();
+    }
+
+    private String configServiceName() {
+      String serviceName = this.configServiceName;
+      if (serviceName == null) {
+        serviceName = Config.get().getServiceName();
+        this.configServiceName = serviceName;
+      }
+      return serviceName;
     }
   }
 

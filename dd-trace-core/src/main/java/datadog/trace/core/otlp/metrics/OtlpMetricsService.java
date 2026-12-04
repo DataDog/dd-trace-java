@@ -20,6 +20,7 @@ import datadog.trace.util.AgentTaskScheduler;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,7 +28,9 @@ import org.slf4j.LoggerFactory;
 public final class OtlpMetricsService {
   private static final Logger LOGGER = LoggerFactory.getLogger(OtlpMetricsService.class);
 
-  public static final OtlpMetricsService INSTANCE = new OtlpMetricsService(Config.get());
+  // Created on first use rather than at class initialization, which a native image can run at
+  // build time, before the runtime settings are known
+  @Nullable private static volatile OtlpMetricsService instance;
 
   private static final int FINAL_EXPORT_TIMEOUT_SECONDS = 10;
 
@@ -49,6 +52,25 @@ public final class OtlpMetricsService {
 
   private AgentTaskScheduler.Scheduled<?> scheduledTask;
   private CountDownLatch shutdownLatch;
+
+  /**
+   * Returns the service of the process, created on first use.
+   *
+   * @return the service
+   */
+  public static OtlpMetricsService get() {
+    OtlpMetricsService service = instance;
+    if (service == null) {
+      synchronized (OtlpMetricsService.class) {
+        service = instance;
+        if (service == null) {
+          service = new OtlpMetricsService(Config.get());
+          instance = service;
+        }
+      }
+    }
+    return service;
+  }
 
   OtlpMetricsService(Config config) {
     this.scheduler = new AgentTaskScheduler(OTLP_METRICS_EXPORTER);

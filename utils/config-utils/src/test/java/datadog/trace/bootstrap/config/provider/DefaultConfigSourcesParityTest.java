@@ -64,16 +64,15 @@ class DefaultConfigSourcesParityTest {
   @TempDir Path tempDir;
 
   @TableTest({
-    "scenario            | sources                                            | value    | origin              | configId",
-    "system properties   | [sys, fleet, ci, env, file, otel, local, captured] | sys      | JVM_PROP            |         ",
-    "fleet stable config | [fleet, ci, env, file, otel, local, captured]      | fleet    | FLEET_STABLE_CONFIG | fleet-id",
-    "CI environment      | [ci, env, file, otel, local, captured]             | ci       | ENV                 |         ",
-    "environment         | [env, file, otel, local, captured]                 | env      | ENV                 |         ",
-    "properties file     | [file, otel, local, captured]                      | file     | JVM_PROP            |         ",
-    "OpenTelemetry       | [otel, local, captured]                            | otel     | ENV                 |         ",
-    "local stable config | [local, captured]                                  | local    | LOCAL_STABLE_CONFIG | local-id",
-    "captured            | [captured]                                         | captured | ENV                 |         ",
-    "no source           | []                                                 |          | DEFAULT             |         "
+    "scenario            | sources                                  | value | origin              | configId",
+    "system properties   | [sys, fleet, ci, env, file, otel, local] | sys   | JVM_PROP            |         ",
+    "fleet stable config | [fleet, ci, env, file, otel, local]      | fleet | FLEET_STABLE_CONFIG | fleet-id",
+    "CI environment      | [ci, env, file, otel, local]             | ci    | ENV                 |         ",
+    "environment         | [env, file, otel, local]                 | env   | ENV                 |         ",
+    "properties file     | [file, otel, local]                      | file  | JVM_PROP            |         ",
+    "OpenTelemetry       | [otel, local]                            | otel  | ENV                 |         ",
+    "local stable config | [local]                                  | local | LOCAL_STABLE_CONFIG | local-id",
+    "no source           | []                                       |       | DEFAULT             |         "
   })
   void resolvesSourcesInLegacyOrder(
       List<String> sources, String value, ConfigOrigin origin, String configId) throws IOException {
@@ -91,9 +90,6 @@ class DefaultConfigSourcesParityTest {
     if (sources.contains("otel")) {
       injectSysConfig("trace.otel.enabled", "true");
       injectEnvConfig("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment=otel", false);
-    }
-    if (sources.contains("captured")) {
-      CapturedEnvironment.get().getProperties().put("env", "captured");
     }
     Inputs inputs =
         new Inputs(
@@ -113,24 +109,22 @@ class DefaultConfigSourcesParityTest {
   }
 
   @TableTest({
-    "scenario                    | file  | sources                                                  | value    | origin              | configId",
-    "provided with file          | true  | [provided, sys, fleet, env, file, otel, local, captured] | provided | JVM_PROP            |         ",
-    "system properties with file | true  | [sys, fleet, env, file, otel, local, captured]           | sys      | JVM_PROP            |         ",
-    "fleet with file             | true  | [fleet, env, file, otel, local, captured]                | fleet    | FLEET_STABLE_CONFIG | fleet-id",
-    "environment with file       | true  | [env, file, otel, local, captured]                       | env      | ENV                 |         ",
-    "properties file             | true  | [file, otel, local, captured]                            | file     | JVM_PROP            |         ",
-    "OpenTelemetry with file     | true  | [otel, local, captured]                                  | otel     | ENV                 |         ",
-    "local with file             | true  | [local, captured]                                        | local    | LOCAL_STABLE_CONFIG | local-id",
-    "captured with file          | true  | [captured]                                               | captured | ENV                 |         ",
-    "no source with file         | true  | []                                                       |          | DEFAULT             |         ",
-    "system properties           | false | [sys, fleet, env, provided, otel, local, captured]       | sys      | JVM_PROP            |         ",
-    "fleet                       | false | [fleet, env, provided, otel, local, captured]            | fleet    | FLEET_STABLE_CONFIG | fleet-id",
-    "environment                 | false | [env, provided, otel, local, captured]                   | env      | ENV                 |         ",
-    "provided                    | false | [provided, otel, local, captured]                        | provided | JVM_PROP            |         ",
-    "OpenTelemetry               | false | [otel, local, captured]                                  | otel     | ENV                 |         ",
-    "local                       | false | [local, captured]                                        | local    | LOCAL_STABLE_CONFIG | local-id",
-    "captured                    | false | [captured]                                               | captured | ENV                 |         ",
-    "no source                   | false | []                                                       |          | DEFAULT             |         "
+    "scenario                    | file  | sources                                        | value    | origin              | configId",
+    "provided with file          | true  | [provided, sys, fleet, env, file, otel, local] | provided | JVM_PROP            |         ",
+    "system properties with file | true  | [sys, fleet, env, file, otel, local]           | sys      | JVM_PROP            |         ",
+    "fleet with file             | true  | [fleet, env, file, otel, local]                | fleet    | FLEET_STABLE_CONFIG | fleet-id",
+    "environment with file       | true  | [env, file, otel, local]                       | env      | ENV                 |         ",
+    "properties file             | true  | [file, otel, local]                            | file     | JVM_PROP            |         ",
+    "OpenTelemetry with file     | true  | [otel, local]                                  | otel     | ENV                 |         ",
+    "local with file             | true  | [local]                                        | local    | LOCAL_STABLE_CONFIG | local-id",
+    "no source with file         | true  | []                                             |          | DEFAULT             |         ",
+    "system properties           | false | [sys, fleet, env, provided, otel, local]       | sys      | JVM_PROP            |         ",
+    "fleet                       | false | [fleet, env, provided, otel, local]            | fleet    | FLEET_STABLE_CONFIG | fleet-id",
+    "environment                 | false | [env, provided, otel, local]                   | env      | ENV                 |         ",
+    "provided                    | false | [provided, otel, local]                        | provided | JVM_PROP            |         ",
+    "OpenTelemetry               | false | [otel, local]                                  | otel     | ENV                 |         ",
+    "local                       | false | [local]                                        | local    | LOCAL_STABLE_CONFIG | local-id",
+    "no source                   | false | []                                             |          | DEFAULT             |         "
   })
   void resolvesOverrideSourcesInLegacyOrder(
       boolean file, List<String> sources, String value, ConfigOrigin origin, String configId)
@@ -156,9 +150,6 @@ class DefaultConfigSourcesParityTest {
     if (sources.contains("otel")) {
       injectSysConfig("trace.otel.enabled", "true");
       injectEnvConfig("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment=otel", false);
-    }
-    if (sources.contains("captured")) {
-      CapturedEnvironment.get().getProperties().put("env", "captured");
     }
     Inputs inputs =
         new Inputs(
@@ -268,7 +259,7 @@ class DefaultConfigSourcesParityTest {
     "alias in environment over properties file | int     | trace.agent.port        | [agent.port]   | 1111                     ",
     "list from CI environment                  | list    | trace.propagation.style | []             | '[datadog, tracecontext]'",
     "double mapped from OpenTelemetry          | double  | trace.sample.rate       | []             | 0.5                      ",
-    "alias from captured environment           | string  | service                 | [service.name] | captured-service         ",
+    "no detected service name                  | string  | service                 | [service.name] |                          ",
     "map merged across sources                 | map     | tags                    | []             | '{a=sys, b=env, c=local}'",
     "API key from environment                  | apiKey  | api-key                 | []             | env-api-key              ",
     "application key alias from environment    | apiKey  | application-key         | [app-key]      | env-app-key              ",

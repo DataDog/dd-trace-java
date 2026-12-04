@@ -1002,7 +1002,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
         .scheduleWithJitter(MetricsAggregator::start, metricsAggregator, 1, SECONDS);
 
     if (config.isMetricsOtlpExporterEnabled()) {
-      OtlpMetricsService.INSTANCE.start(this.healthMetrics);
+      OtlpMetricsService.get().start(this.healthMetrics);
     }
   }
 
@@ -1599,7 +1599,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     AgentMeter.statsDClient().close();
     metricsAggregator.close();
     if (initialConfig.isMetricsOtlpExporterEnabled()) {
-      OtlpMetricsService.INSTANCE.shutdown();
+      OtlpMetricsService.get().shutdown();
     }
     if (initialConfig.isLogsOtlpExporterEnabled()) {
       OtlpLogsService.INSTANCE.shutdown();
@@ -1641,7 +1641,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     }
 
     if (initialConfig.isMetricsOtlpExporterEnabled()) {
-      OtlpMetricsService.INSTANCE.flush();
+      OtlpMetricsService.get().flush();
     }
   }
 
