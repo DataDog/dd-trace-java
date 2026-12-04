@@ -1,6 +1,8 @@
 package datadog.trace.core.otlp.common;
 
+import static datadog.trace.core.otlp.common.OtlpPayload.JSON_CONTENT_TYPE;
 import static datadog.trace.core.otlp.common.OtlpPayload.PROTOBUF_CONTENT_TYPE;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -22,6 +24,9 @@ import okhttp3.Protocol;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import okio.Buffer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -105,6 +110,88 @@ class OtlpHttpSenderTest {
     assertEquals(200, result.status().getAsInt());
   }
 
+  @Test
+  void protobufPartialSuccessCarriesTheRejectedCount() {
+    RemoteApi.Response result =
+        sendWithBody(
+            OtlpPartialSuccessTest.protoResponse(5, "spans too old"), PROTOBUF_CONTENT_TYPE);
+
+    assertTrue(result.success());
+    assertEquals(200, result.status().getAsInt());
+    assertEquals(5, result.rejected());
+  }
+
+  @Test
+  void jsonPartialSuccessCarriesTheRejectedCount() {
+    RemoteApi.Response result =
+        sendWithBody(
+            "{\"partialSuccess\":{\"rejectedSpans\":\"9\",\"errorMessage\":\"bad\"}}"
+                .getBytes(UTF_8),
+            JSON_CONTENT_TYPE);
+
+    assertTrue(result.success());
+    assertEquals(9, result.rejected());
+  }
+
+  @Test
+  void bodyIsDecodedByContentType() {
+    RemoteApi.Response result =
+        sendWithBody(
+            "{\"partialSuccess\":{\"rejectedSpans\":1}}".getBytes(UTF_8), PROTOBUF_CONTENT_TYPE);
+
+    assertTrue(result.success());
+    assertEquals(0, result.rejected());
+  }
+
+  @Test
+  void gzipResponseIsDecompressedByOkHttp() throws Exception {
+    MockResponse gzip =
+        new MockResponse()
+            .addHeader("Content-Encoding", "gzip")
+            .setBody(
+                new Buffer()
+                    .write(
+                        OtlpPartialSuccessTest.gzip(
+                            "{\"partialSuccess\":{\"rejectedSpans\":\"2\"}}".getBytes(UTF_8))));
+
+    RemoteApi.Response result = sendToServer(gzip);
+
+    assertTrue(result.success());
+    assertEquals(2, result.rejected());
+  }
+
+  /** Sends a JSON payload to a real HTTP server, answering it with the given response. */
+  private static RemoteApi.Response sendToServer(MockResponse mockResponse) throws IOException {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(mockResponse);
+      server.start();
+      OtlpHttpSender realSender =
+          new OtlpHttpSender(
+              server.url("/v1/traces").toString(),
+              "/v1/traces",
+              emptyMap(),
+              5_000,
+              Compression.NONE);
+      try {
+        return realSender.send(payload(JSON_CONTENT_TYPE));
+      } finally {
+        realSender.shutdown();
+      }
+    }
+  }
+
+  private RemoteApi.Response sendWithBody(byte[] body, String contentType) {
+    try (MockedStatic<OkHttpUtils> okHttpUtils = mockStatic(OkHttpUtils.class)) {
+      okHttpUtils
+          .when(() -> OkHttpUtils.sendWithRetries(any(), any(), any()))
+          .thenAnswer(invocation ->
+              responseBuilder(invocation.getArgument(2), 200)
+                  .body(ResponseBody.create(MediaType.get(contentType), body))
+                  .build());
+      return sender.send(payload(contentType));
+    }
+  }
+
   private RemoteApi.Response send(Function<Request, Response> responder) {
     try (MockedStatic<OkHttpUtils> okHttpUtils = mockStatic(OkHttpUtils.class)) {
       okHttpUtils
@@ -115,7 +202,11 @@ class OtlpHttpSenderTest {
   }
 
   private static OtlpPayload payload() {
-    return new OtlpPayload(ByteBuffer.wrap(new byte[] {1, 2, 3}), PROTOBUF_CONTENT_TYPE);
+    return payload(PROTOBUF_CONTENT_TYPE);
+  }
+
+  private static OtlpPayload payload(String contentType) {
+    return new OtlpPayload(ByteBuffer.wrap(new byte[] {1, 2, 3}), contentType);
   }
 
   private static Response.Builder responseBuilder(Request request, int code) {

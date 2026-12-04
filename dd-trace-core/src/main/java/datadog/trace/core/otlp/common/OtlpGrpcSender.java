@@ -4,12 +4,12 @@ import static datadog.communication.http.OkHttpUtils.buildHttp2Client;
 import static datadog.communication.http.OkHttpUtils.isPlainHttp;
 import static datadog.communication.http.OkHttpUtils.sendWithRetries;
 import static datadog.trace.common.writer.RemoteApi.Response.failed;
-import static datadog.trace.common.writer.RemoteApi.Response.success;
 
 import datadog.communication.http.HttpRetryPolicy;
 import datadog.logging.RatelimitedLogger;
 import datadog.trace.api.config.OtlpConfig.Compression;
 import datadog.trace.common.writer.RemoteApi;
+import datadog.trace.core.otlp.common.OtlpPartialSuccess.Format;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
@@ -84,7 +84,7 @@ public final class OtlpGrpcSender implements OtlpSender {
             "OTLP export to {} failed with {}", request.url(), grpcError.getMessage());
         return failed(grpcError);
       }
-      return success(response.code());
+      return OtlpPartialSuccess.successResponse(response, Format.GRPC);
     } catch (IOException e) {
       RATELIMITED_LOGGER.warn(
           "OTLP export to {} failed with exception: {}", request.url(), e.toString());

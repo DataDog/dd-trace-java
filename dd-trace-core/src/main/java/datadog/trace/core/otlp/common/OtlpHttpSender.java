@@ -4,12 +4,13 @@ import static datadog.communication.http.OkHttpUtils.buildHttpClient;
 import static datadog.communication.http.OkHttpUtils.isPlainHttp;
 import static datadog.communication.http.OkHttpUtils.sendWithRetries;
 import static datadog.trace.common.writer.RemoteApi.Response.failed;
-import static datadog.trace.common.writer.RemoteApi.Response.success;
+import static datadog.trace.core.otlp.common.OtlpPayload.JSON_CONTENT_TYPE;
 
 import datadog.communication.http.HttpRetryPolicy;
 import datadog.logging.RatelimitedLogger;
 import datadog.trace.api.config.OtlpConfig.Compression;
 import datadog.trace.common.writer.RemoteApi;
+import datadog.trace.core.otlp.common.OtlpPartialSuccess.Format;
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -71,7 +72,9 @@ public final class OtlpHttpSender implements OtlpSender {
     Request request = makeRequest(payload);
     try (okhttp3.Response response = sendWithRetries(client, retryPolicy, request)) {
       if (response.isSuccessful()) {
-        return success(response.code());
+        Format format =
+            JSON_CONTENT_TYPE.equals(payload.getContentType()) ? Format.JSON : Format.PROTOBUF;
+        return OtlpPartialSuccess.successResponse(response, format);
       }
       RATELIMITED_LOGGER.warn(
           "OTLP export to {} failed with status {}: {}",
