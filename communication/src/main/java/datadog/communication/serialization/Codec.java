@@ -15,6 +15,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import javax.annotation.Nullable;
 
 public final class Codec extends ClassValue<ValueWriter<?>> {
 
@@ -24,11 +25,6 @@ public final class Codec extends ClassValue<ValueWriter<?>> {
     final Map<Class<?>, ValueWriter<?>> writers = new HashMap<>(1 << 3);
     writers.put(StackTraceEvent.class, new StackTraceEventWriter());
     writers.put(StackTraceFrame.class, new StackTraceEventFrameWriter());
-    if (Config.get().isAiGuardEnabled()) {
-      writers.put(AIGuard.Message.class, new MessageWriter());
-      writers.put(AIGuard.ToolCall.class, new ToolCallWriter());
-      writers.put(AIGuard.ToolCall.Function.class, new FunctionWriter());
-    }
     INSTANCE = new Codec(writers);
   }
 
@@ -46,6 +42,10 @@ public final class Codec extends ClassValue<ValueWriter<?>> {
   @Override
   protected ValueWriter<?> computeValue(Class<?> clazz) {
     ValueWriter<?> writer = config.get(clazz);
+    if (null != writer) {
+      return writer;
+    }
+    writer = aiGuardWriter(clazz);
     if (null != writer) {
       return writer;
     }
@@ -112,6 +112,31 @@ public final class Codec extends ClassValue<ValueWriter<?>> {
       return new ByteBufferWriter();
     }
     return DefaultWriter.INSTANCE;
+  }
+
+  /**
+   * Returns the writer of an AI Guard type when AI Guard is enabled. The setting is read when a
+   * writer is first needed rather than when this class initializes, which a native image can do at
+   * build time, and the AI Guard types are only loaded when AI Guard is enabled.
+   *
+   * @param clazz the class to write
+   * @return the AI Guard writer of the class, or {@code null} if there is none
+   */
+  @Nullable
+  private static ValueWriter<?> aiGuardWriter(Class<?> clazz) {
+    if (!Config.get().isAiGuardEnabled()) {
+      return null;
+    }
+    if (clazz == AIGuard.Message.class) {
+      return new MessageWriter();
+    }
+    if (clazz == AIGuard.ToolCall.class) {
+      return new ToolCallWriter();
+    }
+    if (clazz == AIGuard.ToolCall.Function.class) {
+      return new FunctionWriter();
+    }
+    return null;
   }
 
   private static final class IntArrayWriter implements ValueWriter<int[]> {

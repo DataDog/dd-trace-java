@@ -6,6 +6,7 @@ import static datadog.environment.JavaVirtualMachine.isJavaVersionAtLeast;
 import static datadog.environment.JavaVirtualMachine.isOracleJDK8;
 import static datadog.trace.api.Config.isExplicitlyDisabled;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_STARTUP_LOGS_ENABLED;
+import static datadog.trace.api.aiguard.AIGuardConfig.AI_GUARD_CONFIG_DESC;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_COMMAND_PATTERN;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
@@ -31,6 +32,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.GlobalConfig;
 import datadog.trace.api.Platform;
 import datadog.trace.api.WithGlobalTracer;
+import datadog.trace.api.aiguard.AIGuardConfig;
 import datadog.trace.api.appsec.AppSecEventTracker;
 import datadog.trace.api.config.AppSecConfig;
 import datadog.trace.api.config.CiVisibilityConfig;
@@ -1144,14 +1146,16 @@ public class Agent {
   }
 
   private static void maybeStartAiGuard() {
-    if (!Config.get().isAiGuardEnabled()) {
+    final AIGuardConfig aiGuard = GlobalConfig.load(AI_GUARD_CONFIG_DESC);
+    if (!aiGuard.enabled()) {
       return;
     }
     try {
       final Class<?> aiGuardSystemClass =
           AGENT_CLASSLOADER.loadClass("com.datadog.aiguard.AIGuardSystem");
-      final Method aiGuardInstallerMethod = aiGuardSystemClass.getMethod("start");
-      aiGuardInstallerMethod.invoke(null);
+      final Method aiGuardInstallerMethod =
+          aiGuardSystemClass.getMethod("start", AIGuardConfig.class);
+      aiGuardInstallerMethod.invoke(null, aiGuard);
     } catch (final Exception e) {
       log.debug("Error initializing AI Guard", e);
     }

@@ -1,5 +1,6 @@
 package com.datadog.aiguard;
 
+import static datadog.trace.api.aiguard.AIGuardConfig.AI_GUARD_CONFIG_DESC;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import datadog.config.test.TestConfigs;
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.aiguard.AIGuard;
@@ -99,7 +101,9 @@ class AIGuardContextPropagationTest {
                           + "\",\"is_blocking_enabled\":true}}}"))
               .build();
         });
-    AIGuardInternal evaluator = new AIGuardInternal(url, emptyMap(), client);
+    AIGuardInternal evaluator =
+        new AIGuardInternal(
+            TestConfigs.create(AI_GUARD_CONFIG_DESC), emptyMap(), url, emptyMap(), client);
     List<AIGuard.Message> messages = singletonList(AIGuard.Message.message("user", "Hello"));
     AgentSpan parent = tracer.startSpan("test", "parent");
     try (ContextScope ignored = tracer.activateSpan(parent)) {
