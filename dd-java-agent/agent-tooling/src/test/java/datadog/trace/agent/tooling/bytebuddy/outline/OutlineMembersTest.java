@@ -11,6 +11,10 @@ import java.lang.annotation.Retention;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import net.bytebuddy.description.annotation.AnnotationDescription;
 import net.bytebuddy.description.field.FieldDescription;
 import net.bytebuddy.description.method.MethodDescription;
@@ -83,6 +87,41 @@ class OutlineMembersTest {
     assertEquals(adapted.size(), visited.size());
     for (int i = 0; i < visited.size(); i++) {
       assertSame(outline.getDeclaredMethods().get(i), visited.get(i));
+    }
+  }
+
+  @Test
+  void adaptedMethodAnnotationsAreSafeToShare() throws Exception {
+    byte[] bytecode = bytecode(Sample.class);
+    for (int round = 0; round < 50; round++) {
+      TypeOutline outline = new TypeOutline(ClassFile.outline(bytecode));
+      MethodDescription.InDefinedShape name = null;
+      for (MethodDescription.InDefinedShape m : outline.getDeclaredMethods()) {
+        if (m.getName().equals("name")) {
+          name = m;
+        }
+      }
+      MethodDescription.InDefinedShape shared = name;
+      int threads = 16;
+      CountDownLatch start = new CountDownLatch(1);
+      ExecutorService pool = Executors.newFixedThreadPool(threads);
+      try {
+        List<Future<Integer>> sizes = new ArrayList<>();
+        for (int t = 0; t < threads; t++) {
+          sizes.add(
+              pool.submit(() -> {
+                start.await();
+                return shared.getDeclaredAnnotations().size();
+              }));
+        }
+        start.countDown();
+        for (Future<Integer> size : sizes) {
+          assertEquals(1, size.get(), "round " + round);
+        }
+      } finally {
+        pool.shutdownNow();
+      }
+      assertSame(shared.getDeclaredAnnotations(), shared.getDeclaredAnnotations());
     }
   }
 
