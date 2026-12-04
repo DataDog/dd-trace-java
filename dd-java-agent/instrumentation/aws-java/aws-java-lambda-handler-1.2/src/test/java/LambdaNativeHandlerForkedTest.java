@@ -3,13 +3,13 @@ import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
 import static datadog.trace.api.gateway.Events.EVENTS;
 import static net.bytebuddy.matcher.ElementMatchers.named;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.amazonaws.services.lambda.runtime.Context;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.server.http.JavaTestHttpServer;
 import datadog.trace.api.DDSpanTypes;
@@ -133,8 +133,9 @@ class LambdaNativeHandlerForkedTest extends AbstractInstrumentationTest {
         new ByteArrayInputStream(event.getBytes(StandardCharsets.UTF_8)),
         new ByteArrayOutputStream(),
         context());
-    assertFalse(handler.capturedBody.contains("_datadog"));
-    assertTrue(handler.capturedBody.contains("\"orderId\":42"));
+    ObjectMapper mapper = new ObjectMapper();
+    assertEquals(
+        mapper.readTree("{\"detail\":{\"orderId\":42}}"), mapper.readTree(handler.capturedBody));
     assertNull(AgentTracer.activeSpan());
     assertTraces(
         trace(
