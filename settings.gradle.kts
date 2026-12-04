@@ -31,7 +31,6 @@ pluginManagement {
       }
     }
   }
-  includeBuild("build-logic")
 }
 
 plugins {
@@ -102,6 +101,9 @@ if (isCI.isPresent) {
 }
 
 rootProject.name = "dd-trace-java"
+
+// Include build-logic after settings plugin resolution so it inherits the root build cache.
+includeBuild("build-logic")
 
 // external apis
 include(
