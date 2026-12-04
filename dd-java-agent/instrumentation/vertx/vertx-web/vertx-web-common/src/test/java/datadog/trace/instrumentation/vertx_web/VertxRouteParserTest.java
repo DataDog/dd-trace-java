@@ -1,4 +1,4 @@
-package datadog.trace.api.appsec.route;
+package datadog.trace.instrumentation.vertx_web;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import datadog.trace.api.appsec.route.VertxRouteParser.Grammar;
+import datadog.trace.api.appsec.route.PresenceResolver;
+import datadog.trace.api.appsec.route.RouteTemplate;
+import datadog.trace.instrumentation.vertx_web.VertxRouteParser.Grammar;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
@@ -65,8 +67,7 @@ class VertxRouteParserTest {
   void parsesTrailingCatchAll(String path, Set<String> present, String expected) {
     assertEquals(
         expected,
-        VertxRouteParser.parse(path, Grammar.DEFAULT)
-            .render(null, RfcRouteNotation.presence(present)));
+        VertxRouteParser.parse(path, Grammar.DEFAULT).render(null, RfcPresence.presence(present)));
   }
 
   @TableTest({
@@ -92,11 +93,12 @@ class VertxRouteParserTest {
   }
 
   @Test
-  void extendedNameKeepsItsFrameworkName() {
-    RouteTemplate template = VertxRouteParser.parse("/t/:a-:b", Grammar.EXTENDED);
-    assertEquals("a-", template.params().get(0).frameworkName());
-    assertEquals("a_", template.params().get(0).name());
-    assertEquals("b", template.params().get(1).frameworkName());
+  void extendedNameIsOnlySanitizedWhenRendered() {
+    assertEquals("/t/{a_}{b}", VertxRouteParser.parse("/t/:a-:b", Grammar.EXTENDED).staticRoute());
+    // Vert.x binds the declared name, so the bound params are matched against it
+    assertTrue(VertxRouteParser.declaresParam("/t/:a-:b", "a-", Grammar.EXTENDED));
+    assertTrue(VertxRouteParser.declaresParam("/t/:a-:b", "b", Grammar.EXTENDED));
+    assertFalse(VertxRouteParser.declaresParam("/t/:a-:b", "a_", Grammar.EXTENDED));
   }
 
   @TableTest({

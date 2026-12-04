@@ -1,4 +1,4 @@
-package datadog.trace.api.appsec.route;
+package datadog.trace.instrumentation.vertx_web;
 
 import static datadog.trace.api.KnownTags.DD_APPSEC_NORMALIZED_ROUTE;
 import static datadog.trace.api.appsec.route.NormalizedRouteHelper.NORMALIZED_ROUTE_TAG;
@@ -11,10 +11,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import datadog.trace.api.appsec.route.VertxRouteParser.Grammar;
 import datadog.trace.bootstrap.ActiveSubsystems;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
+import datadog.trace.instrumentation.vertx_web.VertxRouteParser.Grammar;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

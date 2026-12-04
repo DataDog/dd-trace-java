@@ -1,19 +1,19 @@
 package datadog.trace.instrumentation.vertx_3_4.server;
 
-import static datadog.trace.api.appsec.route.VertxRouteParser.Grammar.LEGACY;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.http.HttpResourceDecorator.HTTP_RESOURCE_DECORATOR;
 import static datadog.trace.instrumentation.vertx_3_4.server.VertxDecorator.DECORATE;
 import static datadog.trace.instrumentation.vertx_3_4.server.VertxDecorator.INSTRUMENTATION_NAME;
+import static datadog.trace.instrumentation.vertx_web.VertxRouteParser.Grammar.LEGACY;
 
 import datadog.context.ContextScope;
 import datadog.trace.api.appsec.route.NormalizedRouteHelper;
-import datadog.trace.api.appsec.route.VertxNormalizedRoute;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
+import datadog.trace.instrumentation.vertx_web.VertxNormalizedRoute;
 import io.vertx.core.Handler;
 import io.vertx.ext.web.Route;
 import io.vertx.ext.web.RoutingContext;

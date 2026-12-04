@@ -1,17 +1,18 @@
-package datadog.trace.api.appsec.route;
+package datadog.trace.instrumentation.vertx_web;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import datadog.trace.api.appsec.route.VertxRouteParser.Grammar;
+import datadog.trace.instrumentation.vertx_web.VertxRouteParser.Grammar;
 import java.util.Set;
 import org.tabletest.junit.TableTest;
 
 /**
- * The RFC-1125 "Test cases" rows (see {@link NormalizedRouteRfcVectorsTest}) that Vert.x syntax can
- * express, translated to {@code :name} paths and run through {@link VertxRouteParser}. Vert.x has
- * no optional params or groups (rows 15-29, 39-45 as written), no regex constraints, no named
- * catch-all (35), no {@code .} or non-ASCII names (31, 34) and no static {@code :} next to a name
- * char (10). Catch-all rows use the unnamed trailing {@code *} instead (36, 37, 39, 49).
+ * The RFC-1125 "Test cases" rows (see {@code NormalizedRouteRfcVectorsTest} in internal-api) that
+ * Vert.x syntax can express, translated to {@code :name} paths and run through {@link
+ * VertxRouteParser}. Vert.x has no optional params or groups (rows 15-29, 39-45 as written), no
+ * regex constraints, no named catch-all (35), no {@code .} or non-ASCII names (31, 34) and no
+ * static {@code :} next to a name char (10). Catch-all rows use the unnamed trailing {@code *}
+ * instead (36, 37, 39, 49).
  */
 class VertxRouteParserRfcVectorsTest {
 
@@ -45,7 +46,7 @@ class VertxRouteParserRfcVectorsTest {
       Grammar grammar, String route, String hitUrl, Set<String> present, String tag) {
     assertEquals(
         tag,
-        VertxRouteParser.parse(route, grammar).render(null, RfcRouteNotation.presence(present)),
+        VertxRouteParser.parse(route, grammar).render(null, RfcPresence.presence(present)),
         hitUrl);
   }
 }

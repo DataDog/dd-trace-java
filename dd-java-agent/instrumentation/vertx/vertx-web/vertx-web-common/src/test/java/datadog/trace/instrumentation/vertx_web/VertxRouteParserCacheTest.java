@@ -1,13 +1,14 @@
-package datadog.trace.api.appsec.route;
+package datadog.trace.instrumentation.vertx_web;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import datadog.trace.api.appsec.route.VertxRouteParser.Grammar;
+import datadog.trace.api.appsec.route.RouteTemplate;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
+import datadog.trace.instrumentation.vertx_web.VertxRouteParser.Grammar;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;

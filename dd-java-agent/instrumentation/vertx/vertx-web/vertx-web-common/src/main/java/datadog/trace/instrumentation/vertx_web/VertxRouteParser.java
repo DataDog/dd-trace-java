@@ -1,9 +1,12 @@
-package datadog.trace.api.appsec.route;
+package datadog.trace.instrumentation.vertx_web;
 
+import static datadog.trace.api.appsec.route.NormalizedRouteHelper.decodePath;
 import static datadog.trace.api.appsec.route.RoutePart.catchAll;
 import static datadog.trace.api.appsec.route.RoutePart.literal;
 import static datadog.trace.api.appsec.route.RoutePart.param;
 
+import datadog.trace.api.appsec.route.RoutePart;
+import datadog.trace.api.appsec.route.RouteTemplate;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.internal.VisibleForTesting;
@@ -283,7 +286,7 @@ public final class VertxRouteParser {
 
   private static int flushLiteral(String path, int start, int end, List<RoutePart> parts) {
     if (start >= 0 && end > start) {
-      parts.add(literal(RouteEncoding.decodePath(path.substring(start, end))));
+      parts.add(literal(decodePath(path.substring(start, end))));
     }
     return -1;
   }

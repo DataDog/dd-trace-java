@@ -10,10 +10,10 @@ import static datadog.trace.instrumentation.vertx_4_0.server.VertxDecorator.INST
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.context.ContextScope;
 import datadog.trace.api.appsec.route.NormalizedRouteHelper;
-import datadog.trace.api.appsec.route.VertxNormalizedRoute;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
+import datadog.trace.instrumentation.vertx_web.VertxNormalizedRoute;
 import io.vertx.core.Handler;
 import io.vertx.ext.web.Route;
 import io.vertx.ext.web.RoutingContext;

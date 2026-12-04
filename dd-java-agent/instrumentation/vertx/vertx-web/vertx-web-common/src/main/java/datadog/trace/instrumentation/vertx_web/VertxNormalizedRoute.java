@@ -1,11 +1,16 @@
-package datadog.trace.api.appsec.route;
+package datadog.trace.instrumentation.vertx_web;
 
 import static datadog.trace.api.appsec.route.NormalizedRouteHelper.NORMALIZED_ROUTE_TAG;
 import static datadog.trace.api.appsec.route.NormalizedRouteHelper.decodePath;
 
-import datadog.trace.api.appsec.route.VertxRouteParser.Grammar;
+import datadog.trace.api.appsec.route.NormalizedRouteHelper;
+import datadog.trace.api.appsec.route.PresenceResolver;
+import datadog.trace.api.appsec.route.RoutePart;
+import datadog.trace.api.appsec.route.RoutePresence;
+import datadog.trace.api.appsec.route.RouteTemplate;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.instrumentation.vertx_web.VertxRouteParser.Grammar;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
