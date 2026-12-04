@@ -32,8 +32,8 @@ public final class JaxRsRequestMatchCapture {
 
   /**
    * Stores nothing when the base URI or its raw path is unknown (no prefix, so no tag; an empty
-   * path is the root prefix), or when a sub-resource locator already marked the request with {@link
-   * JaxRsRequestMatch#SUBRESOURCE}.
+   * path is the root prefix), when the path has a {@code .} or {@code ..} segment, or when a
+   * sub-resource locator already marked the request with {@link JaxRsRequestMatch#SUBRESOURCE}.
    *
    * @param baseUri the request's base URI (what RESTEasy served before the matched path), or null
    * @param boundValues the path parameters RESTEasy bound, by name
@@ -62,7 +62,13 @@ public final class JaxRsRequestMatchCapture {
       if (localRoot == null || REQUEST_MATCHES.get(localRoot) == JaxRsRequestMatch.SUBRESOURCE) {
         return;
       }
-      REQUEST_MATCHES.put(localRoot, JaxRsRequestMatch.of(rawBasePath, boundValues));
+      JaxRsRequestMatch match = JaxRsRequestMatch.of(rawBasePath, boundValues);
+      if (match == null) {
+        // unknown prefix (dot segments): no tag, not even from an earlier match
+        REQUEST_MATCHES.remove(localRoot);
+      } else {
+        REQUEST_MATCHES.put(localRoot, match);
+      }
     } catch (Throwable t) {
       log.debug(EXCLUDE_TELEMETRY, "Failed to capture the JAX-RS request match", t);
     }

@@ -194,6 +194,18 @@ class JaxRsRequestMatchCaptureTest {
     assertNull(REQUEST_MATCHES.get(localRoot));
   }
 
+  @Test
+  void aDotSegmentStoresNothingAndClearsAnEarlierMatch() {
+    AgentSpan localRoot = localRoot();
+    AgentSpan span = spanUnder(localRoot);
+    JaxRsRequestMatchCapture.capture(span, BASE_URI, BOUND_VALUES);
+
+    JaxRsRequestMatchCapture.capture(
+        span, URI.create("http://localhost:8080/ctx/./api/"), BOUND_VALUES);
+
+    assertNull(REQUEST_MATCHES.get(localRoot));
+  }
+
   private AgentSpan localRoot() {
     AgentSpan localRoot = mock(AgentSpan.class);
     storeKeys.add(localRoot);

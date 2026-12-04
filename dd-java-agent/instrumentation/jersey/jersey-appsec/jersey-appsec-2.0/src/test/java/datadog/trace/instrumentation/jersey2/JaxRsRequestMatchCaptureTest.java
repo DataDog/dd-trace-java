@@ -168,7 +168,8 @@ class JaxRsRequestMatchCaptureTest {
     TracerAPI previous = AgentTracer.get();
     AgentTracer.forceRegister(tracer);
     try {
-      assertDoesNotThrow(() -> JaxRsRequestMatchCapture.capture(BASE_URI, BOUND_VALUES));
+      assertDoesNotThrow(
+          () -> JaxRsRequestMatchCapture.capture(new RoutingContext(BOUND_VALUES), BASE_URI));
     } finally {
       AgentTracer.forceRegister(previous);
     }
@@ -194,6 +195,86 @@ class JaxRsRequestMatchCaptureTest {
     assertNull(REQUEST_MATCHES.get(localRoot));
   }
 
+  @Test
+  void readsTheBoundValuesOfTheRoutingContext() {
+    AgentSpan localRoot = localRoot();
+
+    JaxRsRequestMatchCapture.capture(
+        spanUnder(localRoot), new RoutingContext(BOUND_VALUES), BASE_URI);
+
+    JaxRsRequestMatch match = (JaxRsRequestMatch) REQUEST_MATCHES.get(localRoot);
+    assertEquals("/c x/api/", match.prefix());
+    assertEquals("/c%20x/api/files/{path}", render("/files/{path: .*}", match));
+  }
+
+  @Test
+  void readsTheFieldOfASuperclass() {
+    AgentSpan localRoot = localRoot();
+
+    JaxRsRequestMatchCapture.capture(
+        spanUnder(localRoot), new RoutingContextSubclass(BOUND_VALUES), BASE_URI);
+
+    JaxRsRequestMatch match = (JaxRsRequestMatch) REQUEST_MATCHES.get(localRoot);
+    assertEquals("/c%20x/api/files/{path}", render("/files/{path: .*}", match));
+  }
+
+  @Test
+  void aNullFieldValueStoresAMatchWithoutBoundValues() {
+    AgentSpan localRoot = localRoot();
+
+    JaxRsRequestMatchCapture.capture(spanUnder(localRoot), new RoutingContext(null), BASE_URI);
+
+    JaxRsRequestMatch match = (JaxRsRequestMatch) REQUEST_MATCHES.get(localRoot);
+    assertEquals("/c%20x/api/files", render("/files/{path: .*}", match));
+  }
+
+  @Test
+  void aRoutingContextWithoutTheFieldStoresNothingAndLogsOnce() {
+    AgentSpan localRoot = localRoot();
+    AgentSpan span = spanUnder(localRoot);
+
+    assertDoesNotThrow(
+        () -> JaxRsRequestMatchCapture.capture(span, new NoTemplateValues(), BASE_URI));
+    assertDoesNotThrow(
+        () -> JaxRsRequestMatchCapture.capture(span, new NoTemplateValues(), BASE_URI));
+
+    assertNull(REQUEST_MATCHES.get(localRoot));
+    assertEquals(1, logged.list.size(), () -> "expected one log: " + logged.list);
+  }
+
+  @Test
+  void aFieldThatIsNotAMapStoresNothing() {
+    AgentSpan localRoot = localRoot();
+
+    assertDoesNotThrow(() ->
+        JaxRsRequestMatchCapture.capture(
+            spanUnder(localRoot), new NotAMapTemplateValues(), BASE_URI));
+
+    assertNull(REQUEST_MATCHES.get(localRoot));
+  }
+
+  @Test
+  void aNullRoutingContextStoresNothing() {
+    AgentSpan localRoot = localRoot();
+
+    JaxRsRequestMatchCapture.capture(spanUnder(localRoot), (Object) null, BASE_URI);
+
+    assertNull(REQUEST_MATCHES.get(localRoot));
+    assertTrue(logged.list.isEmpty(), () -> "unexpected log: " + logged.list);
+  }
+
+  @Test
+  void aDotSegmentStoresNothingAndClearsAnEarlierMatch() {
+    AgentSpan localRoot = localRoot();
+    AgentSpan span = spanUnder(localRoot);
+    JaxRsRequestMatchCapture.capture(span, BASE_URI, BOUND_VALUES);
+
+    JaxRsRequestMatchCapture.capture(
+        span, URI.create("http://localhost:8080/ctx/../api/"), BOUND_VALUES);
+
+    assertNull(REQUEST_MATCHES.get(localRoot));
+  }
+
   private AgentSpan localRoot() {
     AgentSpan localRoot = mock(AgentSpan.class);
     storeKeys.add(localRoot);
@@ -209,5 +290,29 @@ class JaxRsRequestMatchCaptureTest {
   private static String render(String route, JaxRsRequestMatch match) {
     RouteTemplate template = JaxRsRouteParser.cached(route);
     return template.render(match.prefix(), match.presenceFor(template));
+  }
+
+  /** Stands for Jersey's {@code UriRoutingContext}. */
+  static class RoutingContext {
+    @SuppressWarnings("unused")
+    private final Map<String, ?> encodedTemplateValues;
+
+    RoutingContext(Map<String, ?> encodedTemplateValues) {
+      this.encodedTemplateValues = encodedTemplateValues;
+    }
+  }
+
+  static final class RoutingContextSubclass extends RoutingContext {
+    RoutingContextSubclass(Map<String, ?> encodedTemplateValues) {
+      super(encodedTemplateValues);
+    }
+  }
+
+  /** A Jersey version without the field. */
+  static final class NoTemplateValues {}
+
+  static final class NotAMapTemplateValues {
+    @SuppressWarnings("unused")
+    private final String encodedTemplateValues = "path=a/b";
   }
 }

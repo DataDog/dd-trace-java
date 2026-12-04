@@ -10,6 +10,7 @@ import datadog.trace.api.appsec.route.NormalizedRouteHelper;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import java.lang.reflect.Field;
 import java.net.URI;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -28,28 +29,66 @@ public final class JaxRsRequestMatchCapture {
       getContextStore(
           getContextStoreId(AgentSpan.class.getName(), JaxRsRequestMatch.class.getName()));
 
+  /**
+   * The {@code encodedTemplateValues} field of a routing context class (its path parameters, a
+   * javax or jakarta {@code MultivaluedHashMap}, read as a {@link Map}), made accessible, or null
+   * when the class has no such field or it cannot be made accessible. Read reflectively because
+   * {@code getPathParameters} runs the WAF, and because an {@code @Advice.FieldValue} would fail
+   * the whole transformation of the type when a Jersey version drops the field (muzzle does not
+   * check field names).
+   */
+  private static final ClassValue<Field> ENCODED_TEMPLATE_VALUES =
+      new ClassValue<Field>() {
+        @Override
+        protected Field computeValue(Class<?> type) {
+          return encodedTemplateValuesField(type);
+        }
+      };
+
   private JaxRsRequestMatchCapture() {}
 
   /**
-   * Stores nothing when the base URI or its raw path is unknown (no prefix, so no tag; an empty
-   * path is the root prefix), or when a sub-resource locator already marked the request with {@link
-   * JaxRsRequestMatch#SUBRESOURCE}.
+   * Stores what Jersey matched for the active span: the base URI and the bound path parameters,
+   * read from {@code routingContext}. Stores nothing when its class has no readable {@code
+   * encodedTemplateValues} field. Never throws.
    *
+   * @param routingContext the request's {@code UriRoutingContext}
    * @param baseUri the request's base URI (what Jersey served before the matched path), or null
-   * @param boundValues the path parameters Jersey bound, by name
    */
-  public static void capture(URI baseUri, Map<String, ?> boundValues) {
+  public static void capture(Object routingContext, URI baseUri) {
     try {
-      capture(baseUri == null ? null : activeSpan(), baseUri, boundValues);
+      capture(baseUri == null ? null : activeSpan(), routingContext, baseUri);
+    } catch (Throwable t) {
+      log.debug(EXCLUDE_TELEMETRY, "Failed to capture the JAX-RS request match", t);
+    }
+  }
+
+  /** Same as {@link #capture(Object, URI)} with {@code span} as the active span. */
+  @VisibleForTesting
+  @SuppressWarnings("unchecked")
+  static void capture(AgentSpan span, Object routingContext, URI baseUri) {
+    try {
+      if (span == null || routingContext == null) {
+        return;
+      }
+      Field field = ENCODED_TEMPLATE_VALUES.get(routingContext.getClass());
+      if (field == null) {
+        return;
+      }
+      capture(span, baseUri, (Map<String, ?>) field.get(routingContext));
     } catch (Throwable t) {
       log.debug(EXCLUDE_TELEMETRY, "Failed to capture the JAX-RS request match", t);
     }
   }
 
   /**
-   * Same as {@link #capture(URI, Map)} with {@code span} as the active span. Also stores nothing
-   * without an active span or local root, or when {@link NormalizedRouteHelper#isEnabled()} is
-   * false.
+   * Stores nothing when the base URI or its raw path is unknown (no prefix, so no tag; an empty
+   * path is the root prefix), when the path has a {@code .} or {@code ..} segment, or when a
+   * sub-resource locator already marked the request with {@link JaxRsRequestMatch#SUBRESOURCE}.
+   *
+   * @param span the active span, or null
+   * @param baseUri the request's base URI, or null
+   * @param boundValues the path parameters Jersey bound, by name
    */
   @VisibleForTesting
   static void capture(AgentSpan span, URI baseUri, Map<String, ?> boundValues) {
@@ -62,9 +101,40 @@ public final class JaxRsRequestMatchCapture {
       if (localRoot == null || REQUEST_MATCHES.get(localRoot) == JaxRsRequestMatch.SUBRESOURCE) {
         return;
       }
-      REQUEST_MATCHES.put(localRoot, JaxRsRequestMatch.of(rawBasePath, boundValues));
+      JaxRsRequestMatch match = JaxRsRequestMatch.of(rawBasePath, boundValues);
+      if (match == null) {
+        // unknown prefix (dot segments): no tag, not even from an earlier match
+        REQUEST_MATCHES.remove(localRoot);
+      } else {
+        REQUEST_MATCHES.put(localRoot, match);
+      }
     } catch (Throwable t) {
       log.debug(EXCLUDE_TELEMETRY, "Failed to capture the JAX-RS request match", t);
     }
+  }
+
+  private static Field encodedTemplateValuesField(Class<?> type) {
+    try {
+      for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+        for (Field field : c.getDeclaredFields()) {
+          if ("encodedTemplateValues".equals(field.getName())
+              && Map.class.isAssignableFrom(field.getType())) {
+            field.setAccessible(true);
+            return field;
+          }
+        }
+      }
+      log.debug(
+          EXCLUDE_TELEMETRY,
+          "No encodedTemplateValues map field in {}: no JAX-RS normalized route",
+          type.getName());
+    } catch (Throwable t) {
+      log.debug(
+          EXCLUDE_TELEMETRY,
+          "Cannot read encodedTemplateValues of {}: no JAX-RS normalized route",
+          type.getName(),
+          t);
+    }
+    return null;
   }
 }

@@ -31,6 +31,33 @@ class JaxRsRequestMatchTest {
     assertEquals(prefix, JaxRsRequestMatch.of(rawBasePath, null).prefix());
   }
 
+  @TableTest({
+    "Scenario              | Raw base path     ",
+    "current segment       | '/ctx/./api/'     ",
+    "parent segment        | '/ctx/../api/'    ",
+    "encoded current       | '/a/%2E/b/'       ",
+    "encoded parent        | '/ctx/%2e%2E/api/'",
+    "dot before parameters | '/ctx/.;x=y/api/' ",
+    "only a dot segment    | '/..'             ",
+    "relative dot segment  | '.'               "
+  })
+  void aDotSegmentMakesThePrefixUnknown(String rawBasePath) {
+    assertNull(JaxRsRequestMatch.of(rawBasePath, singletonMap("id", "1")));
+  }
+
+  @TableTest({
+    "Scenario         | Raw base path       | Prefix             ",
+    "leading dot      | '/ctx/.well-known/' | '/ctx/.well-known/'",
+    "two leading dots | '/ctx/..a/'         | '/ctx/..a/'        ",
+    "trailing dot     | '/ctx/a./'          | '/ctx/a./'         ",
+    "three dots       | '/ctx/.../'         | '/ctx/.../'        ",
+    "empty segments   | '//ctx//api/'       | '//ctx//api/'      ",
+    "root             | '/'                 | '/'                "
+  })
+  void dotsInsideASegmentKeepThePrefix(String rawBasePath, String prefix) {
+    assertEquals(prefix, JaxRsRequestMatch.of(rawBasePath, null).prefix());
+  }
+
   @Test
   void noBoundValuesIsNull() {
     assertNull(JaxRsRequestMatch.of("/", null).boundValues());

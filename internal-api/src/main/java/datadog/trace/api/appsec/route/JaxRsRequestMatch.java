@@ -34,13 +34,43 @@ public final class JaxRsRequestMatch {
    * @param boundValues path parameters bound by the framework (Jersey encoded template values,
    *     RESTEasy encoded path parameters), by name, with {@link String} or {@link java.util.List}
    *     values (the first element counts); kept by reference. Null or empty for none.
+   * @return the match, or null when the decoded base path has a {@code .} or {@code ..} segment
+   *     (e.g. a non-canonical context path): the prefix is unknown, so nothing is stored and no tag
+   *     is set
    */
   public static JaxRsRequestMatch of(String rawBasePath, Map<String, ?> boundValues) {
-    return new JaxRsRequestMatch(
+    String prefix =
         rawBasePath == null
             ? null
-            : RouteEncoding.decodePath(ServletMountPrefix.removeSemicolonContent(rawBasePath)),
-        boundValues == null || boundValues.isEmpty() ? null : boundValues);
+            : RouteEncoding.decodePath(ServletMountPrefix.removeSemicolonContent(rawBasePath));
+    if (hasDotSegment(prefix)) {
+      return null;
+    }
+    return new JaxRsRequestMatch(
+        prefix, boundValues == null || boundValues.isEmpty() ? null : boundValues);
+  }
+
+  /** True when a {@code /}-separated segment of {@code path} is exactly {@code .} or {@code ..}. */
+  private static boolean hasDotSegment(String path) {
+    if (path == null || path.indexOf('.') < 0) {
+      return false;
+    }
+    int len = path.length();
+    int start = 0;
+    while (start <= len) {
+      int end = path.indexOf('/', start);
+      if (end < 0) {
+        end = len;
+      }
+      int segmentLength = end - start;
+      if ((segmentLength == 1 || segmentLength == 2)
+          && path.charAt(start) == '.'
+          && path.charAt(end - 1) == '.') {
+        return true;
+      }
+      start = end + 1;
+    }
+    return false;
   }
 
   /** Decoded mount prefix (context path, servlet mount, application path), or null for none. */
