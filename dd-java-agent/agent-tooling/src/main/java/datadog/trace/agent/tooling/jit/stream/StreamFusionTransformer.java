@@ -1,5 +1,8 @@
 package datadog.trace.agent.tooling.jit.stream;
 
+import static datadog.trace.agent.tooling.bytebuddy.csi.ConstantPool.CONSTANT_INTERFACE_METHODREF_TAG;
+import static datadog.trace.agent.tooling.bytebuddy.csi.ConstantPool.CONSTANT_METHODREF_TAG;
+
 import datadog.trace.agent.tooling.bytebuddy.matcher.ConstantPoolSieve;
 import datadog.trace.agent.tooling.jit.stream.StreamShape.Terminal;
 import datadog.trace.bootstrap.jit.StreamFusion;
@@ -94,9 +97,9 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
       Class<?> classBeingRedefined,
       ProtectionDomain protectionDomain,
       byte[] bytes) {
-    if (null == name
-        || null == loader
-        || null != classBeingRedefined
+    if (name == null
+        || loader == null
+        || classBeingRedefined != null
         || isExcluded(name)
         || name.contains(SITE_MARKER)) {
       return null; // never rewrite the site classes this transformer generates
@@ -139,7 +142,7 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
             header.name = className;
             header.superName = superName;
             header.interfaces =
-                null == interfaces ? new ArrayList<>() : new ArrayList<>(Arrays.asList(interfaces));
+                interfaces == null ? new ArrayList<>() : new ArrayList<>(Arrays.asList(interfaces));
           }
 
           @Override
@@ -193,7 +196,7 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
         continue;
       }
       MethodNode framed = withFrames(header, method, loader);
-      if (null == framed) {
+      if (framed == null) {
         log.debug(
             "Stream fusion skipped {}.{}: a type for its frames can't be resolved",
             name,
@@ -217,7 +220,7 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
           public MethodVisitor visitMethod(
               int access, String methodName, String descriptor, String signature, String[] e) {
             MethodNode replacement = rewritten.get(methodName + descriptor);
-            if (null == replacement) {
+            if (replacement == null) {
               return super.visitMethod(access, methodName, descriptor, signature, e);
             }
             replacement.accept(writer);
@@ -255,8 +258,8 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
         continue; // second slot of a long or double
       }
       int tag = reader.readByte(offset - 1);
-      if (tag != 10 && tag != 11) {
-        continue; // not a CONSTANT_Methodref or CONSTANT_InterfaceMethodref
+      if (tag != CONSTANT_METHODREF_TAG && tag != CONSTANT_INTERFACE_METHODREF_TAG) {
+        continue;
       }
       String owner = reader.readClass(offset, buffer);
       if (!owner.startsWith("java/util/stream/")) {
@@ -360,10 +363,10 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
         return "java/lang/Object";
       }
       Set<String> ancestors = new HashSet<>();
-      for (String c = a; null != c; c = superName(c)) {
+      for (String c = a; c != null; c = superName(c)) {
         ancestors.add(c);
       }
-      for (String c = b; null != c; c = superName(c)) {
+      for (String c = b; c != null; c = superName(c)) {
         if (ancestors.contains(c)) {
           return c;
         }
@@ -376,7 +379,7 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
         return;
       }
       try (InputStream in = loader.getResourceAsStream(name + ".class")) {
-        if (null == in) {
+        if (in == null) {
           throw new UnresolvableType(name);
         }
         ClassReader reader = new ClassReader(in);

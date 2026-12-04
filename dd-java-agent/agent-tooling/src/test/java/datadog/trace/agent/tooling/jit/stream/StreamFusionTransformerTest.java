@@ -36,14 +36,14 @@ class StreamFusionTransformerTest {
       }
       synchronized (getClassLoadingLock(name)) {
         Class<?> loaded = findLoadedClass(name);
-        if (null == loaded) {
+        if (loaded == null) {
           byte[] original = read(name);
           byte[] transformed =
               transformer.transform(this, name.replace('.', '/'), null, null, original);
-          if (null != transformed) {
+          if (transformed != null) {
             rewrittenClasses++;
           }
-          byte[] bytes = null != transformed ? transformed : original;
+          byte[] bytes = transformed != null ? transformed : original;
           loaded = defineClass(name, bytes, 0, bytes.length);
         }
         if (resolve) {
@@ -55,7 +55,7 @@ class StreamFusionTransformerTest {
 
     private byte[] read(String name) throws ClassNotFoundException {
       try (InputStream in = getParent().getResourceAsStream(name.replace('.', '/') + ".class")) {
-        if (null == in) {
+        if (in == null) {
           throw new ClassNotFoundException(name);
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream();

@@ -164,7 +164,7 @@ public final class StreamFusion {
     synchronized (SITES) {
       for (LoaderSites sites : SITES.values()) {
         for (WeakReference<Class<?>> site : sites.defined.values()) {
-          if (null != site.get()) {
+          if (site.get() != null) {
             count++;
           }
         }
@@ -176,7 +176,7 @@ public final class StreamFusion {
   private static LoaderSites sitesFor(ClassLoader loader, boolean create) {
     synchronized (SITES) {
       LoaderSites sites = SITES.get(loader);
-      if (null == sites && create) {
+      if (sites == null && create) {
         sites = new LoaderSites();
         SITES.put(loader, sites);
       }
@@ -268,17 +268,17 @@ public final class StreamFusion {
       MethodHandles.Lookup caller, String name, MethodType type, int siteId) throws Throwable {
     Class<?> host = caller.lookupClass();
     LoaderSites sites = sitesFor(host.getClassLoader(), false);
-    if (null == sites) {
+    if (sites == null) {
       throw new IllegalStateException("No fused stream sites registered for " + host.getName());
     }
     Class<?> site;
     synchronized (sites.defineLock) {
       WeakReference<Class<?>> defined = sites.defined.get(siteId);
-      site = null == defined ? null : defined.get();
-      if (null == site) {
+      site = defined == null ? null : defined.get();
+      if (site == null) {
         byte[] bytes = sites.bytes.remove(siteId);
         String binaryName = sites.names.remove(siteId);
-        if (null == bytes) {
+        if (bytes == null) {
           throw new IllegalStateException("No fused stream site registered for id " + siteId);
         }
         site = define(caller, binaryName, bytes);
@@ -290,7 +290,7 @@ public final class StreamFusion {
 
   private static Class<?> define(MethodHandles.Lookup caller, String binaryName, byte[] bytes)
       throws Throwable {
-    if (null != LOOKUP_DEFINE) {
+    if (LOOKUP_DEFINE != null) {
       return (Class<?>) LOOKUP_DEFINE.invoke(caller, bytes);
     }
     Class<?> host = caller.lookupClass();
