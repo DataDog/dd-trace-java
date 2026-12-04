@@ -62,14 +62,14 @@ class DBQueryInfoTest {
   void preparedStatementHashIsComputedOnceFromTheRawSql() {
     String sql = "SELECT * FROM orders WHERE id = 42 AND note = 'DBQueryInfoTest'";
 
-    // only computed when requested
-    assertNull(DBQueryInfo.ofPreparedStatement(sql).getStatementHash());
     DBQueryInfo info = DBQueryInfo.ofPreparedStatementWithHash(sql);
 
     assertNotEquals(sql, info.getSql().toString());
     assertEquals(DBQueryInfo.statementHash(sql), info.getStatementHash());
-    DBQueryInfo cached = DBQueryInfo.ofPreparedStatementWithHash(sql);
-    assertSame(info, cached);
-    assertSame(info.getStatementHash(), cached.getStatementHash());
+    assertSame(info, DBQueryInfo.ofPreparedStatementWithHash(sql));
+    // statements whose comment doesn't carry the hash keep the cached info, without one
+    DBQueryInfo withoutHash = DBQueryInfo.ofPreparedStatement(sql);
+    assertNull(withoutHash.getStatementHash());
+    assertSame(withoutHash.getSql(), info.getSql());
   }
 }
