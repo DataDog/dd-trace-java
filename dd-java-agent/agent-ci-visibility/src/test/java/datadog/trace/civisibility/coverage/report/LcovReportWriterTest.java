@@ -28,13 +28,7 @@ class LcovReportWriterTest {
 
     // expect
     assertEquals(
-        "SF:src/Foo.java\n"
-            + "DA:1,1\n"
-            + "DA:2,0\n"
-            + "DA:3,1\n"
-            + "LH:2\n"
-            + "LF:3\n"
-            + "end_of_record\n",
+        "SF:src/Foo.java\nDA:1,1\nDA:2,0\nDA:3,1\nLH:2\nLF:3\nend_of_record\n",
         LcovReportWriter.toString(coverage));
   }
 
@@ -89,9 +83,7 @@ class LcovReportWriterTest {
     Map<String, LinesCoverage> coverage = singletonMap("empty.java", null);
 
     // expect
-    assertEquals(
-        "SF:empty.java\n" + "LH:0\n" + "LF:0\n" + "end_of_record\n",
-        LcovReportWriter.toString(coverage));
+    assertEquals("SF:empty.java\nLH:0\nLF:0\nend_of_record\n", LcovReportWriter.toString(coverage));
   }
 
   @Test
@@ -115,7 +107,7 @@ class LcovReportWriterTest {
 
     // expect
     assertEquals(
-        "SF:X.java\n" + "DA:1,0\n" + "DA:2,0\n" + "LH:0\n" + "LF:2\n" + "end_of_record\n",
+        "SF:X.java\nDA:1,0\nDA:2,0\nLH:0\nLF:2\nend_of_record\n",
         LcovReportWriter.toString(coverage));
   }
 
@@ -126,9 +118,7 @@ class LcovReportWriterTest {
     Map<String, LinesCoverage> coverage = singletonMap("Y.java", linesCoverage);
 
     // expect
-    assertEquals(
-        "SF:Y.java\n" + "LH:0\n" + "LF:0\n" + "end_of_record\n",
-        LcovReportWriter.toString(coverage));
+    assertEquals("SF:Y.java\nLH:0\nLF:0\nend_of_record\n", LcovReportWriter.toString(coverage));
   }
 
   private static LinesCoverage linesCoverage(BitSet executableLines, BitSet coveredLines) {

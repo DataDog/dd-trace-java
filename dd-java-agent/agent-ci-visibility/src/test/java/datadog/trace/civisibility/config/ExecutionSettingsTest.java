@@ -72,11 +72,11 @@ class ExecutionSettingsTest {
                     new TestIdentifier("de", "f", null),
                     new TestMetadata(false)),
                 emptyMap(),
-                testFqns(new TestFQN("name", null)),
-                testFqns(new TestFQN("b", "c")),
-                testFqns(new TestFQN("suite", "quarantined")),
-                testFqns(new TestFQN("suite", "disabled")),
-                testFqns(new TestFQN("suite", "attemptToFix")),
+                toTestFqns(new TestFQN("name", null)),
+                toTestFqns(new TestFQN("b", "c")),
+                toTestFqns(new TestFQN("suite", "quarantined")),
+                toTestFqns(new TestFQN("suite", "disabled")),
+                toTestFqns(new TestFQN("suite", "attemptToFix")),
                 new LineDiff(singletonMap("path", lines())),
                 ConfigurationErrors.NONE)),
         arguments(
@@ -96,14 +96,14 @@ class ExecutionSettingsTest {
                 "itrCorrelationId",
                 emptyMap(),
                 coverage(),
-                testFqns(new TestFQN("name", null), new TestFQN("b", "c")),
-                testFqns(new TestFQN("b", "c"), new TestFQN("bb", "cc")),
-                testFqns(
+                toTestFqns(new TestFQN("name", null), new TestFQN("b", "c")),
+                toTestFqns(new TestFQN("b", "c"), new TestFQN("bb", "cc")),
+                toTestFqns(
                     new TestFQN("suite", "quarantined"),
                     new TestFQN("another", "another-quarantined")),
-                testFqns(
+                toTestFqns(
                     new TestFQN("suite", "disabled"), new TestFQN("another", "another-disabled")),
-                testFqns(
+                toTestFqns(
                     new TestFQN("suite", "attemptToFix"),
                     new TestFQN("another", "another-attemptToFix")),
                 new LineDiff(singletonMap("path", lines(1, 2, 3))),
@@ -132,13 +132,13 @@ class ExecutionSettingsTest {
                     new TestMetadata(true)),
                 coverage(),
                 new HashSet<>(),
-                testFqns(new TestFQN("b", "c"), new TestFQN("bb", "cc")),
-                testFqns(
+                toTestFqns(new TestFQN("b", "c"), new TestFQN("bb", "cc")),
+                toTestFqns(
                     new TestFQN("suite", "quarantined"),
                     new TestFQN("another", "another-quarantined")),
-                testFqns(
+                toTestFqns(
                     new TestFQN("suite", "disabled"), new TestFQN("another", "another-disabled")),
-                testFqns(
+                toTestFqns(
                     new TestFQN("suite", "attemptToFix"),
                     new TestFQN("another", "another-attemptToFix")),
                 new LineDiff(
@@ -181,7 +181,7 @@ class ExecutionSettingsTest {
     return linesByPath;
   }
 
-  private static Set<TestFQN> testFqns(TestFQN... tests) {
+  private static Set<TestFQN> toTestFqns(TestFQN... tests) {
     Set<TestFQN> testFqns = new HashSet<>();
     Collections.addAll(testFqns, tests);
     return testFqns;

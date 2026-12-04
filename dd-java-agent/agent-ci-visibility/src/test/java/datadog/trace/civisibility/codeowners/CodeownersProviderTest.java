@@ -20,16 +20,11 @@ class CodeownersProviderTest {
 
   @ParameterizedTest(name = "test codeowners loading: {0}")
   @ValueSource(
-      strings = {
-        REPO_ROOT + "/CODEOWNERS",
-        REPO_ROOT + "/.github/CODEOWNERS",
-        REPO_ROOT + "/.gitlab/CODEOWNERS",
-        REPO_ROOT + "/docs/CODEOWNERS"
-      })
+      strings = {"CODEOWNERS", ".github/CODEOWNERS", ".gitlab/CODEOWNERS", "docs/CODEOWNERS"})
   void testCodeownersLoading(String path) throws IOException {
     // setup
     try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-      Path codeownersPath = fileSystem.getPath(path);
+      Path codeownersPath = fileSystem.getPath(REPO_ROOT, path);
 
       try (InputStream sample =
           CodeownersProviderTest.class

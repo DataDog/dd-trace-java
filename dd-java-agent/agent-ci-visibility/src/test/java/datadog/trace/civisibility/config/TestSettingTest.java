@@ -11,7 +11,6 @@ class TestSettingTest {
 
   @TableTest({
     "scenario                    | tests                        ",
-    "// empty                                                   ",
     "empty                       | []                           ",
     "flaky                       | [FLAKY]                      ",
     "known                       | [KNOWN]                      ",
