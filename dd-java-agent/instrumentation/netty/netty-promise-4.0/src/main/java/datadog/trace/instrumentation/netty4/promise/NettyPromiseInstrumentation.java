@@ -43,19 +43,21 @@ public class NettyPromiseInstrumentation extends InstrumenterModule.ContextTrack
   public static class WrapListenerAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void wrapListener(
+        @Advice.This Future<?> promise,
         @Advice.Argument(value = 0, readOnly = false)
             GenericFutureListener<? extends Future<?>> listener) {
-      listener = ListenerWrapper.wrapIfNeeded(listener);
+      listener = ListenerWrapper.wrapIfNeeded(listener, promise);
     }
   }
 
   public static class WrapListenersAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void wrapListener(
+        @Advice.This Future<?> promise,
         @Advice.Argument(value = 0, readOnly = false)
             GenericFutureListener<? extends Future<?>>[] listeners) {
       for (int i = 0; i < listeners.length; i++) {
-        listeners[i] = ListenerWrapper.wrapIfNeeded(listeners[i]);
+        listeners[i] = ListenerWrapper.wrapIfNeeded(listeners[i], promise);
       }
     }
   }
