@@ -11,6 +11,8 @@ import datadog.trace.util.FNV64Hash;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.apache.spark.SparkConf;
 import org.slf4j.Logger;
@@ -43,32 +45,35 @@ public class OpenlineageParentContext implements AgentSpanContext {
   public static final String OPENLINEAGE_ROOT_PARENT_RUN_ID = "spark.openlineage.rootParentRunId";
 
   public static Optional<OpenlineageParentContext> from(SparkConf sparkConf) {
-    if (!sparkConf.contains(OPENLINEAGE_PARENT_JOB_NAMESPACE)
-        || !sparkConf.contains(OPENLINEAGE_PARENT_JOB_NAME)
-        || !sparkConf.contains(OPENLINEAGE_PARENT_RUN_ID)) {
+    return from(key -> sparkConf.contains(key) ? sparkConf.get(key) : null);
+  }
+
+  /** Reads the parent from a job's properties, where a Spark Connect session's settings land. */
+  public static Optional<OpenlineageParentContext> from(Properties properties) {
+    return from(properties::getProperty);
+  }
+
+  private static Optional<OpenlineageParentContext> from(Function<String, String> conf) {
+    String parentJobNamespace = conf.apply(OPENLINEAGE_PARENT_JOB_NAMESPACE);
+    String parentJobName = conf.apply(OPENLINEAGE_PARENT_JOB_NAME);
+    String parentRunId = conf.apply(OPENLINEAGE_PARENT_RUN_ID);
+    if (parentJobNamespace == null || parentJobName == null || parentRunId == null) {
       return Optional.empty();
     }
 
-    if (!sparkConf.contains(OPENLINEAGE_ROOT_PARENT_RUN_ID)) {
+    String rootParentRunId = conf.apply(OPENLINEAGE_ROOT_PARENT_RUN_ID);
+    if (rootParentRunId == null) {
       log.debug("Found parent info, but not root parent info. Can't construct valid trace id.");
       return Optional.empty();
     }
-
-    String parentJobNamespace = sparkConf.get(OPENLINEAGE_PARENT_JOB_NAMESPACE);
-    String parentJobName = sparkConf.get(OPENLINEAGE_PARENT_JOB_NAME);
-    String parentRunId = sparkConf.get(OPENLINEAGE_PARENT_RUN_ID);
 
     if (!UUID.matcher(parentRunId).matches()) {
       log.debug("OpenLineage parent run id is not a valid UUID: {}", parentRunId);
       return Optional.empty();
     }
 
-    String rootParentJobNamespace = sparkConf.get(OPENLINEAGE_ROOT_PARENT_JOB_NAMESPACE);
-    String rootParentJobName = sparkConf.get(OPENLINEAGE_ROOT_PARENT_JOB_NAME);
-    String rootParentRunId = sparkConf.get(OPENLINEAGE_ROOT_PARENT_RUN_ID);
-
     if (!UUID.matcher(rootParentRunId).matches()) {
-      log.debug("OpenLineage root parent run id is not a valid UUID: {}", parentRunId);
+      log.debug("OpenLineage root parent run id is not a valid UUID: {}", rootParentRunId);
       return Optional.empty();
     }
 
@@ -77,8 +82,8 @@ public class OpenlineageParentContext implements AgentSpanContext {
             parentJobNamespace,
             parentJobName,
             parentRunId,
-            rootParentJobNamespace,
-            rootParentJobName,
+            conf.apply(OPENLINEAGE_ROOT_PARENT_JOB_NAMESPACE),
+            conf.apply(OPENLINEAGE_ROOT_PARENT_JOB_NAME),
             rootParentRunId));
   }
 
