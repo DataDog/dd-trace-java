@@ -42,6 +42,8 @@ public final class TraceInstrumentationConfig {
   public static final String EXPERIMENTAL_DEFER_INTEGRATIONS_UNTIL =
       "experimental.defer.integrations.until";
 
+  public static final String EXPERIMENTAL_MEMO_DISPATCH = "experimental.memo.dispatch";
+
   public static final String TRACE_THREAD_POOL_EXECUTORS_EXCLUDE =
       "trace.thread-pool-executors.exclude";
 

@@ -17,6 +17,7 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import javax.annotation.Nullable;
 import net.bytebuddy.description.annotation.AnnotationDescription;
 import net.bytebuddy.description.field.FieldDescription;
 import net.bytebuddy.description.method.MethodDescription;
@@ -154,14 +155,121 @@ public final class Memoizer {
 
     @Override
     protected boolean doMatch(TypeDescription target) {
-      String targetName = target.getName();
-      if (noMatchFilter.contains(targetName)
-          || "java.lang.Object".equals(targetName)
-          || target.isPrimitive()) {
-        return false;
-      } else {
-        return doMemoize(target, localMemosHolder.get()).get(matcherId);
+      return memoOf(target).get(matcherId);
+    }
+  }
+
+  /**
+   * The memo that memoized matchers consult for {@code type}: a memoized matcher matches the type
+   * exactly when its id is set here. Computes it if it isn't known yet. The result is shared, so it
+   * must not be modified.
+   */
+  public static BitSet memoOf(TypeDescription type) {
+    String name = type.getName();
+    if (noMatchFilter.contains(name) || "java.lang.Object".equals(name) || type.isPrimitive()) {
+      return NO_MATCH;
+    }
+    return doMemoize(type, localMemosHolder.get());
+  }
+
+  /**
+   * Ids of memoized matchers, at least one of which is set in the memo of any type {@code matcher}
+   * matches; {@code null} if that isn't known. Understands memoized matchers, context-store
+   * matchers, and ByteBuddy {@code and}/{@code or} combinations of them. Ids set for nearly every
+   * type ({@code isClass}, {@code isConcrete}, {@code isPartial}) don't count.
+   */
+  @Nullable
+  public static int[] necessaryMemoIds(ElementMatcher<?> matcher) {
+    BitSet ids = necessaryIds(matcher, 0);
+    return null != ids && !ids.isEmpty() ? ids.stream().toArray() : null;
+  }
+
+  @Nullable
+  private static BitSet necessaryIds(ElementMatcher<?> matcher, int depth) {
+    if (depth > 16) {
+      return null;
+    }
+    if (matcher instanceof HasContextField) {
+      // a context-store matcher first requires its store matcher
+      return necessaryIds(((HasContextField) matcher).storeMatcher(), depth + 1);
+    }
+    if (matcher instanceof MemoizingMatcher) {
+      int matcherId = ((MemoizingMatcher) matcher).matcherId;
+      if (matcherId < INTERNAL_MATCHERS) {
+        return null;
       }
+      BitSet ids = new BitSet();
+      ids.set(matcherId);
+      return ids;
+    }
+    List<ElementMatcher<?>> parts;
+    if (matcher instanceof ElementMatcher.Junction.Conjunction) {
+      parts = junctionParts(JunctionParts.CONJUNCTION, matcher);
+      if (null == parts) {
+        return null;
+      }
+      // every part must match, so any one part's requirement is enough: take the smallest
+      BitSet best = null;
+      for (ElementMatcher<?> part : parts) {
+        BitSet ids = necessaryIds(part, depth + 1);
+        if (null != ids && (null == best || ids.cardinality() < best.cardinality())) {
+          best = ids;
+        }
+      }
+      return best;
+    }
+    if (matcher instanceof ElementMatcher.Junction.Disjunction) {
+      parts = junctionParts(JunctionParts.DISJUNCTION, matcher);
+      if (null == parts) {
+        return null;
+      }
+      // any part may match, so each part needs a requirement
+      BitSet union = new BitSet();
+      for (ElementMatcher<?> part : parts) {
+        BitSet ids = necessaryIds(part, depth + 1);
+        if (null == ids) {
+          return null;
+        }
+        union.or(ids);
+      }
+      return union;
+    }
+    return null;
+  }
+
+  /**
+   * ByteBuddy keeps a junction's parts in a private field. Looked up on first use, so the agent
+   * only pays for the reflection when memo dispatch is enabled; null if the field changes.
+   */
+  private static final class JunctionParts {
+    static final java.lang.reflect.Field CONJUNCTION =
+        junctionField(ElementMatcher.Junction.Conjunction.class);
+    static final java.lang.reflect.Field DISJUNCTION =
+        junctionField(ElementMatcher.Junction.Disjunction.class);
+
+    @Nullable
+    private static java.lang.reflect.Field junctionField(Class<?> junctionType) {
+      try {
+        java.lang.reflect.Field field = junctionType.getDeclaredField("matchers");
+        field.setAccessible(true);
+        return field;
+      } catch (Throwable e) {
+        return null;
+      }
+    }
+  }
+
+  @Nullable
+  @SuppressWarnings("unchecked")
+  private static List<ElementMatcher<?>> junctionParts(
+      @Nullable java.lang.reflect.Field field, ElementMatcher<?> junction) {
+    if (null == field || junction.getClass() != field.getDeclaringClass()) {
+      return null; // a subclass may match differently
+    }
+    try {
+      return (List<ElementMatcher<?>>) field.get(junction);
+    } catch (Throwable e) {
+      return null;
     }
   }
 
