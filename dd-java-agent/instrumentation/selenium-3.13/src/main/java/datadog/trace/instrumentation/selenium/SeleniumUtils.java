@@ -5,6 +5,7 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.civisibility.CIConstants;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
@@ -37,6 +38,7 @@ public abstract class SeleniumUtils {
   }
 
   @Nullable
+  @VisibleForTesting
   static String getSeleniumVersion(Class<?> webDriverClass) {
     String className = '/' + webDriverClass.getName().replace('.', '/') + ".class";
     URL classResource = webDriverClass.getResource(className);
@@ -78,6 +80,7 @@ public abstract class SeleniumUtils {
   }
 
   @Nullable
+  @VisibleForTesting
   static String readSeleniumVersion(@Nullable InputStream stream) throws IOException {
     if (stream == null) {
       return null;
