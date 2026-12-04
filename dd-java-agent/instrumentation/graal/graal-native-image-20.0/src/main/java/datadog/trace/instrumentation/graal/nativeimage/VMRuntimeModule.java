@@ -11,6 +11,7 @@ import datadog.trace.agent.tooling.ExcludeFilterProvider;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.api.Config;
+import datadog.trace.api.GlobalConfig;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter;
 import datadog.trace.logging.GlobalLogLevelSwitcher;
 import datadog.trace.logging.LogLevel;
@@ -48,6 +49,7 @@ public final class VMRuntimeModule extends AbstractNativeImageModule
   public static class InitializeAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void onEnter() {
+      GlobalConfig.tryInstallDefault();
       if (Config.get().isDebugEnabled()) {
         // was this native image originally built with debug off?
         Logger configLogger = LoggerFactory.getLogger(Config.class);

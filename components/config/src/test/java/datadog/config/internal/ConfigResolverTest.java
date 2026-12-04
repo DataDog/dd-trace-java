@@ -9,6 +9,8 @@ import static datadog.config.internal.TestSources.source;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
+import static java.util.Collections.emptySet;
+import static java.util.Collections.singleton;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -27,6 +29,7 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
@@ -387,42 +390,58 @@ public class ConfigResolverTest {
   }
 
   @Test
-  void snapshotsRawValuesOfKeysPerSource() {
+  void viewsRawValuesOfResolvedKeysPerSource() {
     ConfigResolver resolver =
         resolver(
             source(JVM_PROP, KEY, "prop", "DD_OTHER", "other"),
             stableSource("fleet", "config-1"),
             source(ENV, "DD_ALIAS2", "env"));
+    List<ConfigSource> views = resolver.resolvedValues();
+    Set<String> names = resolver.resolvedNames();
 
-    List<ConfigSource> snapshot = resolver.snapshot(singletonList(aliased()));
+    assertNull(views.get(0).get(KEY));
+    assertEquals(emptySet(), names);
 
-    assertEquals(3, snapshot.size());
-    assertSnapshot(snapshot.get(0), JVM_PROP, null, "prop");
-    assertNull(snapshot.get(0).get("DD_OTHER"));
-    assertSnapshot(snapshot.get(1), FLEET_STABLE_CONFIG, "config-1", "fleet");
-    assertSnapshot(snapshot.get(2), ENV, null, "env");
-    assertNull(snapshot.get(2).get("DD_ALIAS2"));
-    assertThrows(UnsupportedOperationException.class, () -> snapshot.remove(0));
+    resolver.resolve(aliased());
+
+    assertEquals(3, views.size());
+    assertView(views.get(0), JVM_PROP, null, "prop");
+    assertNull(views.get(0).get("DD_OTHER"));
+    assertView(views.get(1), FLEET_STABLE_CONFIG, "config-1", "fleet");
+    assertView(views.get(2), ENV, null, "env");
+    assertNull(views.get(2).get("DD_ALIAS2"));
+    assertEquals(singleton(KEY), names);
+    assertThrows(UnsupportedOperationException.class, () -> views.remove(0));
+    assertThrows(UnsupportedOperationException.class, () -> names.remove(KEY));
   }
 
   @Test
-  void resolvesSnapshotAsItsSources() {
+  void viewsKeysThatNoSourceSets() {
+    ConfigResolver resolver = resolver(source(ENV, "DD_OTHER", "other"));
+
+    resolver.resolve(stringWithDefault());
+
+    assertNull(resolver.resolvedValues().get(0).get(KEY));
+    assertEquals(singleton(KEY), resolver.resolvedNames());
+  }
+
+  @Test
+  void resolvesViewsAsItsSources() {
     ConfigResolver resolver =
         resolver(
             source(JVM_PROP, "DD_ALIAS1", "prop"),
             stableSource(null, "config-1"),
             source(ENV, KEY, "env"));
-    RecordingConfigReporter snapshotReporter = new RecordingConfigReporter();
-    ConfigResolver snapshotResolver =
-        new ConfigResolver(
-            resolver.snapshot(singletonList(aliased())), snapshotReporter, this.diagnostics);
+    RecordingConfigReporter viewReporter = new RecordingConfigReporter();
+    ConfigResolver viewResolver =
+        new ConfigResolver(resolver.resolvedValues(), viewReporter, this.diagnostics);
 
-    assertEquals("prop", snapshotResolver.resolve(aliased()));
     assertEquals("prop", resolver.resolve(aliased()));
-    assertEquals(this.reporter.reports(), snapshotReporter.reports());
+    assertEquals("prop", viewResolver.resolve(aliased()));
+    assertEquals(this.reporter.reports(), viewReporter.reports());
   }
 
-  private static void assertSnapshot(
+  private static void assertView(
       ConfigSource source, ConfigOrigin origin, @Nullable String configId, String value) {
     assertEquals(origin, source.origin());
     assertEquals(configId, source.configId());

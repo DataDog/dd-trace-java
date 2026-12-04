@@ -8,16 +8,16 @@ import static datadog.config.internal.Conversion.OnInvalid.SKIP_SOURCE;
 import static datadog.config.internal.Conversion.OnInvalid.USE_DEFAULT;
 import static java.util.Collections.unmodifiableList;
 import static java.util.Collections.unmodifiableMap;
+import static java.util.Collections.unmodifiableSet;
 
 import datadog.config.ConfigDiagnostics;
 import datadog.config.ConfigOrigin;
 import datadog.config.ConfigReporter;
 import datadog.config.source.ConfigSource;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nullable;
 
@@ -104,27 +104,31 @@ public final class ConfigResolver {
   }
 
   /**
-   * Copies the raw values of some keys from the sources: one source per source of this resolver, in
-   * the same order and with the same origin and configuration id, which holds only these keys,
-   * under their declaration names. A resolver over the copies resolves and reports these keys as
-   * this one does.
+   * Returns views of the raw values of the keys this resolver resolved: one source per source of
+   * this resolver, in the same order and with the same origin and configuration id, which gives the
+   * keys this resolver resolved under their declaration names. The views follow the keys this
+   * resolver resolves later, and hold no reference to its sources. A resolver over the views
+   * resolves and reports these keys as this one does.
    *
-   * @param specs the specs of the keys
-   * @return the unmodifiable copies, highest precedence first
+   * @return the unmodifiable views, highest precedence first
    */
-  public List<ConfigSource> snapshot(Collection<? extends KeySpec<?>> specs) {
-    List<ConfigSource> snapshot = new ArrayList<>(this.sources.length);
-    for (ConfigSource source : this.sources) {
-      Map<String, String> values = new HashMap<>();
-      for (KeySpec<?> spec : specs) {
-        String value = lookup(source, spec);
-        if (value != null) {
-          values.put(spec.name(), value);
-        }
-      }
-      snapshot.add(new SnapshotSource(unmodifiableMap(values), source.origin(), source.configId()));
+  public List<ConfigSource> resolvedValues() {
+    List<ConfigSource> views = new ArrayList<>(this.sources.length);
+    for (int i = 0; i < this.sources.length; i++) {
+      ConfigSource source = this.sources[i];
+      views.add(new ResolvedSource(this.candidates, seqId(i), source.origin(), source.configId()));
     }
-    return unmodifiableList(snapshot);
+    return unmodifiableList(views);
+  }
+
+  /**
+   * Returns a view of the declaration names of the keys this resolver resolved, which follows the
+   * keys it resolves later.
+   *
+   * @return the unmodifiable view of the names
+   */
+  public Set<String> resolvedNames() {
+    return unmodifiableSet(this.candidates.keySet());
   }
 
   /** Reads the candidates of a key from the sources, highest precedence first. */
@@ -137,11 +141,15 @@ public final class ConfigResolver {
         if (scanned == null) {
           scanned = new ArrayList<>();
         }
-        int seqId = FIRST_SOURCE_SEQ_ID + this.sources.length - 1 - i;
-        scanned.add(new Candidate(value, source.origin(), source.configId(), seqId));
+        scanned.add(new Candidate(value, source.origin(), source.configId(), seqId(i)));
       }
     }
     return scanned == null ? NO_CANDIDATES : scanned.toArray(NO_CANDIDATES);
+  }
+
+  /** Returns the sequence id of the candidates of a source. */
+  private int seqId(int sourceIndex) {
+    return FIRST_SOURCE_SEQ_ID + this.sources.length - 1 - sourceIndex;
   }
 
   @Nullable
@@ -267,14 +275,20 @@ public final class ConfigResolver {
     this.reporter.report(spec.name(), value, origin, seqId, configId, spec.sensitive());
   }
 
-  /** A copy of the raw values of some keys in one source. */
-  private static final class SnapshotSource implements ConfigSource {
-    private final Map<String, String> values;
+  /** A view of the raw values that one source gave the keys a resolver resolved. */
+  private static final class ResolvedSource implements ConfigSource {
+    private final Map<String, Candidate[]> candidates;
+    private final int seqId;
     private final ConfigOrigin origin;
     @Nullable private final String configId;
 
-    SnapshotSource(Map<String, String> values, ConfigOrigin origin, @Nullable String configId) {
-      this.values = values;
+    ResolvedSource(
+        Map<String, Candidate[]> candidates,
+        int seqId,
+        ConfigOrigin origin,
+        @Nullable String configId) {
+      this.candidates = candidates;
+      this.seqId = seqId;
       this.origin = origin;
       this.configId = configId;
     }
@@ -282,7 +296,15 @@ public final class ConfigResolver {
     @Nullable
     @Override
     public String get(String name) {
-      return this.values.get(name);
+      Candidate[] candidates = this.candidates.get(name);
+      if (candidates != null) {
+        for (Candidate candidate : candidates) {
+          if (candidate.seqId == this.seqId) {
+            return candidate.value;
+          }
+        }
+      }
+      return null;
     }
 
     @Override

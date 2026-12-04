@@ -6,18 +6,20 @@ import static datadog.trace.api.ConfigSetting.ABSENT_SEQ_ID;
 import static datadog.trace.api.ConfigSetting.DEFAULT_SEQ_ID;
 
 import datadog.config.ConfigOrigin;
+import datadog.config.ConfigReporter;
 import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import java.util.function.Function;
+import javax.annotation.Nullable;
 
 /**
  * Collects system properties and environment variables set by the user and used by the tracer. Puts
  * to this map will happen in Config and ConfigProvider classes, which can run concurrently with
  * consumers. So this is based on a ConcurrentHashMap to deal with it.
  */
-public class ConfigCollector {
+public class ConfigCollector implements ConfigReporter {
   private static final ConfigCollector INSTANCE = new ConfigCollector();
 
   private ConfigCollector() {}
@@ -51,6 +53,27 @@ public class ConfigCollector {
     ConfigSetting setting = ConfigSetting.of(key, value, DEFAULT, DEFAULT_SEQ_ID);
     Map<String, ConfigSetting> configMap = collected.computeIfAbsent(DEFAULT, NEW_SUB_MAP);
     configMap.putIfAbsent(key, setting); // don't replace previous default for this key
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>A default does not replace a previous default of the key, and a sensitive value is hidden.
+   */
+  @Override
+  public void report(
+      String name,
+      @Nullable Object value,
+      ConfigOrigin origin,
+      int seqId,
+      @Nullable String configId,
+      boolean sensitive) {
+    Object reported = sensitive && value != null ? "<hidden>" : value;
+    if (origin == DEFAULT) {
+      putDefault(name, reported);
+    } else {
+      put(name, reported, origin, seqId, configId);
+    }
   }
 
   /**
