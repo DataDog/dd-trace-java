@@ -80,9 +80,9 @@ public final class EvaluationFeatureHandles {
   }
 
   /**
-   * Prepared evaluation features: immutable, with their hash computed once. The flag evaluation
-   * aggregator keys its feature sets by map, so the same instance arriving on every evaluation of a
-   * split costs it one cached hash and an identity comparison.
+   * Prepared evaluation features: immutable, with their hash computed once, so hashing the same
+   * instance again or comparing it with itself is cheap. The flag evaluation aggregator doesn't
+   * rely on this: it keys its feature sets by a canonical string built from the map's entries.
    */
   static Map<String, Object> prepared(final Map<String, Object> features) {
     return new Prepared(features);
