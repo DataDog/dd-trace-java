@@ -84,7 +84,7 @@ variables:
     description: "Run Gradle tasks without build-cache or up-to-date reuse"
     value: "false"
   RERUN_TESTS:
-    description: "Run Gradle test tasks without build-cache or up-to-date reuse, as on master"
+    description: "Run full Gradle test shards without test result reuse, as on master"
     value: "false"
 
   # One pipeline injection package size ratchet
@@ -210,11 +210,15 @@ default:
 
 .gitlab_base_ref_params: &gitlab_base_ref_params
   - |
-    export GIT_BASE_REF=$(.gitlab/find-gh-base-ref.sh)
-    if [[ -n "$GIT_BASE_REF" ]]; then
-      export GRADLE_PARAMS="$GRADLE_PARAMS -PgitBaseRef=origin/$GIT_BASE_REF"
+    if [ "$RERUN_TESTS" = "true" ]; then
+      echo "RERUN_TESTS enabled for full Gradle test shards"
     else
-      echo "Failed to find base ref for PR" >&2
+      export GIT_BASE_REF=$(.gitlab/find-gh-base-ref.sh)
+      if [[ -n "$GIT_BASE_REF" ]]; then
+        export GRADLE_PARAMS="$GRADLE_PARAMS -PgitBaseRef=origin/$GIT_BASE_REF"
+      else
+        echo "Failed to find base ref for PR" >&2
+      fi
     fi
 
 .gradle_build: &gradle_build
@@ -291,10 +295,11 @@ default:
       }; then
         export GRADLE_ARGS="$GRADLE_ARGS --no-build-cache --rerun-tasks"
       fi
-    # Rerun test tasks like master for RERUN_TESTS=true or [ci: RERUN_TESTS]; other tasks keep cache reuse.
+    # Match master's test selection and execution for RERUN_TESTS=true or [ci: RERUN_TESTS].
     - |
       if [ "$RERUN_TESTS" = "true" ] ||
         printf '%s\n' "${CI_COMMIT_MESSAGE:-}" | grep -E '\[ci:[^]]*\bRERUN_TESTS\b[^]]*\]' > /dev/null; then
+        export RERUN_TESTS=true
         export GRADLE_ARGS="$GRADLE_ARGS -Prerun.tests"
       fi
     - *normalize_node_index
