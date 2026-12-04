@@ -68,10 +68,12 @@ public final class TaskBlockHelper {
       return;
     }
     long token = begin(profiling);
+    TracedWaits.Wait traced = TracedWaits.enter(profiling);
     try {
       Thread.sleep(millis);
     } finally {
       finish(profiling, token);
+      TracedWaits.exit(profiling, traced, ProfilingContextIntegration.TRACED_WAIT_SLEEP, 0L);
     }
   }
 
@@ -87,10 +89,12 @@ public final class TaskBlockHelper {
       return;
     }
     long token = begin(profiling);
+    TracedWaits.Wait traced = TracedWaits.enter(profiling);
     try {
       Thread.sleep(millis, nanos);
     } finally {
       finish(profiling, token);
+      TracedWaits.exit(profiling, traced, ProfilingContextIntegration.TRACED_WAIT_SLEEP, 0L);
     }
   }
 
@@ -106,10 +110,12 @@ public final class TaskBlockHelper {
       return;
     }
     long token = begin(profiling);
+    TracedWaits.Wait traced = TracedWaits.enter(profiling);
     try {
       unit.sleep(timeout);
     } finally {
       finish(profiling, token);
+      TracedWaits.exit(profiling, traced, ProfilingContextIntegration.TRACED_WAIT_SLEEP, 0L);
     }
   }
 
@@ -120,10 +126,12 @@ public final class TaskBlockHelper {
   public static void sleepDuration(Object duration) throws InterruptedException {
     ProfilingContextIntegration profiling = profiling();
     long token = begin(profiling);
+    TracedWaits.Wait traced = TracedWaits.enter(profiling);
     try {
       invokeDurationSleep(duration);
     } finally {
       finish(profiling, token);
+      TracedWaits.exit(profiling, traced, ProfilingContextIntegration.TRACED_WAIT_SLEEP, 0L);
     }
   }
 

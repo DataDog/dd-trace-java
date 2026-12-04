@@ -104,6 +104,23 @@ public class DatadogProfilingIntegration implements ProfilingContextIntegration 
   }
 
   @Override
+  public boolean isTracedTaskBlockEnabled() {
+    return DDPROF.isTracedTaskBlockEnabled();
+  }
+
+  @Override
+  public boolean recordTracedTaskBlock(
+      int state,
+      long elapsedNanos,
+      long blocker,
+      long unblockingSpanId,
+      int blockedTaskId,
+      int unblockingTaskId) {
+    return DDPROF.recordTracedTaskBlock(
+        state, elapsedNanos, blocker, unblockingSpanId, blockedTaskId, unblockingTaskId);
+  }
+
+  @Override
   public long beginTaskBlock() {
     return DDPROF.beginTaskBlock();
   }

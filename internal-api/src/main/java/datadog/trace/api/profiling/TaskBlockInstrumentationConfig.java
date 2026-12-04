@@ -33,13 +33,34 @@ public final class TaskBlockInstrumentationConfig {
   }
 
   /**
-   * Common enablement gate shared by TaskBlock instrumentations.
+   * Common enablement gate shared by TaskBlock instrumentations: the owned producers, which record
+   * threads outside a trace context, or the CPA producer of waits inside one.
+   */
+  public static boolean isEnabled(final Config config, final ConfigProvider configProvider) {
+    return isOwnedEnabled(config, configProvider) || isTracedWaitsEnabled(config);
+  }
+
+  /**
+   * Whether waits of a sampled critical-path-analysis task are reported as TaskBlocks that name the
+   * blocked and the unblocking task. CPA's own {@code LockSupport} hook, opt-in through {@code
+   * profiling.cpa.park.edges}, replaces this source when it is on, so that one instrumentation of
+   * {@code LockSupport} reports the wake-ups of a task.
+   */
+  public static boolean isTracedWaitsEnabled(final Config config) {
+    return config.isDatadogProfilerEnabled()
+        && config.isProfilingCpaEnabled()
+        && !config.isProfilingCpaParkEdges();
+  }
+
+  /**
+   * Gate of the owned TaskBlock producers, the native park, block and monitor hooks that record
+   * threads outside a trace context.
    *
    * <p>The producer is useful only when ddprof and its effective wall-clock engine are enabled,
    * wall precheck is requested, and the wall profiler samples all threads. In context-only scope,
    * the existing context filter already excludes out-of-context threads.
    */
-  public static boolean isEnabled(final Config config, final ConfigProvider configProvider) {
+  public static boolean isOwnedEnabled(final Config config, final ConfigProvider configProvider) {
     return config.isDatadogProfilerEnabled()
         && isWallClockProfilerEnabled(configProvider)
         && isWallPrecheckEnabled(configProvider)

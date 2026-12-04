@@ -16,6 +16,7 @@ import datadog.trace.api.profiling.TaskBlockInstrumentationConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.LockSupportHelper;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.TracedWaits;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.method.MethodDescription;
 import net.bytebuddy.matcher.ElementMatcher;
@@ -86,9 +87,12 @@ public class LockSupportProfilingInstrumentation extends InstrumenterModule.Prof
     /** Starts the paired profiling lifecycle before the park. */
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ProfilingContextIntegration before(
-        @Advice.Argument(0) Object blocker, @Advice.Local("blockerHash") long blockerHash) {
+        @Advice.Argument(0) Object blocker,
+        @Advice.Local("blockerHash") long blockerHash,
+        @Advice.Local("tracedWait") TracedWaits.Wait tracedWait) {
       ProfilingContextIntegration profiling = LockSupportHelper.parkEnter();
-      if (profiling != null) {
+      tracedWait = LockSupportHelper.tracedParkEnter();
+      if (profiling != null || tracedWait != null) {
         blockerHash = Integer.toUnsignedLong(System.identityHashCode(blocker));
       }
       return profiling;
@@ -98,7 +102,9 @@ public class LockSupportProfilingInstrumentation extends InstrumenterModule.Prof
     @Advice.OnMethodExit(suppress = Throwable.class, onThrowable = Throwable.class)
     public static void after(
         @Advice.Enter ProfilingContextIntegration profiling,
-        @Advice.Local("blockerHash") long blockerHash) {
+        @Advice.Local("blockerHash") long blockerHash,
+        @Advice.Local("tracedWait") TracedWaits.Wait tracedWait) {
+      LockSupportHelper.tracedParkExit(tracedWait, blockerHash);
       LockSupportHelper.parkExit(profiling, blockerHash);
     }
   }
@@ -107,13 +113,18 @@ public class LockSupportProfilingInstrumentation extends InstrumenterModule.Prof
   public static final class ParkWithoutBlockerAdvice {
     /** Starts the paired profiling lifecycle before the park. */
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static ProfilingContextIntegration before() {
+    public static ProfilingContextIntegration before(
+        @Advice.Local("tracedWait") TracedWaits.Wait tracedWait) {
+      tracedWait = LockSupportHelper.tracedParkEnter();
       return LockSupportHelper.parkEnter();
     }
 
     /** Completes an accepted profiling lifecycle after the park. */
     @Advice.OnMethodExit(suppress = Throwable.class, onThrowable = Throwable.class)
-    public static void after(@Advice.Enter ProfilingContextIntegration profiling) {
+    public static void after(
+        @Advice.Enter ProfilingContextIntegration profiling,
+        @Advice.Local("tracedWait") TracedWaits.Wait tracedWait) {
+      LockSupportHelper.tracedParkExit(tracedWait, 0L);
       LockSupportHelper.parkExit(profiling, 0L);
     }
   }
@@ -124,12 +135,14 @@ public class LockSupportProfilingInstrumentation extends InstrumenterModule.Prof
     public static ProfilingContextIntegration before(
         @Advice.Argument(0) Object blocker,
         @Advice.Argument(1) long nanos,
-        @Advice.Local("blockerHash") long blockerHash) {
+        @Advice.Local("blockerHash") long blockerHash,
+        @Advice.Local("tracedWait") TracedWaits.Wait tracedWait) {
       if (nanos <= 0) {
         return null;
       }
       ProfilingContextIntegration profiling = LockSupportHelper.parkEnter();
-      if (profiling != null) {
+      tracedWait = LockSupportHelper.tracedParkEnter();
+      if (profiling != null || tracedWait != null) {
         blockerHash = Integer.toUnsignedLong(System.identityHashCode(blocker));
       }
       return profiling;
@@ -138,7 +151,9 @@ public class LockSupportProfilingInstrumentation extends InstrumenterModule.Prof
     @Advice.OnMethodExit(suppress = Throwable.class, onThrowable = Throwable.class)
     public static void after(
         @Advice.Enter ProfilingContextIntegration profiling,
-        @Advice.Local("blockerHash") long blockerHash) {
+        @Advice.Local("blockerHash") long blockerHash,
+        @Advice.Local("tracedWait") TracedWaits.Wait tracedWait) {
+      LockSupportHelper.tracedParkExit(tracedWait, blockerHash);
       LockSupportHelper.parkExit(profiling, blockerHash);
     }
   }
@@ -146,12 +161,20 @@ public class LockSupportProfilingInstrumentation extends InstrumenterModule.Prof
   /** Advice for timed park variants without an explicit blocker object. */
   public static final class ParkNanosWithoutBlockerAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static ProfilingContextIntegration before(@Advice.Argument(0) long nanos) {
-      return nanos > 0 ? LockSupportHelper.parkEnter() : null;
+    public static ProfilingContextIntegration before(
+        @Advice.Argument(0) long nanos, @Advice.Local("tracedWait") TracedWaits.Wait tracedWait) {
+      if (nanos <= 0) {
+        return null;
+      }
+      tracedWait = LockSupportHelper.tracedParkEnter();
+      return LockSupportHelper.parkEnter();
     }
 
     @Advice.OnMethodExit(suppress = Throwable.class, onThrowable = Throwable.class)
-    public static void after(@Advice.Enter ProfilingContextIntegration profiling) {
+    public static void after(
+        @Advice.Enter ProfilingContextIntegration profiling,
+        @Advice.Local("tracedWait") TracedWaits.Wait tracedWait) {
+      LockSupportHelper.tracedParkExit(tracedWait, 0L);
       LockSupportHelper.parkExit(profiling, 0L);
     }
   }
@@ -162,12 +185,14 @@ public class LockSupportProfilingInstrumentation extends InstrumenterModule.Prof
     public static ProfilingContextIntegration before(
         @Advice.Argument(0) Object blocker,
         @Advice.Argument(1) long deadline,
-        @Advice.Local("blockerHash") long blockerHash) {
+        @Advice.Local("blockerHash") long blockerHash,
+        @Advice.Local("tracedWait") TracedWaits.Wait tracedWait) {
       if (deadline <= System.currentTimeMillis()) {
         return null;
       }
       ProfilingContextIntegration profiling = LockSupportHelper.parkEnter();
-      if (profiling != null) {
+      tracedWait = LockSupportHelper.tracedParkEnter();
+      if (profiling != null || tracedWait != null) {
         blockerHash = Integer.toUnsignedLong(System.identityHashCode(blocker));
       }
       return profiling;
@@ -176,7 +201,9 @@ public class LockSupportProfilingInstrumentation extends InstrumenterModule.Prof
     @Advice.OnMethodExit(suppress = Throwable.class, onThrowable = Throwable.class)
     public static void after(
         @Advice.Enter ProfilingContextIntegration profiling,
-        @Advice.Local("blockerHash") long blockerHash) {
+        @Advice.Local("blockerHash") long blockerHash,
+        @Advice.Local("tracedWait") TracedWaits.Wait tracedWait) {
+      LockSupportHelper.tracedParkExit(tracedWait, blockerHash);
       LockSupportHelper.parkExit(profiling, blockerHash);
     }
   }
@@ -184,12 +211,21 @@ public class LockSupportProfilingInstrumentation extends InstrumenterModule.Prof
   /** Advice for absolute-deadline park variants without an explicit blocker object. */
   public static final class ParkUntilWithoutBlockerAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static ProfilingContextIntegration before(@Advice.Argument(0) long deadline) {
-      return deadline > System.currentTimeMillis() ? LockSupportHelper.parkEnter() : null;
+    public static ProfilingContextIntegration before(
+        @Advice.Argument(0) long deadline,
+        @Advice.Local("tracedWait") TracedWaits.Wait tracedWait) {
+      if (deadline <= System.currentTimeMillis()) {
+        return null;
+      }
+      tracedWait = LockSupportHelper.tracedParkEnter();
+      return LockSupportHelper.parkEnter();
     }
 
     @Advice.OnMethodExit(suppress = Throwable.class, onThrowable = Throwable.class)
-    public static void after(@Advice.Enter ProfilingContextIntegration profiling) {
+    public static void after(
+        @Advice.Enter ProfilingContextIntegration profiling,
+        @Advice.Local("tracedWait") TracedWaits.Wait tracedWait) {
+      LockSupportHelper.tracedParkExit(tracedWait, 0L);
       LockSupportHelper.parkExit(profiling, 0L);
     }
   }

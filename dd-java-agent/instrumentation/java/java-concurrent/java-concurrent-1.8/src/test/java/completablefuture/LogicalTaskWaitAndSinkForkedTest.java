@@ -397,6 +397,10 @@ class LogicalTaskWaitAndSinkForkedTest extends AbstractInstrumentationTest {
     private final List<String> pools = new ArrayList<>();
     private final List<Long> anchorEnds = new ArrayList<>();
     private volatile long lastSegmentNanos;
+    private volatile boolean tracedWaitsEnabled;
+    // per traced wait: state, elapsedNanos, blocker, unblockingSpanId, blockedTaskId,
+    // unblockingTaskId
+    private final List<long[]> tracedWaits = new ArrayList<>();
 
     private final LogicalTaskSink sink =
         new LogicalTaskSink() {
@@ -461,7 +465,38 @@ class LogicalTaskWaitAndSinkForkedTest extends AbstractInstrumentationTest {
       return sink;
     }
 
+    void tracedWaitsEnabled(boolean enabled) {
+      tracedWaitsEnabled = enabled;
+    }
+
+    @Override
+    public boolean isTracedTaskBlockEnabled() {
+      return tracedWaitsEnabled;
+    }
+
+    @Override
+    public boolean recordTracedTaskBlock(
+        int state,
+        long elapsedNanos,
+        long blocker,
+        long unblockingSpanId,
+        int blockedTaskId,
+        int unblockingTaskId) {
+      synchronized (this) {
+        tracedWaits.add(
+            new long[] {
+              state, elapsedNanos, blocker, unblockingSpanId, blockedTaskId, unblockingTaskId
+            });
+      }
+      return true;
+    }
+
+    synchronized List<long[]> tracedWaits() {
+      return new ArrayList<>(tracedWaits);
+    }
+
     synchronized void reset() {
+      tracedWaits.clear();
       ids.clear();
       waits.clear();
       edges.clear();

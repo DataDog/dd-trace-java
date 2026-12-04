@@ -6,9 +6,11 @@ import datadog.trace.bootstrap.WeakMap;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.api.ProfilerContext;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import java.util.concurrent.atomic.AtomicLongFieldUpdater;
+import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 
 /** Helper for profiling {@code LockSupport.park*} intervals from bootstrap instrumentation. */
 public final class LockSupportHelper {
@@ -29,8 +31,14 @@ public final class LockSupportHelper {
    */
   static final WeakMap<Thread, UnparkState> UNPARKING_STATE = WeakMap.Supplier.newWeakMap();
 
+  private static final AtomicReferenceFieldUpdater<UnparkState, TracedWaits.Unblocker> UNBLOCKER =
+      AtomicReferenceFieldUpdater.newUpdater(
+          UnparkState.class, TracedWaits.Unblocker.class, "unblocker");
+
   static final class UnparkState {
     volatile long unblockingSpanId;
+    // the sampled CPA task of the last unparker; read only by the CPA wait of the parked thread
+    volatile TracedWaits.Unblocker unblocker;
   }
 
   private LockSupportHelper() {}
@@ -94,22 +102,34 @@ public final class LockSupportHelper {
    * older traced caller so the association follows last-writer semantics.
    */
   public static void recordUnpark(Thread thread) {
-    // Virtual-thread park intervals are rejected by the profiler, so their state would never be
-    // drained by parkExit and would only be reclaimed by unpredictable GC of the weak key. Virtual
-    // threads are created and destroyed often, so skip them outright.
-    if (thread == null || ThreadSupport.isVirtual(thread)) {
+    if (thread == null) {
       return;
     }
-    // unpark is extremely hot; skip the active span lookup (which installs a scope stack thread
-    // local on every unparking thread) unless the profiler can actually consume the attribution.
+    // unpark is extremely hot: the gates below allocate nothing and skip the active span lookup
+    // (which installs a scope stack thread local on every unparking thread) unless a consumer
+    // exists. A sampled CPA task is one; the owned TaskBlock producers, which only take platform
+    // threads, are the other.
     ProfilingContextIntegration profiling = AgentTracer.get().getProfilingContext();
-    if (profiling == null || !profiling.isUnparkAttributionEnabled()) {
+    if (profiling == null) {
       return;
     }
-    recordUnpark(thread, UNPARKING_STATE);
+    boolean traced = LogicalTasks.mayRunSampledTask() && profiling.isTracedTaskBlockEnabled();
+    // Virtual-thread park intervals are rejected by the owned producers, so only a CPA wait drains
+    // their state; it would otherwise be reclaimed by unpredictable GC of the weak key.
+    if (ThreadSupport.isVirtual(thread)
+        ? !traced
+        : !traced && !profiling.isUnparkAttributionEnabled()) {
+      return;
+    }
+    recordUnpark(thread, UNPARKING_STATE, traced);
   }
 
   static void recordUnpark(Thread thread, WeakMap<Thread, UnparkState> unparkingState) {
+    recordUnpark(thread, unparkingState, false);
+  }
+
+  static void recordUnpark(
+      Thread thread, WeakMap<Thread, UnparkState> unparkingState, boolean traced) {
     if (thread == null || unparkingState == null) {
       return;
     }
@@ -125,13 +145,55 @@ public final class LockSupportHelper {
         state = getUnparkState(unparkingState, thread);
       }
       if (state != null) {
-        UNBLOCKING_SPAN_ID.set(state, ((ProfilerContext) context).getSpanId());
+        long spanId = ((ProfilerContext) context).getSpanId();
+        UNBLOCKING_SPAN_ID.set(state, spanId);
+        // an unparker that runs no sampled task replaces an older sampled one with none
+        UNBLOCKER.set(state, traced ? TracedWaits.Unblocker.ofCurrentTask(spanId) : null);
       }
     } else {
       UnparkState state = getUnparkState(unparkingState, thread);
       if (state != null) {
         UNBLOCKING_SPAN_ID.set(state, 0L);
+        UNBLOCKER.set(state, null);
       }
     }
+  }
+
+  /**
+   * Starts the CPA wait of a park: the sampled task the calling thread runs, or {@code null} when
+   * it runs none or the profiler takes no traced waits. Independent of {@link #parkEnter()}, which
+   * only covers threads outside a trace context.
+   */
+  public static TracedWaits.Wait tracedParkEnter() {
+    return TracedWaits.enter();
+  }
+
+  /**
+   * Ends the CPA wait of a park: drains the sampled task that unparked the calling thread and
+   * reports the wait. A virtual thread unmounts inside the park, so the wait is timed on the
+   * thread, not on a carrier.
+   */
+  public static void tracedParkExit(TracedWaits.Wait wait, long blockerHash) {
+    tracedParkExit(AgentTracer.get().getProfilingContext(), wait, blockerHash, UNPARKING_STATE);
+  }
+
+  static void tracedParkExit(
+      ProfilingContextIntegration profiling,
+      TracedWaits.Wait wait,
+      long blockerHash,
+      WeakMap<Thread, UnparkState> unparkingState) {
+    if (wait == null) {
+      return;
+    }
+    // drained even for a park too short to report: the next park must not inherit it
+    TracedWaits.Unblocker unblocker = takeUnblocker(unparkingState, Thread.currentThread());
+    TracedWaits.exit(
+        profiling, wait, ProfilingContextIntegration.TRACED_WAIT_PARK, blockerHash, unblocker);
+  }
+
+  static TracedWaits.Unblocker takeUnblocker(
+      WeakMap<Thread, UnparkState> unparkingState, Thread thread) {
+    UnparkState state = getUnparkState(unparkingState, thread);
+    return state == null ? null : UNBLOCKER.getAndSet(state, null);
   }
 }

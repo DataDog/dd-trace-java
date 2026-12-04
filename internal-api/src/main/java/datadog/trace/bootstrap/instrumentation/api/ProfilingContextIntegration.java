@@ -108,6 +108,43 @@ public interface ProfilingContextIntegration extends Profiling, EndpointCheckpoi
     return false;
   }
 
+  /** {@link #recordTracedTaskBlock} state of a {@code LockSupport.park*} wait. */
+  int TRACED_WAIT_PARK = 4;
+
+  /** {@link #recordTracedTaskBlock} state of a {@code Thread.sleep}. */
+  int TRACED_WAIT_SLEEP = 7;
+
+  /**
+   * Whether waits of a sampled critical-path-analysis task are reported through {@link
+   * #recordTracedTaskBlock}. A cheap gate: when it returns {@code false} the instrumentation skips
+   * the wait entirely.
+   */
+  default boolean isTracedTaskBlockEnabled() {
+    return false;
+  }
+
+  /**
+   * Records a wait of the current thread inside a trace context as a TaskBlock that names the
+   * waiting task and the task that ended the wait.
+   *
+   * @param state a {@code TRACED_WAIT_*} constant
+   * @param elapsedNanos wait duration measured with {@code System.nanoTime()}
+   * @param blocker identity hash of the blocking object, or {@code 0}
+   * @param unblockingSpanId span that ended the wait, or {@code 0}
+   * @param blockedTaskId CPA task of the waiting thread, or {@code 0}
+   * @param unblockingTaskId CPA task of the same trace that ended the wait, or {@code 0}
+   * @return whether the interval was recorded
+   */
+  default boolean recordTracedTaskBlock(
+      int state,
+      long elapsedNanos,
+      long blocker,
+      long unblockingSpanId,
+      int blockedTaskId,
+      int unblockingTaskId) {
+    return false;
+  }
+
   String name();
 
   /**
