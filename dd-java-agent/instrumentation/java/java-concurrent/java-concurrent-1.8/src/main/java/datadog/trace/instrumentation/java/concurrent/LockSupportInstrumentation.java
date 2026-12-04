@@ -17,7 +17,8 @@ import net.bytebuddy.asm.Advice;
  * CPA only: a task of a sampled trace that unparks a thread is recorded as that thread's unparker;
  * the sampled task that wakes from its park (a {@code BlockingQueue.take}, a lock, a condition)
  * gets a COMPLETE edge from it. Both advices hold only the {@link LogicalTasks#mayRunSampledTask}
- * gate on the path of an unsampled thread, which allocates nothing.
+ * gate on the path of an unsampled thread, which allocates nothing. Opt-in ({@code
+ * profiling.cpa.park.edges}): off, {@code LockSupport} is not instrumented.
  */
 @AutoService(InstrumenterModule.class)
 public final class LockSupportInstrumentation extends InstrumenterModule.ContextTracking
@@ -29,7 +30,7 @@ public final class LockSupportInstrumentation extends InstrumenterModule.Context
 
   @Override
   public boolean isEnabled() {
-    return super.isEnabled() && LogicalTasks.CONFIGURED;
+    return super.isEnabled() && LogicalTasks.PARK_EDGES;
   }
 
   @Override

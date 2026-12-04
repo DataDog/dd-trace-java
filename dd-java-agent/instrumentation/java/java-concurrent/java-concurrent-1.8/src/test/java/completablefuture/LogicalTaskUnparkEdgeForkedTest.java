@@ -1,6 +1,7 @@
 package completablefuture;
 
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_PARK_EDGES;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.Test;
  */
 @WithConfig(key = PROFILING_CPA_ENABLED, value = "true")
 @WithConfig(key = PROFILING_CPA_SAMPLE_RATE, value = "1")
+@WithConfig(key = PROFILING_CPA_PARK_EDGES, value = "true")
 class LogicalTaskUnparkEdgeForkedTest extends AbstractInstrumentationTest {
   private static final int ROOT = 1;
   private static final RecordingIntegration PROFILING = new RecordingIntegration();

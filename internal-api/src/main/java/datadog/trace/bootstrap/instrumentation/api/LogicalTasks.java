@@ -42,6 +42,11 @@ public final class LogicalTasks implements LogicalTaskApi {
       CONFIGURED && Config.get().isProfilingCpaInlineDetachedActivations();
 
   /**
+   * Whether {@code LockSupport} park and unpark are instrumented: opt-in, see {@link #onUnpark}.
+   */
+  public static final boolean PARK_EDGES = CONFIGURED && Config.get().isProfilingCpaParkEdges();
+
+  /**
    * Task type prefix of a remote call task, one per call to another service, e.g. {@code
    * remote:grpc:UNARY:pkg.Service/Method}. The analyzer reports its waits as remote time.
    */

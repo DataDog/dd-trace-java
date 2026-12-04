@@ -1,6 +1,7 @@
 package testdog.trace.instrumentation.java.lang.jdk21;
 
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_PARK_EDGES;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
@@ -34,6 +35,7 @@ import testdog.trace.instrumentation.java.lang.jdk21.VirtualThreadLogicalTaskFor
  */
 @WithConfig(key = PROFILING_CPA_ENABLED, value = "true")
 @WithConfig(key = PROFILING_CPA_SAMPLE_RATE, value = "1")
+@WithConfig(key = PROFILING_CPA_PARK_EDGES, value = "true")
 class VirtualThreadUnparkEdgeForkedTest extends AbstractInstrumentationTest {
   private static final RecordingIntegration PROFILING = new RecordingIntegration();
 

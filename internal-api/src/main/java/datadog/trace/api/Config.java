@@ -538,6 +538,8 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_INLINE_DETACHED_ACTIVATIONS;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_INLINE_DETACHED_ACTIVATIONS_DEFAULT;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_PARK_EDGES;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_PARK_EDGES_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_REUSE_RESUBMITTED_TASKS;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_REUSE_RESUBMITTED_TASKS_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE;
@@ -1161,6 +1163,7 @@ public class Config {
   private final int profilingCpaBudget;
   private final int profilingCpaTtl;
   private final boolean profilingCpaInlineDetachedActivations;
+  private final boolean profilingCpaParkEdges;
   private final boolean profilingCpaReuseResubmittedTasks;
 
   private final boolean crashTrackingAgentless;
@@ -2649,6 +2652,8 @@ public class Config {
         configProvider.getBoolean(
             PROFILING_CPA_INLINE_DETACHED_ACTIVATIONS,
             PROFILING_CPA_INLINE_DETACHED_ACTIVATIONS_DEFAULT);
+    profilingCpaParkEdges =
+        configProvider.getBoolean(PROFILING_CPA_PARK_EDGES, PROFILING_CPA_PARK_EDGES_DEFAULT);
     profilingCpaReuseResubmittedTasks =
         configProvider.getBoolean(
             PROFILING_CPA_REUSE_RESUBMITTED_TASKS, PROFILING_CPA_REUSE_RESUBMITTED_TASKS_DEFAULT);
@@ -4440,6 +4445,10 @@ public class Config {
 
   public boolean isProfilingCpaInlineDetachedActivations() {
     return profilingCpaInlineDetachedActivations;
+  }
+
+  public boolean isProfilingCpaParkEdges() {
+    return profilingCpaParkEdges;
   }
 
   public boolean isProfilingCpaReuseResubmittedTasks() {
@@ -7211,6 +7220,8 @@ public class Config {
         + profilingCpaTtl
         + ", profilingCpaInlineDetachedActivations="
         + profilingCpaInlineDetachedActivations
+        + ", profilingCpaParkEdges="
+        + profilingCpaParkEdges
         + ", profilingCpaReuseResubmittedTasks="
         + profilingCpaReuseResubmittedTasks
         + ", otelThreadContextEnabled="
