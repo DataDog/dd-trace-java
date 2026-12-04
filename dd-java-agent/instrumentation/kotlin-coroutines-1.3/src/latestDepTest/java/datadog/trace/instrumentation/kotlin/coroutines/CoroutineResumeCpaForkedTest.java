@@ -203,19 +203,24 @@ class CoroutineResumeCpaForkedTest extends AbstractCoroutineCpaTest {
   void timerMarkNestsAndIsPerThread() throws Exception {
     AtomicInteger plainMarked = new AtomicInteger(-1);
     underRoot(() -> {
-      assertFalse(TimerTasks.resumedByTimer(), "not inside a timer task");
-      assertTrue(TimerTasks.enter(), "the thread runs the sampled root");
-      assertTrue(TimerTasks.enter());
-      assertTrue(TimerTasks.resumedByTimer());
-      TimerTasks.exit();
-      assertTrue(TimerTasks.resumedByTimer(), "the outer timer task is still running");
+      assertFalse(DatadogThreadContextElement.resumedByTimer(), "not inside a timer task");
+      assertTrue(DatadogThreadContextElement.enterTimerTask(), "the thread runs the sampled root");
+      assertTrue(DatadogThreadContextElement.enterTimerTask());
+      assertTrue(DatadogThreadContextElement.resumedByTimer());
+      DatadogThreadContextElement.exitTimerTask();
+      assertTrue(
+          DatadogThreadContextElement.resumedByTimer(), "the outer timer task is still running");
       Thread plain =
-          new Thread(
-              () -> plainMarked.set(TimerTasks.enter() || TimerTasks.resumedByTimer() ? 1 : 0));
+          new Thread(() ->
+              plainMarked.set(
+                  DatadogThreadContextElement.enterTimerTask()
+                          || DatadogThreadContextElement.resumedByTimer()
+                      ? 1
+                      : 0));
       plain.start();
       joinQuietly(plain);
-      TimerTasks.exit();
-      assertFalse(TimerTasks.resumedByTimer(), "all timer tasks ended");
+      DatadogThreadContextElement.exitTimerTask();
+      assertFalse(DatadogThreadContextElement.resumedByTimer(), "all timer tasks ended");
     });
 
     assertEquals(0, plainMarked.get(), "a thread that runs no sampled task is never marked");

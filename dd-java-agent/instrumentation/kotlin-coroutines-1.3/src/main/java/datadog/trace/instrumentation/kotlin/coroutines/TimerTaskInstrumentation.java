@@ -33,13 +33,13 @@ public class TimerTaskInstrumentation
   public static class TimerTaskAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static boolean enter() {
-      return LogicalTasks.hasLiveTraces() && TimerTasks.enter();
+      return LogicalTasks.hasLiveTraces() && DatadogThreadContextElement.enterTimerTask();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void exit(@Advice.Enter boolean entered) {
       if (entered) {
-        TimerTasks.exit();
+        DatadogThreadContextElement.exitTimerTask();
       }
     }
   }

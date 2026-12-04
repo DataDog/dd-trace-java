@@ -32,6 +32,10 @@ public final class DatadogThreadContextElement
 
   private static final Object COMPLETED = new Object();
 
+  // per thread, the delay timer tasks in progress; touched only on a thread that may run a sampled
+  // task
+  private static final ThreadLocal<int[]> TIMER_TASKS = new ThreadLocal<>();
+
   /** Coroutines built by coroutineScope, withContext, etc. that their caller waits for. */
   private static final ClassValue<Boolean> SCOPED_COROUTINE =
       GenericClassValue.of(type ->
@@ -176,6 +180,45 @@ public final class DatadogThreadContextElement
     if (awaiter != null) {
       LogicalTasks.resume(awaiter, element.ownsTask);
     }
+  }
+
+  /**
+   * Marks the calling thread as running the task of a {@code delay} that expired: the event loop
+   * fires the timer between the coroutines it runs, with the context of whoever called the loop
+   * (for {@code runBlocking}, the caller that is parked in it), so that caller is not the cause of
+   * the resume the timer triggers.
+   *
+   * @return whether it was marked, to pass to {@link #exitTimerTask}; {@code false} on a thread
+   *     that runs no sampled task: its resumes emit no edge anyway, and it gets no thread-local
+   */
+  public static boolean enterTimerTask() {
+    if (!LogicalTasks.mayRunSampledTask()) {
+      return false;
+    }
+    int[] depth = TIMER_TASKS.get();
+    if (depth == null) {
+      depth = new int[1];
+      TIMER_TASKS.set(depth);
+    }
+    depth[0]++;
+    return true;
+  }
+
+  /** Undoes an {@link #enterTimerTask} that returned {@code true}. */
+  public static void exitTimerTask() {
+    int[] depth = TIMER_TASKS.get();
+    if (depth != null) {
+      depth[0]--;
+    }
+  }
+
+  /** Whether the calling thread may run a sampled task and is inside a delay's timer task. */
+  public static boolean resumedByTimer() {
+    if (!LogicalTasks.mayRunSampledTask()) {
+      return false;
+    }
+    int[] depth = TIMER_TASKS.get();
+    return depth != null && depth[0] > 0;
   }
 
   public static void captureDatadogContext(@Nonnull AbstractCoroutine<?> coroutine) {
