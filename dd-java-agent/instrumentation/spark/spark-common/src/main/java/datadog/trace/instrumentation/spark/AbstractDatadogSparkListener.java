@@ -265,7 +265,10 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       setupOpenLineage(
           OpenlineageParentContext.from(sparkConf)
               .map(context -> context.getTraceId())
-              .orElse(predeterminedTraceIdContext.getTraceId()));
+              .orElseGet(() ->
+                  EmrServerlessContext.from(sparkConf, appId)
+                      .map(context -> context.getTraceId())
+                      .orElse(predeterminedTraceIdContext.getTraceId())));
     }
     notifyOl(x -> openLineageSparkListener.onApplicationStart(x), applicationStart);
   }
@@ -303,12 +306,27 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
     Optional<OpenlineageParentContext> openlineageParentContext =
         OpenlineageParentContext.from(sparkConf);
+    Optional<EmrServerlessContext> emrServerlessContext =
+        EmrServerlessContext.from(sparkConf, appId);
     // We know we're not in Databricks context
     if (openlineageParentContext.isPresent()) {
       captureOpenlineageContextIfPresent(builder, openlineageParentContext.get());
+    } else if (emrServerlessContext.isPresent()) {
+      builder.asChildOf(emrServerlessContext.get());
     } else {
       builder.asChildOf(predeterminedTraceIdContext);
     }
+
+    emrServerlessContext.ifPresent(context -> {
+      if (openlineageParentContext.isPresent()) {
+        builder.withLink(SpanLink.from(context));
+      }
+      builder.withTag("emr_serverless.account_id", context.getAccountId());
+      builder.withTag("emr_serverless.region", context.getRegion());
+      builder.withTag("emr_serverless.application_id", context.getApplicationId());
+      builder.withTag("emr_serverless.job_run_id", context.getJobRunId());
+      builder.withTag("emr_serverless.attempt", context.getAttempt());
+    });
 
     applicationSpan = builder.start();
     setDataJobsSamplingPriority(applicationSpan);
