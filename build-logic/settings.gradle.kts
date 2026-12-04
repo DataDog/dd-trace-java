@@ -56,6 +56,7 @@ dependencyResolutionManagement {
 rootProject.name = "build-logic"
 
 include(
+  ":config-processor",
   ":conventions",
   ":smoke-test-app",
   ":tag-registry",
