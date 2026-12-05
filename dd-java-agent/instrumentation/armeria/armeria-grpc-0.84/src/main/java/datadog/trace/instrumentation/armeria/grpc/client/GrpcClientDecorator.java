@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.armeria.grpc.client;
 
 import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
+import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 
@@ -109,6 +110,11 @@ public class GrpcClientDecorator extends ClientDecorator {
   }
 
   public <C> void injectContext(Context context, final C request, CarrierSetter<C> setter) {
+    AgentSpan span = fromContext(context);
+    if (span != null && !span.isValid()) {
+      // Use the invalid span alone to suppress caller baggage while preserving any DSM pathway.
+      context = span;
+    }
     if (traceConfig().isDataStreamsEnabled()) {
       context = context.with(createDsmContext());
     }

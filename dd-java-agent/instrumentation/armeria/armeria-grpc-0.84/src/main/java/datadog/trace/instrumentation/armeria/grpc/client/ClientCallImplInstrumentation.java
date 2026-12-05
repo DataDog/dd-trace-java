@@ -7,7 +7,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
-import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.armeria.grpc.client.GrpcClientDecorator.COMPONENT_NAME;
 import static datadog.trace.instrumentation.armeria.grpc.client.GrpcClientDecorator.DECORATE;
@@ -148,9 +147,7 @@ public final class ClientCallImplInstrumentation
       if (context == rootContext()) {
         return;
       }
-      AgentSpan span = spanFromContext(context);
-      // Use the invalid span alone to suppress caller baggage while preserving any DSM pathway.
-      DECORATE.injectContext(span != null && !span.isValid() ? span : context, headers, SETTER);
+      DECORATE.injectContext(context, headers, SETTER);
     }
   }
 
