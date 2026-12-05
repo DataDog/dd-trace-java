@@ -36,9 +36,11 @@ import org.openjdk.jmh.annotations.Warmup;
  * pipeline's source is a trusted collection, {@code TRUSTED.contains(collection.getClass())}.
  *
  * <p>Compares {@code HashSet<Class<?>>} (what that check uses today), {@link ClassIndex}, a linear
- * {@code ==} scan of a {@code Class[]}, and {@link WeakClassIndex}, each over the same 10 trusted
- * classes. {@code *Hits} looks up those 10 classes; {@code *Misses} looks up 10 other collection
- * classes. Scores are per lookup ({@link OperationsPerInvocation}).
+ * {@code ==} scan of a {@code Class[]}, {@link WeakClassIndex}, and {@code identityHash*}: the same
+ * open-addressed table as {@link ClassIndex} but keyed by {@link System#identityHashCode}, to
+ * compare hashing by name with hashing by identity. Each uses the same 10 trusted classes. {@code
+ * *Hits} looks up those 10 classes; {@code *Misses} looks up 10 other collection classes. Scores
+ * are per lookup ({@link OperationsPerInvocation}).
  *
  * <p>Run on JDK 8 and a recent JDK: plain {@code java -jar} runs JMH's forks on the JDK running the
  * jar, so pass {@code -jvm} to choose another.
@@ -59,6 +61,8 @@ public class ClassIndexBenchmark {
   private Set<Class<?>> hashSet;
   private ClassIndex classIndex;
   private WeakClassIndex weakClassIndex;
+  private int[] identityHashes;
+  private Class<?>[] identityClasses;
 
   @Setup
   public void setUp() {
@@ -99,6 +103,18 @@ public class ClassIndexBenchmark {
     weakClassIndex = new WeakClassIndex(trusted.length);
     for (Class<?> type : trusted) {
       weakClassIndex.add(type);
+    }
+    int size = StringIndex.EmbeddingSupport.capacityFor(trusted.length);
+    identityHashes = new int[size];
+    identityClasses = new Class<?>[size];
+    for (Class<?> type : trusted) {
+      int h = identityHash(type);
+      int i = h & (size - 1);
+      while (identityClasses[i] != null) {
+        i = (i + 1) & (size - 1);
+      }
+      identityHashes[i] = h;
+      identityClasses[i] = type;
     }
   }
 
@@ -180,6 +196,48 @@ public class ClassIndexBenchmark {
       found += weakClassIndex.contains(type) ? 1 : 0;
     }
     return found;
+  }
+
+  @Benchmark
+  @OperationsPerInvocation(LOOKUPS)
+  public int identityHashHits() {
+    int found = 0;
+    for (Class<?> type : hits) {
+      found += identityContains(type) ? 1 : 0;
+    }
+    return found;
+  }
+
+  @Benchmark
+  @OperationsPerInvocation(LOOKUPS)
+  public int identityHashMisses() {
+    int found = 0;
+    for (Class<?> type : misses) {
+      found += identityContains(type) ? 1 : 0;
+    }
+    return found;
+  }
+
+  private boolean identityContains(Class<?> type) {
+    int[] hashes = identityHashes;
+    Class<?>[] classes = identityClasses;
+    int h = identityHash(type);
+    int mask = hashes.length - 1;
+    for (int probes = 0; probes <= mask; probes++) {
+      int i = (h + probes) & mask;
+      Class<?> candidate = classes[i];
+      if (candidate == null) {
+        return false;
+      }
+      if (candidate == type) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static int identityHash(Class<?> type) {
+    return HashingUtils.hashSpread(System.identityHashCode(type));
   }
 
   private static boolean linearContains(Class<?>[] classes, Class<?> type) {
