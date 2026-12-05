@@ -111,6 +111,13 @@ public interface ProfilingContextIntegration extends Profiling, EndpointCheckpoi
   /** {@link #recordTracedTaskBlock} state of a {@code LockSupport.park*} wait. */
   int TRACED_WAIT_PARK = 4;
 
+  /**
+   * {@code unblockingTaskId} of a park that a thread running no task of the waiting task's trace
+   * ended. A timeout or an interrupt reports {@code 0}. Readers that only link tasks above 0 skip
+   * it.
+   */
+  int UNBLOCKED_OUTSIDE_TRACE = -1;
+
   /** {@link #recordTracedTaskBlock} state of a {@code Thread.sleep}. */
   int TRACED_WAIT_SLEEP = 7;
 
@@ -132,7 +139,8 @@ public interface ProfilingContextIntegration extends Profiling, EndpointCheckpoi
    * @param blocker identity hash of the blocking object, or {@code 0}
    * @param unblockingSpanId span that ended the wait, or {@code 0}
    * @param blockedTaskId CPA task of the waiting thread, or {@code 0}
-   * @param unblockingTaskId CPA task of the same trace that ended the wait, or {@code 0}
+   * @param unblockingTaskId CPA task of the same trace that ended the wait, {@link
+   *     #UNBLOCKED_OUTSIDE_TRACE} when a thread outside the trace ended a park, or {@code 0}
    * @return whether the interval was recorded
    */
   default boolean recordTracedTaskBlock(

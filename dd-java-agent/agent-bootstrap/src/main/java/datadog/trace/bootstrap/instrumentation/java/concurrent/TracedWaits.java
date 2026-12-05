@@ -78,7 +78,8 @@ public final class TracedWaits {
    * trace budget has a slot for it, like every other CPA event of the trace.
    *
    * @param unblocker the task and span that ended the wait, or {@code null} for none (a timeout, an
-   *     interrupt, a thread outside the trace)
+   *     interrupt); a park that a thread outside the trace unparked reports {@link
+   *     ProfilingContextIntegration#UNBLOCKED_OUTSIDE_TRACE}
    */
   static void exit(Wait wait, int state, long blocker, Unblocker unblocker) {
     if (wait != null) {
@@ -103,19 +104,20 @@ public final class TracedWaits {
       if (wait.trace != null && !wait.trace.tryEmitEvent()) {
         return;
       }
-      // a wake from outside the trace, or from the task itself, links nothing
-      boolean linked =
-          unblocker != null
-              && unblocker.localRootSpanId == wait.localRootSpanId
-              && unblocker.taskId > 0
-              && unblocker.taskId != wait.taskId;
+      boolean sameTrace = unblocker != null && unblocker.localRootSpanId == wait.localRootSpanId;
+      // a task that wakes itself links nothing; a thread outside the trace ended a park only
+      boolean linked = sameTrace && unblocker.taskId > 0 && unblocker.taskId != wait.taskId;
+      boolean outside =
+          unblocker != null && !sameTrace && state == ProfilingContextIntegration.TRACED_WAIT_PARK;
       profiling.recordTracedTaskBlock(
           state,
           elapsed,
           blocker,
           unblocker == null ? 0L : unblocker.spanId,
           wait.taskId,
-          linked ? unblocker.taskId : 0);
+          linked
+              ? unblocker.taskId
+              : outside ? ProfilingContextIntegration.UNBLOCKED_OUTSIDE_TRACE : 0);
     } catch (Throwable ignored) {
       // runs inside application code: a profiler failure must not reach it
     }

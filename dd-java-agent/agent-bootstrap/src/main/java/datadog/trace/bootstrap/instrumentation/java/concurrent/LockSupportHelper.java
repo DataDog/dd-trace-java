@@ -254,7 +254,10 @@ public final class LockSupportHelper {
         profiling, wait, ProfilingContextIntegration.TRACED_WAIT_PARK, blockerHash, unblocker);
   }
 
-  /** Returns the first unparker of the park, {@code null} for none or one outside the trace. */
+  /**
+   * Returns the first unparker of the park: {@code null} when no unpark ended it (a timeout, an
+   * interrupt), {@link #UNTRACED} when a thread running no sampled task did.
+   */
   static TracedWaits.Unblocker endTracedPark(
       WeakMap<Thread, UnparkState> unparkingState, Thread thread) {
     TRACED_PARKS.decrementAndGet(slotOf(thread));
@@ -267,6 +270,6 @@ public final class LockSupportHelper {
       // only traced parks use a virtual thread's state, so it ends with the park
       unparkingState.remove(thread);
     }
-    return unblocker == WAITING || unblocker == UNTRACED ? null : unblocker;
+    return unblocker == WAITING ? null : unblocker;
   }
 }
