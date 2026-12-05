@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.rabbitmq.amqp;
 
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
-import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.BAGGAGE_CONCERN;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.RABBITMQ_PRODUCED_KEY;
@@ -25,13 +24,26 @@ import datadog.trace.test.junit.utils.config.WithConfig;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-@WithConfig(key = TRACE_ENABLED, value = "false")
 @WithConfig(key = TRACE_PROPAGATION_STYLE, value = "tracecontext,baggage")
 @WithConfig(key = "rabbitmq.time-in-queue.enabled", value = "true")
 abstract class RabbitMQPublishBaggageTest extends AbstractInstrumentationTest {
   private static final String USER_KEY = "user.id";
   private static final String BAGGAGE_HEADER = "baggage";
   private static final String VALUE = "alice";
+
+  @Test
+  void rootContextSkipsPublishHeaderProcessing() {
+    AMQP.BasicProperties properties =
+        new AMQP.BasicProperties() {
+          @Override
+          public Map<String, Object> getHeaders() {
+            throw new AssertionError("Root context must not access publish headers");
+          }
+        };
+    assertSame(Context.root(), Context.current());
+    RabbitChannelInstrumentation.ChannelPublishContextPropagationAdvice.onEnter(
+        "", "queue", properties, new byte[0]);
+  }
 
   @Test
   void baggageOnlyPublishInjectsTimeInQueue() {
