@@ -3,9 +3,9 @@ package datadog.trace.instrumentation.netty41;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
+import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_CALLBACK_SPAN_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.NettyChannelPipelineInstrumentation.ADDITIONAL_INSTRUMENTATION_NAMES;
 import static datadog.trace.instrumentation.netty41.NettyChannelPipelineInstrumentation.INSTRUMENTATION_NAME;
@@ -13,6 +13,7 @@ import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 
 import com.google.auto.service.AutoService;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -71,13 +72,24 @@ public class NettyChannelHandlerContextInstrumentation extends InstrumenterModul
   public static class FireAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope scopeSpan(@Advice.This final ChannelHandlerContext ctx) {
-      final AgentSpan channelSpan =
-          spanFromContext(ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).get());
-      if (channelSpan == null || channelSpan == activeSpan()) {
+      final Context channelContext = ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).get();
+      final AgentSpan channelSpan = spanFromContext(channelContext);
+      if (channelSpan == null) {
+        return null;
+      }
+      final Context current = currentContext();
+      if (channelSpan == spanFromContext(current)
+          || channelSpan == current.get(CLIENT_CALLBACK_SPAN_KEY)) {
         // don't modify the scope
         return null;
       }
-      return activateSpan(channelSpan);
+      if (ServerRequestContext.currentRequest(ctx.channel()) != null) {
+        // Keep baggage added by server handlers when restoring the server span.
+        return channelSpan.attachWithContext();
+      }
+      // Client events such as TLS completion may arrive without request context.
+      // Restore the captured context so subsequent requests inherit its baggage.
+      return channelContext.attach();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
