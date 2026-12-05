@@ -235,6 +235,9 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
         @Advice.FieldValue("metadata") Metadata metadata,
         @Advice.Argument(value = 0, readOnly = false) ProducerRecord record) {
       Context context = currentContext();
+      if (context == rootContext()) {
+        return;
+      }
       AgentSpan span = spanFromContext(context);
       MetadataState metadataState =
           InstrumentationContext.get(Metadata.class, MetadataState.class).get(metadata);
