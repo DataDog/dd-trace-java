@@ -10,7 +10,9 @@ import static datadog.trace.instrumentation.httpclient.JavaNetClientDecorator.OP
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
+import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.LogicalFutureState;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -90,6 +92,11 @@ public class SendAsyncAdvice {
 
     } else {
       future = future.whenComplete(new ResponseConsumer(span));
+      // the bounded call completes the future: the thread that waits on it is woken by the call
+      LogicalFutureState.recordClientCallProducer(
+          InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
+          future,
+          span);
       scope.close();
     }
   }

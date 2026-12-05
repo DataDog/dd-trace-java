@@ -622,6 +622,79 @@ public final class LogicalTasks implements LogicalTaskApi {
     }
   }
 
+  /**
+   * The open bounded client call of {@code span}, or {@code null}: none, or the trace is not live.
+   */
+  @Nullable
+  public static LogicalTask openClientCall(AgentSpan span) {
+    LogicalTraceState trace = hasLiveTraces() ? traceOf(span) : null;
+    return trace != null ? trace.openCall(span.getSpanId()) : null;
+  }
+
+  /**
+   * The calling thread, which issued the bounded client call whose span is active, ends a blocking
+   * wait of the call's issuer {@code waiting}: the call completes it, stamped at the wake. Once per
+   * call; no edge when the thread is blocked in something else than that call.
+   *
+   * @return whether the call completed {@code waiting}
+   */
+  public static boolean completeWaitFromActiveCall(LogicalTask waiting) {
+    return hasLiveTraces() && completeWaitFromActiveCall(Context.current(), waiting);
+  }
+
+  /**
+   * Whether the calling thread issued the bounded client call whose span is active: a blocking wait
+   * here is the call's, which completes it ({@link #completeWaitFromActiveCall(LogicalTask)}).
+   */
+  public static boolean inActiveClientCall() {
+    LogicalTask call = hasLiveTraces() ? activeOpenCall(Context.current()) : null;
+    return call != null && call.issuerThread() == Thread.currentThread() && call.ownsSegments();
+  }
+
+  /** {@link #completeWaitFromActiveCall(LogicalTask)} for the call active in {@code context}. */
+  public static boolean completeWaitFromActiveCall(Context context, LogicalTask waiting) {
+    LogicalTask call = hasLiveTraces() ? activeOpenCall(context) : null;
+    return call != null
+        && call.issuerThread() == Thread.currentThread()
+        && completeWaitOnCall(call, waiting);
+  }
+
+  /**
+   * The bounded client call {@code call}, whose response the calling thread just waited for,
+   * completes {@code waiting}, the task that was blocked: stamped at the wake, once per call. The
+   * call may already be closed: the caller knows it is what the thread waited on.
+   *
+   * @return whether the call completed {@code waiting}
+   */
+  public static boolean completeWaitOnCall(LogicalTask call, LogicalTask waiting) {
+    if (!call.ownsSegments()
+        || call.issuer() == null
+        || call.issuer().id() != waiting.id()
+        || !call.claimCallerEdge()) {
+      return false;
+    }
+    call.trace().emitEdge(call.id(), waiting.id(), LogicalTaskSink.COMPLETE);
+    return true;
+  }
+
+  /**
+   * The calling thread leaves the run of the remote call {@code call} for a segment of {@code
+   * task}. If {@code call} delivered a response and {@code task} forked it, directly or through
+   * other tasks, the delivery resumes {@code task}: the call completes it, once, stamped before the
+   * segment opens.
+   */
+  public static void completeFromDelivery(LogicalTask run, LogicalTask task) {
+    LogicalTask call = run.remoteCallTask();
+    if (call != null
+        && call.hasRemoteOutput()
+        && !task.isRemoteCall()
+        && call.trace() == task.trace()
+        && call.isForkedThrough(task)
+        && call.claimCallerEdge()) {
+      call.trace().emitEdge(call.id(), task.id(), LogicalTaskSink.COMPLETE);
+    }
+  }
+
   /** The open bounded client call of the active span of {@code context}, or {@code null}. */
   @Nullable
   private static LogicalTask activeOpenCall(Context context) {

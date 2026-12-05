@@ -5,6 +5,7 @@ import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.JOIN_A
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.JOIN_OR;
 
 import datadog.trace.bootstrap.ContextStore;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
@@ -65,6 +66,21 @@ public final class LogicalFutureState {
       CompletableFuture<?> future,
       int taskId) {
     recordStage(store, future, taskId, null);
+  }
+
+  /**
+   * Records the open bounded client call of {@code span}, if any, as the task that completes {@code
+   * future}: the call's response is what the future carries, though the thread that completes it
+   * runs no task.
+   */
+  public static void recordClientCallProducer(
+      ContextStore<CompletableFuture, LogicalFutureState> store,
+      CompletableFuture<?> future,
+      AgentSpan span) {
+    LogicalTask call = future != null ? LogicalTasks.openClientCall(span) : null;
+    if (call != null && call.ownsSegments()) {
+      store.getOrCreate(future, FACTORY).setStage(call.trace(), call.id(), false);
+    }
   }
 
   /** Records that the stage {@code completion}, run by the task {@code taskId}, completes it. */
@@ -261,6 +277,10 @@ public final class LogicalFutureState {
       LogicalTraceState trace = waiting.trace();
       LogicalFutureState state = store.get(future);
       if (state == null || !state.describes()) {
+        if (LogicalTasks.inActiveClientCall()) {
+          // the call completes the wait at the wake; a Waiter would add an edge from the completer
+          return waiting;
+        }
         Waiter waiter = watch(store, trace, future, waiting.id(), COMPLETE, 0);
         return new WaitWatch(waiting, future, null, waiter);
       }
@@ -301,7 +321,10 @@ public final class LogicalFutureState {
     }
     try {
       WaitWatch watch = token instanceof WaitWatch ? (WaitWatch) token : null;
-      if (isDone(future) && (watch == null || watch.future != future)) {
+      // a blocking client call (its span is active here) ends this wait, not the future's producer
+      if (isDone(future)
+          && (watch == null || watch.future != future)
+          && !LogicalTasks.completeWaitFromActiveCall(waiting)) {
         emitKnown(
             store,
             waiting.trace(),
