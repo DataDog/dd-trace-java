@@ -8,9 +8,9 @@ import org.gradle.api.Task
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.SourceSet
 import org.gradle.api.tasks.SourceSetContainer
+import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.extra
 import java.io.File
-import kotlin.math.abs
 
 /** Marker for every task of a project. */
 internal const val ALL_TASKS = "all"
@@ -30,45 +30,7 @@ private const val AFFECTED_TASKS = "affectedTasksByProject"
  */
 val Project.isInSelectedSlot: Provider<Boolean>
   get() = rootProject.providers.gradleProperty("slot").map { slot ->
-    val parts = slot.split("/")
-    if (parts.size != 2) {
-      project.logger.warn("Invalid slot format '{}', expected 'X/Y'. Treating all projects as selected.", slot)
-      return@map true
-    }
-
-    // When CI_NODE_INDEX or CI_NODE_TOTAL is unset in non-parallel jobs, one part may be empty (e.g. slot="/1") — treat as no filtering
-    if (parts[0].isBlank() || parts[1].isBlank()) {
-      project.logger.info("Incomplete slot value '{}', CI_NODE_INDEX or CI_NODE_TOTAL not set. Treating all projects as selected.", slot)
-      return@map true
-    }
-
-    val selectedSlot = parts[0].toIntOrNull()
-    val totalSlots = parts[1].toIntOrNull()
-
-    if (selectedSlot == null || totalSlots == null || totalSlots <= 0) {
-      project.logger.warn("Invalid slot values '{}', expected numeric 'X/Y' with Y > 0. Treating all projects as selected.", slot)
-      return@map true
-    }
-
-    // Distribution numbers when running on rootProject.allprojects indicates
-    // bucket sizes are reasonably balanced:
-    //
-    // * size  4 distribution: {2=146, 0=143, 1=157, 3=145}
-    // * size  6 distribution: {4=100, 0=92, 3=97, 2=97, 1=108, 5=97}
-    // * size  8 distribution: {2=62, 4=72, 0=71, 5=70, 7=78, 6=84, 1=87, 3=67}
-    // * size 10 distribution: {8=62, 0=65, 5=70, 9=59, 3=54, 1=56, 6=63, 4=47, 2=52, 7=63}
-    // * size 12 distribution: {10=55, 0=47, 4=45, 9=46, 8=51, 3=51, 2=46, 1=59, 5=52, 7=49, 11=45, 6=45}
-    val projectSlot = abs(project.path.hashCode() % totalSlots) + 1 // Convert to 1-based
-
-    project.logger.info(
-      "Project {} assigned to slot {}/{}, active slot is {}",
-      project.path,
-      projectSlot,
-      totalSlots,
-      selectedSlot,
-    )
-
-    projectSlot == selectedSlot
+    parseSlot(slot)?.selects(path, "Project $path") ?: true
   }.orElse(true)
 
 /**
@@ -180,53 +142,169 @@ private fun Project.affectedTasksByProject(): Map<Project, Set<String>> {
   return extra.get(AFFECTED_TASKS) as Map<Project, Set<String>>
 }
 
+/** A project or suite group placed onto a slot by a root aggregate. */
+private sealed interface ShardUnit {
+  val key: String
+  val hasTests: Boolean
+  val isTestcontainers: Boolean
+
+  data class ProjectUnit(
+    val subproject: Project,
+    override val hasTests: Boolean,
+    override val isTestcontainers: Boolean,
+  ) : ShardUnit {
+    override val key: String get() = subproject.path
+  }
+
+  data class SuiteGroupUnit(
+    val subproject: Project,
+    val aggregate: Task,
+    val children: Set<Task>,
+    val group: Set<Test>,
+    override val key: String,
+    override val isTestcontainers: Boolean,
+  ) : ShardUnit {
+    override val hasTests: Boolean get() = true
+  }
+}
+
 /**
- * Creates a single aggregate root task that depends on matching subproject tasks
+ * Creates a single aggregate root task that depends on matching subproject tasks.
+ *
+ * When a slot is active, matching units are distributed by stratified round-robin: Testcontainers
+ * units first, then regular test-bearing units, then empty lifecycle tasks, sorted alphabetically
+ * by key within each stratum. With [suiteSharding] and several active slots, a project whose
+ * aggregate runs suites besides its default one is split into suite groups (see [testShardGroups]).
+ * JaCoCo projects keep project placement for their coverage tasks and execution data. Git filtering
+ * selects the same project aggregates either way.
  */
 private fun Project.createRootTask(
   rootTaskName: String,
   subProjTaskName: String,
   includePrefixes: List<String>,
   excludePrefixes: List<String>,
-  forceCoverage: Boolean
+  forceCoverage: Boolean,
+  suiteSharding: SuiteSharding? = null,
 ) {
   val checkCoverage = forceCoverage || rootProject.providers.gradleProperty(CHECK_COVERAGE).isPresent
   val checkCoverageOnFirstTestJvm = rootProject.providers.gradleProperty(CHECK_COVERAGE_ON_FIRST_TEST_JVM).isPresent
   val testJvm = rootProject.providers.gradleProperty("testJvm").orNull
+  val sharding = rootProject.extensions.getByType(TestSharding::class.java)
+  val activeSlot = sharding.slot
   tasks.register(rootTaskName) {
-    subprojects.forEach { subproject ->
-      if (
-        subproject.isInSelectedSlot.get() &&
-        includePrefixes.any { subproject.path.startsWith(it) } &&
-        !excludePrefixes.any { subproject.path.startsWith(it) }
-      ) {
-        val testTask = subproject.tasks.findByName(subProjTaskName)
-        var isAffected = true
+    val rootTaskPath = path
+    val useGitChanges = rootProject.extra.get("useGitChanges") as Boolean
+    val matchingSubprojects = subprojects.filter { subproject ->
+      includePrefixes.any { subproject.path.startsWith(it) } &&
+        excludePrefixes.none { subproject.path.startsWith(it) }
+    }
 
-        if (testTask != null) {
-          val useGitChanges = rootProject.extra.get("useGitChanges") as Boolean
-          if (useGitChanges) {
-            val affectedTaskPath = findAffectedTaskPath(testTask, project.affectedTasksByProject())
-            if (affectedTaskPath != null) {
-              logger.warn("Selecting ${subproject.path}:$subProjTaskName (affected by $affectedTaskPath)")
+    fun isAffectedByGit(aggregate: Task): Boolean {
+      if (!useGitChanges) {
+        return true
+      }
+      val affectedTaskPath = findAffectedTaskPath(aggregate, project.affectedTasksByProject())
+      if (affectedTaskPath == null) {
+        logger.warn("Skipping ${aggregate.path} (not affected by changed files)")
+        return false
+      }
+      logger.warn("Selecting ${aggregate.path} (affected by $affectedTaskPath)")
+      return true
+    }
+
+    fun wireCoverage(subproject: Project) {
+      if (subproject.checksCoverage(checkCoverage, checkCoverageOnFirstTestJvm, testJvm)) {
+        subproject.tasks.findByName("jacocoTestReport")?.let { dependsOn(it) }
+        subproject.tasks.findByName("jacocoTestCoverageVerification")?.let { dependsOn(it) }
+      }
+    }
+
+    if (activeSlot == null) {
+      matchingSubprojects.forEach { subproject ->
+        val aggregate = subproject.tasks.findByName(subProjTaskName)
+        if (aggregate != null && !isAffectedByGit(aggregate)) {
+          return@forEach
+        }
+        if (aggregate != null) {
+          dependsOn(aggregate)
+        }
+        wireCoverage(subproject)
+      }
+      return@register
+    }
+
+    sharding.recordAggregate(rootTaskPath)
+
+    val units = mutableListOf<ShardUnit>()
+    for (subproject in matchingSubprojects) {
+      val hasAggregate = subProjTaskName in subproject.tasks.names
+      val testTaskNames = if (suiteSharding != null) subproject.tasks.withType(Test::class.java).names else emptySet()
+      val hasTests = if (suiteSharding != null) testTaskNames.any(suiteSharding.runs) else hasAggregate
+      val isTestcontainers = subproject.path in sharding.testcontainersProjects
+      val splitSuites = suiteSharding != null &&
+        activeSlot.total > 1 &&
+        hasAggregate &&
+        subproject.path !in sharding.jacocoProjects &&
+        // Judged on registered names, so projects that stay whole do not realize their Test tasks on other runners.
+        suiteSharding.hasExtraSuite(testTaskNames)
+
+      if (splitSuites) {
+        val aggregate = subproject.tasks.findByName(subProjTaskName)
+        val children = aggregate?.taskDependencies?.getDependencies(aggregate)
+        val groups = if (aggregate != null && children != null) aggregate.testShardGroups(children) else null
+        if (aggregate != null && children != null && groups != null) {
+          for (group in groups) {
+            val key = if (group.any { it.suiteName == suiteSharding.defaultSuite }) {
+              subproject.path
             } else {
-              logger.warn("Skipping ${subproject.path}:$subProjTaskName (not affected by changed files)")
-              isAffected = false
+              "${subproject.path}:${group.minOf { it.suiteName }}"
             }
+            units.add(ShardUnit.SuiteGroupUnit(subproject, aggregate, children, group, key, isTestcontainers))
           }
-          if (isAffected) {
-            dependsOn(testTask)
+          continue
+        }
+      }
+
+      if (hasAggregate || subproject.path in sharding.jacocoProjects) {
+        units.add(ShardUnit.ProjectUnit(subproject, hasTests, isTestcontainers))
+      }
+    }
+
+    units.sortWith(
+      compareBy<ShardUnit>(
+        { !it.hasTests },
+        { !it.isTestcontainers },
+        { it.key },
+      ),
+    )
+
+    val affectedByAggregate = mutableMapOf<Task, Boolean>()
+    units.forEachIndexed { index, unit ->
+      when (unit) {
+        is ShardUnit.ProjectUnit -> {
+          if (!activeSlot.selectsIndex(index, "Project ${unit.key}")) {
+            return@forEachIndexed
           }
+          val aggregate = unit.subproject.tasks.findByName(subProjTaskName)
+          if (aggregate != null && !isAffectedByGit(aggregate)) {
+            return@forEachIndexed
+          }
+          if (aggregate != null) {
+            dependsOn(aggregate)
+            sharding.recordProjectAggregate(rootTaskPath, unit.subproject.path, aggregate.path)
+          }
+          wireCoverage(unit.subproject)
         }
 
-        if (isAffected && subproject.checksCoverage(checkCoverage, checkCoverageOnFirstTestJvm, testJvm)) {
-          val coverageTask = subproject.tasks.findByName("jacocoTestReport")
-          if (coverageTask != null) {
-            dependsOn(coverageTask)
+        is ShardUnit.SuiteGroupUnit -> {
+          val selected = activeSlot.selectsIndex(index, "Test suite group ${unit.key}")
+          val affected = affectedByAggregate.getOrPut(unit.aggregate) { isAffectedByGit(unit.aggregate) }
+          if (!affected) {
+            return@forEachIndexed
           }
-          val verificationTask = subproject.tasks.findByName("jacocoTestCoverageVerification")
-          if (verificationTask != null) {
-            dependsOn(verificationTask)
+          sharding.recordGroup(rootTaskPath, unit.key, unit.group, selected)
+          if (selected) {
+            dependsOn(unit.group.filter { it in unit.children })
           }
         }
       }
@@ -248,7 +326,23 @@ fun Project.testAggregate(
   excludePrefixes: List<String> = emptyList(),
   forceCoverage: Boolean = false
 ) {
-  createRootTask("${baseTaskName}Test", "allTests", includePrefixes, excludePrefixes, forceCoverage)
-  createRootTask("${baseTaskName}LatestDepTest", "allLatestDepTests", includePrefixes, excludePrefixes, forceCoverage)
+  // The aggregates read the slot and git state this plugin sets up.
+  pluginManager.apply("dd-trace-java.ci-jobs")
+  createRootTask(
+    "${baseTaskName}Test",
+    "allTests",
+    includePrefixes,
+    excludePrefixes,
+    forceCoverage,
+    SuiteSharding(::isAllTestsTask, defaultSuite = "test"),
+  )
+  createRootTask(
+    "${baseTaskName}LatestDepTest",
+    "allLatestDepTests",
+    includePrefixes,
+    excludePrefixes,
+    forceCoverage,
+    SuiteSharding(::isAllLatestDepTestsTask, defaultSuite = "latestDepTest"),
+  )
   createRootTask("${baseTaskName}Check", "check", includePrefixes, excludePrefixes, forceCoverage)
 }

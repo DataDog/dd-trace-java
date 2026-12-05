@@ -1223,17 +1223,34 @@ src/
 
 ### CI Slots and Parallelization
 
-Distributes test execution across multiple CI jobs using hash-based project slotting.
+With `-Pslot=X/Y`, the root `*Test`, `*LatestDepTest`, `*Check`, and `runMuzzle` aggregates
+distribute their work across slots via stratified round-robin: Testcontainers suites are spread
+first, followed by regular test-bearing units, sorted alphabetically by key within each stratum
+so sibling modules land on different slots. A project whose `*Test` or `*LatestDepTest` aggregate
+runs suites besides its default one (`test` or `latestDepTest`, with their forked companions) is
+split by suite group instead. A group holds a suite and its forked companion, tests linked by
+`dependsOn` or `finalizedBy`, and tests sharing an explicit setup task of the project, such as an
+application build. JaCoCo projects keep project placement for their coverage tasks and execution
+data. Direct test invocations (without a scheduled root aggregate) fall back to hash-based
+project slots.
+
+Tests linked only through inferred dependencies, such as one test consuming another's outputs,
+fail the build with the list of links: declare them with `dependsOn` or `finalizedBy` so both
+tests share a slot.
 
 ```bash
-# Run only projects assigned to slot 2 out of 4 parallel jobs
+# Run suites assigned to slot 2 out of 4
+./gradlew instrumentationTest -Pslot=2/4
+
+# Run the default test tasks for projects assigned to slot 2
 ./gradlew test -Pslot=2/4
 
 # Without slot parameter, all projects run
 ./gradlew test
 ```
 
-Projects are assigned to slots based on a hash of their path, ensuring consistent distribution across builds.
+Assignments are deterministic for a given slot count. Git change tracking selects the
+same affected project aggregates before their suites are distributed across slots.
 
 ### Git Change Tracking
 
