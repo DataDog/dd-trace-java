@@ -179,7 +179,7 @@ final class ScopeStack {
       return;
     }
     ContinuableScope scope = top;
-    LogicalTask task = scope != null ? LogicalTasks.taskOf(scope.context) : null;
+    LogicalTask task = scope != null ? runningTask(scope) : null;
     trackSampledSlot(task != null ? LogicalTasks.currentThreadSlot() : -1);
     LogicalTask segment;
     if (task != null && task.isInline()) {
@@ -230,6 +230,21 @@ final class ScopeStack {
       engine.setCurrentTaskId(taskId);
       profilerTaskId = taskId;
     }
+  }
+
+  /**
+   * Returns the task the top activation {@code scope} runs in. A re-attached keyless request
+   * context runs inside the task below it, so no root-fallback segment splits that task's.
+   */
+  private LogicalTask runningTask(ContinuableScope scope) {
+    LogicalTask task = LogicalTasks.taskOf(scope.context);
+    if (task != null && LogicalTasks.isRootFallback(scope.context, task)) {
+      LogicalTask below = reattachingTask(scope.context, task.trace());
+      if (below != null && below != task) { // below == root: inline under it, still a fallback
+        return below;
+      }
+    }
+    return task;
   }
 
   /**

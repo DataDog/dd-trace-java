@@ -296,7 +296,8 @@ public final class LogicalTasks implements LogicalTaskApi {
 
   /**
    * Returns the task the calling thread's current context runs in, or {@code null}: the context
-   * lookup that {@link #mayRunSampledTask} guards.
+   * lookup that {@link #mayRunSampledTask} guards. A re-attached keyless request context runs in
+   * the task below it, not in the root.
    */
   @Nullable
   public static LogicalTask currentTask() {
@@ -304,7 +305,23 @@ public final class LogicalTasks implements LogicalTaskApi {
     if (lookups != null) {
       lookups.incrementAndGet();
     }
-    return taskOf(Context.current());
+    Context context = Context.current();
+    LogicalTask task = taskOf(context);
+    if (task != null && isRootFallback(context, task)) {
+      LogicalTask reattaching = reattachingTask(context, task.trace);
+      if (reattaching != null) {
+        return reattaching;
+      }
+    }
+    return task;
+  }
+
+  /** The task of {@code trace} that the calling thread runs below {@code context}, or null. */
+  @Nullable
+  private static LogicalTask reattachingTask(Context context, LogicalTraceState trace) {
+    LogicalTasks engine = active();
+    ThreadHooks hooks = engine != null ? engine.threadHooks : null;
+    return hooks != null ? hooks.reattachingTask(context, trace) : null;
   }
 
   /**
