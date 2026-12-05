@@ -29,15 +29,48 @@ public final class JaxRsRequestMatch {
 
   /**
    * @param rawBasePath raw (encoded) path of the framework's base URI, e.g. {@code /ctx/api/}, or
-   *     null when there is none
+   *     null when there is none; the {@code ;} parameters of its segments (e.g. {@code
+   *     ;jsessionid=...}) are removed before decoding
    * @param boundValues path parameters bound by the framework (Jersey encoded template values,
    *     RESTEasy encoded path parameters), by name, with {@link String} or {@link java.util.List}
    *     values (the first element counts); kept by reference. Null or empty for none.
+   * @return the match, or null when the decoded base path has a {@code .} or {@code ..} segment
+   *     (e.g. a non-canonical context path): the prefix is unknown, so nothing is stored and no tag
+   *     is set
    */
   public static JaxRsRequestMatch of(String rawBasePath, Map<String, ?> boundValues) {
+    String prefix =
+        rawBasePath == null
+            ? null
+            : RouteEncoding.decodePath(ServletMountPrefix.removeSemicolonContent(rawBasePath));
+    if (hasDotSegment(prefix)) {
+      return null;
+    }
     return new JaxRsRequestMatch(
-        RouteEncoding.decodePath(rawBasePath),
-        boundValues == null || boundValues.isEmpty() ? null : boundValues);
+        prefix, boundValues == null || boundValues.isEmpty() ? null : boundValues);
+  }
+
+  /** True when a {@code /}-separated segment of {@code path} is exactly {@code .} or {@code ..}. */
+  private static boolean hasDotSegment(String path) {
+    if (path == null || path.indexOf('.') < 0) {
+      return false;
+    }
+    int len = path.length();
+    int start = 0;
+    while (start <= len) {
+      int end = path.indexOf('/', start);
+      if (end < 0) {
+        end = len;
+      }
+      int segmentLength = end - start;
+      if ((segmentLength == 1 || segmentLength == 2)
+          && path.charAt(start) == '.'
+          && path.charAt(end - 1) == '.') {
+        return true;
+      }
+      start = end + 1;
+    }
+    return false;
   }
 
   /** Decoded mount prefix (context path, servlet mount, application path), or null for none. */
