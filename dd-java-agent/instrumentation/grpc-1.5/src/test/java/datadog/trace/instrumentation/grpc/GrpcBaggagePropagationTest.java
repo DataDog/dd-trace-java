@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.grpc;
 
+import static datadog.trace.api.config.TraceInstrumentationConfig.GRPC_IGNORED_OUTBOUND_METHODS;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
 import static io.grpc.Metadata.ASCII_STRING_MARSHALLER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -8,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import datadog.trace.instrumentation.grpc.client.ClientCallImplInstrumentation;
@@ -41,6 +43,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @WithConfig(key = TRACE_PROPAGATION_STYLE, value = "tracecontext,baggage")
+@WithConfig(key = GRPC_IGNORED_OUTBOUND_METHODS, value = "example.Greeter/Ignore")
 class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
   private static final Metadata.Key<String> BAGGAGE =
       Metadata.Key.of("baggage", ASCII_STRING_MARSHALLER);
@@ -67,6 +70,12 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
                   observer.onNext(Response.newBuilder().setMessage(currentUser()).build());
                   observer.onCompleted();
                 }
+              }
+
+              @Override
+              public void ignore(Request request, StreamObserver<Response> observer) {
+                observer.onNext(Response.newBuilder().setMessage(currentUser()).build());
+                observer.onCompleted();
               }
 
               @Override
@@ -128,6 +137,34 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
       ClientCallImplInstrumentation.StartContextPropagationAdvice.before(headers);
     }
     assertEquals(withBaggage ? HEADER : null, headers.get(BAGGAGE));
+    assertNull(headers.get(Metadata.Key.of("traceparent", ASCII_STRING_MARSHALLER)));
+  }
+
+  @Test
+  void ignoredOutboundMethodDoesNotPropagateCallerBaggage() throws Exception {
+    CompletableFuture<String> response = new CompletableFuture<>();
+    AgentSpan parent = AgentTracer.startSpan("test", "parent");
+    try (ContextScope ignored = RequestContext.create(true).with(parent).attach()) {
+      client.ignore(Request.getDefaultInstance(), responseObserver(response));
+      assertEquals("abc 123", currentUser());
+    } finally {
+      parent.finish();
+    }
+    assertEquals("missing baggage", response.get(RESPONSE_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+    assertNull(receivedHeader.get());
+    assertNull(startCallBaggage.get());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void invalidSpanSuppressesBaggageInjection(boolean blackhole) {
+    Metadata headers = new Metadata();
+    AgentSpan span = blackhole ? AgentTracer.blackholeSpan() : AgentTracer.noopSpan();
+    try (ContextScope ignored = RequestContext.create(true).with(span).attach()) {
+      ClientCallImplInstrumentation.StartContextPropagationAdvice.before(headers);
+      assertEquals("abc 123", currentUser());
+    }
+    assertNull(headers.get(BAGGAGE));
     assertNull(headers.get(Metadata.Key.of("traceparent", ASCII_STRING_MARSHALLER)));
   }
 
