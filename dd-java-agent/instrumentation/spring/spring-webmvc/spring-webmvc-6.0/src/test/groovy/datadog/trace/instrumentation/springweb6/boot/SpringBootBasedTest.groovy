@@ -218,9 +218,9 @@ class SpringBootBasedTest extends HttpServerTest<ConfigurableApplicationContext>
   Map<String, Serializable> expectedExtraErrorInformation(ServerEndpoint endpoint) {
     // latest DispatcherServlet throws if no handlers have been found
     if (endpoint == NOT_FOUND && isLatestDepTest) {
-      return [(DDTags.ERROR_STACK): { String },
-        (DDTags.ERROR_MSG)  : { String },
-        (DDTags.ERROR_TYPE) : { String }]
+      return [(DDTags.ERROR_STACK): String,
+        (DDTags.ERROR_MSG)  : String,
+        (DDTags.ERROR_TYPE) : String]
     }
     return super.expectedExtraErrorInformation(endpoint)
   }

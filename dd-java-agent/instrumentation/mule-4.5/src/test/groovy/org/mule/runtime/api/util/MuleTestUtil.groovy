@@ -23,12 +23,12 @@ class MuleTestUtil {
       tags {
         "$Tags.COMPONENT" "mule"
         "$Tags.SPAN_KIND" "$Tags.SPAN_KIND_INTERNAL"
-        "mule.location" { String }
-        "mule.correlation_id" { String }
+        "mule.location" String
+        "mule.correlation_id" String
         if (error) {
-          "$DDTags.ERROR_TYPE" { String }
-          "$DDTags.ERROR_MSG" { String }
-          "$DDTags.ERROR_STACK" { String }
+          "$DDTags.ERROR_TYPE" String
+          "$DDTags.ERROR_MSG" String
+          "$DDTags.ERROR_STACK" String
         }
         defaultTags()
       }
