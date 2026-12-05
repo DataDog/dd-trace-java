@@ -308,10 +308,9 @@ public final class LogicalTasks implements LogicalTaskApi {
   }
 
   /**
-   * Admits a wait the profiler timed natively (monitor contention or {@code Object.wait}) of the
-   * calling thread as one event of its trace: true only when the thread still runs sampled task
-   * {@code taskId} and the trace budget has a slot. The profiler calls it from a JVMTI callback, so
-   * it allocates nothing and takes no application lock.
+   * Admits a natively timed wait (monitor or {@code Object.wait}) of the calling thread as one
+   * event of its trace: true only while it runs sampled task {@code taskId} and the budget has a
+   * slot. Runs in a JVMTI callback: allocates nothing, takes no application lock.
    */
   public static boolean admitNativeWait(int taskId) {
     if (taskId <= 0 || !mayRunSampledTask()) {

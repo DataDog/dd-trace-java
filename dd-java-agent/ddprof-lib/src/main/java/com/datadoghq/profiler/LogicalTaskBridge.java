@@ -137,11 +137,8 @@ public final class LogicalTaskBridge {
   }
 
   /**
-   * Lets the profiler record the monitor contention and {@code Object.wait} of a sampled task, each
-   * wait only once {@code admission} accepts its task id; see {@code
-   * JavaProfiler.setCpaWaitAdmission}.
-   *
-   * @return whether the loaded ddprof records such waits
+   * Lets the profiler record a task's monitor and {@code Object.wait} waits once {@code admission}
+   * accepts its id; see {@code JavaProfiler.setCpaWaitAdmission}. Returns whether ddprof does.
    */
   public boolean setCpaWaitAdmission(IntPredicate admission) {
     if (!isSupported() || SET_CPA_WAIT_ADMISSION == null) {
