@@ -75,7 +75,7 @@ public final class ConcurrentState {
     if (throwable != null) {
       // This might lead to the continuation being consumed early, but it's better to be safe if we
       // threw an Exception on entry
-      state.cancelContinuation();
+      state.cancelAndClearContinuation();
     }
   }
 
@@ -105,18 +105,13 @@ public final class ConcurrentState {
     return null;
   }
 
-  private void cancelContinuation() {
-    final ContextContinuation continuation = CONTINUATION.get(this);
-    if (continuation != null && continuation != CLAIMED) {
-      continuation.release();
-    }
-  }
-
   private void cancelAndClearContinuation() {
     final ContextContinuation continuation = CONTINUATION.get(this);
-    if (continuation != null && continuation != CLAIMED) {
-      // We should never be able to reuse this state
-      CONTINUATION.compareAndSet(this, continuation, CLAIMED);
+    // We should never be able to reuse this state. Racing threads can read the same continuation,
+    // so only the thread whose compare-and-set wins may release it.
+    if (continuation != null
+        && continuation != CLAIMED
+        && CONTINUATION.compareAndSet(this, continuation, CLAIMED)) {
       continuation.release();
     }
   }
