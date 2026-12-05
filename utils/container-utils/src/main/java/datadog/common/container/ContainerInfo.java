@@ -1,5 +1,6 @@
 package datadog.common.container;
 
+import datadog.trace.config.inversion.ConfigHelper;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
@@ -20,11 +21,15 @@ import org.slf4j.LoggerFactory;
 /**
  * Parses container information from /proc/self/cgroup. Implementation based largely on
  * Qard/container-info
+ *
+ * <p>Also works out the Kubernetes pod UID and container name, from the variables the Datadog
+ * Admission Controller injects, from /proc/self/cgroup (cgroup v1), or from the kubelet paths in
+ * /proc/self/mountinfo (cgroup v2 with a private cgroup namespace).
  */
 @SuppressForbidden
 @SuppressFBWarnings(
     value = "DMI_HARDCODED_ABSOLUTE_FILENAME",
-    justification = "DEFAULT_CGROUP_MOUNT_PATH")
+    justification = "DEFAULT_CGROUP_MOUNT_PATH, MOUNTINFO_DEFAULT_PROCFILE")
 public class ContainerInfo {
 
   private static final Logger log = LoggerFactory.getLogger(ContainerInfo.class);
@@ -32,6 +37,18 @@ public class ContainerInfo {
   private static final Path CGROUP_DEFAULT_PROCFILE = Paths.get("/proc/self/cgroup");
   private static final Path DEFAULT_CGROUP_MOUNT_PATH = Paths.get("/sys/fs/cgroup");
   private static final Path HOST_GROUP_NAMESPACE = Paths.get("/proc/self/ns/cgroup");
+  private static final Path MOUNTINFO_DEFAULT_PROCFILE = Paths.get("/proc/self/mountinfo");
+
+  /** Set by the Datadog Admission Controller to the pod UID. */
+  private static final String ENTITY_ID_ENV = "DD_ENTITY_ID";
+
+  /**
+   * Set by the Datadog Admission Controller to {@code it-<init>,cn-<container name>,pu-<pod uid>}.
+   */
+  private static final String EXTERNAL_ENV_ENV = "DD_EXTERNAL_ENV";
+
+  private static final String EXTERNAL_ENV_POD_UID_PREFIX = "pu-";
+  private static final String EXTERNAL_ENV_CONTAINER_NAME_PREFIX = "cn-";
 
   // The second part is the PCF/Garden regexp. We assume no suffix ($) to avoid matching pod UIDs
   // See https://github.com/DataDog/datadog-agent/blob/7.40.x/pkg/util/cgroups/reader.go#L50
@@ -53,6 +70,7 @@ public class ContainerInfo {
   private static final String CGROUPV2_BASE_CONTROLLER = "";
 
   private static final String ENTITY_ID;
+  private static final long FALLBACK_CGROUP_INODE;
 
   @SuppressFBWarnings("PA_PUBLIC_PRIMITIVE_ATTRIBUTE")
   public String containerId;
@@ -110,19 +128,78 @@ public class ContainerInfo {
 
     INSTANCE = containerInfo;
 
-    ENTITY_ID = readEntityID(containerInfo, isHostCgroupNamespace(), DEFAULT_CGROUP_MOUNT_PATH);
+    FALLBACK_CGROUP_INODE =
+        fallbackCgroupInode(containerInfo, isHostCgroupNamespace(), DEFAULT_CGROUP_MOUNT_PATH);
+    ENTITY_ID = entityId(containerInfo.getContainerId(), FALLBACK_CGROUP_INODE);
   }
 
-  static @Nullable String readEntityID(
-      ContainerInfo containerInfo, boolean isHostCgroupNamespace, Path cgroupMountPath) {
-    String cid = containerInfo.getContainerId();
-    if (cid != null && !cid.isEmpty()) {
-      return "cid-" + cid;
+  /**
+   * Resolves the pod identity on first use, so only the JVMs that build the OTLP metrics resource
+   * pay for reading /proc/self/mountinfo.
+   */
+  private static final class PodIdentityHolder {
+    static final PodIdentity POD_IDENTITY =
+        PodIdentity.resolve(
+            ConfigHelper.env(ENTITY_ID_ENV),
+            ConfigHelper.env(EXTERNAL_ENV_ENV),
+            INSTANCE.getPodId(),
+            hasContainerIdentity(INSTANCE.getContainerId(), FALLBACK_CGROUP_INODE),
+            MOUNTINFO_DEFAULT_PROCFILE);
+  }
+
+  /**
+   * Whether a container identity is known: the container ID, or a fallback cgroup inode, which only
+   * exists outside the host cgroup namespace (e.g. cgroup v2 with a private cgroup namespace).
+   * False on a bare-metal or VM host, and where there are no cgroups. Unlike {@link
+   * #isRunningInContainer()}, which is true whenever /proc/self/cgroup is readable.
+   */
+  static boolean hasContainerIdentity(@Nullable String containerId, long cgroupInode) {
+    return hasContainerId(containerId) || cgroupInode > 0;
+  }
+
+  /**
+   * Returns the entity ID the Agent uses to find this container: {@code cid-<container id>} when
+   * the container ID is known, else {@code in-<cgroup inode>}, else null.
+   */
+  static @Nullable String entityId(@Nullable String containerId, long cgroupInode) {
+    if (hasContainerId(containerId)) {
+      return "cid-" + containerId;
     }
-    if (isHostCgroupNamespace) {
+    return cgroupInode > 0 ? "in-" + cgroupInode : null;
+  }
+
+  /**
+   * Returns the cgroup inode to identify the container by when its ID is unknown; the Agent maps it
+   * back to the container. Returns 0 when the container ID is known, when running in the host
+   * cgroup namespace, or when it can't be read.
+   */
+  static long fallbackCgroupInode(
+      ContainerInfo containerInfo, boolean isHostCgroupNamespace, Path cgroupMountPath) {
+    if (hasContainerId(containerInfo.getContainerId()) || isHostCgroupNamespace) {
+      return 0;
+    }
+    return readCgroupInode(cgroupMountPath, containerInfo.getCGroups());
+  }
+
+  private static boolean hasContainerId(@Nullable String containerId) {
+    return containerId != null && !containerId.isEmpty();
+  }
+
+  /**
+   * Returns the value of the {@code prefix} entry of a {@code DD_EXTERNAL_ENV} value, e.g. {@code
+   * cn-} in {@code it-false,cn-app,pu-<uid>}, or null.
+   */
+  static @Nullable String externalEnvValue(@Nullable String externalEnv, String prefix) {
+    if (externalEnv == null) {
       return null;
     }
-    return getCgroupInode(cgroupMountPath, containerInfo.getCGroups());
+    for (String entry : externalEnv.split(",")) {
+      String trimmed = entry.trim();
+      if (trimmed.startsWith(prefix) && trimmed.length() > prefix.length()) {
+        return trimmed.substring(prefix.length());
+      }
+    }
+    return null;
   }
 
   /** Checks if the agent is running in the host cgroup namespace. */
@@ -134,12 +211,10 @@ public class ContainerInfo {
   }
 
   /**
-   * Returns the inode of the cgroup controller if it exists, otherwise an empty string. The inode
-   * is prefixed with "in-" and is used by the agent to retrieve the container ID.
+   * Returns the inode of the cgroup controller if it exists, otherwise 0. It first tries the cgroup
+   * v1 "memory" controller, then the cgroup v2 one.
    */
-  static @Nullable String getCgroupInode(Path cgroupMountPath, List<CGroupInfo> cgroups) {
-    // It first tries to get the cGroupV1 "memory" controller inode, and if that fails, it tries to
-    // get the cGroupV2 inode.
+  static long readCgroupInode(Path cgroupMountPath, List<CGroupInfo> cgroups) {
     for (String controller : Arrays.asList(CGROUPV1_BASE_CONTROLLER, CGROUPV2_BASE_CONTROLLER)) {
       for (CGroupInfo cgroup : cgroups) {
         if (cgroup.getControllers().contains(controller)) {
@@ -147,12 +222,12 @@ public class ContainerInfo {
           long inode = readInode(path);
           // ignore invalid and root inode
           if (inode > 2) {
-            return "in-" + inode;
+            return inode;
           }
         }
       }
     }
-    return null;
+    return 0;
   }
 
   /**
@@ -221,6 +296,25 @@ public class ContainerInfo {
 
   public static String getEntityId() {
     return ENTITY_ID;
+  }
+
+  /**
+   * Returns the cgroup inode to identify this container by when its ID is unknown, or 0 when the
+   * container ID is known or the inode can't be used. Not the raw inode: see {@link
+   * #fallbackCgroupInode}.
+   */
+  public static long getFallbackCgroupInode() {
+    return FALLBACK_CGROUP_INODE;
+  }
+
+  /** Returns the Kubernetes pod UID, or null when not running in a Kubernetes pod. */
+  public static @Nullable String getPodUid() {
+    return PodIdentityHolder.POD_IDENTITY.podUid;
+  }
+
+  /** Returns the Kubernetes container name, or null when unknown. */
+  public static @Nullable String getContainerName() {
+    return PodIdentityHolder.POD_IDENTITY.containerName;
   }
 
   public static boolean isRunningInContainer() {
@@ -315,5 +409,132 @@ public class ContainerInfo {
     }
 
     return cGroupInfo;
+  }
+
+  /** The Kubernetes pod UID and container name, each null when unknown. */
+  static final class PodIdentity {
+    // compiled with this class, so only the lazy pod lookup pays for them
+    private static final String POD_UID_REGEX =
+        "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+    private static final Pattern POD_UID_PATTERN = Pattern.compile(POD_UID_REGEX);
+
+    // The kubelet root varies (e.g. /var/lib/kubelet), so only match on what follows it
+    private static final Pattern KUBELET_POD_PATTERN =
+        Pattern.compile("/pods/(" + POD_UID_REGEX + ")/(?:containers/([a-z0-9][-a-z0-9]*)/)?");
+
+    static final PodIdentity NONE = new PodIdentity(null, null);
+
+    /**
+     * Returns the first valid pod UID among those of the Admission Controller ({@code
+     * DD_ENTITY_ID}, then the {@code pu-} entry of {@code DD_EXTERNAL_ENV}) and the cgroup one, or
+     * null.
+     */
+    static @Nullable String firstValidPodUid(
+        @Nullable String entityIdEnv,
+        @Nullable String externalEnvPodUid,
+        @Nullable String cgroupPodId) {
+      if (isPodUid(entityIdEnv)) {
+        return entityIdEnv;
+      }
+      if (isPodUid(externalEnvPodUid)) {
+        return externalEnvPodUid;
+      }
+      if (cgroupPodId != null) {
+        // the systemd cgroup driver writes the pod UID with underscores
+        String podUid = cgroupPodId.replace('_', '-');
+        if (isPodUid(podUid)) {
+          return podUid;
+        }
+      }
+      return null;
+    }
+
+    private static boolean isPodUid(@Nullable String value) {
+      return value != null && POD_UID_PATTERN.matcher(value).matches();
+    }
+
+    @Nullable final String podUid;
+    @Nullable final String containerName;
+
+    PodIdentity(@Nullable String podUid, @Nullable String containerName) {
+      this.podUid = podUid;
+      this.containerName = containerName;
+    }
+
+    /**
+     * Takes the pod UID from {@code DD_ENTITY_ID}, the {@code pu-} entry of {@code
+     * DD_EXTERNAL_ENV}, or the cgroup, and the container name from the {@code cn-} entry. Reads
+     * {@code mountinfo} only for what is still missing, and only when {@code inContainer}.
+     */
+    static PodIdentity resolve(
+        @Nullable String entityIdEnv,
+        @Nullable String externalEnv,
+        @Nullable String cgroupPodId,
+        boolean inContainer,
+        Path mountinfo) {
+      String podUid =
+          firstValidPodUid(
+              entityIdEnv, externalEnvValue(externalEnv, EXTERNAL_ENV_POD_UID_PREFIX), cgroupPodId);
+      String containerName = externalEnvValue(externalEnv, EXTERNAL_ENV_CONTAINER_NAME_PREFIX);
+      if (!inContainer || (podUid != null && containerName != null)) {
+        return new PodIdentity(podUid, containerName);
+      }
+      PodIdentity mounted = fromMountinfo(mountinfo);
+      if (podUid == null) {
+        podUid = mounted.podUid;
+      }
+      // only trust the mountinfo container name when it is under the pod we are in
+      if (containerName == null && podUid != null && podUid.equals(mounted.podUid)) {
+        containerName = mounted.containerName;
+      }
+      return new PodIdentity(podUid, containerName);
+    }
+
+    static PodIdentity fromMountinfo(Path path) {
+      try {
+        if (!Files.isReadable(path)) {
+          return NONE;
+        }
+        return parseMountinfo(new String(Files.readAllBytes(path), Charset.defaultCharset()));
+      } catch (IOException | RuntimeException e) {
+        log.debug("Unable to read {} because of {}", path, e.getClass());
+        return NONE;
+      }
+    }
+
+    /**
+     * Returns the pod UID and container name of the kubelet paths in /proc/self/mountinfo, such as
+     * {@code .../kubelet/pods/<pod uid>/containers/<container name>/<id> /dev/termination-log}.
+     * These paths are there even on cgroup v2 with a private cgroup namespace, where
+     * /proc/self/cgroup only has {@code 0::/}. A field is null when no path has it, or when paths
+     * disagree (e.g. another pod's directory mounted as a volume).
+     */
+    static PodIdentity parseMountinfo(String mountinfoContent) {
+      String podUid = null;
+      String containerName = null;
+      boolean conflictingPodUids = false;
+      boolean conflictingContainerNames = false;
+      Matcher matcher = KUBELET_POD_PATTERN.matcher(mountinfoContent);
+      while (matcher.find()) {
+        String matchedPodUid = matcher.group(1);
+        if (podUid == null) {
+          podUid = matchedPodUid;
+        } else if (!podUid.equals(matchedPodUid)) {
+          conflictingPodUids = true;
+        }
+        String matchedContainerName = matcher.group(2);
+        if (matchedContainerName != null) {
+          if (containerName == null) {
+            containerName = matchedContainerName;
+          } else if (!containerName.equals(matchedContainerName)) {
+            conflictingContainerNames = true;
+          }
+        }
+      }
+      if (conflictingPodUids) {
+        return NONE;
+      }
+      return new PodIdentity(podUid, conflictingContainerNames ? null : containerName);
+    }
   }
 }
