@@ -55,6 +55,8 @@ import static datadog.trace.api.gateway.Events.EVENTS
 abstract class GrpcTest extends VersionedNamingTestBase {
 
   private static final long SHUTDOWN_TIMEOUT_SECONDS = 10
+  private static final Metadata.Key<String> BAGGAGE_HEADER =
+  Metadata.Key.of("baggage", Metadata.ASCII_STRING_MARSHALLER)
 
   @Shared
   def ig
@@ -628,7 +630,7 @@ abstract class GrpcTest extends VersionedNamingTestBase {
         <ReqT, RespT> ServerCall.Listener<ReqT> interceptCall(
           ServerCall<ReqT, RespT> call, Metadata headers, ServerCallHandler<ReqT, RespT> next) {
           if (call.methodDescriptor.fullMethodName == "example.Greeter/IgnoreInbound") {
-            downstreamBaggage.set(headers.get(Metadata.Key.of("baggage", Metadata.ASCII_STRING_MARSHALLER)))
+            downstreamBaggage.set(headers.get(BAGGAGE_HEADER))
           }
           return next.startCall(call, headers)
         }
@@ -639,7 +641,7 @@ abstract class GrpcTest extends VersionedNamingTestBase {
     ManagedChannel channel = InProcessChannelBuilder.forName(getClass().name).build()
     downstreamClient.set(GreeterGrpc.newBlockingStub(channel))
     def inbound = new Metadata()
-    inbound.put(Metadata.Key.of("baggage", Metadata.ASCII_STRING_MARSHALLER), "user.id=abc123,jtbd=checkout")
+    inbound.put(BAGGAGE_HEADER, "user.id=abc123,jtbd=checkout")
     GreeterGrpc.GreeterBlockingStub client = GreeterGrpc.newBlockingStub(channel)
       .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(inbound))
 

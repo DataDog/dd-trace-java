@@ -2,6 +2,10 @@ package datadog.trace.instrumentation.grpc;
 
 import static datadog.trace.api.config.TraceInstrumentationConfig.GRPC_IGNORED_OUTBOUND_METHODS;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static io.grpc.Metadata.ASCII_STRING_MARSHALLER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -10,7 +14,6 @@ import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import datadog.trace.instrumentation.grpc.client.ClientCallImplInstrumentation;
 import datadog.trace.test.junit.utils.config.WithConfig;
@@ -26,6 +29,9 @@ import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
 import io.grpc.MethodDescriptor;
 import io.grpc.Server;
+import io.grpc.ServerCall;
+import io.grpc.ServerCallHandler;
+import io.grpc.ServerInterceptor;
 import io.grpc.ServerInterceptors;
 import io.grpc.ServerServiceDefinition;
 import io.grpc.netty.NettyChannelBuilder;
@@ -49,7 +55,10 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
       Metadata.Key.of("baggage", ASCII_STRING_MARSHALLER);
   private static final long RESPONSE_TIMEOUT_SECONDS = 10;
   private static final long SHUTDOWN_TIMEOUT_SECONDS = 10;
-  private static final String HEADER = "user.id=abc%20123,tenant=acme";
+  private static final String USER_ID_KEY = "user.id";
+  private static final String USER_ID = "abc 123";
+  private static final String MISSING_BAGGAGE = "missing baggage";
+  private static final String HEADER = USER_ID_KEY + "=abc%20123,tenant=acme";
   private final AtomicReference<String> receivedHeader = new AtomicReference<>();
   private final AtomicReference<Baggage> startCallBaggage = new AtomicReference<>();
   private final AtomicReference<Baggage> completedBaggage = new AtomicReference<>();
@@ -60,59 +69,7 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
   @BeforeEach
   void startServer() throws Exception {
     ServerServiceDefinition service =
-        ServerInterceptors.intercept(
-            new GreeterGrpc.GreeterImplBase() {
-              @Override
-              public void sayHello(Request request, StreamObserver<Response> observer) {
-                if (request.getName().equals("relay")) {
-                  client.sayHello(Request.newBuilder().setName("downstream").build(), observer);
-                } else {
-                  observer.onNext(Response.newBuilder().setMessage(currentUser()).build());
-                  observer.onCompleted();
-                }
-              }
-
-              @Override
-              public void ignore(Request request, StreamObserver<Response> observer) {
-                observer.onNext(Response.newBuilder().setMessage(currentUser()).build());
-                observer.onCompleted();
-              }
-
-              @Override
-              public StreamObserver<Response> conversation(StreamObserver<Response> observer) {
-                return new StreamObserver<Response>() {
-                  @Override
-                  public void onNext(Response message) {
-                    observer.onNext(
-                        Response.newBuilder()
-                            .setMessage(currentUser() + ":" + message.getMessage())
-                            .build());
-                  }
-
-                  @Override
-                  public void onError(Throwable error) {
-                    observer.onError(error);
-                  }
-
-                  @Override
-                  public void onCompleted() {
-                    completedBaggage.set(Baggage.fromContext(Context.current()));
-                    observer.onCompleted();
-                  }
-                };
-              }
-            },
-            new io.grpc.ServerInterceptor() {
-              @Override
-              public <Q, S> io.grpc.ServerCall.Listener<Q> interceptCall(
-                  io.grpc.ServerCall<Q, S> call,
-                  Metadata headers,
-                  io.grpc.ServerCallHandler<Q, S> next) {
-                receivedHeader.set(headers.get(BAGGAGE));
-                startCallBaggage.set(Baggage.fromContext(Context.current()));
-                return next.startCall(call, headers);
-              }
-            });
+        ServerInterceptors.intercept(new BaggageGreeter(), new BaggageCaptureInterceptor());
     server = NettyServerBuilder.forPort(0).addService(service).build().start();
     channel = NettyChannelBuilder.forAddress("127.0.0.1", server.getPort()).usePlaintext().build();
     client = GreeterGrpc.newStub(channel);
@@ -132,8 +89,8 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
   @ValueSource(booleans = {false, true})
   void contextInjectionDoesNotRequireActiveSpan(boolean withBaggage) {
     Metadata headers = new Metadata();
-    try (ContextScope ignored = RequestContext.create(withBaggage).attach()) {
-      assertNull(AgentTracer.activeSpan());
+    try (ContextScope ignored = BaggageContext.create(withBaggage).attach()) {
+      assertNull(activeSpan());
       ClientCallImplInstrumentation.StartContextPropagationAdvice.before(headers);
     }
     assertEquals(withBaggage ? HEADER : null, headers.get(BAGGAGE));
@@ -143,14 +100,14 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
   @Test
   void ignoredOutboundMethodDoesNotPropagateCallerBaggage() throws Exception {
     CompletableFuture<String> response = new CompletableFuture<>();
-    AgentSpan parent = AgentTracer.startSpan("test", "parent");
-    try (ContextScope ignored = RequestContext.create(true).with(parent).attach()) {
+    AgentSpan parent = startSpan("test", "parent");
+    try (ContextScope ignored = BaggageContext.create(true).with(parent).attach()) {
       client.ignore(Request.getDefaultInstance(), responseObserver(response));
-      assertEquals("abc 123", currentUser());
+      assertEquals(USER_ID, currentUser());
     } finally {
       parent.finish();
     }
-    assertEquals("missing baggage", response.get(RESPONSE_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+    assertEquals(MISSING_BAGGAGE, response.get(RESPONSE_TIMEOUT_SECONDS, TimeUnit.SECONDS));
     assertNull(receivedHeader.get());
     assertNull(startCallBaggage.get());
   }
@@ -159,10 +116,10 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
   @ValueSource(booleans = {false, true})
   void invalidSpanSuppressesBaggageInjection(boolean blackhole) {
     Metadata headers = new Metadata();
-    AgentSpan span = blackhole ? AgentTracer.blackholeSpan() : AgentTracer.noopSpan();
-    try (ContextScope ignored = RequestContext.create(true).with(span).attach()) {
+    AgentSpan span = blackhole ? blackholeSpan() : noopSpan();
+    try (ContextScope ignored = BaggageContext.create(true).with(span).attach()) {
       ClientCallImplInstrumentation.StartContextPropagationAdvice.before(headers);
-      assertEquals("abc 123", currentUser());
+      assertEquals(USER_ID, currentUser());
     }
     assertNull(headers.get(BAGGAGE));
     assertNull(headers.get(Metadata.Key.of("traceparent", ASCII_STRING_MARSHALLER)));
@@ -171,12 +128,12 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
   @Test
   void locallyCreatedBaggageIsEncodedAndPropagatedDownstream() throws Exception {
     CompletableFuture<String> response = new CompletableFuture<>();
-    try (ContextScope ignored = RequestContext.create(true).attach()) {
+    try (ContextScope ignored = BaggageContext.create(true).attach()) {
       client.sayHello(Request.newBuilder().setName("relay").build(), responseObserver(response));
     }
-    assertEquals("abc 123", response.get(RESPONSE_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+    assertEquals(USER_ID, response.get(RESPONSE_TIMEOUT_SECONDS, TimeUnit.SECONDS));
     assertEquals(HEADER, receivedHeader.get());
-    assertEquals("abc 123", startCallBaggage.get().asMap().get("user.id"));
+    assertEquals(USER_ID, startCallBaggage.get().asMap().get(USER_ID_KEY));
     assertNull(Baggage.fromContext(Context.current()));
   }
 
@@ -185,29 +142,87 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
   void streamingCallbacksRetainBaggage(boolean injectFromContext) throws Exception {
     CompletableFuture<String> response = new CompletableFuture<>();
     StreamObserver<Response> requests;
-    try (ContextScope ignored = RequestContext.create(injectFromContext).attach()) {
+    try (ContextScope ignored = BaggageContext.create(injectFromContext).attach()) {
       requests = requestClient(injectFromContext).conversation(responseObserver(response));
     }
     // Send outside the initiating context so each server callback must restore the request context.
     requests.onNext(Response.newBuilder().setMessage("hello").build());
     requests.onCompleted();
-    assertEquals("abc 123:hello", response.get(RESPONSE_TIMEOUT_SECONDS, TimeUnit.SECONDS));
-    assertEquals("abc 123", completedBaggage.get().asMap().get("user.id"));
+    assertEquals(USER_ID + ":hello", response.get(RESPONSE_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+    assertEquals(USER_ID, completedBaggage.get().asMap().get(USER_ID_KEY));
     assertEquals(HEADER, receivedHeader.get());
     assertNull(Baggage.fromContext(Context.current()));
   }
 
-  private static String currentUser() {
-    Baggage baggage = Baggage.fromContext(Context.current());
-    return baggage == null ? "missing baggage" : baggage.asMap().get("user.id");
+  private final class BaggageGreeter extends GreeterGrpc.GreeterImplBase {
+    @Override
+    public void sayHello(Request request, StreamObserver<Response> observer) {
+      if (request.getName().equals("relay")) {
+        client.sayHello(Request.newBuilder().setName("downstream").build(), observer);
+      } else {
+        observer.onNext(Response.newBuilder().setMessage(currentUser()).build());
+        observer.onCompleted();
+      }
+    }
+
+    @Override
+    public void ignore(Request request, StreamObserver<Response> observer) {
+      observer.onNext(Response.newBuilder().setMessage(currentUser()).build());
+      observer.onCompleted();
+    }
+
+    @Override
+    public StreamObserver<Response> conversation(StreamObserver<Response> observer) {
+      return new BaggageStreamObserver(observer);
+    }
   }
 
-  private static final class RequestContext {
-    static Context create(boolean injectFromContext) {
+  private final class BaggageStreamObserver implements StreamObserver<Response> {
+    private final StreamObserver<Response> delegate;
+
+    private BaggageStreamObserver(StreamObserver<Response> delegate) {
+      this.delegate = delegate;
+    }
+
+    @Override
+    public void onNext(Response message) {
+      delegate.onNext(
+          Response.newBuilder().setMessage(currentUser() + ":" + message.getMessage()).build());
+    }
+
+    @Override
+    public void onError(Throwable error) {
+      delegate.onError(error);
+    }
+
+    @Override
+    public void onCompleted() {
+      completedBaggage.set(Baggage.fromContext(Context.current()));
+      delegate.onCompleted();
+    }
+  }
+
+  private final class BaggageCaptureInterceptor implements ServerInterceptor {
+    @Override
+    public <Q, S> ServerCall.Listener<Q> interceptCall(
+        ServerCall<Q, S> call, Metadata headers, ServerCallHandler<Q, S> next) {
+      receivedHeader.set(headers.get(BAGGAGE));
+      startCallBaggage.set(Baggage.fromContext(Context.current()));
+      return next.startCall(call, headers);
+    }
+  }
+
+  private static String currentUser() {
+    Baggage baggage = Baggage.fromContext(Context.current());
+    return baggage == null ? MISSING_BAGGAGE : baggage.asMap().get(USER_ID_KEY);
+  }
+
+  private static final class BaggageContext {
+    static Context create(boolean withBaggage) {
       Map<String, String> items = new LinkedHashMap<>();
-      items.put("user.id", "abc 123");
+      items.put(USER_ID_KEY, USER_ID);
       items.put("tenant", "acme");
-      return injectFromContext ? Context.root().with(Baggage.create(items)) : Context.root();
+      return withBaggage ? Context.root().with(Baggage.create(items)) : Context.root();
     }
   }
 

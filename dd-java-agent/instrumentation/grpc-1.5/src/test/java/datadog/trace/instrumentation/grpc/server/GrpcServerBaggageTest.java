@@ -1,6 +1,8 @@
 package datadog.trace.instrumentation.grpc.server;
 
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static io.grpc.Metadata.ASCII_STRING_MARSHALLER;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -11,9 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
@@ -29,6 +31,9 @@ import org.tabletest.junit.TableTest;
 
 @WithConfig(key = TRACE_PROPAGATION_STYLE, value = "tracecontext,baggage")
 class GrpcServerBaggageTest extends AbstractInstrumentationTest {
+  private static final String TRACE_ID_HEX = "0000000000000000000000000000007b";
+  private static final String PARENT_SPAN_ID_HEX = "00000000000001c8";
+
   @TableTest({
     "Scenario                  | failCallbacks | traceContext",
     "baggage only              | false         | false       ",
@@ -63,9 +68,9 @@ class GrpcServerBaggageTest extends AbstractInstrumentationTest {
       if (traceContext) {
         headers.put(
             Metadata.Key.of("traceparent", ASCII_STRING_MARSHALLER),
-            "00-0000000000000000000000000000007b-00000000000001c8-01");
+            "00-" + TRACE_ID_HEX + "-" + PARENT_SPAN_ID_HEX + "-01");
       }
-      AgentSpan unrelatedSpan = AgentTracer.startSpan("test", "unrelated");
+      AgentSpan unrelatedSpan = startSpan("test", "unrelated");
       Context unrelated =
           Context.root().with(unrelatedSpan).with(Baggage.create(singletonMap("other", "value")));
       try (ContextScope ignored = unrelated.attach()) {
@@ -106,8 +111,10 @@ class GrpcServerBaggageTest extends AbstractInstrumentationTest {
     public ServerCall.Listener<Request> startCall(
         ServerCall<Request, Response> call, Metadata headers) {
       wrappedCall = call;
-      serverSpan = AgentTracer.activeSpan();
-      assertEquals(traceContext ? 456 : 0, ((DDSpan) serverSpan).getParentId());
+      serverSpan = activeSpan();
+      assertEquals(
+          traceContext ? DDSpanId.fromHex(PARENT_SPAN_ID_HEX) : 0,
+          ((DDSpan) serverSpan).getParentId());
       if (callback.equals("start")) {
         checkContext();
       }
@@ -117,12 +124,10 @@ class GrpcServerBaggageTest extends AbstractInstrumentationTest {
     private void checkContext() {
       assertEquals(
           singletonMap("user.id", "abc123"), Baggage.fromContext(Context.current()).asMap());
-      AgentSpan active = AgentTracer.activeSpan();
+      AgentSpan active = activeSpan();
       assertNotNull(active);
       assertEquals(
-          traceContext
-              ? DDTraceId.fromHex("0000000000000000000000000000007b")
-              : serverSpan.getTraceId(),
+          traceContext ? DDTraceId.fromHex(TRACE_ID_HEX) : serverSpan.getTraceId(),
           active.getTraceId());
       if (!callback.equals("message")) {
         assertSame(serverSpan, active);
