@@ -79,24 +79,56 @@ public class LambdaHandlerInstrumentation extends InstrumenterModule.Tracing
   }
 
   public static class ExtensionCommunicationAdvice {
-    @OnMethodEnter
+    @OnMethodEnter(suppress = Throwable.class)
     static ContextScope enter(
         @This final Object that,
         @Advice.Argument(value = 0, readOnly = false) InputStream in,
         @Advice.Argument(1) final Object out,
         @Advice.Argument(2) final Context awsContext,
-        @Origin("#m") final String methodName) {
+        @Origin("#m") final String methodName,
+        @Advice.Local("nativeInvocation") AgentTracer.LambdaInvocation nativeInvocation) {
+
       if (CallDepthThreadLocalMap.incrementCallDepth(RequestHandler.class) > 0) {
+        return null;
+      }
+      if (AgentTracer.get().isNativeLambdaTracingEnabled()) {
+        try {
+          nativeInvocation =
+              AgentTracer.get()
+                  .startLambdaInvocation(
+                      in,
+                      awsContext.getAwsRequestId(),
+                      awsContext.getFunctionName(),
+                      awsContext.getFunctionVersion(),
+                      awsContext.getInvokedFunctionArn());
+          if (nativeInvocation != null) {
+            // Extract invocation/AppSec context before removing the injected carrier.
+            if (Config.get().isLambdaStripInjectedContextEnabled()) {
+              in = StripInjectedContext.replaceInputStreamOrKeep(in);
+            }
+            return nativeInvocation.activate();
+          }
+        } catch (Throwable failure) {
+          try {
+            if (nativeInvocation != null) {
+              try {
+                nativeInvocation.onExit(null, null);
+              } finally {
+                nativeInvocation.finish();
+              }
+            }
+          } finally {
+            CallDepthThreadLocalMap.reset(RequestHandler.class);
+          }
+        }
+        CallDepthThreadLocalMap.reset(RequestHandler.class);
         return null;
       }
       String lambdaRequestId = awsContext.getAwsRequestId();
       AgentSpanContext lambdaContext = AgentTracer.get().notifyLambdaStart(in, lambdaRequestId);
       // Skip the strip pass entirely (extra read/parse/re-serialize) unless explicitly enabled.
       if (Config.get().isLambdaStripInjectedContextEnabled()) {
-        InputStream stripped = StripInjectedContext.replaceInputStream(in);
-        if (stripped != null) {
-          in = stripped;
-        }
+        in = StripInjectedContext.replaceInputStreamOrKeep(in);
       }
 
       final AgentSpan span;
@@ -118,13 +150,27 @@ public class LambdaHandlerInstrumentation extends InstrumenterModule.Tracing
         @Enter final ContextScope scope,
         @Advice.Argument(1) final Object result,
         @Advice.Argument(2) final Context awsContext,
-        @Advice.Thrown final Throwable throwable) {
+        @Advice.Thrown final Throwable throwable,
+        @Advice.Local("nativeInvocation") final AgentTracer.LambdaInvocation nativeInvocation) {
 
       if (scope == null) {
         return;
       }
 
       CallDepthThreadLocalMap.reset(RequestHandler.class);
+
+      if (nativeInvocation != null) {
+        try {
+          nativeInvocation.onExit(result, throwable);
+        } finally {
+          try {
+            scope.close();
+          } finally {
+            nativeInvocation.finish();
+          }
+        }
+        return;
+      }
 
       final AgentSpan span = spanFromScope(scope);
       try {

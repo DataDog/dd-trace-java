@@ -21,6 +21,7 @@ import datadog.trace.api.gateway.SubscriptionService;
 import datadog.trace.api.interceptor.TraceInterceptor;
 import datadog.trace.api.internal.InternalTracer;
 import datadog.trace.api.internal.TraceSegment;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.sampling.SamplingRule;
 import datadog.trace.api.scopemanager.ScopeListener;
 import datadog.trace.context.NoopTraceScope;
@@ -155,6 +156,17 @@ public class AgentTracer {
   // Not intended to be constructed.
   private AgentTracer() {}
 
+  public interface LambdaInvocation {
+    @VisibleForTesting
+    AgentSpan span();
+
+    ContextScope activate();
+
+    void onExit(Object result, Throwable error);
+
+    void finish();
+  }
+
   public interface TracerAPI
       extends datadog.trace.api.Tracer, InternalTracer, EndpointCheckpointer {
 
@@ -256,6 +268,15 @@ public class AgentTracer {
     CallbackProvider getCallbackProvider(RequestContextSlot slot);
 
     CallbackProvider getUniversalCallbackProvider();
+
+    default LambdaInvocation startLambdaInvocation(
+        Object event,
+        String requestId,
+        String functionName,
+        String functionVersion,
+        String invokedArn) {
+      return null;
+    }
 
     /** Whether the native Lambda lifecycle is enabled in this build. */
     default boolean isNativeLambdaTracingEnabled() {

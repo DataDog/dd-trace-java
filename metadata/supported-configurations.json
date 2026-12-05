@@ -5436,6 +5436,14 @@
         "aliases": []
       }
     ],
+    "DD_TRACE_AWS_SERVICE_REPRESENTATION_ENABLED": [
+      {
+        "version": "B",
+        "type": "boolean",
+        "default": "true",
+        "aliases": []
+      }
+    ],
     "DD_TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED": [
       {
         "version": "A",
