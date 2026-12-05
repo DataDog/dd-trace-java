@@ -645,6 +645,98 @@ class LockSupportHelperTest {
     }
   }
 
+  @Test
+  void aTracedUnparkOfATargetOutsideATracedParkReadsNoUnparkState() {
+    Thread target = newTargetThread();
+    CountingWeakMap<Thread, LockSupportHelper.UnparkState> states = new CountingWeakMap<>();
+    installActiveSpan(201L);
+
+    LockSupportHelper.recordUnpark(target, states, true, false);
+
+    assertEquals(0, states.gets, "no traced park to end: its state is not read");
+    assertEquals(0, states.size());
+  }
+
+  @Test
+  void aTracedUnparkOfATargetInATracedParkReadsItsStateAndEndsThePark() {
+    Thread target = newTargetThread();
+    CountingWeakMap<Thread, LockSupportHelper.UnparkState> states = new CountingWeakMap<>();
+    LockSupportHelper.beginTracedPark(states, target);
+    try {
+      installActiveSpan(202L);
+      states.gets = 0;
+
+      LockSupportHelper.recordUnpark(target, states, true, false);
+
+      assertTrue(states.gets > 0, "the traced park's state is read");
+      // no sampled task runs on this thread, so the wake is one from outside the trace
+      assertSame(LockSupportHelper.UNTRACED, states.peek(target).unblocker);
+    } finally {
+      LockSupportHelper.endTracedPark(states, target);
+    }
+  }
+
+  @Test
+  void aTracedUnparkReadsTheStateOnlyWhileTheTargetIsCountedInToATracedPark() {
+    Thread target = newTargetThread();
+    CountingWeakMap<Thread, LockSupportHelper.UnparkState> states = new CountingWeakMap<>();
+    installActiveSpan(203L);
+
+    LockSupportHelper.recordUnpark(target, states, true, false); // before the park starts
+    assertEquals(0, states.gets, "an unpark ahead of the park is not an unparker of it");
+
+    LockSupportHelper.beginTracedPark(states, target);
+    states.gets = 0;
+    LockSupportHelper.recordUnpark(target, states, true, false); // while it waits
+    assertTrue(states.gets > 0);
+    assertSame(LockSupportHelper.UNTRACED, states.peek(target).unblocker);
+
+    LockSupportHelper.endTracedPark(states, target);
+    states.gets = 0;
+    LockSupportHelper.recordUnpark(target, states, true, false); // after the park ended
+    assertEquals(0, states.gets, "an unpark after the park ended reads no state");
+    assertNull(states.peek(target).unblocker, "and names no unparker of the next park");
+  }
+
+  @Test
+  void aTracedUnparkOfAVirtualThreadReadsItsStateOnlyDuringItsTracedPark() throws Exception {
+    Optional<ExecutorService> maybeExecutor = ThreadSupport.newVirtualThreadPerTaskExecutor();
+    assumeTrue(maybeExecutor.isPresent(), "Virtual threads are unavailable");
+    ExecutorService executor = maybeExecutor.get();
+    CountingWeakMap<Thread, LockSupportHelper.UnparkState> states = new CountingWeakMap<>();
+    installActiveSpan(205L);
+    try {
+      CompletableFuture<Thread> parked = new CompletableFuture<>();
+      CompletableFuture<Void> release = new CompletableFuture<>();
+      executor.execute(() -> {
+        Thread current = Thread.currentThread();
+        LockSupportHelper.beginTracedPark(states, current);
+        parked.complete(current);
+        release.join();
+        LockSupportHelper.endTracedPark(states, current);
+      });
+      Thread target = parked.get(10, TimeUnit.SECONDS);
+      states.gets = 0;
+
+      LockSupportHelper.recordUnpark(target, states, true, false);
+
+      assertTrue(states.gets > 0, "the virtual thread's traced park is read");
+      assertSame(LockSupportHelper.UNTRACED, states.peek(target).unblocker);
+      release.complete(null);
+
+      CompletableFuture<Thread> idle = new CompletableFuture<>();
+      executor.execute(() -> idle.complete(Thread.currentThread()));
+      Thread outside = idle.get(10, TimeUnit.SECONDS);
+      states.gets = 0;
+
+      LockSupportHelper.recordUnpark(outside, states, true, false);
+
+      assertEquals(0, states.gets, "a virtual thread outside a traced park reads no state");
+    } finally {
+      executor.shutdown();
+    }
+  }
+
   private static LockSupportHelper.UnparkState waitingState() {
     LockSupportHelper.UnparkState state = new LockSupportHelper.UnparkState();
     state.unblocker = LockSupportHelper.WAITING;
@@ -778,6 +870,22 @@ class LockSupportHelperTest {
     @Override
     public int size() {
       return LockSupportHelper.MAX_UNPARKING_STATES;
+    }
+  }
+
+  /** Counts the reads of a state, which the unpark skips for a target outside a traced park. */
+  private static final class CountingWeakMap<K, V> extends TestWeakMap<K, V> {
+    volatile int gets;
+
+    @Override
+    public V get(K key) {
+      gets++;
+      return super.get(key);
+    }
+
+    /** The entry of {@code key}, without counting the read. */
+    V peek(K key) {
+      return super.get(key);
     }
   }
 
