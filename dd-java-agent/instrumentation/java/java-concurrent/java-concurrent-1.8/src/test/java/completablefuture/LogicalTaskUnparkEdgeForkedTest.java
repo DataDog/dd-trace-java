@@ -10,6 +10,7 @@ import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import completablefuture.LogicalTaskWaitAndSinkForkedTest.RecordingIntegration;
 import datadog.context.ContextScope;
@@ -47,6 +48,7 @@ import org.junit.jupiter.api.Test;
 @WithConfig(key = PROFILING_CPA_PARK_EDGES, value = "true")
 class LogicalTaskUnparkEdgeForkedTest extends AbstractInstrumentationTest {
   private static final int ROOT = 1;
+  private static final int MAX_HANDOFF_ATTEMPTS = 200;
   private static final RecordingIntegration PROFILING = new RecordingIntegration();
 
   private ExecutorService executor;
@@ -200,26 +202,40 @@ class LogicalTaskUnparkEdgeForkedTest extends AbstractInstrumentationTest {
 
   @Test
   void parkEndedByAHandoffShorterThanAMillisecondGetsNoEdge() throws Exception {
-    LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>();
-    Thread main = Thread.currentThread();
-    AtomicBoolean feederRunning = new AtomicBoolean();
-    underRoot(() -> {
-      executor.submit(() -> {
-        feederRunning.set(true);
-        while (main.getState() != Thread.State.WAITING) {
-          Thread.yield();
+    // A descheduled feeder can stretch the park past a millisecond, where a report or an edge is
+    // right. The take() window contains the park, so a take under a millisecond proves a shorter
+    // park; the other attempts are discarded, and the test fails when none was reached.
+    for (int attempt = 0; attempt < MAX_HANDOFF_ATTEMPTS; attempt++) {
+      PROFILING.reset();
+      LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>();
+      Thread main = Thread.currentThread();
+      AtomicBoolean feederRunning = new AtomicBoolean();
+      long[] takeNanos = new long[1];
+      underRoot(() -> {
+        executor.submit(() -> {
+          feederRunning.set(true);
+          while (main.getState() != Thread.State.WAITING) {
+            Thread.yield();
+          }
+          queue.add("v"); // right after the root parked
+        });
+        while (!feederRunning.get()) {
+          Thread.yield(); // the feeder is up before the root parks, so the park ends at once
         }
-        queue.add("v"); // right after the root parked
+        long start = System.nanoTime();
+        queue.take();
+        takeNanos[0] = System.nanoTime() - start;
       });
-      while (!feederRunning.get()) {
-        Thread.yield(); // the feeder is up before the root parks, so the park ends at once
+      if (takeNanos[0] >= MILLISECONDS.toNanos(1)) {
+        continue;
       }
-      queue.take();
-    });
 
-    assertEquals(
-        new ArrayList<List<Long>>(), PROFILING.edgesOfKind(COMPLETE), PROFILING.toString());
-    assertEquals(1, PROFILING.segmentsOf(ROOT).size(), "no split for a handoff: " + PROFILING);
+      assertEquals(
+          new ArrayList<List<Long>>(), PROFILING.edgesOfKind(COMPLETE), PROFILING.toString());
+      assertEquals(1, PROFILING.segmentsOf(ROOT).size(), "no split for a handoff: " + PROFILING);
+      return;
+    }
+    fail("no handoff under a millisecond in " + MAX_HANDOFF_ATTEMPTS + " attempts");
   }
 
   private void underRoot(Body body) throws Exception {
