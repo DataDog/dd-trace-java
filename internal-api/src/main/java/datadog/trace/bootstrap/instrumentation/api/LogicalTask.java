@@ -10,8 +10,9 @@ import javax.annotation.Nullable;
  * A CPA task: the root span's task, or work forked from a task. A forked task stays pending until
  * named ({@link #describe}) or first run ({@link #resolve}); then it gets an id and a FORK edge, or
  * goes inline (stream subtask, spent trace) and runs under its parent's id. Past {@link
- * #MAX_CHILDREN} the children of a parent share one summary task instead ({@link Summary}). A
- * pending task can instead adopt the task it wraps ({@link #adopt}) and run as that task.
+ * #MAX_CHILDREN} the children of a parent share summary tasks instead ({@link Summary}): one for
+ * its remote calls, one for the rest. A pending task can instead adopt the task it wraps ({@link
+ * #adopt}) and run as that task.
  */
 public final class LogicalTask {
   /** Context key holding the task that the context's work belongs to. */
@@ -51,11 +52,17 @@ public final class LogicalTask {
   private volatile String poolId;
   // written before id becomes ADOPTED, so a reader that saw ADOPTED sees it
   @Nullable private volatile LogicalTask adopted;
-  // on a parent: the task that stands for its children past MAX_CHILDREN, created by the first one
+  // on a parent: the tasks that stand for its children past MAX_CHILDREN (remote calls, others),
+  // each created by its first member
   @Nullable private volatile LogicalTask summaryTask;
+  @Nullable private volatile LogicalTask remoteSummaryTask;
   // on a summary task: what its members ran; on a member, the summary it reports to
   @Nullable private volatile Summary summary;
   @Nullable private volatile LogicalTask summarizedBy;
+  // on a member of a remote summary, guarded by the summary lock: its outstanding window was
+  // taken, and its closing was counted
+  private boolean windowTaken;
+  private boolean closeCounted;
   // a remote call delivered a response message: a later request from its consumer gates the call
   private volatile boolean remoteOutput;
   private volatile boolean remoteClosed;
@@ -145,6 +152,10 @@ public final class LogicalTask {
 
   /** Records that the transport closed this remote call: it takes no more request data. */
   public void markRemoteClosed() {
+    LogicalTask summarizing = summarizedBy;
+    if (summarizing != null && remoteCall == this) {
+      summarizing.summary.closeCall(this);
+    }
     remoteClosed = true;
   }
 
@@ -288,7 +299,7 @@ public final class LogicalTask {
 
   /**
    * Names the task from the forked object's class and records it, inlines stream subtasks, or makes
-   * a delivery forked inside a remote call another run of the call.
+   * a delivery forked inside a remote call another run of the call, summarized like the call.
    */
   void describe(@Nullable Class<?> type) {
     if (id != PENDING || type == null) {
@@ -301,8 +312,9 @@ public final class LogicalTask {
         } else if (parent.isRemoteCall() && LogicalTasks.runsInRemoteCall(type)) {
           // a delivery of the call: another run of it, no FORK; it keeps its ready time and pool
           taskType = parent.taskType;
-          id = parent.id;
           remoteCall = parent.remoteCall;
+          summarizedBy = parent.summarizedBy; // a call of a summary: its runs obey the summary caps
+          id = parent.id;
         } else {
           taskType = LogicalTasks.taskType(type);
           mint();
@@ -433,12 +445,12 @@ public final class LogicalTask {
   }
 
   /**
-   * Makes this task a member of its parent's summary task: it reports that task's id and its
-   * segments only add to the summary's totals, so a fan-out past the cap costs one FORK edge and
-   * one flush however many tasks it holds. Caller holds the monitor and saw {@code PENDING}.
+   * Makes this task a member of the summary task of its parent's children past the cap, the remote
+   * one for a remote call, else the local one: it reports that task's id and its runs are recorded
+   * as the summary's own segments. Caller holds the monitor and saw {@code PENDING}.
    */
   private void joinSummary() {
-    LogicalTask summaryOfParent = parent.summaryTask(taskType);
+    LogicalTask summaryOfParent = parent.summaryTask(taskType, remoteCall == this, forkTicks);
     if (summaryOfParent == null) {
       id = INLINE;
       return;
@@ -448,24 +460,34 @@ public final class LogicalTask {
     id = summaryOfParent.id;
   }
 
-  /** Returns the summary task of this parent's children past the cap, creating it on first use. */
+  /**
+   * Returns the remote or local summary task of this parent's children past the cap, creating it on
+   * first use.
+   */
   @Nullable
-  private LogicalTask summaryTask(@Nullable String memberType) {
-    LogicalTask existing = summaryTask;
+  private LogicalTask summaryTask(
+      @Nullable String memberType, boolean remote, long memberForkTicks) {
+    LogicalTask existing = remote ? remoteSummaryTask : summaryTask;
     if (existing != null) {
       return existing;
     }
     synchronized (this) {
-      if (summaryTask == null && trace.admitsTask()) {
-        LogicalTask created = new LogicalTask(trace, this, trace.sink.currentTicks(), id);
+      existing = remote ? remoteSummaryTask : summaryTask;
+      if (existing == null && trace.admitsTask()) {
+        LogicalTask created = new LogicalTask(trace, this, memberForkTicks, id);
         created.id = trace.mintTaskId();
         created.taskType = memberType;
-        created.summary = new Summary(created.readyTicks);
+        created.summary = new Summary(created, remote);
         trace.emitEdge(id, created.id, LogicalTaskSink.FORK);
         trace.addSummary(created);
-        summaryTask = created;
+        existing = created;
+        if (remote) {
+          remoteSummaryTask = created;
+        } else {
+          summaryTask = created;
+        }
       }
-      return summaryTask;
+      return existing;
     }
   }
 
@@ -494,7 +516,7 @@ public final class LogicalTask {
     }
     LogicalTask summarizing = summarizedBy;
     if (summarizing != null) {
-      summarizing.summary.addRun(poolId, startTicks, endTicks);
+      summarizing.summary.addRun(this, spanId, startTicks, endTicks);
       return;
     }
     if (!trace.tryEmit()) {
@@ -519,98 +541,334 @@ public final class LogicalTask {
   }
 
   /**
-   * Emits the totals of this summary task, once the trace ends: one segment over its first start to
-   * its last end when its runs cover that span, else a segment of their total time from the first
-   * start and an empty one at the last end. The type becomes {@link LogicalTasks#SUMMARY_PREFIX} +
-   * member count + {@code ':'} + the first member's type. Bypasses the budget like the root anchor:
-   * there is at most one per parent that went past the cap.
+   * Called on a thread that runs this member inside an open segment of its own summary (a delivery
+   * nested in another member's run): the nested run opens no segment, but it still ends the
+   * member's outstanding window.
    */
-  void flushSummary(long spanId) {
-    Summary totals = summary;
-    if (totals == null) {
-      return;
+  public void onNestedRun(long spanId, long startTicks) {
+    LogicalTask summarizing = summarizedBy;
+    if (summarizing != null) {
+      summarizing.summary.takeWindow(this, spanId, startTicks);
     }
-    totals.flush(this, spanId);
   }
 
-  /** The runs of the tasks past a parent's child cap, summed. */
-  static final class Summary {
-    private final long readyTicks;
-    private int members;
-    private long runs;
-    private long totalTicks;
-    private long firstStart = Long.MAX_VALUE;
-    private long lastEnd = Long.MIN_VALUE;
-    @Nullable private String pool;
+  /**
+   * At trace end, writes what this summary task still holds: a pending window, or a marker of its
+   * last end or, if none of its members recorded anything, of its existence.
+   */
+  void flushSummary(long spanId) {
+    Summary events = summary;
+    if (events != null) {
+      events.flushMarker(spanId);
+    }
+  }
 
-    Summary(long readyTicks) {
-      this.readyTicks = readyTicks;
+  /**
+   * The runs of the tasks past a parent's child cap, written as segments of one summary task on the
+   * threads of the members that ran them. Type {@code summary:<members>:<type of the first member>}
+   * counts the members joined when the event was written: a reader takes the largest count.
+   *
+   * <p>A remote summary also writes {@link LogicalTaskSink#OUTSTANDING_WINDOW} events, not busy
+   * time: the union of its members' calls from fork to first run, one event per stretch of touching
+   * time, written once a stretch apart from it arrives, the last window is taken or the trace ends.
+   *
+   * <p>Events go through the trace budget; the first one of a summary is free, so that the task has
+   * a type. At most {@link #MAX_BUSY} busy and {@link #MAX_WINDOWS} window events are written; a
+   * remote summary marks where it dropped either with an empty {@code BUDGET_EXHAUSTED} event.
+   *
+   * <p>A mark moves to an earlier drop at most {@link #MAX_MARKERS} times per kind; past that a
+   * reader sees the drops start later. A window pending when a trace ends unflushed (swept) is lost
+   * unmarked and reads as idle.
+   *
+   * <p>Dropped runs still advance the summary's last end: an empty busy segment there, written by a
+   * member run once every call is closed, at most {@link #MAX_MARKERS} times, else at trace end.
+   */
+  static final class Summary {
+    static final int MAX_BUSY = 512;
+    static final int MAX_WINDOWS = 64;
+    // end markers, and marks of each kind, written per summary at most; see the class javadoc
+    static final int MAX_MARKERS = 8;
+    private static final byte WINDOW_MARK =
+        LogicalTaskSink.OUTSTANDING_WINDOW | LogicalTaskSink.BUDGET_EXHAUSTED;
+    private static final byte BUSY_MARK = LogicalTaskSink.BUDGET_EXHAUSTED;
+
+    private static final long NONE = Long.MAX_VALUE;
+
+    private final LogicalTask task;
+    private final boolean remote;
+    private int members;
+    // remote members whose window was taken, and whose call its transport closed
+    private int windowsTaken;
+    private int closedCalls;
+    private int busyEvents;
+    private int windowEvents;
+    private int droppedEvents;
+    private String type;
+    private int typedMembers = -1;
+    // the latest end of any run seen, and of any busy segment or end marker written
+    private long seenEnd = Long.MIN_VALUE;
+    private long writtenEnd = Long.MIN_VALUE;
+    // the windows taken so far: sorted, disjoint and not touching, [covered[2i], covered[2i+1])
+    private long[] covered = new long[0];
+    // the part of covered not written yet, [pendingFrom, pendingTo), NONE if there is none
+    private long pendingFrom = NONE;
+    private long pendingTo;
+    // the earliest start marked of a dropped window and of a dropped run; NONE before the first
+    private long windowMarkFrom = NONE;
+    private long busyMarkFrom = NONE;
+    private int windowMarks;
+    private int busyMarks;
+    private int endMarkers;
+
+    Summary(LogicalTask task, boolean remote) {
+      this.task = task;
+      this.remote = remote;
     }
 
     synchronized void addMember() {
       members++;
     }
 
-    synchronized void addRun(@Nullable String runPool, long startTicks, long endTicks) {
-      runs++;
-      totalTicks += Math.max(0, endTicks - startTicks);
-      firstStart = Math.min(firstStart, startTicks);
-      lastEnd = Math.max(lastEnd, endTicks);
-      if (pool == null) {
-        pool = runPool;
+    synchronized int droppedEvents() {
+      return droppedEvents;
+    }
+
+    /** Records one run {@code [startTicks, endTicks]} of {@code member} as a busy segment. */
+    synchronized void addRun(LogicalTask member, long spanId, long startTicks, long endTicks) {
+      takeWindowLocked(member, spanId, startTicks);
+      seenEnd = Math.max(seenEnd, endTicks);
+      if (busyEvents < MAX_BUSY && admit()) {
+        busyEvents++;
+        writtenEnd = Math.max(writtenEnd, endTicks);
+        long ready = member.readyTicks;
+        boolean known = ready != READY_UNKNOWN;
+        write(
+            member,
+            spanId,
+            known ? ready : 0,
+            startTicks,
+            endTicks,
+            known ? LogicalTaskSink.READY_KNOWN : 0);
+      } else {
+        droppedEvents++;
+        if (remote && mark(member, spanId, startTicks, busyMarkFrom, busyMarks, BUSY_MARK)) {
+          busyMarkFrom = startTicks;
+          busyMarks++;
+        }
+      }
+      // once every call is closed, callbacks may still run: the latest end so far may be the last
+      if (remote
+          && closedCalls == members
+          && seenEnd > writtenEnd
+          && endMarkers < MAX_MARKERS
+          && admit()) {
+        writeEndMarker(member, spanId);
       }
     }
 
-    synchronized void flush(LogicalTask task, long spanId) {
-      String memberType = task.taskType != null ? task.taskType : "";
-      String type = LogicalTasks.SUMMARY_PREFIX + members + ':' + memberType;
-      String poolId = pool != null ? pool : "";
-      LogicalTaskSink sink = task.trace.sink;
-      long rootId = task.trace.localRootSpanId;
-      if (runs == 0) {
-        sink.recordLogicalTask(
-            rootId,
-            spanId,
-            task.id,
-            type,
-            poolId,
-            readyTicks,
-            readyTicks,
-            readyTicks,
-            LogicalTaskSink.READY_KNOWN);
-      } else if (totalTicks >= lastEnd - firstStart) {
-        sink.recordLogicalTask(
-            rootId,
-            spanId,
-            task.id,
-            type,
-            poolId,
-            readyTicks,
-            firstStart,
-            lastEnd,
-            LogicalTaskSink.READY_KNOWN);
-      } else {
-        sink.recordLogicalTask(
-            rootId,
-            spanId,
-            task.id,
-            type,
-            poolId,
-            readyTicks,
-            firstStart,
-            firstStart + totalTicks,
-            LogicalTaskSink.READY_KNOWN);
-        sink.recordLogicalTask(
-            rootId,
-            spanId,
-            task.id,
-            type,
-            poolId,
-            readyTicks,
-            lastEnd,
-            lastEnd,
-            LogicalTaskSink.READY_KNOWN);
+    synchronized void takeWindow(LogicalTask member, long spanId, long startTicks) {
+      takeWindowLocked(member, spanId, startTicks);
+    }
+
+    /** Counts {@code call}, a remote call member, as closed by its transport; idempotent. */
+    synchronized void closeCall(LogicalTask call) {
+      if (remote && !call.closeCounted) {
+        call.closeCounted = true;
+        closedCalls++;
       }
+    }
+
+    /**
+     * Adds the window of {@code member}'s remote call, from its fork up to the start of its first
+     * run (or the ready time of that run, if known); writes the pending window if it was the last
+     * window outstanding.
+     */
+    private void takeWindowLocked(LogicalTask member, long spanId, long firstRunStart) {
+      LogicalTask call = member.remoteCall != null ? member.remoteCall : member;
+      if (!remote || call.windowTaken) {
+        return;
+      }
+      call.windowTaken = true;
+      windowsTaken++;
+      long ready = member.readyTicks;
+      if (ready != READY_UNKNOWN && ready < firstRunStart) {
+        firstRunStart = ready; // the wait in the executor's queue is not outstanding remote time
+      }
+      addWindow(member, spanId, call.forkTicks, firstRunStart);
+      if (windowsTaken == members) {
+        flushWindow(member, spanId);
+      }
+    }
+
+    /** Adds each part of {@code [from, to)} that no window covers to the pending window. */
+    private void addWindow(LogicalTask member, long spanId, long from, long to) {
+      if (to <= from) {
+        return;
+      }
+      long[] pieces = new long[2 * (covered.length / 2 + 1)];
+      int count = 0;
+      long cursor = from;
+      for (int i = 0; i < covered.length && cursor < to; i += 2) {
+        if (covered[i + 1] <= cursor) {
+          continue;
+        }
+        if (covered[i] >= to) {
+          break;
+        }
+        if (covered[i] > cursor) {
+          pieces[count++] = cursor;
+          pieces[count++] = covered[i];
+        }
+        cursor = Math.max(cursor, covered[i + 1]);
+      }
+      if (cursor < to) {
+        pieces[count++] = cursor;
+        pieces[count++] = to;
+      }
+      for (int i = 0; i < count; i += 2) {
+        long lo = pieces[i];
+        long hi = pieces[i + 1];
+        // pieces are disjoint from covered, so one touches the pending window only at an end
+        if (pendingFrom != NONE && hi != pendingFrom && lo != pendingTo) {
+          flushWindow(member, spanId);
+        }
+        if (windowMarkFrom != NONE) {
+          // every later window would be dropped too; skipping cover keeps covered bounded
+          markWindows(member, spanId, lo);
+          continue;
+        }
+        if (pendingFrom == NONE) {
+          pendingFrom = lo;
+          pendingTo = hi;
+        } else {
+          pendingFrom = Math.min(pendingFrom, lo);
+          pendingTo = Math.max(pendingTo, hi);
+        }
+        cover(lo, hi);
+      }
+    }
+
+    /** Writes the pending window, or marks its start when the cap or the budget drops it. */
+    private void flushWindow(LogicalTask member, long spanId) {
+      if (pendingFrom == NONE) {
+        return;
+      }
+      long from = pendingFrom;
+      pendingFrom = NONE;
+      if (windowEvents < MAX_WINDOWS && admit()) {
+        windowEvents++;
+        write(member, spanId, 0, from, pendingTo, LogicalTaskSink.OUTSTANDING_WINDOW);
+      } else {
+        droppedEvents++;
+        markWindows(member, spanId, from);
+      }
+    }
+
+    private void markWindows(LogicalTask member, long spanId, long from) {
+      if (mark(member, spanId, from, windowMarkFrom, windowMarks, WINDOW_MARK)) {
+        windowMarkFrom = from;
+        windowMarks++;
+      }
+    }
+
+    /**
+     * Writes an empty event with {@code flags} at {@code from} if it is earlier than {@code last},
+     * the kind's previous mark, and {@code written} is below the cap: a reader takes the earliest.
+     * The first mark of a kind bypasses the budget, as without it the time it marks reads wrong.
+     */
+    private boolean mark(
+        LogicalTask member, long spanId, long from, long last, int written, byte flags) {
+      if (from >= last || written >= MAX_MARKERS || (last != NONE && !task.trace.tryEmit())) {
+        return false;
+      }
+      write(member, spanId, 0, from, from, flags);
+      return true;
+    }
+
+    /** Adds {@code [from, to)} to the covered windows, merging neighbours it touches. */
+    private void cover(long from, long to) {
+      long[] merged = new long[covered.length + 2];
+      int n = 0;
+      boolean placed = false;
+      for (int i = 0; i < covered.length; i += 2) {
+        long lo = covered[i];
+        long hi = covered[i + 1];
+        if (hi < from) {
+          merged[n++] = lo;
+          merged[n++] = hi;
+        } else if (lo > to) {
+          if (!placed) {
+            merged[n++] = from;
+            merged[n++] = to;
+            placed = true;
+          }
+          merged[n++] = lo;
+          merged[n++] = hi;
+        } else {
+          from = Math.min(from, lo);
+          to = Math.max(to, hi);
+        }
+      }
+      if (!placed) {
+        merged[n++] = from;
+        merged[n++] = to;
+      }
+      covered = n == merged.length ? merged : java.util.Arrays.copyOf(merged, n);
+    }
+
+    /** The first event of a summary is free, so that the analyzer learns its type. */
+    private boolean admit() {
+      return busyEvents + windowEvents == 0 || task.trace.tryEmit();
+    }
+
+    /** An empty segment at the latest member end, which no busy segment written reaches. */
+    private void writeEndMarker(LogicalTask writer, long spanId) {
+      writtenEnd = seenEnd;
+      endMarkers++;
+      write(writer, spanId, task.readyTicks, seenEnd, seenEnd, LogicalTaskSink.READY_KNOWN);
+    }
+
+    private void write(
+        LogicalTask member, long spanId, long ready, long start, long end, int flags) {
+      if (typedMembers != members) {
+        String memberType = task.taskType != null ? task.taskType : "";
+        type = LogicalTasks.SUMMARY_PREFIX + members + ':' + memberType;
+        typedMembers = members;
+      }
+      String pool = member.poolId;
+      task.trace.sink.recordLogicalTask(
+          task.trace.localRootSpanId,
+          spanId,
+          task.id,
+          type,
+          pool != null ? pool : "",
+          ready,
+          start,
+          end,
+          (byte) flags);
+    }
+
+    /**
+     * At trace end: writes a window still pending; a summary whose members recorded nothing gets
+     * one empty segment; one whose latest run was dropped and that no member run ended gets an
+     * empty segment at that end.
+     */
+    synchronized void flushMarker(long spanId) {
+      flushWindow(task, spanId);
+      if (busyEvents + windowEvents + droppedEvents > 0) {
+        if (seenEnd > writtenEnd && admit()) {
+          writeEndMarker(task, spanId);
+        }
+        return;
+      }
+      busyEvents++;
+      write(
+          task,
+          spanId,
+          task.readyTicks,
+          task.readyTicks,
+          task.readyTicks,
+          LogicalTaskSink.READY_KNOWN);
     }
   }
 

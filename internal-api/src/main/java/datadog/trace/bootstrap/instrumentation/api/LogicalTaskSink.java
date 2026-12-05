@@ -24,8 +24,9 @@ public interface LogicalTaskSink {
   byte READY_KNOWN = 2;
 
   /**
-   * {@code LogicalTask.flags}, on the root's {@link #ANCHOR} only: the trace ran out of event
-   * budget, so it dropped events or ran tasks inline without recording them.
+   * {@code LogicalTask.flags}, on the root's {@link #ANCHOR}: the trace ran out of event budget, so
+   * it dropped events or ran tasks inline without recording them. On an empty event of a remote
+   * summary: it dropped windows ({@link #OUTSTANDING_WINDOW} set) or busy runs from that tick on.
    */
   byte BUDGET_EXHAUSTED = 4;
 
@@ -35,6 +36,13 @@ public interface LogicalTaskSink {
    * root by fallback.
    */
   byte ROOT_FALLBACK = 8;
+
+  /**
+   * {@code LogicalTask.flags}, on a segment of a remote summary task ({@code
+   * summary:<n>:remote:*}): not busy time but a window {@code [startTicks, endTicks]} in which a
+   * member's remote call was outstanding. A ddprof that does not declare this bit cannot carry it.
+   */
+  byte OUTSTANDING_WINDOW = 16;
 
   /** Returns the profiler tick count that timestamps every CPA event. */
   long currentTicks();
@@ -58,7 +66,8 @@ public interface LogicalTaskSink {
    * Records one active segment of a logical task, attributed to the calling thread, or the root
    * task's {@link #ANCHOR}.
    *
-   * @param flags {@link #ANCHOR}, {@link #READY_KNOWN} and {@link #ROOT_FALLBACK} bits
+   * @param flags {@link #ANCHOR}, {@link #READY_KNOWN}, {@link #ROOT_FALLBACK} and {@link
+   *     #OUTSTANDING_WINDOW} bits, and {@link #BUDGET_EXHAUSTED} on a mark of dropped events
    */
   void recordLogicalTask(
       long localRootSpanId,

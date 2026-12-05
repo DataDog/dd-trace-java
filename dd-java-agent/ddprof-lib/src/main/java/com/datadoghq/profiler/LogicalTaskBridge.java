@@ -59,6 +59,7 @@ public final class LogicalTaskBridge {
   private static final byte FLAG_BUDGET_EXHAUSTED = 4;
   private static final byte FLAG_ROOT_FALLBACK = 8;
   private static final int ROOT_TASK_ID = 1;
+  private static final byte FLAG_OUTSTANDING_WINDOW = 16;
 
   // a ddprof that accepts the flag declares this constant; an older one rejects an anchor with it
   private static final boolean BUDGET_FLAG_SUPPORTED =
@@ -67,6 +68,10 @@ public final class LogicalTaskBridge {
   // a ddprof that accepts the flag declares this constant; an older one rejects a segment with it
   private static final boolean ROOT_FALLBACK_FLAG_SUPPORTED =
       declaresField(JavaProfiler.class, "FLAG_ROOT_FALLBACK");
+
+  // a ddprof that accepts the flag declares this constant; an older one rejects a segment with it
+  private static final boolean OUTSTANDING_WINDOW_FLAG_SUPPORTED =
+      declaresField(JavaProfiler.class, "FLAG_OUTSTANDING_WINDOW");
 
   // the native library is loaded once per JVM, so one linkage failure disables every bridge
   private static volatile boolean linkageFailed;
@@ -149,7 +154,9 @@ public final class LogicalTaskBridge {
   /**
    * Records one active segment of a logical task; {@code flags} bit 0 marks the root's lifetime
    * anchor instead, bit 1 that {@code readyTicks} is known, bit 3 a root segment credited by
-   * fallback, dropped if the loaded ddprof lacks it.
+   * fallback, dropped if the loaded ddprof lacks it, bit 4 an outstanding window of a summary task,
+   * whose event is dropped if the loaded ddprof lacks it; bit 2 on an empty summary event marks
+   * dropped windows (with bit 4) or runs: a ddprof without bit 2 rejects it, losing only the mark.
    */
   public void recordLogicalTask(
       long localRootSpanId,
@@ -163,6 +170,9 @@ public final class LogicalTaskBridge {
       byte flags) {
     if (!isSupported()) {
       return;
+    }
+    if ((flags & FLAG_OUTSTANDING_WINDOW) != 0 && !OUTSTANDING_WINDOW_FLAG_SUPPORTED) {
+      return; // without the flag the window would read as busy time
     }
     if (!ROOT_FALLBACK_FLAG_SUPPORTED) {
       flags &= ~FLAG_ROOT_FALLBACK;

@@ -9,6 +9,8 @@ final class RecordingLogicalTaskSink implements LogicalTaskSink {
   final AtomicLong ticks = new AtomicLong(100);
   // per event: localRootSpanId, spanId, taskId, taskType, poolId, ready, start, end, flags
   final List<Object[]> tasks = new ArrayList<>();
+  // the name of the thread that wrote each event of tasks, in the same order
+  final List<String> taskThreads = new ArrayList<>();
   final List<long[]> edges = new ArrayList<>();
   final List<Integer> taskIds = new ArrayList<>();
   // "suspend" / "resume" per wait hook call
@@ -49,6 +51,7 @@ final class RecordingLogicalTaskSink implements LogicalTaskSink {
         new Object[] {
           localRootSpanId, spanId, taskId, taskType, poolId, readyTicks, startTicks, endTicks, flags
         });
+    taskThreads.add(Thread.currentThread().getName());
   }
 
   @Override

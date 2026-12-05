@@ -194,6 +194,7 @@ final class ScopeStack {
         && segment.id() == openSegment.id()
         && segment.isRemoteCall()) {
       // a delivery run inside the drain run of the same remote call: the open segment continues
+      segment.onNestedRun(openSegmentSpanId, engine.currentTicks());
       segment = openSegment;
     }
     if (segment != null && segment == waitingTask) {

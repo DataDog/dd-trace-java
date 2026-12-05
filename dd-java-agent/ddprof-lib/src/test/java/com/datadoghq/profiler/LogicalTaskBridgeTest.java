@@ -107,6 +107,13 @@ class LogicalTaskBridgeTest {
           "public final class JavaProfiler {\n",
           "public final class JavaProfiler {\n  static final byte FLAG_ROOT_FALLBACK = 8;\n");
 
+  // ROOT_FALLBACK_PROFILER plus the constant a ddprof that accepts the outstanding-window flag
+  // declares
+  private static final String WINDOW_PROFILER =
+      ROOT_FALLBACK_PROFILER.replace(
+          "public final class JavaProfiler {\n",
+          "public final class JavaProfiler {\n  static final byte FLAG_OUTSTANDING_WINDOW = 16;\n");
+
   @TempDir Path tempDir;
 
   @Test
@@ -343,6 +350,35 @@ class LogicalTaskBridgeTest {
     }
   }
 
+  @Test
+  void outstandingWindowOfASummaryIsDroppedForADdprofThatLacksTheFlag() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(ROOT_FALLBACK_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      recordLogicalTask(bridge, (byte) 16, "summary:3:remote:grpc:UNARY:p.S/M");
+
+      assertEquals(
+          java.util.Collections.emptyList(),
+          calls(loader),
+          "without the bit the window would read as busy time");
+      assertEquals(true, invoke(bridge, "isSupported"));
+    }
+  }
+
+  @Test
+  void outstandingWindowOfASummaryKeepsItsFlagForADdprofThatDeclaresIt() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(WINDOW_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      recordLogicalTask(bridge, (byte) 16, "summary:3:remote:grpc:UNARY:p.S/M");
+
+      assertEquals(
+          java.util.Collections.singletonList(
+              "11/12/3/summary:3:remote:grpc:UNARY:p.S/M/cpu-intensive-/4/5/6/16"),
+          calls(loader));
+    }
+  }
+
   private static void recordRootAnchor(Object bridge, boolean budgetExhausted, long truncatedAt)
       throws Exception {
     bridge
@@ -421,6 +457,11 @@ class LogicalTaskBridgeTest {
   }
 
   private static void recordLogicalTask(Object bridge, byte flags) throws Exception {
+    recordLogicalTask(bridge, flags, "a.B$$Lambda");
+  }
+
+  private static void recordLogicalTask(Object bridge, byte flags, String taskType)
+      throws Exception {
     bridge
         .getClass()
         .getMethod(
@@ -434,7 +475,7 @@ class LogicalTaskBridgeTest {
             long.class,
             long.class,
             byte.class)
-        .invoke(bridge, 11L, 12L, 3, "a.B$$Lambda", "cpu-intensive-", 4L, 5L, 6L, flags);
+        .invoke(bridge, 11L, 12L, 3, taskType, "cpu-intensive-", 4L, 5L, 6L, flags);
   }
 
   private static void recordLogicalEdge(Object bridge) throws Exception {

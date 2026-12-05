@@ -16,7 +16,14 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 final class CpaRecorder extends TestProfilingContextIntegration {
   /** One recorded active segment (anchors excluded). */
-  record Segment(int taskId, String taskType, String poolId, String thread) {}
+  record Segment(
+      int taskId,
+      String taskType,
+      String poolId,
+      String thread,
+      long start,
+      long end,
+      byte flags) {}
 
   /** One recorded edge. */
   record Edge(int from, int to, byte kind) {}
@@ -57,7 +64,15 @@ final class CpaRecorder extends TestProfilingContextIntegration {
             if ((flags & LogicalTaskSink.ANCHOR) != 0) {
               anchors++;
             } else {
-              segments.add(new Segment(taskId, taskType, poolId, Thread.currentThread().getName()));
+              segments.add(
+                  new Segment(
+                      taskId,
+                      taskType,
+                      poolId,
+                      Thread.currentThread().getName(),
+                      startTicks,
+                      endTicks,
+                      flags));
             }
           }
         }
