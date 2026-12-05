@@ -342,6 +342,12 @@ public class AgentTracer {
     @Deprecated
     ContextScope activateNext(AgentSpan span);
 
+    /** Activates an iteration scope carrying the full message context. */
+    @Deprecated
+    default ContextScope activateNext(Context context) {
+      return activateNext(AgentSpan.fromContext(context));
+    }
+
     // deprecated context migration methods only supported in legacy context manager mode
 
     @Deprecated

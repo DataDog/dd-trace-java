@@ -3,10 +3,10 @@ package datadog.trace.instrumentation.kafka_clients38;
 import static datadog.trace.api.KnownTags.MESSAGING_KAFKA_CLUSTER_ID;
 import static datadog.trace.api.KnownTags.OFFSET;
 import static datadog.trace.api.KnownTags.PARTITION;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.PRODUCER_DECORATE;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -17,14 +17,14 @@ import org.apache.kafka.clients.producer.RecordMetadata;
 
 public class KafkaProducerCallback implements Callback {
   private final Callback callback;
-  private final AgentSpan parent;
+  private final Context parent;
   private final AgentSpan span;
   private final MetadataState metadataState;
   private String clusterId;
 
   public KafkaProducerCallback(
       final Callback callback,
-      final AgentSpan parent,
+      final Context parent,
       final AgentSpan span,
       final String clusterId,
       final MetadataState metadataState) {
@@ -54,7 +54,7 @@ public class KafkaProducerCallback implements Callback {
     span.finish();
     if (callback != null) {
       if (parent != null) {
-        try (final ContextScope scope = activateSpan(parent)) {
+        try (final ContextScope scope = parent.attach()) {
           callback.onCompletion(metadata, exception);
         }
       } else {

@@ -9,11 +9,12 @@ import static datadog.trace.api.datastreams.DataStreamsContext.fromTagsWithoutCh
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.createWithClusterId;
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.DSM_CONCERN;
-import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.extractContextAndGetSpanContext;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.JAVA_KAFKA;
 import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.KAFKA_PRODUCE;
@@ -32,6 +33,7 @@ import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import com.google.auto.service.AutoService;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.context.propagation.Propagator;
 import datadog.context.propagation.Propagators;
@@ -45,8 +47,8 @@ import datadog.trace.api.datastreams.DataStreamsTransactionExtractor;
 import datadog.trace.api.datastreams.StatsPoint;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import datadog.trace.instrumentation.kafka_common.ClusterIdHolder;
 import datadog.trace.instrumentation.kafka_common.KafkaConfigHelper;
 import datadog.trace.instrumentation.kafka_common.MetadataState;
@@ -164,18 +166,20 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
       }
 
       // Try to extract existing trace context from record headers, which most records don't have
-      final AgentSpanContext extractedContext =
+      final Context extractedContext =
           hasHeaders(record.headers())
-              ? extractContextAndGetSpanContext(record.headers(), TextMapExtractAdapter.GETTER)
-              : null;
+              ? defaultPropagator()
+                  .extract(rootContext(), record.headers(), TextMapExtractAdapter.GETTER)
+              : rootContext();
+      final AgentSpan extractedSpan = spanFromContext(extractedContext);
 
       final AgentSpan localActiveSpan = activeSpan();
 
       final AgentSpan span;
       final AgentSpan callbackParentSpan;
 
-      if (extractedContext != null) {
-        span = startSpan(JAVA_KAFKA.toString(), KAFKA_PRODUCE, extractedContext);
+      if (extractedSpan != null) {
+        span = startSpan(JAVA_KAFKA.toString(), KAFKA_PRODUCE, extractedSpan.spanContext());
         callbackParentSpan = span;
       } else {
         span = startSpan(JAVA_KAFKA.toString(), KAFKA_PRODUCE);
@@ -184,14 +188,25 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
       PRODUCER_DECORATE.afterStart(span);
       PRODUCER_DECORATE.onProduce(span, record, producerConfig, clusterId);
 
+      // Keep the caller's baggage unless the record supplies its own.
+      Context context = currentContext();
+      Baggage baggage = Baggage.fromContext(extractedContext);
+      if (baggage != null) {
+        context = context.with(baggage);
+      }
       callback =
-          new KafkaProducerCallback(callback, callbackParentSpan, span, clusterId, metadataState);
+          new KafkaProducerCallback(
+              callback,
+              callbackParentSpan == null ? context : context.with(callbackParentSpan),
+              span,
+              clusterId,
+              metadataState);
 
       if (record.value() == null) {
         span.setTag(TOMBSTONE, true);
       }
 
-      return activateSpan(span);
+      return context.with(span).attach();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -225,7 +240,7 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
         @Advice.FieldValue("metadata") Metadata metadata,
         @Advice.Argument(value = 0, readOnly = false) ProducerRecord record) {
       AgentSpan span = activeSpan();
-      if (span == null) return;
+      Context context = span != null && !span.isValid() ? span : currentContext();
       MetadataState metadataState =
           InstrumentationContext.get(Metadata.class, MetadataState.class).get(metadata);
       String clusterId = metadataState != null ? metadataState.clusterId : null;
@@ -244,11 +259,11 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
       }
       // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
       DataStreamsTags tags =
-          traceConfig().isDataStreamsEnabled()
+          span != null && traceConfig().isDataStreamsEnabled()
               ? createWithClusterId("kafka", OUTBOUND, record.topic(), clusterId)
               : null;
       try {
-        defaultPropagator().inject(span, record.headers(), setter);
+        defaultPropagator().inject(context, record.headers(), setter);
         if (tags != null
             && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
                 || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
@@ -270,7 +285,7 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
                 record.value(),
                 record.headers());
 
-        defaultPropagator().inject(span, record.headers(), setter);
+        defaultPropagator().inject(context, record.headers(), setter);
         if (tags != null
             && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
                 || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
@@ -282,13 +297,15 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
       if (TIME_IN_QUEUE_ENABLED) {
         setter.injectTimeInQueue(record.headers());
       }
-      AgentTracer.get()
-          .getDataStreamsMonitoring()
-          .trackTransaction(
-              span,
-              DataStreamsTransactionExtractor.Type.KAFKA_PRODUCE_HEADERS,
-              record.headers(),
-              DSM_TRANSACTION_SOURCE_READER);
+      if (span != null) {
+        AgentTracer.get()
+            .getDataStreamsMonitoring()
+            .trackTransaction(
+                span,
+                DataStreamsTransactionExtractor.Type.KAFKA_PRODUCE_HEADERS,
+                record.headers(),
+                DSM_TRANSACTION_SOURCE_READER);
+      }
     }
   }
 
