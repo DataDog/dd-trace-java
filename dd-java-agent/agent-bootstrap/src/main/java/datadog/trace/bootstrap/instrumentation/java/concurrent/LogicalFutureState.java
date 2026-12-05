@@ -750,7 +750,7 @@ public final class LogicalFutureState {
     /** Fires this Waiter as its future's completion would, if done and not yet run; once only. */
     void fireIfDone() {
       if (state == ARMED && isDone(future)) {
-        accept(null, null);
+        fire(false);
       }
     }
 
@@ -817,18 +817,24 @@ public final class LogicalFutureState {
         deferredCompleter = null;
         LogicalTraceState armed = trace;
         STATE.set(this, FIRED);
-        emit(armed, completer);
+        emit(armed, completer, false); // the waiting thread emits it, not the completer
       }
     }
 
     @Override
     public void accept(Object value, Throwable error) {
+      fire(true);
+    }
+
+    // only the JDK's callback (completerRuns) runs on the thread that completed the future
+    private void fire(boolean completerRuns) {
       for (; ; ) {
         switch (state) {
           case ARMED:
-            LogicalTask by = completer();
+            boolean registering = registrar == Thread.currentThread();
+            LogicalTask by = registering ? null : LogicalTasks.currentTask();
             if (STATE.compareAndSet(this, ARMED, FIRED)) {
-              emit(trace, by);
+              emit(trace, by, completerRuns && !registering);
               return;
             }
             break;
@@ -854,13 +860,20 @@ public final class LogicalFutureState {
       return registrar == Thread.currentThread() ? null : LogicalTasks.currentTask();
     }
 
-    private void emit(LogicalTraceState armed, @Nullable LogicalTask completer) {
+    // completerThread: the calling thread completed the future, so an edge from 0 names it
+    private void emit(
+        LogicalTraceState armed, @Nullable LogicalTask completer, boolean completerThread) {
       // a compose's relayed future is known by now
       if (emitKnown(store, armed, future, toTaskId, kind, depth, null, null)) {
         return;
       }
-      armed.emitEdge(
-          completer != null && completer.trace() == armed ? completer.id() : 0, toTaskId, kind);
+      if (completer != null && completer.trace() == armed) {
+        armed.emitEdge(completer.id(), toTaskId, kind);
+      } else if (completerThread) {
+        armed.emitEdgeByCompleter(0, toTaskId, kind);
+      } else {
+        armed.emitEdge(0, toTaskId, kind);
+      }
     }
   }
 }

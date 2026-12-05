@@ -125,6 +125,16 @@ public interface LogicalTaskSink {
   void recordLogicalEdge(long localRootSpanId, int fromTaskId, int toTaskId, byte kind);
 
   /**
+   * Records an edge, timestamped now, for an input that the calling thread has just completed: a
+   * sink that can name the thread records it as the edge's completer. The default records a plain
+   * edge.
+   */
+  default void recordLogicalEdgeByCompleter(
+      long localRootSpanId, int fromTaskId, int toTaskId, byte kind) {
+    recordLogicalEdge(localRootSpanId, fromTaskId, toTaskId, kind);
+  }
+
+  /**
    * Records an edge timestamped {@code ticks}, a {@link #currentTicks()} value, for an edge sent
    * after the moment it happened. A sink that does not {@link #supportsEdgeTicks} stamps it now.
    */

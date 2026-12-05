@@ -80,6 +80,12 @@ final class DatadogLogicalTaskSink implements LogicalTaskSink {
   }
 
   @Override
+  public void recordLogicalEdgeByCompleter(
+      long localRootSpanId, int fromTaskId, int toTaskId, byte kind) {
+    bridge.recordLogicalEdgeByCompleter(localRootSpanId, fromTaskId, toTaskId, kind);
+  }
+
+  @Override
   public void recordLogicalEdge(
       long localRootSpanId, int fromTaskId, int toTaskId, byte kind, long ticks) {
     bridge.recordLogicalEdge(localRootSpanId, fromTaskId, toTaskId, kind, ticks);
