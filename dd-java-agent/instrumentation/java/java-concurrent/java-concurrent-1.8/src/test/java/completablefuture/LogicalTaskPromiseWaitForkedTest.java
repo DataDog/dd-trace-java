@@ -30,7 +30,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -83,8 +86,9 @@ class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
   @Test
   void joinOnAPromiseGetsTheEdgeFromTheTaskThatCompletesIt() throws Exception {
     underRoot(() -> {
+      Thread root = Thread.currentThread();
       CompletableFuture<String> promise = new CompletableFuture<>();
-      executor.submit(completeLater(promise, 50));
+      executor.submit(completeWhen(promise, () -> parkedOn(root, promise)));
       promise.join();
     });
 
@@ -95,8 +99,9 @@ class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
   @Test
   void timedGetOnAPromiseGetsTheEdgeFromTheTaskThatCompletesIt() throws Exception {
     underRoot(() -> {
+      Thread root = Thread.currentThread();
       CompletableFuture<String> promise = new CompletableFuture<>();
-      executor.submit(completeLater(promise, 50));
+      executor.submit(completeWhen(promise, () -> parkedOn(root, promise)));
       promise.get(10, SECONDS);
     });
 
@@ -106,11 +111,12 @@ class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
   @Test
   void joinOnAllOfPromisesNamesEachCompleterOnce() throws Exception {
     underRoot(() -> {
+      Thread root = Thread.currentThread();
       CompletableFuture<String> first = new CompletableFuture<>();
       CompletableFuture<String> second = new CompletableFuture<>();
       CompletableFuture<Void> both = CompletableFuture.allOf(first, second);
-      executor.submit(completeLater(first, 30));
-      executor.submit(completeLater(second, 60));
+      executor.submit(completeWhen(first, () -> parkedOn(root, both)));
+      executor.submit(completeWhen(second, first::isDone));
       both.join();
     });
 
@@ -124,8 +130,10 @@ class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
   @Test
   void promiseCompletedOutsideTheTraceIsAnExternalInput() throws Exception {
     underRoot(() -> {
+      Thread root = Thread.currentThread();
       CompletableFuture<String> promise = new CompletableFuture<>();
-      Thread untraced = new Thread(completeLater(promise, 50), "untraced");
+      Thread untraced =
+          new Thread(completeWhen(promise, () -> parkedOn(root, promise)), "untraced");
       // started under the root's scope but not instrumented: Thread.start captures nothing here
       untraced.start();
       promise.join();
@@ -139,14 +147,19 @@ class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
 
   @Test
   void joinOnAFutureWithAKnownProducerStillGetsOneEdgeAtWake() throws Exception {
-    underRoot(() ->
-        CompletableFuture.supplyAsync(
-                () -> {
-                  sleep(50);
-                  return "v";
-                },
-                executor)
-            .join());
+    underRoot(() -> {
+      Thread root = Thread.currentThread();
+      AtomicReference<CompletableFuture<String>> future = new AtomicReference<>();
+      CompletableFuture<String> pending =
+          CompletableFuture.supplyAsync(
+              () -> {
+                spinUntil(() -> future.get() != null && parkedOn(root, future.get()));
+                return "v";
+              },
+              executor);
+      future.set(pending);
+      pending.join();
+    });
 
     assertEquals(listOf(edge(2, ROOT, COMPLETE)), PROFILING.edgesOfKind(COMPLETE));
   }
@@ -154,11 +167,14 @@ class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
   @Test
   void promiseCompletedAfterATimedOutGetEmitsNoEdgeIntoTheWaiter() throws Exception {
     underRoot(() -> {
+      Thread root = Thread.currentThread();
+      AtomicBoolean timedOut = new AtomicBoolean();
       CompletableFuture<String> abandoned = new CompletableFuture<>();
       CompletableFuture<String> awaited = new CompletableFuture<>();
-      executor.submit(completeLater(abandoned, 100));
-      executor.submit(completeLater(awaited, 250));
+      executor.submit(completeWhen(abandoned, () -> timedOut.get() && parkedOn(root, awaited)));
+      executor.submit(completeWhen(awaited, abandoned::isDone));
       assertThrows(TimeoutException.class, () -> abandoned.get(20, MILLISECONDS));
+      timedOut.set(true);
       awaited.join(); // the root is in another wait when the abandoned promise completes
     });
 
@@ -171,14 +187,17 @@ class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
   @Test
   void allOfInputsCompletedAfterATimedOutGetEmitNoEdgesIntoTheWaiter() throws Exception {
     underRoot(() -> {
+      Thread root = Thread.currentThread();
+      AtomicBoolean timedOut = new AtomicBoolean();
       CompletableFuture<String> first = new CompletableFuture<>();
       CompletableFuture<String> second = new CompletableFuture<>();
       CompletableFuture<Void> both = CompletableFuture.allOf(first, second);
       CompletableFuture<String> awaited = new CompletableFuture<>();
-      executor.submit(completeLater(first, 100));
-      executor.submit(completeLater(second, 150));
-      executor.submit(completeLater(awaited, 300));
+      executor.submit(completeWhen(first, () -> timedOut.get() && parkedOn(root, awaited)));
+      executor.submit(completeWhen(second, first::isDone));
+      executor.submit(completeWhen(awaited, second::isDone));
       assertThrows(TimeoutException.class, () -> both.get(20, MILLISECONDS));
+      timedOut.set(true);
       awaited.join();
     });
 
@@ -193,20 +212,17 @@ class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
   void pollingATimedGetEmitsOneEdgeAndKeepsOneDependent() throws Exception {
     int[] dependents = new int[1];
     underRoot(() -> {
+      Thread root = Thread.currentThread();
+      AtomicBoolean polled = new AtomicBoolean();
       CompletableFuture<String> promise = new CompletableFuture<>();
-      executor.submit(completeLater(promise, 300));
+      // completing between two polls would reach no armed waiter: wait for the last, long get
+      executor.submit(completeWhen(promise, () -> polled.get() && parkedOn(root, promise)));
       for (int i = 0; i < 5; i++) {
         assertThrows(TimeoutException.class, () -> promise.get(10, MILLISECONDS));
       }
       dependents[0] = promise.getNumberOfDependents();
-      while (true) {
-        try {
-          promise.get(10, MILLISECONDS);
-          break;
-        } catch (TimeoutException e) {
-          // poll again
-        }
-      }
+      polled.set(true);
+      promise.get(30, SECONDS);
     });
 
     assertEquals(1, dependents[0], "one Waiter for the polling task, not one per get");
@@ -226,18 +242,38 @@ class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
     void run() throws Exception;
   }
 
-  private static Runnable completeLater(CompletableFuture<String> promise, long millis) {
+  /**
+   * Completes {@code promise} once {@code ready} holds. If it never does, the promise fails so the
+   * waiter reports it instead of hanging.
+   */
+  private static Runnable completeWhen(CompletableFuture<String> promise, BooleanSupplier ready) {
     return () -> {
-      sleep(millis);
-      promise.complete("v");
+      try {
+        spinUntil(ready);
+        promise.complete("v");
+      } catch (IllegalStateException e) {
+        promise.completeExceptionally(e);
+      }
     };
   }
 
-  private static void sleep(long millis) {
-    try {
-      Thread.sleep(millis);
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
+  /**
+   * Returns whether {@code waiter} is parked on {@code promise}, so completing it ends the wait.
+   */
+  private static boolean parkedOn(Thread waiter, CompletableFuture<?> promise) {
+    Thread.State state = waiter.getState();
+    return promise.getNumberOfDependents() > 0
+        && (state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING);
+  }
+
+  // yields instead of parking, so the wait itself is not a traced park of the thread under test
+  private static void spinUntil(BooleanSupplier ready) {
+    long deadline = System.nanoTime() + SECONDS.toNanos(30);
+    while (!ready.getAsBoolean()) {
+      if (System.nanoTime() > deadline) {
+        throw new IllegalStateException("the ordering condition never held");
+      }
+      Thread.yield();
     }
   }
 
