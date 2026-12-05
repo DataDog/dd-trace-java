@@ -407,6 +407,8 @@ public final class LogicalTask {
    * Names a pending task as the bounded client call {@code type}, like {@link #describeRemoteCall}
    * but without its FORK edge: {@link #emitDeferredFork} sends it when the call is closed, woken or
    * records a segment, so a call that {@link #supersede} replaces leaves no trace in the events.
+   * The deferred edge is stamped with the tick of the fork. A sink that cannot keep that tick gets
+   * the edge at the fork instead, since a late stamp would move the call's start to its end.
    */
   void describeBoundedCall(String type) {
     if (id != PENDING) {
@@ -417,15 +419,15 @@ public final class LogicalTask {
         taskType = type;
         readyTicks = READY_UNKNOWN;
         remoteCall = this;
-        mint(true);
+        mint(trace.sinkSupportsEdgeTicks());
       }
     }
   }
 
-  /** Sends the FORK edge that {@link #describeBoundedCall} held back, once. */
+  /** Sends the FORK edge that {@link #describeBoundedCall} held back, once, at the call's fork. */
   void emitDeferredFork() {
     if (forkPending == 1 && FORK_PENDING.compareAndSet(this, 1, 0)) {
-      trace.emitEdge(parent.id, id, LogicalTaskSink.FORK);
+      trace.emitEdge(parent.id, id, LogicalTaskSink.FORK, forkTicks);
     }
   }
 

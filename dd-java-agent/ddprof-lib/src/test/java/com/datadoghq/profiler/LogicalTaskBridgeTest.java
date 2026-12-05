@@ -95,6 +95,15 @@ class LogicalTaskBridgeTest {
           + "  void recordLogicalEdge(long r, int from, int to, byte kind) {}\n"
           + "}\n";
 
+  // LINKED_PROFILER plus the edge hook that takes the tick the edge is stamped with
+  private static final String EDGE_TICK_PROFILER =
+      LINKED_PROFILER.replace(
+          "  void suspendActiveRoot()",
+          "  void recordLogicalEdge(long r, int from, int to, byte kind, long ticks) {\n"
+              + "    CALLS.add(r + \":\" + from + \"->\" + to + \"#\" + kind + \"@\" + ticks);\n"
+              + "  }\n"
+              + "  void suspendActiveRoot()");
+
   // LINKED_PROFILER plus the constant a ddprof that accepts the budget-exhausted flag declares
   private static final String BUDGET_FLAG_PROFILER =
       LINKED_PROFILER.replace(
@@ -379,6 +388,66 @@ class LogicalTaskBridgeTest {
     }
   }
 
+  @Test
+  void edgeKeepsItsTickForADdprofThatTakesIt() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(EDGE_TICK_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      recordLogicalEdgeAt(bridge, 777L);
+      recordLogicalEdgeAt(bridge, 1L);
+
+      assertEquals(true, invoke(bridge, "isEdgeTickSupported"));
+      assertEquals(java.util.Arrays.asList("11:2->3#1@777", "11:2->3#1@1"), calls(loader));
+    }
+  }
+
+  @Test
+  void edgeWithoutAPositiveTickIsStampedNowEvenForADdprofThatTakesTicks() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(EDGE_TICK_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      recordLogicalEdgeAt(bridge, 0L);
+      recordLogicalEdgeAt(bridge, -5L);
+
+      assertEquals(
+          java.util.Arrays.asList("11:2->3#1", "11:2->3#1"),
+          calls(loader),
+          "a tick of 0 would be written as the instant of tick 0, which a ddprof rejects");
+    }
+  }
+
+  @Test
+  void edgeOfADdprofWithoutTickSupportIsStampedNowAndTheBridgeSaysSo() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(LINKED_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      recordLogicalEdgeAt(bridge, 777L);
+
+      assertEquals(true, invoke(bridge, "isSupported"));
+      assertEquals(false, invoke(bridge, "isEdgeTickSupported"));
+      assertEquals(
+          java.util.Collections.singletonList("11:2->3#1"),
+          calls(loader),
+          "the edge still arrives, stamped at the write");
+    }
+  }
+
+  @Test
+  void edgeTickIsNotSupportedWhenTheCpaHooksDoNotResolve() throws Exception {
+    // the edge-with-tick hook exists, but the base hooks do not resolve: no CPA event is sent at
+    // all
+    String source =
+        MISMATCHED_PROFILER.replace(
+            "  void recordLogicalEdge(long r, int from, int to, byte kind) {}\n",
+            "  void recordLogicalEdge(long r, int from, int to, byte kind, long ticks) {}\n");
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(source))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      assertEquals(false, invoke(bridge, "isSupported"));
+      assertEquals(false, invoke(bridge, "isEdgeTickSupported"));
+    }
+  }
+
   private static void recordRootAnchor(Object bridge, boolean budgetExhausted, long truncatedAt)
       throws Exception {
     bridge
@@ -483,6 +552,13 @@ class LogicalTaskBridgeTest {
         .getClass()
         .getMethod("recordLogicalEdge", long.class, int.class, int.class, byte.class)
         .invoke(bridge, 11L, 2, 3, (byte) 4);
+  }
+
+  private static void recordLogicalEdgeAt(Object bridge, long ticks) throws Exception {
+    bridge
+        .getClass()
+        .getMethod("recordLogicalEdge", long.class, int.class, int.class, byte.class, long.class)
+        .invoke(bridge, 11L, 2, 3, (byte) 1, ticks);
   }
 
   private static Object invoke(Object bridge, String method) throws Exception {

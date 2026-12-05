@@ -293,11 +293,25 @@ public final class LogicalTraceState {
    * its OR group.
    */
   public void emitEdge(int fromTaskId, int toTaskId, byte kind) {
+    emitEdge(fromTaskId, toTaskId, kind, 0);
+  }
+
+  /** Like {@link #emitEdge(int, int, byte)}, stamped {@code ticks}; a tick of 0 or less is now. */
+  void emitEdge(int fromTaskId, int toTaskId, byte kind, long ticks) {
     if (fromTaskId == toTaskId && kind != LogicalTaskSink.JOIN_OR) {
       return;
     }
     if (tryEmit()) {
-      sink.recordLogicalEdge(localRootSpanId, fromTaskId, toTaskId, kind);
+      if (ticks > 0) {
+        sink.recordLogicalEdge(localRootSpanId, fromTaskId, toTaskId, kind, ticks);
+      } else {
+        sink.recordLogicalEdge(localRootSpanId, fromTaskId, toTaskId, kind);
+      }
     }
+  }
+
+  /** Whether the sink stamps an edge with the tick it is given, so an edge can be sent late. */
+  boolean sinkSupportsEdgeTicks() {
+    return sink.supportsEdgeTicks();
   }
 }

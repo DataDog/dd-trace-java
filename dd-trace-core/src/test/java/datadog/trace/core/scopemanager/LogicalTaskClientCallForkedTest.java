@@ -91,6 +91,81 @@ class LogicalTaskClientCallForkedTest extends DDCoreJavaSpecification {
   }
 
   @Test
+  void forkOfACallIsStampedAtTheStartOfTheCallNotWhenItCloses() {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    AgentSpan client = tracer.buildSpan("test", "client.op").start();
+
+    LogicalTasks.forkClientCall(client, TYPE);
+    long callStart = LogicalTasks.openClientCall(client).forkTicks();
+    sink.ticks.addAndGet(1000); // the call takes time
+    client.finish();
+    scope.close();
+    root.finish();
+
+    long[] fork = edge(FORK);
+    long[] complete = edge(COMPLETE);
+    assertEquals(callStart, fork[4], "the FORK carries the tick the call began at");
+    assertTrue(complete[4] - fork[4] >= 1000, "the call's window is not empty");
+  }
+
+  @Test
+  void forkOfACallClosedByAnotherThreadIsStampedAtTheStartOfTheCall() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    AgentSpan client = tracer.buildSpan("test", "client.op").start();
+
+    LogicalTasks.forkClientCall(client, TYPE);
+    long callStart = LogicalTasks.openClientCall(client).forkTicks();
+    sink.ticks.addAndGet(1000);
+    runOnOtherThread(client::finish);
+    scope.close();
+    root.finish();
+
+    assertEquals(callStart, edge(FORK)[4], "an asynchronous client's call keeps its start too");
+  }
+
+  @Test
+  void forkOfACallThatRecordsASegmentBeforeItClosesIsStampedAtTheStartOfTheCall() {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    AgentSpan client = tracer.buildSpan("test", "client.op").start();
+    LogicalTasks.forkClientCall(client, TYPE);
+    LogicalTask call = LogicalTasks.openClientCall(client);
+    long callStart = call.forkTicks();
+    sink.ticks.addAndGet(1000);
+
+    try (ContextScope delivery = attachRemoteCall(client, call)) {
+      sink.ticks.addAndGet(10); // a callback of the call runs: its first segment sends the FORK
+    }
+    assertEquals(1, sink.edgesOfKind(FORK), "sent with the first segment, before the close");
+    client.finish();
+    scope.close();
+    root.finish();
+
+    assertEquals(callStart, edge(FORK)[4], "the late send does not move the FORK");
+    assertEquals(1, sink.edgesOfKind(FORK), "the close does not send it again");
+  }
+
+  @Test
+  void sinkThatCannotKeepAnEdgeTickGetsTheForkAtTheStartOfTheCall() {
+    sink.edgeTicks = false;
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    AgentSpan client = tracer.buildSpan("test", "client.op").start();
+
+    LogicalTasks.forkClientCall(client, TYPE);
+    assertEquals(1, sink.edgesOfKind(FORK), "sent at once: a late stamp would empty the window");
+    sink.ticks.addAndGet(1000);
+    client.finish();
+    scope.close();
+    root.finish();
+
+    assertEquals(1, sink.edgesOfKind(FORK));
+    assertTrue(edge(COMPLETE)[4] - edge(FORK)[4] >= 1000, "the call's window is not empty");
+  }
+
+  @Test
   void unrelatedScopeSwapsOfTheIssuingThreadDuringTheCallGiveItNoEdge() {
     AgentSpan root = tracer.buildSpan("test", "root.op").start();
     ContextScope scope = tracer.activateSpan(root);

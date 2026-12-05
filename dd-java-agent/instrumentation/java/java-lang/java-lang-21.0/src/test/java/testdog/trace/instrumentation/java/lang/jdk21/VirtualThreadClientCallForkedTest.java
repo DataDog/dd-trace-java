@@ -75,6 +75,20 @@ class VirtualThreadClientCallForkedTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void forkOfACallThatParksTheVirtualThreadIsStampedAtTheStartOfTheCall() throws Exception {
+    runClientCallOnVirtualThread(true);
+
+    // tasks: 1 root, 2 the virtual thread, 3 the call; the wake sends the FORK, long after the
+    // start
+    assertEquals(
+        1, PROFILING.edges(LogicalTaskSink.FORK).stream().filter(e -> e.to() == 3).count());
+    assertEquals(
+        callStart,
+        PROFILING.forkTick(3),
+        "the FORK carries the tick the call began at, not the tick of the wake that sent it");
+  }
+
+  @Test
   void callThatParksTheVirtualThreadSeveralTimesCompletesItsTaskOnce() throws Exception {
     runSynchronousCall(() -> {
       LockSupport.parkNanos(Duration.ofMillis(20).toNanos());
@@ -207,6 +221,9 @@ class VirtualThreadClientCallForkedTest extends AbstractInstrumentationTest {
         parks ? () -> LockSupport.parkNanos(Duration.ofMillis(30).toNanos()) : () -> {});
   }
 
+  // the tick the bounded call of the last runSynchronousCall began at
+  private volatile long callStart;
+
   /** Runs {@code inCall} on a virtual thread inside a synchronous bounded call. */
   private void runSynchronousCall(Runnable inCall) throws Exception {
     AgentSpan root = startSpan("test", "root.op");
@@ -218,6 +235,7 @@ class VirtualThreadClientCallForkedTest extends AbstractInstrumentationTest {
                 // a synchronous client keeps its span active until the call returns
                 try (ContextScope scope = activateSpan(client)) {
                   LogicalTasks.forkClientCall(client, TYPE);
+                  callStart = LogicalTasks.openClientCall(client).forkTicks();
                   inCall.run();
                 }
                 client.finish();

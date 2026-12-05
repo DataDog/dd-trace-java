@@ -35,6 +35,8 @@ final class CpaRecorder extends TestProfilingContextIntegration {
   private final List<Segment> segments = new ArrayList<>();
   private final List<Edge> edges = new ArrayList<>();
   private final List<TimedEdge> timedEdges = new ArrayList<>();
+  // the tick each FORK edge was written with, by target task, for an edge written with one
+  private final Map<Integer, Long> forkTicks = new ConcurrentHashMap<>();
   private final Map<String, List<Boolean>> bindings = new ConcurrentHashMap<>();
   private final Map<String, List<String>> filterCalls = new ConcurrentHashMap<>();
   private int anchors;
@@ -85,6 +87,20 @@ final class CpaRecorder extends TestProfilingContextIntegration {
             timedEdges.add(new TimedEdge(fromTaskId, toTaskId, kind, System.nanoTime()));
           }
         }
+
+        @Override
+        public void recordLogicalEdge(
+            long localRootSpanId, int fromTaskId, int toTaskId, byte kind, long edgeTicks) {
+          if (kind == LogicalTaskSink.FORK) {
+            forkTicks.put(toTaskId, edgeTicks);
+          }
+          recordLogicalEdge(localRootSpanId, fromTaskId, toTaskId, kind);
+        }
+
+        @Override
+        public boolean supportsEdgeTicks() {
+          return true;
+        }
       };
 
   @Override
@@ -124,6 +140,7 @@ final class CpaRecorder extends TestProfilingContextIntegration {
     segments.clear();
     edges.clear();
     timedEdges.clear();
+    forkTicks.clear();
     bindings.clear();
     filterCalls.clear();
     anchors = 0;
@@ -152,6 +169,11 @@ final class CpaRecorder extends TestProfilingContextIntegration {
       }
     }
     return matching;
+  }
+
+  /** The tick the FORK edge into {@code to} was written with, or 0 if it was written without. */
+  long forkTick(int to) {
+    return forkTicks.getOrDefault(to, 0L);
   }
 
   synchronized int anchors() {
