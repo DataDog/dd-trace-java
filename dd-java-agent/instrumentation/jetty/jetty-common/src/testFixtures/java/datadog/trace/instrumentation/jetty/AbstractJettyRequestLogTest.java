@@ -15,22 +15,21 @@ import org.eclipse.jetty.server.handler.DefaultHandler;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-class JettyRequestLogTest extends AbstractInstrumentationTest {
+public abstract class AbstractJettyRequestLogTest extends AbstractInstrumentationTest {
   @ParameterizedTest(name = "requestLogThrows={0}")
   @ValueSource(booleans = {false, true})
-  void finishesServletSpan(boolean requestLogThrows) throws Exception {
+  protected void finishesServletSpan(boolean requestLogThrows) throws Exception {
     CountDownLatch requestLogged = new CountDownLatch(1);
     Server server = new Server();
     LocalConnector connector = new LocalConnector(server);
     server.addConnector(connector);
     server.setHandler(new DefaultHandler());
-    server.setRequestLog(
-        (request, response) -> {
-          requestLogged.countDown();
-          if (requestLogThrows) {
-            throw new IllegalStateException("Request log failed");
-          }
-        });
+    server.setRequestLog((request, response) -> {
+      requestLogged.countDown();
+      if (requestLogThrows) {
+        throw new IllegalStateException("Request log failed");
+      }
+    });
     try {
       server.start();
       String response =
