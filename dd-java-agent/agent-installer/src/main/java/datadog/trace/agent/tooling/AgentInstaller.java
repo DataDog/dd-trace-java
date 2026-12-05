@@ -95,13 +95,13 @@ public class AgentInstaller {
   }
 
   /**
-   * Lets stream fusion read the collection inside an unmodifiable wrapper, so wrappers of trusted
-   * collections are fused instead of falling back. If this fails, wrappers keep falling back.
+   * Lets stream fusion read the collection inside an unmodifiable wrapper and whether a pipeline
+   * head has been used. If this fails, wrappers and heads from other collections fall back.
    */
   private static void openJavaUtilForStreamFusion(Instrumentation inst) {
     try {
       JDK9ModuleAccess.openPackagesToModuleOf(
-          inst, "java.base", new String[] {"java.util"}, StreamFusion.class);
+          inst, "java.base", new String[] {"java.util", "java.util.stream"}, StreamFusion.class);
     } catch (Throwable e) {
       log.debug("Stream fusion can't read unmodifiable wrappers; they won't be fused", e);
     }

@@ -67,7 +67,7 @@ import org.openjdk.jmh.infra.Blackhole;
 public class StreamFusionBenchmark {
   private static final String PIPELINES = "streamfusion.fixtures.BenchPipelines";
 
-  @Param({"arrayList", "hashMapValues", "unmodifiableList"})
+  @Param({"arrayList", "hashMapValues", "unmodifiableList", "libraryMapValues"})
   String source;
 
   @Param({"false", "true"})
@@ -99,6 +99,20 @@ public class StreamFusionBenchmark {
           map.put(value, value);
         }
         elements = map.values();
+        break;
+      case "libraryMapValues":
+        // a map built on AbstractMap, as libraries such as protobuf do: not a trusted JDK class
+        Map<Integer, Integer> backing = new HashMap<>();
+        for (Integer value : values) {
+          backing.put(value, value);
+        }
+        elements =
+            new java.util.AbstractMap<Integer, Integer>() {
+              @Override
+              public Set<Map.Entry<Integer, Integer>> entrySet() {
+                return backing.entrySet();
+              }
+            }.values();
         break;
       default:
         elements = Collections.unmodifiableList(values);

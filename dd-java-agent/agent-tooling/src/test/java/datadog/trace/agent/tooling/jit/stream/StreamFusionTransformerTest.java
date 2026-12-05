@@ -24,12 +24,15 @@ import org.junit.jupiter.api.Test;
 class StreamFusionTransformerTest {
   private static final String FIXTURES = "streamfusion.fixtures.";
 
-  /** Opens {@code java.util} the way the agent does, so unmodifiable wrappers can be fused. */
+  /** Opens {@code java.util} and {@code java.util.stream} the way the agent does. */
   @BeforeAll
   static void openJavaUtil() {
     if (JavaVirtualMachine.isJavaVersionAtLeast(9)) {
       JDK9ModuleAccess.openPackagesToModuleOf(
-          ByteBuddyAgent.install(), "java.base", new String[] {"java.util"}, StreamFusion.class);
+          ByteBuddyAgent.install(),
+          "java.base",
+          new String[] {"java.util", "java.util.stream"},
+          StreamFusion.class);
     }
   }
 
@@ -214,16 +217,34 @@ class StreamFusionTransformerTest {
             new WrapperOfWrapper<>(java.util.Collections.unmodifiableList(list)).wrapper)) {
       assertSame(wrapper, StreamFusion.source(wrapper), wrapper.getClass().getName());
     }
-    // ...and falls back when what it wraps isn't trusted, or when it wraps each entry
-    for (java.util.Collection<?> wrapper :
+    // any other collection is fused over the head its own stream() returned (called in source())
+    for (java.util.Collection<?> other :
         java.util.Arrays.<java.util.Collection<?>>asList(
+            new java.util.ArrayList<Integer>() {},
             java.util.Collections.unmodifiableList(new java.util.ArrayList<Integer>() {}),
-            java.util.Collections.unmodifiableCollection(
-                java.util.Collections.synchronizedList(list)),
-            java.util.Collections.unmodifiableMap(hash).entrySet())) {
+            java.util.Collections.synchronizedList(list),
+            java.util.Collections.unmodifiableMap(hash).entrySet(),
+            new java.util.TreeSet<Integer>())) {
       assertTrue(
-          StreamFusion.source(wrapper) instanceof StreamFusion.Fallback,
-          wrapper.getClass().getName());
+          StreamFusion.source(other) instanceof StreamFusion.Headed, other.getClass().getName());
+    }
+    // ...unless that stream is parallel or already has operations: then the real stream runs
+    for (java.util.Collection<?> other :
+        java.util.Arrays.<java.util.Collection<?>>asList(
+            new java.util.ArrayList<Integer>() {
+              @Override
+              public java.util.stream.Stream<Integer> stream() {
+                return super.stream().parallel();
+              }
+            },
+            new java.util.ArrayList<Integer>() {
+              @Override
+              public java.util.stream.Stream<Integer> stream() {
+                return super.stream().map(x -> x);
+              }
+            })) {
+      assertTrue(
+          StreamFusion.source(other) instanceof StreamFusion.Fallback, other.getClass().getName());
     }
   }
 
