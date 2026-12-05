@@ -173,8 +173,28 @@ public final class LockSupportHelper {
     if (state != null && state.unblocker == WAITING) {
       TracedWaits.Unblocker unblocker =
           traced && profiled ? TracedWaits.Unblocker.ofCurrentTask(spanId) : null;
-      wakeTracedPark(state, unblocker == null ? UNTRACED : unblocker);
+      if (unblocker == null) {
+        wakeTracedPark(state, UNTRACED);
+      } else {
+        wakeTracedParkIfParked(state, thread, unblocker);
+      }
     }
+  }
+
+  /**
+   * Names {@code unblocker} as the waker of the park, unless {@code thread} is not parked: it
+   * already left the park (a timeout or an untraced wake) or has not reached it, and an unpark then
+   * ends no park. A park that unpark reaches first returns at once, too short to be reported.
+   *
+   * @return whether the unblocker was recorded
+   */
+  static boolean wakeTracedParkIfParked(
+      UnparkState state, Thread thread, TracedWaits.Unblocker unblocker) {
+    Thread.State threadState = thread.getState();
+    if (threadState != Thread.State.WAITING && threadState != Thread.State.TIMED_WAITING) {
+      return false;
+    }
+    return UNBLOCKER.compareAndSet(state, WAITING, unblocker);
   }
 
   private static void wakeTracedPark(UnparkState state, TracedWaits.Unblocker unblocker) {
@@ -187,10 +207,23 @@ public final class LockSupportHelper {
       WeakMap<Thread, UnparkState> unparkingState, Thread thread) {
     if (unparkingState.size() >= MAX_UNPARKING_STATES) {
       REFUSED_STATES.incrementAndGet();
+      reportRefusedState();
       return null;
     }
     unparkingState.putIfAbsent(thread, new UnparkState());
     return getUnparkState(unparkingState, thread);
+  }
+
+  /** Adds the refusal to the profiler's {@code cpa_unpark_states_refused} counter. */
+  private static void reportRefusedState() {
+    try {
+      ProfilingContextIntegration profiling = AgentTracer.get().getProfilingContext();
+      if (profiling != null) {
+        profiling.unparkStateRefused();
+      }
+    } catch (Throwable ignored) {
+      // runs inside application code: a profiler failure must not reach it
+    }
   }
 
   /** Unparks whose target got no state because {@code MAX_UNPARKING_STATES} were held. */
@@ -208,11 +241,31 @@ public final class LockSupportHelper {
    * only covers threads outside a trace context.
    */
   public static TracedWaits.Wait tracedParkEnter() {
-    TracedWaits.Wait wait = TracedWaits.enter();
+    return tracedParkEnter(TracedWaits.NO_TIMEOUT);
+  }
+
+  /** Like {@link #tracedParkEnter()} for {@code parkNanos}, which times out after {@code nanos}. */
+  public static TracedWaits.Wait tracedParkEnter(long nanos) {
+    TracedWaits.Wait wait = TracedWaits.enter(nanos);
     if (wait != null) {
       beginTracedPark(UNPARKING_STATE, Thread.currentThread());
     }
     return wait;
+  }
+
+  /** Like {@link #tracedParkEnter()} for {@code parkUntil}, which times out at {@code deadline}. */
+  public static TracedWaits.Wait tracedParkEnterUntil(long deadline) {
+    return tracedParkEnter(untilTimeoutNanos(deadline, System.currentTimeMillis()));
+  }
+
+  /** The nanoseconds from {@code nowMillis} to the {@code deadline} of a parkUntil, at least 1. */
+  static long untilTimeoutNanos(long deadline, long nowMillis) {
+    long millis = deadline - nowMillis;
+    if (millis <= 0) {
+      return 1L;
+    }
+    // saturates, so a far deadline cannot overflow the product
+    return millis >= Long.MAX_VALUE / 1_000_000L ? Long.MAX_VALUE : millis * 1_000_000L;
   }
 
   static void beginTracedPark(WeakMap<Thread, UnparkState> unparkingState, Thread thread) {
@@ -245,13 +298,28 @@ public final class LockSupportHelper {
       TracedWaits.Wait wait,
       long blockerHash,
       WeakMap<Thread, UnparkState> unparkingState) {
+    tracedParkExit(profiling, wait, blockerHash, unparkingState, System.nanoTime());
+  }
+
+  static void tracedParkExit(
+      ProfilingContextIntegration profiling,
+      TracedWaits.Wait wait,
+      long blockerHash,
+      WeakMap<Thread, UnparkState> unparkingState,
+      long endNanos) {
     if (wait == null) {
       return;
     }
+    // endNanos was read before this drain, so an unpark stamped after it cannot have ended the park
     // drained even for a park too short to report: the next park must not inherit it
     TracedWaits.Unblocker unblocker = endTracedPark(unparkingState, Thread.currentThread());
     TracedWaits.exit(
-        profiling, wait, ProfilingContextIntegration.TRACED_WAIT_PARK, blockerHash, unblocker);
+        profiling,
+        wait,
+        ProfilingContextIntegration.TRACED_WAIT_PARK,
+        blockerHash,
+        unblocker,
+        endNanos);
   }
 
   /** Returns the first unparker of the park, {@code null} for none or one outside the trace. */

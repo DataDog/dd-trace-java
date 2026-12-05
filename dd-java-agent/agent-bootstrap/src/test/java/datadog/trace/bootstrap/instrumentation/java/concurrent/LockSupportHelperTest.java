@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -29,6 +30,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -369,6 +372,7 @@ class LockSupportHelperTest {
     WeakMap<Thread, LockSupportHelper.UnparkState> full = new FullWeakMap<>();
     Thread target = newTargetThread();
     installActiveSpan(111L);
+    ProfilingContextIntegration profiling = AgentTracer.get().getProfilingContext();
     long before = LockSupportHelper.refusedUnparkStates();
 
     LockSupportHelper.recordUnpark(target, full);
@@ -377,6 +381,266 @@ class LockSupportHelperTest {
 
     assertNull(full.get(target));
     assertEquals(before + 2, LockSupportHelper.refusedUnparkStates());
+    verify(profiling, times(2)).unparkStateRefused();
+  }
+
+  @Test
+  void aFailingRefusalReportDoesNotReachTheApplicationAndIsStillCounted() {
+    WeakMap<Thread, LockSupportHelper.UnparkState> full = new FullWeakMap<>();
+    installActiveSpan(112L);
+    ProfilingContextIntegration profiling = AgentTracer.get().getProfilingContext();
+    doThrow(new IllegalStateException("report")).when(profiling).unparkStateRefused();
+    long before = LockSupportHelper.refusedUnparkStates();
+
+    assertDoesNotThrow(() -> LockSupportHelper.recordUnpark(newTargetThread(), full));
+
+    assertEquals(before + 1, LockSupportHelper.refusedUnparkStates());
+  }
+
+  @Test
+  void aStateThatWasGrantedIsNotReportedAsRefused() {
+    Thread target = newTargetThread();
+    installActiveSpan(113L);
+    ProfilingContextIntegration profiling = AgentTracer.get().getProfilingContext();
+
+    LockSupportHelper.recordUnpark(target, LockSupportHelper.UNPARKING_STATE);
+
+    verify(profiling, never()).unparkStateRefused();
+  }
+
+  @Test
+  void anUnparkStampedAfterTheParkEndedLinksNothingAndStillDrainsTheState() {
+    Thread current = Thread.currentThread();
+    LockSupportHelper.UnparkState state = new LockSupportHelper.UnparkState();
+    long end = System.nanoTime();
+    state.unblocker = new TracedWaits.Unblocker(9L, 77L, 2, end + 1);
+    LockSupportHelper.UNPARKING_STATE.put(current, state);
+    ProfilingContextIntegration profiling = mock(ProfilingContextIntegration.class);
+    TracedWaits.Wait wait = new TracedWaits.Wait(3, 77L, end - TimeUnit.MILLISECONDS.toNanos(50));
+
+    LockSupportHelper.tracedParkExit(profiling, wait, 19L, LockSupportHelper.UNPARKING_STATE, end);
+
+    verify(profiling)
+        .recordTracedTaskBlock(
+            org.mockito.ArgumentMatchers.eq(ProfilingContextIntegration.TRACED_WAIT_PARK),
+            org.mockito.ArgumentMatchers.anyLong(),
+            org.mockito.ArgumentMatchers.eq(19L),
+            org.mockito.ArgumentMatchers.eq(0L),
+            org.mockito.ArgumentMatchers.eq(3),
+            org.mockito.ArgumentMatchers.eq(0));
+    assertNull(state.unblocker, "the next park must not inherit it");
+  }
+
+  @Test
+  void anUnparkOfATimedParkAtItsDeadlineLinksNothing() {
+    Thread current = Thread.currentThread();
+    LockSupportHelper.UnparkState state = new LockSupportHelper.UnparkState();
+    long start = System.nanoTime();
+    long timeout = TimeUnit.MILLISECONDS.toNanos(20);
+    state.unblocker = new TracedWaits.Unblocker(9L, 77L, 2, start + timeout);
+    LockSupportHelper.UNPARKING_STATE.put(current, state);
+    ProfilingContextIntegration profiling = mock(ProfilingContextIntegration.class);
+    TracedWaits.Wait wait = new TracedWaits.Wait(3, 77L, start, timeout);
+
+    LockSupportHelper.tracedParkExit(
+        profiling,
+        wait,
+        19L,
+        LockSupportHelper.UNPARKING_STATE,
+        start + TimeUnit.MILLISECONDS.toNanos(30));
+
+    verify(profiling)
+        .recordTracedTaskBlock(
+            org.mockito.ArgumentMatchers.eq(ProfilingContextIntegration.TRACED_WAIT_PARK),
+            org.mockito.ArgumentMatchers.anyLong(),
+            org.mockito.ArgumentMatchers.eq(19L),
+            org.mockito.ArgumentMatchers.eq(0L),
+            org.mockito.ArgumentMatchers.eq(3),
+            org.mockito.ArgumentMatchers.eq(0));
+  }
+
+  @Test
+  void parkUntilTimesOutAtTheDeadlineSaturatedAndAtLeastOneNanosecond() {
+    long safe = Long.MAX_VALUE / 1_000_000L;
+
+    assertEquals(1L, LockSupportHelper.untilTimeoutNanos(1_000L, 1_000L));
+    assertEquals(1L, LockSupportHelper.untilTimeoutNanos(999L, 1_000L));
+    assertEquals(1_500_000_000L, LockSupportHelper.untilTimeoutNanos(2_500L, 1_000L));
+    assertEquals((safe - 1) * 1_000_000L, LockSupportHelper.untilTimeoutNanos(safe - 1, 0L));
+    assertEquals(Long.MAX_VALUE, LockSupportHelper.untilTimeoutNanos(safe, 0L));
+    assertEquals(Long.MAX_VALUE, LockSupportHelper.untilTimeoutNanos(Long.MAX_VALUE, 1_000L));
+  }
+
+  @Test
+  void aThreadThatNeverParkedIsNotWokenByATracedUnpark() {
+    LockSupportHelper.UnparkState state = waitingState();
+    TracedWaits.Unblocker unblocker = new TracedWaits.Unblocker(9L, 77L, 2);
+
+    assertFalse(LockSupportHelper.wakeTracedParkIfParked(state, new Thread(() -> {}), unblocker));
+
+    assertSame(LockSupportHelper.WAITING, state.unblocker);
+  }
+
+  @Test
+  void aParkedPlatformThreadIsWokenByTheFirstTracedUnparkOnly() throws Exception {
+    LockSupportHelper.UnparkState state = waitingState();
+    TracedWaits.Unblocker first = new TracedWaits.Unblocker(9L, 77L, 2);
+    TracedWaits.Unblocker second = new TracedWaits.Unblocker(10L, 77L, 4);
+    Parker parker = new Parker();
+    Thread target = parker.startPlatform();
+
+    awaitParked(target);
+
+    assertTrue(LockSupportHelper.wakeTracedParkIfParked(state, target, first));
+    assertFalse(LockSupportHelper.wakeTracedParkIfParked(state, target, second));
+    assertSame(first, state.unblocker);
+    parker.finish(target);
+  }
+
+  @Test
+  void aThreadInATimedParkIsWokenByATracedUnpark() throws Exception {
+    LockSupportHelper.UnparkState state = waitingState();
+    TracedWaits.Unblocker unblocker = new TracedWaits.Unblocker(9L, 77L, 2);
+    Parker parker = new Parker(true);
+    Thread target = parker.startPlatform();
+    awaitParked(target);
+
+    assertEquals(Thread.State.TIMED_WAITING, target.getState());
+    assertTrue(LockSupportHelper.wakeTracedParkIfParked(state, target, unblocker));
+    assertSame(unblocker, state.unblocker);
+    parker.finish(target);
+  }
+
+  @Test
+  void aPlatformThreadThatAlreadyLeftItsParkIsNotWokenByATracedUnpark() throws Exception {
+    LockSupportHelper.UnparkState state = waitingState();
+    Parker parker = new Parker();
+    Thread target = parker.startPlatform();
+    awaitParked(target);
+
+    // an untraced waker, or a timeout, ended the park: the thread now runs toward the park exit
+    parker.wake(target);
+
+    assertFalse(
+        LockSupportHelper.wakeTracedParkIfParked(
+            state, target, new TracedWaits.Unblocker(9L, 77L, 2)));
+    assertSame(LockSupportHelper.WAITING, state.unblocker);
+    parker.finish(target);
+  }
+
+  @Test
+  void aParkedVirtualThreadIsWokenAndOneThatAlreadyLeftItsParkIsNot() throws Exception {
+    Optional<ExecutorService> maybeExecutor = ThreadSupport.newVirtualThreadPerTaskExecutor();
+    assumeTrue(maybeExecutor.isPresent(), "Virtual threads are unavailable");
+    ExecutorService executor = maybeExecutor.get();
+    try {
+      Parker parked = new Parker();
+      CompletableFuture<Thread> parkedThread = new CompletableFuture<>();
+      executor.execute(parked.body(parkedThread));
+      Thread target = parkedThread.get(10, TimeUnit.SECONDS);
+      awaitParked(target);
+      LockSupportHelper.UnparkState state = waitingState();
+
+      assertTrue(
+          LockSupportHelper.wakeTracedParkIfParked(
+              state, target, new TracedWaits.Unblocker(9L, 77L, 2)));
+      parked.finish(target);
+
+      Parker woken = new Parker();
+      CompletableFuture<Thread> wokenThread = new CompletableFuture<>();
+      executor.execute(woken.body(wokenThread));
+      Thread left = wokenThread.get(10, TimeUnit.SECONDS);
+      awaitParked(left);
+      woken.wake(left);
+      LockSupportHelper.UnparkState other = waitingState();
+
+      assertFalse(
+          LockSupportHelper.wakeTracedParkIfParked(
+              other, left, new TracedWaits.Unblocker(9L, 77L, 2)));
+      assertSame(LockSupportHelper.WAITING, other.unblocker);
+      woken.finish(left);
+    } finally {
+      executor.shutdown();
+    }
+  }
+
+  private static LockSupportHelper.UnparkState waitingState() {
+    LockSupportHelper.UnparkState state = new LockSupportHelper.UnparkState();
+    state.unblocker = LockSupportHelper.WAITING;
+    return state;
+  }
+
+  /** Spins on the thread state, which the thread reaches without any timing assumption. */
+  private static void awaitParked(Thread thread) {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+    while (thread.getState() != Thread.State.WAITING
+        && thread.getState() != Thread.State.TIMED_WAITING) {
+      if (System.nanoTime() - deadline > 0) {
+        throw new AssertionError("thread never parked: " + thread.getState());
+      }
+      Thread.yield();
+    }
+  }
+
+  /** A thread that parks until told to wake, runs on busy-waiting, and ends when released. */
+  private final class Parker {
+    private final boolean timed;
+    private final AtomicBoolean signalled = new AtomicBoolean();
+    private final AtomicBoolean woke = new AtomicBoolean();
+    private final AtomicBoolean released = new AtomicBoolean();
+
+    Parker() {
+      this(false);
+    }
+
+    Parker(boolean timed) {
+      this.timed = timed;
+    }
+
+    Runnable body(CompletableFuture<Thread> self) {
+      return () -> {
+        self.complete(Thread.currentThread());
+        while (!signalled.get()) {
+          if (timed) {
+            LockSupport.parkNanos(TimeUnit.MINUTES.toNanos(5));
+          } else {
+            LockSupport.park();
+          }
+        }
+        woke.set(true);
+        while (!released.get()) {
+          Thread.yield();
+        }
+      };
+    }
+
+    Thread startPlatform() {
+      CompletableFuture<Thread> self = new CompletableFuture<>();
+      Thread thread = new Thread(body(self));
+      targetThreads.add(thread);
+      thread.start();
+      return thread;
+    }
+
+    /** Ends the park and waits until the thread runs past it. */
+    void wake(Thread thread) {
+      signalled.set(true);
+      LockSupport.unpark(thread);
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+      while (!woke.get()) {
+        if (System.nanoTime() - deadline > 0) {
+          throw new AssertionError("thread never woke");
+        }
+        Thread.yield();
+      }
+    }
+
+    void finish(Thread thread) throws InterruptedException {
+      signalled.set(true);
+      released.set(true);
+      LockSupport.unpark(thread);
+      thread.join(TimeUnit.SECONDS.toMillis(10));
+    }
   }
 
   @Test

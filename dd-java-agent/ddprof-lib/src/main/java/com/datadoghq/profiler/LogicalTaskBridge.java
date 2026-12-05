@@ -80,6 +80,10 @@ public final class LogicalTaskBridge {
           int.class,
           int.class);
 
+  // optional: a ddprof without the counter drops the refusals
+  private static final MethodHandle ADD_UNPARK_STATES_REFUSED =
+      findVirtual(JavaProfiler.class, "addCpaUnparkStatesRefused", void.class, long.class);
+
   private static final byte FLAG_ANCHOR = 1;
   private static final byte FLAG_READY_KNOWN = 2;
   private static final byte FLAG_BUDGET_EXHAUSTED = 4;
@@ -177,6 +181,18 @@ public final class LogicalTaskBridge {
     } catch (Throwable t) {
       onFailure(t);
       return false;
+    }
+  }
+
+  /** Adds to the {@code cpa_unpark_states_refused} counter; a no-op without the hook. */
+  public void addUnparkStatesRefused(long delta) {
+    if (!isSupported() || ADD_UNPARK_STATES_REFUSED == null) {
+      return;
+    }
+    try {
+      ADD_UNPARK_STATES_REFUSED.invokeExact(profiler, delta);
+    } catch (Throwable t) {
+      onFailure(t);
     }
   }
 
