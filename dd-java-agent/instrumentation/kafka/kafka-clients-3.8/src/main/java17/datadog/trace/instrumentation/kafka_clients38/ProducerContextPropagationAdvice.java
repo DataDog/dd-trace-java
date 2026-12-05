@@ -39,20 +39,23 @@ public class ProducerContextPropagationAdvice {
       return;
     }
     AgentSpan span = spanFromContext(context);
-    MetadataState metadataState =
-        InstrumentationContext.get(Metadata.class, MetadataState.class).get(metadata);
-    String clusterId = metadataState != null ? metadataState.clusterId : null;
     TextMapInjectAdapterInterface setter = NoopTextMapInjectAdapter.NOOP_SETTER;
     // Please note that the minimum magic for kafka 3.8+ is 2 so there is no need to check this
     if (Config.get().isKafkaClientPropagationEnabled()
         && !Config.get().isKafkaClientPropagationDisabledForTopic(record.topic())) {
       setter = TextMapInjectAdapter.SETTER;
     }
+    if (span == null && setter == NoopTextMapInjectAdapter.NOOP_SETTER) {
+      return; // No headers can be written, and DSM needs a span.
+    }
     // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
-    DataStreamsTags tags =
-        span != null && traceConfig().isDataStreamsEnabled()
-            ? create("kafka", OUTBOUND, record.topic(), null, clusterId)
-            : null;
+    DataStreamsTags tags = null;
+    if (span != null && traceConfig().isDataStreamsEnabled()) {
+      MetadataState metadataState =
+          InstrumentationContext.get(Metadata.class, MetadataState.class).get(metadata);
+      String clusterId = metadataState != null ? metadataState.clusterId : null;
+      tags = create("kafka", OUTBOUND, record.topic(), null, clusterId);
+    }
     try {
       injectContext(context, record.headers(), setter);
       if (tags != null

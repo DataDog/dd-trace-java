@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import datadog.context.ContextScope;
 import datadog.metrics.api.statsd.StatsDClient;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
@@ -49,7 +50,8 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
     Baggage message = Baggage.create(singletonMap("user.id", "message"));
     try (ContextScope ignored = tracer.attach(parent.with(outer))) {
       AgentSpan span = tracer.buildSpan("test", "message").start();
-      tracer.activateNext(span.with(message));
+      AgentTracer.TracerAPI tracerApi = tracer;
+      tracerApi.activateNext(span.with(message));
       assertSame(span, tracer.activeSpan());
       assertSame(message, Baggage.fromContext(tracer.currentContext()));
       tracer.closePrevious(true);

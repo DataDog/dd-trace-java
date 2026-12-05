@@ -67,10 +67,11 @@ public class ProducerAdvice {
     PRODUCER_DECORATE.onProduce(span, record, producerConfig, clusterId);
 
     Context context = withExtractedBaggage(currentContext(), extractedContext);
+    Context producerContext = context.with(span);
     callback =
         new KafkaProducerCallback(
             callback,
-            extractedSpan != null ? context.with(span) : context,
+            extractedSpan != null ? producerContext : context,
             span,
             clusterId,
             metadataState);
@@ -79,7 +80,7 @@ public class ProducerAdvice {
       span.setTag(TOMBSTONE, true);
     }
 
-    return context.with(span).attach();
+    return producerContext.attach();
   }
 
   @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

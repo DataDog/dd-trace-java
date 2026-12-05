@@ -101,10 +101,9 @@ public class TracingIterator implements Iterator<ConsumerRecord<?, ?>> {
       if (val != null) {
         if (!Config.get().isKafkaClientPropagationDisabledForTopic(val.topic())) {
           // A record without headers has no context to extract
-          context =
-              hasHeaders(val.headers())
-                  ? defaultPropagator().extract(Context.root(), val.headers(), GETTER)
-                  : Context.root();
+          if (hasHeaders(val.headers())) {
+            context = defaultPropagator().extract(context, val.headers(), GETTER);
+          }
           AgentSpan extractedSpan = AgentSpan.fromContext(context);
           AgentSpanContext spanContext = extractedSpan == null ? null : extractedSpan.spanContext();
           // Check the flag first, as finding the produce time scans the record's headers
