@@ -326,6 +326,43 @@ class LogicalFutureStateWaiterTest {
     assertEquals(0, edges.get(0)[1], "an external input, not the late completer");
   }
 
+  @Test
+  void severalWaitersOnOnePromiseEachGetTheNamedCompleter() {
+    LogicalTraceState trace = trace();
+    CompletableFuture<Object> future = new CompletableFuture<>();
+    LogicalFutureState.watch(mapStore, trace, future, TO_TASK, KIND, 0);
+    LogicalFutureState.watch(mapStore, trace, future, TO_TASK + 1, KIND, 0);
+
+    mapStore.get(future).nameCompleter(trace.rootTask());
+    future.complete("v");
+
+    assertEquals(2, edges.size(), "one edge per waiting task: " + edges);
+    for (long[] edge : edges) {
+      assertEquals(LogicalTraceState.ROOT_TASK_ID, edge[1], "from the named completer: " + edges);
+    }
+    assertNull(mapStore.get(future).namedCompleter(), "consumed once every Waiter emitted");
+  }
+
+  @Test
+  void nameSurvivesAWaiterThatDisarmedWhileAnotherStillAwaits() {
+    LogicalTraceState trace = trace();
+    CompletableFuture<Object> future = new CompletableFuture<>();
+    LogicalFutureState.Waiter ended =
+        LogicalFutureState.watch(mapStore, trace, future, TO_TASK, KIND, 0);
+    LogicalFutureState.watch(mapStore, trace, future, TO_TASK + 1, KIND, 0);
+    LogicalFutureState state = mapStore.get(future);
+
+    state.nameCompleter(trace.rootTask());
+    ended.disarmIfPending(); // the first wait timed out; the second still awaits the completion
+    assertEquals(trace.rootTask(), state.namedCompleter(), "the second wait still needs it");
+    future.complete("v");
+
+    assertEquals(1, edges.size(), "only the wait that still awaited: " + edges);
+    assertEquals(TO_TASK + 1, edges.get(0)[2]);
+    assertEquals(LogicalTraceState.ROOT_TASK_ID, edges.get(0)[1], "from the named completer");
+    assertNull(state.namedCompleter(), "consumed by the last Waiter");
+  }
+
   /** A Waiter armed on {@code future} that registered nothing, so only the test completes it. */
   private LogicalFutureState.Waiter armedWaiterOn(
       LogicalTraceState trace, CompletableFuture<Object> future) {
