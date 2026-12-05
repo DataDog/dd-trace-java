@@ -54,6 +54,8 @@ import static datadog.trace.api.gateway.Events.EVENTS
 
 abstract class GrpcTest extends VersionedNamingTestBase {
 
+  private static final long SHUTDOWN_TIMEOUT_SECONDS = 10
+
   @Shared
   def ig
 
@@ -268,7 +270,7 @@ abstract class GrpcTest extends VersionedNamingTestBase {
     }
 
     cleanup:
-    channel?.shutdownNow()?.awaitTermination(10, TimeUnit.SECONDS)
+    channel?.shutdownNow()?.awaitTermination(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)
     server?.shutdownNow()?.awaitTermination()
     if (executor instanceof ExecutorService) {
       (executor as ExecutorService).shutdownNow()
@@ -382,7 +384,7 @@ abstract class GrpcTest extends VersionedNamingTestBase {
     }
 
     cleanup:
-    channel?.shutdownNow()?.awaitTermination(10, TimeUnit.SECONDS)
+    channel?.shutdownNow()?.awaitTermination(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)
     server?.shutdownNow()?.awaitTermination()
 
     where:
@@ -489,7 +491,7 @@ abstract class GrpcTest extends VersionedNamingTestBase {
     }
 
     cleanup:
-    channel?.shutdownNow()?.awaitTermination(10, TimeUnit.SECONDS)
+    channel?.shutdownNow()?.awaitTermination(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)
     server?.shutdownNow()?.awaitTermination()
 
     where:
@@ -594,7 +596,7 @@ abstract class GrpcTest extends VersionedNamingTestBase {
     }
 
     cleanup:
-    channel?.shutdownNow()?.awaitTermination(10, TimeUnit.SECONDS)
+    channel?.shutdownNow()?.awaitTermination(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)
     server?.shutdownNow()?.awaitTermination()
   }
 
@@ -651,7 +653,7 @@ abstract class GrpcTest extends VersionedNamingTestBase {
     downstreamBaggage.get()?.split(",") as Set == ["user.id=abc123", "jtbd=checkout"] as Set
 
     cleanup:
-    channel?.shutdownNow()?.awaitTermination(10, TimeUnit.SECONDS)
+    channel?.shutdownNow()?.awaitTermination(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)
     server?.shutdownNow()?.awaitTermination()
   }
 
@@ -724,7 +726,7 @@ abstract class GrpcTest extends VersionedNamingTestBase {
     }
 
     cleanup:
-    channel?.shutdownNow()?.awaitTermination(10, TimeUnit.SECONDS)
+    channel?.shutdownNow()?.awaitTermination(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)
     server?.shutdownNow()?.awaitTermination()
   }
 

@@ -121,7 +121,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
   static final class TracingServerCall<ReqT, RespT>
       extends ForwardingServerCall.SimpleForwardingServerCall<ReqT, RespT> {
     final AgentSpan span;
-    final Context context;
+    private final Context context;
 
     TracingServerCall(
         final AgentSpan span, final Context context, final ServerCall<ReqT, RespT> delegate) {
