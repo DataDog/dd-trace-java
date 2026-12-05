@@ -84,6 +84,21 @@ class ConstantPoolSieveTest {
   }
 
   @Test
+  void prefixesSharingAFirstByteAreEachChecked() throws IOException {
+    ConstantPoolSieve sieve =
+        new ConstantPoolSieve(asList("alx*", "al*", "alpha*", "alphabet*", "b*"));
+    BitSet present = sieve.newResult();
+
+    assertTrue(sieve.scan(bytecodeOf(Fixture.class), present));
+
+    assertFalse(present.get(sieve.id("alx*")));
+    assertTrue(present.get(sieve.id("al*")));
+    assertTrue(present.get(sieve.id("alpha*")));
+    assertFalse(present.get(sieve.id("alphabet*"))); // longer than the "alpha" entry
+    assertTrue(present.get(sieve.id("b*")));
+  }
+
+  @Test
   void emptyPrefixIsNotLookedFor() {
     ConstantPoolSieve sieve = new ConstantPoolSieve(asList("*"));
 

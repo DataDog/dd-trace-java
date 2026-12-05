@@ -20,13 +20,10 @@ import static datadog.trace.agent.tooling.bytebuddy.csi.ConstantPool.CONSTANT_UT
 
 import datadog.trace.util.StringIndex;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -41,8 +38,8 @@ import java.util.Set;
  *
  * <p>Scanning walks the constant pool once without allocating: entries other than Utf8 are skipped
  * by their tag, and a Utf8 entry is compared only against exact needles with the same byte length
- * and first byte, and against the (few) prefixes. Needles are expected to be ASCII, for which
- * modified UTF-8 is plain ASCII.
+ * and first byte, and against the prefixes with the same first byte. Needles are expected to be
+ * ASCII, for which modified UTF-8 is plain ASCII.
  */
 public final class ConstantPoolSieve {
   /** Marks a needle as a prefix. */
@@ -59,6 +56,9 @@ public final class ConstantPoolSieve {
 
   /** byLengthAndFirst[length][firstByte] -> ids of the candidate exact needles, or null. */
   private final int[][][] byLengthAndFirst;
+
+  /** prefixesByFirst[firstByte] -> indexes into {@link #prefixes}, or null. */
+  private final int[][] prefixesByFirst = new int[256][];
 
   public ConstantPoolSieve(Collection<String> names) {
     Set<String> exact = new HashSet<>();
@@ -102,25 +102,27 @@ public final class ConstantPoolSieve {
       idBySlot[index.indexOf(byId[i])] = i;
     }
 
-    Map<Integer, List<Integer>> buckets = new HashMap<>();
-    for (int n = 0; n < needles.length; n++) {
-      int key = (needles[n].length << 8) | (needles[n][0] & 0xFF);
-      buckets.computeIfAbsent(key, k -> new ArrayList<>()).add(n);
-    }
     byLengthAndFirst = new int[maxLength + 1][][];
-    for (Map.Entry<Integer, List<Integer>> bucket : buckets.entrySet()) {
-      int length = bucket.getKey() >>> 8;
-      int first = bucket.getKey() & 0xFF;
+    for (int n = 0; n < needles.length; n++) {
+      int length = needles[n].length;
       if (byLengthAndFirst[length] == null) {
         byLengthAndFirst[length] = new int[256][];
       }
-      List<Integer> candidates = bucket.getValue();
-      int[] array = new int[candidates.size()];
-      for (int i = 0; i < array.length; i++) {
-        array[i] = candidates.get(i);
-      }
-      byLengthAndFirst[length][first] = array;
+      int[][] byFirst = byLengthAndFirst[length];
+      byFirst[needles[n][0] & 0xFF] = append(byFirst[needles[n][0] & 0xFF], n);
     }
+    for (int n = 0; n < prefixes.length; n++) {
+      prefixesByFirst[prefixes[n][0] & 0xFF] = append(prefixesByFirst[prefixes[n][0] & 0xFF], n);
+    }
+  }
+
+  private static int[] append(int[] ids, int id) {
+    if (ids == null) {
+      return new int[] {id};
+    }
+    int[] grown = Arrays.copyOf(ids, ids.length + 1);
+    grown[ids.length] = id;
+    return grown;
   }
 
   /** Number of distinct needles the sieve looks for. */
@@ -133,12 +135,17 @@ public final class ConstantPoolSieve {
    * must treat an id of -1 as "may be present".
    */
   public int id(String needle) {
-    int slot = index.indexOf(needle);
-    return slot < 0 ? -1 : idBySlot[slot];
+    return index.lookupOrDefault(idBySlot, needle, -1);
+  }
+
+  /** A result set sized for every id, so {@link #scan} never grows it; reuse it after clearing. */
+  public BitSet newResult() {
+    return new BitSet(size());
   }
 
   /**
    * Records in {@code present} the ids of the needles found in the class file's constant pool.
+   * Scanning allocates nothing when {@code present} comes from {@link #newResult}.
    *
    * @return {@code true} if the whole constant pool was walked; {@code false} if the bytes don't
    *     start with the class file magic number or the constant pool can't be walked (an unknown tag
@@ -175,10 +182,13 @@ public final class ConstantPoolSieve {
                   }
                 }
               }
-              for (int p = 0; p < prefixes.length; p++) {
-                byte[] prefix = prefixes[p];
-                if (prefix.length <= length && regionMatches(bytecode, start, prefix)) {
-                  present.set(needles.length + p);
+              int[] prefixCandidates = prefixesByFirst[bytecode[start] & 0xFF];
+              if (prefixCandidates != null) {
+                for (int p : prefixCandidates) {
+                  byte[] prefix = prefixes[p];
+                  if (prefix.length <= length && regionMatches(bytecode, start, prefix)) {
+                    present.set(needles.length + p);
+                  }
                 }
               }
             }

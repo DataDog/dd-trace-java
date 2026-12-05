@@ -34,6 +34,8 @@ import org.openjdk.jmh.infra.Blackhole;
  *       names, what stream fusion looks for).
  *   <li>{@code sieveLarge}: the same with 120 needles (common method names, closer to what
  *       instrumentation matching would look for).
+ *   <li>{@code sievePrefixed}: the 120 needles plus 40 prefixes (package and method-name prefixes,
+ *       as {@code nameStartsWith} matchers produce).
  *   <li>{@code byteSearch}: a plain search of the whole class file for one string, {@code
  *       "java/util/stream/"}, as a baseline for what a single check costs without the sieve.
  * </ul>
@@ -78,6 +80,7 @@ public class ConstantPoolSieveBenchmark {
   byte[][] classes;
   ConstantPoolSieve small;
   ConstantPoolSieve large;
+  ConstantPoolSieve prefixed;
 
   @Setup
   public void setup() throws Exception {
@@ -128,26 +131,65 @@ public class ConstantPoolSieveBenchmark {
     names.add("service");
     names.add("doFilter");
     large = new ConstantPoolSieve(names);
+
+    for (String pkg :
+        new String[] {
+          "org/apache/http/",
+          "org/apache/kafka/",
+          "org/apache/catalina/",
+          "org/eclipse/jetty/",
+          "io/netty/",
+          "io/grpc/",
+          "com/mongodb/",
+          "com/amazonaws/",
+          "software/amazon/awssdk/",
+          "okhttp3/",
+          "javax/servlet/",
+          "jakarta/servlet/",
+          "javax/ws/rs/",
+          "org/hibernate/",
+          "org/springframework/web/",
+          "org/springframework/jdbc/",
+          "com/zaxxer/hikari/",
+          "redis/clients/",
+          "io/lettuce/",
+          "com/datastax/"
+        }) {
+      names.add(pkg + ConstantPoolSieve.PREFIX);
+    }
+    for (String method :
+        new String[] {
+          "execute", "handle", "process", "invoke", "dispatch", "send", "receive", "poll",
+          "query", "update", "service", "doFilter", "doGet", "doPost", "onMessage", "call",
+          "submit", "run", "write", "read"
+        }) {
+      names.add(method + ConstantPoolSieve.PREFIX);
+    }
+    prefixed = new ConstantPoolSieve(names);
   }
 
   @Benchmark
   public void sieveSmall(Blackhole blackhole) {
-    BitSet present = new BitSet();
+    scanAll(small, blackhole);
+  }
+
+  @Benchmark
+  public void sieveLarge(Blackhole blackhole) {
+    scanAll(large, blackhole);
+  }
+
+  private void scanAll(ConstantPoolSieve sieve, Blackhole blackhole) {
+    BitSet present = sieve.newResult();
     for (byte[] bytes : classes) {
       present.clear();
-      blackhole.consume(small.scan(bytes, present));
+      blackhole.consume(sieve.scan(bytes, present));
       blackhole.consume(present.cardinality());
     }
   }
 
   @Benchmark
-  public void sieveLarge(Blackhole blackhole) {
-    BitSet present = new BitSet();
-    for (byte[] bytes : classes) {
-      present.clear();
-      blackhole.consume(large.scan(bytes, present));
-      blackhole.consume(present.cardinality());
-    }
+  public void sievePrefixed(Blackhole blackhole) {
+    scanAll(prefixed, blackhole);
   }
 
   @Benchmark
