@@ -25,7 +25,7 @@ public class ListWriter extends CopyOnWriteArrayList<List<DDSpan>> implements Wr
   private final TraceStructureWriter structureWriter = new TraceStructureWriter(true);
   private final Object monitor = new Object();
 
-  private Filter filter = ACCEPT_ALL;
+  private volatile Filter filter = ACCEPT_ALL;
 
   private MetadataConsumer metadataConsumer = MetadataConsumer.NO_OP;
 
@@ -51,6 +51,10 @@ public class ListWriter extends CopyOnWriteArrayList<List<DDSpan>> implements Wr
     structureWriter.write(trace);
 
     synchronized (monitor) {
+      // Re-check under the monitor so a filter set while this trace was processed still applies.
+      if (!filter.accept(trace)) {
+        return;
+      }
       // Publish and count together so clear cannot leave a count for a removed trace.
       add(trace);
       traceCount.incrementAndGet();
@@ -120,10 +124,12 @@ public class ListWriter extends CopyOnWriteArrayList<List<DDSpan>> implements Wr
 
   /**
    * Set a filter to be applied to all incoming traces to determine whether they should be written
-   * or not.
+   * or not. Once this returns, no trace rejected by the filter is published.
    */
   public void setFilter(Filter filter) {
-    this.filter = filter;
+    synchronized (monitor) {
+      this.filter = filter;
+    }
   }
 
   /** Set a {@link MetadataConsumer} to capture what trace metadata would be sent to the agent. */

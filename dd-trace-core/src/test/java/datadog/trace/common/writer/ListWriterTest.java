@@ -107,6 +107,36 @@ class ListWriterTest extends DDCoreJavaSpecification {
   }
 
   @Test
+  void filterSetDuringPublicationRejectsTheInFlightTrace() throws Exception {
+    CountDownLatch processing = new CountDownLatch(1);
+    CountDownLatch finishProcessing = new CountDownLatch(1);
+    ListWriter writer = new ListWriter();
+    writer.setMetadataConsumer(metadata -> {
+      processing.countDown();
+      awaitLatch(finishProcessing);
+    });
+    DDSpan span = buildSpan(0, "test", emptyMap());
+    FutureTask<Void> publication = new FutureTask<>(() -> writer.write(singletonList(span)), null);
+    Thread publisher = new Thread(publication, "trace-publisher");
+    try {
+      publisher.start();
+      // The trace has passed the accept-all filter and is processed before publication.
+      assertTrue(processing.await(10, SECONDS));
+      writer.setFilter(trace -> false);
+      finishProcessing.countDown();
+      publication.get(10, SECONDS);
+
+      // The original writer publishes the trace even though the filter now rejects it.
+      assertTrue(writer.isEmpty());
+      assertEquals(0, writer.getTraceCount());
+    } finally {
+      finishProcessing.countDown();
+      publisher.interrupt();
+      publisher.join(10000);
+    }
+  }
+
+  @Test
   void traceCountIncludesTracesRemovedFromTheListUntilCleared() {
     ListWriter writer = new ListWriter();
     writer.write(emptyList());
