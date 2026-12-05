@@ -104,6 +104,32 @@ abstract class AbstractCoroutineCpaTest extends AbstractInstrumentationTest {
     }
   }
 
+  /**
+   * Waits until {@code root}, the thread of a {@code runBlocking}, is parked in its event loop. The
+   * loop has no work left then, so every coroutine started before has suspended or finished.
+   */
+  static void awaitEventLoopParked(Thread root) {
+    long deadline = System.nanoTime() + SECONDS.toNanos(10);
+    while (System.nanoTime() < deadline) {
+      Thread.State state = root.getState();
+      if ((state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING)
+          && isInJoinBlocking(root)) {
+        return;
+      }
+      sleep(1);
+    }
+    throw new AssertionError("the root never parked in its event loop");
+  }
+
+  private static boolean isInJoinBlocking(Thread thread) {
+    for (StackTraceElement frame : thread.getStackTrace()) {
+      if (frame.getMethodName().equals("joinBlocking")) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** Records the edges and tasks the engine reports, in order. */
   static final class RecordingIntegration extends TestProfilingContextIntegration {
     private final AtomicLong ticks = new AtomicLong();

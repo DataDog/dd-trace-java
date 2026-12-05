@@ -32,10 +32,12 @@ class CoroutineResumeParkEdgeCpaForkedTest extends AbstractCoroutineCpaTest {
     AtomicInteger resumed = new AtomicInteger(-1);
     Runnable recordCompleter = recordTaskInto(completer);
     Runnable recordResumed = recordTaskInto(resumed);
+    Thread root = Thread.currentThread();
     underRoot(() ->
         CpaCoroutineScenarios.launchOnLoopAwaitDeferredCompletedBy(
             executor,
             () -> {
+              awaitEventLoopParked(root);
               sleep(50);
               recordCompleter.run();
             },
@@ -59,6 +61,7 @@ class CoroutineResumeParkEdgeCpaForkedTest extends AbstractCoroutineCpaTest {
     Runnable recordCompleter = recordTaskInto(completer);
     Runnable recordResumed = recordTaskInto(resumed);
     Runnable recordWaiter = recordTaskInto(waiter);
+    Thread root = Thread.currentThread();
     underRoot(() -> {
       executor.execute(() -> {
         recordWaiter.run();
@@ -71,6 +74,7 @@ class CoroutineResumeParkEdgeCpaForkedTest extends AbstractCoroutineCpaTest {
           Dispatchers.getUnconfined(),
           executor,
           () -> {
+            awaitEventLoopParked(root);
             sleep(50);
             recordCompleter.run();
           },

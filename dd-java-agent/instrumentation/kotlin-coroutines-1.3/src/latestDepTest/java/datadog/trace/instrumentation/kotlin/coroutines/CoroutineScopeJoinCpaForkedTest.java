@@ -23,12 +23,13 @@ class CoroutineScopeJoinCpaForkedTest extends AbstractCoroutineCpaTest {
   void withContextOnAnotherDispatcherLinksItsTaskToTheCaller() throws Exception {
     AtomicInteger task = new AtomicInteger(-1);
     Runnable record = recordTaskInto(task);
+    Thread root = Thread.currentThread();
     underRoot(() ->
         CpaCoroutineScenarios.withContextBody(
             Dispatchers.getIO(),
             () -> {
               record.run();
-              sleep(50);
+              awaitEventLoopParked(root);
             }));
 
     assertTrue(task.get() > ROOT, "task " + task);
@@ -42,12 +43,13 @@ class CoroutineScopeJoinCpaForkedTest extends AbstractCoroutineCpaTest {
   void coroutineScopeLinksTheLastChildToTheCaller() throws Exception {
     AtomicInteger child = new AtomicInteger(-1);
     Runnable record = recordTaskInto(child);
+    Thread root = Thread.currentThread();
     underRoot(() ->
         CpaCoroutineScenarios.scopeWithChild(
             Dispatchers.getDefault(),
             () -> {
               record.run();
-              sleep(50);
+              awaitEventLoopParked(root);
             }));
 
     assertTrue(child.get() > ROOT, "task " + child);
