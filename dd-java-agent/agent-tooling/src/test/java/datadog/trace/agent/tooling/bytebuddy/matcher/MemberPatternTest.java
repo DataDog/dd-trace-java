@@ -261,15 +261,24 @@ class MemberPatternTest {
     return n;
   }
 
-  /** An object type missing its ';' fails instead of looping back to the start of the pattern. */
+  /** A pattern with an object type missing its ';' is our bug: it trips an assertion. */
   @Test
-  void malformedObjectDescriptorsFailInsteadOfLooping() {
-    assertThrows(IllegalArgumentException.class, () -> method("m", "(Ljava/lang/String*)V"));
+  void aMalformedPatternTripsAnAssertion() {
+    assertThrows(AssertionError.class, () -> method("m", "(Ljava/lang/String*)V"));
+  }
+
+  /**
+   * A class's descriptor with an object type missing its ';' doesn't match, promptly: the JVM will
+   * reject the class anyway, and a trailing '*' must not loop back to the start.
+   */
+  @Test
+  void aMalformedDescriptorDoesNotMatch() {
     assertTimeoutPreemptively(
         Duration.ofSeconds(1),
-        () ->
-            assertThrows(
-                IllegalArgumentException.class,
-                () -> method("m", "(*)V").matchesDescriptor("(Lfoo)V")));
+        () -> {
+          assertFalse(method("m", "(*)V").matchesDescriptor("(Lfoo)V"));
+          assertFalse(method("m", "(?)V").matchesDescriptor("(Lfoo)V"));
+          assertFalse(method("m", "(I*)V").matchesDescriptor("(ILfoo)V"));
+        });
   }
 }

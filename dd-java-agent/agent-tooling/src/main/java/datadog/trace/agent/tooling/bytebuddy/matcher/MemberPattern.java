@@ -119,6 +119,7 @@ public final class MemberPattern
       boolean more = false;
       int minLength = 2; // '(' and ')'
       int i = 1;
+      boolean malformed = false;
       while (descriptorPattern.charAt(i) != ')') {
         char c = descriptorPattern.charAt(i);
         if (more) {
@@ -134,10 +135,23 @@ public final class MemberPattern
           i++;
         } else {
           int end = typeEnd(descriptorPattern, i);
+          if (end < 0) {
+            malformed = true;
+            break;
+          }
           tokens.add(descriptorPattern.substring(i, end));
           minLength += end - i;
           i = end;
         }
+      }
+      if (malformed) {
+        assert false : "Malformed descriptor pattern: " + descriptorPattern;
+        // with assertions off: no descriptor is long enough to match
+        this.parameterTokens = new String[0];
+        this.moreParameters = false;
+        this.returnToken = null;
+        this.minDescriptorLength = Integer.MAX_VALUE;
+        return;
       }
       String ret = descriptorPattern.substring(i + 1);
       if (ret.isEmpty() || ret.equals("*")) {
@@ -323,6 +337,9 @@ public final class MemberPattern
         return false;
       }
       int end = typeEnd(desc, i);
+      if (end < 0) {
+        return false; // malformed: the JVM will reject the class anyway
+      }
       if (token != null && (end - i != token.length() || !desc.startsWith(token, i))) {
         return false;
       }
@@ -331,6 +348,9 @@ public final class MemberPattern
     if (moreParameters) {
       while (desc.charAt(i) != ')') {
         i = typeEnd(desc, i);
+        if (i < 0) {
+          return false;
+        }
       }
     } else if (desc.charAt(i) != ')') {
       return false;
@@ -352,7 +372,10 @@ public final class MemberPattern
     return false;
   }
 
-  /** Index just past the type descriptor starting at {@code i}. */
+  /**
+   * Index just past the type descriptor starting at {@code i}, or -1 when an object type has no
+   * closing {@code ;}.
+   */
   private static int typeEnd(String desc, int i) {
     while (desc.charAt(i) == '[') {
       i++;
@@ -360,12 +383,9 @@ public final class MemberPattern
     if (desc.charAt(i) != 'L') {
       return i + 1;
     }
-    // an object type without its ';' would make end 0, sending a trailing '*' back to the start
+    // without the -1, a missing ';' would make end 0 and send a trailing '*' back to the start
     int end = desc.indexOf(';', i);
-    if (end < 0) {
-      throw new IllegalArgumentException("Malformed descriptor: " + desc);
-    }
-    return end + 1;
+    return end < 0 ? -1 : end + 1;
   }
 
   private String descriptorPattern() {
