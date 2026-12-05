@@ -8,7 +8,7 @@ import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.COMPLE
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Test;
 @WithConfig(key = PROFILING_CPA_SAMPLE_RATE, value = "1")
 class VirtualThreadPromiseWaitForkedTest extends AbstractInstrumentationTest {
   private static final int ROOT = 1;
+  private static final int MAX_HOLD_ATTEMPTS = 50;
   private static final CpaRecorder PROFILING = new CpaRecorder();
 
   private ExecutorService pool;
@@ -75,48 +76,68 @@ class VirtualThreadPromiseWaitForkedTest extends AbstractInstrumentationTest {
 
   @Test
   void rootJoinRunByTheWokenRootGetsTheEdgeFromTheVirtualThreadThatCompletes() throws Exception {
-    HeldPromise promise = new HeldPromise();
-    promise.waiter = Thread.currentThread();
-
-    AgentSpan root = startSpan("test", "root.op");
-    try (ContextScope ignored = activateSpan(root)) {
-      Thread waiter = Thread.currentThread();
-      Thread completer = Thread.ofVirtual().start(() -> completeWhenParked(promise, waiter));
-      promise.join();
-      promise.release.countDown();
-      assertTrue(completer.join(Duration.ofSeconds(10)), "the virtual thread finished");
-    }
-    root.finish();
+    runUntilHeld(promise -> {
+      promise.waiter = Thread.currentThread();
+      AgentSpan root = startSpan("test", "root.op");
+      try (ContextScope ignored = activateSpan(root)) {
+        Thread waiter = Thread.currentThread();
+        Thread completer = Thread.ofVirtual().start(() -> completeWhenParked(promise, waiter));
+        promise.join();
+        promise.release.countDown();
+        assertTrue(completer.join(Duration.ofSeconds(10)), "the virtual thread finished");
+      }
+      root.finish();
+    });
 
     // task 2 is the virtual thread
-    assertOneEdge(promise, ROOT, 2);
+    assertOneEdge(ROOT, 2);
   }
 
   @Test
   void virtualThreadJoinRunByTheWokenVirtualThreadGetsTheEdgeFromTheCompleter() throws Exception {
-    HeldPromise promise = new HeldPromise();
-
-    AgentSpan root = startSpan("test", "root.op");
-    try (ContextScope ignored = activateSpan(root)) {
-      Thread waiter =
-          Thread.ofVirtual()
-              .start(() -> {
-                promise.join();
-                promise.release.countDown();
-              });
-      promise.waiter = waiter;
-      pool.submit(() -> completeWhenParked(promise, waiter));
-      assertTrue(waiter.join(Duration.ofSeconds(10)), "the virtual thread finished");
-    }
-    root.finish();
+    runUntilHeld(promise -> {
+      AgentSpan root = startSpan("test", "root.op");
+      try (ContextScope ignored = activateSpan(root)) {
+        Thread waiter =
+            Thread.ofVirtual()
+                .start(() -> {
+                  promise.join();
+                  promise.release.countDown();
+                });
+        promise.waiter = waiter;
+        pool.submit(() -> completeWhenParked(promise, waiter));
+        assertTrue(waiter.join(Duration.ofSeconds(10)), "the virtual thread finished");
+      }
+      root.finish();
+    });
 
     // task 2 is the waiting virtual thread, task 3 the pool thread that completes
-    assertOneEdge(promise, 2, 3);
+    assertOneEdge(2, 3);
   }
 
-  private static void assertOneEdge(HeldPromise promise, int to, int from) {
-    assumeTrue(
-        promise.held.get() != null, "the woken waiter ran the Waiter ahead of the completer");
+  /**
+   * Runs {@code scenario} on a fresh promise and trace until its completer was held in the hold
+   * dependent, i.e. the woken waiter ran the Waiter ahead of it. The JDK wake-up races the
+   * completer to that dependent, so an attempt where the waiter got there first is repeated; the
+   * test fails, never passes vacuously, if no attempt is held.
+   */
+  private void runUntilHeld(HeldScenario scenario) throws Exception {
+    for (int attempt = 0; attempt < MAX_HOLD_ATTEMPTS; attempt++) {
+      PROFILING.reset();
+      HeldPromise promise = new HeldPromise();
+      scenario.run(promise);
+      if (promise.held.get() != null) {
+        return;
+      }
+    }
+    fail("the woken waiter never ran the Waiter ahead of the completer in " + MAX_HOLD_ATTEMPTS);
+  }
+
+  interface HeldScenario {
+    void run(HeldPromise promise) throws Exception;
+  }
+
+  private static void assertOneEdge(int to, int from) {
     List<CpaRecorder.TimedEdge> edges = PROFILING.edgesInto(to, COMPLETE);
     assertEquals(1, edges.size(), "one COMPLETE edge into the waiter: " + edges);
     assertEquals(from, edges.get(0).from(), "from the task that completes: " + edges);

@@ -12,7 +12,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import completablefuture.LogicalTaskWaitAndSinkForkedTest.RecordingIntegration;
 import datadog.context.ContextScope;
@@ -52,6 +52,7 @@ import org.junit.jupiter.api.Test;
 @WithConfig(key = PROFILING_CPA_SAMPLE_RATE, value = "1")
 class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
   private static final int ROOT = 1;
+  private static final int MAX_HOLD_ATTEMPTS = 50;
   // the tracer installs the engine with its scope manager's wait hooks
   private static final RecordingIntegration PROFILING = new RecordingIntegration();
 
@@ -235,15 +236,14 @@ class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
 
   @Test
   void joinRunByTheWokenWaiterStillGetsTheEdgeFromTheCompleter() throws Exception {
-    HeldPromise promise = new HeldPromise();
-    underRoot(() -> {
-      Thread root = Thread.currentThread();
-      executor.submit(completeWhen(promise, () -> parkedOn(root, promise)));
-      promise.join();
-      promise.releaseCompleter();
-    });
+    runUntilHeld(promise ->
+        underRoot(() -> {
+          Thread root = Thread.currentThread();
+          executor.submit(completeWhen(promise, () -> parkedOn(root, promise)));
+          promise.join();
+          promise.releaseCompleter();
+        }));
 
-    assumeTrue(promise.completerWasHeld(), "the woken root ran the Waiter ahead of the completer");
     assertEquals(
         listOf(edge(2, ROOT, COMPLETE)),
         PROFILING.edgesOfKind(COMPLETE),
@@ -252,15 +252,14 @@ class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
 
   @Test
   void timedGetRunByTheWokenWaiterStillGetsTheEdgeFromTheCompleter() throws Exception {
-    HeldPromise promise = new HeldPromise();
-    underRoot(() -> {
-      Thread root = Thread.currentThread();
-      executor.submit(completeWhen(promise, () -> parkedOn(root, promise)));
-      promise.get(30, SECONDS);
-      promise.releaseCompleter();
-    });
+    runUntilHeld(promise ->
+        underRoot(() -> {
+          Thread root = Thread.currentThread();
+          executor.submit(completeWhen(promise, () -> parkedOn(root, promise)));
+          promise.get(30, SECONDS);
+          promise.releaseCompleter();
+        }));
 
-    assumeTrue(promise.completerWasHeld(), "the woken root ran the Waiter ahead of the completer");
     assertEquals(
         listOf(edge(2, ROOT, COMPLETE)),
         PROFILING.edgesOfKind(COMPLETE),
@@ -269,23 +268,44 @@ class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
 
   @Test
   void waiterRunByTheWokenRootWithNoTracedCompleterIsAnExternalInput() throws Exception {
-    HeldPromise promise = new HeldPromise();
-    underRoot(() -> {
-      Thread root = Thread.currentThread();
-      Thread untraced =
-          new Thread(completeWhen(promise, () -> parkedOn(root, promise)), "untraced");
-      untraced.start();
-      promise.join();
-      promise.releaseCompleter();
-      untraced.join();
-    });
+    runUntilHeld(promise ->
+        underRoot(() -> {
+          Thread root = Thread.currentThread();
+          Thread untraced =
+              new Thread(completeWhen(promise, () -> parkedOn(root, promise)), "untraced");
+          untraced.start();
+          promise.join();
+          promise.releaseCompleter();
+          untraced.join();
+        }));
 
-    assumeTrue(promise.completerWasHeld(), "the woken root ran the Waiter ahead of the completer");
     assertEquals(
         listOf(edge(0, ROOT, COMPLETE)),
         PROFILING.edgesOfKind(COMPLETE),
         "the root cannot be its own completer, and the real one is not traced: "
             + PROFILING.edges());
+  }
+
+  /**
+   * Runs {@code scenario} on a fresh promise and trace until its completer was held in the hold
+   * dependent, i.e. the woken root ran the Waiter ahead of it. The JDK wake-up races the completer
+   * to that dependent, so an attempt where the root got there first is repeated; the test fails,
+   * never passes vacuously, if no attempt is held.
+   */
+  private void runUntilHeld(HeldScenario scenario) throws Exception {
+    for (int attempt = 0; attempt < MAX_HOLD_ATTEMPTS; attempt++) {
+      PROFILING.reset();
+      HeldPromise promise = new HeldPromise();
+      scenario.run(promise);
+      if (promise.completerWasHeld()) {
+        return;
+      }
+    }
+    fail("the woken root never ran the Waiter ahead of the completer in " + MAX_HOLD_ATTEMPTS);
+  }
+
+  interface HeldScenario {
+    void run(HeldPromise promise) throws Exception;
   }
 
   private void underRoot(Body body) throws Exception {
