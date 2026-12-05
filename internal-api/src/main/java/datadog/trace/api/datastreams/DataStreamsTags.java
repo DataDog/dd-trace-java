@@ -301,6 +301,52 @@ public class DataStreamsTags {
       Boolean hasRoutingKey,
       String kafkaClusterId,
       String partition) {
+    this(
+        BaseHash.getBaseHash(),
+        true,
+        bus,
+        direction,
+        exchange,
+        topic,
+        type,
+        subscription,
+        datasetName,
+        datasetNamespace,
+        isManual,
+        group,
+        consumerGroup,
+        hasRoutingKey,
+        kafkaClusterId,
+        partition);
+  }
+
+  /**
+   * Creates tags hashed from the given base hash, ignoring the thread's service name override. Used
+   * by {@link CachedDataStreamsTags}, whose tags are shared across threads.
+   */
+  static DataStreamsTags createWithBaseHash(String type, Direction direction, long baseHash) {
+    return new DataStreamsTags(
+        baseHash, false, null, direction, null, null, type, null, null, null, null, null, null,
+        null, null, null);
+  }
+
+  private DataStreamsTags(
+      long baseHash,
+      boolean applyServiceNameOverride,
+      String bus,
+      Direction direction,
+      String exchange,
+      String topic,
+      String type,
+      String subscription,
+      String datasetName,
+      String datasetNamespace,
+      Boolean isManual,
+      String group,
+      String consumerGroup,
+      Boolean hasRoutingKey,
+      String kafkaClusterId,
+      String partition) {
     this.bus = bus != null ? BUS_TAG + ":" + bus : null;
     this.directionValue = direction;
     if (direction == Direction.INBOUND) {
@@ -325,9 +371,9 @@ public class DataStreamsTags {
         kafkaClusterId != null ? KAFKA_CLUSTER_ID_TAG + ":" + kafkaClusterId : null;
     this.partition = partition != null ? PARTITION_TAG + ":" + partition : null;
 
-    this.hash = BaseHash.getBaseHash();
+    this.hash = baseHash;
 
-    if (DataStreamsTags.serviceNameOverride != null) {
+    if (applyServiceNameOverride && DataStreamsTags.serviceNameOverride != null) {
       String val = DataStreamsTags.serviceNameOverride.get();
       if (val != null) {
         this.hash = FNV64Hash.continueHash(this.hash, val, FNV64Hash.Version.v1);
