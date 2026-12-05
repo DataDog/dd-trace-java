@@ -41,13 +41,15 @@ import org.openjdk.jmh.infra.Blackhole;
  * </ul>
  *
  * <p>Results per class: JMH's per-operation scores divided by the printed number of classes (6,412
- * with the Spring version on this classpath), 3 forks, {@code -prof gc}; none of them allocates:
+ * with the Spring version on this classpath), 3 forks, {@code -prof gc}; none of them allocates per
+ * class:
  *
  * <pre>
- *                 JDK 17      JDK 8
- *   sieveSmall    974.5 ns    943.2 ns
- *   sieveLarge   1172.9 ns   1117.4 ns
- *   byteSearch   3828.6 ns   4348.7 ns
+ *                    JDK 17      JDK 8
+ *   sieveSmall       799.3 ns    741.6 ns
+ *   sieveLarge      1030.9 ns    873.6 ns
+ *   sievePrefixed   1558.5 ns   1466.4 ns   (5467.9 / 5335.2 ns before prefixes were bucketed)
+ *   byteSearch      3032.6 ns   3299.0 ns
  * </pre>
  */
 @State(Scope.Benchmark)
