@@ -48,6 +48,18 @@ public final class LogicalTaskBridge {
           int.class,
           byte.class);
 
+  // optional: a ddprof without it stamps every edge at the write, so an edge cannot be sent late
+  private static final MethodHandle RECORD_LOGICAL_EDGE_AT =
+      findVirtual(
+          JavaProfiler.class,
+          "recordLogicalEdge",
+          void.class,
+          long.class,
+          int.class,
+          int.class,
+          byte.class,
+          long.class);
+
   // optional: a ddprof that ships only the first CPA hooks lacks them
   private static final MethodHandle SUSPEND_ACTIVE_ROOT =
       findVirtual(JavaProfiler.class, "suspendActiveRoot", void.class);
@@ -124,6 +136,11 @@ public final class LogicalTaskBridge {
     if (!isSupported()) {
       report(MISSING_HOOKS);
     }
+  }
+
+  /** Returns whether the loaded ddprof stamps an edge with the tick it is given. */
+  public boolean isEdgeTickSupported() {
+    return isSupported() && RECORD_LOGICAL_EDGE_AT != null;
   }
 
   /** Returns whether the loaded ddprof records the waits of a task inside a trace context. */
@@ -306,6 +323,24 @@ public final class LogicalTaskBridge {
     }
     try {
       RECORD_LOGICAL_EDGE.invokeExact(profiler, localRootSpanId, fromTaskId, toTaskId, kind);
+    } catch (Throwable t) {
+      onFailure(t);
+    }
+  }
+
+  /**
+   * Records a dependency edge stamped {@code ticks}, a {@code getCurrentTicks()} value; a ddprof
+   * without {@link #isEdgeTickSupported()} stamps it now, and a tick of 0 or less is stamped now.
+   */
+  public void recordLogicalEdge(
+      long localRootSpanId, int fromTaskId, int toTaskId, byte kind, long ticks) {
+    if (!isEdgeTickSupported() || ticks <= 0) {
+      recordLogicalEdge(localRootSpanId, fromTaskId, toTaskId, kind);
+      return;
+    }
+    try {
+      RECORD_LOGICAL_EDGE_AT.invokeExact(
+          profiler, localRootSpanId, fromTaskId, toTaskId, kind, ticks);
     } catch (Throwable t) {
       onFailure(t);
     }

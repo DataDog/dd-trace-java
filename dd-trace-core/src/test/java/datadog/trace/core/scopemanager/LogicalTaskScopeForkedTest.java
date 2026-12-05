@@ -1111,6 +1111,9 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
     final List<TaskEvent> tasks = new ArrayList<>();
     final List<long[]> edges = new ArrayList<>();
     final Map<String, List<Integer>> ids = new ConcurrentHashMap<>();
+    // whether an edge keeps the tick it is written with, as ddprof does; else it is stamped at
+    // write
+    volatile boolean edgeTicks = true;
 
     @Override
     public long currentTicks() {
@@ -1151,6 +1154,21 @@ class LogicalTaskScopeForkedTest extends DDCoreJavaSpecification {
         long localRootSpanId, int fromTaskId, int toTaskId, byte kind) {
       // the last tick read stamps the edge: the native side stamps it at the call
       edges.add(new long[] {localRootSpanId, fromTaskId, toTaskId, kind, ticks.get()});
+    }
+
+    @Override
+    public synchronized void recordLogicalEdge(
+        long localRootSpanId, int fromTaskId, int toTaskId, byte kind, long edgeTick) {
+      if (edgeTicks) {
+        edges.add(new long[] {localRootSpanId, fromTaskId, toTaskId, kind, edgeTick});
+      } else {
+        recordLogicalEdge(localRootSpanId, fromTaskId, toTaskId, kind);
+      }
+    }
+
+    @Override
+    public boolean supportsEdgeTicks() {
+      return edgeTicks;
     }
 
     synchronized List<long[]> edgesInto(int taskId) {

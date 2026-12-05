@@ -407,11 +407,33 @@ abstract class NettyLogicalTaskSupport extends AbstractInstrumentationTest {
     private final AtomicLong ticks = new AtomicLong();
     private final Map<Long, List<Seg>> segments = new HashMap<>();
     private final Map<Long, List<List<Long>>> edges = new HashMap<>();
+    // trace -> target task -> the tick its FORK edge was written with
+    private final Map<Long, Map<Integer, Long>> forkTicks = new HashMap<>();
     private volatile long lastEventNanos = System.nanoTime();
 
     @Override
     public long currentTicks() {
       return ticks.incrementAndGet();
+    }
+
+    @Override
+    public boolean supportsEdgeTicks() {
+      return true;
+    }
+
+    @Override
+    public synchronized void recordLogicalEdge(
+        long localRootSpanId, int fromTaskId, int toTaskId, byte kind, long edgeTicks) {
+      if (kind == FORK) {
+        forkTicks.computeIfAbsent(localRootSpanId, k -> new HashMap<>()).put(toTaskId, edgeTicks);
+      }
+      recordLogicalEdge(localRootSpanId, fromTaskId, toTaskId, kind);
+    }
+
+    /** The tick the FORK edge into {@code to} was written with, 0 if it was written without. */
+    synchronized long forkTick(long trace, int to) {
+      Long tick = forkTicks.getOrDefault(trace, new HashMap<>()).get(to);
+      return tick != null ? tick : 0;
     }
 
     @Override

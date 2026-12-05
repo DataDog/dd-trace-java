@@ -138,6 +138,22 @@ class OkHttpLogicalTaskForkedTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void callWindowFromTheForkToTheCompletionSpansTheServersTime() throws Exception {
+    long trace = underRoot(this::call);
+
+    int callId = sink.remoteCalls(trace).get(0);
+    long fork = sink.edgeTime(trace, ROOT, callId, FORK);
+    long complete = sink.edgeTime(trace, callId, ROOT, COMPLETE);
+    assertTrue(fork > 0 && complete > 0, sink.describe(trace));
+    assertTrue(
+        complete - fork >= MILLISECONDS.toNanos(CALL_MILLIS - 5),
+        "the FORK is stamped at the call's start, not when it closes: window "
+            + (complete - fork)
+            + " ns, "
+            + sink.describe(trace));
+  }
+
+  @Test
   void callOfAnUnsampledTraceGetsNoTask() throws Exception {
     LogicalTasks sampled = LogicalTasks.active();
     LogicalTasks unsampled = new LogicalTasks(sink, 0.0, 5000, SECONDS.toNanos(60));
@@ -271,6 +287,18 @@ class OkHttpLogicalTaskForkedTest extends AbstractInstrumentationTest {
     @Override
     public long currentTicks() {
       return last.updateAndGet(prev -> Math.max(prev + 1, System.nanoTime()));
+    }
+
+    @Override
+    public boolean supportsEdgeTicks() {
+      return true;
+    }
+
+    @Override
+    public synchronized void recordLogicalEdge(
+        long localRootSpanId, int fromTaskId, int toTaskId, byte kind, long edgeTicks) {
+      edges.add(new long[] {localRootSpanId, fromTaskId, toTaskId, kind, edgeTicks});
+      lastEventNanos = System.nanoTime();
     }
 
     @Override
