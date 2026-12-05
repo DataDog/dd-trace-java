@@ -124,6 +124,23 @@ public interface LogicalTaskSink {
   /** Records a dependency edge between two tasks of the same local trace, timestamped now. */
   void recordLogicalEdge(long localRootSpanId, int fromTaskId, int toTaskId, byte kind);
 
+  /**
+   * Records an edge timestamped {@code ticks}, a {@link #currentTicks()} value, for an edge sent
+   * after the moment it happened. A sink that does not {@link #supportsEdgeTicks} stamps it now.
+   */
+  default void recordLogicalEdge(
+      long localRootSpanId, int fromTaskId, int toTaskId, byte kind, long ticks) {
+    recordLogicalEdge(localRootSpanId, fromTaskId, toTaskId, kind);
+  }
+
+  /**
+   * Whether {@link #recordLogicalEdge(long, int, int, byte, long)} keeps the tick it is given. The
+   * tracer sends an edge late only to a sink that does, since a late stamp would shift the edge.
+   */
+  default boolean supportsEdgeTicks() {
+    return false;
+  }
+
   LogicalTaskSink NOOP =
       new LogicalTaskSink() {
         @Override

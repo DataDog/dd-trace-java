@@ -29,11 +29,15 @@ class NettyBoundedCallForkedTest extends NettyLogicalTaskSupport {
   /**
    * Runs a request under a sampled root and a client span with a bounded call; returns the trace.
    */
+  // the tick the bounded call of the last clientCall began at
+  private long callStart;
+
   private long clientCall(boolean overNetty) throws Exception {
     AgentSpan root = startSpan("test", "root.op");
     try (ContextScope ignored = activateSpan(root)) {
       AgentSpan client = startSpan("test", "http.request");
       LogicalTasks.forkClientCall(client, BOUNDED);
+      callStart = LogicalTasks.openClientCall(client).forkTicks();
       try (ContextScope inClient = activateSpan(client)) {
         if (overNetty) {
           get().get(10, SECONDS);
@@ -87,5 +91,9 @@ class NettyBoundedCallForkedTest extends NettyLogicalTaskSupport {
       forked |= e.get(1) == call && e.get(2) == FORK;
     }
     assertTrue(forked, "its FORK edge is sent when it closes: " + sink.describe(trace));
+    assertEquals(
+        callStart,
+        sink.forkTick(trace, call),
+        "stamped with the tick the call began at: " + sink.describe(trace));
   }
 }
