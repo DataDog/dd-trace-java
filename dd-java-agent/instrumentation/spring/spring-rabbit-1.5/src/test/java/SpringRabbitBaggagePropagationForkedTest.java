@@ -1,3 +1,5 @@
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
+import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,8 +34,9 @@ import org.tabletest.junit.TableTest;
 import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.utility.DockerImageName;
 
-@WithConfig(key = "trace.propagation.style", value = "tracecontext,baggage")
+@WithConfig(key = TRACE_PROPAGATION_STYLE, value = "tracecontext,baggage")
 abstract class SpringRabbitBaggagePropagationTest extends AbstractInstrumentationTest {
+  private static final int ASYNC_TIMEOUT_SECONDS = 15;
   private static final String VALUE = "abc 123,+/%é";
   private static final String HEADER = "user.id=abc%20123%2C+/%25%C3%A9";
   private static RabbitMQContainer broker;
@@ -50,7 +53,9 @@ abstract class SpringRabbitBaggagePropagationTest extends AbstractInstrumentatio
 
   @AfterAll
   static void stopBroker() {
-    if (broker != null) broker.stop();
+    if (broker != null) {
+      broker.stop();
+    }
   }
 
   @TableTest({
@@ -80,17 +85,19 @@ abstract class SpringRabbitBaggagePropagationTest extends AbstractInstrumentatio
               message -> {
                 try {
                   assertEquals(VALUE, currentUser());
-                  AgentSpan span = AgentSpan.fromContext(Context.current());
+                  AgentSpan span = AgentSpan.current();
                   assertNotNull(span);
                   assertEquals("amqp.consume", span.getOperationName().toString());
                   template.send(outbound, new Message(message.getBody(), new MessageProperties()));
-                  assertSame(span, AgentSpan.fromContext(Context.current()));
+                  assertSame(span, AgentSpan.current());
                   handled.complete(currentUser());
                 } catch (Throwable failure) {
                   handled.completeExceptionally(failure);
                   throw new IllegalStateException("listener assertion failed", failure);
                 }
-                if (fail) throw new IllegalStateException("handler failure");
+                if (fail) {
+                  throw new IllegalStateException("handler failure");
+                }
               });
       listener.afterPropertiesSet();
       listener.start();
@@ -100,11 +107,13 @@ abstract class SpringRabbitBaggagePropagationTest extends AbstractInstrumentatio
         template.send(inbound, new Message("hello".getBytes(UTF_8), new MessageProperties()));
         assertSame(baggage, Baggage.fromContext(Context.current()));
       } finally {
-        if (parent != null) parent.finish();
+        if (parent != null) {
+          parent.finish();
+        }
       }
-      assertEquals(VALUE, handled.get(15, TimeUnit.SECONDS));
+      assertEquals(VALUE, handled.get(ASYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS));
       AtomicReference<Message> received = new AtomicReference<>();
-      new PollingConditions(15)
+      new PollingConditions(ASYNC_TIMEOUT_SECONDS)
           .delay(0)
           .eventually(() -> {
             received.set(template.receive(outbound));
@@ -112,7 +121,7 @@ abstract class SpringRabbitBaggagePropagationTest extends AbstractInstrumentatio
           });
       assertEquals(
           HEADER, received.get().getMessageProperties().getHeaders().get("baggage").toString());
-      new PollingConditions(15)
+      new PollingConditions(ASYNC_TIMEOUT_SECONDS)
           .delay(0)
           .eventually(() -> {
             assertEquals(
@@ -140,5 +149,5 @@ abstract class SpringRabbitBaggagePropagationTest extends AbstractInstrumentatio
 
 class SpringRabbitBaggagePropagationForkedTest extends SpringRabbitBaggagePropagationTest {}
 
-@WithConfig(key = "legacy.context-manager.enabled", value = "false")
+@WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
 class SpringRabbitBaggageSwapForkedTest extends SpringRabbitBaggagePropagationTest {}
