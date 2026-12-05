@@ -202,7 +202,7 @@ public class StringModuleImpl implements StringModule {
     }
 
     final TaintedObjects taintedObjects = ctx.getTaintedObjects();
-    final RangeBuilder targetRanges = new RangeBuilder();
+    RangeBuilder targetRanges = null;
     int offset = 0;
     for (int item : recipeOffsets) {
       if (item < 0) {
@@ -211,6 +211,9 @@ public class StringModuleImpl implements StringModule {
         final String argument = args[item];
         final Range[] ranges = getRanges(getTainted(taintedObjects, argument));
         if (ranges.length > 0) {
+          if (targetRanges == null) {
+            targetRanges = new RangeBuilder();
+          }
           targetRanges.add(ranges, offset);
           if (targetRanges.isFull()) {
             break;
@@ -219,7 +222,7 @@ public class StringModuleImpl implements StringModule {
         offset += getToStringLength(argument);
       }
     }
-    if (!targetRanges.isEmpty()) {
+    if (targetRanges != null && !targetRanges.isEmpty()) {
       taintedObjects.taint(result, targetRanges.toArray());
     }
   }
@@ -265,13 +268,16 @@ public class StringModuleImpl implements StringModule {
       return;
     }
     final Range[] delimiterRanges = getRanges(getTainted(taintedObjects, delimiter));
-    final RangeBuilder targetRanges = new RangeBuilder();
+    RangeBuilder targetRanges = null;
     int delimiterLength = getToStringLength(delimiter), offset = 0;
     for (int i = 0; i < elements.length; i++) {
       // insert element ranges
       final CharSequence element = elements[i];
       final Range[] ranges = getRanges(getTainted(taintedObjects, element));
       if (ranges.length > 0) {
+        if (targetRanges == null) {
+          targetRanges = new RangeBuilder();
+        }
         targetRanges.add(ranges, offset);
         if (targetRanges.isFull()) {
           break;
@@ -281,14 +287,19 @@ public class StringModuleImpl implements StringModule {
 
       if (i < elements.length - 1) {
         // add delimiter ranges
-        targetRanges.add(delimiterRanges, offset);
-        if (targetRanges.isFull()) {
-          break;
+        if (delimiterRanges.length > 0) {
+          if (targetRanges == null) {
+            targetRanges = new RangeBuilder();
+          }
+          targetRanges.add(delimiterRanges, offset);
+          if (targetRanges.isFull()) {
+            break;
+          }
         }
         offset += delimiterLength;
       }
     }
-    if (!targetRanges.isEmpty()) {
+    if (targetRanges != null && !targetRanges.isEmpty()) {
       taintedObjects.taint(result, targetRanges.toArray());
     }
   }
@@ -500,14 +511,12 @@ public class StringModuleImpl implements StringModule {
       return;
     }
     final TaintedObjects to = ctx.getTaintedObjects();
-    final Deque<Range> formatRanges = new LinkedList<>();
     final TaintedObject formatTainted = to.get(format);
-    if (formatTainted != null) {
-      formatRanges.addAll(Arrays.asList(formatTainted.getRanges()));
-    }
+    final Deque<Range> formatRanges =
+        formatTainted != null ? new LinkedList<>(Arrays.asList(formatTainted.getRanges())) : null;
     // params can appear zero or multiple times in the pattern so the final number of ranges is
     // unknown beforehand
-    final RangeBuilder finalRanges = new RangeBuilder();
+    RangeBuilder finalRanges = formatRanges != null ? new RangeBuilder() : null;
     final Matcher matcher = FORMAT_PATTERN.matcher(format);
     int offset = 0, paramIndex = 0;
     while (matcher.find()) {
@@ -537,21 +546,30 @@ public class StringModuleImpl implements StringModule {
         }
         taintedObject = to.get(parameter);
       }
-      final Ranged placeholderPos = Ranged.build(matcher.start(), placeholder.length());
-      final Range placeholderRange =
-          addFormatTaintedRanges(placeholderPos, offset, formatRanges, finalRanges);
       final Range[] paramRanges = taintedObject == null ? null : taintedObject.getRanges();
-      final int shift = placeholderPos.getStart() + offset;
-      addParameterTaintedRanges(
-          placeholderRange, parameter, formattedValue, shift, paramRanges, finalRanges);
+      if (formatRanges != null || (paramRanges != null && paramRanges.length > 0)) {
+        if (finalRanges == null) {
+          finalRanges = new RangeBuilder();
+        }
+        final Ranged placeholderPos = Ranged.build(matcher.start(), placeholder.length());
+        final Range placeholderRange =
+            formatRanges != null
+                ? addFormatTaintedRanges(placeholderPos, offset, formatRanges, finalRanges)
+                : null;
+        final int shift = placeholderPos.getStart() + offset;
+        addParameterTaintedRanges(
+            placeholderRange, parameter, formattedValue, shift, paramRanges, finalRanges);
+      }
       offset += (formattedValue.length() - placeholder.length());
-      if (finalRanges.isFull()) {
+      if (finalRanges != null && finalRanges.isFull()) {
         break;
       }
     }
-    addFormatTaintedRanges(
-        END, offset, formatRanges, finalRanges); // add remaining ranges from the format
-    if (!finalRanges.isEmpty()) {
+    if (formatRanges != null && finalRanges != null) {
+      addFormatTaintedRanges(
+          END, offset, formatRanges, finalRanges); // add remaining ranges from the format
+    }
+    if (finalRanges != null && !finalRanges.isEmpty()) {
       to.taint(result, finalRanges.toArray());
     }
   }
@@ -608,7 +626,7 @@ public class StringModuleImpl implements StringModule {
     }
     final TaintedObjects to = ctx.getTaintedObjects();
     // since we might join ranges the final number is unknown beforehand
-    final RangeBuilder finalRanges = new RangeBuilder();
+    RangeBuilder finalRanges = null;
     int offset = 0, paramIndex = 0;
     for (final Iterator<String> it = literals.iterator(); it.hasNext(); ) {
       final String literal = it.next();
@@ -618,14 +636,20 @@ public class StringModuleImpl implements StringModule {
         final TaintedObject tainted = to.get(parameter);
         final Range[] parameterRanges = tainted == null ? null : tainted.getRanges();
         final String formatted = String.valueOf(parameter);
-        addParameterTaintedRanges(null, parameter, formatted, offset, parameterRanges, finalRanges);
+        if (parameterRanges != null && parameterRanges.length > 0) {
+          if (finalRanges == null) {
+            finalRanges = new RangeBuilder();
+          }
+          addParameterTaintedRanges(
+              null, parameter, formatted, offset, parameterRanges, finalRanges);
+        }
         offset += formatted.length();
       }
-      if (finalRanges.isFull()) {
+      if (finalRanges != null && finalRanges.isFull()) {
         break;
       }
     }
-    if (!finalRanges.isEmpty()) {
+    if (finalRanges != null && !finalRanges.isEmpty()) {
       to.taint(result, finalRanges.toArray());
     }
   }
