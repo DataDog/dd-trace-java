@@ -4,6 +4,7 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_PARENT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
+import static datadog.trace.instrumentation.netty41.AttributeKeys.HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator.DECORATE;
 
 import datadog.context.Context;
@@ -15,6 +16,7 @@ import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpResponse;
 import io.netty.handler.codec.http.HttpResponseStatus;
+import io.netty.handler.codec.http.LastHttpContent;
 import io.netty.util.Attribute;
 
 @ChannelHandler.Sharable
@@ -27,35 +29,49 @@ public class HttpClientResponseTracingHandler extends ChannelInboundHandlerAdapt
     final Attribute<AgentSpan> parentAttr = ctx.channel().attr(CLIENT_PARENT_ATTRIBUTE_KEY);
     parentAttr.setIfAbsent(noopSpan());
     final AgentSpan parent = parentAttr.get();
-    final Context storedContext = ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).get();
+    final Attribute<Context> contextAttr = ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY);
+    final Context storedContext = contextAttr.get();
     final AgentSpan span = AgentSpan.fromContext(storedContext);
+    final Context callbackContext = storedContext == null ? parent : storedContext.with(parent);
 
-    // Set parent context back to maintain the same functionality as getAndSet(parent)
+    // Response body chunks can arrive after the client span finishes, so retain the parent
+    // context on the channel. Leave untracked channels without stored exchange state.
     if (storedContext != null) {
-      ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).set(storedContext.with(parent));
+      contextAttr.set(callbackContext);
     }
 
+    if (msg instanceof HttpResponse
+        && HttpResponseStatus.SWITCHING_PROTOCOLS.equals(((HttpResponse) msg).status())) {
+      ctx.channel().attr(HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY).set(Boolean.TRUE);
+    }
+    boolean finishSpan = false;
     if (span != null) {
-      final boolean finishSpan =
+      finishSpan =
           msg instanceof HttpResponse
-              && (!HttpResponseStatus.SWITCHING_PROTOCOLS.equals(((HttpResponse) msg).status())
-                  || "websocket"
-                      .equals(((HttpResponse) msg).headers().get(HttpHeaderNames.UPGRADE)));
+              && (((HttpResponse) msg).status().code() >= 200
+                  || (HttpResponseStatus.SWITCHING_PROTOCOLS.equals(((HttpResponse) msg).status())
+                      && "websocket"
+                          .equals(((HttpResponse) msg).headers().get(HttpHeaderNames.UPGRADE))));
       if (finishSpan) {
-        try (final ContextScope scope = activateSpan(span)) {
+        try (final ContextScope scope = storedContext.attach()) {
           DECORATE.onResponse(span, (HttpResponse) msg);
           DECORATE.beforeFinish(span);
           span.finish();
         }
       } else {
-        if (storedContext != null) {
-          ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).set(storedContext);
-        }
+        contextAttr.set(storedContext);
       }
     }
 
-    // We want the callback in the scope of the parent, not the client span
-    try (final ContextScope scope = activateSpan(parent)) {
+    // Clear the completed exchange before callbacks can start the next request.
+    // The attached scope keeps this response's context active during delivery.
+    try (final ContextScope scope = callbackContext.attach()) {
+      if (msg instanceof LastHttpContent
+          && (finishSpan || span == parent)
+          && !ctx.channel().hasAttr(HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY)) {
+        contextAttr.set(null);
+        parentAttr.set(null);
+      }
       ctx.fireChannelRead(msg);
     }
   }

@@ -56,7 +56,13 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
     ContextScope parentScope = null;
     final ContextContinuation continuation = takeConnectParentContinuation(ctx);
     if (continuation != null) {
-      parentScope = continuation.resume();
+      // Only use the context from connection setup when we don't have an active context.
+      // Otherwise, prefer the current context and release the unused continuation.
+      if (Context.current() == Context.root()) {
+        parentScope = continuation.resume();
+      } else {
+        continuation.release();
+      }
     }
 
     final HttpRequest request = (HttpRequest) msg;
