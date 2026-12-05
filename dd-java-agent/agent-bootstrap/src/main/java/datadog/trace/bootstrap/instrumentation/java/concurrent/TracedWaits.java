@@ -17,6 +17,9 @@ public final class TracedWaits {
   /** Waits shorter than this are lock handoffs, which the profiler does not record either. */
   static final long MIN_WAIT_NANOS = 1_000_000L;
 
+  /** {@link Wait#timeoutNanos} of a wait that nothing but a wake can end. */
+  static final long NO_TIMEOUT = Long.MAX_VALUE;
+
   private TracedWaits() {}
 
   /** The task a thread waits in, and when it started to wait. */
@@ -24,17 +27,29 @@ public final class TracedWaits {
     final int taskId;
     final long localRootSpanId;
     final long startNanos;
+    // how long a timed park lasts at most; NO_TIMEOUT for a wait that only a wake ends
+    final long timeoutNanos;
     // the trace whose budget the TaskBlock spends; null only for a test wait, which spends none
     final LogicalTraceState trace;
 
     Wait(int taskId, long localRootSpanId, long startNanos) {
-      this(taskId, localRootSpanId, startNanos, null);
+      this(taskId, localRootSpanId, startNanos, NO_TIMEOUT, null);
     }
 
-    Wait(int taskId, long localRootSpanId, long startNanos, LogicalTraceState trace) {
+    Wait(int taskId, long localRootSpanId, long startNanos, long timeoutNanos) {
+      this(taskId, localRootSpanId, startNanos, timeoutNanos, null);
+    }
+
+    Wait(
+        int taskId,
+        long localRootSpanId,
+        long startNanos,
+        long timeoutNanos,
+        LogicalTraceState trace) {
       this.taskId = taskId;
       this.localRootSpanId = localRootSpanId;
       this.startNanos = startNanos;
+      this.timeoutNanos = timeoutNanos;
       this.trace = trace;
     }
   }
@@ -46,10 +61,21 @@ public final class TracedWaits {
    *     with a recorded id, or the profiler does not take traced waits
    */
   public static Wait enter() {
-    return LogicalTasks.mayRunSampledTask() ? enter(AgentTracer.get().getProfilingContext()) : null;
+    return enter(NO_TIMEOUT);
+  }
+
+  /** Like {@link #enter()} for a wait that ends on its own after {@code timeoutNanos}. */
+  public static Wait enter(long timeoutNanos) {
+    return LogicalTasks.mayRunSampledTask()
+        ? enter(AgentTracer.get().getProfilingContext(), timeoutNanos)
+        : null;
   }
 
   static Wait enter(ProfilingContextIntegration profiling) {
+    return enter(profiling, NO_TIMEOUT);
+  }
+
+  static Wait enter(ProfilingContextIntegration profiling, long timeoutNanos) {
     if (profiling == null
         || !LogicalTasks.mayRunSampledTask()
         || !profiling.isTracedTaskBlockEnabled()) {
@@ -61,7 +87,7 @@ public final class TracedWaits {
       return null; // a pending task has no id yet: the backend could not join the wait
     }
     LogicalTraceState trace = task.trace();
-    return new Wait(taskId, trace.localRootSpanId, System.nanoTime(), trace);
+    return new Wait(taskId, trace.localRootSpanId, System.nanoTime(), timeoutNanos, trace);
   }
 
   /** Ends a wait that nothing is known to have ended: {@link #exit(Wait, int, long, Unblocker)}. */
@@ -92,10 +118,27 @@ public final class TracedWaits {
       int state,
       long blocker,
       Unblocker unblocker) {
+    exit(profiling, wait, state, blocker, unblocker, System.nanoTime());
+  }
+
+  /**
+   * As {@link #exit(Wait, int, long, Unblocker)} for a wait that ended at {@code endNanos}; an
+   * unblocker whose unpark came after that, or after a timeout, is not the wake that ended it.
+   */
+  static void exit(
+      ProfilingContextIntegration profiling,
+      Wait wait,
+      int state,
+      long blocker,
+      Unblocker unblocker,
+      long endNanos) {
     if (wait == null || profiling == null) {
       return;
     }
-    long elapsed = System.nanoTime() - wait.startNanos;
+    if (unblocker != null && !unblocker.couldHaveEnded(wait, endNanos)) {
+      unblocker = null;
+    }
+    long elapsed = endNanos - wait.startNanos;
     if (elapsed < MIN_WAIT_NANOS) {
       return;
     }
@@ -126,11 +169,27 @@ public final class TracedWaits {
     final long spanId;
     final long localRootSpanId;
     final int taskId;
+    // System.nanoTime() when the unparker called unpark
+    final long atNanos;
 
     Unblocker(long spanId, long localRootSpanId, int taskId) {
+      this(spanId, localRootSpanId, taskId, System.nanoTime());
+    }
+
+    Unblocker(long spanId, long localRootSpanId, int taskId, long atNanos) {
       this.spanId = spanId;
       this.localRootSpanId = localRootSpanId;
       this.taskId = taskId;
+      this.atNanos = atNanos;
+    }
+
+    /**
+     * Whether the unpark came no later than the wait's end and before a timed park would have timed
+     * out; otherwise the wait ended on its own and the unparker only raced its exit.
+     */
+    boolean couldHaveEnded(Wait wait, long endNanos) {
+      // differences, not comparisons: System.nanoTime() values may wrap
+      return atNanos - endNanos <= 0 && atNanos - wait.startNanos < wait.timeoutNanos;
     }
 
     /** The calling thread's sampled task as an unblocker, or {@code null} when it runs none. */

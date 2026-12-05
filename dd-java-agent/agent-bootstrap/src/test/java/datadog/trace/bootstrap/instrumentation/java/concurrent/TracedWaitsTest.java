@@ -4,7 +4,9 @@ package datadog.trace.bootstrap.instrumentation.java.concurrent;
 import static datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration.TRACED_WAIT_PARK;
 import static datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration.TRACED_WAIT_SLEEP;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
@@ -139,5 +141,122 @@ class TracedWaitsTest {
   @Test
   void aMissingIntegrationStartsNoWait() {
     assertNull(TracedWaits.enter(null));
+  }
+
+  private static final long MS = TimeUnit.MILLISECONDS.toNanos(1);
+
+  private void exitAt(TracedWaits.Wait wait, TracedWaits.Unblocker unblocker, long endNanos) {
+    TracedWaits.exit(profiling, wait, TRACED_WAIT_PARK, BLOCKER, unblocker, endNanos);
+  }
+
+  private void verifyLinked(long spanId, int unblockingTaskId) {
+    verify(profiling)
+        .recordTracedTaskBlock(
+            org.mockito.ArgumentMatchers.eq(TRACED_WAIT_PARK),
+            anyLong(),
+            org.mockito.ArgumentMatchers.eq(BLOCKER),
+            org.mockito.ArgumentMatchers.eq(spanId),
+            org.mockito.ArgumentMatchers.eq(3),
+            org.mockito.ArgumentMatchers.eq(unblockingTaskId));
+  }
+
+  @Test
+  void anUnparkAtTheEndOfTheWaitStillEndedIt() {
+    long start = 1_000L * MS;
+    exitAt(
+        new TracedWaits.Wait(3, ROOT, start),
+        new TracedWaits.Unblocker(9L, ROOT, 2, start + 50 * MS),
+        start + 50 * MS);
+
+    verifyLinked(9L, 2);
+  }
+
+  @Test
+  void anUnparkAfterTheWaitEndedNamesNoUnblocker() {
+    long start = 1_000L * MS;
+    exitAt(
+        new TracedWaits.Wait(3, ROOT, start),
+        new TracedWaits.Unblocker(9L, ROOT, 2, start + 50 * MS + 1),
+        start + 50 * MS);
+
+    verifyLinked(0L, 0);
+  }
+
+  @Test
+  void anUnparkAtTheTimeoutOfATimedParkDoesNotEndIt() {
+    long start = 1_000L * MS;
+    long timeout = 40 * MS;
+    exitAt(
+        new TracedWaits.Wait(3, ROOT, start, timeout),
+        new TracedWaits.Unblocker(9L, ROOT, 2, start + timeout),
+        start + 50 * MS);
+
+    verifyLinked(0L, 0);
+  }
+
+  @Test
+  void anUnparkJustBeforeTheTimeoutOfATimedParkEndedIt() {
+    long start = 1_000L * MS;
+    long timeout = 40 * MS;
+    exitAt(
+        new TracedWaits.Wait(3, ROOT, start, timeout),
+        new TracedWaits.Unblocker(9L, ROOT, 2, start + timeout - 1),
+        start + 50 * MS);
+
+    verifyLinked(9L, 2);
+  }
+
+  @Test
+  void aParkWithNoTimeoutIsEndedByAnUnparkHoursLater() {
+    long start = 1_000L * MS;
+    long hours = TimeUnit.HOURS.toNanos(5);
+    exitAt(
+        new TracedWaits.Wait(3, ROOT, start),
+        new TracedWaits.Unblocker(9L, ROOT, 2, start + hours),
+        start + hours);
+
+    verifyLinked(9L, 2);
+  }
+
+  @Test
+  void theOrderOfTimestampsSurvivesTheWrapOfNanoTime() {
+    long start = Long.MAX_VALUE - 10 * MS;
+    // start + 5 ms and start + 20 ms wrap to negative values
+    exitAt(
+        new TracedWaits.Wait(3, ROOT, start, 40 * MS),
+        new TracedWaits.Unblocker(9L, ROOT, 2, start + 5 * MS),
+        start + 20 * MS);
+    exitAt(
+        new TracedWaits.Wait(3, ROOT, start, 40 * MS),
+        new TracedWaits.Unblocker(9L, ROOT, 2, start + 30 * MS),
+        start + 20 * MS);
+
+    verify(profiling, org.mockito.Mockito.times(1))
+        .recordTracedTaskBlock(
+            anyInt(),
+            anyLong(),
+            anyLong(),
+            org.mockito.ArgumentMatchers.eq(9L),
+            anyInt(),
+            org.mockito.ArgumentMatchers.eq(2));
+    verify(profiling, org.mockito.Mockito.times(1))
+        .recordTracedTaskBlock(
+            anyInt(),
+            anyLong(),
+            anyLong(),
+            org.mockito.ArgumentMatchers.eq(0L),
+            anyInt(),
+            org.mockito.ArgumentMatchers.eq(0));
+  }
+
+  @Test
+  void anUnblockerCouldHaveEndedAWaitOnlyBeforeItsEndAndTimeout() {
+    TracedWaits.Wait timed = new TracedWaits.Wait(3, ROOT, 0L, 10L);
+
+    assertTrue(new TracedWaits.Unblocker(1L, ROOT, 2, 9L).couldHaveEnded(timed, 20L));
+    assertFalse(new TracedWaits.Unblocker(1L, ROOT, 2, 10L).couldHaveEnded(timed, 20L));
+    assertFalse(
+        new TracedWaits.Unblocker(1L, ROOT, 2, 21L)
+            .couldHaveEnded(new TracedWaits.Wait(3, ROOT, 0L), 20L));
   }
 }

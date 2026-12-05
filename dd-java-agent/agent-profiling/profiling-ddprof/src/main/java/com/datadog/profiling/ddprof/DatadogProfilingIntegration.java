@@ -121,6 +121,11 @@ public class DatadogProfilingIntegration implements ProfilingContextIntegration 
   }
 
   @Override
+  public void unparkStateRefused() {
+    DDPROF.unparkStateRefused();
+  }
+
+  @Override
   public long beginTaskBlock() {
     return DDPROF.beginTaskBlock();
   }
