@@ -57,6 +57,7 @@ import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.api.profiling.TaskBlockInstrumentationConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.api.TaskWrapper;
 import datadog.trace.util.Strings;
 import datadog.trace.util.TempLocationManager;
@@ -267,6 +268,10 @@ public final class DatadogProfiler {
         isCpaEnabled(configProvider)
             && TaskBlockInstrumentationConfig.isTracedWaitsEnabled(Config.get());
     this.ownedTaskBlockHooksEnabled = ownedTaskBlock || !tracedTaskBlockEnabled;
+    if (tracedTaskBlockEnabled) {
+      // monitor and Object.wait waits are timed by the profiler; each spends a trace budget slot
+      cpaBridge.setCpaWaitAdmission(LogicalTasks::admitNativeWait);
+    }
     if (ownedTaskBlock) {
       taskBlockBridge.reportIfUnsupported();
     }
