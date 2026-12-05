@@ -208,6 +208,19 @@ class JsonReaderTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"nope", "nul", "n", "NULL", "[nope]", "{\"key\":nope}"})
+  void testInvalidNullValue(String json) {
+    assertThrows(
+        IOException.class,
+        () -> {
+          try (JsonReader reader = new JsonReader(json)) {
+            reader.nextValue();
+          }
+        },
+        "Failed to detect invalid null value");
+  }
+
   @Test
   void testReadBoolean() {
     assertDoesNotThrow(
@@ -240,7 +253,8 @@ class JsonReaderTest {
 
   @Test
   void testStringEscaping() {
-    String json = "[\"\\\"\",\"\\\\\",\"\\/\",\"\\b\",\"\\f\",\"\\n\",\"\\r\",\"\\t\",\"\\u00C9\"]";
+    String json =
+        "[\"\\\"\",\"\\\\\",\"\\/\",\"\\b\",\"\\f\",\"\\n\",\"\\r\",\"\\t\",\"\\u00C9\",\"\\u00e9\"]";
     try (JsonReader reader = new JsonReader(json)) {
       reader.beginArray();
       assertEquals("\"", reader.nextString());
@@ -252,10 +266,114 @@ class JsonReaderTest {
       assertEquals("\r", reader.nextString());
       assertEquals("\t", reader.nextString());
       assertEquals("É", reader.nextString());
+      assertEquals("é", reader.nextString());
       reader.endArray();
     } catch (IOException e) {
       fail("Failed to read escaped JSON strings", e);
     }
+  }
+
+  @Test
+  void testSkipValue() {
+    String json =
+        "{\"a\":{\"b\":[1,-2.5e3,true,false,null,\"x\\\"y\\\\\",{\"c\":\"\\u00C9\"}],\"d\":{}},\"e\":[],\"f\":\"z\",\"g\":\"kept\"}";
+    try (JsonReader reader = new JsonReader(json)) {
+      reader.beginObject();
+      assertEquals("a", reader.nextName());
+      reader.skipValue();
+      assertEquals("e", reader.nextName());
+      reader.skipValue();
+      assertEquals("f", reader.nextName());
+      reader.skipValue();
+      assertEquals("g", reader.nextName());
+      assertEquals("kept", reader.nextString());
+      assertNull(reader.nextName());
+      reader.endObject();
+    } catch (IOException e) {
+      fail("Failed to skip JSON values", e);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "\"bar\"",
+        "\"\"",
+        "\"\\\"\\\\\\/\\b\\f\\n\\r\\t\"",
+        "\"\\u00C9\\u00e9\"",
+        "\"]}\"",
+        "0",
+        "-1",
+        "3456789123",
+        "3.142",
+        "-2.5e3",
+        "1E+2",
+        "true",
+        "false",
+        "null",
+        "{}",
+        "[]",
+        "{\"a\":1}",
+        "[1,[2,[3]]]",
+        "{\"a\":{\"b\":[{},\"]\"]}}",
+        " \n { \"a\" : [ 1 , 2 ] } "
+      })
+  void testSkipValidValue(String value) {
+    assertDoesNotThrow(() -> readValue(value), "Invalid test value");
+    String json = "[" + value + ",\"next\"]";
+    try (JsonReader reader = new JsonReader(json)) {
+      reader.beginArray();
+      reader.skipValue();
+      assertEquals("next", reader.nextString());
+      assertFalse(reader.hasNext());
+      reader.endArray();
+    } catch (IOException e) {
+      fail("Failed to skip JSON value " + value, e);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "",
+        "}",
+        "]",
+        // strings
+        "\"unterminated",
+        "\"\\x\"",
+        "\"\\u12\"",
+        "\"\\u+0C9\"",
+        "\"\\uGHIJ\"",
+        "\"\\u\uFF10\uFF10C9\"",
+        "\"a\u0001b\"",
+        // literals
+        "nope",
+        "nul",
+        "tru",
+        "fals",
+        // numbers
+        "-",
+        "1.",
+        "1e",
+        // objects and arrays
+        "{",
+        "[",
+        "[1,",
+        "[1,]",
+        "[1,,2]",
+        "{\"a\":1,,\"b\":2}",
+        "{1:2}",
+        "{\"a\"}",
+        "{\"a\":}",
+        "{\"a\":nope}",
+        "{\"a\":[1,2}",
+        "{\"a\":{\"b\":1]}",
+        "[\"\\x\"]"
+      })
+  void testSkipInvalidValue(String json) {
+    assertThrows(IOException.class, () -> readValue(json), "Invalid test value");
+    assertThrows(
+        IOException.class, () -> skipValue(json), "Failed to detect invalid JSON while skipping");
   }
 
   @ParameterizedTest
@@ -270,7 +388,11 @@ class JsonReaderTest {
         "3.142",
         "{}",
         "[]",
-        "\"\\uGHIJ\""
+        "\"\\uGHIJ\"",
+        "\"\\u12\"",
+        "\"\\u+0C9\"",
+        "\"\\u-0C9\"",
+        "\"\\u\uFF10\uFF10C9\""
       })
   void testInvalidString(String json) {
     assertThrows(
@@ -359,6 +481,18 @@ class JsonReaderTest {
   @Test
   void testConstructor() {
     assertThrows(IllegalArgumentException.class, () -> new JsonReader(null, false).close());
+  }
+
+  private Object readValue(String json) throws IOException {
+    try (JsonReader reader = new JsonReader(json)) {
+      return reader.nextValue();
+    }
+  }
+
+  private void skipValue(String json) throws IOException {
+    try (JsonReader reader = new JsonReader(json)) {
+      reader.skipValue();
+    }
   }
 
   private boolean readBoolean(String json) throws IOException {
