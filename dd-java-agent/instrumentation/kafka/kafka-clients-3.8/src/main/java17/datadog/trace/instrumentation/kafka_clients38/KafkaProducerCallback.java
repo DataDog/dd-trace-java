@@ -53,11 +53,7 @@ public class KafkaProducerCallback implements Callback {
     PRODUCER_DECORATE.beforeFinish(span);
     span.finish();
     if (callback != null) {
-      if (parent != null) {
-        try (final ContextScope scope = parent.attach()) {
-          callback.onCompletion(metadata, exception);
-        }
-      } else {
+      try (final ContextScope scope = parent.attach()) {
         callback.onCompletion(metadata, exception);
       }
     }
