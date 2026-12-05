@@ -6,9 +6,9 @@ import static datadog.trace.api.datastreams.DataStreamsContext.fromTagsWithoutCh
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.DSM_CONCERN;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.TIME_IN_QUEUE_ENABLED;
 import static datadog.trace.instrumentation.kafka_common.StreamingContext.STREAMING_CONTEXT;
 
@@ -33,8 +33,8 @@ public class ProducerContextPropagationAdvice {
   public static void onEnter(
       @Advice.FieldValue("metadata") Metadata metadata,
       @Advice.Argument(value = 0, readOnly = false) ProducerRecord record) {
-    AgentSpan span = activeSpan();
-    Context context = span != null && !span.isValid() ? span : currentContext();
+    Context context = currentContext();
+    AgentSpan span = spanFromContext(context);
     MetadataState metadataState =
         InstrumentationContext.get(Metadata.class, MetadataState.class).get(metadata);
     String clusterId = metadataState != null ? metadataState.clusterId : null;
@@ -50,7 +50,9 @@ public class ProducerContextPropagationAdvice {
             ? create("kafka", OUTBOUND, record.topic(), null, clusterId)
             : null;
     try {
-      defaultPropagator().inject(context, record.headers(), setter);
+      // Use the invalid span alone to suppress caller baggage while preserving any DSM pathway.
+      defaultPropagator()
+          .inject(span != null && !span.isValid() ? span : context, record.headers(), setter);
       if (tags != null
           && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
               || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
@@ -72,7 +74,8 @@ public class ProducerContextPropagationAdvice {
               record.value(),
               record.headers());
 
-      defaultPropagator().inject(context, record.headers(), setter);
+      defaultPropagator()
+          .inject(span != null && !span.isValid() ? span : context, record.headers(), setter);
       if (tags != null
           && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
               || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
