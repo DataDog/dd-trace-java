@@ -1,3 +1,7 @@
+import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_ENABLED;
+import static datadog.trace.api.config.TraceInstrumentationConfig.RABBIT_PROPAGATION_DISABLED_EXCHANGES;
+import static datadog.trace.api.config.TraceInstrumentationConfig.RABBIT_PROPAGATION_DISABLED_QUEUES;
+import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
 import static datadog.trace.api.datastreams.PathwayContext.PROPAGATION_KEY_BASE64;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.singletonMap;
@@ -38,8 +42,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.utility.DockerImageName;
 
-@WithConfig(key = "trace.propagation.style", value = "tracecontext,baggage")
+@WithConfig(key = TRACE_PROPAGATION_STYLE, value = "tracecontext,baggage")
 abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTest {
+  private static final int ASYNC_TIMEOUT_SECONDS = 15;
   private static final String VALUE = "abc 123,+/%é";
   private static final String HEADER = "user.id=abc%20123%2C+/%25%C3%A9";
   private static final String DISABLED_QUEUE = "rabbitmq-baggage-disabled";
@@ -60,7 +65,9 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
 
   @AfterAll
   static void stopBroker() {
-    if (broker != null) broker.stop();
+    if (broker != null) {
+      broker.stop();
+    }
   }
 
   @BeforeEach
@@ -75,9 +82,13 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
   @AfterEach
   void closeConnection() throws Exception {
     try {
-      if (channel != null && channel.isOpen()) channel.close();
+      if (channel != null && channel.isOpen()) {
+        channel.close();
+      }
     } finally {
-      if (connection != null && connection.isOpen()) connection.close();
+      if (connection != null && connection.isOpen()) {
+        connection.close();
+      }
     }
   }
 
@@ -98,10 +109,10 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
             try {
               assertEquals(VALUE, currentUser());
               assertEquals(HEADER, properties.getHeaders().get("baggage").toString());
-              AgentSpan received = AgentSpan.fromContext(Context.current());
+              AgentSpan received = AgentSpan.current();
               assertNotNull(received);
               channel.basicPublish("", outbound, null, body);
-              assertSame(received, AgentSpan.fromContext(Context.current()));
+              assertSame(received, AgentSpan.current());
               handled.complete(currentUser());
             } catch (Throwable failure) {
               handled.completeExceptionally(failure);
@@ -119,11 +130,13 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
     try (ContextScope ignored = Context.root().with(baggage).with(parent).attach()) {
       channel.basicPublish("", inbound, original, "hello".getBytes(UTF_8));
       assertSame(baggage, Baggage.fromContext(Context.current()));
-      assertSame(parent, AgentSpan.fromContext(Context.current()));
+      assertSame(parent, AgentSpan.current());
     } finally {
-      if (parent != null) parent.finish();
+      if (parent != null) {
+        parent.finish();
+      }
     }
-    assertEquals(VALUE, handled.get(15, TimeUnit.SECONDS));
+    assertEquals(VALUE, handled.get(ASYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS));
     assertEquals(singletonMap("application", "kept"), original.getHeaders());
     GetResponse response = receive(outbound);
     assertEquals("hello", new String(response.getBody(), UTF_8));
@@ -141,14 +154,14 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
   }
 
   @Test
-  @WithConfig(key = "rabbit.propagation.disabled.queues", value = DISABLED_QUEUE)
+  @WithConfig(key = RABBIT_PROPAGATION_DISABLED_QUEUES, value = DISABLED_QUEUE)
   void disabledQueueDoesNotInjectBaggage() throws Exception {
     channel.queueDeclare(DISABLED_QUEUE, false, true, true, null);
     assertBaggageNotInjected("", DISABLED_QUEUE);
   }
 
   @Test
-  @WithConfig(key = "rabbit.propagation.disabled.exchanges", value = DISABLED_EXCHANGE)
+  @WithConfig(key = RABBIT_PROPAGATION_DISABLED_EXCHANGES, value = DISABLED_EXCHANGE)
   void disabledExchangeDoesNotInjectBaggage() throws Exception {
     String queue = channel.queueDeclare().getQueue();
     channel.exchangeDeclare(DISABLED_EXCHANGE, "direct", false, true, null);
@@ -168,7 +181,7 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
 
   private GetResponse receive(String queue) {
     AtomicReference<GetResponse> response = new AtomicReference<>();
-    new PollingConditions(15)
+    new PollingConditions(ASYNC_TIMEOUT_SECONDS)
         .delay(0)
         .eventually(() -> {
           response.set(channel.basicGet(queue, true));
@@ -185,6 +198,6 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
 
 class RabbitMQBaggagePropagationForkedTest extends RabbitMQBaggagePropagationTest {}
 
-@WithConfig(key = "data.streams.enabled", value = "true")
+@WithConfig(key = DATA_STREAMS_ENABLED, value = "true")
 @WithConfig(key = "rabbitmq.time-in-queue.enabled", value = "true")
 class RabbitMQBaggageDataStreamsForkedTest extends RabbitMQBaggagePropagationTest {}
