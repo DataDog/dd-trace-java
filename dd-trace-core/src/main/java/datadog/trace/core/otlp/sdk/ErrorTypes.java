@@ -10,6 +10,9 @@ import java.net.SocketTimeoutException;
 final class ErrorTypes {
   static final String TIMEOUT = "timeout";
 
+  /** Items an OTLP receiver rejected in a partial success. */
+  static final String REJECTED = "rejected";
+
   /** Defensive fallback: current senders always report a status code or an exception. */
   static final String OTHER = "_OTHER";
 

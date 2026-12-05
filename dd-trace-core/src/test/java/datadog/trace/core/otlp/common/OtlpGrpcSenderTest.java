@@ -27,6 +27,7 @@ import okhttp3.ResponseBody;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
+import okio.Buffer;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.tabletest.junit.TableTest;
@@ -160,6 +161,54 @@ class OtlpGrpcSenderTest {
     assertFalse(response.success());
     IOException error = assertInstanceOf(IOException.class, response.exception().orElse(null));
     assertEquals("gRPC status 16: bad api key", error.getMessage());
+  }
+
+  @Test
+  void partialSuccessCarriesTheRejectedCount() {
+    byte[] body =
+        OtlpPartialSuccessTest.grpcFrame(
+            0, OtlpPartialSuccessTest.protoResponse(4, "log records too large"));
+
+    RemoteApi.Response result = sendWithBody(body);
+
+    assertTrue(result.success());
+    assertEquals(200, result.status().getAsInt());
+    assertEquals(4, result.rejected());
+  }
+
+  @Test
+  void partialSuccessIsReadOverHttp2() throws Exception {
+    MockResponse partial =
+        new MockResponse()
+            .setResponseCode(200)
+            .addHeader("content-type", "application/grpc")
+            .setBody(
+                new Buffer()
+                    .write(
+                        OtlpPartialSuccessTest.grpcFrame(
+                            0, OtlpPartialSuccessTest.protoResponse(2, "spans rejected"))));
+
+    RemoteApi.Response response = sendOverHttp2(partial);
+
+    assertTrue(response.success());
+    assertEquals(2, response.rejected());
+  }
+
+  /** Sends a payload, answering it with a gRPC OK response with the given body. */
+  private static RemoteApi.Response sendWithBody(byte[] body) {
+    OtlpGrpcSender sender = sender("http://localhost:4317");
+    try (MockedStatic<OkHttpUtils> okHttpUtils = mockStatic(OkHttpUtils.class)) {
+      okHttpUtils
+          .when(() -> OkHttpUtils.sendWithRetries(any(), any(), any()))
+          .thenAnswer(invocation ->
+              grpcResponse(invocation.getArgument(2), 200, null, null, "application/grpc")
+                  .newBuilder()
+                  .body(ResponseBody.create(MediaType.get("application/grpc"), body))
+                  .build());
+      return sender.send(payload());
+    } finally {
+      sender.shutdown();
+    }
   }
 
   /** Sends a payload, answering it with the given (mocked) response. */

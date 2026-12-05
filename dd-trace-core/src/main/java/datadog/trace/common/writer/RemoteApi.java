@@ -130,6 +130,9 @@ public abstract class RemoteApi {
    *
    * <p>NOTE: A successful communication may still contain an exception if there was a problem
    * parsing the response from the Datadog agent.
+   *
+   * <p>An OTLP export can partially succeed: the request is accepted, so the Response is
+   * successful, but the receiver rejected {@link #rejected()} of its items.
    */
   public static final class Response {
     /** Factory method for a successful request with a trivial response body */
@@ -162,17 +165,36 @@ public abstract class RemoteApi {
       return new Response(false, null, exception, null);
     }
 
+    /**
+     * Factory method for an OTLP partial success: the request succeeded, but the receiver rejected
+     * {@code rejected} items.
+     */
+    public static Response partialSuccess(final int status, final long rejected) {
+      return new Response(true, status, null, null, rejected);
+    }
+
     private final boolean success;
     private final Integer status;
     private final Throwable exception;
     private final String response;
+    private final long rejected;
 
     private Response(
         final boolean success, final Integer status, final Throwable exception, String response) {
+      this(success, status, exception, response, 0);
+    }
+
+    private Response(
+        final boolean success,
+        final Integer status,
+        final Throwable exception,
+        String response,
+        final long rejected) {
       this.success = success;
       this.status = status;
       this.exception = exception;
       this.response = response;
+      this.rejected = rejected;
     }
 
     public boolean success() {
@@ -189,6 +211,14 @@ public abstract class RemoteApi {
 
     public String response() {
       return response;
+    }
+
+    /**
+     * The number of items the receiver rejected in an OTLP partial success, as reported (not
+     * bounded by the number of items sent); 0 otherwise.
+     */
+    public long rejected() {
+      return rejected;
     }
   }
 }
