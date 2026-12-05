@@ -91,7 +91,7 @@ final class TypeOutline extends WithName {
    * Visits fields with a single flyweight outline, if they haven't been adapted yet; returns false
    * when the caller should use {@link #getDeclaredFields()} instead.
    */
-  boolean visitPendingFields(BitSet matcherIds, BitSet memo, OutlineMembers.Visitor visitor) {
+  boolean visitPendingFields(BitSet memo, OutlineMembers.Visitor visitor) {
     ClassOutline outline = pendingMembers;
     if (outline == null || members != null) {
       return false;
@@ -99,9 +99,9 @@ final class TypeOutline extends WithName {
     datadog.instrument.classmatch.FieldOutline[] fields = outline.fields;
     if (fields.length > 0) {
       FieldOutline flyweight = new FieldOutline(this, fields[0]);
-      visitor.visit(matcherIds, flyweight, memo);
+      visitor.visit(flyweight, memo);
       for (int i = 1; i < fields.length; i++) {
-        visitor.visit(matcherIds, flyweight.point(fields[i]), memo);
+        visitor.visit(flyweight.point(fields[i]), memo);
       }
     }
     return true;
@@ -111,7 +111,7 @@ final class TypeOutline extends WithName {
    * Visits methods with a single flyweight outline, if they haven't been adapted yet; returns false
    * when the caller should use {@link #getDeclaredMethods()} instead.
    */
-  boolean visitPendingMethods(BitSet matcherIds, BitSet memo, OutlineMembers.Visitor visitor) {
+  boolean visitPendingMethods(BitSet memo, OutlineMembers.Visitor visitor) {
     ClassOutline outline = pendingMembers;
     if (outline == null || members != null) {
       return false;
@@ -119,9 +119,9 @@ final class TypeOutline extends WithName {
     datadog.instrument.classmatch.MethodOutline[] methods = outline.methods;
     if (methods.length > 0) {
       MethodOutline flyweight = new MethodOutline(this, methods[0]);
-      visitor.visit(matcherIds, flyweight, memo);
+      visitor.visit(flyweight, memo);
       for (int i = 1; i < methods.length; i++) {
-        visitor.visit(matcherIds, flyweight.point(methods[i]), memo);
+        visitor.visit(flyweight.point(methods[i]), memo);
       }
     }
     return true;

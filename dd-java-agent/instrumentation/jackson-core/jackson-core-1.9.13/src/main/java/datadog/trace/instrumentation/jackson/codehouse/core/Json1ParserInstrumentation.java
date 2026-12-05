@@ -2,9 +2,9 @@ package datadog.trace.instrumentation.jackson.codehouse.core;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresMethod;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.methodNamed;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedNoneOf;
-import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
@@ -56,7 +56,7 @@ public class Json1ParserInstrumentation extends InstrumenterModule.Iast
     return extendsClass(
             named(hierarchyMarkerType())
                 .and(namedNoneOf("org.codehaus.jackson.impl.JsonParserMinimalBase")))
-        .and(declaresMethod(namedOneOf("getText", "getCurrentName")));
+        .and(declaresMethod(methodNamed("getText", "getCurrentName")));
   }
 
   @Override

@@ -3,6 +3,7 @@ package datadog.trace.instrumentation.java.completablefuture;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.concreteClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresField;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.field;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
@@ -66,10 +67,10 @@ public class CompletableFutureUniCompletionInstrumentation
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
-        isConstructor().and(isDeclaredBy(declaresField(named("fn")))),
+        isConstructor().and(isDeclaredBy(declaresField(field("fn")))),
         ADVICE_BASE + "UniCallbackConstructor");
     transformer.applyAdvice(
-        isConstructor().and(isDeclaredBy(not(declaresField(named("fn"))))),
+        isConstructor().and(isDeclaredBy(not(declaresField(field("fn"))))),
         ADVICE_BASE + "UniConstructor");
   }
 }

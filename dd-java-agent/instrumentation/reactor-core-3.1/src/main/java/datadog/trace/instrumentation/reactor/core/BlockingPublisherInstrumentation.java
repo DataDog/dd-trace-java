@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.reactor.core;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresMethod;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.hasSuperType;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.method;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -37,7 +38,7 @@ public class BlockingPublisherInstrumentation
 
   @Override
   public ElementMatcher<TypeDescription> structureMatcher() {
-    return declaresMethod(isMethod().and(nameStartsWith("block")));
+    return declaresMethod(method("block*"));
   }
 
   @Override

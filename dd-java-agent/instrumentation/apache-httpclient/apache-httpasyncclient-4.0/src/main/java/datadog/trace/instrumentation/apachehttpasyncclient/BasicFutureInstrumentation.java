@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.apachehttpasyncclient;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresField;
-import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.field;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 
 import datadog.trace.agent.tooling.Instrumenter;
@@ -24,7 +24,7 @@ public final class BasicFutureInstrumentation
 
   @Override
   public ElementMatcher<TypeDescription> structureMatcher() {
-    return declaresField(named("callback"));
+    return declaresField(field("callback"));
   }
 
   @Override

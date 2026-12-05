@@ -6,6 +6,7 @@ import datadog.instrument.utils.ClassNameFilter;
 import datadog.trace.agent.tooling.InstrumenterMetrics;
 import datadog.trace.agent.tooling.bytebuddy.TypeInfoCache;
 import datadog.trace.agent.tooling.bytebuddy.TypeInfoCache.SharedTypeInfo;
+import datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern;
 import datadog.trace.agent.tooling.bytebuddy.outline.OutlineMembers;
 import datadog.trace.agent.tooling.bytebuddy.outline.TypePoolFacade;
 import datadog.trace.agent.tooling.bytebuddy.outline.WithLocation;
@@ -41,14 +42,25 @@ public final class Memoizer {
 
   private static final BitSet NO_MATCH = new BitSet(0);
 
-  private static final OutlineMembers.Visitor RECORD = Memoizer::record;
+  // member matchers routed by what their names require; rebuilt as matchers are registered
+  private static volatile MemberIndex fieldIndex = MemberIndex.EMPTY;
+  private static volatile MemberIndex methodIndex = MemberIndex.EMPTY;
+
+  private static final OutlineMembers.Visitor MATCH_FIELD = Memoizer::matchField;
+  private static final OutlineMembers.Visitor MATCH_METHOD = Memoizer::matchMethod;
+
+  private static void matchField(Object field, BitSet memo) {
+    fieldIndex.match(field, memo, matchers);
+  }
+
+  private static void matchMethod(Object method, BitSet memo) {
+    methodIndex.match(method, memo, matchers);
+  }
 
   private static final int SIZE_HINT = 320; // estimated number of matchers
 
   // records the kind of matcher and whether matches should be inherited
   private static final BitSet annotationMatcherIds = new BitSet(SIZE_HINT);
-  private static final BitSet fieldMatcherIds = new BitSet(SIZE_HINT);
-  private static final BitSet methodMatcherIds = new BitSet(SIZE_HINT);
   private static final BitSet classMatcherIds = new BitSet(SIZE_HINT);
   private static final BitSet interfaceMatcherIds = new BitSet(SIZE_HINT);
   private static final BitSet inheritedMatcherIds = new BitSet(SIZE_HINT);
@@ -120,10 +132,16 @@ public final class Memoizer {
         annotationMatcherIds.set(matcherId);
         break;
       case FIELD:
-        fieldMatcherIds.set(matcherId);
+        fieldIndex =
+            matcher instanceof MemberPattern
+                ? fieldIndex.with((MemberPattern) matcher, matcherId)
+                : fieldIndex.withResidual(matcherId);
         break;
       case METHOD:
-        methodMatcherIds.set(matcherId);
+        methodIndex =
+            matcher instanceof MemberPattern
+                ? methodIndex.with((MemberPattern) matcher, matcherId)
+                : methodIndex.withResidual(matcherId);
         break;
       case CLASS:
         classMatcherIds.set(matcherId);
@@ -208,8 +226,8 @@ public final class Memoizer {
       }
       // members are visited with flyweight outlines where possible; nearly all of them match
       // nothing
-      OutlineMembers.visitFields(type, fieldMatcherIds, memo, RECORD);
-      OutlineMembers.visitMethods(type, methodMatcherIds, memo, RECORD);
+      OutlineMembers.visitFields(type, memo, MATCH_FIELD);
+      OutlineMembers.visitMethods(type, memo, MATCH_METHOD);
       record(type.isInterface() ? interfaceMatcherIds : classMatcherIds, type, memo);
     } catch (Throwable e) {
       // we're missing some type information so record the result as partial

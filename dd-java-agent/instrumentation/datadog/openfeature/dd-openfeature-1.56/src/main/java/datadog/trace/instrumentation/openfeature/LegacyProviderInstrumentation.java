@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.openfeature;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresMethod;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.method;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
@@ -44,7 +45,7 @@ public class LegacyProviderInstrumentation extends InstrumenterModule
   @Override
   public ElementMatcher<TypeDescription> structureMatcher() {
     // The current SDK's deprecated alias has no legacy evaluator to replace.
-    return declaresMethod(named("loadEvaluatorClass").and(takesArguments(0)));
+    return declaresMethod(method("loadEvaluatorClass", "()?"));
   }
 
   @Override
