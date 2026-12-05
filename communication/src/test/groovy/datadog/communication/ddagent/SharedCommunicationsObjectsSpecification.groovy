@@ -12,6 +12,16 @@ import okhttp3.OkHttpClient
 class SharedCommunicationsObjectsSpecification extends DDSpecification {
   SharedCommunicationObjects sco = new SharedCommunicationObjects()
 
+  // This spec exercises the Java engine's construction; the wasm engine is default on Java 11+
+  // and is covered by SharedCommunicationObjectsPollerSelectionTest.
+  def setup() {
+    System.setProperty('dd.remote_config.wasm.enabled', 'false')
+  }
+
+  def cleanup() {
+    System.clearProperty('dd.remote_config.wasm.enabled')
+  }
+
   void 'nothing populated'() {
     given:
     Config config = Mock()

@@ -97,7 +97,7 @@ public class RemoteConfigHelper {
         "{\"signed\":\n"
             + "  { \"_type\":\"targets\",\n"
             + "    \"spec_version\": \"1.0\",\n"
-            + "    \"version\": \"2\",\n"
+            + "    \"version\": 2,\n"
             + "    \"custom\": { \"opaque_backend_state\": \"opaque\" },\n"
             + "    \"targets\":\n"
             + "     { %s }"
