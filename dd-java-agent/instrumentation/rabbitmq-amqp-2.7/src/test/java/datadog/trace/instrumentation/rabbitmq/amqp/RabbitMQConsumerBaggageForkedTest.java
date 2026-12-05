@@ -41,6 +41,7 @@ import org.tabletest.junit.TableTest;
 @WithConfig(key = TRACE_PROPAGATION_STYLE, value = "tracecontext,baggage")
 @WithConfig(key = "rabbitmq.time-in-queue.enabled", value = "true")
 abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
+  private static final String QUEUE = "queue";
   private static final String USER_KEY = "user.id";
   private static final String BAGGAGE_HEADER = "baggage";
   private static final String VALUE = "abc 123,+/%é";
@@ -85,7 +86,7 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
           }
         };
     try (ContextScope ignored = outer.with(outerBaggage).attach()) {
-      TracedDelegatingConsumer consumer = new TracedDelegatingConsumer("queue", handler);
+      TracedDelegatingConsumer consumer = new TracedDelegatingConsumer(QUEUE, handler);
       AMQP.BasicProperties props = properties(withTrace);
       if (fail) {
         assertSame(
@@ -117,17 +118,16 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
   void messageWithoutHeadersDoesNotInheritUnrelatedBaggage() throws Exception {
     try (ContextScope ignored =
         Context.root().with(Baggage.create(singletonMap(USER_KEY, "outer"))).attach()) {
-      TracedDelegatingConsumer consumer =
-          new TracedDelegatingConsumer("queue", noBaggageConsumer());
+      TracedDelegatingConsumer consumer = new TracedDelegatingConsumer(QUEUE, noBaggageConsumer());
       consumer.handleDelivery("tag", ENVELOPE, null, BODY);
       assertEquals("outer", currentUser());
     }
   }
 
   @Test
-  @WithConfig(key = RABBIT_PROPAGATION_DISABLED_QUEUES, value = "queue")
+  @WithConfig(key = RABBIT_PROPAGATION_DISABLED_QUEUES, value = QUEUE)
   void disabledQueueDoesNotExtractBaggage() throws Exception {
-    TracedDelegatingConsumer consumer = new TracedDelegatingConsumer("queue", noBaggageConsumer());
+    TracedDelegatingConsumer consumer = new TracedDelegatingConsumer(QUEUE, noBaggageConsumer());
     consumer.handleDelivery("tag", ENVELOPE, properties(true), BODY);
     assertNull(currentUser());
   }
@@ -137,7 +137,7 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
     Baggage outer = Baggage.create(singletonMap(USER_KEY, "outer"));
     try (ContextScope ignored = Context.root().with(outer).attach()) {
       ContextScope receive =
-          RabbitDecorator.startReceivingSpan(true, 0, properties(true), BODY, "queue");
+          RabbitDecorator.startReceivingSpan(true, 0, properties(true), BODY, QUEUE);
       try {
         assertEquals(VALUE, currentUser());
       } finally {
@@ -165,7 +165,7 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
     }
     if (Config.get().isDataStreamsEnabled()) {
       PathwayContext pathway = AgentTracer.get().getDataStreamsMonitoring().newPathwayContext();
-      pathway.setCheckpoint(fromTags(create("rabbitmq", OUTBOUND, "queue")), point -> {});
+      pathway.setCheckpoint(fromTags(create("rabbitmq", OUTBOUND, QUEUE)), point -> {});
       headers.put(PROPAGATION_KEY_BASE64, pathway.encode());
     }
     headers.put(RabbitDecorator.RABBITMQ_PRODUCED_KEY, System.currentTimeMillis() - 10);
