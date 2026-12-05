@@ -234,8 +234,8 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
         @Advice.FieldValue("apiVersions") final ApiVersions apiVersions,
         @Advice.FieldValue("metadata") Metadata metadata,
         @Advice.Argument(value = 0, readOnly = false) ProducerRecord record) {
-      AgentSpan span = activeSpan();
-      Context context = span != null && !span.isValid() ? span : currentContext();
+      Context context = currentContext();
+      AgentSpan span = spanFromContext(context);
       MetadataState metadataState =
           InstrumentationContext.get(Metadata.class, MetadataState.class).get(metadata);
       String clusterId = metadataState != null ? metadataState.clusterId : null;
@@ -258,7 +258,9 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
               ? createWithClusterId("kafka", OUTBOUND, record.topic(), clusterId)
               : null;
       try {
-        defaultPropagator().inject(context, record.headers(), setter);
+        // Use the invalid span alone to suppress caller baggage while preserving any DSM pathway.
+        defaultPropagator()
+            .inject(span != null && !span.isValid() ? span : context, record.headers(), setter);
         if (tags != null
             && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
                 || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
@@ -280,7 +282,8 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
                 record.value(),
                 record.headers());
 
-        defaultPropagator().inject(context, record.headers(), setter);
+        defaultPropagator()
+            .inject(span != null && !span.isValid() ? span : context, record.headers(), setter);
         if (tags != null
             && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
                 || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
