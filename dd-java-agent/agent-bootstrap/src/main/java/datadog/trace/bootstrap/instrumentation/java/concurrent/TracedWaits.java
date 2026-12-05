@@ -4,6 +4,7 @@ package datadog.trace.bootstrap.instrumentation.java.concurrent;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 
 /**
@@ -23,11 +24,18 @@ public final class TracedWaits {
     final int taskId;
     final long localRootSpanId;
     final long startNanos;
+    // the trace whose budget the TaskBlock spends; null only for a test wait, which spends none
+    final LogicalTraceState trace;
 
     Wait(int taskId, long localRootSpanId, long startNanos) {
+      this(taskId, localRootSpanId, startNanos, null);
+    }
+
+    Wait(int taskId, long localRootSpanId, long startNanos, LogicalTraceState trace) {
       this.taskId = taskId;
       this.localRootSpanId = localRootSpanId;
       this.startNanos = startNanos;
+      this.trace = trace;
     }
   }
 
@@ -52,7 +60,8 @@ public final class TracedWaits {
     if (taskId <= 0) {
       return null; // a pending task has no id yet: the backend could not join the wait
     }
-    return new Wait(taskId, task.trace().localRootSpanId, System.nanoTime());
+    LogicalTraceState trace = task.trace();
+    return new Wait(taskId, trace.localRootSpanId, System.nanoTime(), trace);
   }
 
   /** Ends a wait that nothing is known to have ended: {@link #exit(Wait, int, long, Unblocker)}. */
@@ -65,7 +74,8 @@ public final class TracedWaits {
   }
 
   /**
-   * Ends a wait {@link #enter} started and reports it when it lasted at least a millisecond.
+   * Ends a wait {@link #enter} started and reports it when it lasted at least a millisecond and the
+   * trace budget has a slot for it, like every other CPA event of the trace.
    *
    * @param unblocker the task and span that ended the wait, or {@code null} for none (a timeout, an
    *     interrupt, a thread outside the trace)
@@ -90,6 +100,9 @@ public final class TracedWaits {
       return;
     }
     try {
+      if (wait.trace != null && !wait.trace.tryEmitEvent()) {
+        return;
+      }
       // a wake from outside the trace, or from the task itself, links nothing
       boolean linked =
           unblocker != null
@@ -108,7 +121,7 @@ public final class TracedWaits {
     }
   }
 
-  /** The task and span that last unparked a thread. */
+  /** The task and span whose unpark ended a traced park. */
   static final class Unblocker {
     final long spanId;
     final long localRootSpanId;

@@ -158,6 +158,14 @@ public final class LogicalTraceState {
   }
 
   /**
+   * Takes one budget slot for an event of this trace that is written outside this package, such as
+   * a traced wait, so the task events' budget bounds it too; returns whether it may be written.
+   */
+  public boolean tryEmitEvent() {
+    return tryEmit();
+  }
+
+  /**
    * Adds one chunk to the budget for a trace that is still running: root unfinished, unexpired,
    * under {@link #maxBudget}, and the JVM's bucket holds the chunk. Returns whether the budget now
    * has slots (a racing thread may have drawn them first).
