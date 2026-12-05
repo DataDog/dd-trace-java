@@ -25,10 +25,12 @@ class CoroutineResumeCpaForkedTest extends AbstractCoroutineCpaTest {
   void deferredCompletedByATaskLinksItToTheAwaitingBody() throws Exception {
     AtomicInteger completer = new AtomicInteger(-1);
     Runnable record = recordTaskInto(completer);
+    Thread root = Thread.currentThread();
     underRoot(() ->
         CpaCoroutineScenarios.awaitDeferredCompletedBy(
             executor,
             () -> {
+              awaitEventLoopParked(root);
               sleep(50);
               record.run();
             }));
@@ -46,11 +48,13 @@ class CoroutineResumeCpaForkedTest extends AbstractCoroutineCpaTest {
     AtomicInteger resumed = new AtomicInteger(-1);
     Runnable recordCompleter = recordTaskInto(completer);
     Runnable recordResumed = recordTaskInto(resumed);
+    Thread root = Thread.currentThread();
     underRoot(() ->
         CpaCoroutineScenarios.launchedAwaitDeferredCompletedBy(
             Dispatchers.getDefault(),
             executor,
             () -> {
+              awaitEventLoopParked(root);
               sleep(50);
               recordCompleter.run();
             },
@@ -75,11 +79,13 @@ class CoroutineResumeCpaForkedTest extends AbstractCoroutineCpaTest {
     AtomicInteger resumed = new AtomicInteger(-1);
     Runnable recordCompleter = recordTaskInto(completer);
     Runnable recordResumed = recordTaskInto(resumed);
+    Thread root = Thread.currentThread();
     underRoot(() ->
         CpaCoroutineScenarios.launchedAwaitDeferredCompletedBy(
             Dispatchers.getUnconfined(),
             executor,
             () -> {
+              awaitEventLoopParked(root);
               sleep(50);
               recordCompleter.run();
             },
@@ -97,12 +103,13 @@ class CoroutineResumeCpaForkedTest extends AbstractCoroutineCpaTest {
   void awaitingAChildLinksTheChildToTheAwaiter() throws Exception {
     AtomicInteger child = new AtomicInteger(-1);
     Runnable record = recordTaskInto(child);
+    Thread root = Thread.currentThread();
     underRoot(() ->
         CpaCoroutineScenarios.awaitChild(
             Dispatchers.getDefault(),
             () -> {
               record.run();
-              sleep(30);
+              awaitEventLoopParked(root);
             }));
 
     assertTrue(child.get() > ROOT, "task " + child);
@@ -116,12 +123,13 @@ class CoroutineResumeCpaForkedTest extends AbstractCoroutineCpaTest {
   void joiningAChildLinksTheChildToTheJoiner() throws Exception {
     AtomicInteger child = new AtomicInteger(-1);
     Runnable record = recordTaskInto(child);
+    Thread root = Thread.currentThread();
     underRoot(() ->
         CpaCoroutineScenarios.launchJoin(
             Dispatchers.getDefault(),
             () -> {
               record.run();
-              sleep(50);
+              awaitEventLoopParked(root);
             }));
 
     assertTrue(child.get() > ROOT, "task " + child);
@@ -182,10 +190,12 @@ class CoroutineResumeCpaForkedTest extends AbstractCoroutineCpaTest {
     AtomicInteger resumed = new AtomicInteger(-1);
     Runnable recordCompleter = recordTaskInto(completer);
     Runnable recordResumed = recordTaskInto(resumed);
+    Thread root = Thread.currentThread();
     underRoot(() ->
         CpaCoroutineScenarios.launchOnLoopAwaitDeferredCompletedBy(
             executor,
             () -> {
+              awaitEventLoopParked(root);
               sleep(50);
               recordCompleter.run();
             },
