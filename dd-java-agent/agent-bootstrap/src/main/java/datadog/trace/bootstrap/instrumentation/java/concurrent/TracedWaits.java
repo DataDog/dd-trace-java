@@ -108,7 +108,7 @@ public final class TracedWaits {
     }
   }
 
-  /** The task and span that last unparked a thread. */
+  /** The task and span whose unpark ended a traced park. */
   static final class Unblocker {
     final long spanId;
     final long localRootSpanId;

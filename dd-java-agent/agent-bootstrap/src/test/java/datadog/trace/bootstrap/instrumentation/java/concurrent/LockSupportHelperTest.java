@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -292,6 +293,93 @@ class LockSupportHelperTest {
   }
 
   @Test
+  void tracedParkStartDropsTheUnparkerOfAnEarlierPark() {
+    Thread current = Thread.currentThread();
+    LockSupportHelper.UnparkState state = new LockSupportHelper.UnparkState();
+    // e.g. the root that woke an idle pool worker whose own park was untraced
+    state.unblocker = new TracedWaits.Unblocker(9L, 77L, 2);
+    LockSupportHelper.UNPARKING_STATE.put(current, state);
+
+    LockSupportHelper.beginTracedPark(LockSupportHelper.UNPARKING_STATE, current);
+
+    assertNull(LockSupportHelper.endTracedPark(LockSupportHelper.UNPARKING_STATE, current));
+  }
+
+  @Test
+  void untracedUnparkEndsATracedParkWithNoUnblocker() {
+    Thread target = newTargetThread();
+    LockSupportHelper.beginTracedPark(LockSupportHelper.UNPARKING_STATE, target);
+    // the default config: owned producers off, so unpark attribution is not consumed
+    AgentTracer.forceRegister(tracerWithActiveSpan(null, false));
+    try {
+      LockSupportHelper.recordUnpark(target);
+
+      assertSame(
+          LockSupportHelper.UNTRACED, LockSupportHelper.UNPARKING_STATE.get(target).unblocker);
+    } finally {
+      LockSupportHelper.endTracedPark(LockSupportHelper.UNPARKING_STATE, target);
+    }
+  }
+
+  @Test
+  void tracedUnparkOfAVirtualThreadOutsideATracedParkCreatesNoState() throws Exception {
+    Optional<ExecutorService> maybeExecutor = ThreadSupport.newVirtualThreadPerTaskExecutor();
+    assumeTrue(maybeExecutor.isPresent(), "Virtual threads are unavailable");
+    ExecutorService executor = maybeExecutor.get();
+    installActiveSpan(103L);
+    try {
+      CompletableFuture<Thread> virtual = new CompletableFuture<>();
+      executor.execute(() -> virtual.complete(Thread.currentThread()));
+      Thread target = virtual.get(10, TimeUnit.SECONDS);
+
+      LockSupportHelper.recordUnpark(target, LockSupportHelper.UNPARKING_STATE, true, false);
+
+      assertNull(LockSupportHelper.UNPARKING_STATE.get(target));
+    } finally {
+      executor.shutdown();
+    }
+  }
+
+  @Test
+  void tracedParkOfAVirtualThreadDropsItsStateWhenItEnds() throws Exception {
+    Optional<ExecutorService> maybeExecutor = ThreadSupport.newVirtualThreadPerTaskExecutor();
+    assumeTrue(maybeExecutor.isPresent(), "Virtual threads are unavailable");
+    ExecutorService executor = maybeExecutor.get();
+    try {
+      CompletableFuture<boolean[]> held = new CompletableFuture<>();
+      executor.execute(() -> {
+        Thread current = Thread.currentThread();
+        LockSupportHelper.beginTracedPark(LockSupportHelper.UNPARKING_STATE, current);
+        boolean during = LockSupportHelper.UNPARKING_STATE.get(current) != null;
+        LockSupportHelper.endTracedPark(LockSupportHelper.UNPARKING_STATE, current);
+        boolean after = LockSupportHelper.UNPARKING_STATE.get(current) != null;
+        held.complete(new boolean[] {during, after});
+      });
+      boolean[] state = held.get(10, TimeUnit.SECONDS);
+
+      assertTrue(state[0], "the park holds a state for its unparker");
+      assertFalse(state[1], "nothing else drains a virtual thread's state");
+    } finally {
+      executor.shutdown();
+    }
+  }
+
+  @Test
+  void stateRefusedAtTheCapIsCounted() {
+    WeakMap<Thread, LockSupportHelper.UnparkState> full = new FullWeakMap<>();
+    Thread target = newTargetThread();
+    installActiveSpan(111L);
+    long before = LockSupportHelper.refusedUnparkStates();
+
+    LockSupportHelper.recordUnpark(target, full);
+    LockSupportHelper.beginTracedPark(full, target);
+    LockSupportHelper.endTracedPark(full, target);
+
+    assertNull(full.get(target));
+    assertEquals(before + 2, LockSupportHelper.refusedUnparkStates());
+  }
+
+  @Test
   void unavailableStateMapDuringRecursiveInitializationIsNoOp() {
     installActiveSpan(72L);
 
@@ -340,7 +428,15 @@ class LockSupportHelperTest {
     return tracer;
   }
 
-  private static final class TestWeakMap<K, V> implements WeakMap<K, V> {
+  /** Reports {@code MAX_UNPARKING_STATES} entries, so no state is added. */
+  private static final class FullWeakMap<K, V> extends TestWeakMap<K, V> {
+    @Override
+    public int size() {
+      return LockSupportHelper.MAX_UNPARKING_STATES;
+    }
+  }
+
+  private static class TestWeakMap<K, V> implements WeakMap<K, V> {
     private final ConcurrentMap<K, V> delegate = new ConcurrentHashMap<>();
 
     @Override

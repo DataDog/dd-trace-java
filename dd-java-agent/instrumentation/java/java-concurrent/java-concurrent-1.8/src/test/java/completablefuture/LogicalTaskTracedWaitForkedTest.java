@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import completablefuture.LogicalTaskWaitAndSinkForkedTest.RecordingIntegration;
 import datadog.context.ContextScope;
@@ -31,6 +32,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -45,7 +48,8 @@ import org.junit.jupiter.api.Test;
  * task that ended the wait, from the TaskBlock instrumentation of {@code LockSupport} and {@code
  * Thread.sleep}, with CPA's own park hook off ({@code profiling.cpa.park.edges} unset): a reader
  * parked on a queue that another task feeds, a timed poll that times out, a wake from outside the
- * trace or from another trace, a handoff shorter than a millisecond, a sleep. Forked: {@link
+ * trace or from another trace, a handoff shorter than a millisecond, a sleep, and a pool worker
+ * (platform or virtual) that the root woke from idle before its task waited. Forked: {@link
  * LogicalTasks#CONFIGURED} is read once per JVM.
  */
 @WithConfig(key = PROFILING_ENABLED, value = "true")
@@ -205,6 +209,73 @@ class LogicalTaskTracedWaitForkedTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void timedPollOfAWorkerTheRootWokeFromIdleNamesNoUnblocker() throws Exception {
+    timedPollOfAWorkerTheRootWokeFromIdle(r -> new Thread(r, "cpa-single"));
+  }
+
+  @Test
+  void timedPollOfAVirtualWorkerTheRootWokeFromIdleNamesNoUnblocker() throws Exception {
+    timedPollOfAWorkerTheRootWokeFromIdle(virtualThreadFactory());
+  }
+
+  /** The root's submit unparks the idle worker, whose untraced park reports nothing. */
+  private void timedPollOfAWorkerTheRootWokeFromIdle(ThreadFactory factory) throws Exception {
+    ExecutorService single = idleSingleWorker(factory);
+    PROFILING.setUnparkAttributionEnabled(false); // the default: owned TaskBlock producers off
+    try {
+      LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>();
+      underRoot(() -> assertNull(single.submit(() -> queue.poll(80, MILLISECONDS)).get()));
+    } finally {
+      single.shutdownNow();
+      PROFILING.setUnparkAttributionEnabled(true);
+    }
+
+    long[] poll = onlyWait(TRACED_WAIT_PARK, 2);
+    assertTrue(poll[1] >= MILLISECONDS.toNanos(70), "the poll timed out: " + poll[1]);
+    assertEquals(0, poll[5], "the root's earlier unpark did not end it: " + PROFILING);
+  }
+
+  @Test
+  void parkOfAWorkerTheRootWokeEndedByAnUntracedThreadNamesNoUnblocker() throws Exception {
+    parkOfAWorkerTheRootWokeEndedByAnUntracedThread(r -> new Thread(r, "cpa-single"));
+  }
+
+  @Test
+  void parkOfAVirtualWorkerTheRootWokeEndedByAnUntracedThreadNamesNoUnblocker() throws Exception {
+    parkOfAWorkerTheRootWokeEndedByAnUntracedThread(virtualThreadFactory());
+  }
+
+  private void parkOfAWorkerTheRootWokeEndedByAnUntracedThread(ThreadFactory factory)
+      throws Exception {
+    ExecutorService single = idleSingleWorker(factory);
+    PROFILING.setUnparkAttributionEnabled(false); // the default: owned TaskBlock producers off
+    try {
+      LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>();
+      underRoot(() -> {
+        Future<String> read = single.submit(queue::take);
+        // not instrumented, so it runs no sampled task: an event loop or I/O thread
+        Thread loop =
+            new Thread(
+                () -> {
+                  sleepOutsideTheTest(60);
+                  queue.add("v");
+                },
+                "event-loop");
+        loop.start();
+        assertEquals("v", read.get());
+        loop.join();
+      });
+    } finally {
+      single.shutdownNow();
+      PROFILING.setUnparkAttributionEnabled(true);
+    }
+
+    long[] take = onlyWait(TRACED_WAIT_PARK, 2);
+    assertTrue(take[1] >= MILLISECONDS.toNanos(50), "elapsed " + take[1]);
+    assertEquals(0, take[5], "the untraced thread ended the park: " + PROFILING);
+  }
+
+  @Test
   void parkEndedByAHandoffShorterThanAMillisecondIsNotReported() throws Exception {
     LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>();
     Thread main = Thread.currentThread();
@@ -285,6 +356,35 @@ class LogicalTaskTracedWaitForkedTest extends AbstractInstrumentationTest {
       Thread.sleep(1);
     }
     throw new AssertionError("the reader never parked");
+  }
+
+  /** A pool of one worker, parked idle in its queue outside any trace. */
+  private static ExecutorService idleSingleWorker(ThreadFactory factory) throws Exception {
+    ExecutorService single =
+        new ThreadPoolExecutor(1, 1, 0L, MILLISECONDS, new LinkedBlockingQueue<>(), factory);
+    AtomicReference<Thread> worker = new AtomicReference<>();
+    single.submit(() -> worker.set(Thread.currentThread())).get();
+    awaitWaiting(worker);
+    return single;
+  }
+
+  /** {@code Thread.ofVirtual().factory()}, by reflection: this module compiles for Java 8. */
+  private static ThreadFactory virtualThreadFactory() {
+    Object builder;
+    try {
+      builder = Thread.class.getMethod("ofVirtual").invoke(null);
+    } catch (NoSuchMethodException e) {
+      assumeTrue(false, "virtual threads need JDK 21+");
+      return null;
+    } catch (ReflectiveOperationException e) {
+      throw new AssertionError(e);
+    }
+    try {
+      return (ThreadFactory)
+          Class.forName("java.lang.Thread$Builder").getMethod("factory").invoke(builder);
+    } catch (ReflectiveOperationException e) {
+      throw new AssertionError(e);
+    }
   }
 
   /** Thread.sleep from a class the thread-sleep instrumentation rewrites when it loads. */
