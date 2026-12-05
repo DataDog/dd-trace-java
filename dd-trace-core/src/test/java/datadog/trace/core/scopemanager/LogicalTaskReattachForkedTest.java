@@ -3,12 +3,14 @@ package datadog.trace.core.scopemanager;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
@@ -18,9 +20,12 @@ import datadog.trace.core.DDCoreJavaSpecification;
 import datadog.trace.core.ScopeManagerTestBridge;
 import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.RecordingSink;
 import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.SinkIntegration;
+import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.TaskEvent;
 import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.Work;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,7 +58,7 @@ class LogicalTaskReattachForkedTest extends DDCoreJavaSpecification {
   }
 
   @Test
-  void workInAReattachedRootContextRunsInTheRoot() throws Exception {
+  void workInAReattachedRootContextRunsInTheTaskBelow() throws Exception {
     AgentSpan root = tracer.buildSpan("test", "netty.request").start();
     Context stored;
     ContextContinuation writer;
@@ -79,11 +84,137 @@ class LogicalTaskReattachForkedTest extends DDCoreJavaSpecification {
     assertEquals(WRITER, fork[1], "the task below forked it");
     assertEquals(WRITER + 1, fork[2]);
     assertEquals(LogicalTaskSink.FORK, fork[3]);
-    assertEquals(2, sink.segmentsOf(WRITER).size(), "the root's segment splits the task's");
+    assertEquals(1, sink.segmentsOf(WRITER).size(), "the task's segment is not split");
     assertTrue(
         sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID).stream()
-            .anyMatch(segment -> EVENT_LOOP.equals(segment.thread)),
-        "the re-attached root context keeps its root segment");
+            .noneMatch(segment -> EVENT_LOOP.equals(segment.thread)),
+        "the re-attached root context opens no root segment");
+  }
+
+  @Test
+  void reattachedRootContextRunsInTheTaskBelowAndLeavesItsSegmentWhole() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "netty.request").start();
+    Context stored;
+    ContextContinuation writer;
+    try (ContextScope ignored = tracer.activateSpan(root)) {
+      stored = scopeManager.currentContext();
+      writer = forkedTask();
+    }
+    AtomicInteger inside = new AtomicInteger();
+    AtomicInteger afterPop = new AtomicInteger();
+
+    runOn(
+        EVENT_LOOP,
+        () -> {
+          try (ContextScope ignored = writer.resume()) {
+            try (ContextScope reattached = scopeManager.attach(stored)) {
+              inside.set(runningTaskId());
+            }
+            afterPop.set(runningTaskId());
+          }
+        });
+    root.finish();
+
+    assertEquals(WRITER, inside.get(), "the task below runs the re-attached context");
+    assertEquals(WRITER, afterPop.get());
+    assertEquals(1, sink.segmentsOf(WRITER).size(), "one segment, neither split nor restarted");
+    assertEquals(
+        0,
+        sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID).stream()
+            .filter(segment -> EVENT_LOOP.equals(segment.thread))
+            .count());
+    assertFalse(
+        sink.idsOn(EVENT_LOOP).contains(LogicalTraceState.ROOT_TASK_ID),
+        "the profiler never sees the root's id on the task's thread: " + sink.idsOn(EVENT_LOOP));
+    for (TaskEvent segment : sink.segmentsOf(WRITER)) {
+      assertEquals(0, segment.flags & LogicalTaskSink.ROOT_FALLBACK);
+    }
+  }
+
+  @Test
+  void reattachedRootContextOnTheRootThreadStaysTheRoot() {
+    AgentSpan root = tracer.buildSpan("test", "netty.request").start();
+    Context stored;
+    try (ContextScope ignored = tracer.activateSpan(root)) {
+      stored = scopeManager.currentContext();
+      try (ContextScope reattached = scopeManager.attach(stored)) {
+        assertEquals(LogicalTraceState.ROOT_TASK_ID, runningTaskId());
+      }
+    }
+    root.finish();
+
+    assertEquals(1, sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID).size());
+    assertEquals(
+        0,
+        sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID).get(0).flags
+            & LogicalTaskSink.ROOT_FALLBACK);
+  }
+
+  @Test
+  void reattachedRootContextWithNoTaskBelowStaysAFlaggedRootFallback() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "netty.request").start();
+    Context stored;
+    try (ContextScope ignored = tracer.activateSpan(root)) {
+      stored = scopeManager.currentContext();
+    }
+    AtomicInteger inside = new AtomicInteger();
+
+    runOn(
+        EVENT_LOOP,
+        () -> {
+          try (ContextScope reattached = scopeManager.attach(stored)) {
+            inside.set(runningTaskId());
+          }
+        });
+    root.finish();
+
+    assertEquals(LogicalTraceState.ROOT_TASK_ID, inside.get(), "no task below: the root");
+    List<TaskEvent> onTheLoop = new ArrayList<>();
+    for (TaskEvent segment : sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID)) {
+      if (EVENT_LOOP.equals(segment.thread)) {
+        onTheLoop.add(segment);
+      }
+    }
+    assertEquals(1, onTheLoop.size());
+    assertEquals(
+        LogicalTaskSink.ROOT_FALLBACK, onTheLoop.get(0).flags & LogicalTaskSink.ROOT_FALLBACK);
+  }
+
+  @Test
+  void reattachedRootContextOverATaskOfAnotherTraceStaysAFlaggedRootFallback() throws Exception {
+    AgentSpan other = tracer.buildSpan("test", "other.request").start();
+    ContextContinuation otherTask;
+    try (ContextScope ignored = tracer.activateSpan(other)) {
+      otherTask = forkedTask();
+    }
+    AgentSpan root = tracer.buildSpan("test", "netty.request").start();
+    Context stored;
+    try (ContextScope ignored = tracer.activateSpan(root)) {
+      stored = scopeManager.currentContext();
+    }
+    AtomicInteger inside = new AtomicInteger();
+
+    runOn(
+        EVENT_LOOP,
+        () -> {
+          try (ContextScope ignored = otherTask.resume()) {
+            try (ContextScope reattached = scopeManager.attach(stored)) {
+              inside.set(runningTaskId());
+            }
+          }
+        });
+    other.finish();
+    root.finish();
+
+    assertEquals(LogicalTraceState.ROOT_TASK_ID, inside.get(), "the thread left the root's trace");
+    long fallbacks =
+        sink.tasks.stream()
+            .filter(segment ->
+                segment.localRootSpanId == root.getSpanId()
+                    && EVENT_LOOP.equals(segment.thread)
+                    && (segment.flags & LogicalTaskSink.ROOT_FALLBACK) != 0)
+            .count();
+    assertEquals(1, fallbacks, "the root keeps its fallback segment on a foreign task's thread");
   }
 
   @Test
@@ -110,7 +241,7 @@ class LogicalTaskReattachForkedTest extends DDCoreJavaSpecification {
     assertEquals(1, into.size(), "the writer task completed the root");
     assertEquals(WRITER, into.get(0)[1]);
     assertEquals(LogicalTaskSink.COMPLETE, into.get(0)[3]);
-    assertEquals(2, sink.segmentsOf(WRITER).size(), "segments are unchanged");
+    assertEquals(1, sink.segmentsOf(WRITER).size(), "the re-attached context splits no segment");
   }
 
   @Test
@@ -160,6 +291,17 @@ class LogicalTaskReattachForkedTest extends DDCoreJavaSpecification {
     for (long[] edge : sink.edgesInto(LogicalTraceState.ROOT_TASK_ID)) {
       assertEquals(other.getSpanId(), edge[0], "only the other trace's root may get an edge");
     }
+  }
+
+  /**
+   * The id of the task {@link LogicalTasks#currentTask()} names for the active context of this
+   * test's scope manager (which is not the global context manager that the method reads).
+   */
+  private int runningTaskId() {
+    Context current = scopeManager.currentContext();
+    LogicalTraceState trace = LogicalTasks.traceOf(current);
+    LogicalTask below = scopeManager.reattachingTask(current, trace);
+    return below != null ? below.id() : LogicalTasks.taskOf(current).id();
   }
 
   private ContextContinuation forkedTask() {

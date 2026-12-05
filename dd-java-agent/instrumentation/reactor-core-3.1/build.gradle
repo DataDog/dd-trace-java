@@ -11,6 +11,10 @@ muzzle {
 }
 
 addTestSuite('latestDepTest')
+// CPA tests: the Reactor instrumentation next to the executor and park instrumentation that a
+// pipeline's tasks and blocking waits run under; kept out of 'test' so the Spock tests stay as is
+addTestSuiteForDir('cpaTest', 'cpaTest')
+addTestSuiteExtendingForDir('cpaLatestDepTest', 'latestDepTest', 'cpaLatestDepTest')
 
 dependencies {
   compileOnly group: 'io.projectreactor', name: 'reactor-core', version: '3.1.0.RELEASE'
@@ -26,6 +30,11 @@ dependencies {
   testImplementation group: 'io.projectreactor', name: 'reactor-core', version: '3.1.0.RELEASE'
   testImplementation group: 'io.opentelemetry.instrumentation', name: 'opentelemetry-instrumentation-annotations', version: '1.28.0'
   testImplementation group: 'io.opentracing', name: 'opentracing-util', version: '0.32.0'
+
+  cpaTestImplementation project(':dd-java-agent:instrumentation:java:java-concurrent:java-concurrent-1.8')
+  cpaTestImplementation project(':dd-java-agent:instrumentation:datadog:profiling:lock-support')
+  cpaLatestDepTestImplementation project(':dd-java-agent:instrumentation:java:java-concurrent:java-concurrent-1.8')
+  cpaLatestDepTestImplementation project(':dd-java-agent:instrumentation:datadog:profiling:lock-support')
 
   latestDepTestImplementation group: 'io.projectreactor', name: 'reactor-core', version: '+'
   // Looks like later versions on reactor need this dependency for some reason even though it is marked as optional.
