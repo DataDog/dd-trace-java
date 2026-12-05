@@ -19,6 +19,7 @@ import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.JAVA_KA
 import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.KAFKA_PRODUCE;
 import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.PRODUCER_DECORATE;
 import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.TIME_IN_QUEUE_ENABLED;
+import static datadog.trace.instrumentation.kafka_common.ConnectInternalTopics.isInternal;
 import static datadog.trace.instrumentation.kafka_common.StreamingContext.STREAMING_CONTEXT;
 import static datadog.trace.instrumentation.kafka_common.Utils.DSM_TRANSACTION_SOURCE_READER;
 import static datadog.trace.instrumentation.kafka_common.Utils.hasHeaders;
@@ -42,6 +43,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.datastreams.DataStreamsContext;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.api.datastreams.DataStreamsTransactionExtractor;
+import datadog.trace.api.datastreams.PathwayContext;
 import datadog.trace.api.datastreams.StatsPoint;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -100,6 +102,7 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
       "datadog.trace.instrumentation.kafka_common.PendingConfig",
       "datadog.trace.instrumentation.kafka_common.PendingConsumerGroupMember",
       "datadog.trace.instrumentation.kafka_common.MetadataState",
+      "datadog.trace.instrumentation.kafka_common.ConnectInternalTopics",
     };
   }
 
@@ -244,7 +247,7 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
       }
       // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
       DataStreamsTags tags =
-          traceConfig().isDataStreamsEnabled()
+          traceConfig().isDataStreamsEnabled() && !isInternal(record.topic())
               ? createWithClusterId("kafka", OUTBOUND, record.topic(), clusterId)
               : null;
       try {
@@ -314,8 +317,13 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
      */
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void onEnter(@Advice.Argument(value = 0) int estimatedPayloadSize) {
-      StatsPoint saved = activeSpan().spanContext().getPathwayContext().getSavedStats();
+      PathwayContext pathwayContext = activeSpan().spanContext().getPathwayContext();
+      StatsPoint saved = pathwayContext.getSavedStats();
       if (saved != null) {
+        // Send the saved point once. A later send on the same pathway that saves no point of its
+        // own, such as one to a Kafka Connect internal topic from this send's callback, would
+        // otherwise send it again.
+        pathwayContext.saveStats(null);
         // create new stats including the payload size
         StatsPoint updated =
             new StatsPoint(
