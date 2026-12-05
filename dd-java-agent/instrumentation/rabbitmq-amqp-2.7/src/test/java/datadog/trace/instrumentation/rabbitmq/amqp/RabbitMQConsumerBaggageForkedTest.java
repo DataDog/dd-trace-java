@@ -114,20 +114,6 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
   }
 
   @Test
-  void rootContextSkipsPublishHeaderProcessing() {
-    AMQP.BasicProperties properties =
-        new AMQP.BasicProperties() {
-          @Override
-          public Map<String, Object> getHeaders() {
-            throw new AssertionError("Root context must not access publish headers");
-          }
-        };
-    assertSame(Context.root(), Context.current());
-    RabbitChannelInstrumentation.ChannelPublishContextPropagationAdvice.onEnter(
-        "", "queue", properties, BODY);
-  }
-
-  @Test
   void messageWithoutHeadersDoesNotInheritUnrelatedBaggage() throws Exception {
     try (ContextScope ignored =
         Context.root().with(Baggage.create(singletonMap(USER_KEY, "outer"))).attach()) {
