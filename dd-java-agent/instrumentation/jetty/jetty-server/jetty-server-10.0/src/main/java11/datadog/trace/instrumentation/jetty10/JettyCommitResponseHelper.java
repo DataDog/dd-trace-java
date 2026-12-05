@@ -78,7 +78,7 @@ public class JettyCommitResponseHelper {
 
     Response resp = connection.getResponse();
     Flow<Void> flow =
-        JettyDecorator.DECORATE.callIGCallbackResponseAndHeaders(
+        JettySharedDecorator.DECORATE.callIGCallbackResponseAndHeaders(
             span, resp, resp.getStatus(), ExtractAdapter.Response.GETTER);
     Flow.Action action = flow.getAction();
     if (action instanceof Flow.Action.RequestBlockingAction) {
