@@ -128,9 +128,13 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
   private static ContextContinuation takeConnectParentContinuation(
       final ChannelHandlerContext ctx) {
     final Channel channel = ctx.channel();
-    ContextContinuation continuation =
-        channel.attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
-    if (continuation == null && channel.parent() != null) {
+    ContextContinuation continuation = null;
+    if (channel.hasAttr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)) {
+      continuation = channel.attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
+    }
+    if (continuation == null
+        && channel.parent() != null
+        && channel.parent().hasAttr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)) {
       continuation =
           channel.parent().attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
     }
