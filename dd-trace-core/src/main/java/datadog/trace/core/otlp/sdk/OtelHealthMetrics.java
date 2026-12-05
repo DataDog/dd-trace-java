@@ -17,14 +17,21 @@ import datadog.trace.common.writer.RemoteApi;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.DDSpanContext;
 import datadog.trace.core.monitor.HealthMetrics;
+import datadog.trace.core.monitor.HealthMetrics.ProcessorDropReason;
 import datadog.trace.core.monitor.OtelComponentId;
 import datadog.trace.core.monitor.OtelExporterId;
 import datadog.trace.core.monitor.OtelExporterId.Signal;
 import datadog.trace.core.otlp.common.OtlpGrpcStatusException;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.function.IntSupplier;
+import java.util.function.LongSupplier;
 import javax.annotation.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * {@link HealthMetrics} that records the OTel SDK self-monitoring metrics:
@@ -38,11 +45,18 @@ import javax.annotation.Nullable;
  *       SemConvExporterMetrics}, one series per {@link OtelExporterId}.
  *   <li>{@code otel.sdk.metric_reader.collection.duration}, one series per reader {@link
  *       OtelComponentId}.
+ *   <li>{@code otel.sdk.processor.span.queue.capacity}, {@code .queue.size} and {@code
+ *       otel.sdk.processor.span.processed}, for the tracer's span processor ({@code
+ *       datadog_trace_processor/0}). The queue holds trace chunks, so the queue metrics count
+ *       chunks, in {@code {chunk}}; {@code processed} counts spans, on the hot path through {@link
+ *       LongAdder}s.
  * </ul>
  *
  * Every other callback stays a no-op.
  */
 final class OtelHealthMetrics extends HealthMetrics {
+  private static final Logger log = LoggerFactory.getLogger(OtelHealthMetrics.class);
+
   static final AttributeKey<String> PARENT_ORIGIN = stringKey("otel.span.parent.origin");
   static final AttributeKey<String> COMPONENT_TYPE = stringKey("otel.component.type");
   static final AttributeKey<String> COMPONENT_NAME = stringKey("otel.component.name");
@@ -65,7 +79,26 @@ final class OtelHealthMetrics extends HealthMetrics {
     Attributes.of(PARENT_ORIGIN, "remote")
   };
 
-  private static final Attributes[] NO_ATTRIBUTES = {Attributes.empty()};
+  /**
+   * The tracer's span processor. One per JVM, like this sink: a hand-set {@code MultiWriter} with
+   * two queue-owning writers shares it (a known limitation).
+   */
+  static final OtelComponentId PROCESSOR = OtelComponentId.next("datadog_trace_processor");
+
+  static final Attributes PROCESSOR_ATTRIBUTES = componentAttributes(PROCESSOR).build();
+
+  private static final String STARTED = "otel.sdk.span.started";
+  private static final String LIVE = "otel.sdk.span.live";
+  private static final String PROCESSED = "otel.sdk.processor.span.processed";
+  private static final String QUEUE_CAPACITY = "otel.sdk.processor.span.queue.capacity";
+  private static final String QUEUE_SIZE = "otel.sdk.processor.span.queue.size";
+  private static final String SPANS = "{span}";
+
+  /** The span processor's queue holds trace chunks, not spans, so its metrics count chunks. */
+  private static final String CHUNKS = "{chunk}";
+
+  private static final String PROCESSED_DESCRIPTION =
+      "The number of spans for which the processing has finished, either successful or failed.";
 
   /**
    * One per JVM: the observables read these adders, and a second set would double-report. Declared
@@ -75,20 +108,62 @@ final class OtelHealthMetrics extends HealthMetrics {
 
   final LongAdder[] started = {new LongAdder(), new LongAdder(), new LongAdder()};
   private final LongAdder live = new LongAdder();
+  private final LongAdder processedOk = new LongAdder();
+  private final LongAdder processedQueueFull = new LongAdder();
+  private final LongAdder processedAlreadyShutdown = new LongAdder();
+
+  /** The primary queue of the running span processor, or null when none is running. */
+  private final AtomicReference<ProcessorQueue> processorQueue = new AtomicReference<>();
+
+  /** Whether the "no span processor queue" warning was logged: it is logged once per JVM. */
+  private final AtomicBoolean warnedNoQueue = new AtomicBoolean();
 
   private final Map<Signal, ExportInstruments> exports = new EnumMap<>(Signal.class);
   private final OtelMetricStorage exportDuration;
   private final OtelMetricStorage collectionDuration;
 
   private OtelHealthMetrics() {
-    observe("otel.sdk.span.started", COUNTER, "The number of created spans.", started, ORIGINS);
+    for (int i = 0; i < ORIGINS.length; i++) {
+      observe(STARTED, COUNTER, SPANS, "The number of created spans.", ORIGINS[i], started[i]::sum);
+    }
     observe(
-        "otel.sdk.span.live",
+        LIVE,
         UP_DOWN_COUNTER,
+        SPANS,
         "The number of created spans with recording=true for which the end operation has not"
             + " been called yet.",
-        new LongAdder[] {live},
-        NO_ATTRIBUTES);
+        Attributes.empty(),
+        live::sum);
+    observe(
+        PROCESSED, COUNTER, SPANS, PROCESSED_DESCRIPTION, PROCESSOR_ATTRIBUTES, processedOk::sum);
+    observe(
+        PROCESSED,
+        COUNTER,
+        SPANS,
+        PROCESSED_DESCRIPTION,
+        withErrorType("queue_full"),
+        processedQueueFull::sum);
+    observe(
+        PROCESSED,
+        COUNTER,
+        SPANS,
+        PROCESSED_DESCRIPTION,
+        withErrorType("already_shutdown"),
+        processedAlreadyShutdown::sum);
+    observe(
+        QUEUE_CAPACITY,
+        UP_DOWN_COUNTER,
+        CHUNKS,
+        "The maximum number of trace chunks the queue of the span processor can hold.",
+        PROCESSOR_ATTRIBUTES,
+        this::currentQueueCapacity);
+    observe(
+        QUEUE_SIZE,
+        UP_DOWN_COUNTER,
+        CHUNKS,
+        "The number of trace chunks in the queue of the span processor.",
+        PROCESSOR_ATTRIBUTES,
+        this::currentQueueSize);
     exports.put(Signal.SPAN, new ExportInstruments("span", "{span}", "spans"));
     exports.put(Signal.LOG, new ExportInstruments("log", "{log_record}", "log records"));
     exports.put(
@@ -122,6 +197,54 @@ final class OtelHealthMetrics extends HealthMetrics {
   @Override
   public void onEndSpan() {
     live.decrement();
+  }
+
+  @Override
+  public void onProcessorQueueStart(int queueCapacity, IntSupplier queueSize) {
+    processorQueue.set(new ProcessorQueue(queueCapacity, queueSize));
+  }
+
+  /** Clears the queue only if it is still the stopping processor's, not a newer processor's. */
+  @Override
+  public void onProcessorQueueStop(IntSupplier queueSize) {
+    processorQueue.updateAndGet(queue -> queue != null && queue.size == queueSize ? null : queue);
+  }
+
+  @Override
+  public void onProcessorSpans(int spanCount, @Nullable ProcessorDropReason dropReason) {
+    if (dropReason == null) {
+      processedOk.add(spanCount);
+    } else if (dropReason == ProcessorDropReason.QUEUE_FULL) {
+      processedQueueFull.add(spanCount);
+    } else {
+      processedAlreadyShutdown.add(spanCount);
+    }
+  }
+
+  /** The queue capacity, or 0 while no span processor runs. */
+  private long currentQueueCapacity() {
+    ProcessorQueue queue = processorQueue.get();
+    if (queue == null) {
+      if (warnedNoQueue.compareAndSet(false, true)) {
+        log.warn(
+            "No span processor queue is registered; otel.sdk.processor.span.queue.* report 0.");
+      }
+      return 0;
+    }
+    return queue.capacity;
+  }
+
+  /** The trace chunks in the queue, or 0 while no span processor runs. */
+  private long currentQueueSize() {
+    ProcessorQueue queue = processorQueue.get();
+    if (queue == null) {
+      if (warnedNoQueue.compareAndSet(false, true)) {
+        log.warn(
+            "No span processor queue is registered; otel.sdk.processor.span.queue.* report 0.");
+      }
+      return 0;
+    }
+    return queue.size.getAsInt();
   }
 
   @Override
@@ -221,27 +344,46 @@ final class OtelHealthMetrics extends HealthMetrics {
   }
 
   /**
-   * Records every series on each collection, 0 included: a skipped observable series is dropped,
-   * and when it returns, a delta export would report its whole cumulative count.
+   * Records one series, {@code value} with {@code attributes}, on each collection, 0 included: a
+   * skipped observable series is dropped, and when it returns, a delta export would report its
+   * whole cumulative count. Instruments registered again with the same name share one storage.
    */
   private static void observe(
       String name,
       OtelInstrumentType type,
+      String unit,
       String description,
-      LongAdder[] adders,
-      Attributes[] attributes) {
-    OtelMetricStorage storage =
-        OtelSdkRegistry.storage(
-            OtelInstrumentBuilder.ofLongs(name, type),
-            true,
-            description,
-            "{span}",
-            OtelMetricStorage::newLongDeltaStorage);
-    OtelSdkRegistry.observe(() -> {
-      for (int i = 0; i < adders.length; i++) {
-        storage.recordLong(adders[i].sum(), attributes[i]);
-      }
-    });
+      Attributes attributes,
+      LongSupplier value) {
+    OtelMetricStorage storage = observableStorage(name, type, unit, description);
+    OtelSdkRegistry.observe(() -> storage.recordLong(value.getAsLong(), attributes));
+  }
+
+  /** Registers (or returns the already registered) storage of an observable long instrument. */
+  private static OtelMetricStorage observableStorage(
+      String name, OtelInstrumentType type, String unit, String description) {
+    return OtelSdkRegistry.storage(
+        OtelInstrumentBuilder.ofLongs(name, type),
+        true,
+        description,
+        unit,
+        OtelMetricStorage::newLongDeltaStorage);
+  }
+
+  /** The processor's attributes plus {@code error.type}. */
+  private static Attributes withErrorType(String errorType) {
+    return PROCESSOR_ATTRIBUTES.toBuilder().put(ERROR_TYPE, errorType).build();
+  }
+
+  /** A span processor's primary queue: its capacity, and a supplier of how many chunks it holds. */
+  private static final class ProcessorQueue {
+    final int capacity;
+    final IntSupplier size;
+
+    ProcessorQueue(int capacity, IntSupplier size) {
+      this.capacity = capacity;
+      this.size = size;
+    }
   }
 
   /** The {@code inflight} and {@code exported} instruments of one signal. */
