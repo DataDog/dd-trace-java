@@ -1,4 +1,5 @@
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_ENABLED;
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.RABBIT_PROPAGATION_DISABLED_EXCHANGES;
 import static datadog.trace.api.config.TraceInstrumentationConfig.RABBIT_PROPAGATION_DISABLED_QUEUES;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
@@ -148,6 +149,34 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
   }
 
   @Test
+  void existingBaggageAndImmutableHeadersSurviveResend() throws Exception {
+    String queue = channel.queueDeclare().getQueue();
+    Map<String, Object> headers = singletonMap("baggage", HEADER);
+    AMQP.BasicProperties properties = new AMQP.BasicProperties.Builder().headers(headers).build();
+    for (int send = 0; send < 2; send++) {
+      channel.basicPublish("", queue, properties, "existing".getBytes(UTF_8));
+      assertEquals(HEADER, receive(queue).getProps().getHeaders().get("baggage").toString());
+      assertEquals(headers, properties.getHeaders());
+      assertNull(currentUser());
+    }
+  }
+
+  @Test
+  void blackholeSpanDoesNotInjectCallerBaggage() throws Exception {
+    String queue = channel.queueDeclare().getQueue();
+    AgentSpan span = AgentTracer.blackholeSpan();
+    Baggage baggage = Baggage.create(singletonMap("user.id", VALUE));
+    try (ContextScope ignored = Context.root().with(span).with(baggage).attach()) {
+      channel.basicPublish("", queue, null, "suppressed".getBytes(UTF_8));
+      assertSame(span, AgentSpan.current());
+      assertSame(baggage, Baggage.fromContext(Context.current()));
+    }
+    Map<String, Object> headers = receive(queue).getProps().getHeaders();
+    assertNull(headers == null ? null : headers.get("baggage"));
+    assertNull(currentUser());
+  }
+
+  @Test
   @WithConfig(key = "rabbit.propagation.enabled", value = "false")
   void disabledPropagationDoesNotInjectBaggage() throws Exception {
     assertBaggageNotInjected("", channel.queueDeclare().getQueue());
@@ -197,6 +226,9 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
 }
 
 class RabbitMQBaggagePropagationForkedTest extends RabbitMQBaggagePropagationTest {}
+
+@WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
+class RabbitMQBaggageSwapPropagationForkedTest extends RabbitMQBaggagePropagationTest {}
 
 @WithConfig(key = DATA_STREAMS_ENABLED, value = "true")
 @WithConfig(key = "rabbitmq.time-in-queue.enabled", value = "true")
