@@ -57,6 +57,8 @@ public final class LogicalFutureState {
   @Nullable private List<Waiter> waiters;
   // Waiters of the inputs that complete the stage of this future; weak: the source holds them
   @Nullable private List<WeakReference<Waiter>> inputWaiters;
+  // the first task that entered a completion while a Waiter awaited it; cleared once consumed
+  @Nullable private LogicalTask completer;
 
   private LogicalFutureState() {}
 
@@ -260,6 +262,50 @@ public final class LogicalFutureState {
   }
 
   /**
+   * Names the current task as the completer of {@code future} when it enters a completion while a
+   * {@link Waiter} awaits it. The JDK wakes a blocked waiter before the completer has run the
+   * dependents behind it, and the woken thread runs them itself, so a Waiter cannot tell its
+   * completer from the thread it runs on. A no-op for a future without an awaiting Waiter.
+   */
+  public static void onCompleteEnter(
+      ContextStore<CompletableFuture, LogicalFutureState> store, CompletableFuture<?> future) {
+    LogicalFutureState state = store.get(future);
+    if (state != null && state.hasAwaitingWaiter()) {
+      LogicalTask task = LogicalTasks.currentTask();
+      if (task != null) {
+        state.nameCompleter(task);
+      }
+    }
+  }
+
+  /** The first entry wins: a later one is a helper thread or a completer that lost the race. */
+  synchronized void nameCompleter(LogicalTask task) {
+    if (completer == null && hasAwaitingWaiter()) {
+      completer = task;
+    }
+  }
+
+  private synchronized boolean hasAwaitingWaiter() {
+    if (waiters != null) {
+      for (int i = 0; i < waiters.size(); i++) {
+        if (waiters.get(i).awaiting()) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  @Nullable
+  synchronized LogicalTask namedCompleter() {
+    return completer;
+  }
+
+  private synchronized void forgetCompleter() {
+    completer = null;
+  }
+
+  /**
    * Starts the CPA wait of {@code waiting} on the pending {@code future}. A future nothing
    * describes (a promise completed by application code), and each pending input of a join that
    * nothing describes, gets a {@link Waiter}: it names the completer's task when the future
@@ -420,7 +466,7 @@ public final class LogicalFutureState {
    * its earlier waits on it, so a polling {@code get(timeout)} adds one dependent, not one per
    * call.
    */
-  private static Waiter watch(
+  static Waiter watch(
       ContextStore<CompletableFuture, LogicalFutureState> store,
       LogicalTraceState trace,
       CompletableFuture<?> future,
@@ -747,6 +793,12 @@ public final class LogicalFutureState {
       return state == FIRED;
     }
 
+    /** Whether a completion now emits (or defers) an edge: armed, or deciding in its ending. */
+    boolean awaiting() {
+      int current = state;
+      return current == ARMED || current == ENDING;
+    }
+
     /** Fires this Waiter as its future's completion would, if done and not yet run; once only. */
     void fireIfDone() {
       if (state == ARMED && isDone(future)) {
@@ -811,6 +863,7 @@ public final class LogicalFutureState {
           deferredCompleter = null; // completed after the wait ended: no edge
           STATE.set(this, FIRED);
         }
+        forgetCompleter(); // named by a completion that did not belong to the ended wait
       } else if (!STATE.compareAndSet(this, ENDING, ARMED)) {
         // the completer ran in the ENDING window and left its edge to this disarming
         LogicalTask completer = deferredCompleter;
@@ -849,12 +902,37 @@ public final class LogicalFutureState {
       }
     }
 
+    /**
+     * The task that completes the future: the one that entered its completion, else the task of the
+     * running thread. Neither is the waiting task itself, which blocks and cannot complete what it
+     * waits on: a Waiter that the woken waiter runs, with no completer named, has an unknown one.
+     */
     @Nullable
     private LogicalTask completer() {
-      return registrar == Thread.currentThread() ? null : LogicalTasks.currentTask();
+      if (registrar == Thread.currentThread()) {
+        return null;
+      }
+      LogicalFutureState named = store.get(future);
+      LogicalTask task = named != null ? named.namedCompleter() : null;
+      if (task == null || isWaitingTask(task)) {
+        task = LogicalTasks.currentTask();
+      }
+      return task == null || isWaitingTask(task) ? null : task;
+    }
+
+    private void forgetCompleter() {
+      LogicalFutureState named = store.get(future);
+      if (named != null) {
+        named.forgetCompleter();
+      }
+    }
+
+    private boolean isWaitingTask(LogicalTask task) {
+      return task.id() == toTaskId && task.trace() == trace;
     }
 
     private void emit(LogicalTraceState armed, @Nullable LogicalTask completer) {
+      forgetCompleter();
       // a compose's relayed future is known by now
       if (emitKnown(store, armed, future, toTaskId, kind, depth, null, null)) {
         return;

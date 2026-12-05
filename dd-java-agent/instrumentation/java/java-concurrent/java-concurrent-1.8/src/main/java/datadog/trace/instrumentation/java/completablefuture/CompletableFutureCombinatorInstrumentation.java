@@ -26,12 +26,13 @@ import net.bytebuddy.matcher.ElementMatcher;
  * CPA edges from the public {@code CompletableFuture} combinators. Stages are already CPA tasks via
  * {@link CompletableFutureUniCompletionInstrumentation}; these hooks only add COMPLETE / JOIN_AND /
  * JOIN_OR edges from their inputs, so nothing is counted twice and private relays stay hidden. An
- * input completed later reports its completer through a dependent, so {@code complete*} is not
- * hooked. A {@code join} / {@code get} that waits splits the waiting task's segment; it is hooked
- * in the private methods only the pending path calls, so a done future runs no advice. Each stage
- * advice only holds the {@link LogicalTasks#mayRunSampledTask} gate inline, so a thread that runs
- * no sampled task skips the context lookup and the combinators stay small enough for C2 to inline.
- * Non-async stages on inputs done at entry skip the gate too ({@code CompletableFutureAdvice}).
+ * input completed later reports its completer through a dependent; {@code complete*} only names the
+ * completer for a dependent that the woken waiter runs itself ({@link CompleteEntry}). A {@code
+ * join} / {@code get} that waits splits the waiting task's segment; it is hooked in the private
+ * methods only the pending path calls, so a done future runs no advice. Each stage advice only
+ * holds the {@link LogicalTasks#mayRunSampledTask} gate inline, so a thread that runs no sampled
+ * task skips the context lookup and the combinators stay small enough for C2 to inline. Non-async
+ * stages on inputs done at entry skip the gate too ({@code CompletableFutureAdvice}).
  */
 public final class CompletableFutureCombinatorInstrumentation
     implements Instrumenter.ForBootstrap, Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
@@ -81,6 +82,10 @@ public final class CompletableFutureCombinatorInstrumentation
     // JDK 9+: a relay completes with its source and has no callback, so it is no stage
     transformer.applyAdvice(publicMethod("copy", "minimalCompletionStage"), name + "$Copy");
     transformer.applyAdvice(pendingWaitMethods(), name + "$Wait");
+    transformer.applyAdvice(
+        publicMethod(
+            "complete", "completeExceptionally", "obtrudeValue", "obtrudeException", "cancel"),
+        name + "$CompleteEntry");
     transformer.applyAdvice(
         isMethod().and(isPublic()).and(isStatic()).and(namedOneOf("allOf")), name + "$AllOf");
     transformer.applyAdvice(
@@ -201,6 +206,22 @@ public final class CompletableFutureCombinatorInstrumentation
               future,
               wait);
         }
+      }
+    }
+  }
+
+  /**
+   * Entry of a completion of a promise: names the completing task before the future's result is
+   * set, which no thread can observe earlier. The JDK wakes a blocked waiter before the completer
+   * has run the dependents behind it, so the waiter can run the Waiter that must name the completer
+   * itself.
+   */
+  public static final class CompleteEntry {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static void enter(@Advice.This CompletableFuture<?> future) {
+      if (LogicalTasks.mayRunSampledTask()) {
+        LogicalFutureState.onCompleteEnter(
+            InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class), future);
       }
     }
   }

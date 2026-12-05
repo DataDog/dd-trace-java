@@ -4,16 +4,21 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import datadog.trace.bootstrap.ContextStore;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 class LogicalFutureStateWaiterTest {
@@ -54,6 +59,39 @@ class LogicalFutureStateWaiterTest {
   @SuppressWarnings("unchecked")
   private final ContextStore<CompletableFuture, LogicalFutureState> store =
       mock(ContextStore.class);
+
+  private final Map<Object, LogicalFutureState> states = new HashMap<>();
+
+  // keeps the state per future, as the instrumentation's store does
+  @SuppressWarnings("unchecked")
+  private final ContextStore<CompletableFuture, LogicalFutureState> mapStore =
+      new ContextStore<CompletableFuture, LogicalFutureState>() {
+        @Override
+        public LogicalFutureState get(CompletableFuture key) {
+          return states.get(key);
+        }
+
+        @Override
+        public void put(CompletableFuture key, LogicalFutureState context) {
+          states.put(key, context);
+        }
+
+        @Override
+        public LogicalFutureState getOrPut(CompletableFuture key, LogicalFutureState context) {
+          return states.computeIfAbsent(key, k -> context);
+        }
+
+        @Override
+        public LogicalFutureState getOrCompute(
+            CompletableFuture key, Function<? super CompletableFuture, LogicalFutureState> f) {
+          return states.computeIfAbsent(key, k -> f.apply(key));
+        }
+
+        @Override
+        public LogicalFutureState remove(CompletableFuture key) {
+          return states.remove(key);
+        }
+      };
 
   private LogicalTraceState trace() {
     LogicalTraceState trace = new LogicalTasks(sink, 1.0, 100, SECONDS.toNanos(60)).sampleRoot(LRS);
@@ -182,6 +220,88 @@ class LogicalFutureStateWaiterTest {
     assertTrue(waiter.rearm(first, TO_TASK, KIND), "the armed trace keeps it");
     assertFalse(waiter.rearm(first, TO_TASK + 1, KIND), "another task's wait");
     assertFalse(waiter.rearm(first, TO_TASK, LogicalTaskSink.JOIN_AND), "another kind");
+  }
+
+  @Test
+  void completerNamedAtCompletionEntryIsTheSourceOfTheEdge() {
+    LogicalTraceState trace = trace();
+    LogicalTask completer = trace.rootTask();
+    CompletableFuture<Object> future = new CompletableFuture<>();
+    LogicalFutureState.watch(mapStore, trace, future, TO_TASK, KIND, 0);
+    LogicalFutureState state = mapStore.get(future);
+
+    state.nameCompleter(completer);
+    future.complete("v");
+
+    assertEquals(1, edges.size(), "one edge for the wait: " + edges);
+    assertEquals(completer.id(), edges.get(0)[1], "from the named completer");
+    assertEquals(TO_TASK, edges.get(0)[2]);
+    assertNull(state.namedCompleter(), "consumed: a spent name must not outlive the edge");
+  }
+
+  @Test
+  void firstCompleterNamedWins() {
+    LogicalTraceState trace = trace();
+    CompletableFuture<Object> future = new CompletableFuture<>();
+    LogicalFutureState.watch(mapStore, trace, future, TO_TASK, KIND, 0);
+    LogicalFutureState state = mapStore.get(future);
+
+    state.nameCompleter(trace.rootTask());
+    state.nameCompleter(trace.rootInlineView());
+
+    assertEquals(trace.rootTask(), state.namedCompleter());
+  }
+
+  @Test
+  void completerNamedWhileNoWaiterAwaitsIsIgnored() {
+    LogicalTraceState trace = trace();
+    CompletableFuture<Object> future = new CompletableFuture<>();
+    LogicalFutureState.Waiter waiter =
+        LogicalFutureState.watch(mapStore, trace, future, TO_TASK, KIND, 0);
+    waiter.disarmIfPending();
+    LogicalFutureState state = mapStore.get(future);
+
+    state.nameCompleter(trace.rootTask());
+    assertNull(state.namedCompleter(), "the wait had ended: nobody awaits this completion");
+    LogicalFutureState.watch(mapStore, trace, future, TO_TASK, KIND, 0);
+    future.complete("v");
+
+    assertEquals(1, edges.size(), "edges: " + edges);
+    assertEquals(0, edges.get(0)[1], "no completer named for the new wait: an external input");
+  }
+
+  @Test
+  void completerNamedByTheEndingWindowOfAPendingWaitIsForgotten() {
+    LogicalTraceState trace = trace();
+    CompletableFuture<Object> future = new CompletableFuture<>();
+    LogicalFutureState.Waiter waiter =
+        LogicalFutureState.watch(mapStore, trace, future, TO_TASK, KIND, 0);
+    LogicalFutureState state = mapStore.get(future);
+
+    // a completion entered while the wait ended; the future is still pending at the check
+    waiter.disarmIfPending(() -> state.nameCompleter(trace.rootTask()), () -> {});
+    assertNull(state.namedCompleter(), "the name belongs to a completion the wait did not see");
+    LogicalFutureState.watch(mapStore, trace, future, TO_TASK, KIND, 0);
+    future.complete("v");
+
+    assertEquals(1, edges.size(), "edges: " + edges);
+    assertEquals(0, edges.get(0)[1], "an external input, not the forgotten name");
+  }
+
+  @Test
+  void waitingTaskNamedAsCompleterIsAnUnknownCompleter() {
+    LogicalTraceState trace = trace();
+    LogicalTask waiting = trace.rootTask();
+    CompletableFuture<Object> future = new CompletableFuture<>();
+    LogicalFutureState.watch(mapStore, trace, future, waiting.id(), KIND, 0);
+
+    // the woken waiting task enters the completion path before the completer names itself
+    mapStore.get(future).nameCompleter(waiting);
+    future.complete("v");
+
+    assertEquals(1, edges.size(), "a self edge is dropped, not the wait's only edge: " + edges);
+    assertEquals(0, edges.get(0)[1], "an external input");
+    assertEquals(waiting.id(), edges.get(0)[2]);
   }
 
   /** A Waiter armed on {@code future} that registered nothing, so only the test completes it. */
