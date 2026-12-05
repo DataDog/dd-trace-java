@@ -150,7 +150,9 @@ abstract class AWS1KinesisClientTest extends VersionedNamingTestBase {
             "aws.stream.name" streamName
             "streamname" streamName
             "aws.stream.arn" streamArn
-            "$DDTags.PATHWAY_HASH" { String }
+            if (dsmDirection == "out") {
+              "$DDTags.PATHWAY_HASH" String
+            }
             peerServiceFrom("aws.stream.name")
             defaultTags()
           }

@@ -127,9 +127,7 @@ abstract class SnsClientTest extends VersionedNamingTestBase {
           resourceName "parent"
           errored false
           tags {
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
-            }
+            // The SNS publish span carries the pathway hash.
             defaultTags()
           }
         }
@@ -158,8 +156,8 @@ abstract class SnsClientTest extends VersionedNamingTestBase {
             "aws.topic.name" "testtopic"
             "topicname" "testtopic"
             "aws.topic.arn" testTopicARN
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags()
           }

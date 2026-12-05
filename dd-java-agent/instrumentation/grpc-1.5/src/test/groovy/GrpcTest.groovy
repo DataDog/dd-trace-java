@@ -177,8 +177,8 @@ abstract class GrpcTest extends VersionedNamingTestBase {
             "$InstrumentationTags.GRPC_STATUS_CODE" 0
             "request.type" "example.Helloworld\$Request"
             "response.type" "example.Helloworld\$Response"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             peerServiceFrom(Tags.RPC_SERVICE)
             defaultTags()
@@ -215,8 +215,8 @@ abstract class GrpcTest extends VersionedNamingTestBase {
             "status.code" "OK"
             "grpc.status.code" "OK"
             "$InstrumentationTags.GRPC_STATUS_CODE" 0
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags(true)
           }
@@ -324,8 +324,8 @@ abstract class GrpcTest extends VersionedNamingTestBase {
             "status.description" description
             "request.type" "example.Helloworld\$Request"
             "response.type" "example.Helloworld\$Response"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             peerServiceFrom(Tags.RPC_SERVICE)
             defaultTags()
@@ -350,8 +350,8 @@ abstract class GrpcTest extends VersionedNamingTestBase {
             if (status.cause != null) {
               errorTags status.cause.class, status.cause.message
             }
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags(true)
           }
@@ -433,8 +433,8 @@ abstract class GrpcTest extends VersionedNamingTestBase {
             "request.type" "example.Helloworld\$Request"
             "response.type" "example.Helloworld\$Response"
             "status.description" { it == null || String}
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             peerServiceFrom(Tags.RPC_SERVICE)
             defaultTags()
@@ -457,8 +457,8 @@ abstract class GrpcTest extends VersionedNamingTestBase {
             "$InstrumentationTags.GRPC_STATUS_CODE" status.code.value()
             "status.description"  { it == null || String}
             errorTags error.class, error.message
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags(true)
           }
@@ -562,8 +562,8 @@ abstract class GrpcTest extends VersionedNamingTestBase {
             "status.code" "OK"
             "grpc.status.code" "OK"
             "$InstrumentationTags.GRPC_STATUS_CODE" 0
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags(true)
           }
@@ -632,8 +632,8 @@ abstract class GrpcTest extends VersionedNamingTestBase {
             "$InstrumentationTags.GRPC_STATUS_CODE" 0
             "request.type" "example.Helloworld\$Request"
             "response.type" "example.Helloworld\$Response"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             peerServiceFrom(Tags.RPC_SERVICE)
             defaultTags()
