@@ -19,6 +19,10 @@ import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 
 class WeakClassIndexTest {
+  private static final Class<?>[] JDK_CLASSES = {
+    ArrayList.class, HashSet.class, HashMap.class, String.class, Integer.class, Long.class
+  };
+
   @Test
   void addAndContains() {
     WeakClassIndex index = new WeakClassIndex(4);
@@ -27,6 +31,7 @@ class WeakClassIndexTest {
     assertTrue(index.add(ArrayList.class)); // already present
     assertTrue(index.contains(ArrayList.class));
     assertFalse(index.contains(HashSet.class));
+    assertEquals(1, index.entriesFor(ArrayList.class));
   }
 
   @Test
@@ -38,59 +43,48 @@ class WeakClassIndexTest {
   }
 
   @Test
-  void refusesNewClassesWhenEverySlotIsLive() {
-    WeakClassIndex index = new WeakClassIndex(1);
-    Class<?>[] classes = {
-      ArrayList.class, HashSet.class, HashMap.class, String.class, Integer.class, Long.class
-    };
+  void refusesNewClassesAtTheLimit() {
+    WeakClassIndex index = new WeakClassIndex(2);
     int added = 0;
-    for (Class<?> type : classes) {
+    for (Class<?> type : JDK_CLASSES) {
       if (index.add(type)) {
         added++;
       }
     }
 
-    // every slot is taken by a live class, and those stay findable
-    assertEquals(index.numSlots(), added);
-    for (int i = 0; i < added; i++) {
-      assertTrue(index.contains(classes[i]));
-    }
+    assertEquals(2, added);
+    assertTrue(index.contains(JDK_CLASSES[0]));
+    assertTrue(index.contains(JDK_CLASSES[1]));
   }
 
   @Test
-  void doesNotKeepAClassLoaderAlive() throws Exception {
-    WeakClassIndex index = new WeakClassIndex(1);
-    WeakReference<ClassLoader> loader = addClassFromThrowawayLoader(index);
+  void doesNotKeepClassLoadersAliveAndReusesTheirRoom() throws Exception {
+    WeakClassIndex index = new WeakClassIndex(2);
+    List<WeakReference<ClassLoader>> loaders = addThrowawayCopies(index, 2);
+    awaitCollected(loaders);
 
-    for (int i = 0; i < 50 && loader.get() != null; i++) {
-      System.gc();
-      Thread.sleep(20);
-    }
-    assertNull(loader.get(), "the index kept the class, and so its loader, alive");
-
-    // the unloaded classes' slots are reused
+    // the limit is reached, but both taken slots belong to unloaded classes
     assertTrue(index.add(ArrayList.class));
     assertTrue(index.add(HashSet.class));
     assertTrue(index.contains(ArrayList.class));
     assertTrue(index.contains(HashSet.class));
   }
 
-  /** Fills every slot with copies of a class, each in its own loader, then drops the loaders. */
-  private static WeakReference<ClassLoader> addClassFromThrowawayLoader(WeakClassIndex index)
-      throws Exception {
-    Class<?> twin = IsolatingLoader.defineAgain(Fixture.class);
-    for (int i = 0; i < index.numSlots(); i++) {
-      index.add(i == 0 ? twin : IsolatingLoader.defineAgain(Fixture.class));
-    }
-    return new WeakReference<>(twin.getClassLoader());
+  @Test
+  void aClassAfterAClearedSlotIsNotAddedTwice() throws Exception {
+    WeakClassIndex index = new WeakClassIndex(4);
+    // a copy shares Fixture's name and so its hash, so Fixture lands after the copy's slot
+    List<WeakReference<ClassLoader>> loaders = addThrowawayCopies(index, 1);
+    assertTrue(index.add(Fixture.class));
+    awaitCollected(loaders);
+
+    assertTrue(index.add(Fixture.class));
+    assertEquals(1, index.entriesFor(Fixture.class));
   }
 
   @Test
   void concurrentAddsAreAllFound() throws Exception {
     WeakClassIndex index = new WeakClassIndex(16);
-    Class<?>[] classes = {
-      ArrayList.class, HashSet.class, HashMap.class, String.class, Integer.class, Long.class
-    };
     int threads = 12;
     CountDownLatch start = new CountDownLatch(1);
     ExecutorService pool = Executors.newFixedThreadPool(threads);
@@ -101,8 +95,8 @@ class WeakClassIndexTest {
         results.add(
             pool.submit(() -> {
               start.await();
-              for (int i = 0; i < classes.length; i++) {
-                index.add(classes[(i + offset) % classes.length]);
+              for (int i = 0; i < JDK_CLASSES.length; i++) {
+                index.add(JDK_CLASSES[(i + offset) % JDK_CLASSES.length]);
               }
               return null;
             }));
@@ -114,8 +108,40 @@ class WeakClassIndexTest {
     } finally {
       pool.shutdownNow();
     }
-    for (Class<?> type : classes) {
+    for (Class<?> type : JDK_CLASSES) {
       assertTrue(index.contains(type));
     }
+  }
+
+  /** Adds {@code count} copies of Fixture, each from its own loader, keeping no strong refs. */
+  private static List<WeakReference<ClassLoader>> addThrowawayCopies(
+      WeakClassIndex index, int count) throws Exception {
+    List<WeakReference<ClassLoader>> loaders = new ArrayList<>();
+    for (int i = 0; i < count; i++) {
+      Class<?> copy = IsolatingLoader.defineAgain(Fixture.class);
+      assertTrue(index.add(copy));
+      loaders.add(new WeakReference<>(copy.getClassLoader()));
+    }
+    return loaders;
+  }
+
+  private static void awaitCollected(List<WeakReference<ClassLoader>> loaders)
+      throws InterruptedException {
+    for (int i = 0; i < 50 && !allCollected(loaders); i++) {
+      System.gc();
+      Thread.sleep(20);
+    }
+    for (WeakReference<ClassLoader> loader : loaders) {
+      assertNull(loader.get(), "the index kept a class, and so its loader, alive");
+    }
+  }
+
+  private static boolean allCollected(List<WeakReference<ClassLoader>> loaders) {
+    for (WeakReference<ClassLoader> loader : loaders) {
+      if (loader.get() != null) {
+        return false;
+      }
+    }
+    return true;
   }
 }

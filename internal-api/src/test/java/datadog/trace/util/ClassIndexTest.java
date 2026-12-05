@@ -45,13 +45,12 @@ class ClassIndexTest {
   void payloadArraysFollowTheSlots() {
     ClassIndex index = ClassIndex.of(ArrayList.class, HashSet.class);
     String[] names = index.mapValues(String.class, Class::getSimpleName);
-    int[] lengths = index.mapIntValues(type -> type.getSimpleName().length());
 
     assertEquals("ArrayList", index.lookup(names, ArrayList.class));
     assertEquals("HashSet", index.lookup(names, HashSet.class));
     assertNull(index.lookup(names, HashMap.class));
-    assertEquals(9, index.lookupOrDefault(lengths, ArrayList.class, -1));
-    assertEquals(-1, index.lookupOrDefault(lengths, HashMap.class, -1));
+    assertEquals("ArrayList", index.lookupOrDefault(names, ArrayList.class, "none"));
+    assertEquals("none", index.lookupOrDefault(names, HashMap.class, "none"));
   }
 
   @Test

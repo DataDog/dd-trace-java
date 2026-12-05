@@ -2,7 +2,6 @@ package datadog.trace.util;
 
 import java.lang.reflect.Array;
 import java.util.function.Function;
-import java.util.function.ToIntFunction;
 
 /**
  * Flat open-addressed set of classes, built once: {@link StringIndex} for {@code Class} keys.
@@ -10,7 +9,7 @@ import java.util.function.ToIntFunction;
  * <p>Classes are hashed by name and matched by identity ({@code ==}). Identity is what {@code
  * Class.equals} means anyway, so nothing is lost, and lookups make no {@code equals} or {@code
  * hashCode} calls. Hashing by name, rather than by identity hash, never writes the object header
- * (which on JDK 8 would revoke biased locking for that class object) and is cached once the name
+ * (which on JDK 8 revokes biased locking for that class object, once) and is cached once the name
  * has been read.
  *
  * <p>A lookup can't match a different class with the same name, such as the same class file defined
@@ -20,7 +19,8 @@ import java.util.function.ToIntFunction;
  * agent classes. For classes from application loaders, use {@link WeakClassIndex}.
  *
  * <p>Like {@link StringIndex}, consumers attach their own parallel payload arrays sized to {@link
- * #numSlots()} and indexed by the slot {@link #indexOf} returns.
+ * #numSlots()} and indexed by the slot {@link #indexOf} returns. Only object payloads are built in
+ * ({@link #mapValues}, {@link #lookup}); primitive variants can follow a caller that needs them.
  */
 public final class ClassIndex {
   private final int[] hashes;
@@ -43,7 +43,7 @@ public final class ClassIndex {
   }
 
   /** The hash used for {@code type}: its name's, as {@link StringIndex} hashes it; never 0. */
-  public static int hash(Class<?> type) {
+  static int hash(Class<?> type) {
     return StringIndex.EmbeddingSupport.hash(type.getName());
   }
 
@@ -90,17 +90,6 @@ public final class ClassIndex {
     return out;
   }
 
-  /** Slot-aligned {@code int[]}; absent slots stay 0. See {@link #mapValues}. */
-  public int[] mapIntValues(ToIntFunction<Class<?>> fn) {
-    int[] out = new int[classes.length];
-    for (int slot = 0; slot < classes.length; slot++) {
-      if (classes[slot] != null) {
-        out[slot] = fn.applyAsInt(classes[slot]);
-      }
-    }
-    return out;
-  }
-
   /** {@code data[indexOf(type)]}, or {@code null} when {@code type} is absent. */
   public <T> T lookup(T[] data, Class<?> type) {
     int slot = indexOf(type);
@@ -108,7 +97,7 @@ public final class ClassIndex {
   }
 
   /** {@code data[indexOf(type)]}, or {@code defaultValue} when {@code type} is absent. */
-  public int lookupOrDefault(int[] data, Class<?> type, int defaultValue) {
+  public <T> T lookupOrDefault(T[] data, Class<?> type, T defaultValue) {
     int slot = indexOf(type);
     return slot < 0 ? defaultValue : data[slot];
   }
