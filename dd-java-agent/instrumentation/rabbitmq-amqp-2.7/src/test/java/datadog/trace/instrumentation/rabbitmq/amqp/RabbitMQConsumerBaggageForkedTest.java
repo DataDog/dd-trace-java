@@ -1,14 +1,20 @@
 package datadog.trace.instrumentation.rabbitmq.amqp;
 
+import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.RABBIT_PROPAGATION_DISABLED_QUEUES;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
+import static datadog.trace.api.datastreams.DataStreamsContext.fromTags;
+import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
+import static datadog.trace.api.datastreams.DataStreamsTags.create;
+import static datadog.trace.api.datastreams.PathwayContext.PROPAGATION_KEY_BASE64;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.DefaultConsumer;
@@ -18,7 +24,9 @@ import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.context.propagation.Propagators;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
+import datadog.trace.api.datastreams.PathwayContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Baggage;
@@ -57,6 +65,9 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
             assertEquals(VALUE, currentUser());
             AgentSpan span = AgentSpan.current();
             assertNotNull(span);
+            if (Config.get().isDataStreamsEnabled()) {
+              assertTrue(span.spanContext().getPathwayContext().isStarted());
+            }
             if (withTrace) {
               assertEquals(
                   DDTraceId.fromHex("00000000000000000000000000000001"), span.getTraceId());
@@ -100,6 +111,20 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void rootContextSkipsPublishHeaderProcessing() {
+    AMQP.BasicProperties properties =
+        new AMQP.BasicProperties() {
+          @Override
+          public Map<String, Object> getHeaders() {
+            throw new AssertionError("Root context must not access publish headers");
+          }
+        };
+    assertSame(Context.root(), Context.current());
+    RabbitChannelInstrumentation.ChannelPublishContextPropagationAdvice.onEnter(
+        "", "queue", properties, BODY);
+  }
+
+  @Test
   void messageWithoutHeadersDoesNotInheritUnrelatedBaggage() throws Exception {
     try (ContextScope ignored =
         Context.root().with(Baggage.create(singletonMap("user.id", "outer"))).attach()) {
@@ -119,7 +144,7 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
   }
 
   @Test
-  void pollingReceiveScopeRestoresItsCaller() {
+  void pollingReceiveScopeRestoresItsCaller() throws IOException {
     Baggage outer = Baggage.create(singletonMap("user.id", "outer"));
     try (ContextScope ignored = Context.root().with(outer).attach()) {
       ContextScope receive =
@@ -143,11 +168,16 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
     };
   }
 
-  private static AMQP.BasicProperties properties(boolean withTrace) {
+  private static AMQP.BasicProperties properties(boolean withTrace) throws IOException {
     Map<String, Object> headers = new HashMap<>();
     headers.put("baggage", LongStringHelper.asLongString(HEADER));
     if (withTrace) {
       headers.put("traceparent", "00-00000000000000000000000000000001-0000000000000002-01");
+    }
+    if (Config.get().isDataStreamsEnabled()) {
+      PathwayContext pathway = AgentTracer.get().getDataStreamsMonitoring().newPathwayContext();
+      pathway.setCheckpoint(fromTags(create("rabbitmq", OUTBOUND, "queue")), point -> {});
+      headers.put(PROPAGATION_KEY_BASE64, pathway.encode());
     }
     headers.put(RabbitDecorator.RABBITMQ_PRODUCED_KEY, System.currentTimeMillis() - 10);
     return new AMQP.BasicProperties.Builder().headers(headers).build();
@@ -166,3 +196,6 @@ class RabbitMQConsumerBaggageWithoutQueueForkedTest extends RabbitMQConsumerBagg
 
 @WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
 class RabbitMQConsumerBaggageSwapForkedTest extends RabbitMQConsumerBaggageTest {}
+
+@WithConfig(key = DATA_STREAMS_ENABLED, value = "true")
+class RabbitMQConsumerBaggageDataStreamsForkedTest extends RabbitMQConsumerBaggageTest {}
