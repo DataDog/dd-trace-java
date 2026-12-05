@@ -32,6 +32,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.io.IOException;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -40,8 +41,10 @@ import org.tabletest.junit.TableTest;
 @WithConfig(key = TRACE_PROPAGATION_STYLE, value = "tracecontext,baggage")
 @WithConfig(key = "rabbitmq.time-in-queue.enabled", value = "true")
 abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
+  private static final String USER_KEY = "user.id";
+  private static final String BAGGAGE_HEADER = "baggage";
   private static final String VALUE = "abc 123,+/%é";
-  private static final String HEADER = "user.id=abc%20123%2C+/%25%C3%A9";
+  private static final String HEADER = USER_KEY + "=abc%20123%2C+/%25%C3%A9";
   private static final Envelope ENVELOPE = new Envelope(1L, false, "exchange", "route");
   private static final byte[] BODY = new byte[0];
 
@@ -55,7 +58,7 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
   void deliveryPreservesBaggageAndRestoresCaller(boolean withTrace, boolean fail) throws Exception {
     IOException failure = new IOException("handler failure");
     AgentSpan outer = AgentTracer.startSpan("test", "unrelated");
-    Baggage outerBaggage = Baggage.create(singletonMap("user.id", "outer"));
+    Baggage outerBaggage = Baggage.create(singletonMap(USER_KEY, "outer"));
     DefaultConsumer handler =
         new DefaultConsumer(null) {
           @Override
@@ -75,7 +78,7 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
             Map<String, Object> downstream = new HashMap<>();
             Propagators.defaultPropagator()
                 .inject(Context.current(), downstream, TextMapInjectAdapter.SETTER);
-            assertEquals(HEADER, downstream.get("baggage"));
+            assertEquals(HEADER, downstream.get(BAGGAGE_HEADER));
             if (fail) {
               throw failure;
             }
@@ -102,7 +105,7 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
       writer.waitForTraces(2);
       long consumerCount =
           writer.stream()
-              .flatMap(java.util.Collection::stream)
+              .flatMap(Collection::stream)
               .filter(span -> span.getResourceName().toString().startsWith("basic.deliver"))
               .filter(span -> span.isError() == fail)
               .count();
@@ -127,7 +130,7 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
   @Test
   void messageWithoutHeadersDoesNotInheritUnrelatedBaggage() throws Exception {
     try (ContextScope ignored =
-        Context.root().with(Baggage.create(singletonMap("user.id", "outer"))).attach()) {
+        Context.root().with(Baggage.create(singletonMap(USER_KEY, "outer"))).attach()) {
       TracedDelegatingConsumer consumer =
           new TracedDelegatingConsumer("queue", noBaggageConsumer());
       consumer.handleDelivery("tag", ENVELOPE, null, BODY);
@@ -145,7 +148,7 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
 
   @Test
   void pollingReceiveScopeRestoresItsCaller() throws IOException {
-    Baggage outer = Baggage.create(singletonMap("user.id", "outer"));
+    Baggage outer = Baggage.create(singletonMap(USER_KEY, "outer"));
     try (ContextScope ignored = Context.root().with(outer).attach()) {
       ContextScope receive =
           RabbitDecorator.startReceivingSpan(true, 0, properties(true), BODY, "queue");
@@ -170,7 +173,7 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
 
   private static AMQP.BasicProperties properties(boolean withTrace) throws IOException {
     Map<String, Object> headers = new HashMap<>();
-    headers.put("baggage", LongStringHelper.asLongString(HEADER));
+    headers.put(BAGGAGE_HEADER, LongStringHelper.asLongString(HEADER));
     if (withTrace) {
       headers.put("traceparent", "00-00000000000000000000000000000001-0000000000000002-01");
     }
@@ -185,7 +188,7 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
 
   private static String currentUser() {
     Baggage baggage = Baggage.fromContext(Context.current());
-    return baggage == null ? null : baggage.asMap().get("user.id");
+    return baggage == null ? null : baggage.asMap().get(USER_KEY);
   }
 }
 
