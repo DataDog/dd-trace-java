@@ -22,7 +22,7 @@ import datadog.trace.core.CoreTracer;
 import datadog.trace.instrumentation.kafka_clients38.KafkaProducerCallback;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import io.netty.util.concurrent.DefaultPromise;
-import io.netty.util.concurrent.ImmediateEventExecutor;
+import io.netty.util.concurrent.GlobalEventExecutor;
 import io.netty.util.concurrent.Promise;
 import java.time.Duration;
 import java.util.List;
@@ -88,7 +88,7 @@ class VirtualThreadForeignFutureForkedTest extends AbstractInstrumentationTest {
   @Test
   void awaitOfANettyPromiseCompletedOutsideTheTraceLinksTheVirtualThreadFromZero()
       throws Exception {
-    Promise<String> promise = new DefaultPromise<>(ImmediateEventExecutor.INSTANCE);
+    Promise<String> promise = new DefaultPromise<>(GlobalEventExecutor.INSTANCE);
 
     int task =
         inVirtualThread(() -> {

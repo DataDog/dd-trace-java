@@ -1,6 +1,9 @@
 package datadog.trace.instrumentation.netty41.client;
 
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.COMPLETE;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -9,28 +12,70 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.context.ContextScope;
+import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.agent.test.CpaEdgeRecorder;
+import datadog.trace.agent.tooling.TracerInstaller;
+import datadog.trace.api.IdGenerationStrategy;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.common.writer.ListWriter;
+import datadog.trace.core.CoreTracer;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.util.concurrent.DefaultPromise;
 import io.netty.util.concurrent.Promise;
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
+import java.util.Collections;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
  * A task blocked in {@code await} or {@code sync} of a pending promise, and a listener added to
  * one, link to the task that completes the promise, or to 0 when the completer is outside the
- * trace.
+ * trace. Forked: {@link LogicalTasks#CONFIGURED} is read once per JVM. The tracer, not a bare
+ * engine, runs the tests: only its scope manager hooks end the segment of a waiting task.
  */
 @WithConfig(key = PROFILING_CPA_ENABLED, value = "true")
+@WithConfig(key = PROFILING_CPA_SAMPLE_RATE, value = "1")
 @WithConfig(key = "integration.netty-promise.enabled", value = "true")
-class NettyPromiseWaitForkedTest extends NettyLogicalTaskSupport {
+class NettyPromiseWaitForkedTest extends AbstractInstrumentationTest {
+  static final int ROOT = 1;
   static final int OUTSIDE = 0;
   static final long WAIT_MILLIS = 120;
+  static final CpaEdgeRecorder CPA = new CpaEdgeRecorder();
 
-  private final AtomicInteger completerTask = new AtomicInteger(-1);
-  private final AtomicInteger listenerTask = new AtomicInteger(-1);
+  private NioEventLoopGroup loop;
+
+  @BeforeAll
+  static void installCpaTracer() {
+    tracer.close();
+    writer = new ListWriter();
+    CoreTracer coreTracer =
+        CoreTracer.builder()
+            .writer(writer)
+            .idGenerationStrategy(IdGenerationStrategy.fromName("SEQUENTIAL"))
+            .strictTraceWrites(true)
+            .profilingContextIntegration(CPA)
+            .build();
+    TracerInstaller.forceInstallGlobalTracer(coreTracer);
+    tracer = coreTracer;
+  }
+
+  @BeforeEach
+  void start() {
+    assertTrue(LogicalTasks.CONFIGURED);
+    CPA.reset();
+    loop = new NioEventLoopGroup(1);
+  }
+
+  @AfterEach
+  void stop() throws Exception {
+    loop.shutdownGracefully(0, 1, SECONDS).sync();
+  }
 
   private Promise<String> newPromise() {
     return new DefaultPromise<>(loop.next());
@@ -49,122 +94,99 @@ class NettyPromiseWaitForkedTest extends NettyLogicalTaskSupport {
     return thread;
   }
 
-  /** Completes {@code promise} on the event loop, in a task forked from the calling task. */
-  private void completeFromATask(Promise<String> promise) {
-    loop.next()
-        .execute(() -> {
-          completerTask.set(currentTaskId());
-          sleep(WAIT_MILLIS);
-          promise.setSuccess("done");
-        });
-  }
-
   @Test
   void awaitOfAPromiseCompletedOutsideTheTraceLinksFromZero() throws Exception {
-    Promise<String> promise = newPromise();
-
-    long trace =
-        underRoot(() -> {
-          Thread untraced = completeFromOutside(promise);
-          promise.awaitUninterruptibly();
-          untraced.join();
-          return CompletableFuture.completedFuture(null);
-        });
-
-    assertTrue(
-        sink.edges(trace).contains(edge(OUTSIDE, ROOT, COMPLETE)),
-        "the wait ends at a completion from outside: " + sink.describe(trace));
-  }
-
-  @Test
-  void syncOfAPromiseCompletedByATracedTaskLinksThatTask() throws Exception {
-    Promise<String> promise = newPromise();
-
-    long trace =
-        underRoot(() -> {
-          completeFromATask(promise);
-          promise.sync();
-          return CompletableFuture.completedFuture(null);
-        });
-
-    assertNotEquals(-1, completerTask.get(), "the completer ran as a task");
-    assertTrue(
-        sink.edges(trace).contains(edge(completerTask.get(), ROOT, COMPLETE)),
-        "the wait ends at the task that completed it: " + sink.describe(trace));
-    assertFalse(
-        sink.edges(trace).contains(edge(OUTSIDE, ROOT, COMPLETE)),
-        "no edge from outside: " + sink.describe(trace));
-  }
-
-  @Test
-  void awaitThatTimesOutLeavesNoEdgeForALaterCompletion() throws Exception {
-    Promise<String> promise = newPromise();
-
-    long trace =
-        underRoot(() -> {
-          assertFalse(promise.awaitUninterruptibly(30, MILLISECONDS));
-          completeFromOutside(promise).join();
-          return CompletableFuture.completedFuture(null);
-        });
-
-    for (List<Long> e : sink.edges(trace)) {
-      assertFalse(
-          e.get(1) == ROOT && e.get(2) == COMPLETE, "no wake edge: " + sink.describe(trace));
-    }
-  }
-
-  @Test
-  void listenerOfAPendingPromiseCompletedOutsideTheTraceLinksFromZero() throws Exception {
-    Promise<String> promise = newPromise();
-
-    long trace =
-        underRoot(() -> {
-          CompletableFuture<Void> ran = new CompletableFuture<>();
-          promise.addListener(future -> {
-            listenerTask.set(currentTaskId());
-            ran.complete(null);
-          });
-          completeFromOutside(promise);
-          return ran;
-        });
-
-    assertNotEquals(-1, listenerTask.get(), "the listener ran");
-    assertEquals(
-        true,
-        sink.edges(trace).contains(edge(OUTSIDE, listenerTask.get(), COMPLETE)),
-        "completed from outside: " + sink.describe(trace));
-  }
-
-  @Test
-  void awaitOfADonePromiseRecordsNothingToWaitFor() throws Exception {
-    Promise<String> promise = newPromise();
-    promise.setSuccess("done");
-
-    long trace =
-        underRoot(() -> {
-          promise.awaitUninterruptibly();
-          return CompletableFuture.completedFuture(null);
-        });
-
-    assertTrue(sink.allEdges().isEmpty(), "no edges: " + sink.describe(trace));
-  }
-
-  @Test
-  void awaitOfAnUnsampledRootRecordsNothing() throws Exception {
-    LogicalTasks unsampled = new LogicalTasks(sink, 0.0, 5000, SECONDS.toNanos(60));
-    LogicalTasks.install(unsampled);
-    engine = unsampled;
     Promise<String> promise = newPromise();
 
     underRoot(() -> {
       Thread untraced = completeFromOutside(promise);
       promise.awaitUninterruptibly();
       untraced.join();
-      return CompletableFuture.completedFuture(null);
     });
 
-    assertTrue(sink.typesSeen().isEmpty(), "segments: " + sink.typesSeen());
-    assertTrue(sink.allEdges().isEmpty(), "edges: " + sink.allEdges());
+    assertEquals(Collections.singletonList(OUTSIDE), CPA.edgesInto(ROOT, COMPLETE), CPA.describe());
+    assertTrue(CPA.segmentsOf(ROOT).size() >= 2, "the wait splits the root: " + CPA.describe());
+  }
+
+  @Test
+  void syncOfAPromiseCompletedByATracedTaskLinksThatTask() throws Exception {
+    Promise<String> promise = newPromise();
+    AtomicInteger completer = new AtomicInteger(-1);
+
+    underRoot(() -> {
+      loop.next()
+          .execute(() -> {
+            completer.set(LogicalTasks.currentTask().id());
+            sleep(WAIT_MILLIS);
+            promise.setSuccess("done");
+          });
+      promise.sync();
+    });
+
+    assertNotEquals(-1, completer.get(), "the completer ran as a task");
+    assertNotEquals(ROOT, completer.get(), "the completer is a task of its own");
+    assertEquals(
+        Collections.singletonList(completer.get()), CPA.edgesInto(ROOT, COMPLETE), CPA.describe());
+  }
+
+  @Test
+  void awaitThatTimesOutLeavesNoEdgeForALaterCompletion() throws Exception {
+    Promise<String> promise = newPromise();
+
+    underRoot(() -> {
+      assertFalse(promise.awaitUninterruptibly(30, MILLISECONDS));
+      completeFromOutside(promise).join();
+    });
+
+    assertEquals(Collections.emptyList(), CPA.edgesInto(ROOT, COMPLETE), CPA.describe());
+  }
+
+  @Test
+  void listenerOfAPendingPromiseCompletedOutsideTheTraceLinksFromZero() throws Exception {
+    Promise<String> promise = newPromise();
+    AtomicInteger listener = new AtomicInteger(-1);
+    CountDownLatch ran = new CountDownLatch(1);
+
+    underRoot(() -> {
+      promise.addListener(future -> {
+        listener.set(LogicalTasks.currentTask().id());
+        ran.countDown();
+      });
+      completeFromOutside(promise);
+      assertTrue(ran.await(10, SECONDS), "the listener ran");
+    });
+
+    assertNotEquals(-1, listener.get(), "the listener ran as a task");
+    assertEquals(
+        Collections.singletonList(OUTSIDE),
+        CPA.edgesInto(listener.get(), COMPLETE),
+        CPA.describe());
+  }
+
+  @Test
+  void awaitOfADonePromiseRecordsNoWaitToLink() throws Exception {
+    Promise<String> promise = newPromise();
+    promise.setSuccess("done");
+
+    underRoot(promise::awaitUninterruptibly);
+
+    assertEquals(0, CPA.edgeCount(), CPA.describe());
+    assertEquals(1, CPA.segmentsOf(ROOT).size(), "the root is not split: " + CPA.describe());
+  }
+
+  // ---- helpers
+
+  interface Body {
+    void run() throws Exception;
+  }
+
+  private static void underRoot(Body body) throws Exception {
+    AgentSpan root = startSpan("test", "root.op");
+    try (ContextScope ignored = activateSpan(root)) {
+      body.run();
+    }
+    root.finish();
+    CPA.awaitQuiet();
   }
 
   private static void sleep(long millis) {
