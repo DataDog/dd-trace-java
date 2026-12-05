@@ -12,6 +12,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import completablefuture.LogicalTaskWaitAndSinkForkedTest.RecordingIntegration;
 import datadog.context.ContextScope;
@@ -20,6 +21,7 @@ import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.api.IdGenerationStrategy;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.SkipCompletableFutureContextCapture;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.test.junit.utils.config.WithConfig;
@@ -27,12 +29,14 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -229,6 +233,61 @@ class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
     assertEquals(listOf(edge(2, ROOT, COMPLETE)), PROFILING.edgesOfKind(COMPLETE));
   }
 
+  @Test
+  void joinRunByTheWokenWaiterStillGetsTheEdgeFromTheCompleter() throws Exception {
+    HeldPromise promise = new HeldPromise();
+    underRoot(() -> {
+      Thread root = Thread.currentThread();
+      executor.submit(completeWhen(promise, () -> parkedOn(root, promise)));
+      promise.join();
+      promise.releaseCompleter();
+    });
+
+    assumeTrue(promise.completerWasHeld(), "the woken root ran the Waiter ahead of the completer");
+    assertEquals(
+        listOf(edge(2, ROOT, COMPLETE)),
+        PROFILING.edgesOfKind(COMPLETE),
+        "edges: " + PROFILING.edges());
+  }
+
+  @Test
+  void timedGetRunByTheWokenWaiterStillGetsTheEdgeFromTheCompleter() throws Exception {
+    HeldPromise promise = new HeldPromise();
+    underRoot(() -> {
+      Thread root = Thread.currentThread();
+      executor.submit(completeWhen(promise, () -> parkedOn(root, promise)));
+      promise.get(30, SECONDS);
+      promise.releaseCompleter();
+    });
+
+    assumeTrue(promise.completerWasHeld(), "the woken root ran the Waiter ahead of the completer");
+    assertEquals(
+        listOf(edge(2, ROOT, COMPLETE)),
+        PROFILING.edgesOfKind(COMPLETE),
+        "edges: " + PROFILING.edges());
+  }
+
+  @Test
+  void waiterRunByTheWokenRootWithNoTracedCompleterIsAnExternalInput() throws Exception {
+    HeldPromise promise = new HeldPromise();
+    underRoot(() -> {
+      Thread root = Thread.currentThread();
+      Thread untraced =
+          new Thread(completeWhen(promise, () -> parkedOn(root, promise)), "untraced");
+      untraced.start();
+      promise.join();
+      promise.releaseCompleter();
+      untraced.join();
+    });
+
+    assumeTrue(promise.completerWasHeld(), "the woken root ran the Waiter ahead of the completer");
+    assertEquals(
+        listOf(edge(0, ROOT, COMPLETE)),
+        PROFILING.edgesOfKind(COMPLETE),
+        "the root cannot be its own completer, and the real one is not traced: "
+            + PROFILING.edges());
+  }
+
   private void underRoot(Body body) throws Exception {
     AgentSpan root = startSpan("test", "root.op");
     try (ContextScope ignored = activateSpan(root)) {
@@ -292,5 +351,49 @@ class LogicalTaskPromiseWaitForkedTest extends AbstractInstrumentationTest {
       out.add(item);
     }
     return out;
+  }
+
+  /**
+   * A promise whose completer stops in a dependent that sits between the wait's wake-up and the
+   * Waiter: the JDK pops the waiter's wake-up first, so the woken root pops the Waiter itself while
+   * the completer is held.
+   */
+  static final class HeldPromise extends CompletableFuture<String> {
+    private final Thread root = Thread.currentThread();
+    private final CountDownLatch release = new CountDownLatch(1);
+    private final AtomicReference<Thread> held = new AtomicReference<>();
+    private final AtomicBoolean installed = new AtomicBoolean();
+
+    @Override
+    public CompletableFuture<String> whenComplete(BiConsumer<? super String, ? super Throwable> a) {
+      CompletableFuture<String> stage = super.whenComplete(a);
+      if (a.getClass().getName().endsWith("$Waiter") && installed.compareAndSet(false, true)) {
+        super.whenComplete(new Hold());
+      }
+      return stage;
+    }
+
+    void releaseCompleter() {
+      release.countDown();
+    }
+
+    boolean completerWasHeld() {
+      return held.get() != null;
+    }
+
+    private final class Hold
+        implements BiConsumer<String, Throwable>, SkipCompletableFutureContextCapture {
+      @Override
+      public void accept(String value, Throwable error) {
+        if (Thread.currentThread() != root) {
+          held.set(Thread.currentThread());
+          try {
+            release.await(30, SECONDS);
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+          }
+        }
+      }
+    }
   }
 }
