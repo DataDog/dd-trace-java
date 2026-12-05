@@ -10,7 +10,7 @@ import org.apache.kafka.clients.producer.internals.FutureRecordMetadata;
  * A blocking {@code FutureRecordMetadata.get}: the waiting task's CPA segment ends while the thread
  * blocks, and the producer's bounded call (stored by {@link ProducerAdvice}) completes it at the
  * wake, so the wait is the broker's time and not the task's own. A send that no call stands for
- * leaves the wake to the network thread: an edge from 0.
+ * links the waiter from 0: the future was completed outside the trace.
  */
 public class ProducerFutureWaitAdvice {
 
@@ -35,7 +35,7 @@ public class ProducerFutureWaitAdvice {
         if (call != null) {
           LogicalTasks.completeWaitOnCall(call, waiting);
         } else {
-          // no call of a sampled trace sent it: the producer's network thread completed the future
+          // no call of a sampled trace sent it: the completer is not a task of this trace
           LogicalTasks.completeFromOutside(waiting);
         }
       }

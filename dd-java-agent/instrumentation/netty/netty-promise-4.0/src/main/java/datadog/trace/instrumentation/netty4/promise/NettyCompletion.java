@@ -16,7 +16,7 @@ public final class NettyCompletion {
 
   /** Completes the bridge on the thread that notifies the listeners of the completed promise. */
   static final class Bridge
-      implements GenericFutureListener<Future<Object>>, SkipCompletableFutureContextCapture {
+      implements GenericFutureListener<Future<?>>, SkipCompletableFutureContextCapture {
     private final ForeignFutureBridge bridge;
 
     Bridge(ForeignFutureBridge bridge) {
@@ -24,7 +24,7 @@ public final class NettyCompletion {
     }
 
     @Override
-    public void operationComplete(Future<Object> future) {
+    public void operationComplete(Future<?> future) {
       bridge.complete();
     }
   }
@@ -36,7 +36,7 @@ public final class NettyCompletion {
    *
    * @return the token to pass to {@link ForeignFutureBridge#exitWait}
    */
-  @SuppressWarnings("unchecked")
+  @SuppressWarnings({"unchecked", "rawtypes"})
   public static Object enterWait(
       DefaultPromise<?> promise,
       ContextStore<DefaultPromise, ForeignFutureBridge> bridges,
@@ -47,7 +47,7 @@ public final class NettyCompletion {
       try {
         ForeignFutureBridge bridge = ForeignFutureBridge.of(bridges, promise);
         if (bridge.claimListener()) {
-          ((Future<Object>) promise).addListener(new Bridge(bridge));
+          ((Future) promise).addListener(new Bridge(bridge));
         }
         return bridge.startWait(store, (LogicalTask) wait);
       } catch (RuntimeException e) {
