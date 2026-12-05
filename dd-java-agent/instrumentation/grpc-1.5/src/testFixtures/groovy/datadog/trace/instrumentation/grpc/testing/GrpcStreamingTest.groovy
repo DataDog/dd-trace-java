@@ -1,3 +1,5 @@
+package datadog.trace.instrumentation.grpc.testing
+
 import com.google.common.util.concurrent.MoreExecutors
 import datadog.context.Context
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
@@ -7,15 +9,12 @@ import datadog.trace.bootstrap.instrumentation.api.Tags
 import example.GreeterGrpc
 import example.Helloworld
 import io.grpc.BindableService
-import io.grpc.ManagedChannel
-import io.grpc.Server
-import io.grpc.inprocess.InProcessChannelBuilder
-import io.grpc.inprocess.InProcessServerBuilder
 import io.grpc.stub.StreamObserver
 
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 abstract class GrpcStreamingTest extends VersionedNamingTestBase {
@@ -33,6 +32,12 @@ abstract class GrpcStreamingTest extends VersionedNamingTestBase {
   protected abstract String clientOperation()
 
   protected abstract String serverOperation()
+
+  protected abstract GrpcTestServer startServer(BindableService service, Executor executor)
+
+  protected List<Boolean> directExecutorCases() {
+    [true]
+  }
 
   protected boolean hasClientMessageSpans() {
     false
@@ -98,12 +103,9 @@ abstract class GrpcStreamingTest extends VersionedNamingTestBase {
             }
         }
       }
-    Server server = InProcessServerBuilder.forName(getClass().name).addService(greeter)
-      .executor(directExecutor ? MoreExecutors.directExecutor() : Executors.newCachedThreadPool())
-      .build().start()
-
-    ManagedChannel channel = InProcessChannelBuilder.forName(getClass().name).build()
-    GreeterGrpc.GreeterStub client = GreeterGrpc.newStub(channel).withWaitForReady()
+    def executor = directExecutor ? MoreExecutors.directExecutor() : Executors.newCachedThreadPool()
+    def server = startServer(greeter, executor)
+    def client = GreeterGrpc.newStub(server.channel).withWaitForReady()
 
     when:
     def streamObserver = client.conversation(new StreamObserver<Helloworld.Response>() {
@@ -162,6 +164,11 @@ abstract class GrpcStreamingTest extends VersionedNamingTestBase {
             "$Tags.COMPONENT" "grpc-client"
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_CLIENT
             "$Tags.RPC_SERVICE" "example.Greeter"
+            if (server.port > 0) {
+              "$Tags.PEER_HOSTNAME" "localhost"
+              "$Tags.PEER_HOST_IPV4" "127.0.0.1"
+              "$Tags.PEER_PORT" server.port
+            }
             "status.code" "OK"
             "grpc.status.code" "OK"
             "$InstrumentationTags.GRPC_STATUS_CODE" 0
@@ -224,66 +231,23 @@ abstract class GrpcStreamingTest extends VersionedNamingTestBase {
     }
 
     cleanup:
-    channel?.shutdownNow()?.awaitTermination(10, TimeUnit.SECONDS)
-    server?.shutdownNow()?.awaitTermination()
+    server?.close()
+    if (executor instanceof ExecutorService) {
+      executor.shutdownNow()
+    }
 
     where:
-    name | clientMessageCount | serverMessageCount | directExecutor
-    "A"  | 1                  | 1                  | false
-    "B"  | 2                  | 1                  | false
-    "C"  | 1                  | 2                  | false
-    "D"  | 2                  | 2                  | false
-    "E"  | 3                  | 3                  | false
-    "A"  | 1                  | 1                  | true
-    "B"  | 2                  | 1                  | true
-    "C"  | 1                  | 2                  | true
-    "D"  | 2                  | 2                  | true
-    "E"  | 3                  | 3                  | true
+    [name, clientMessageCount, serverMessageCount, directExecutor] << conversationCases()
 
     clientRange = 1..clientMessageCount
     serverRange = 1..serverMessageCount
   }
-}
 
-class GrpcStreamingV0Test extends GrpcStreamingTest {
-
-  @Override
-  int version() {
-    return 0
-  }
-
-  @Override
-  protected String clientOperation() {
-    return "grpc.client"
-  }
-
-  @Override
-  protected String serverOperation() {
-    return "grpc.server"
-  }
-}
-
-class GrpcStreamingV1ForkedTest extends GrpcStreamingTest {
-
-  @Override
-  int version() {
-    return 1
-  }
-
-  @Override
-  protected String clientOperation() {
-    return "grpc.client.request"
-  }
-
-  @Override
-  protected String serverOperation() {
-    return "grpc.server.request"
-  }
-}
-
-class GrpcStreamingClientMessageEnabledTest extends GrpcStreamingV0Test {
-  @Override
-  protected boolean hasClientMessageSpans() {
-    true
+  private List<List<Object>> conversationCases() {
+    directExecutorCases().collectMany { direct ->
+      [["A", 1, 1], ["B", 2, 1], ["C", 1, 2], ["D", 2, 2], ["E", 3, 3]].collect { row ->
+        row + direct
+      }
+    }
   }
 }
