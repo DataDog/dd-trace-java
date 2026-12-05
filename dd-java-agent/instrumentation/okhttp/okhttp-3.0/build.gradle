@@ -22,6 +22,14 @@ tasks.named('okhttp4Test', Test) {
   }
 }
 
+tasks.named('forkedTest', Test) {
+  filter {
+    // Its test tracer builds the data streams sink, which calls HttpUrl.get(String): OkHttp 3.0.0 has
+    // no such method, so the class fails in initialization. latestDepForkedTest and okhttp4ForkedTest run it.
+    excludeTestsMatching 'OkHttpLogicalTaskForkedTest'
+  }
+}
+
 configurations.matching { it.name.startsWith('okhttp4Test') }.configureEach {
   resolutionStrategy {
     // override the strict OkHttp 3 / okio 1 versions inherited from the test suite
