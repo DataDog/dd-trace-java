@@ -180,6 +180,11 @@ public final class LogicalTraceState {
     return System.nanoTime() >= deadlineNanos;
   }
 
+  /** Whether the root of this trace finished (or the trace was swept): no work is waited on. */
+  boolean isEnded() {
+    return liveTrace.isEnded();
+  }
+
   /** Returns whether a later {@link #tryEmit()} can still succeed. */
   boolean isLive() {
     return (budget.get() > 1 || drawExtra()) && System.nanoTime() < deadlineNanos;

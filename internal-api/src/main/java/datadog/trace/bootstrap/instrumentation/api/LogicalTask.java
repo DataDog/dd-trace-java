@@ -39,6 +39,8 @@ public final class LogicalTask {
       AtomicIntegerFieldUpdater.newUpdater(LogicalTask.class, "callerEdge");
   private static final AtomicIntegerFieldUpdater<LogicalTask> BLOCKED =
       AtomicIntegerFieldUpdater.newUpdater(LogicalTask.class, "blocked");
+  private static final AtomicIntegerFieldUpdater<LogicalTask> FORK_PENDING =
+      AtomicIntegerFieldUpdater.newUpdater(LogicalTask.class, "forkPending");
 
   final LogicalTraceState trace;
 
@@ -76,6 +78,8 @@ public final class LogicalTask {
   private volatile int callerEdge;
   // 1 while the issuer's virtual thread is unmounted from inside the call, until it remounts
   private volatile int blocked;
+  // 1 while a bounded call's FORK edge is not emitted yet: see describeBoundedCall
+  private volatile int forkPending;
 
   /** The tick this task was created at: for a pending child, the tick of its fork. */
   private final long forkTicks;
@@ -377,6 +381,42 @@ public final class LogicalTask {
     }
   }
 
+  /**
+   * Names a pending task as the bounded client call {@code type}, like {@link #describeRemoteCall}
+   * but without its FORK edge: {@link #emitDeferredFork} sends it when the call is closed, woken or
+   * records a segment, so a call that {@link #supersede} replaces leaves no trace in the events.
+   */
+  void describeBoundedCall(String type) {
+    if (id != PENDING) {
+      return;
+    }
+    synchronized (this) {
+      if (id == PENDING) {
+        taskType = type;
+        readyTicks = READY_UNKNOWN;
+        remoteCall = this;
+        mint(true);
+      }
+    }
+  }
+
+  /** Sends the FORK edge that {@link #describeBoundedCall} held back, once. */
+  void emitDeferredFork() {
+    if (forkPending == 1 && FORK_PENDING.compareAndSet(this, 1, 0)) {
+      trace.emitEdge(parent.id, id, LogicalTaskSink.FORK);
+    }
+  }
+
+  /**
+   * Drops this bounded call for an exact one that replaces it: the held-back FORK edge is never
+   * sent, so the call emits nothing, and no later hook completes or marks it.
+   */
+  void supersede() {
+    FORK_PENDING.set(this, 0);
+    remoteClosed = true;
+    issuerThread = null;
+  }
+
   /** Makes a still-pending task run under its parent without being recorded. */
   void inline() {
     if (id != PENDING) {
@@ -429,12 +469,24 @@ public final class LogicalTask {
 
   /** Caller holds the monitor and saw {@code PENDING}. */
   private void mint() {
+    mint(false);
+  }
+
+  /**
+   * As {@link #mint()}; with {@code deferFork} the FORK edge waits for {@link #emitDeferredFork}.
+   */
+  private void mint(boolean deferFork) {
     if (!trace.admitsTask()) {
       id = INLINE;
     } else if (parent.reserveChild()) {
       int childId = trace.mintTaskId();
+      if (deferFork) {
+        forkPending = 1;
+      }
       id = childId;
-      trace.emitEdge(parent.id, childId, LogicalTaskSink.FORK);
+      if (!deferFork) {
+        trace.emitEdge(parent.id, childId, LogicalTaskSink.FORK);
+      }
     } else {
       joinSummary();
     }
@@ -514,6 +566,7 @@ public final class LogicalTask {
     if (!ownsSegments()) {
       return;
     }
+    emitDeferredFork();
     LogicalTask summarizing = summarizedBy;
     if (summarizing != null) {
       summarizing.summary.addRun(this, spanId, startTicks, endTicks);

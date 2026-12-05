@@ -511,6 +511,12 @@ public final class LogicalTasks implements LogicalTaskApi {
    */
   @Nullable
   public static LogicalTask forkRemoteCall(Context context, String taskType) {
+    return forkCall(context, taskType, false);
+  }
+
+  /** {@code bounded}: a bounded client call, whose FORK edge is held back until it is used. */
+  @Nullable
+  private static LogicalTask forkCall(Context context, String taskType, boolean bounded) {
     LogicalTasks engine = active();
     LogicalTraceState trace = engine != null ? traceOf(context) : null;
     if (trace == null || trace.isExpired()) {
@@ -518,7 +524,11 @@ public final class LogicalTasks implements LogicalTaskApi {
     }
     LogicalTask call = engine.fork(context, trace);
     if (call != null) {
-      call.describeRemoteCall(taskType);
+      if (bounded) {
+        call.describeBoundedCall(taskType);
+      } else {
+        call.describeRemoteCall(taskType);
+      }
     }
     return call;
   }
@@ -565,10 +575,24 @@ public final class LogicalTasks implements LogicalTaskApi {
     if (current != null && current.isRemoteCall()) {
       return;
     }
-    LogicalTask call = forkRemoteCall(span, type);
+    LogicalTask call = forkCall(Context.current().with(span), type, true);
     if (call != null && call.ownsSegments()) {
       call.markBoundedCall();
       trace.addOpenCall(span.getSpanId(), call);
+    }
+  }
+
+  /**
+   * An exact remote call forked under {@code parent} (a client span whose transport is the exact
+   * adapter, e.g. a WebClient over Netty) replaces the bounded call of {@code parent}: the exact
+   * call carries the remote time, so the bounded one is dropped and records nothing. Does nothing
+   * for a span with no open bounded call.
+   */
+  public static void supersedeBoundedCall(@Nullable AgentSpan parent) {
+    LogicalTraceState trace = parent != null && hasLiveTraces() ? traceOf(parent) : null;
+    LogicalTask call = trace != null ? trace.removeOpenCall(parent.getSpanId()) : null;
+    if (call != null) {
+      call.supersede();
     }
   }
 
@@ -583,6 +607,7 @@ public final class LogicalTasks implements LogicalTaskApi {
     if (call == null) {
       return;
     }
+    call.emitDeferredFork();
     call.markRemoteClosed();
     LogicalTasks engine = active();
     ThreadHooks hooks = engine != null ? engine.threadHooks : null;
@@ -620,6 +645,7 @@ public final class LogicalTasks implements LogicalTaskApi {
     LogicalTraceState trace = call.trace();
     LogicalTask task = taskIn(context, trace).recorded();
     if (call.ownsSegments() && call.issuer() == task && call.claimCallerEdge()) {
+      call.emitDeferredFork();
       trace.emitEdge(call.id(), task.id(), LogicalTaskSink.COMPLETE);
     }
   }
@@ -660,6 +686,29 @@ public final class LogicalTasks implements LogicalTaskApi {
       task.describeAs(taskType(type));
     }
     return task;
+  }
+
+  /**
+   * Forks the task of one tick of a periodic task that the task of {@code owner} scheduled (a FORK
+   * edge from it, named after {@code tick}) and attaches it with the span of {@code owner}. The
+   * tick is ready now: the scheduler's thread runs it when its time comes.
+   *
+   * @return the scope of the tick, to close when it ends; {@code null} when {@code owner} is not of
+   *     a live sampled trace, its root finished, or the trace records no more tasks
+   */
+  @Nullable
+  public static ContextScope forkTick(Context owner, Object tick) {
+    LogicalTasks engine = active();
+    LogicalTraceState trace = engine != null ? traceOf(owner) : null;
+    if (trace == null || trace.isExpired() || trace.isEnded()) {
+      return null;
+    }
+    LogicalTask task = engine.fork(owner, trace);
+    if (task == null) {
+      return null;
+    }
+    task.describe(TaskWrapper.getUnwrappedType(tick));
+    return owner.with(LogicalTask.CONTEXT_KEY, task).attach();
   }
 
   /**
