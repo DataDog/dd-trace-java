@@ -5,6 +5,7 @@ import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.SkipCompletableFutureContextCapture;
 import io.netty.util.concurrent.Future;
 import io.netty.util.concurrent.GenericFutureListener;
 import io.netty.util.concurrent.GenericProgressiveFutureListener;
@@ -19,7 +20,9 @@ public final class ListenerWrapper {
    */
   public static GenericFutureListener wrapIfNeeded(
       final GenericFutureListener listener, final Future<?> promise) {
-    if (listener == null || listener instanceof GenericWrapper) {
+    if (listener == null
+        || listener instanceof GenericWrapper
+        || listener instanceof SkipCompletableFutureContextCapture) {
       return listener;
     }
     ContextContinuation continuation = Context.current().capture();
@@ -61,10 +64,10 @@ public final class ListenerWrapper {
     public void operationComplete(T future) throws Exception {
       if (awaitsCompletion) {
         // runs on the thread that notifies the listeners, in the task that completed the promise
-        // or the event-loop task it forked: the listener's task starts after that one
+        // or the event-loop task it forked; a completer outside the trace links from 0
         LogicalTask listenerTask = LogicalTasks.logicalTaskOf(continuation);
         if (listenerTask != null) {
-          LogicalTasks.resume(listenerTask, false);
+          LogicalTasks.completeFromCompleter(listenerTask);
         }
       }
       try (ContextScope scope = continuation.resume()) {
