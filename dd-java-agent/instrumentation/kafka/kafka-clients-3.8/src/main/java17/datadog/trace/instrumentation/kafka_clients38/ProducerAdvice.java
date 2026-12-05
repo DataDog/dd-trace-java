@@ -16,13 +16,18 @@ import datadog.context.ContextScope;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.instrumentation.kafka_common.ClusterIdHolder;
 import datadog.trace.instrumentation.kafka_common.MetadataState;
+import java.util.concurrent.Future;
 import net.bytebuddy.asm.Advice;
 import org.apache.kafka.clients.Metadata;
 import org.apache.kafka.clients.producer.Callback;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.clients.producer.RecordMetadata;
+import org.apache.kafka.clients.producer.internals.FutureRecordMetadata;
 import org.apache.kafka.clients.producer.internals.Sender;
 
 public class ProducerAdvice {
@@ -63,6 +68,10 @@ public class ProducerAdvice {
     }
     PRODUCER_DECORATE.afterStart(span);
     PRODUCER_DECORATE.onProduce(span, record, producerConfig, clusterId);
+    // the span lasts until the broker's acknowledgement: a bounded call to the cluster
+    if (LogicalTasks.hasLiveTraces()) {
+      LogicalTasks.forkClientCall(span, LogicalTasks.boundedCallType("java-kafka", null));
+    }
 
     callback = new KafkaProducerCallback(callback, callbackParentSpan, span, clusterId);
 
@@ -75,7 +84,9 @@ public class ProducerAdvice {
 
   @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
   public static void stopSpan(
-      @Advice.Enter final ContextScope scope, @Advice.Thrown final Throwable throwable) {
+      @Advice.Enter final ContextScope scope,
+      @Advice.Return final Future<RecordMetadata> future,
+      @Advice.Thrown final Throwable throwable) {
     // Clear cluster ID from Schema Registry instrumentation
     ClusterIdHolder.clear();
 
@@ -87,6 +98,15 @@ public class ProducerAdvice {
     if (span != null) {
       PRODUCER_DECORATE.onError(span, throwable);
       PRODUCER_DECORATE.beforeFinish(span);
+    }
+    if (future instanceof FutureRecordMetadata && LogicalTasks.hasLiveTraces()) {
+      // a thread that blocks on the future waits for this call: the wait is the call's time
+      AgentSpan sent = spanFromScope(scope);
+      LogicalTask call = sent != null ? LogicalTasks.openClientCall(sent) : null;
+      if (call != null) {
+        InstrumentationContext.get(FutureRecordMetadata.class, LogicalTask.class)
+            .put((FutureRecordMetadata) future, call);
+      }
     }
     scope.close();
     if (span != null) {
