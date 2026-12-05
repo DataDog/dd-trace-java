@@ -23,9 +23,10 @@ import org.slf4j.LoggerFactory;
  * Parses Universal Flag Configuration (UFC) documents.
  *
  * <p>The document is first read as a generic JSON tree (objects, arrays, strings, {@link Double}
- * numbers, booleans and nulls), then mapped onto the UFC model. Malformed flags are dropped
- * individually and reported through {@link ServerConfiguration#invalidFlags}; a malformed envelope
- * fails the whole document.
+ * numbers, booleans and nulls), then mapped onto the UFC model. An integer beyond ±2^53, which a
+ * double cannot hold exactly, is read as a {@link Long} instead, so JSON variants keep it exact.
+ * Malformed flags are dropped individually and reported through {@link
+ * ServerConfiguration#invalidFlags}; a malformed envelope fails the whole document.
  */
 public final class UniversalFlagConfigParser {
   private static final Logger LOGGER = LoggerFactory.getLogger(UniversalFlagConfigParser.class);
@@ -37,6 +38,9 @@ public final class UniversalFlagConfigParser {
 
   /** UFC documents nest about ten levels deep; the cap bounds the recursive document reader. */
   private static final int MAX_NESTING_DEPTH = 32;
+
+  /** 2^53: every integer up to this magnitude has an exact double. */
+  private static final long MAX_EXACT_DOUBLE_INTEGER = 1L << 53;
 
   private static final JsonFactory JSON_FACTORY =
       new JsonFactory().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
@@ -117,6 +121,13 @@ public final class UniversalFlagConfigParser {
       case VALUE_STRING:
         return parser.getText();
       case VALUE_NUMBER_INT:
+        if (parser.getNumberType() == JsonParser.NumberType.LONG) {
+          final long integer = parser.getLongValue();
+          if (integer > MAX_EXACT_DOUBLE_INTEGER || integer < -MAX_EXACT_DOUBLE_INTEGER) {
+            return integer;
+          }
+        }
+      // fall through
       case VALUE_NUMBER_FLOAT:
         final double number = parser.getDoubleValue();
         if (!Double.isFinite(number)) {
@@ -317,6 +328,7 @@ public final class UniversalFlagConfigParser {
         || ((String) key).isEmpty()
         || !(featureValue instanceof String
             || featureValue instanceof Double
+            || featureValue instanceof Long
             || featureValue instanceof Boolean)
         || destinations.isEmpty()) {
       return null;
@@ -442,8 +454,8 @@ public final class UniversalFlagConfigParser {
    * range values.
    */
   private static int asLenientInt(final Object value, final String name) {
-    if (value instanceof Double) {
-      return (int) (double) (Double) value;
+    if (value instanceof Number) {
+      return (int) ((Number) value).doubleValue();
     }
     if (value instanceof String) {
       try {
@@ -464,10 +476,10 @@ public final class UniversalFlagConfigParser {
 
   private static long asIntegral(
       final Object value, final long min, final long max, final String name) {
-    if (!(value instanceof Double)) {
+    if (!(value instanceof Number)) {
       throw new IllegalArgumentException(name + " is not a number");
     }
-    final double number = (Double) value;
+    final double number = ((Number) value).doubleValue();
     if (number != Math.rint(number) || number < min || number > max) {
       throw new IllegalArgumentException("flag contains an invalid " + name + " value");
     }
