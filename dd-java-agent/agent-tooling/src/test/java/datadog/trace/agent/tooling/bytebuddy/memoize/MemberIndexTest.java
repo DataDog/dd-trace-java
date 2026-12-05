@@ -51,6 +51,8 @@ class MemberIndexTest {
     methodMatchers.add(method("*", "(Ljava/lang/String;*)V"));
     methodMatchers.add(named("toString").and(takesArguments(0))); // residual
     methodMatchers.add(isStatic()); // residual
+    methodMatchers.add(method("get")); // shares exact names with earlier patterns
+    methodMatchers.add(methodNamed("valueOf", "indexOf"));
     assertSameRecording(methodMatchers, true);
 
     List<ElementMatcher> fieldMatchers = new ArrayList<>();
@@ -58,6 +60,7 @@ class MemberIndexTest {
     fieldMatchers.add(field("hash", "I"));
     fieldMatchers.add(field("*"));
     fieldMatchers.add(named("count")); // residual
+    fieldMatchers.add(field("hash")); // shares an exact name with an earlier pattern
     assertSameRecording(fieldMatchers, false);
   }
 

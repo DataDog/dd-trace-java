@@ -20,9 +20,11 @@ import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.agent.tooling.bytebuddy.SharedTypePools;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
@@ -257,5 +259,17 @@ class MemberPatternTest {
       }
     }
     return n;
+  }
+
+  /** An object type missing its ';' fails instead of looping back to the start of the pattern. */
+  @Test
+  void malformedObjectDescriptorsFailInsteadOfLooping() {
+    assertThrows(IllegalArgumentException.class, () -> method("m", "(Ljava/lang/String*)V"));
+    assertTimeoutPreemptively(
+        Duration.ofSeconds(1),
+        () ->
+            assertThrows(
+                IllegalArgumentException.class,
+                () -> method("m", "(*)V").matchesDescriptor("(Lfoo)V")));
   }
 }

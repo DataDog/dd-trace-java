@@ -357,7 +357,15 @@ public final class MemberPattern
     while (desc.charAt(i) == '[') {
       i++;
     }
-    return desc.charAt(i) == 'L' ? desc.indexOf(';', i) + 1 : i + 1;
+    if (desc.charAt(i) != 'L') {
+      return i + 1;
+    }
+    // an object type without its ';' would make end 0, sending a trailing '*' back to the start
+    int end = desc.indexOf(';', i);
+    if (end < 0) {
+      throw new IllegalArgumentException("Malformed descriptor: " + desc);
+    }
+    return end + 1;
   }
 
   private String descriptorPattern() {
