@@ -141,7 +141,7 @@ public class LockSupportProfilingInstrumentation extends InstrumenterModule.Prof
         return null;
       }
       ProfilingContextIntegration profiling = LockSupportHelper.parkEnter();
-      tracedWait = LockSupportHelper.tracedParkEnter();
+      tracedWait = LockSupportHelper.tracedParkEnter(nanos);
       if (profiling != null || tracedWait != null) {
         blockerHash = Integer.toUnsignedLong(System.identityHashCode(blocker));
       }
@@ -166,7 +166,7 @@ public class LockSupportProfilingInstrumentation extends InstrumenterModule.Prof
       if (nanos <= 0) {
         return null;
       }
-      tracedWait = LockSupportHelper.tracedParkEnter();
+      tracedWait = LockSupportHelper.tracedParkEnter(nanos);
       return LockSupportHelper.parkEnter();
     }
 
@@ -191,7 +191,7 @@ public class LockSupportProfilingInstrumentation extends InstrumenterModule.Prof
         return null;
       }
       ProfilingContextIntegration profiling = LockSupportHelper.parkEnter();
-      tracedWait = LockSupportHelper.tracedParkEnter();
+      tracedWait = LockSupportHelper.tracedParkEnterUntil(deadline);
       if (profiling != null || tracedWait != null) {
         blockerHash = Integer.toUnsignedLong(System.identityHashCode(blocker));
       }
@@ -217,7 +217,7 @@ public class LockSupportProfilingInstrumentation extends InstrumenterModule.Prof
       if (deadline <= System.currentTimeMillis()) {
         return null;
       }
-      tracedWait = LockSupportHelper.tracedParkEnter();
+      tracedWait = LockSupportHelper.tracedParkEnterUntil(deadline);
       return LockSupportHelper.parkEnter();
     }
 

@@ -850,6 +850,12 @@ public final class DatadogProfiler {
             state, elapsedNanos, blocker, unblockingSpanId, blockedTaskId, unblockingTaskId);
   }
 
+  void unparkStateRefused() {
+    if (RECORDING.get()) {
+      cpaBridge.addUnparkStatesRefused(1L);
+    }
+  }
+
   void parkExit(long blocker, long unblockingSpanId) {
     taskBlockBridge.parkExit(blocker, unblockingSpanId);
   }

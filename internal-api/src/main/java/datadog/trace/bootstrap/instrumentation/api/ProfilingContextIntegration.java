@@ -108,6 +108,12 @@ public interface ProfilingContextIntegration extends Profiling, EndpointCheckpoi
     return false;
   }
 
+  /**
+   * Counts an unpark target that got no state because the tracer's bounded unpark-state map was
+   * full, so its park cannot name its unparker.
+   */
+  default void unparkStateRefused() {}
+
   /** {@link #recordTracedTaskBlock} state of a {@code LockSupport.park*} wait. */
   int TRACED_WAIT_PARK = 4;
 

@@ -49,6 +49,7 @@ class LogicalTaskBridgeTest {
           + "  }\n"
           + "  void suspendActiveRoot() { CALLS.add(\"suspend\"); }\n"
           + "  void resumeActiveRoot() { CALLS.add(\"resume\"); }\n"
+          + "  void addCpaUnparkStatesRefused(long delta) { CALLS.add(\"refused \" + delta); }\n"
           + "}\n";
 
   // the first CPA hooks only, before the wait hooks
@@ -165,6 +166,51 @@ class LogicalTaskBridgeTest {
               "resume"),
           calls(loader));
       assertTrue(reports.isEmpty());
+    }
+  }
+
+  @Test
+  void unparkRefusalsReachTheCounterHook() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(LINKED_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      bridge.getClass().getMethod("addUnparkStatesRefused", long.class).invoke(bridge, 3L);
+
+      assertEquals(singletonList("refused 3"), calls(loader));
+    }
+  }
+
+  @Test
+  void aDdprofWithoutTheCounterHookDropsRefusalsAndKeepsTheOtherHooks() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(WAITLESS_PROFILER))) {
+      List<String> reports = new ArrayList<>();
+      Object bridge = newBridge(loader, newProfiler(loader), reports::add);
+
+      bridge.getClass().getMethod("addUnparkStatesRefused", long.class).invoke(bridge, 3L);
+      setCurrentTaskId(bridge, 4);
+
+      assertEquals(singletonList("task 4"), calls(loader));
+      assertTrue(reports.isEmpty());
+      assertEquals(true, invoke(bridge, "isSupported"));
+    }
+  }
+
+  @Test
+  void aCounterHookWithoutNativeImplementationDisablesTheBridge() throws Exception {
+    String source =
+        UNLINKED_NATIVE_PROFILER.replace(
+            "  private static native void setCurrentTaskId0(int id);\n",
+            "  void addCpaUnparkStatesRefused(long d) { addCpaUnparkStatesRefused0(d); }\n"
+                + "  private static native void addCpaUnparkStatesRefused0(long d);\n"
+                + "  private static void setCurrentTaskId0(int id) {}\n");
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(source))) {
+      List<String> reports = new ArrayList<>();
+      Object bridge = newBridge(loader, newProfiler(loader), reports::add);
+
+      bridge.getClass().getMethod("addUnparkStatesRefused", long.class).invoke(bridge, 3L);
+
+      assertEquals(false, invoke(bridge, "isSupported"));
+      assertEquals(singletonList(LogicalTaskBridge.MISSING_NATIVE), reports);
     }
   }
 
