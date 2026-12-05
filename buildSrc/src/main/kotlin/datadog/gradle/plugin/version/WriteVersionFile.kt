@@ -36,6 +36,21 @@ abstract class WriteVersionFile @Inject constructor(
       }
     )
 
+  /**
+   * Whether tracked files differ from HEAD. A dirty build must not claim to be the commit it was
+   * built from, so the stamp then carries [DIRTY_SUFFIX].
+   */
+  @get:Input
+  val dirty: Property<Boolean> = objects.property<Boolean>()
+    .convention(
+      providerFactory.of(GitCommandValueSource::class.java) {
+        parameters {
+          gitCommand.addAll("git", "status", "--porcelain", "--untracked-files=no")
+          workingDirectory.set(layout.projectDirectory)
+        }
+      }.map { it.isNotEmpty() }
+    )
+
   @get:Input
   val gitHashTruncation: Property<Int> = objects.property<Int>()
     .convention(10)
@@ -52,6 +67,11 @@ abstract class WriteVersionFile @Inject constructor(
   fun writeVersionFile() {
     val versionFile = outputDirectory.file("${projectName.get()}.version").get().asFile
     versionFile.parentFile.mkdirs()
-    versionFile.writeText("${version.get()}~${gitHash.get().take(gitHashTruncation.get())}")
+    val suffix = if (dirty.get()) DIRTY_SUFFIX else ""
+    versionFile.writeText("${version.get()}~${gitHash.get().take(gitHashTruncation.get())}$suffix")
+  }
+
+  companion object {
+    const val DIRTY_SUFFIX = "-dirty"
   }
 }

@@ -3053,7 +3053,7 @@
       {
         "version": "A",
         "type": "int",
-        "default": "60",
+        "default": "600",
         "aliases": []
       }
     ],
