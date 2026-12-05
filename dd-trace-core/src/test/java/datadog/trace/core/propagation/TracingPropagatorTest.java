@@ -8,10 +8,13 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.XRAY_
 import static datadog.trace.bootstrap.instrumentation.api.ContextVisitors.stringValuesMap;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.PROPAGATED_TRACE_SOURCE;
 import static datadog.trace.core.propagation.DatadogHttpCodec.SAMPLING_PRIORITY_KEY;
+import static datadog.trace.core.propagation.HttpCodec.CACHED_CARRIER_VISITOR;
 import static datadog.trace.core.propagation.XRayHttpCodec.X_AMZN_TRACE_ID;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
@@ -19,20 +22,27 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import datadog.context.Context;
+import datadog.context.propagation.CachedCarrier;
+import datadog.context.propagation.CarrierSetter;
+import datadog.context.propagation.CarrierVisitor;
 import datadog.context.propagation.Propagator;
 import datadog.context.propagation.Propagators;
+import datadog.trace.bootstrap.instrumentation.api.AgentPropagation;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDCoreJavaSpecification;
 import datadog.trace.core.DDSpanContext;
 import datadog.trace.test.junit.utils.converter.ProductTraceSourceConverter;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.converter.ConvertWith;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
 class TracingPropagatorTest extends DDCoreJavaSpecification {
@@ -197,5 +207,88 @@ class TracingPropagatorTest extends DDCoreJavaSpecification {
 
     span.finish();
     tracer.close();
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void testCompositeExtractionReusesStaticCachedCarrierVisitor() {
+    Propagator noop =
+        new Propagator() {
+          @Override
+          public <C> void inject(Context context, C carrier, CarrierSetter<C> setter) {}
+
+          @Override
+          public <C> Context extract(Context context, C carrier, CarrierVisitor<C> visitor) {
+            return context;
+          }
+        };
+    Propagator composite = Propagators.composite(this.propagator, noop);
+    Map<String, String> headers = new HashMap<>();
+    headers.put("k1", "v1");
+    headers.put("k2", "v2");
+
+    composite.extract(Context.root(), headers, Map::forEach);
+
+    ArgumentCaptor<Object> carrierCaptor = ArgumentCaptor.forClass(Object.class);
+    ArgumentCaptor<AgentPropagation.ContextVisitor<Object>> visitorCaptor =
+        ArgumentCaptor.forClass(AgentPropagation.ContextVisitor.class);
+    verify(this.extractor).extract(carrierCaptor.capture(), visitorCaptor.capture());
+
+    assertSame(CACHED_CARRIER_VISITOR, visitorCaptor.getValue());
+
+    // Verify early termination when classifier returns false
+    List<String> visitedKeys = new ArrayList<>();
+    visitorCaptor
+        .getValue()
+        .forEachKey(
+            carrierCaptor.getValue(),
+            (key, value) -> {
+              visitedKeys.add(key);
+              return false;
+            });
+    assertEquals(1, visitedKeys.size());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void testCustomVisitorIsNotBypassedForCachedCarrier() {
+    CachedCarrier cached =
+        new CachedCarrier() {
+          @Override
+          public int pairCount() {
+            return 1;
+          }
+
+          @Override
+          public String key(int index) {
+            return "ignored";
+          }
+
+          @Override
+          public String value(int index) {
+            return "ignored";
+          }
+        };
+    CarrierVisitor<CachedCarrier> customVisitor =
+        (carrier, consumer) -> consumer.accept("custom", "value");
+
+    this.propagator.extract(Context.root(), cached, customVisitor);
+
+    ArgumentCaptor<AgentPropagation.ContextVisitor<CachedCarrier>> visitorCaptor =
+        ArgumentCaptor.forClass(AgentPropagation.ContextVisitor.class);
+    verify(this.extractor).extract(same(cached), visitorCaptor.capture());
+    assertNotSame(CACHED_CARRIER_VISITOR, visitorCaptor.getValue());
+
+    Map<String, String> seen = new HashMap<>();
+    visitorCaptor
+        .getValue()
+        .forEachKey(
+            cached,
+            (key, value) -> {
+              seen.put(key, value);
+              return true;
+            });
+    assertEquals(1, seen.size());
+    assertEquals("value", seen.get("custom"));
   }
 }
