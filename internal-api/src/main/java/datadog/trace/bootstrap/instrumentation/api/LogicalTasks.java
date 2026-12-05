@@ -840,6 +840,27 @@ public final class LogicalTasks implements LogicalTaskApi {
   }
 
   /**
+   * The calling thread completes {@code awaiter}, a task that waited for a future: a COMPLETE edge
+   * from the calling task when it is of the same trace, else from 0 (completed outside the trace).
+   */
+  public static void completeFromCompleter(LogicalTask awaiter) {
+    LogicalTask current = mayRunSampledTask() ? currentTask() : null;
+    int from = current != null && current.trace() == awaiter.trace() ? current.id() : 0;
+    completeFrom(awaiter, from);
+  }
+
+  /** {@code waiting} woke because something outside its trace completed what it waited for. */
+  public static void completeFromOutside(LogicalTask waiting) {
+    completeFrom(waiting, 0);
+  }
+
+  private static void completeFrom(LogicalTask awaiter, int from) {
+    if (awaiter.id() != 0) {
+      awaiter.trace().emitEdge(from, awaiter.id(), LogicalTaskSink.COMPLETE);
+    }
+  }
+
+  /**
    * Starts the dispatch of a coroutine resume whose edge the calling task just emitted ({@link
    * #resume}). Until {@link #endResumeDispatch}, a park this task unparks still splits but gets no
    * wake edge: the thread wakes to run the resumed coroutine, which has the edge already.

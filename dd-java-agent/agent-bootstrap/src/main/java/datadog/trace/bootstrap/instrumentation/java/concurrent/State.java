@@ -55,6 +55,11 @@ public final class State {
     }
   }
 
+  /** Marks the readiness of the CPA task of the captured continuation unknown: it awaits inputs. */
+  public void deferLogicalTaskReadiness() {
+    LogicalTasks.deferReady(CONTINUATION.get(this));
+  }
+
   /**
    * Makes the CPA task of the captured continuation run as {@code inner}, the task of the work this
    * task wraps; with none, makes it another run of {@code previous} ({@link LogicalTasks#reuse})
