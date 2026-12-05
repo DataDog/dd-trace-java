@@ -29,28 +29,21 @@ public final class CompletableFutureAdvice {
         ContextStore<UniCompletion, ConcurrentState> contextStore =
             InstrumentationContext.get(UniCompletion.class, ConcurrentState.class);
         ConcurrentState state = ConcurrentState.captureContinuation(contextStore, zis, context);
+        // the CPA work is one call, which keeps the bytecode of this constructor small
         if (LogicalTasks.CONFIGURED && state != null && state.carriesLogicalTask()) {
-          // the stage's CPA task is named after the callback and produces the dependent future
-          state.describeLogicalTask(callback);
-          int taskId = state.logicalTaskId();
-          if (taskId != 0) {
-            // a stage built on completed inputs is dispatched now; any other is stamped when
-            // tryFire dispatches it, or stays unknown (0) when it runs inline
-            boolean immediate =
-                zis.executor == null
-                    && zis.src != null
-                    && zis.src.result != null
-                    && (!(zis instanceof CompletableFuture.BiCompletion)
-                        || ((CompletableFuture.BiCompletion) zis).snd.result != null);
-            if (!immediate) {
-              state.deferLogicalTaskReadiness();
-            }
-            LogicalFutureState.recordStage(
-                InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
-                zis.dep,
-                taskId,
-                zis);
-          }
+          boolean immediate =
+              zis.executor == null
+                  && zis.src != null
+                  && zis.src.result != null
+                  && (!(zis instanceof CompletableFuture.BiCompletion)
+                      || ((CompletableFuture.BiCompletion) zis).snd.result != null);
+          ConcurrentState.recordLogicalStage(
+              state,
+              InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
+              zis.dep,
+              zis,
+              callback,
+              immediate);
         }
       }
     }
@@ -69,14 +62,12 @@ public final class CompletableFutureAdvice {
             InstrumentationContext.get(UniCompletion.class, ConcurrentState.class);
         ConcurrentState state = ConcurrentState.captureContinuation(contextStore, zis, context);
         if (LogicalTasks.CONFIGURED && state != null && state.carriesLogicalTask()) {
-          // callback-less relays (allOf, anyOf, thenCompose) are not CPA tasks of their own
-          state.inlineLogicalTask();
-          if (zis instanceof CompletableFuture.UniRelay && LogicalTasks.hasLiveTraces()) {
-            LogicalFutureState.recordRelay(
-                InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
-                zis.dep,
-                zis.src);
-          }
+          ConcurrentState.recordLogicalRelay(
+              state,
+              InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class),
+              zis instanceof CompletableFuture.UniRelay,
+              zis.dep,
+              zis.src);
         }
       }
     }
@@ -183,7 +174,8 @@ public final class CompletableFutureAdvice {
         @Advice.Argument(0) int mode,
         @Advice.Local("hadExecutor") boolean hadExecutor,
         @Advice.Local("wasClaimed") boolean wasClaimed,
-        @Advice.Local("wasLive") boolean wasLive) {
+        @Advice.Local("wasLive") boolean wasLive,
+        @Advice.Local("state") ConcurrentState state) {
       hadExecutor = zis.executor != null;
       wasClaimed = zis.getForkJoinTaskTag() == 1;
       wasLive = zis.isLive();
@@ -191,20 +183,17 @@ public final class CompletableFutureAdvice {
       if (!wasLive) {
         return null;
       }
-      ContextStore<UniCompletion, ConcurrentState> contextStore =
-          InstrumentationContext.get(UniCompletion.class, ConcurrentState.class);
-      if (!LogicalTasks.CONFIGURED || mode == ASYNC) {
-        return ConcurrentState.activateAndContinueContinuation(contextStore, zis);
-      }
-      ConcurrentState state = contextStore.get(zis);
+      // read once: the exit advice reuses it
+      state = InstrumentationContext.get(UniCompletion.class, ConcurrentState.class).get(zis);
       if (state == null) {
         return null;
       }
       // only a CPA task needs the dispatch check: other continuations resume either way
-      if (state.carriesLogicalTask()) {
+      if (LogicalTasks.CONFIGURED && mode != ASYNC && state.carriesLogicalTask()) {
+        ContextStore<CompletableFuture, LogicalFutureState> futures =
+            InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class);
         // this thread fires the stage: the edge from the task that completed its input comes first
-        LogicalFutureState.onDependentFire(
-            InstrumentationContext.get(CompletableFuture.class, LogicalFutureState.class), zis.dep);
+        LogicalFutureState.onDependentFire(futures, zis.dep);
         // JDK 8 fires a stage once at registration, while its inputs are still pending; read src
         // and snd once, since a thread firing the same stage concurrently nulls them
         CompletableFuture<?> src = zis.src;
@@ -218,10 +207,7 @@ public final class CompletableFutureAdvice {
                 && (!(zis instanceof CompletableFuture.BiCompletion)
                     || snd == null
                     || snd.result == null);
-        if (hadExecutor || wasClaimed || pending) {
-          // this call cannot run the callback, at most claim it and hand it to its executor
-          return state.activateForDispatch(hadExecutor && !wasClaimed && !pending);
-        }
+        return ConcurrentState.activateLogicalStage(state, hadExecutor, wasClaimed, pending);
       }
       return state.activateAndContinueContinuation();
     }
@@ -234,7 +220,8 @@ public final class CompletableFutureAdvice {
         @Advice.Argument(0) int mode,
         @Advice.Local("hadExecutor") boolean hadExecutor,
         @Advice.Local("wasClaimed") boolean wasClaimed,
-        @Advice.Local("wasLive") boolean wasLive) {
+        @Advice.Local("wasLive") boolean wasLive,
+        @Advice.Local("state") ConcurrentState state) {
       // If it wasn't live when we entered, then do nothing
       if (!wasLive) {
         return;
@@ -246,17 +233,12 @@ public final class CompletableFutureAdvice {
       // 2) We have claimed the task and we will not mark it as finished since we will
       // hand off to a `UniRelay` which can happen in `uniCompose`.
       // 3) If `isLive` is false, then either we or someone else just completed the task.
-      ContextStore<UniCompletion, ConcurrentState> contextStore = null;
       boolean claimed = !wasClaimed && !hadExecutor && zis.getForkJoinTaskTag() == 1;
       if (mode == ASYNC || (mode < ASYNC && claimed) || !zis.isLive()) {
-        contextStore = InstrumentationContext.get(UniCompletion.class, ConcurrentState.class);
-        ConcurrentState.cancelAndClearContinuation(contextStore, zis);
+        ConcurrentState.cancelAndClearContinuation(state);
       }
       if (scope != null || throwable != null) {
-        if (contextStore == null) {
-          contextStore = InstrumentationContext.get(UniCompletion.class, ConcurrentState.class);
-        }
-        ConcurrentState.closeScope(contextStore, zis, scope, throwable);
+        ConcurrentState.closeScope(state, scope, throwable);
       }
     }
 
