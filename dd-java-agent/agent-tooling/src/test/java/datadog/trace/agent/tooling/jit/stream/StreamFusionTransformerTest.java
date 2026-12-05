@@ -4,12 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.environment.JavaVirtualMachine;
 import datadog.trace.bootstrap.jit.StreamFusion;
+import datadog.trace.util.JDK9ModuleAccess;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.util.Set;
+import net.bytebuddy.agent.ByteBuddyAgent;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -19,6 +23,15 @@ import org.junit.jupiter.api.Test;
  */
 class StreamFusionTransformerTest {
   private static final String FIXTURES = "streamfusion.fixtures.";
+
+  /** Opens {@code java.util} the way the agent does, so unmodifiable wrappers can be fused. */
+  @BeforeAll
+  static void openJavaUtil() {
+    if (JavaVirtualMachine.isJavaVersionAtLeast(9)) {
+      JDK9ModuleAccess.openPackagesToModuleOf(
+          ByteBuddyAgent.install(), "java.base", new String[] {"java.util"}, StreamFusion.class);
+    }
+  }
 
   /** Defines the fixture classes itself, transformed; everything else comes from the parent. */
   static final class TransformingClassLoader extends ClassLoader {
@@ -189,10 +202,40 @@ class StreamFusionTransformerTest {
             linked.entrySet())) {
       assertSame(trusted, StreamFusion.source(trusted), trusted.getClass().getName());
     }
-    // a wrapper whose stream() delegates to another collection must not be trusted
-    assertTrue(
-        StreamFusion.source(java.util.Collections.unmodifiableList(new java.util.ArrayList<>()))
-            instanceof StreamFusion.Fallback);
+    // an unmodifiable wrapper is as trusted as the collection it wraps
+    java.util.List<Integer> list = new java.util.ArrayList<>();
+    for (java.util.Collection<?> wrapper :
+        java.util.Arrays.<java.util.Collection<?>>asList(
+            java.util.Collections.unmodifiableList(list),
+            java.util.Collections.unmodifiableCollection(list),
+            java.util.Collections.unmodifiableSet(new java.util.HashSet<>()),
+            java.util.Collections.unmodifiableMap(hash).values(),
+            java.util.Collections.unmodifiableMap(hash).keySet(),
+            new WrapperOfWrapper<>(java.util.Collections.unmodifiableList(list)).wrapper)) {
+      assertSame(wrapper, StreamFusion.source(wrapper), wrapper.getClass().getName());
+    }
+    // ...and falls back when what it wraps isn't trusted, or when it wraps each entry
+    for (java.util.Collection<?> wrapper :
+        java.util.Arrays.<java.util.Collection<?>>asList(
+            java.util.Collections.unmodifiableList(new java.util.ArrayList<Integer>() {}),
+            java.util.Collections.unmodifiableCollection(
+                java.util.Collections.synchronizedList(list)),
+            java.util.Collections.unmodifiableMap(hash).entrySet())) {
+      assertTrue(
+          StreamFusion.source(wrapper) instanceof StreamFusion.Fallback,
+          wrapper.getClass().getName());
+    }
+  }
+
+  /** Nests two unmodifiable wrappers: a collection wrapper around a list wrapper. */
+  static final class WrapperOfWrapper<E> {
+    final java.util.Collection<E> wrapper;
+
+    WrapperOfWrapper(java.util.Collection<E> inner) {
+      // newer JDKs return an existing wrapper of exactly this class as is, but a list wrapper is
+      // wrapped again
+      this.wrapper = java.util.Collections.unmodifiableCollection(inner);
+    }
   }
 
   private static String withoutNullPointerMessages(String output) {

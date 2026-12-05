@@ -10,6 +10,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
@@ -70,6 +71,16 @@ public final class StreamFusion {
   private static final Set<Class<?>> TRUSTED = new HashSet<>();
 
   /**
+   * {@code Collections.unmodifiable*} wrappers whose {@code stream()} and {@code spliterator()}
+   * both just delegate to the wrapped collection (JDK 8-25). A wrapper is as trusted as what it
+   * wraps. {@code UnmodifiableEntrySet} wraps each entry, so it is not listed.
+   */
+  private static final Set<Class<?>> WRAPPERS = new HashSet<>();
+
+  /** Wrappers nest only when callers wrap wrappers on old JDKs; deeper chains just fall back. */
+  private static final int MAX_WRAPPER_DEPTH = 4;
+
+  /**
    * {@code Lookup.defineClass(byte[])} on 9+: a normal class in the caller's package and loader.
    */
   private static final MethodHandle LOOKUP_DEFINE;
@@ -101,6 +112,23 @@ public final class StreamFusion {
         TRUSTED.add(Class.forName(name, false, null)); // JDK class, no initialization
       } catch (ClassNotFoundException ignored) {
         // not present on every JDK (the immutable collections arrived in Java 9)
+      }
+    }
+    for (String name :
+        new String[] {
+          "java.util.Collections$UnmodifiableCollection",
+          "java.util.Collections$UnmodifiableSet",
+          "java.util.Collections$UnmodifiableSortedSet",
+          "java.util.Collections$UnmodifiableNavigableSet",
+          "java.util.Collections$UnmodifiableList",
+          "java.util.Collections$UnmodifiableRandomAccessList",
+          "java.util.Collections$UnmodifiableSequencedCollection",
+          "java.util.Collections$UnmodifiableSequencedSet"
+        }) {
+      try {
+        WRAPPERS.add(Class.forName(name, false, null));
+      } catch (ClassNotFoundException ignored) {
+        // the sequenced wrappers arrived in Java 21
       }
     }
 
@@ -189,10 +217,68 @@ public final class StreamFusion {
    * original instruction instead, so its exception is unchanged.
    */
   public static Object source(Object collection) {
-    if (TRUSTED.contains(collection.getClass())) {
+    Class<?> type = collection.getClass();
+    if (TRUSTED.contains(type) || (WRAPPERS.contains(type) && wrapsTrusted(collection))) {
       return collection;
     }
     return new Fallback(((Collection<?>) collection).stream());
+  }
+
+  /**
+   * True if an unmodifiable wrapper (possibly nested) wraps a trusted collection. Its {@code
+   * stream()} then streams the wrapped collection's own spliterator, which is the wrapper's {@code
+   * spliterator()}, so fusing the wrapper traverses exactly what the original pipeline would.
+   */
+  private static boolean wrapsTrusted(Object wrapper) {
+    MethodHandle wrapped = Wrapped.GETTER;
+    if (wrapped == null) {
+      return false; // no access to the wrapped collection: keep falling back
+    }
+    Object current = wrapper;
+    for (int depth = 0; depth < MAX_WRAPPER_DEPTH; depth++) {
+      Object inner;
+      try {
+        inner = (Object) wrapped.invokeExact(current);
+      } catch (Throwable e) {
+        return false;
+      }
+      if (inner == null) {
+        return false;
+      }
+      Class<?> type = inner.getClass();
+      if (TRUSTED.contains(type)) {
+        return true;
+      }
+      if (!WRAPPERS.contains(type)) {
+        return false;
+      }
+      current = inner;
+    }
+    return false;
+  }
+
+  /**
+   * Reads {@code UnmodifiableCollection.c}. Created on first use, after the agent has opened {@code
+   * java.util} to this module on 9+; on 8 no opening is needed. Null when access is denied, so
+   * wrappers are simply not trusted.
+   */
+  private static final class Wrapped {
+    static final MethodHandle GETTER = getter();
+
+    @SuppressForbidden
+    private static MethodHandle getter() {
+      try {
+        Field c =
+            Class.forName("java.util.Collections$UnmodifiableCollection", false, null)
+                .getDeclaredField("c");
+        c.setAccessible(true);
+        return MethodHandles.lookup()
+            .unreflectGetter(c)
+            .asType(MethodType.methodType(Object.class, Object.class));
+      } catch (Throwable e) {
+        return null;
+      }
+    }
   }
 
   // Intermediate operations, called at their original positions: the same null check as the JDK

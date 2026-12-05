@@ -22,7 +22,9 @@ import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.telemetry.IntegrationsCollector;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter;
 import datadog.trace.bootstrap.instrumentation.java.module.JpmsHelper;
+import datadog.trace.bootstrap.jit.StreamFusion;
 import datadog.trace.util.AgentTaskScheduler;
+import datadog.trace.util.JDK9ModuleAccess;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
@@ -89,6 +91,19 @@ public class AgentInstaller {
     } catch (Throwable e) {
       log.debug("Stream fusion disabled: can't restrict it to unnamed modules", e);
       return null;
+    }
+  }
+
+  /**
+   * Lets stream fusion read the collection inside an unmodifiable wrapper, so wrappers of trusted
+   * collections are fused instead of falling back. If this fails, wrappers keep falling back.
+   */
+  private static void openJavaUtilForStreamFusion(Instrumentation inst) {
+    try {
+      JDK9ModuleAccess.openPackagesToModuleOf(
+          inst, "java.base", new String[] {"java.util"}, StreamFusion.class);
+    } catch (Throwable e) {
+      log.debug("Stream fusion can't read unmodifiable wrappers; they won't be fused", e);
     }
   }
 
@@ -216,6 +231,9 @@ public class AgentInstaller {
     }
 
     if (InstrumenterConfig.get().isStreamFusionEnabled()) {
+      if (JavaVirtualMachine.isJavaVersionAtLeast(9)) {
+        openJavaUtilForStreamFusion(inst); // before any fused pipeline can run
+      }
       ClassFileTransformer streamFusion = streamFusionTransformer();
       if (streamFusion != null) {
         // retransformation-incapable, so it sees application classes before ByteBuddy does
