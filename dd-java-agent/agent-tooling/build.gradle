@@ -99,4 +99,7 @@ tasks.withType(Test).configureEach {
   // same setting as AgentInstaller to avoid spurious agent-tooling test failures
   // caused by ConfigTransformSpockExtension installing byte-buddy during testing
   jvmArgs += ["-Dnet.bytebuddy.raw=true"]
+  // stream fusion equivalence tests compare exception messages; HotSpot's fast-throw drops implicit
+  // NullPointerException messages once JDK code is compiled, at a point that depends on JIT timing
+  jvmArgs += ["-XX:-OmitStackTraceInFastThrow"]
 }

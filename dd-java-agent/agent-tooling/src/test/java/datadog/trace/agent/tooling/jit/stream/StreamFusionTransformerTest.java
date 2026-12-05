@@ -119,6 +119,56 @@ class StreamFusionTransformerTest {
   }
 
   @Test
+  void collectorFactoriesTakingFunctionsAreFused() throws Exception {
+    String name = FIXTURES + "Cases";
+    TransformingClassLoader loader = new TransformingClassLoader();
+    byte[] original = loader.read(name);
+    byte[] transformed =
+        loader.transformer.transform(loader, name.replace('.', '/'), null, null, original);
+    assertTrue(factoryCalls(original) > 0, "fixtures call groupingBy/toMap");
+    // when fused, the factory call is removed and the fused call takes its functions; collectors
+    // over String.chars() are left unfused on purpose
+    assertEquals(0, factoryCalls(transformed), "every groupingBy/toMap pipeline was fused");
+    assertEquals(2, charsFactoryCalls(transformed), "chars collectors were left unfused");
+  }
+
+  private static int factoryCalls(byte[] bytes) {
+    return factoryCalls(bytes, false);
+  }
+
+  private static int charsFactoryCalls(byte[] bytes) {
+    return factoryCalls(bytes, true);
+  }
+
+  /** Collector factory calls in the {@code chars*} fixture methods, or in all the others. */
+  private static int factoryCalls(byte[] bytes, boolean inCharsMethods) {
+    int[] count = {0};
+    new org.objectweb.asm.ClassReader(bytes)
+        .accept(
+            new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+              @Override
+              public org.objectweb.asm.MethodVisitor visitMethod(
+                  int access, String n, String d, String sig, String[] exceptions) {
+                if (n.startsWith("chars") != inCharsMethods) {
+                  return null;
+                }
+                return new org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                  @Override
+                  public void visitMethodInsn(
+                      int opcode, String owner, String mn, String md, boolean itf) {
+                    if (owner.equals("java/util/stream/Collectors")
+                        && (mn.equals("groupingBy") || mn.equals("toMap"))) {
+                      count[0]++;
+                    }
+                  }
+                };
+              }
+            },
+            0);
+    return count[0];
+  }
+
+  @Test
   void trustedSourcesAreFusedNotWrapped() {
     java.util.Map<Integer, Integer> hash = new java.util.HashMap<>();
     java.util.Map<Integer, Integer> linked = new java.util.LinkedHashMap<>();
