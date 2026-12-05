@@ -16,6 +16,13 @@ muzzle {
 
 addTestSuiteForDir('latestDepTest', 'test')
 
+// tests of behavior that needs a newer Guava than the 16.0 of the baseline suite
+sourceSets {
+  latestDepTest {
+    java.srcDir 'src/latestDepTest/java'
+  }
+}
+
 dependencies {
   compileOnly group: 'com.google.guava', name: 'guava', version: '10.0'
 

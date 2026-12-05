@@ -19,7 +19,7 @@ import net.bytebuddy.asm.Advice;
 /**
  * Ends the CPA segment of a task that blocks in {@code AbstractFuture.get} and links it to the task
  * that completes the future, or to 0 when the completer is outside the trace. The completion
- * methods name the completer before the future wakes its waiters.
+ * methods name the completer before the future wakes its waiters, unless it is already done.
  */
 @AutoService(InstrumenterModule.class)
 public class ListenableFutureWaitInstrumentation extends InstrumenterModule.Tracing
@@ -89,8 +89,8 @@ public class ListenableFutureWaitInstrumentation extends InstrumenterModule.Trac
   public static class Complete {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void enter(@Advice.This final AbstractFuture<?> future) {
-      ForeignFutureBridge.onCompletion(
-          InstrumentationContext.get(AbstractFuture.class, ForeignFutureBridge.class), future);
+      GuavaCompletion.onCompletion(
+          future, InstrumentationContext.get(AbstractFuture.class, ForeignFutureBridge.class));
     }
   }
 }

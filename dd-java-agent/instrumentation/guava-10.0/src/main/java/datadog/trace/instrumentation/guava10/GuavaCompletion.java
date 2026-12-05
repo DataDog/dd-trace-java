@@ -46,6 +46,18 @@ public final class GuavaCompletion {
   }
 
   /**
+   * Names the caller of a completion method, entered before the waiters wake, as the completer. A
+   * call on a done future lost and names nobody; one racing the winner may still be named.
+   */
+  public static void onCompletion(
+      AbstractFuture<?> future, ContextStore<AbstractFuture, ForeignFutureBridge> bridges) {
+    ForeignFutureBridge bridge = LogicalTasks.CONFIGURED ? bridges.get(future) : null;
+    if (bridge != null && !future.isDone()) {
+      bridge.complete();
+    }
+  }
+
+  /**
    * A listener of a future still pending is a CPA task that starts when the future completes: its
    * readiness is unknown, and the completer's task (0 outside the trace) links to it.
    */
