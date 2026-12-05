@@ -8,7 +8,6 @@ import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
-import datadog.trace.instrumentation.grpc.server.TracingServerInterceptor;
 import io.grpc.ServerInterceptors;
 import io.grpc.ServerServiceDefinition;
 import net.bytebuddy.asm.Advice;
@@ -43,7 +42,8 @@ public final class VertxGrpcIoServerInstrumentation extends InstrumenterModule.T
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void onEnter(
         @Advice.Argument(value = 0, readOnly = false) ServerServiceDefinition definition) {
-      definition = ServerInterceptors.intercept(definition, TracingServerInterceptor.INSTANCE);
+      definition =
+          ServerInterceptors.intercept(definition, VertxGrpcTracingServerInterceptor.INSTANCE);
     }
   }
 }
