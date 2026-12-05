@@ -10,6 +10,7 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOn
 import static net.bytebuddy.matcher.ElementMatchers.not;
 
 import datadog.trace.agent.tooling.bytebuddy.ExceptionHandlers;
+import datadog.trace.agent.tooling.bytebuddy.FieldAccessors;
 import datadog.trace.agent.tooling.context.FieldBackedContextInjector;
 import datadog.trace.agent.tooling.context.FieldBackedContextMatcher;
 import datadog.trace.agent.tooling.context.FieldBackedContextRequestRewriter;
@@ -23,6 +24,7 @@ import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -80,6 +82,10 @@ public final class CombiningTransformerBuilder
   private AgentBuilder.Transformer contextRequestRewriter;
   private AdviceShader adviceShader;
   private HelperTransformer helperTransformer;
+  // the module's helper settings, for helpers a member adds itself (see installFieldAccessors)
+  private boolean useAgentCodeSource;
+  private String requestingName;
+  private Set<String> moduleHelperClassNames;
   private Advice.PostProcessor.Factory postProcessor;
   private MuzzleCheck muzzle;
   private String instrumentationClass;
@@ -146,6 +152,9 @@ public final class CombiningTransformerBuilder
                 module.getClass().getSimpleName(),
                 helperClassNames)
             : null;
+    useAgentCodeSource = module.useAgentCodeSource();
+    requestingName = module.getClass().getSimpleName();
+    moduleHelperClassNames = new HashSet<>(Arrays.asList(helperClassNames));
 
     postProcessor = module.postProcessor();
 
@@ -292,6 +301,42 @@ public final class CombiningTransformerBuilder
   @Override
   public void applyAdvice(Instrumenter.TransformingAdvice typeAdvice) {
     advice.add(typeAdvice::transform);
+  }
+
+  /**
+   * Also injects the accessor interface into the instrumented class's loader, with the
+   * superinterfaces it needs from the module, unless they're on the bootstrap class path or already
+   * the module's helpers. The injection is added to the same advice stack, just ahead of the
+   * accessors, so the interfaces are defined before the class that implements them, wherever the
+   * structural change ends up. Skipped for a module with advice shading, which the build already
+   * rejects: the injected interface would be renamed, and the class would name the original.
+   */
+  @Override
+  public void installFieldAccessors(Class<?> accessorInterface) {
+    if (adviceShader != null) {
+      return;
+    }
+    List<String> toInject = new ArrayList<>();
+    addModuleInterfaces(accessorInterface, toInject);
+    if (!toInject.isEmpty()) {
+      advice.add(
+          new HelperTransformer(
+              useAgentCodeSource, adviceShader, requestingName, toInject.toArray(new String[0])));
+    }
+    applyAdvice(new FieldAccessors(accessorInterface));
+  }
+
+  /** Adds {@code type} and its superinterfaces that need injecting, superinterfaces first. */
+  private void addModuleInterfaces(Class<?> type, List<String> toInject) {
+    if (type.getClassLoader() == null
+        || moduleHelperClassNames.contains(type.getName())
+        || toInject.contains(type.getName())) {
+      return;
+    }
+    for (Class<?> superinterface : type.getInterfaces()) {
+      addModuleInterfaces(superinterface, toInject);
+    }
+    toInject.add(type.getName());
   }
 
   @Override
