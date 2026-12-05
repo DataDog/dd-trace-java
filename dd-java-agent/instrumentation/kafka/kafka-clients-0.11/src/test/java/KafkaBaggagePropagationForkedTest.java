@@ -1,3 +1,6 @@
+import static datadog.trace.api.config.TraceInstrumentationConfig.KAFKA_CLIENT_PROPAGATION_DISABLED_TOPICS;
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
+import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.singletonList;
 import static java.util.Collections.singletonMap;
@@ -41,9 +44,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.kafka.test.rule.KafkaEmbedded;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
 
-@WithConfig(key = "trace.propagation.style", value = "tracecontext,baggage")
+@WithConfig(key = TRACE_PROPAGATION_STYLE, value = "tracecontext,baggage")
 @WithConfig(key = "kafka.time-in-queue.enabled", value = "true")
 abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
+  private static final int ASYNC_TIMEOUT_SECONDS = 15;
   private static final String TOPIC = "baggage";
   private static final String VALUE = "abc 123,+/%é";
   // The W3C baggage value used by OpenTelemetry's Kafka UTF-8 header adapter.
@@ -90,33 +94,37 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
                     callbackBaggage.completeExceptionally(failure);
                   }
                 })
-            .get(15, TimeUnit.SECONDS);
+            .get(ASYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         assertSame(baggage, Baggage.fromContext(Context.current()));
-        assertSame(parent, AgentSpan.fromContext(Context.current()));
+        assertSame(parent, AgentSpan.current());
       } finally {
-        if (parent != null) parent.finish();
+        if (parent != null) {
+          parent.finish();
+        }
       }
-      assertEquals(VALUE, callbackBaggage.get(15, TimeUnit.SECONDS));
+      assertEquals(VALUE, callbackBaggage.get(ASYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS));
       assertEquals(HEADER, header(outbound));
       assertNull(currentUser());
       AtomicReference<ConsumerRecords<String, String>> batch = new AtomicReference<>();
-      new PollingConditions(15)
+      new PollingConditions(ASYNC_TIMEOUT_SECONDS)
           .delay(0)
           .eventually(() -> {
             ConsumerRecords<String, String> polled = consumer.poll(100);
-            if (!polled.isEmpty()) batch.set(polled);
+            if (!polled.isEmpty()) {
+              batch.set(polled);
+            }
             assertNotNull(batch.get());
           });
       Iterator<ConsumerRecord<String, String>> records = batch.get().iterator();
       assertTrue(records.hasNext());
       records.next();
       assertEquals(VALUE, currentUser());
-      AgentSpan consumed = AgentSpan.fromContext(Context.current());
+      AgentSpan consumed = AgentSpan.current();
       assertNotNull(consumed);
       ProducerRecord<String, String> downstream = new ProducerRecord<>(TOPIC, "downstream");
-      producer.send(downstream).get(15, TimeUnit.SECONDS);
+      producer.send(downstream).get(ASYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
       assertEquals(HEADER, header(downstream));
-      assertSame(consumed, AgentSpan.fromContext(Context.current()));
+      assertSame(consumed, AgentSpan.current());
       assertFalse(records.hasNext());
       assertNull(currentUser());
     }
@@ -168,13 +176,13 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
           .add(
               "traceparent",
               "00-00000000000000000000000000000001-0000000000000002-01".getBytes(UTF_8));
-      producer.send(record).get(15, TimeUnit.SECONDS);
+      producer.send(record).get(ASYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
       assertEquals(HEADER, header(record));
     }
   }
 
   @Test
-  @WithConfig(key = "kafka.client.propagation.disabled.topics", value = TOPIC)
+  @WithConfig(key = KAFKA_CLIENT_PROPAGATION_DISABLED_TOPICS, value = TOPIC)
   void disabledTopicDoesNotInjectOrExtractBaggage() throws Exception {
     disabledPropagationDoesNotInjectBaggage();
     ConsumerRecord<String, String> record = new ConsumerRecord<>(TOPIC, 0, 0, "key", "value");
@@ -193,7 +201,7 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
       ProducerRecord<String, String> record = new ProducerRecord<>(TOPIC, "existing");
       record.headers().add("baggage", HEADER.getBytes(UTF_8));
       for (int send = 0; send < 2; send++) {
-        producer.send(record).get(15, TimeUnit.SECONDS);
+        producer.send(record).get(ASYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         assertEquals(HEADER, header(record));
         assertNull(currentUser());
       }
@@ -207,7 +215,7 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
         ContextScope ignored =
             Context.root().with(Baggage.create(singletonMap("user.id", VALUE))).attach()) {
       ProducerRecord<String, String> record = new ProducerRecord<>(TOPIC, "disabled");
-      producer.send(record).get(15, TimeUnit.SECONDS);
+      producer.send(record).get(ASYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
       assertNull(header(record));
     }
   }
@@ -233,14 +241,16 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
       AgentTracer.get().closePrevious(true);
     } else {
       AgentSpan previous = AgentSpan.fromContext(Context.root().swap());
-      if (previous != null) previous.finishWithEndToEnd();
+      if (previous != null) {
+        previous.finishWithEndToEnd();
+      }
     }
   }
 }
 
 class KafkaBaggagePropagationForkedTest extends KafkaBaggageTest {}
 
-@WithConfig(key = "legacy.context-manager.enabled", value = "false")
+@WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
 class KafkaBaggageSwapPropagationForkedTest extends KafkaBaggageTest {}
 
 @WithConfig(key = "kafka.time-in-queue.enabled", value = "false")

@@ -13,12 +13,12 @@ import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.JAVA_
 import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.KAFKA_PRODUCE;
 import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.PRODUCER_DECORATE;
 import static datadog.trace.instrumentation.kafka_common.Utils.hasHeaders;
+import static datadog.trace.instrumentation.kafka_common.Utils.withExtractedBaggage;
 
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import datadog.trace.instrumentation.kafka_common.ClusterIdHolder;
 import datadog.trace.instrumentation.kafka_common.MetadataState;
 import net.bytebuddy.asm.Advice;
@@ -72,12 +72,7 @@ public class ProducerAdvice {
     PRODUCER_DECORATE.afterStart(span);
     PRODUCER_DECORATE.onProduce(span, record, producerConfig, clusterId);
 
-    // Keep the caller's baggage unless the record supplies its own.
-    Context context = currentContext();
-    Baggage baggage = Baggage.fromContext(extractedContext);
-    if (baggage != null) {
-      context = context.with(baggage);
-    }
+    Context context = withExtractedBaggage(currentContext(), extractedContext);
     callback =
         new KafkaProducerCallback(
             callback,

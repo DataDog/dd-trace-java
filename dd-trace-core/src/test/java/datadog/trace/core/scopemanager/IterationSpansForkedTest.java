@@ -1,5 +1,6 @@
 package datadog.trace.core.scopemanager;
 
+import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -16,7 +17,6 @@ import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDCoreJavaSpecification;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -45,8 +45,8 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
   @Test
   void iterationContextPreservesBaggageAndRestoresSurroundingContext() {
     AgentSpan parent = tracer.buildSpan("test", "parent").start();
-    Baggage outer = Baggage.create(Collections.singletonMap("user.id", "outer"));
-    Baggage message = Baggage.create(Collections.singletonMap("user.id", "message"));
+    Baggage outer = Baggage.create(singletonMap("user.id", "outer"));
+    Baggage message = Baggage.create(singletonMap("user.id", "message"));
     try (ContextScope ignored = tracer.attach(parent.with(outer))) {
       AgentSpan span = tracer.buildSpan("test", "message").start();
       tracer.activateNext(span.with(message));
@@ -86,7 +86,7 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
 
     tracer.closePrevious(true);
     AgentSpan span3 = tracer.buildSpan("datadog", "next3").start();
-    Baggage baggage = Baggage.create(Collections.singletonMap("user.id", "message"));
+    Baggage baggage = Baggage.create(singletonMap("user.id", "message"));
     ContextScope scope3 = tracer.activateNext(span3.with(baggage));
     assertSame(baggage, Baggage.fromContext(tracer.currentContext()));
     writer.waitForTraces(2);
