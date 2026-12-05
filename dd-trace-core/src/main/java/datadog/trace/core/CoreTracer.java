@@ -1008,7 +1008,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   private void maybeStartLogsExport(Config config) {
     if (config.isLogsOtlpExporterEnabled()) {
-      OtlpLogsService.INSTANCE.start();
+      OtlpLogsService.INSTANCE.start(this.healthMetrics);
     }
   }
 
