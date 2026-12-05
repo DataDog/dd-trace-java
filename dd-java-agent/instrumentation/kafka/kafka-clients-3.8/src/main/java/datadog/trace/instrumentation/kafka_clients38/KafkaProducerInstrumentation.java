@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.kafka_clients38;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.hasClassNamed;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPrivate;
@@ -12,6 +11,8 @@ import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import net.bytebuddy.matcher.ElementMatcher;
 
@@ -53,9 +54,14 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
 
   @Override
   public Map<String, String> contextStore() {
-    return singletonMap(
+    Map<String, String> contextStores = new HashMap<>(2);
+    contextStores.put(
         "org.apache.kafka.clients.Metadata",
         "datadog.trace.instrumentation.kafka_common.MetadataState");
+    contextStores.put(
+        "org.apache.kafka.clients.producer.internals.FutureRecordMetadata",
+        "datadog.trace.bootstrap.instrumentation.api.LogicalTask");
+    return Collections.unmodifiableMap(contextStores);
   }
 
   @Override

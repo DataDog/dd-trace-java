@@ -258,6 +258,112 @@ class LogicalTaskClientCallForkedTest extends DDCoreJavaSpecification {
     assertTrue(sink.edges.isEmpty(), "no edge of an unsampled trace");
   }
 
+  @Test
+  void blockingWaitInsideTheCallIsCompletedByTheCallAtTheWake() {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    AgentSpan client = tracer.buildSpan("test", "client.op").start();
+    ContextScope inCall = tracer.activateSpan(client);
+    LogicalTasks.forkClientCall(client, TYPE);
+
+    LogicalTask waiting = LogicalTasks.beginWait();
+    sink.ticks.addAndGet(1000); // the thread blocks, then wakes
+    assertTrue(
+        LogicalTasks.completeWaitFromActiveCall(scopeManager.currentContext(), waiting),
+        "the call ends the wait");
+    LogicalTasks.endWait(waiting);
+    assertTrue(
+        !LogicalTasks.completeWaitFromActiveCall(scopeManager.currentContext(), waiting),
+        "a call completes its issuer once");
+    inCall.close();
+    client.finish();
+    scope.close();
+    root.finish();
+
+    int call = (int) edge(FORK)[2];
+    long[] complete = edge(COMPLETE);
+    assertEquals(call, complete[1]);
+    assertEquals(ROOT, complete[2]);
+    assertEquals(1, sink.edgesOfKind(COMPLETE), "the finish adds no second edge");
+    List<TaskEvent> segments = sink.segmentsOf(ROOT);
+    assertEquals(2, segments.size(), "the wait split the root's segment");
+    assertTrue(segments.get(0).endTicks < complete[4], "the edge follows the wait's start");
+    assertTrue(complete[4] <= segments.get(1).startTicks, "the edge precedes the next segment");
+  }
+
+  @Test
+  void blockingWaitOutsideTheCallsSpanIsNotCompletedByTheCall() {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    AgentSpan client = tracer.buildSpan("test", "client.op").start();
+    LogicalTasks.forkClientCall(client, TYPE); // issued, but its span is not active here
+
+    LogicalTask waiting = LogicalTasks.beginWait();
+    assertTrue(
+        !LogicalTasks.completeWaitFromActiveCall(scopeManager.currentContext(), waiting),
+        "blocked in something else");
+    LogicalTasks.endWait(waiting);
+    scope.close();
+    root.finish();
+    client.finish();
+
+    assertEquals(0, sink.edgesOfKind(COMPLETE));
+  }
+
+  @Test
+  void deliveryOfARemoteCallResumesTheTaskThatForkedItOnce() {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    Context rootContext = scopeManager.currentContext();
+    LogicalTask call = LogicalTasks.forkRemoteCall(root, "remote:test:GET host");
+    call.markRemoteOutput();
+
+    try (ContextScope delivery = attachRemoteCall(root, call)) {
+      sink.ticks.addAndGet(1000);
+      // the callback re-enters the issuing request's context: the response resumes the root
+      try (ContextScope resumed = scopeManager.attach(rootContext)) {
+        sink.ticks.addAndGet(1000);
+      }
+      try (ContextScope resumedAgain = scopeManager.attach(rootContext)) {
+        sink.ticks.addAndGet(1000);
+      }
+    }
+    scope.close();
+    root.finish();
+
+    long[] complete = edge(COMPLETE);
+    assertEquals((int) edge(FORK)[2], (int) complete[1], "the call completes ...");
+    assertEquals(ROOT, complete[2], "... the task that issued it");
+    assertEquals(1, sink.edgesOfKind(COMPLETE), "once per call");
+    List<TaskEvent> segments = sink.segmentsOf(ROOT);
+    assertTrue(segments.size() >= 2, "the root's segment restarted after the delivery");
+    assertTrue(complete[4] <= segments.get(1).startTicks, "the edge precedes the resumed segment");
+  }
+
+  @Test
+  void deliveryOfACallThatAnsweredNothingResumesNoTask() {
+    AgentSpan root = tracer.buildSpan("test", "root.op").start();
+    ContextScope scope = tracer.activateSpan(root);
+    Context rootContext = scopeManager.currentContext();
+    LogicalTask call = LogicalTasks.forkRemoteCall(root, "remote:test:GET host");
+
+    try (ContextScope delivery = attachRemoteCall(root, call)) {
+      try (ContextScope resumed = scopeManager.attach(rootContext)) {
+        sink.ticks.addAndGet(1000);
+      }
+    }
+    scope.close();
+    root.finish();
+
+    assertEquals(0, sink.edgesOfKind(COMPLETE), "no response was delivered yet");
+  }
+
+  /** {@link LogicalTasks#attachRemoteCall} on this tracer's scope manager, not the static one. */
+  private ContextScope attachRemoteCall(AgentSpan span, LogicalTask call) {
+    return scopeManager.attach(
+        scopeManager.currentContext().with(span).with(LogicalTask.CONTEXT_KEY, call));
+  }
+
   private long[] edge(byte kind) {
     for (long[] edge : sink.edges) {
       if (edge[3] == kind) {

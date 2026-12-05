@@ -212,6 +212,23 @@ public final class LogicalTask {
     issuerThread = Thread.currentThread();
   }
 
+  /** The remote call this task or run belongs to, or {@code null}. */
+  @Nullable
+  LogicalTask remoteCallTask() {
+    return recorded().remoteCall;
+  }
+
+  /** Whether {@code task} is the task that forked this task, or one it was forked through. */
+  boolean isForkedThrough(LogicalTask task) {
+    int ancestor = task.id();
+    for (LogicalTask next = parent; next != null; next = next.parent) {
+      if (next.id() == ancestor) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** The thread that issued this bounded client call, or {@code null} once it was closed. */
   @Nullable
   public Thread issuerThread() {

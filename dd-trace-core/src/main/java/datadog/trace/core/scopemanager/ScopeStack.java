@@ -208,6 +208,9 @@ final class ScopeStack {
         // the edge precedes the segment this remount opens, so the gap before it is the wait
         LogicalTasks.wakeClientCall(scope.context);
       }
+      if (segment != null && openSegment != null) {
+        LogicalTasks.completeFromDelivery(openSegment, segment);
+      }
       long now = engine.currentTicks();
       endOpenSegment(now);
       openSegment = segment;
