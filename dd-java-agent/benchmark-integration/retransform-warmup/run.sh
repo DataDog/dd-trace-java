@@ -20,6 +20,9 @@
 #   PETCLINIC     PetClinic jar; defaults to ../fetch-petclinic.sh (pinned commit, extracted jar)
 #   JAVA_HOME     a JDK 17+ (PetClinic 3.x needs 17); defaults to the java on PATH
 #   TAG           suffix for output names, to keep runs apart
+#   APP_CPUS      Linux only: CPUs for PetClinic, as for taskset -c (e.g. 0 or 0-1). Also sets
+#                 -XX:ActiveProcessorCount to match, so compiler and GC threads are sized for them.
+#   LOAD_CPUS     Linux only: CPUs for the load generator and Agent stub, kept apart from APP_CPUS
 #
 # Requires: a JDK 17+, curl, nc, python3. Output goes to build/out/.
 
@@ -49,6 +52,27 @@ stub_port="${PETCLINIC_STUB_PORT:-8137}"
 
 petclinic="${PETCLINIC:-$(bash "$bench/fetch-petclinic.sh")}"
 
+# optional CPU pinning, so a restricted application doesn't share its CPUs with the load
+app_pin=()
+load_pin=()
+cpu_flags=()
+if [ -n "${APP_CPUS:-}" ] || [ -n "${LOAD_CPUS:-}" ]; then
+  command -v taskset >/dev/null || { echo "ERROR: APP_CPUS/LOAD_CPUS need taskset (Linux)" >&2; exit 1; }
+fi
+if [ -n "${APP_CPUS:-}" ]; then
+  app_pin=(taskset -c "$APP_CPUS")
+  cpu_count="$(python3 -I -c 'import sys
+n = 0
+for part in sys.argv[1].split(","):
+    lo, _, hi = part.partition("-")
+    n += int(hi or lo) - int(lo) + 1
+print(n)' "$APP_CPUS")"
+  cpu_flags=("-XX:ActiveProcessorCount=$cpu_count")
+fi
+if [ -n "${LOAD_CPUS:-}" ]; then
+  load_pin=(taskset -c "$LOAD_CPUS")
+fi
+
 # compilations of every length, not only those over the default 1 s threshold
 sed 's|<setting name="threshold" control="compiler-compilation-threshold">1000 ms</setting>|<setting name="threshold" control="compiler-compilation-threshold">0 ms</setting>|' \
   "$java_home/lib/jfr/default.jfc" > "$out/warmup.jfc"
@@ -77,13 +101,13 @@ if nc -z localhost "$stub_port" >/dev/null 2>&1; then
   echo "ERROR: port $stub_port is in use; set PETCLINIC_STUB_PORT" >&2
   exit 1
 fi
-"$java" "$bench/agent-stub/AgentStub.java" "$stub_port" "$bench/agent-stub/agent-info.json" > "$out/$name-stub.log" 2>&1 &
+${load_pin[@]+"${load_pin[@]}"} "$java" "$bench/agent-stub/AgentStub.java" "$stub_port" "$bench/agent-stub/agent-info.json" > "$out/$name-stub.log" 2>&1 &
 stub_pid=$!
 app_pid=""
 trap 'kill $stub_pid ${app_pid:-} 2>/dev/null || true' EXIT
 for _ in $(seq 1 100); do curl -sf -o /dev/null "http://127.0.0.1:$stub_port/info" && break; sleep 0.1; done
 
-"$java" -Xmx1g -javaagent:"$DD_AGENT" ${arm_flags[@]+"${arm_flags[@]}"} "$@" \
+${app_pin[@]+"${app_pin[@]}"} "$java" -Xmx1g ${cpu_flags[@]+"${cpu_flags[@]}"} -javaagent:"$DD_AGENT" ${arm_flags[@]+"${arm_flags[@]}"} "$@" \
   -Ddd.trace.agent.port="$stub_port" -Ddd.service=petclinic-rewarmup \
   -XX:StartFlightRecording:settings="$out/warmup.jfc",filename="$out/$name.jfr",dumponexit=true \
   -jar "$petclinic" --server.port="$port" > "$out/$name-app.log" 2>&1 &
@@ -93,9 +117,9 @@ until curl -s -o /dev/null "localhost:$port/"; do
   sleep 0.2
 done
 ready="$(ps -o etime= -p "$app_pid" | tr -d ' ')"
-echo "$name: ready after $ready" | tee "$out/$name-ready.txt"
+echo "$name: ready after $ready${APP_CPUS:+ (app CPUs $APP_CPUS)}" | tee "$out/$name-ready.txt"
 
-"$java" "$here/src/Load.java" "http://localhost:$port" 8 "$load_seconds" \
+${load_pin[@]+"${load_pin[@]}"} "$java" "$here/src/Load.java" "http://localhost:$port" 8 "$load_seconds" \
   "/owners?lastName=" /owners/1 /owners/3 /vets.html /owners/find "/owners?lastName=Davis" \
   /owners/2/pets/2/visits/new / > "$out/$name-load.csv"
 kill "$app_pid"
