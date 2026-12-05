@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.lang.reflect.Method;
@@ -118,6 +119,10 @@ class LogicalTaskBridgeTest {
 
   @Test
   void pinnedReleasedArtifactLacksTheHooksAndEveryCallIsANoOp() {
+    // a ddprof that ships the hooks (a CPA build) is covered by the stub-profiler tests below
+    assumeFalse(
+        new LogicalTaskBridge(null, reason -> {}).isSupported(),
+        "the loaded ddprof ships the CPA hooks");
     assertNull(
         LogicalTaskBridge.findVirtual(
             JavaProfiler.class, "setCurrentTaskId", void.class, int.class),

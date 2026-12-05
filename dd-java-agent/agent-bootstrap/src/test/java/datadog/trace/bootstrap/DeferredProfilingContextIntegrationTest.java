@@ -64,10 +64,14 @@ class DeferredProfilingContextIntegrationTest {
     assertSame(ProfilingScope.NO_OP, integration.newScope());
     assertSame(Timing.NoOp.INSTANCE, integration.start(TimerType.QUEUEING));
 
+    CountDownLatch swapped = new CountDownLatch(1);
+    integration.whenAvailable(swapped::countDown);
     FakeDatadogProfilingIntegration.gate.countDown();
     assertTrue(
         FakeProcessContext.registered.await(30, TimeUnit.SECONDS),
         "deferred construction never ran");
+    // registration precedes the construction, so wait for the swap that follows both
+    assertTrue(swapped.await(30, TimeUnit.SECONDS), "deferred construction never completed");
     // the deferred work happened, and it happened on another thread
     assertEquals(1, FakeDatadogProfilingIntegration.constructions.get());
     assertEquals(1, FakeProcessContext.registrations.get());
