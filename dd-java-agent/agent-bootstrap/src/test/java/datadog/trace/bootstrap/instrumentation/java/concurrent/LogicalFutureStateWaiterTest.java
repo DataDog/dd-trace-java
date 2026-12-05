@@ -304,6 +304,28 @@ class LogicalFutureStateWaiterTest {
     assertEquals(waiting.id(), edges.get(0)[2]);
   }
 
+  @Test
+  void completionEnteredOnAnAlreadyDoneFutureNamesNoCompleter() {
+    LogicalTraceState trace = trace();
+    // done before its dependents ran, so a late complete() on it completes nothing
+    CompletableFuture<Object> future =
+        new CompletableFuture<Object>() {
+          @Override
+          public boolean isDone() {
+            return true;
+          }
+        };
+    LogicalFutureState.watch(mapStore, trace, future, TO_TASK, KIND, 0);
+    LogicalFutureState state = mapStore.get(future);
+
+    state.nameCompleter(trace.rootTask());
+    assertNull(state.namedCompleter(), "a task entering a late complete() did not complete it");
+    future.complete("v");
+
+    assertEquals(1, edges.size(), "edges: " + edges);
+    assertEquals(0, edges.get(0)[1], "an external input, not the late completer");
+  }
+
   /** A Waiter armed on {@code future} that registered nothing, so only the test completes it. */
   private LogicalFutureState.Waiter armedWaiterOn(
       LogicalTraceState trace, CompletableFuture<Object> future) {
