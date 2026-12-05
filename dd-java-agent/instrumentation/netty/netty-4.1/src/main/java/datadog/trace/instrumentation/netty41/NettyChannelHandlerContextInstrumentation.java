@@ -83,6 +83,12 @@ public class NettyChannelHandlerContextInstrumentation extends InstrumenterModul
         // don't modify the scope
         return null;
       }
+      if (ServerRequestContext.currentRequest(ctx.channel()) != null) {
+        // Keep baggage added by server handlers when restoring the server span.
+        return channelSpan.attachWithContext();
+      }
+      // Client events such as TLS completion may arrive without request context.
+      // Restore the captured context so subsequent requests inherit its baggage.
       return channelContext.attach();
     }
 
