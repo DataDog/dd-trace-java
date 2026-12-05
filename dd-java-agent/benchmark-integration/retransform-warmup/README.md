@@ -39,6 +39,19 @@ level over the last 30 s.
 `build/out/<arm>-timeline.csv` has one row per second of JVM uptime: requests, p50, p99 and max
 latency, deoptimizations, compilations, and compile time.
 
+### Restricting CPUs (Linux)
+
+`APP_CPUS` pins PetClinic to the given CPUs with `taskset -c` and sets `-XX:ActiveProcessorCount`
+to match, so the JVM sizes its compiler and GC threads for them, as in a container with a CPU
+limit. `LOAD_CPUS` pins the load generator and Agent stub to other CPUs, so they don't compete with
+the application:
+
+```shell
+APP_CPUS=0 LOAD_CPUS=1-4 TAG=-1cpu DD_AGENT=... run.sh control
+```
+
+With few CPUs, recompilation after a retransformation competes directly with request threads.
+
 ## Results
 
 PetClinic with the tracer, JDK 17 (Zulu), 8-core laptop, one run per arm (2026-12-01):

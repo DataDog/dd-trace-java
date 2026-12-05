@@ -50,8 +50,6 @@ load_seconds=150
 port="${PETCLINIC_PORT:-8091}"
 stub_port="${PETCLINIC_STUB_PORT:-8137}"
 
-petclinic="${PETCLINIC:-$(bash "$bench/fetch-petclinic.sh")}"
-
 # optional CPU pinning, so a restricted application doesn't share its CPUs with the load
 app_pin=()
 load_pin=()
@@ -72,6 +70,8 @@ fi
 if [ -n "${LOAD_CPUS:-}" ]; then
   load_pin=(taskset -c "$LOAD_CPUS")
 fi
+
+petclinic="${PETCLINIC:-$(bash "$bench/fetch-petclinic.sh")}"
 
 # compilations of every length, not only those over the default 1 s threshold
 sed 's|<setting name="threshold" control="compiler-compilation-threshold">1000 ms</setting>|<setting name="threshold" control="compiler-compilation-threshold">0 ms</setting>|' \
