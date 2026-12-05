@@ -147,7 +147,8 @@ public class BaggagePropagator implements Propagator {
     private String decode(final String value) {
       String decoded = value;
       try {
-        decoded = URLDecoder.decode(value, "UTF-8");
+        // Baggage uses percent encoding, where a literal '+' is not a space.
+        decoded = URLDecoder.decode(value.replace("+", "%2B"), "UTF-8");
       } catch (final UnsupportedEncodingException | IllegalArgumentException e) {
         LOG.debug("Failed to decode {}", value);
       }

@@ -10,11 +10,13 @@ import static org.mockito.Mockito.mock;
 import datadog.context.ContextScope;
 import datadog.metrics.api.statsd.StatsDClient;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDCoreJavaSpecification;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -41,6 +43,26 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
   }
 
   @Test
+  void iterationContextPreservesBaggageAndRestoresSurroundingContext() {
+    AgentSpan parent = tracer.buildSpan("test", "parent").start();
+    Baggage outer = Baggage.create(Collections.singletonMap("user.id", "outer"));
+    Baggage message = Baggage.create(Collections.singletonMap("user.id", "message"));
+    try (ContextScope ignored = tracer.attach(parent.with(outer))) {
+      AgentSpan span = tracer.buildSpan("test", "message").start();
+      tracer.activateNext(span.with(message));
+      assertSame(span, tracer.activeSpan());
+      assertSame(message, Baggage.fromContext(tracer.currentContext()));
+      tracer.closePrevious(true);
+      assertTrue(spanFinished(span));
+      assertSame(parent, tracer.activeSpan());
+      assertSame(outer, Baggage.fromContext(tracer.currentContext()));
+    } finally {
+      parent.finish();
+    }
+    assertNull(Baggage.fromContext(tracer.currentContext()));
+  }
+
+  @Test
   void rootIterationScopeLifecycle() throws Exception {
     tracer.closePrevious(true);
     AgentSpan span1 = tracer.buildSpan("datadog", "next1").start();
@@ -64,7 +86,9 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
 
     tracer.closePrevious(true);
     AgentSpan span3 = tracer.buildSpan("datadog", "next3").start();
-    ContextScope scope3 = tracer.activateNext(span3);
+    Baggage baggage = Baggage.create(Collections.singletonMap("user.id", "message"));
+    ContextScope scope3 = tracer.activateNext(span3.with(baggage));
+    assertSame(baggage, Baggage.fromContext(tracer.currentContext()));
     writer.waitForTraces(2);
 
     assertTrue(spanFinished(span2));
@@ -79,6 +103,7 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
     assertTrue(spanFinished(span3));
     assertEquals(3, writer.size());
     assertNull(tracer.activeSpan());
+    assertNull(Baggage.fromContext(tracer.currentContext()));
   }
 
   @Test
