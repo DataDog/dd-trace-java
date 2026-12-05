@@ -46,8 +46,10 @@ import org.testcontainers.utility.DockerImageName;
 @WithConfig(key = TRACE_PROPAGATION_STYLE, value = "tracecontext,baggage")
 abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTest {
   private static final int ASYNC_TIMEOUT_SECONDS = 15;
+  private static final String USER_KEY = "user.id";
+  private static final String BAGGAGE_HEADER = "baggage";
   private static final String VALUE = "abc 123,+/%é";
-  private static final String HEADER = "user.id=abc%20123%2C+/%25%C3%A9";
+  private static final String HEADER = USER_KEY + "=abc%20123%2C+/%25%C3%A9";
   private static final String DISABLED_QUEUE = "rabbitmq-baggage-disabled";
   private static final String DISABLED_EXCHANGE = "rabbitmq-baggage-exchange";
   private static RabbitMQContainer broker;
@@ -109,7 +111,7 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
               throws IOException {
             try {
               assertEquals(VALUE, currentUser());
-              assertEquals(HEADER, properties.getHeaders().get("baggage").toString());
+              assertEquals(HEADER, properties.getHeaders().get(BAGGAGE_HEADER).toString());
               AgentSpan received = AgentSpan.current();
               assertNotNull(received);
               channel.basicPublish("", outbound, null, body);
@@ -121,7 +123,7 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
           }
         });
     AgentSpan parent = withParent ? AgentTracer.startSpan("test", "parent") : null;
-    Baggage baggage = Baggage.create(singletonMap("user.id", VALUE));
+    Baggage baggage = Baggage.create(singletonMap(USER_KEY, VALUE));
     Map<String, Object> originalHeaders = singletonMap("application", "kept");
     AMQP.BasicProperties original =
         new AMQP.BasicProperties.Builder()
@@ -138,10 +140,10 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
       }
     }
     assertEquals(VALUE, handled.get(ASYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS));
-    assertEquals(singletonMap("application", "kept"), original.getHeaders());
+    assertEquals(originalHeaders, original.getHeaders());
     GetResponse response = receive(outbound);
     assertEquals("hello", new String(response.getBody(), UTF_8));
-    assertEquals(HEADER, response.getProps().getHeaders().get("baggage").toString());
+    assertEquals(HEADER, response.getProps().getHeaders().get(BAGGAGE_HEADER).toString());
     if (Config.get().isDataStreamsEnabled()) {
       assertNotNull(response.getProps().getHeaders().get(PROPAGATION_KEY_BASE64));
     }
@@ -151,11 +153,11 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
   @Test
   void existingBaggageAndImmutableHeadersSurviveResend() throws Exception {
     String queue = channel.queueDeclare().getQueue();
-    Map<String, Object> headers = singletonMap("baggage", HEADER);
+    Map<String, Object> headers = singletonMap(BAGGAGE_HEADER, HEADER);
     AMQP.BasicProperties properties = new AMQP.BasicProperties.Builder().headers(headers).build();
     for (int send = 0; send < 2; send++) {
       channel.basicPublish("", queue, properties, "existing".getBytes(UTF_8));
-      assertEquals(HEADER, receive(queue).getProps().getHeaders().get("baggage").toString());
+      assertEquals(HEADER, receive(queue).getProps().getHeaders().get(BAGGAGE_HEADER).toString());
       assertEquals(headers, properties.getHeaders());
       assertNull(currentUser());
     }
@@ -165,14 +167,14 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
   void blackholeSpanDoesNotInjectCallerBaggage() throws Exception {
     String queue = channel.queueDeclare().getQueue();
     AgentSpan span = AgentTracer.blackholeSpan();
-    Baggage baggage = Baggage.create(singletonMap("user.id", VALUE));
+    Baggage baggage = Baggage.create(singletonMap(USER_KEY, VALUE));
     try (ContextScope ignored = Context.root().with(span).with(baggage).attach()) {
       channel.basicPublish("", queue, null, "suppressed".getBytes(UTF_8));
       assertSame(span, AgentSpan.current());
       assertSame(baggage, Baggage.fromContext(Context.current()));
     }
     Map<String, Object> headers = receive(queue).getProps().getHeaders();
-    assertNull(headers == null ? null : headers.get("baggage"));
+    assertNull(headers == null ? null : headers.get(BAGGAGE_HEADER));
     assertNull(currentUser());
   }
 
@@ -200,11 +202,11 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
 
   private void assertBaggageNotInjected(String exchange, String queue) throws Exception {
     try (ContextScope ignored =
-        Context.root().with(Baggage.create(singletonMap("user.id", VALUE))).attach()) {
+        Context.root().with(Baggage.create(singletonMap(USER_KEY, VALUE))).attach()) {
       channel.basicPublish(exchange, queue, null, "disabled".getBytes(UTF_8));
     }
     Map<String, Object> headers = receive(queue).getProps().getHeaders();
-    assertNull(headers == null ? null : headers.get("baggage"));
+    assertNull(headers == null ? null : headers.get(BAGGAGE_HEADER));
     assertNull(currentUser());
   }
 
@@ -221,7 +223,7 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
 
   private static String currentUser() {
     Baggage baggage = Baggage.fromContext(Context.current());
-    return baggage == null ? null : baggage.asMap().get("user.id");
+    return baggage == null ? null : baggage.asMap().get(USER_KEY);
   }
 }
 

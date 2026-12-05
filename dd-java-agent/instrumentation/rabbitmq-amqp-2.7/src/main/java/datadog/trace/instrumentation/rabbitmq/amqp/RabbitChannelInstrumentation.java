@@ -211,7 +211,7 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
       final String destination = isDefaultExchange ? routingKey : exchange;
       if (!config.isRabbitPropagationEnabled()
           || config.isRabbitPropagationDisabledForDestination(destination)) return;
-      // Suppress caller baggage for invalid spans while allowing DSM context to be added below.
+      // Use the invalid span alone to suppress caller baggage while preserving any DSM pathway.
       if (span != null && !span.isValid()) {
         context = span;
       }
