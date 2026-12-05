@@ -2,9 +2,11 @@ import datadog.gradle.plugin.testing.GeneratedGroovyClosureSpec
 import datadog.gradle.plugin.testing.configureFlakyTestSelection
 import datadog.gradle.plugin.testing.configureTestAgentPostChecks
 import datadog.gradle.plugin.testing.configureTestFailurePolicy
+import datadog.gradle.plugin.testing.configureTestSuiteHelpers
 import org.gradle.api.plugins.jvm.JvmTestSuite
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
+import org.gradle.api.tasks.SourceSet
 import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.develocity
 import org.gradle.kotlin.dsl.findByType
@@ -16,6 +18,13 @@ import java.util.concurrent.Callable
 
 plugins {
   id("dd-trace-java.modifiable-config")
+}
+
+private val testSuiteHelpers = configureTestSuiteHelpers()
+
+// The forked task inherits the default suite's JVM constraints.
+pluginManager.withPlugin("dd-trace-java.test-jvm-constraints") {
+  testSuiteHelpers.addForkedTestTask(SourceSet.TEST_SOURCE_SET_NAME)
 }
 
 // Need concrete implementation of BuildService in Kotlin
