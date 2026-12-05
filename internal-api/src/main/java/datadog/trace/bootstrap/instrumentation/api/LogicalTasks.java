@@ -166,6 +166,7 @@ public final class LogicalTasks implements LogicalTaskApi {
   private final int budget;
   private final int maxBudget;
   private final int extraChunk;
+  private final int maxChildren;
   @Nullable private final ExtraBudget extra;
   private final long ttlNanos;
   private final AtomicLong windowStart;
@@ -192,11 +193,36 @@ public final class LogicalTasks implements LogicalTaskApi {
       int maxBudget,
       int extraRatePerSecond,
       int extraChunk) {
+    this(
+        sink,
+        sampleRate,
+        budget,
+        ttlNanos,
+        maxBudget,
+        extraRatePerSecond,
+        extraChunk,
+        LogicalTask.MAX_CHILDREN);
+  }
+
+  /**
+   * As above, with {@code maxChildren} children of one task recorded one by one; the rest share its
+   * summary task; a value below 1 counts as 1.
+   */
+  public LogicalTasks(
+      LogicalTaskSink sink,
+      double sampleRate,
+      int budget,
+      long ttlNanos,
+      int maxBudget,
+      int extraRatePerSecond,
+      int extraChunk,
+      int maxChildren) {
     this.sink = sink;
     this.sampleRate = sampleRate;
     this.budget = budget;
     this.maxBudget = maxBudget;
     this.extraChunk = extraChunk;
+    this.maxChildren = Math.max(1, maxChildren);
     this.extra =
         extraRatePerSecond > 0 && extraChunk > 0 && maxBudget > budget
             ? new ExtraBudget(extraRatePerSecond, extraChunk, System.nanoTime())
@@ -404,7 +430,8 @@ public final class LogicalTasks implements LogicalTaskApi {
             sink.currentTicks(),
             extra,
             maxBudget,
-            extraChunk);
+            extraChunk,
+            maxChildren);
     return trace.liveTrace.tracked ? trace : null;
   }
 

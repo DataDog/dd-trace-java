@@ -33,6 +33,9 @@ public final class LogicalTraceState {
   /** Slots drawn from {@link #extra} at once. */
   private final int extraChunk;
 
+  /** Children of one task recorded one by one; see {@link LogicalTask#MAX_CHILDREN}. */
+  final int maxChildren;
+
   /** Slots held in all: the starting budget and every chunk drawn; guarded by {@code this}. */
   private int slotsHeld;
 
@@ -70,7 +73,16 @@ public final class LogicalTraceState {
       long deadlineNanos,
       int budget,
       long rootStartTicks) {
-    this(sink, localRootSpanId, deadlineNanos, budget, rootStartTicks, null, budget, 0);
+    this(
+        sink,
+        localRootSpanId,
+        deadlineNanos,
+        budget,
+        rootStartTicks,
+        null,
+        budget,
+        0,
+        LogicalTask.MAX_CHILDREN);
   }
 
   LogicalTraceState(
@@ -81,7 +93,8 @@ public final class LogicalTraceState {
       long rootStartTicks,
       @Nullable ExtraBudget extra,
       int maxBudget,
-      int extraChunk) {
+      int extraChunk,
+      int maxChildren) {
     this.sink = sink;
     this.localRootSpanId = localRootSpanId;
     this.deadlineNanos = deadlineNanos;
@@ -90,6 +103,7 @@ public final class LogicalTraceState {
     this.extra = extra;
     this.maxBudget = maxBudget;
     this.extraChunk = extraChunk;
+    this.maxChildren = maxChildren;
     this.rootStartTicks = rootStartTicks;
     this.rootTask = LogicalTask.root(this);
     this.rootInlineView = LogicalTask.inlineUnder(rootTask);

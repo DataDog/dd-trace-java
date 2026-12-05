@@ -540,6 +540,8 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET_EXTR
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET_EXTRA_RATE_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET_MAX;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_BUDGET_MAX_DEFAULT;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_CHILD_CAP;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_CHILD_CAP_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_INLINE_DETACHED_ACTIVATIONS;
@@ -1171,6 +1173,7 @@ public class Config {
   private final int profilingCpaBudgetExtraRate;
   private final int profilingCpaBudgetExtraChunk;
   private final int profilingCpaTtl;
+  private final int profilingCpaChildCap;
   private final boolean profilingCpaInlineDetachedActivations;
   private final boolean profilingCpaParkEdges;
   private final boolean profilingCpaReuseResubmittedTasks;
@@ -2665,6 +2668,8 @@ public class Config {
         configProvider.getInteger(
             PROFILING_CPA_BUDGET_EXTRA_CHUNK, PROFILING_CPA_BUDGET_EXTRA_CHUNK_DEFAULT);
     profilingCpaTtl = configProvider.getInteger(PROFILING_CPA_TTL, PROFILING_CPA_TTL_DEFAULT);
+    profilingCpaChildCap =
+        configProvider.getInteger(PROFILING_CPA_CHILD_CAP, PROFILING_CPA_CHILD_CAP_DEFAULT);
     profilingCpaInlineDetachedActivations =
         configProvider.getBoolean(
             PROFILING_CPA_INLINE_DETACHED_ACTIVATIONS,
@@ -4476,6 +4481,11 @@ public class Config {
   /** CPA per-trace time-to-live, in seconds. */
   public int getProfilingCpaTtl() {
     return profilingCpaTtl;
+  }
+
+  /** Children of one CPA task recorded one by one; the rest share a summary task. */
+  public int getProfilingCpaChildCap() {
+    return profilingCpaChildCap;
   }
 
   public boolean isProfilingCpaInlineDetachedActivations() {
@@ -7259,6 +7269,8 @@ public class Config {
         + profilingCpaBudgetExtraChunk
         + ", profilingCpaTtl="
         + profilingCpaTtl
+        + ", profilingCpaChildCap="
+        + profilingCpaChildCap
         + ", profilingCpaInlineDetachedActivations="
         + profilingCpaInlineDetachedActivations
         + ", profilingCpaParkEdges="

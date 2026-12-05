@@ -2981,7 +2981,7 @@
       {
         "version": "A",
         "type": "int",
-        "default": "2000",
+        "default": "5000",
         "aliases": []
       }
     ],
@@ -3006,6 +3006,14 @@
         "version": "A",
         "type": "int",
         "default": "20000",
+        "aliases": []
+      }
+    ],
+    "DD_PROFILING_CPA_CHILD_CAP": [
+      {
+        "version": "A",
+        "type": "int",
+        "default": "256",
         "aliases": []
       }
     ],

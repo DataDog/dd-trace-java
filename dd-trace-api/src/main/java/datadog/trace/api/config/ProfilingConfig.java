@@ -279,10 +279,13 @@ public final class ProfilingConfig {
 
   public static final double PROFILING_CPA_SAMPLE_RATE_DEFAULT = 0.05;
 
-  /** Maximum number of CPA events emitted per sampled trace. */
+  /**
+   * Events a sampled trace may emit before it draws extra budget. The default covers the live heavy
+   * requests (median 4604 events, at most 5330, none truncated).
+   */
   public static final String PROFILING_CPA_BUDGET = "profiling.cpa.budget";
 
-  public static final int PROFILING_CPA_BUDGET_DEFAULT = 2000;
+  public static final int PROFILING_CPA_BUDGET_DEFAULT = 5000;
 
   /**
    * Most CPA events a sampled trace may emit with extra budget drawn while it is still running; at
@@ -307,12 +310,20 @@ public final class ProfilingConfig {
 
   /**
    * Longest lifetime, in seconds, of a sampled trace whose root span is still unfinished and
-   * reachable; past it the trace stops emitting CPA events and emits no root anchor. A finished or
-   * unreachable root ends its trace earlier.
+   * reachable; past it the trace stops emitting CPA events and emits no root anchor, so set it
+   * above the longest request to analyze. A finished or unreachable root ends its trace earlier.
    */
   public static final String PROFILING_CPA_TTL = "profiling.cpa.ttl";
 
   public static final int PROFILING_CPA_TTL_DEFAULT = 600;
+
+  /**
+   * Most children of one CPA task that are recorded one by one; the rest of its children share one
+   * summary task per parent, which costs one FORK edge however many tasks it holds.
+   */
+  public static final String PROFILING_CPA_CHILD_CAP = "profiling.cpa.child.cap";
+
+  public static final int PROFILING_CPA_CHILD_CAP_DEFAULT = 256;
 
   /**
    * Opt-in: a non-root span of a sampled trace activated on a thread that runs no task of the trace
