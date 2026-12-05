@@ -85,6 +85,11 @@ abstract class SpringWebfluxHttpClientBase extends HttpClientTest implements Tes
     return SpringWebfluxHttpClientDecorator.DECORATE.component()
   }
 
+  @Override
+  protected boolean expectsPathwayHash() {
+    // The Netty span carries the pathway hash.
+    false
+  }
 
   @Override
   // parent spanRef must be cast otherwise it breaks debugging classloading (junit loads it early)
@@ -143,8 +148,8 @@ abstract class SpringWebfluxHttpClientBase extends HttpClientTest implements Tes
           } else if (otelSemantics && status != null && status >= 400) {
             "$DDTags.ERROR_TYPE" status.toString()
           }
-          if ({ isDataStreamsEnabled() }) {
-            "$DDTags.PATHWAY_HASH" { String }
+          if (this.isDataStreamsEnabled()) {
+            "$DDTags.PATHWAY_HASH" String
           }
           if (otelSemantics) {
             defaultTagsNoPeerService()

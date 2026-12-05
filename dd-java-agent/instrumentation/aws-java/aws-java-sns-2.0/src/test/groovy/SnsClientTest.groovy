@@ -125,8 +125,8 @@ abstract class SnsClientTest extends VersionedNamingTestBase {
             "topicname" "testtopic"
             "aws.topic.arn" testTopicARN
             "aws.requestId" response.responseMetadata().requestId()
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             urlTags("${endPoint}/", ExpectedQueryParams.getExpectedQueryParams("Publish"))
             defaultTags()

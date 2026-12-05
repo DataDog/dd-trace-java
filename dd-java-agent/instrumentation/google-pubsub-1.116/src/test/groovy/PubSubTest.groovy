@@ -211,8 +211,8 @@ abstract class PubSubTest extends VersionedNamingTestBase {
             "$Tags.COMPONENT" "java-google-pubsub"
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_PRODUCER
             "$InstrumentationTags.GCP_PUBSUB_TOPIC_NAME" "projects/$PROJECT_ID/topics/$TOPIC_ID"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             if (expectsServiceNameSource) {
               serviceNameSource "java-google-pubsub"
@@ -248,8 +248,8 @@ abstract class PubSubTest extends VersionedNamingTestBase {
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_CONSUMER
             // the received message does not name its topic, so only the subscription is known
             "$InstrumentationTags.GCP_PUBSUB_SUBSCRIPTION_NAME" "projects/$PROJECT_ID/subscriptions/$SUBSCRIPTION_ID"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             if (expectsServiceNameSource) {
               serviceNameSource "java-google-pubsub"
@@ -347,8 +347,8 @@ abstract class PubSubTest extends VersionedNamingTestBase {
         "status.code" { String }
         "grpc.status.code" { String }
         "$InstrumentationTags.GRPC_STATUS_CODE" { Integer }
-        if ({ isDataStreamsEnabled() }) {
-          "$DDTags.PATHWAY_HASH" { String }
+        if (this.isDataStreamsEnabled()) {
+          "$DDTags.PATHWAY_HASH" String
         }
         "$Tags.PEER_HOSTNAME" emulator.getHost()
         "$Tags.PEER_HOST_IPV4" "127.0.0.1"
