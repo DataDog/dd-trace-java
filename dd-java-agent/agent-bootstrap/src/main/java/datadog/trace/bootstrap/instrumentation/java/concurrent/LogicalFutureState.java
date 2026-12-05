@@ -270,7 +270,7 @@ public final class LogicalFutureState {
   public static void onCompleteEnter(
       ContextStore<CompletableFuture, LogicalFutureState> store, CompletableFuture<?> future) {
     LogicalFutureState state = store.get(future);
-    if (state != null && state.hasAwaitingWaiter()) {
+    if (state != null && state.hasAwaitingWaiter(true)) {
       LogicalTask task = LogicalTasks.currentTask();
       if (task != null) {
         state.nameCompleter(task);
@@ -280,15 +280,20 @@ public final class LogicalFutureState {
 
   /** The first entry wins: a later one is a helper thread or a completer that lost the race. */
   synchronized void nameCompleter(LogicalTask task) {
-    if (completer == null && hasAwaitingWaiter()) {
+    if (completer == null && hasAwaitingWaiter(true)) {
       completer = task;
     }
   }
 
-  private synchronized boolean hasAwaitingWaiter() {
+  /**
+   * Whether a Waiter awaits a completion; {@code pendingOnly} also requires its future not to be
+   * done: a task entering a late {@code complete()} on a done future completes nothing.
+   */
+  private synchronized boolean hasAwaitingWaiter(boolean pendingOnly) {
     if (waiters != null) {
       for (int i = 0; i < waiters.size(); i++) {
-        if (waiters.get(i).awaiting()) {
+        Waiter waiter = waiters.get(i);
+        if (waiter.awaiting() && !(pendingOnly && isDone(waiter.future))) {
           return true;
         }
       }
