@@ -306,8 +306,14 @@ public final class LogicalFutureState {
     return completer;
   }
 
+  /**
+   * Called by a Waiter that has left {@code ARMED}/{@code ENDING}; the name stays while another
+   * Waiter of this future still awaits the completion, and the last one clears it.
+   */
   private synchronized void forgetCompleter() {
-    completer = null;
+    if (!hasAwaitingWaiter(false)) {
+      completer = null;
+    }
   }
 
   /**
