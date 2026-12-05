@@ -403,7 +403,7 @@ final class ScopeStack {
     if (scope == null || scope.context != context) {
       return null;
     }
-    Iterator<ContinuableScope> below = null;
+    Iterator<ContinuableScope> deeper = null; // allocated only below the second activation
     while (scope != null) {
       LogicalTask task = LogicalTasks.taskOf(scope.context);
       if (task == null || task.trace() != trace) {
@@ -412,10 +412,15 @@ final class ScopeStack {
       if (scope.context.get(LogicalTask.CONTEXT_KEY) == task) {
         return scope == top ? null : task.recorded();
       }
-      if (below == null) {
-        below = stack.iterator();
+      if (scope == top) {
+        scope = stack.peek(); // no index on an ArrayDeque: peek reads the parent, no iterator
+      } else {
+        if (deeper == null) {
+          deeper = stack.iterator();
+          deeper.next(); // the parent, already visited
+        }
+        scope = deeper.hasNext() ? deeper.next() : null;
       }
-      scope = below.hasNext() ? below.next() : null;
     }
     return null;
   }

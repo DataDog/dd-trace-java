@@ -5,6 +5,7 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
@@ -23,9 +24,11 @@ import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.SinkIntegratio
 import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.TaskEvent;
 import datadog.trace.core.scopemanager.LogicalTaskScopeForkedTest.Work;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -129,6 +132,78 @@ class LogicalTaskReattachForkedTest extends DDCoreJavaSpecification {
     for (TaskEvent segment : sink.segmentsOf(WRITER)) {
       assertEquals(0, segment.flags & LogicalTaskSink.ROOT_FALLBACK);
     }
+  }
+
+  @Test
+  void spanActivatedInAReattachedRootContextRunsInTheTaskTwoActivationsBelow() throws Exception {
+    AgentSpan root = tracer.buildSpan("test", "netty.request").start();
+    Context stored;
+    ContextContinuation writer;
+    try (ContextScope ignored = tracer.activateSpan(root)) {
+      stored = scopeManager.currentContext();
+      writer = forkedTask();
+    }
+    AtomicInteger inside = new AtomicInteger();
+
+    runOn(
+        EVENT_LOOP,
+        () -> {
+          try (ContextScope ignored = writer.resume()) {
+            try (ContextScope reattached = scopeManager.attach(stored)) {
+              AgentSpan child = tracer.buildSpan("test", "netty.child").start();
+              try (ContextScope activated = tracer.activateSpan(child)) {
+                inside.set(runningTaskId());
+              }
+              child.finish();
+            }
+          }
+        });
+    root.finish();
+
+    assertEquals(WRITER, inside.get(), "the walk passes the keyless activations to the task");
+    assertEquals(1, sink.segmentsOf(WRITER).size(), "one segment, neither split nor restarted");
+    assertFalse(
+        sink.idsOn(EVENT_LOOP).contains(LogicalTraceState.ROOT_TASK_ID),
+        "the profiler never sees the root's id on the task's thread: " + sink.idsOn(EVENT_LOOP));
+  }
+
+  @Test
+  void findingTheTaskBelowAReattachedRootContextAllocatesNothing() throws Exception {
+    com.sun.management.ThreadMXBean threads =
+        (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+    assumeTrue(threads.isThreadAllocatedMemorySupported());
+    AgentSpan root = tracer.buildSpan("test", "netty.request").start();
+    Context stored;
+    ContextContinuation writer;
+    try (ContextScope ignored = tracer.activateSpan(root)) {
+      stored = scopeManager.currentContext();
+      writer = forkedTask();
+    }
+    AtomicLong allocated = new AtomicLong(-1);
+    AtomicInteger found = new AtomicInteger();
+
+    runOn(
+        EVENT_LOOP,
+        () -> {
+          try (ContextScope ignored = writer.resume()) {
+            try (ContextScope reattached = scopeManager.attach(stored)) {
+              Context current = scopeManager.currentContext();
+              LogicalTraceState trace = LogicalTasks.traceOf(current);
+              long thread = Thread.currentThread().getId();
+              found.set(scopeManager.reattachingTask(current, trace).id());
+              // the first calls run interpreted or C1-compiled, which never elides an iterator
+              long before = threads.getThreadAllocatedBytes(thread);
+              for (int i = 0; i < 1_000; i++) {
+                scopeManager.reattachingTask(current, trace);
+              }
+              allocated.set(threads.getThreadAllocatedBytes(thread) - before);
+            }
+          }
+        });
+    root.finish();
+
+    assertEquals(WRITER, found.get(), "the walk reached the task below");
+    assertTrue(allocated.get() >= 0 && allocated.get() < 1_024, "allocated " + allocated.get());
   }
 
   @Test
