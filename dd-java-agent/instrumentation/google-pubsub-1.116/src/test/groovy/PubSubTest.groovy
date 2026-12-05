@@ -341,18 +341,18 @@ abstract class PubSubTest extends VersionedNamingTestBase {
       tags {
         "$Tags.COMPONENT" "grpc-client"
         "$Tags.SPAN_KIND" Tags.SPAN_KIND_CLIENT
-        "request.type" { String }
-        "response.type" { String }
-        "$Tags.RPC_SERVICE" { String }
-        "status.code" { String }
-        "grpc.status.code" { String }
-        "$InstrumentationTags.GRPC_STATUS_CODE" { Integer }
+        "request.type" String
+        "response.type" String
+        "$Tags.RPC_SERVICE" String
+        "status.code" String
+        "grpc.status.code" String
+        "$InstrumentationTags.GRPC_STATUS_CODE" Integer
         if (this.isDataStreamsEnabled()) {
           "$DDTags.PATHWAY_HASH" String
         }
         "$Tags.PEER_HOSTNAME" emulator.getHost()
         "$Tags.PEER_HOST_IPV4" "127.0.0.1"
-        "$Tags.PEER_PORT" { Integer }
+        "$Tags.PEER_PORT" Integer
         peerServiceFrom(Tags.RPC_SERVICE)
         defaultTags()
       }

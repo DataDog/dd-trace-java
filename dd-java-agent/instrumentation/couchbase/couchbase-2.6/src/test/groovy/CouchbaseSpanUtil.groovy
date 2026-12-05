@@ -24,7 +24,7 @@ class CouchbaseSpanUtil {
 
         // Because of caching, not all requests hit the server so these tags may be absent
         "$Tags.PEER_HOSTNAME" { it == "localhost" || it == "127.0.0.1" || it == null }
-        "$Tags.PEER_PORT" { it == null || Number }
+        "$Tags.PEER_PORT" { it == null || it instanceof Number }
 
         "$Tags.DB_TYPE" "couchbase"
         if (bucketName != null) {
@@ -32,12 +32,12 @@ class CouchbaseSpanUtil {
         }
 
         // Because of caching, not all requests hit the server so this tag may be absent
-        "local.address" { it == null || String }
+        "local.address" { it == null || it instanceof String }
 
         // Not all couchbase operations have operation id.  Notably, 'ViewQuery's do not
         // We assign a resourceName of 'Bucket.query' and this is shared with n1ql queries
         // that do have operation ids
-        "couchbase.operation_id" { it == null || String }
+        "couchbase.operation_id" { it == null || it instanceof String }
         defaultTags()
       }
     }

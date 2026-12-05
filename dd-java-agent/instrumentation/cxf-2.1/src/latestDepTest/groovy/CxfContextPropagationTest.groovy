@@ -88,9 +88,9 @@ class CxfContextPropagationTest extends InstrumentationSpecification {
           childOfPrevious()
           tags {
             "$Tags.COMPONENT" "jakarta-rs-controller"
-            "error.message" { String }
-            "error.type" { String }
-            "error.stack" { String }
+            "error.message" String
+            "error.type" String
+            "error.stack" String
             defaultTags()
           }
         }

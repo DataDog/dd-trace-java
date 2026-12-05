@@ -98,7 +98,7 @@ abstract class CouchbaseClient31Test extends VersionedNamingTestBase {
       trace(2) {
         assertCouchbaseCall(it, "cb.get", [
           'db.couchbase.collection': '_default',
-          'db.couchbase.retries'   : { Long },
+          'db.couchbase.retries'   : Long,
           'db.couchbase.scope'     : '_default',
           'db.couchbase.service'   : 'kv',
           'db.name'                : BUCKET,
@@ -128,7 +128,7 @@ abstract class CouchbaseClient31Test extends VersionedNamingTestBase {
       trace(internalEnabled ? 2 : 1) {
         assertCouchbaseCall(it, "cb.get", [
           'db.couchbase.collection': '_default',
-          'db.couchbase.retries'   : { Long },
+          'db.couchbase.retries'   : Long,
           'db.couchbase.scope'     : '_default',
           'db.couchbase.service'   : 'kv',
           'db.name'                : BUCKET,
@@ -155,7 +155,7 @@ abstract class CouchbaseClient31Test extends VersionedNamingTestBase {
       sortSpansByStart()
       trace(2) {
         assertCouchbaseCall(it, "cb.query", [
-          'db.couchbase.retries'   : { Long },
+          'db.couchbase.retries'   : Long,
           'db.couchbase.service'   : 'query',
         ], 'select * from `test-bucket` limit ?')
         assertCouchbaseDispatchCall(it, span(0))
@@ -180,7 +180,7 @@ abstract class CouchbaseClient31Test extends VersionedNamingTestBase {
       trace(3) {
         basicSpan(it, 'query.parent')
         assertCouchbaseCall(it, "cb.query", [
-          'db.couchbase.retries'   : { Long },
+          'db.couchbase.retries'   : Long,
           'db.couchbase.service'   : 'query',
         ], normalizedQuery, span(0), false)
         assertCouchbaseDispatchCall(it, span(1))
@@ -210,12 +210,12 @@ abstract class CouchbaseClient31Test extends VersionedNamingTestBase {
       trace(adhoc ? 3 : 4) {
         basicSpan(it, 'adhoc.parent')
         assertCouchbaseCall(it, "cb.query", [
-          'db.couchbase.retries'   : { Long },
+          'db.couchbase.retries'   : Long,
           'db.couchbase.service'   : 'query',
         ], normalizedQuery, span(0), false)
         if (!adhoc) {
           assertCouchbaseCall(it, "prepare", [
-            'db.couchbase.retries'   : { Long },
+            'db.couchbase.retries'   : Long,
             'db.couchbase.service'   : 'query',
           ], "PREPARE $normalizedQuery", span(1), true)
         }
@@ -258,23 +258,23 @@ abstract class CouchbaseClient31Test extends VersionedNamingTestBase {
       trace(internalEnabled ? 7 : 3) {
         basicSpan(it, 'multiple.parent')
         assertCouchbaseCall(it, "cb.query", [
-          'db.couchbase.retries'   : { Long },
+          'db.couchbase.retries'   : Long,
           'db.couchbase.service'   : 'query',
         ], normalizedQuery, span(0), false)
         if (internalEnabled) {
           assertCouchbaseCall(it, "prepare", [
-            'db.couchbase.retries': { Long },
+            'db.couchbase.retries': Long,
             'db.couchbase.service': 'query',
           ], "PREPARE $normalizedQuery", span(1), true)
           assertCouchbaseDispatchCall(it, span(2))
         }
         assertCouchbaseCall(it, "cb.query", [
-          'db.couchbase.retries'   : { Long },
+          'db.couchbase.retries'   : Long,
           'db.couchbase.service'   : 'query',
         ], normalizedQuery, span(0), false)
         if (internalEnabled) {
           assertCouchbaseCall(it, "execute", [
-            'db.couchbase.retries': { Long },
+            'db.couchbase.retries': Long,
             'db.couchbase.service': 'query',
           ], normalizedQuery, span(4), true)
           assertCouchbaseDispatchCall(it, span(5))
@@ -310,7 +310,7 @@ abstract class CouchbaseClient31Test extends VersionedNamingTestBase {
       trace(3) {
         basicSpan(it, 'query.failure')
         assertCouchbaseCall(it, "cb.query", [
-          'db.couchbase.retries'   : { Long },
+          'db.couchbase.retries'   : Long,
           'db.couchbase.service'   : 'query',
         ], normalizedQuery, span(0), false, ex)
         assertCouchbaseDispatchCall(it, span(1))
@@ -375,14 +375,14 @@ abstract class CouchbaseClient31Test extends VersionedNamingTestBase {
 
   void assertCouchbaseDispatchCall(TraceAssert trace, Object parentSpan, Map<String, Serializable> extraTags = null) {
     Map<String, Serializable> allExtraTags = [
-      'db.couchbase.local_id'       : { String },
-      'db.couchbase.operation_id'   : { String },
-      'db.couchbase.server_duration': { Long },
-      'net.host.name'               : { String },
-      'net.host.port'               : { Long },
-      'net.peer.name'               : { String },
-      'net.peer.port'               : { Long },
-      'net.transport'               : { String },
+      'db.couchbase.local_id'       : { it == null || it instanceof String },
+      'db.couchbase.operation_id'   : { it == null || it instanceof String || it instanceof Long },
+      'db.couchbase.server_duration': { it == null || it instanceof Long },
+      'net.host.name'               : String,
+      'net.host.port'               : Long,
+      'net.peer.name'               : String,
+      'net.peer.port'               : Long,
+      'net.transport'               : String,
     ]
     if (extraTags != null) {
       allExtraTags.putAll(extraTags)
