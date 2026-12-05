@@ -2523,10 +2523,11 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
   }
 
   static void websocketReceiveSpan(TraceAssert trace, DDSpan handshake, String messageType, int messageLength, int nbOfChunks = 1, Map extraTags = [:]) {
+    // Receive timing is available only when the handler records a first-frame timestamp.
     websocketSpan(trace, handshake, "websocket.receive", messageType, messageLength, nbOfChunks, true,
     Config.get().isWebsocketMessagesSeparateTraces() ? null : handshake,
     extraTags + [(InstrumentationTags.WEBSOCKET_MESSAGE_RECEIVE_TIME): {
-        Number
+        it == null || it instanceof Number
       }])
   }
 

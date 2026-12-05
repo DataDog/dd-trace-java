@@ -432,7 +432,7 @@ abstract class GrpcTest extends VersionedNamingTestBase {
             "$InstrumentationTags.GRPC_STATUS_CODE" 2
             "request.type" "example.Helloworld\$Request"
             "response.type" "example.Helloworld\$Response"
-            "status.description" { it == null || String}
+            "status.description" { it == null || it instanceof String }
             if ({ isDataStreamsEnabled() }) {
               "$DDTags.PATHWAY_HASH" { String }
             }
@@ -455,7 +455,7 @@ abstract class GrpcTest extends VersionedNamingTestBase {
             "status.code" "${status.code.name()}"
             "grpc.status.code" "${status.code.name()}"
             "$InstrumentationTags.GRPC_STATUS_CODE" status.code.value()
-            "status.description"  { it == null || String}
+            "status.description"  { it == null || it instanceof String }
             errorTags error.class, error.message
             if ({ isDataStreamsEnabled() }) {
               "$DDTags.PATHWAY_HASH" { String }
