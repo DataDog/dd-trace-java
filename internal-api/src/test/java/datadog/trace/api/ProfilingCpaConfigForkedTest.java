@@ -15,6 +15,6 @@ class ProfilingCpaConfigForkedTest {
     assertEquals(10000, config.getProfilingCpaBudgetExtraRate());
     assertEquals(500, config.getProfilingCpaBudgetExtraChunk());
     assertEquals(256, config.getProfilingCpaChildCap());
-    assertEquals(60, config.getProfilingCpaTtl());
+    assertEquals(600, config.getProfilingCpaTtl());
   }
 }
