@@ -34,8 +34,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A task blocked on a producer future that no call of a sampled trace sent links to 0: the
- * producer's network thread is outside the trace. The user callback of a send runs in the task of
- * the send's bounded call, as the response delivery of any remote call does. Forked: {@link
+ * completer is not a task of the trace. The user callback of a send runs in the task of the send's
+ * bounded call, as the response delivery of any remote call does. Forked: {@link
  * LogicalTasks#CONFIGURED} is read once per JVM.
  */
 @WithConfig(key = PROFILING_CPA_ENABLED, value = "true")

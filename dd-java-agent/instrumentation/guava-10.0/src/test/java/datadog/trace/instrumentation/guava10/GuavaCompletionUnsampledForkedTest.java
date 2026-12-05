@@ -1,0 +1,119 @@
+package datadog.trace.instrumentation.guava10;
+
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.common.util.concurrent.SettableFuture;
+import datadog.context.ContextScope;
+import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.agent.test.CpaEdgeRecorder;
+import datadog.trace.agent.tooling.TracerInstaller;
+import datadog.trace.api.IdGenerationStrategy;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.common.writer.ListWriter;
+import datadog.trace.core.CoreTracer;
+import datadog.trace.test.junit.utils.config.WithConfig;
+import java.util.concurrent.CountDownLatch;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * With CPA configured but no root sampled, a blocking {@code get} and a listener of a pending
+ * future record no segment and no edge, and the futures still complete and return their value.
+ * Forked: {@link LogicalTasks#CONFIGURED} is read once per JVM.
+ */
+@WithConfig(key = PROFILING_CPA_ENABLED, value = "true")
+@WithConfig(key = PROFILING_CPA_SAMPLE_RATE, value = "0")
+class GuavaCompletionUnsampledForkedTest extends AbstractInstrumentationTest {
+  static final CpaEdgeRecorder CPA = new CpaEdgeRecorder();
+
+  @BeforeAll
+  static void installCpaTracer() {
+    tracer.close();
+    writer = new ListWriter();
+    CoreTracer coreTracer =
+        CoreTracer.builder()
+            .writer(writer)
+            .idGenerationStrategy(IdGenerationStrategy.fromName("SEQUENTIAL"))
+            .strictTraceWrites(true)
+            .profilingContextIntegration(CPA)
+            .build();
+    TracerInstaller.forceInstallGlobalTracer(coreTracer);
+    tracer = coreTracer;
+  }
+
+  @BeforeEach
+  void start() {
+    assertTrue(LogicalTasks.CONFIGURED);
+    CPA.reset();
+  }
+
+  @Test
+  void getOfAPendingFutureOfAnUnsampledRootRecordsNothing() throws Exception {
+    SettableFuture<String> future = SettableFuture.create();
+    String[] value = new String[1];
+
+    underRoot(() -> {
+      Thread untraced = completeLater(future);
+      value[0] = future.get();
+      untraced.join();
+    });
+
+    assertEquals("done", value[0]);
+    assertEquals(0, CPA.edgeCount(), CPA.describe());
+    assertTrue(CPA.segments().isEmpty(), CPA.describe());
+  }
+
+  @Test
+  void listenerOfAPendingFutureOfAnUnsampledRootRecordsNothing() throws Exception {
+    SettableFuture<String> future = SettableFuture.create();
+    CountDownLatch ran = new CountDownLatch(1);
+
+    underRoot(() -> {
+      future.addListener(ran::countDown, Runnable::run);
+      completeLater(future);
+      assertTrue(ran.await(10, SECONDS), "the listener ran");
+    });
+
+    assertEquals(0, CPA.edgeCount(), CPA.describe());
+    assertTrue(CPA.segments().isEmpty(), CPA.describe());
+  }
+
+  // ---- helpers
+
+  interface Body {
+    void run() throws Exception;
+  }
+
+  private static Thread completeLater(SettableFuture<String> future) {
+    Thread thread =
+        new Thread(
+            () -> {
+              try {
+                Thread.sleep(60);
+              } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+              }
+              future.set("done");
+            },
+            "untraced-completer");
+    thread.start();
+    return thread;
+  }
+
+  private static void underRoot(Body body) throws Exception {
+    AgentSpan root = startSpan("test", "root.op");
+    try (ContextScope ignored = activateSpan(root)) {
+      body.run();
+    }
+    root.finish();
+    CPA.awaitQuiet();
+  }
+}
