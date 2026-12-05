@@ -9,6 +9,7 @@ import com.datadog.debugger.agent.ProbeStatus.Status;
 import com.datadog.debugger.uploader.BatchUploader;
 import com.datadog.debugger.util.ExceptionHelper;
 import com.datadog.debugger.util.MoshiHelper;
+import com.datadog.debugger.util.ProbeBudget;
 import com.squareup.moshi.JsonAdapter;
 import datadog.logging.RatelimitedLogger;
 import datadog.trace.api.Config;
@@ -39,6 +40,10 @@ public class ProbeStatusSink {
   private final BatchUploader diagnosticUploader;
   private final Builder messageBuilder;
   private final Map<String, TimedMessage> probeStatuses = new ConcurrentHashMap<>();
+
+  /** Budgets reported as exceeded, polled on flush so recovery is reported without traffic. */
+  private final Map<String, ProbeBudget> exceededBudgets = new ConcurrentHashMap<>();
+
   private final ArrayBlockingQueue<ProbeStatus> queue;
   private final Duration interval;
   private final int batchSize;
@@ -84,12 +89,32 @@ public class ProbeStatusSink {
 
   public void addEmitting(String encodedProbeId) {
     TimedMessage timedMessage = probeStatuses.get(encodedProbeId);
-    if (timedMessage != null
-        && timedMessage.getMessage().getDiagnostics().getStatus() == Status.EMITTING) {
-      // if we already have a message for this probe, don't build the message again
-      return;
+    if (timedMessage != null) {
+      Status status = timedMessage.getMessage().getDiagnostics().getStatus();
+      if (status == Status.EMITTING) {
+        // if we already have a message for this probe, don't build the message again
+        return;
+      }
+      if (status == Status.BUDGET_EXCEEDED) {
+        // only the probe budget can report that the probe is emitting again (see
+        // addBudgetEmitting), otherwise each event let through by the rolling window would flip it
+        return;
+      }
     }
     addDiagnostics(messageBuilder.emittingMessage(encodedProbeId));
+  }
+
+  /** Reports that the budget of the probe is exhausted and events are dropped. */
+  public void addBudgetExceeded(ProbeId probeId, ProbeBudget budget) {
+    exceededBudgets.put(probeId.getEncodedId(), budget);
+    addDiagnostics(
+        messageBuilder.budgetExceededMessage(probeId, budget.limit(), budget.unit().name()));
+  }
+
+  /** Reports that the budget of the probe has capacity again and the probe is emitting. */
+  public void addBudgetEmitting(ProbeId probeId) {
+    exceededBudgets.remove(probeId.getEncodedId());
+    addDiagnostics(messageBuilder.emittingMessage(probeId.getEncodedId()));
   }
 
   public void addBlocked(ProbeId probeId) {
@@ -106,6 +131,7 @@ public class ProbeStatusSink {
 
   public void flush(String tags) {
     try {
+      refreshExceededBudgets();
       List<String> serializedDiagnostics = getSerializedDiagnostics();
       if (!serializedDiagnostics.isEmpty()) {
         List<byte[]> batches = IntakeBatchHelper.createBatches(serializedDiagnostics);
@@ -189,7 +215,19 @@ public class ProbeStatusSink {
     return missingCapacity;
   }
 
+  /**
+   * Lets exhausted budgets report a recovery that no probe hit would report (the EMITTING flip may
+   * have been throttled, then traffic stopped). A recovery calls back {@link #addBudgetEmitting},
+   * which removes the entry.
+   */
+  private void refreshExceededBudgets() {
+    for (ProbeBudget budget : exceededBudgets.values()) {
+      budget.refreshStatus();
+    }
+  }
+
   public void removeDiagnostics(ProbeId probeId) {
+    exceededBudgets.remove(probeId.getEncodedId());
     probeStatuses.remove(probeId.getEncodedId());
   }
 
