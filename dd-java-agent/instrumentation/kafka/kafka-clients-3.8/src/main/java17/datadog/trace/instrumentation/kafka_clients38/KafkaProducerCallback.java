@@ -10,6 +10,8 @@ import datadog.context.ContextScope;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import org.apache.kafka.clients.producer.Callback;
 import org.apache.kafka.clients.producer.RecordMetadata;
 
@@ -30,6 +32,14 @@ public class KafkaProducerCallback implements Callback {
     this.clusterId = clusterId;
   }
 
+  private ContextScope attachParent(final LogicalTask call) {
+    if (call == null) {
+      return activateSpan(parent);
+    }
+    call.markRemoteOutput();
+    return LogicalTasks.attachRemoteCall(parent, call);
+  }
+
   @Override
   public void onCompletion(final RecordMetadata metadata, final Exception exception) {
     if (metadata != null) {
@@ -38,10 +48,12 @@ public class KafkaProducerCallback implements Callback {
     }
     PRODUCER_DECORATE.onError(span, exception);
     PRODUCER_DECORATE.beforeFinish(span);
+    // finishing the span closes its call: take it first, the callback is the call's delivery
+    final LogicalTask call = LogicalTasks.CONFIGURED ? LogicalTasks.openClientCall(span) : null;
     span.finish();
     if (callback != null) {
       if (parent != null) {
-        try (final ContextScope scope = activateSpan(parent)) {
+        try (final ContextScope scope = attachParent(call)) {
           callback.onCompletion(metadata, exception);
         }
       } else {
