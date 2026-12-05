@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.netty41.client;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_PARENT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
@@ -34,32 +33,27 @@ public class HttpClientResponseTracingHandler extends ChannelInboundHandlerAdapt
     final AgentSpan span = AgentSpan.fromContext(storedContext);
     final Context callbackContext = storedContext == null ? parent : storedContext.with(parent);
 
-    // Response body chunks can arrive after the client span finishes, so retain the parent
-    // context on the channel. Leave untracked channels without stored exchange state.
-    if (storedContext != null) {
-      contextAttr.set(callbackContext);
-    }
-
-    if (msg instanceof HttpResponse
-        && HttpResponseStatus.SWITCHING_PROTOCOLS.equals(((HttpResponse) msg).status())) {
+    final HttpResponse response = msg instanceof HttpResponse ? (HttpResponse) msg : null;
+    final boolean websocketUpgrade =
+        response != null
+            && HttpResponseStatus.SWITCHING_PROTOCOLS.equals(response.status())
+            && "websocket".equals(response.headers().get(HttpHeaderNames.UPGRADE));
+    if (websocketUpgrade) {
       ctx.channel().attr(HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY).set(Boolean.TRUE);
     }
-    boolean finishSpan = false;
-    if (span != null) {
-      finishSpan =
-          msg instanceof HttpResponse
-              && (((HttpResponse) msg).status().code() >= 200
-                  || (HttpResponseStatus.SWITCHING_PROTOCOLS.equals(((HttpResponse) msg).status())
-                      && "websocket"
-                          .equals(((HttpResponse) msg).headers().get(HttpHeaderNames.UPGRADE))));
-      if (finishSpan) {
-        try (final ContextScope scope = storedContext.attach()) {
-          DECORATE.onResponse(span, (HttpResponse) msg);
-          DECORATE.beforeFinish(span);
-          span.finish();
-        }
-      } else {
-        contextAttr.set(storedContext);
+    final boolean finishSpan =
+        span != null && response != null && (response.status().code() >= 200 || websocketUpgrade);
+
+    // Response body chunks can arrive after the client span finishes, so retain the parent
+    // context on the channel. Leave untracked channels without stored exchange state.
+    if (storedContext != null && (span == null || finishSpan)) {
+      contextAttr.set(callbackContext);
+    }
+    if (finishSpan) {
+      try (final ContextScope scope = storedContext.attach()) {
+        DECORATE.onResponse(span, response);
+        DECORATE.beforeFinish(span);
+        span.finish();
       }
     }
 
@@ -78,53 +72,44 @@ public class HttpClientResponseTracingHandler extends ChannelInboundHandlerAdapt
 
   @Override
   public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) throws Exception {
-    final Attribute<AgentSpan> parentAttr = ctx.channel().attr(CLIENT_PARENT_ATTRIBUTE_KEY);
-    parentAttr.setIfAbsent(noopSpan());
-    final AgentSpan parent = parentAttr.get();
-    final Context storedContext = ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).get();
+    final AgentSpan parent = ctx.channel().attr(CLIENT_PARENT_ATTRIBUTE_KEY).getAndSet(null);
+    final Context storedContext = ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).getAndSet(null);
     final AgentSpan span = AgentSpan.fromContext(storedContext);
+    final AgentSpan callbackSpan = parent == null ? noopSpan() : parent;
+    final Context callbackContext =
+        storedContext == null ? callbackSpan : storedContext.with(callbackSpan);
 
-    // Set parent context back to maintain the same functionality as getAndSet(parent)
-    if (storedContext != null) {
-      ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).set(storedContext.with(parent));
-    }
-
-    if (span != null) {
+    if (span != null && span != parent) {
       // If an exception is passed to this point, it likely means it was unhandled and the
       // client span won't be finished with a proper response, so we should finish the span here.
-      try (final ContextScope scope = activateSpan(span)) {
+      try (final ContextScope scope = storedContext.attach()) {
         DECORATE.onError(span, cause);
         DECORATE.beforeFinish(span);
         span.finish();
       }
     }
-    // We want the callback in the scope of the parent, not the client span
-    try (final ContextScope scope = activateSpan(parent)) {
+    // Exchange state is already cleared, so callbacks can safely start another request.
+    try (final ContextScope scope = callbackContext.attach()) {
       super.exceptionCaught(ctx, cause);
     }
   }
 
   @Override
   public void channelInactive(ChannelHandlerContext ctx) throws Exception {
-    final Attribute<AgentSpan> parentAttr = ctx.channel().attr(CLIENT_PARENT_ATTRIBUTE_KEY);
-    parentAttr.setIfAbsent(noopSpan());
-    final AgentSpan parent = parentAttr.get();
-    final Context storedContext = ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).get();
+    final AgentSpan parent = ctx.channel().attr(CLIENT_PARENT_ATTRIBUTE_KEY).getAndSet(null);
+    final Context storedContext = ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).getAndSet(null);
     final AgentSpan span = AgentSpan.fromContext(storedContext);
-
-    // Set parent context back to maintain the same functionality  as getAndSet(parent)
-    if (storedContext != null) {
-      ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).set(storedContext.with(parent));
-    }
+    final AgentSpan callbackSpan = parent == null ? noopSpan() : parent;
+    final Context callbackContext =
+        storedContext == null ? callbackSpan : storedContext.with(callbackSpan);
 
     if (span != null && span != parent) {
-      try (final ContextScope scope = activateSpan(span)) {
+      try (final ContextScope scope = storedContext.attach()) {
         DECORATE.beforeFinish(span);
         span.finish();
       }
     }
-    // We want the callback in the scope of the parent, not the client span
-    try (final ContextScope scope = activateSpan(parent)) {
+    try (final ContextScope scope = callbackContext.attach()) {
       super.channelInactive(ctx);
     }
   }

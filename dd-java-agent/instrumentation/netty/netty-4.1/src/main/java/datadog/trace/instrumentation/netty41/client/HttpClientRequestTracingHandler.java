@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.netty41.client;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_PARENT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY;
@@ -56,9 +57,10 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
     ContextScope parentScope = null;
     final ContextContinuation continuation = takeConnectParentContinuation(ctx);
     if (continuation != null) {
-      // Only use the context from connection setup when we don't have an active context.
-      // Otherwise, prefer the current context and release the unused continuation.
-      if (Context.current() == Context.root()) {
+      // Root and a bare noop span carry no caller data, so use the connection context.
+      // Otherwise, keep the current context and release the unused continuation.
+      final Context current = Context.current();
+      if (current == Context.root() || current == noopSpan()) {
         parentScope = continuation.resume();
       } else {
         continuation.release();
