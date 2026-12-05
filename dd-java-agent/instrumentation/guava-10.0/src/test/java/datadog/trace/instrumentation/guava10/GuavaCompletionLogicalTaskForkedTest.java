@@ -13,18 +13,23 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.agent.test.CountingContextStore;
 import datadog.trace.agent.test.CpaEdgeRecorder;
 import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.api.IdGenerationStrategy;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.ForeignFutureBridge;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.LogicalFutureState;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.util.Collections;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -212,6 +217,26 @@ class GuavaCompletionLogicalTaskForkedTest extends AbstractInstrumentationTest {
 
     assertNotEquals(ROOT, listener.get(), "the listener is a task of its own");
     assertEquals(Collections.emptyList(), CPA.edgesInto(listener.get(), COMPLETE), CPA.describe());
+  }
+
+  @Test
+  void enterWaitOfASampledRootCreatesTheBridgeOfTheFuture() throws Exception {
+    SettableFuture<String> future = SettableFuture.create();
+    CountingContextStore<AbstractFuture, ForeignFutureBridge> bridges =
+        new CountingContextStore<>();
+    CountingContextStore<CompletableFuture, LogicalFutureState> states =
+        new CountingContextStore<>();
+
+    underRoot(() -> {
+      Object wait = GuavaCompletion.enterWait(future, bridges, states);
+      try {
+        assertEquals(1, bridges.additions(), "the control of the unsampled test: a bridge");
+      } finally {
+        ForeignFutureBridge.exitWait(states, wait);
+      }
+    });
+
+    assertEquals(1, bridges.size());
   }
 
   // ---- helpers

@@ -14,18 +14,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.agent.test.CountingContextStore;
 import datadog.trace.agent.test.CpaEdgeRecorder;
 import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.api.IdGenerationStrategy;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.ForeignFutureBridge;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.LogicalFutureState;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
+import datadog.trace.instrumentation.netty4.promise.NettyCompletion;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.util.concurrent.DefaultPromise;
 import io.netty.util.concurrent.Promise;
 import java.util.Collections;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -172,6 +177,26 @@ class NettyPromiseWaitForkedTest extends AbstractInstrumentationTest {
 
     assertEquals(0, CPA.edgeCount(), CPA.describe());
     assertEquals(1, CPA.segmentsOf(ROOT).size(), "the root is not split: " + CPA.describe());
+  }
+
+  @Test
+  void enterWaitOfASampledRootCreatesTheBridgeOfThePromise() throws Exception {
+    Promise<String> promise = newPromise();
+    CountingContextStore<DefaultPromise, ForeignFutureBridge> bridges =
+        new CountingContextStore<>();
+    CountingContextStore<CompletableFuture, LogicalFutureState> states =
+        new CountingContextStore<>();
+
+    underRoot(() -> {
+      Object wait = NettyCompletion.enterWait((DefaultPromise<?>) promise, bridges, states);
+      try {
+        assertEquals(1, bridges.additions(), "the control of the unsampled test: a bridge");
+      } finally {
+        ForeignFutureBridge.exitWait(states, wait);
+      }
+    });
+
+    assertEquals(1, bridges.size());
   }
 
   // ---- helpers

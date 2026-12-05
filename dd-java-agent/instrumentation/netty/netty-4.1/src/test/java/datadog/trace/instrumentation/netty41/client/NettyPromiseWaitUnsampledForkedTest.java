@@ -6,21 +6,28 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.agent.test.CountingContextStore;
 import datadog.trace.agent.test.CpaEdgeRecorder;
 import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.api.IdGenerationStrategy;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.ForeignFutureBridge;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.LogicalFutureState;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
+import datadog.trace.instrumentation.netty4.promise.NettyCompletion;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.util.concurrent.DefaultPromise;
 import io.netty.util.concurrent.Promise;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -29,7 +36,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * With CPA configured but no root sampled, a blocking {@code await} and a listener of a pending
- * promise record no segment and no edge, and the promises still complete. Forked: {@link
+ * promise record no segment and no edge, and the promises still complete; the helper of the wait
+ * hook creates no {@link ForeignFutureBridge} and stores no context. Forked: {@link
  * LogicalTasks#CONFIGURED} is read once per JVM.
  */
 @WithConfig(key = PROFILING_CPA_ENABLED, value = "true")
@@ -95,6 +103,31 @@ class NettyPromiseWaitUnsampledForkedTest extends AbstractInstrumentationTest {
 
     assertEquals(0, CPA.edgeCount(), CPA.describe());
     assertTrue(CPA.segments().isEmpty(), CPA.describe());
+  }
+
+  @Test
+  void enterWaitOfAnUnsampledRootCreatesNoBridgeAndStoresNothing() throws Exception {
+    Promise<String> promise = new DefaultPromise<>(loop.next());
+    CountingContextStore<DefaultPromise, ForeignFutureBridge> bridges =
+        new CountingContextStore<>();
+    CountingContextStore<CompletableFuture, LogicalFutureState> states =
+        new CountingContextStore<>();
+
+    underRoot(() -> {
+      Object wait = NettyCompletion.enterWait((DefaultPromise<?>) promise, bridges, states);
+      try {
+        assertFalse(wait instanceof LogicalTask, "an unsampled root has no task to wait: " + wait);
+      } finally {
+        if (wait != null) {
+          ForeignFutureBridge.exitWait(states, wait);
+        }
+      }
+    });
+
+    assertEquals(0, bridges.additions());
+    assertEquals(0, bridges.size());
+    assertEquals(0, states.additions());
+    assertEquals(0, states.size());
   }
 
   interface Body {

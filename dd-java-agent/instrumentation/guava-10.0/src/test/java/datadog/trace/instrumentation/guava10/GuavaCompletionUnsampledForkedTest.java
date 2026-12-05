@@ -6,19 +6,28 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.agent.test.CountingContextStore;
 import datadog.trace.agent.test.CpaEdgeRecorder;
 import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.api.IdGenerationStrategy;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.ForeignFutureBridge;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.LogicalFutureState;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.State;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,8 +35,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * With CPA configured but no root sampled, a blocking {@code get} and a listener of a pending
- * future record no segment and no edge, and the futures still complete and return their value.
- * Forked: {@link LogicalTasks#CONFIGURED} is read once per JVM.
+ * future record no segment and no edge, and the futures still complete and return their value; the
+ * helpers of the hooks create no {@link ForeignFutureBridge} and store no context. Forked: {@link
+ * LogicalTasks#CONFIGURED} is read once per JVM.
  */
 @WithConfig(key = PROFILING_CPA_ENABLED, value = "true")
 @WithConfig(key = PROFILING_CPA_SAMPLE_RATE, value = "0")
@@ -84,6 +94,64 @@ class GuavaCompletionUnsampledForkedTest extends AbstractInstrumentationTest {
 
     assertEquals(0, CPA.edgeCount(), CPA.describe());
     assertTrue(CPA.segments().isEmpty(), CPA.describe());
+  }
+
+  @Test
+  void enterWaitOfAnUnsampledRootCreatesNoBridgeAndStoresNothing() throws Exception {
+    SettableFuture<String> future = SettableFuture.create();
+    CountingContextStore<AbstractFuture, ForeignFutureBridge> bridges =
+        new CountingContextStore<>();
+    CountingContextStore<CompletableFuture, LogicalFutureState> states =
+        new CountingContextStore<>();
+
+    underRoot(() -> {
+      Object wait = GuavaCompletion.enterWait(future, bridges, states);
+      try {
+        assertFalse(wait instanceof LogicalTask, "an unsampled root has no task to wait: " + wait);
+      } finally {
+        if (wait != null) {
+          ForeignFutureBridge.exitWait(states, wait);
+        }
+      }
+    });
+
+    assertEquals(0, bridges.additions());
+    assertEquals(0, bridges.size());
+    assertEquals(0, states.additions());
+    assertEquals(0, states.size());
+  }
+
+  @Test
+  void listenerOfAnUnsampledRootCreatesNoBridgeAndStoresNothing() throws Exception {
+    SettableFuture<String> future = SettableFuture.create();
+    CountingContextStore<AbstractFuture, ForeignFutureBridge> bridges =
+        new CountingContextStore<>();
+    CountingContextStore<CompletableFuture, LogicalFutureState> states =
+        new CountingContextStore<>();
+
+    underRoot(() -> {
+      // a local of the lambda body: a bootstrap class is not allowed in a method signature
+      State listener = State.FACTORY.create();
+      GuavaCompletion.awaitCompletion(future, listener, bridges, states);
+      assertNull(listener.logicalTask(), "an unsampled root has no listener task");
+    });
+
+    assertEquals(0, bridges.additions());
+    assertEquals(0, bridges.size());
+    assertEquals(0, states.additions());
+    assertEquals(0, states.size());
+  }
+
+  @Test
+  void completionOfAFutureNobodyWaitedOnCreatesNoBridge() {
+    SettableFuture<String> future = SettableFuture.create();
+    CountingContextStore<AbstractFuture, ForeignFutureBridge> bridges =
+        new CountingContextStore<>();
+
+    GuavaCompletion.onCompletion(future, bridges);
+
+    assertEquals(0, bridges.additions());
+    assertEquals(0, bridges.size());
   }
 
   // ---- helpers
