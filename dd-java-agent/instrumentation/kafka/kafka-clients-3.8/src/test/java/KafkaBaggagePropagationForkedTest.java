@@ -140,16 +140,12 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
     ConsumerRecords<String, String> batch =
         new ConsumerRecords<>(singletonMap(partition, java.util.Arrays.asList(first, second)));
     Iterator<ConsumerRecord<String, String>> records = batch.iterator();
-    try {
-      assertSame(first, records.next());
-      assertEquals(VALUE, currentUser());
-      assertSame(second, records.next());
-      assertNull(currentUser());
-      assertFalse(records.hasNext());
-      assertNull(currentUser());
-    } finally {
-      finishIteration();
-    }
+    assertSame(first, records.next());
+    assertEquals(VALUE, currentUser());
+    assertSame(second, records.next());
+    assertNull(currentUser());
+    assertFalse(records.hasNext());
+    assertNull(currentUser());
   }
 
   @Test

@@ -246,10 +246,6 @@ public final class ContinuableScopeManager {
     }
   }
 
-  public ContextScope activateNext(final AgentSpan span) {
-    return activateNext((Context) span);
-  }
-
   public ContextScope activateNext(final Context context) {
     ScopeStack scopeStack = scopeStack();
 
