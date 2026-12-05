@@ -4,6 +4,7 @@ package datadog.trace.bootstrap.instrumentation.java.concurrent;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -31,6 +32,8 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
@@ -457,6 +460,84 @@ class LockSupportHelperTest {
             org.mockito.ArgumentMatchers.eq(0L),
             org.mockito.ArgumentMatchers.eq(3),
             org.mockito.ArgumentMatchers.eq(0));
+  }
+
+  @Test
+  void anUntracedParkExitReadsNoClock() {
+    ProfilingContextIntegration profiling = mock(ProfilingContextIntegration.class);
+    AtomicInteger reads = new AtomicInteger();
+
+    LockSupportHelper.tracedParkExit(
+        profiling,
+        null,
+        19L,
+        LockSupportHelper.UNPARKING_STATE,
+        () -> {
+          reads.incrementAndGet();
+          return 0L;
+        });
+
+    assertEquals(0, reads.get(), "an unsampled thread's park exit must not read the clock");
+    verify(profiling, never())
+        .recordTracedTaskBlock(
+            org.mockito.ArgumentMatchers.anyInt(),
+            org.mockito.ArgumentMatchers.anyLong(),
+            org.mockito.ArgumentMatchers.anyLong(),
+            org.mockito.ArgumentMatchers.anyLong(),
+            org.mockito.ArgumentMatchers.anyInt(),
+            org.mockito.ArgumentMatchers.anyInt());
+  }
+
+  @Test
+  void aTracedParkExitReadsTheClockOnceBeforeItDrainsTheUnparker() {
+    Thread current = Thread.currentThread();
+    LockSupportHelper.UnparkState state = new LockSupportHelper.UnparkState();
+    state.unblocker = new TracedWaits.Unblocker(9L, 77L, 2);
+    LockSupportHelper.UNPARKING_STATE.put(current, state);
+    ProfilingContextIntegration profiling = mock(ProfilingContextIntegration.class);
+    long start = System.nanoTime();
+    TracedWaits.Wait wait = new TracedWaits.Wait(3, 77L, start);
+    AtomicInteger reads = new AtomicInteger();
+    AtomicReference<Object> unblockerAtRead = new AtomicReference<>();
+
+    LockSupportHelper.tracedParkExit(
+        profiling,
+        wait,
+        19L,
+        LockSupportHelper.UNPARKING_STATE,
+        () -> {
+          reads.incrementAndGet();
+          unblockerAtRead.set(state.unblocker);
+          return start + TimeUnit.MILLISECONDS.toNanos(50);
+        });
+
+    assertEquals(1, reads.get());
+    assertNotNull(unblockerAtRead.get(), "the end time is read before the unparker is drained");
+    assertNull(state.unblocker);
+    verify(profiling)
+        .recordTracedTaskBlock(
+            org.mockito.ArgumentMatchers.eq(ProfilingContextIntegration.TRACED_WAIT_PARK),
+            org.mockito.ArgumentMatchers.eq(TimeUnit.MILLISECONDS.toNanos(50)),
+            org.mockito.ArgumentMatchers.eq(19L),
+            org.mockito.ArgumentMatchers.eq(9L),
+            org.mockito.ArgumentMatchers.eq(3),
+            org.mockito.ArgumentMatchers.eq(2));
+  }
+
+  @Test
+  void aParkUntilOfAThreadThatMayRunNoSampledTaskReadsNoClock() {
+    AtomicInteger reads = new AtomicInteger();
+
+    TracedWaits.Wait wait =
+        LockSupportHelper.tracedParkEnterUntil(
+            System.currentTimeMillis() + 1_000L,
+            () -> {
+              reads.incrementAndGet();
+              return 0L;
+            });
+
+    assertNull(wait);
+    assertEquals(0, reads.get(), "an unsampled thread's parkUntil must not read the clock");
   }
 
   @Test

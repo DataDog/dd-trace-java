@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongFieldUpdater;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
+import java.util.function.LongSupplier;
 
 /** Helper for profiling {@code LockSupport.park*} intervals from bootstrap instrumentation. */
 public final class LockSupportHelper {
@@ -41,6 +42,26 @@ public final class LockSupportHelper {
   private static final AtomicIntegerArray TRACED_PARKS = new AtomicIntegerArray(TRACED_PARK_SLOTS);
 
   private static final AtomicLong REFUSED_STATES = new AtomicLong();
+
+  /**
+   * The park hooks' clocks. Anonymous classes, not lambdas: LockSupport callers re-enter this class
+   * during its initialization, and a lambda would link an invokedynamic call site there.
+   */
+  private static final LongSupplier NANOS =
+      new LongSupplier() {
+        @Override
+        public long getAsLong() {
+          return System.nanoTime();
+        }
+      };
+
+  private static final LongSupplier MILLIS =
+      new LongSupplier() {
+        @Override
+        public long getAsLong() {
+          return System.currentTimeMillis();
+        }
+      };
 
   /**
    * Best-effort association between a parked thread and the most recent {@code unpark} caller's
@@ -255,7 +276,14 @@ public final class LockSupportHelper {
 
   /** Like {@link #tracedParkEnter()} for {@code parkUntil}, which times out at {@code deadline}. */
   public static TracedWaits.Wait tracedParkEnterUntil(long deadline) {
-    return tracedParkEnter(untilTimeoutNanos(deadline, System.currentTimeMillis()));
+    return tracedParkEnterUntil(deadline, MILLIS);
+  }
+
+  static TracedWaits.Wait tracedParkEnterUntil(long deadline, LongSupplier millisClock) {
+    // a thread that may run no sampled task takes no clock read
+    return LogicalTasks.mayRunSampledTask()
+        ? tracedParkEnter(untilTimeoutNanos(deadline, millisClock.getAsLong()))
+        : null;
   }
 
   /** The nanoseconds from {@code nowMillis} to the {@code deadline} of a parkUntil, at least 1. */
@@ -298,7 +326,19 @@ public final class LockSupportHelper {
       TracedWaits.Wait wait,
       long blockerHash,
       WeakMap<Thread, UnparkState> unparkingState) {
-    tracedParkExit(profiling, wait, blockerHash, unparkingState, System.nanoTime());
+    tracedParkExit(profiling, wait, blockerHash, unparkingState, NANOS);
+  }
+
+  static void tracedParkExit(
+      ProfilingContextIntegration profiling,
+      TracedWaits.Wait wait,
+      long blockerHash,
+      WeakMap<Thread, UnparkState> unparkingState,
+      LongSupplier nanoClock) {
+    if (wait == null) {
+      return; // an untraced park takes no clock read
+    }
+    tracedParkExit(profiling, wait, blockerHash, unparkingState, nanoClock.getAsLong());
   }
 
   static void tracedParkExit(
@@ -307,9 +347,6 @@ public final class LockSupportHelper {
       long blockerHash,
       WeakMap<Thread, UnparkState> unparkingState,
       long endNanos) {
-    if (wait == null) {
-      return;
-    }
     // endNanos was read before this drain, so an unpark stamped after it cannot have ended the park
     // drained even for a park too short to report: the next park must not inherit it
     TracedWaits.Unblocker unblocker = endTracedPark(unparkingState, Thread.currentThread());
