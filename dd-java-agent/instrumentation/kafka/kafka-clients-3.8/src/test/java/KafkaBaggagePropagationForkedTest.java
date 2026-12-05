@@ -2,6 +2,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.KAFKA_CLIENT_P
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -14,11 +15,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.util.PollingConditions;
+import java.time.Duration;
 import java.util.Iterator;
 import java.util.ListIterator;
 import java.util.Map;
@@ -89,6 +92,7 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
                 outbound,
                 (metadata, error) -> {
                   try {
+                    assertSame(parent, AgentSpan.current());
                     callbackBaggage.complete(currentUser());
                   } catch (Throwable failure) {
                     callbackBaggage.completeExceptionally(failure);
@@ -109,8 +113,7 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
       new PollingConditions(ASYNC_TIMEOUT_SECONDS)
           .delay(0)
           .eventually(() -> {
-            ConsumerRecords<String, String> polled =
-                consumer.poll(java.time.Duration.ofMillis(100));
+            ConsumerRecords<String, String> polled = consumer.poll(Duration.ofMillis(100));
             if (!polled.isEmpty()) {
               batch.set(polled);
             }
@@ -138,7 +141,7 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
     first.headers().add("baggage", HEADER.getBytes(UTF_8));
     ConsumerRecord<String, String> second = new ConsumerRecord<>(TOPIC, 0, 1, "key", "second");
     ConsumerRecords<String, String> batch =
-        new ConsumerRecords<>(singletonMap(partition, java.util.Arrays.asList(first, second)));
+        new ConsumerRecords<>(singletonMap(partition, asList(first, second)));
     Iterator<ConsumerRecord<String, String>> records = batch.iterator();
     assertSame(first, records.next());
     assertEquals(VALUE, currentUser());
@@ -181,7 +184,7 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
   @Test
   @WithConfig(key = KAFKA_CLIENT_PROPAGATION_DISABLED_TOPICS, value = TOPIC)
   void disabledTopicDoesNotInjectOrExtractBaggage() throws Exception {
-    disabledPropagationDoesNotInjectBaggage();
+    assertProduceDoesNotInjectBaggage();
     ConsumerRecord<String, String> record = new ConsumerRecord<>(TOPIC, 0, 0, "key", "value");
     record.headers().add("baggage", HEADER.getBytes(UTF_8));
     ConsumerRecords<String, String> batch =
@@ -208,6 +211,10 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
   @Test
   @WithConfig(key = "kafka.client.propagation.enabled", value = "false")
   void disabledPropagationDoesNotInjectBaggage() throws Exception {
+    assertProduceDoesNotInjectBaggage();
+  }
+
+  private static void assertProduceDoesNotInjectBaggage() throws Exception {
     try (KafkaProducer<String, String> producer = producer();
         ContextScope ignored =
             Context.root().with(Baggage.create(singletonMap("user.id", VALUE))).attach()) {
@@ -236,7 +243,7 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
 
   @AfterEach
   void finishIteration() {
-    if (datadog.trace.api.InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
+    if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
       AgentTracer.get().closePrevious(true);
     } else {
       AgentSpan previous = AgentSpan.fromContext(Context.root().swap());
