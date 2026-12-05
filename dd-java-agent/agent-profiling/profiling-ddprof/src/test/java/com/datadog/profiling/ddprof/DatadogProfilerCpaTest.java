@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.datadoghq.profiler.LogicalTaskBridge;
 import datadog.libs.ddprof.DdprofLibraryLoader;
 import datadog.trace.api.config.ProfilingConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
@@ -40,6 +41,9 @@ class DatadogProfilerCpaTest {
   @Test
   void sinkIsNoOpWhenTheLoadedDdprofLacksTheHooks() {
     // the pinned ddprof release predates the CPA hooks; a CPA build makes this sink real
+    Assumptions.assumeFalse(
+        new LogicalTaskBridge(null, reason -> {}).isSupported(),
+        "the loaded ddprof ships the CPA hooks");
     assertSame(LogicalTaskSink.NOOP, profiler(true).logicalTaskSink());
   }
 
