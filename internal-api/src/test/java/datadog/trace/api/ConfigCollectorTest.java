@@ -1,11 +1,11 @@
 package datadog.trace.api;
 
+import static datadog.config.ConfigOrigin.DEFAULT;
+import static datadog.config.ConfigOrigin.ENV;
+import static datadog.config.ConfigOrigin.JVM_PROP;
+import static datadog.config.ConfigOrigin.REMOTE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_WEAK_HASH_ALGORITHMS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_HEARTBEAT_INTERVAL;
-import static datadog.trace.api.ConfigOrigin.DEFAULT;
-import static datadog.trace.api.ConfigOrigin.ENV;
-import static datadog.trace.api.ConfigOrigin.JVM_PROP;
-import static datadog.trace.api.ConfigOrigin.REMOTE;
 import static datadog.trace.api.ConfigSetting.ABSENT_SEQ_ID;
 import static datadog.trace.api.ConfigSetting.DEFAULT_SEQ_ID;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_DEBUG_PORT;
@@ -35,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import datadog.config.ConfigOrigin;
 import datadog.trace.api.iast.telemetry.Verbosity;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.config.inversion.ConfigHelper;
