@@ -174,17 +174,12 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
               : rootContext();
       final AgentSpan extractedSpan = spanFromContext(extractedContext);
 
-      final AgentSpan localActiveSpan = activeSpan();
-
       final AgentSpan span;
-      final AgentSpan callbackParentSpan;
 
       if (extractedSpan != null) {
         span = startSpan(JAVA_KAFKA.toString(), KAFKA_PRODUCE, extractedSpan.spanContext());
-        callbackParentSpan = span;
       } else {
         span = startSpan(JAVA_KAFKA.toString(), KAFKA_PRODUCE);
-        callbackParentSpan = localActiveSpan;
       }
       PRODUCER_DECORATE.afterStart(span);
       PRODUCER_DECORATE.onProduce(span, record, producerConfig, clusterId);
@@ -193,7 +188,7 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
       callback =
           new KafkaProducerCallback(
               callback,
-              callbackParentSpan == null ? context : context.with(callbackParentSpan),
+              extractedSpan != null ? context.with(span) : context,
               span,
               clusterId,
               metadataState);

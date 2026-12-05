@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.kafka_clients38;
 
 import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.api.KnownTags.TOMBSTONE;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
@@ -57,17 +56,12 @@ public class ProducerAdvice {
             : rootContext();
     final AgentSpan extractedSpan = spanFromContext(extractedContext);
 
-    final AgentSpan localActiveSpan = activeSpan();
-
     final AgentSpan span;
-    final AgentSpan callbackParentSpan;
 
     if (extractedSpan != null) {
       span = startSpan(JAVA_KAFKA.toString(), KAFKA_PRODUCE, extractedSpan.spanContext());
-      callbackParentSpan = span;
     } else {
       span = startSpan(JAVA_KAFKA.toString(), KAFKA_PRODUCE);
-      callbackParentSpan = localActiveSpan;
     }
     PRODUCER_DECORATE.afterStart(span);
     PRODUCER_DECORATE.onProduce(span, record, producerConfig, clusterId);
@@ -76,7 +70,7 @@ public class ProducerAdvice {
     callback =
         new KafkaProducerCallback(
             callback,
-            callbackParentSpan == null ? context : context.with(callbackParentSpan),
+            extractedSpan != null ? context.with(span) : context,
             span,
             clusterId,
             metadataState);

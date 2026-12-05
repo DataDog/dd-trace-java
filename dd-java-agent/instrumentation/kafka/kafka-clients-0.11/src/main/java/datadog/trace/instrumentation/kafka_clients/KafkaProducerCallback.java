@@ -54,8 +54,13 @@ public class KafkaProducerCallback implements Callback {
     PRODUCER_DECORATE.beforeFinish(span);
     span.finish();
     if (callback != null) {
-      try (final ContextScope scope = parent.attach()) {
+      // Avoid allocating a legacy scope just to reattach an already-current root context.
+      if (parent == Context.root() && Context.current() == parent) {
         callback.onCompletion(metadata, exception);
+      } else {
+        try (final ContextScope scope = parent.attach()) {
+          callback.onCompletion(metadata, exception);
+        }
       }
     }
     // trackBacklog is a no-op with DSM off, so skip building its tags.
