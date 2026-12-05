@@ -5,6 +5,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.IntPredicate;
 
 /**
  * Bridge to the package-private CPA hooks of {@link JavaProfiler}, resolved once by name so older
@@ -84,6 +85,10 @@ public final class LogicalTaskBridge {
   private static final MethodHandle ADD_UNPARK_STATES_REFUSED =
       findVirtual(JavaProfiler.class, "addCpaUnparkStatesRefused", void.class, long.class);
 
+  // optional: a ddprof without it records no monitor or Object.wait waits of a task
+  private static final MethodHandle SET_CPA_WAIT_ADMISSION =
+      findVirtual(JavaProfiler.class, "setCpaWaitAdmission", boolean.class, IntPredicate.class);
+
   private static final byte FLAG_ANCHOR = 1;
   private static final byte FLAG_READY_KNOWN = 2;
   private static final byte FLAG_BUDGET_EXHAUSTED = 4;
@@ -150,6 +155,22 @@ public final class LogicalTaskBridge {
   /** Returns whether the loaded ddprof records the waits of a task inside a trace context. */
   public boolean isTracedTaskBlockSupported() {
     return isSupported() && RECORD_TRACED_TASK_BLOCK != null;
+  }
+
+  /**
+   * Lets the profiler record a task's monitor and {@code Object.wait} waits once {@code admission}
+   * accepts its id; see {@code JavaProfiler.setCpaWaitAdmission}. Returns whether ddprof does.
+   */
+  public boolean setCpaWaitAdmission(IntPredicate admission) {
+    if (!isSupported() || SET_CPA_WAIT_ADMISSION == null) {
+      return false;
+    }
+    try {
+      return (boolean) SET_CPA_WAIT_ADMISSION.invokeExact(profiler, admission);
+    } catch (Throwable t) {
+      onFailure(t);
+      return false;
+    }
   }
 
   /**

@@ -307,6 +307,19 @@ public final class LogicalTasks implements LogicalTaskApi {
     return taskOf(Context.current());
   }
 
+  /**
+   * Admits a natively timed wait (monitor or {@code Object.wait}) of the calling thread as one
+   * event of its trace: true only while it runs sampled task {@code taskId} and the budget has a
+   * slot. Runs in a JVMTI callback: allocates nothing, takes no application lock.
+   */
+  public static boolean admitNativeWait(int taskId) {
+    if (taskId <= 0 || !mayRunSampledTask()) {
+      return false;
+    }
+    LogicalTask task = currentTask();
+    return task != null && task.id() == taskId && task.trace().tryEmitEvent();
+  }
+
   /** Test seam: counts {@link #currentTask} calls into {@code lookups}; {@code null} stops it. */
   public static void countCurrentTaskLookups(@Nullable AtomicInteger lookups) {
     currentTaskLookups = lookups;

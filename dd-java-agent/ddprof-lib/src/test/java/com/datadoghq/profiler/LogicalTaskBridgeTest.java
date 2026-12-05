@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.IntPredicate;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
@@ -64,6 +65,16 @@ class LogicalTaskBridgeTest {
           + "  void recordLogicalEdge(long r, int from, int to, byte kind) {}\n"
           + "  void suspendActiveRoot() { CALLS.add(\"suspend\"); }\n"
           + "}\n";
+
+  // the CPA hooks plus the monitor-wait admission
+  private static final String CPA_WAIT_PROFILER =
+      WAITLESS_PROFILER.replace(
+          "public final class JavaProfiler {\n",
+          "public final class JavaProfiler {\n"
+              + "  boolean setCpaWaitAdmission(java.util.function.IntPredicate admission) {\n"
+              + "    CALLS.add(admission == null ? \"no admission\" : \"admits 5: \" + admission.test(5));\n"
+              + "    return true;\n"
+              + "  }\n");
 
   // every hook resolves, but setCurrentTaskId reaches a native that no library provides
   private static final String UNLINKED_NATIVE_PROFILER =
@@ -244,6 +255,30 @@ class LogicalTaskBridgeTest {
       assertEquals(singletonList("task 4"), calls(loader), "no unmatched suspend reaches it");
       assertTrue(reports.isEmpty());
     }
+  }
+
+  @Test
+  void cpaWaitAdmissionReachesTheProfilerThatHasIt() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(CPA_WAIT_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+      IntPredicate admitFive = task -> task == 5;
+      assertEquals(true, setCpaWaitAdmission(bridge, admitFive));
+      assertEquals(true, setCpaWaitAdmission(bridge, null));
+      assertEquals(java.util.Arrays.asList("admits 5: true", "no admission"), calls(loader));
+    }
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(WAITLESS_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+      assertEquals(false, setCpaWaitAdmission(bridge, task -> true), "an older ddprof has none");
+      assertTrue(calls(loader).isEmpty());
+    }
+  }
+
+  private static Object setCpaWaitAdmission(Object bridge, IntPredicate admission)
+      throws Exception {
+    return bridge
+        .getClass()
+        .getMethod("setCpaWaitAdmission", IntPredicate.class)
+        .invoke(bridge, admission);
   }
 
   @Test
