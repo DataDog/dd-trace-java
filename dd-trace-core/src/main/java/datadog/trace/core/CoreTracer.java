@@ -1292,12 +1292,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
-  public ContextScope activateNext(AgentSpan span) {
+  public ContextScope activateNext(Context context) {
     if (!InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
       throw new IllegalStateException(
           "activateNext must not be called when context swap based logic is enabled");
     }
-    return scopeManager.activateNext(span);
+    return scopeManager.activateNext(context);
   }
 
   public TagInterceptor getTagInterceptor() {

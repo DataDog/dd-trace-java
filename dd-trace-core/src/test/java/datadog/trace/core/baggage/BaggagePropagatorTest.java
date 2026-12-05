@@ -121,6 +121,17 @@ class BaggagePropagatorTest extends DDJavaSpecification {
   }
 
   @Test
+  void literalAndEncodedPlusSignsSurviveRoundTrip() {
+    Map<String, String> headers = singletonMap(BAGGAGE_KEY, "user.id=abc%20123%2C+/%25%C3%A9%2B");
+    context = propagator.extract(context, headers, ContextVisitors.stringValuesMap());
+    Baggage baggage = Baggage.fromContext(context);
+    assertNotNull(baggage);
+    assertEquals("abc 123,+/%é+", baggage.asMap().get("user.id"));
+    propagator.inject(context, carrier, setter);
+    assertEquals("user.id=abc%20123%2C+/%25%C3%A9+", carrier.get(BAGGAGE_KEY));
+  }
+
+  @Test
   void testExtractingNonAsciiHeaders() {
     Map<String, String> headers = singletonMap(BAGGAGE_KEY, "key1=vallée,clé2=value");
 

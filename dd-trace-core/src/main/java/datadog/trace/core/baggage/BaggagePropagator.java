@@ -12,6 +12,7 @@ import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import datadog.trace.bootstrap.instrumentation.api.TagContext;
 import datadog.trace.core.util.PercentEscaper;
 import datadog.trace.core.util.PercentEscaper.Escaped;
+import datadog.trace.util.Strings;
 import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.util.HashMap;
@@ -147,7 +148,8 @@ public class BaggagePropagator implements Propagator {
     private String decode(final String value) {
       String decoded = value;
       try {
-        decoded = URLDecoder.decode(value, "UTF-8");
+        // Baggage uses percent encoding, where a literal '+' is not a space.
+        decoded = URLDecoder.decode(Strings.replaceAll(value, "+", "%2B"), "UTF-8");
       } catch (final UnsupportedEncodingException | IllegalArgumentException e) {
         LOG.debug("Failed to decode {}", value);
       }

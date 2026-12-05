@@ -1,16 +1,19 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
-import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.api.datastreams.DataStreamsContext.fromTagsWithoutCheckpoint;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.DSM_CONCERN;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.TIME_IN_QUEUE_ENABLED;
 import static datadog.trace.instrumentation.kafka_common.StreamingContext.STREAMING_CONTEXT;
+import static datadog.trace.instrumentation.kafka_common.Utils.injectContext;
 
+import datadog.context.Context;
 import datadog.context.propagation.Propagator;
 import datadog.context.propagation.Propagators;
 import datadog.trace.agent.tooling.annotation.AppliesOn;
@@ -31,24 +34,30 @@ public class ProducerContextPropagationAdvice {
   public static void onEnter(
       @Advice.FieldValue("metadata") Metadata metadata,
       @Advice.Argument(value = 0, readOnly = false) ProducerRecord record) {
-    AgentSpan span = activeSpan();
-    if (span == null) return;
-    MetadataState metadataState =
-        InstrumentationContext.get(Metadata.class, MetadataState.class).get(metadata);
-    String clusterId = metadataState != null ? metadataState.clusterId : null;
+    Context context = currentContext();
+    if (context == rootContext()) {
+      return;
+    }
+    AgentSpan span = spanFromContext(context);
     TextMapInjectAdapterInterface setter = NoopTextMapInjectAdapter.NOOP_SETTER;
     // Please note that the minimum magic for kafka 3.8+ is 2 so there is no need to check this
     if (Config.get().isKafkaClientPropagationEnabled()
         && !Config.get().isKafkaClientPropagationDisabledForTopic(record.topic())) {
       setter = TextMapInjectAdapter.SETTER;
     }
+    if (span == null && setter == NoopTextMapInjectAdapter.NOOP_SETTER) {
+      return; // No headers can be written, and DSM needs a span.
+    }
     // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
-    DataStreamsTags tags =
-        traceConfig().isDataStreamsEnabled()
-            ? create("kafka", OUTBOUND, record.topic(), null, clusterId)
-            : null;
+    DataStreamsTags tags = null;
+    if (span != null && traceConfig().isDataStreamsEnabled()) {
+      MetadataState metadataState =
+          InstrumentationContext.get(Metadata.class, MetadataState.class).get(metadata);
+      String clusterId = metadataState != null ? metadataState.clusterId : null;
+      tags = create("kafka", OUTBOUND, record.topic(), null, clusterId);
+    }
     try {
-      defaultPropagator().inject(span, record.headers(), setter);
+      injectContext(context, record.headers(), setter);
       if (tags != null
           && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
               || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
@@ -70,7 +79,7 @@ public class ProducerContextPropagationAdvice {
               record.value(),
               record.headers());
 
-      defaultPropagator().inject(span, record.headers(), setter);
+      injectContext(context, record.headers(), setter);
       if (tags != null
           && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
               || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
