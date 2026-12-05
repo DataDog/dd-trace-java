@@ -1,0 +1,160 @@
+package datadog.trace.agent.tooling.jit.stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import datadog.trace.bootstrap.jit.StreamFusion;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Method;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Runs the equivalence fixtures untransformed and transformed by {@link StreamFusionTransformer},
+ * and requires every observable to be identical: results, exception types and messages, side
+ * effects, and the final state of each source.
+ */
+class StreamFusionTransformerTest {
+  private static final String FIXTURES = "streamfusion.fixtures.";
+
+  /** Defines the fixture classes itself, transformed; everything else comes from the parent. */
+  static final class TransformingClassLoader extends ClassLoader {
+    final StreamFusionTransformer transformer = new StreamFusionTransformer();
+    int rewrittenClasses;
+
+    TransformingClassLoader() {
+      super(StreamFusionTransformerTest.class.getClassLoader());
+    }
+
+    @Override
+    protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+      if (!name.startsWith(FIXTURES)) {
+        return super.loadClass(name, resolve);
+      }
+      synchronized (getClassLoadingLock(name)) {
+        Class<?> loaded = findLoadedClass(name);
+        if (loaded == null) {
+          byte[] original = read(name);
+          byte[] transformed =
+              transformer.transform(this, name.replace('.', '/'), null, null, original);
+          if (transformed != null) {
+            rewrittenClasses++;
+          }
+          byte[] bytes = transformed != null ? transformed : original;
+          loaded = defineClass(name, bytes, 0, bytes.length);
+        }
+        if (resolve) {
+          resolveClass(loaded);
+        }
+        return loaded;
+      }
+    }
+
+    private byte[] read(String name) throws ClassNotFoundException {
+      try (InputStream in = getParent().getResourceAsStream(name.replace('.', '/') + ".class")) {
+        if (in == null) {
+          throw new ClassNotFoundException(name);
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        for (int n; (n = in.read(buffer)) > 0; ) {
+          out.write(buffer, 0, n);
+        }
+        return out.toByteArray();
+      } catch (IOException e) {
+        throw new ClassNotFoundException(name, e);
+      }
+    }
+  }
+
+  @Test
+  void fusedPipelinesBehaveIdentically() throws Exception {
+    String expected = streamfusion.fixtures.Cases.run();
+
+    long fusedBefore = StreamFusionTransformer.FUSED_PIPELINES.get();
+    TransformingClassLoader loader = new TransformingClassLoader();
+    Method run = loader.loadClass(FIXTURES + "Cases").getMethod("run");
+    String actual = (String) run.invoke(null);
+
+    assertTrue(loader.rewrittenClasses > 0, "fixtures were rewritten");
+    assertTrue(
+        StreamFusionTransformer.FUSED_PIPELINES.get() - fusedBefore >= 20, "pipelines were fused");
+    assertTrue(StreamFusion.definedSites() > 0, "fused sites were linked and ran");
+    assertLinesEqual(expected, actual);
+  }
+
+  @Test
+  void fusedPipelinesStayIdenticalOnceCompiled() throws Exception {
+    TransformingClassLoader loader = new TransformingClassLoader();
+    Method run = loader.loadClass(FIXTURES + "Cases").getMethod("run");
+    String first = withoutNullPointerMessages((String) run.invoke(null));
+    for (int rep = 1; rep < 200; rep++) {
+      // fast-throw can drop implicit NullPointerException messages once code is compiled, in the
+      // original as well as the fused code, so messages are only compared in the first run
+      assertEquals(first, withoutNullPointerMessages((String) run.invoke(null)), "rep " + rep);
+    }
+  }
+
+  @Test
+  void racingFirstCallsLinkOnce() throws Exception {
+    @SuppressWarnings("unchecked")
+    Set<String> expected = streamfusion.fixtures.ConcurrentLink.run();
+    for (int round = 0; round < 5; round++) {
+      TransformingClassLoader loader = new TransformingClassLoader();
+      Method run = loader.loadClass(FIXTURES + "ConcurrentLink").getMethod("run");
+      assertEquals(expected, run.invoke(null), "round " + round);
+      assertTrue(loader.rewrittenClasses > 0, "fixture was rewritten");
+    }
+  }
+
+  @Test
+  void generatedSiteClassesAreNeverRewritten() throws Exception {
+    TransformingClassLoader loader = new TransformingClassLoader();
+    byte[] bytes = loader.read(FIXTURES + "Cases");
+    String siteName = "streamfusion/fixtures/Cases" + StreamFusionTransformer.SITE_MARKER + "1";
+    assertEquals(null, loader.transformer.transform(loader, siteName, null, null, bytes));
+  }
+
+  @Test
+  void trustedSourcesAreFusedNotWrapped() {
+    java.util.Map<Integer, Integer> hash = new java.util.HashMap<>();
+    java.util.Map<Integer, Integer> linked = new java.util.LinkedHashMap<>();
+    hash.put(1, 1);
+    linked.put(1, 1);
+    for (java.util.Collection<?> trusted :
+        java.util.Arrays.<java.util.Collection<?>>asList(
+            new java.util.ArrayList<>(),
+            new java.util.LinkedList<>(),
+            new java.util.HashSet<>(),
+            new java.util.LinkedHashSet<>(),
+            java.util.Arrays.asList(1, 2),
+            hash.keySet(),
+            hash.values(),
+            hash.entrySet(),
+            linked.keySet(),
+            linked.values(),
+            linked.entrySet())) {
+      assertSame(trusted, StreamFusion.source(trusted), trusted.getClass().getName());
+    }
+    // a wrapper whose stream() delegates to another collection must not be trusted
+    assertTrue(
+        StreamFusion.source(java.util.Collections.unmodifiableList(new java.util.ArrayList<>()))
+            instanceof StreamFusion.Fallback);
+  }
+
+  private static String withoutNullPointerMessages(String output) {
+    return output.replaceAll("NullPointerException: [^\\n]*? log=", "NullPointerException log=");
+  }
+
+  private static void assertLinesEqual(String expected, String actual) {
+    String[] e = expected.split("\n");
+    String[] a = actual.split("\n");
+    for (int i = 0; i < Math.min(e.length, a.length); i++) {
+      assertEquals(e[i], a[i]);
+    }
+    assertEquals(e.length, a.length, "number of cases");
+  }
+}

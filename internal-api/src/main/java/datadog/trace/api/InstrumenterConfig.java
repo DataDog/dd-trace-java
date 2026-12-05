@@ -67,6 +67,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.CODE_ORIGIN_FO
 import static datadog.trace.api.config.TraceInstrumentationConfig.CODE_ORIGIN_FOR_SPANS_INTERFACE_SUPPORT;
 import static datadog.trace.api.config.TraceInstrumentationConfig.DETAILED_INSTRUMENTATION_ERRORS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.EXPERIMENTAL_DEFER_INTEGRATIONS_UNTIL;
+import static datadog.trace.api.config.TraceInstrumentationConfig.EXPERIMENTAL_STREAM_FUSION_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.HTTP_URL_CONNECTION_CLASS_NAME;
 import static datadog.trace.api.config.TraceInstrumentationConfig.INSTRUMENTATION_CONFIG_ID;
 import static datadog.trace.api.config.TraceInstrumentationConfig.INTEGRATIONS_ENABLED;
@@ -217,6 +218,7 @@ public class InstrumenterConfig {
   private final Set<String> deferredClassLoaders;
 
   private final String deferIntegrationsUntil;
+  private final boolean streamFusionEnabled;
 
   private final ResolverCacheConfig resolverCacheConfig;
   private final String resolverCacheDir;
@@ -375,6 +377,7 @@ public class InstrumenterConfig {
     deferredClassLoaders = tryMakeImmutableSet(configProvider.getList(TRACE_CLASSLOADERS_DEFER));
 
     deferIntegrationsUntil = configProvider.getString(EXPERIMENTAL_DEFER_INTEGRATIONS_UNTIL);
+    streamFusionEnabled = configProvider.getBoolean(EXPERIMENTAL_STREAM_FUSION_ENABLED, false);
 
     resolverCacheConfig =
         configProvider.getEnum(
@@ -676,6 +679,10 @@ public class InstrumenterConfig {
     return deferIntegrationsUntil;
   }
 
+  public boolean isStreamFusionEnabled() {
+    return streamFusionEnabled;
+  }
+
   public int getResolverNoMatchesSize() {
     return resolverCacheConfig.noMatchesSize();
   }
@@ -912,6 +919,8 @@ public class InstrumenterConfig {
         + deferredClassLoaders
         + ", deferIntegrationsUntil="
         + deferIntegrationsUntil
+        + ", streamFusionEnabled="
+        + streamFusionEnabled
         + ", resolverCacheConfig="
         + resolverCacheConfig
         + ", resolverCacheDir="

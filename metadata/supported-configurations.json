@@ -1581,6 +1581,14 @@
         "aliases": []
       }
     ],
+    "DD_EXPERIMENTAL_STREAM_FUSION_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_FEATURE_FLAGS_ENABLED": [
       {
         "version": "A",
