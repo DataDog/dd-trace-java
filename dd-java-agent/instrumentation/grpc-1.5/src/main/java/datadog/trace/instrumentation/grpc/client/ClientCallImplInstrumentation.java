@@ -104,7 +104,7 @@ public final class ClientCallImplInstrumentation
     public static void before(@Advice.Argument(1) Metadata headers) {
       Context context = currentContext();
       AgentSpan span = spanFromContext(context);
-      // Ignored calls use invalid spans to suppress propagation of the caller's context.
+      // Use the invalid span alone to suppress caller baggage while preserving any DSM pathway.
       DECORATE.injectContext(span != null && !span.isValid() ? span : context, headers, SETTER);
     }
   }
