@@ -69,6 +69,47 @@ class LockSupportHelperTest {
   }
 
   @Test
+  void tracedParkExitDrainsTheSampledUnparkerAndReportsThePark() {
+    Thread current = Thread.currentThread();
+    LockSupportHelper.UnparkState state = new LockSupportHelper.UnparkState();
+    state.unblocker = new TracedWaits.Unblocker(9L, 77L, 2);
+    LockSupportHelper.UNPARKING_STATE.put(current, state);
+    ProfilingContextIntegration profiling = mock(ProfilingContextIntegration.class);
+    TracedWaits.Wait wait =
+        new TracedWaits.Wait(3, 77L, System.nanoTime() - TimeUnit.MILLISECONDS.toNanos(50));
+
+    LockSupportHelper.tracedParkExit(profiling, wait, 19L, LockSupportHelper.UNPARKING_STATE);
+
+    verify(profiling)
+        .recordTracedTaskBlock(
+            org.mockito.ArgumentMatchers.eq(ProfilingContextIntegration.TRACED_WAIT_PARK),
+            org.mockito.ArgumentMatchers.anyLong(),
+            org.mockito.ArgumentMatchers.eq(19L),
+            org.mockito.ArgumentMatchers.eq(9L),
+            org.mockito.ArgumentMatchers.eq(3),
+            org.mockito.ArgumentMatchers.eq(2));
+    assertNull(state.unblocker, "the next park must not see this unparker again");
+  }
+
+  @Test
+  void tracedParkExitWithoutAnUnparkerLinksNoTask() {
+    ProfilingContextIntegration profiling = mock(ProfilingContextIntegration.class);
+    TracedWaits.Wait wait =
+        new TracedWaits.Wait(3, 77L, System.nanoTime() - TimeUnit.MILLISECONDS.toNanos(50));
+
+    LockSupportHelper.tracedParkExit(profiling, wait, 0L, LockSupportHelper.UNPARKING_STATE);
+
+    verify(profiling)
+        .recordTracedTaskBlock(
+            org.mockito.ArgumentMatchers.eq(ProfilingContextIntegration.TRACED_WAIT_PARK),
+            org.mockito.ArgumentMatchers.anyLong(),
+            org.mockito.ArgumentMatchers.eq(0L),
+            org.mockito.ArgumentMatchers.eq(0L),
+            org.mockito.ArgumentMatchers.eq(3),
+            org.mockito.ArgumentMatchers.eq(0));
+  }
+
+  @Test
   void nullIntegrationDoesNotAcceptEntry() {
     assertNull(LockSupportHelper.parkEnter(null));
   }

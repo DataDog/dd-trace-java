@@ -54,6 +54,20 @@ public final class LogicalTaskBridge {
   private static final MethodHandle RESUME_ACTIVE_ROOT =
       findVirtual(JavaProfiler.class, "resumeActiveRoot", void.class);
 
+  // optional: a ddprof that ships only the first CPA hooks lacks it, and then reports no traced
+  // waits
+  private static final MethodHandle RECORD_TRACED_TASK_BLOCK =
+      findVirtual(
+          JavaProfiler.class,
+          "recordTracedTaskBlock",
+          boolean.class,
+          int.class,
+          long.class,
+          long.class,
+          long.class,
+          int.class,
+          int.class);
+
   private static final byte FLAG_ANCHOR = 1;
   private static final byte FLAG_READY_KNOWN = 2;
   private static final byte FLAG_BUDGET_EXHAUSTED = 4;
@@ -109,6 +123,43 @@ public final class LogicalTaskBridge {
   public void reportIfUnsupported() {
     if (!isSupported()) {
       report(MISSING_HOOKS);
+    }
+  }
+
+  /** Returns whether the loaded ddprof records the waits of a task inside a trace context. */
+  public boolean isTracedTaskBlockSupported() {
+    return isSupported() && RECORD_TRACED_TASK_BLOCK != null;
+  }
+
+  /**
+   * Records a wait of the calling thread inside a trace context as a TaskBlock that names the
+   * waiting and the unblocking task; see {@code JavaProfiler.recordTracedTaskBlock}.
+   *
+   * @return whether the interval was recorded
+   */
+  public boolean recordTracedTaskBlock(
+      int state,
+      long elapsedNanos,
+      long blocker,
+      long unblockingSpanId,
+      int blockedTaskId,
+      int unblockingTaskId) {
+    if (!isTracedTaskBlockSupported()) {
+      return false;
+    }
+    try {
+      return (boolean)
+          RECORD_TRACED_TASK_BLOCK.invokeExact(
+              profiler,
+              state,
+              elapsedNanos,
+              blocker,
+              unblockingSpanId,
+              blockedTaskId,
+              unblockingTaskId);
+    } catch (Throwable t) {
+      onFailure(t);
+      return false;
     }
   }
 

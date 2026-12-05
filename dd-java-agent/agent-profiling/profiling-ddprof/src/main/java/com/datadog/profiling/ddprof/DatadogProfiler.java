@@ -132,6 +132,10 @@ public final class DatadogProfiler {
   private final ConfigProvider configProvider;
   private final JavaProfiler profiler;
   private final TaskBlockBridge taskBlockBridge;
+  private final LogicalTaskBridge cpaBridge;
+  // CPA reports the waits of its tasks itself: the native owned hooks then have nothing to record
+  private final boolean ownedTaskBlockHooksEnabled;
+  private final boolean tracedTaskBlockEnabled;
   private final Set<ProfilingMode> configuredProfilingModes = EnumSet.noneOf(ProfilingMode.class);
   private final Set<ProfilingMode> profilingModes = EnumSet.noneOf(ProfilingMode.class);
 
@@ -256,7 +260,14 @@ public final class DatadogProfiler {
       throw new UnsupportedOperationException(
           "Unable to instantiate datadog profiler", reasonNotLoaded);
     }
-    if (TaskBlockInstrumentationConfig.isEnabled(Config.get(), configProvider)) {
+    this.cpaBridge = new LogicalTaskBridge(profiler, reason -> log.warn(SEND_TELEMETRY, reason));
+    boolean ownedTaskBlock =
+        TaskBlockInstrumentationConfig.isOwnedEnabled(Config.get(), configProvider);
+    this.tracedTaskBlockEnabled =
+        isCpaEnabled(configProvider)
+            && TaskBlockInstrumentationConfig.isTracedWaitsEnabled(Config.get());
+    this.ownedTaskBlockHooksEnabled = ownedTaskBlock || !tracedTaskBlockEnabled;
+    if (ownedTaskBlock) {
       taskBlockBridge.reportIfUnsupported();
     }
 
@@ -815,11 +826,28 @@ public final class DatadogProfiler {
   }
 
   boolean parkEnter() {
-    return RECORDING.get() && taskBlockBridge.parkEnter();
+    return RECORDING.get() && ownedTaskBlockHooksEnabled && taskBlockBridge.parkEnter();
   }
 
   boolean isUnparkAttributionEnabled() {
-    return RECORDING.get() && taskBlockBridge.hasParkSupport();
+    return RECORDING.get() && ownedTaskBlockHooksEnabled && taskBlockBridge.hasParkSupport();
+  }
+
+  boolean isTracedTaskBlockEnabled() {
+    return RECORDING.get() && tracedTaskBlockEnabled && cpaBridge.isTracedTaskBlockSupported();
+  }
+
+  boolean recordTracedTaskBlock(
+      int state,
+      long elapsedNanos,
+      long blocker,
+      long unblockingSpanId,
+      int blockedTaskId,
+      int unblockingTaskId) {
+    return RECORDING.get()
+        && tracedTaskBlockEnabled
+        && cpaBridge.recordTracedTaskBlock(
+            state, elapsedNanos, blocker, unblockingSpanId, blockedTaskId, unblockingTaskId);
   }
 
   void parkExit(long blocker, long unblockingSpanId) {
@@ -827,7 +855,7 @@ public final class DatadogProfiler {
   }
 
   long beginTaskBlock() {
-    return RECORDING.get() ? taskBlockBridge.beginTaskBlock() : 0L;
+    return RECORDING.get() && ownedTaskBlockHooksEnabled ? taskBlockBridge.beginTaskBlock() : 0L;
   }
 
   boolean endTaskBlock(long token, long blocker, long unblockingSpanId) {
@@ -1078,11 +1106,9 @@ public final class DatadogProfiler {
     if (!isCpaEnabled(configProvider)) {
       return LogicalTaskSink.NOOP;
     }
-    LogicalTaskBridge bridge =
-        new LogicalTaskBridge(profiler, reason -> log.warn(SEND_TELEMETRY, reason));
-    bridge.reportIfUnsupported();
-    return bridge.isSupported()
-        ? new DatadogLogicalTaskSink(profiler, bridge)
+    cpaBridge.reportIfUnsupported();
+    return cpaBridge.isSupported()
+        ? new DatadogLogicalTaskSink(profiler, cpaBridge)
         : LogicalTaskSink.NOOP;
   }
 

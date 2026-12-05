@@ -17,6 +17,8 @@ addTestSuiteForDir('latestDepTest', 'test')
 dependencies {
   testImplementation libs.bundles.mockito
   testImplementation project(':dd-java-agent:instrumentation:datadog:tracing:trace-annotation')
+  // the TaskBlock source of the parks of a sampled task
+  testImplementation project(':dd-java-agent:instrumentation:datadog:profiling:lock-support')
   testImplementation libs.guava
   testImplementation group: 'org.apache.tomcat.embed', name: 'tomcat-embed-core', version: '7.0.0'
   // Tomcat 10.1.+ seems to require Java 11. Limit to fix build.

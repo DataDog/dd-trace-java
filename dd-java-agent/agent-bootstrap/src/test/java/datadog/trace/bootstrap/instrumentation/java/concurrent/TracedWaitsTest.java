@@ -1,0 +1,143 @@
+// Copyright 2026 Datadog, Inc.
+package datadog.trace.bootstrap.instrumentation.java.concurrent;
+
+import static datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration.TRACED_WAIT_PARK;
+import static datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration.TRACED_WAIT_SLEEP;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+
+class TracedWaitsTest {
+  private static final long ROOT = 77L;
+  private static final long BLOCKER = 0xB10CL;
+
+  private final ProfilingContextIntegration profiling = mock(ProfilingContextIntegration.class);
+
+  private static TracedWaits.Wait waitOf(int taskId, long rootSpanId, long millisAgo) {
+    return new TracedWaits.Wait(
+        taskId, rootSpanId, System.nanoTime() - TimeUnit.MILLISECONDS.toNanos(millisAgo));
+  }
+
+  @Test
+  void aWakeFromAnotherTaskOfTheTraceNamesBothTasks() {
+    TracedWaits.exit(
+        profiling,
+        waitOf(3, ROOT, 50),
+        TRACED_WAIT_PARK,
+        BLOCKER,
+        new TracedWaits.Unblocker(9L, ROOT, 2));
+
+    verify(profiling)
+        .recordTracedTaskBlock(
+            org.mockito.ArgumentMatchers.eq(TRACED_WAIT_PARK),
+            org.mockito.ArgumentMatchers.longThat(
+                elapsed -> elapsed >= TimeUnit.MILLISECONDS.toNanos(50)),
+            org.mockito.ArgumentMatchers.eq(BLOCKER),
+            org.mockito.ArgumentMatchers.eq(9L),
+            org.mockito.ArgumentMatchers.eq(3),
+            org.mockito.ArgumentMatchers.eq(2));
+  }
+
+  @Test
+  void aWakeFromAnotherTraceKeepsTheWaitButLinksNoTask() {
+    TracedWaits.exit(
+        profiling,
+        waitOf(3, ROOT, 50),
+        TRACED_WAIT_PARK,
+        BLOCKER,
+        new TracedWaits.Unblocker(9L, ROOT + 1, 2));
+
+    verify(profiling)
+        .recordTracedTaskBlock(
+            org.mockito.ArgumentMatchers.eq(TRACED_WAIT_PARK),
+            anyLong(),
+            org.mockito.ArgumentMatchers.eq(BLOCKER),
+            org.mockito.ArgumentMatchers.eq(9L),
+            org.mockito.ArgumentMatchers.eq(3),
+            org.mockito.ArgumentMatchers.eq(0));
+  }
+
+  @Test
+  void aTaskThatWakesItselfLinksNothing() {
+    TracedWaits.exit(
+        profiling,
+        waitOf(3, ROOT, 50),
+        TRACED_WAIT_PARK,
+        BLOCKER,
+        new TracedWaits.Unblocker(9L, ROOT, 3));
+
+    verify(profiling)
+        .recordTracedTaskBlock(
+            anyInt(),
+            anyLong(),
+            anyLong(),
+            anyLong(),
+            org.mockito.ArgumentMatchers.eq(3),
+            org.mockito.ArgumentMatchers.eq(0));
+  }
+
+  @Test
+  void aTimeoutOrInterruptHasNoUnblocker() {
+    TracedWaits.exit(profiling, waitOf(3, ROOT, 50), TRACED_WAIT_SLEEP, 0L);
+
+    verify(profiling)
+        .recordTracedTaskBlock(
+            org.mockito.ArgumentMatchers.eq(TRACED_WAIT_SLEEP),
+            anyLong(),
+            org.mockito.ArgumentMatchers.eq(0L),
+            org.mockito.ArgumentMatchers.eq(0L),
+            org.mockito.ArgumentMatchers.eq(3),
+            org.mockito.ArgumentMatchers.eq(0));
+  }
+
+  @Test
+  void aWaitUnderAMillisecondIsNotReported() {
+    TracedWaits.Wait wait = new TracedWaits.Wait(3, ROOT, System.nanoTime());
+
+    TracedWaits.exit(profiling, wait, TRACED_WAIT_PARK, BLOCKER, null);
+
+    verify(profiling, never())
+        .recordTracedTaskBlock(anyInt(), anyLong(), anyLong(), anyLong(), anyInt(), anyInt());
+  }
+
+  @Test
+  void aWaitThatNeverStartedIsNotReported() {
+    TracedWaits.exit(profiling, null, TRACED_WAIT_PARK, BLOCKER, null);
+
+    verify(profiling, never())
+        .recordTracedTaskBlock(anyInt(), anyLong(), anyLong(), anyLong(), anyInt(), anyInt());
+  }
+
+  @Test
+  void aProfilerFailureDoesNotReachTheApplication() {
+    when(profiling.recordTracedTaskBlock(
+            anyInt(), anyLong(), anyLong(), anyLong(), anyInt(), anyInt()))
+        .thenThrow(new IllegalStateException("record"));
+
+    assertDoesNotThrow(
+        () -> TracedWaits.exit(profiling, waitOf(3, ROOT, 50), TRACED_WAIT_PARK, BLOCKER, null));
+  }
+
+  @Test
+  void aThreadThatRunsNoSampledTaskStartsNoWait() {
+    when(profiling.isTracedTaskBlockEnabled()).thenReturn(true);
+
+    // no CPA task runs in this JVM, so the cheap gate stops the wait before it looks one up
+    assertNull(TracedWaits.enter(profiling));
+    verify(profiling, never()).isTracedTaskBlockEnabled();
+  }
+
+  @Test
+  void aMissingIntegrationStartsNoWait() {
+    assertNull(TracedWaits.enter(null));
+  }
+}

@@ -91,6 +91,34 @@ class TaskBlockInstrumentationConfigTest {
             config(true), ConfigProvider.withPropertiesOverride(properties)));
   }
 
+  @Test
+  void tracedWaitsFollowCpaAndYieldToTheParkEdgesHook() {
+    assertTrue(TaskBlockInstrumentationConfig.isTracedWaitsEnabled(cpaConfig(true, true, false)));
+    assertFalse(TaskBlockInstrumentationConfig.isTracedWaitsEnabled(cpaConfig(false, true, false)));
+    assertFalse(TaskBlockInstrumentationConfig.isTracedWaitsEnabled(cpaConfig(true, false, false)));
+    // CPA's own LockSupport hook, when opted in, is the one source of wake-ups
+    assertFalse(TaskBlockInstrumentationConfig.isTracedWaitsEnabled(cpaConfig(true, true, true)));
+  }
+
+  @Test
+  void cpaEnablesTheInstrumentationWithoutTheOwnedGates() {
+    ConfigProvider defaults = ConfigProvider.withPropertiesOverride(new Properties());
+
+    assertTrue(TaskBlockInstrumentationConfig.isEnabled(cpaConfig(true, true, false), defaults));
+    assertFalse(
+        TaskBlockInstrumentationConfig.isOwnedEnabled(cpaConfig(true, true, false), defaults),
+        "the owned producers keep their own gates");
+    assertFalse(TaskBlockInstrumentationConfig.isEnabled(cpaConfig(true, true, true), defaults));
+    assertFalse(TaskBlockInstrumentationConfig.isEnabled(cpaConfig(true, false, false), defaults));
+  }
+
+  private static Config cpaConfig(boolean ddprofEnabled, boolean cpa, boolean parkEdges) {
+    Config config = config(ddprofEnabled);
+    when(config.isProfilingCpaEnabled()).thenReturn(cpa);
+    when(config.isProfilingCpaParkEdges()).thenReturn(parkEdges);
+    return config;
+  }
+
   private static Config config(boolean ddprofEnabled) {
     Config config = mock(Config.class);
     when(config.isDatadogProfilerEnabled()).thenReturn(ddprofEnabled);
