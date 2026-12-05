@@ -1292,11 +1292,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
-  public ContextScope activateNext(AgentSpan span) {
-    return activateNext((Context) span);
-  }
-
-  @Override
   public ContextScope activateNext(Context context) {
     if (!InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
       throw new IllegalStateException(

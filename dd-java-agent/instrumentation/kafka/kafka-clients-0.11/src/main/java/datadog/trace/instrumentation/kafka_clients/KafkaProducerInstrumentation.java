@@ -185,10 +185,11 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
       PRODUCER_DECORATE.onProduce(span, record, producerConfig, clusterId);
 
       Context context = withExtractedBaggage(currentContext(), extractedContext);
+      Context producerContext = context.with(span);
       callback =
           new KafkaProducerCallback(
               callback,
-              extractedSpan != null ? context.with(span) : context,
+              extractedSpan != null ? producerContext : context,
               span,
               clusterId,
               metadataState);
@@ -197,7 +198,7 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
         span.setTag(TOMBSTONE, true);
       }
 
-      return context.with(span).attach();
+      return producerContext.attach();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -235,9 +236,6 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
         return;
       }
       AgentSpan span = spanFromContext(context);
-      MetadataState metadataState =
-          InstrumentationContext.get(Metadata.class, MetadataState.class).get(metadata);
-      String clusterId = metadataState != null ? metadataState.clusterId : null;
       TextMapInjectAdapterInterface setter = NoopTextMapInjectAdapter.NOOP_SETTER;
       // Do not inject headers for batch versions below 2
       // This is how similar check is being done in Kafka client itself:
@@ -251,11 +249,17 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
           && !Config.get().isKafkaClientPropagationDisabledForTopic(record.topic())) {
         setter = TextMapInjectAdapter.SETTER;
       }
+      if (span == null && setter == NoopTextMapInjectAdapter.NOOP_SETTER) {
+        return; // No headers can be written, and DSM needs a span.
+      }
       // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
-      DataStreamsTags tags =
-          span != null && traceConfig().isDataStreamsEnabled()
-              ? createWithClusterId("kafka", OUTBOUND, record.topic(), clusterId)
-              : null;
+      DataStreamsTags tags = null;
+      if (span != null && traceConfig().isDataStreamsEnabled()) {
+        MetadataState metadataState =
+            InstrumentationContext.get(Metadata.class, MetadataState.class).get(metadata);
+        String clusterId = metadataState != null ? metadataState.clusterId : null;
+        tags = createWithClusterId("kafka", OUTBOUND, record.topic(), clusterId);
+      }
       try {
         injectContext(context, record.headers(), setter);
         if (tags != null
