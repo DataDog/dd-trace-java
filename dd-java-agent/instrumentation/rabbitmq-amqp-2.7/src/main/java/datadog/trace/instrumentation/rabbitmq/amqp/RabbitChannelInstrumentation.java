@@ -11,10 +11,12 @@ import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
 import static datadog.trace.api.datastreams.DataStreamsTags.createWithExchange;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.CLIENT_DECORATE;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.CONSUMER_DECORATE;
@@ -199,13 +201,20 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
         @Advice.Argument(1) final String routingKey,
         @Advice.Argument(value = 4, readOnly = false) AMQP.BasicProperties props,
         @Advice.Argument(5) final byte[] body) {
-      AgentSpan span = activeSpan();
-      if (span == null) return;
+      Context context = currentContext();
+      if (context == rootContext()) {
+        return;
+      }
+      AgentSpan span = spanFromContext(context);
       Config config = Config.get();
       final boolean isDefaultExchange = exchange == null || exchange.isEmpty();
       final String destination = isDefaultExchange ? routingKey : exchange;
       if (!config.isRabbitPropagationEnabled()
           || config.isRabbitPropagationDisabledForDestination(destination)) return;
+      // Use the invalid span alone to suppress caller baggage while preserving any DSM pathway.
+      if (span != null && !span.isValid()) {
+        context = span;
+      }
       // This is the internal behavior when props are null.  We're just doing it earlier now.
       if (props == null) {
         props = MessageProperties.MINIMAL_BASIC;
@@ -217,8 +226,7 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
         RabbitDecorator.injectTimeInQueueStart(headers);
       }
       // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
-      Context context = span;
-      if (traceConfig().isDataStreamsEnabled()) {
+      if (span != null && traceConfig().isDataStreamsEnabled()) {
         final boolean hasRoutingKey = routingKey != null && !routingKey.isEmpty();
         DataStreamsTags tags;
         if (isDefaultExchange && hasRoutingKey) {
@@ -226,7 +234,7 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
         } else {
           tags = createWithExchange("rabbitmq", OUTBOUND, exchange, hasRoutingKey);
         }
-        context = span.with(DataStreamsContext.fromTags(tags));
+        context = context.with(DataStreamsContext.fromTags(tags));
       }
       defaultPropagator().inject(context, headers, SETTER);
       props =
