@@ -12,6 +12,7 @@ import com.datadog.openfeature.internal.delivery.DirectIntakeTransport;
 import com.datadog.openfeature.internal.delivery.FallbackTransport;
 import com.datadog.openfeature.internal.delivery.FlagSelectionRequest;
 import com.datadog.openfeature.internal.delivery.RemoteConfigurationService;
+import com.datadog.openfeature.internal.evaluation.EvaluationFeatureHandles;
 import com.datadog.openfeature.internal.exposure.ExposureDeduplicationCache;
 import com.datadog.openfeature.internal.exposure.ExposureEvent;
 import com.datadog.openfeature.internal.exposure.ExposurePipeline;
@@ -51,6 +52,7 @@ public final class FeatureFlagsRuntime {
   @Nullable private final ExposurePipeline exposures;
   @Nullable private final FlagEvaluationPipeline evaluations;
   private final List<Consumer<ServerConfiguration>> listeners = new CopyOnWriteArrayList<>();
+  private final EvaluationFeatureHandles.Source handles = new EvaluationFeatureHandles.Source();
   private volatile ServerConfiguration configuration;
   private final AtomicBoolean stopped = new AtomicBoolean();
   @Nullable private volatile AutoCloseable shutdownRegistration;
@@ -117,6 +119,7 @@ public final class FeatureFlagsRuntime {
       stopped = shared;
       shared = null;
     }
+    EvaluationFeatureHandles.retire(stopped.handles);
     stopped.stop();
   }
 
@@ -352,6 +355,9 @@ public final class FeatureFlagsRuntime {
   private void onConfiguration(@Nullable final ServerConfiguration configuration) {
     final Iterator<Consumer<ServerConfiguration>> snapshot;
     synchronized (this.listeners) {
+      // Before any listener can see the configuration, including one added now and replayed to,
+      // so a split it serves is prepared in this configuration's epoch.
+      EvaluationFeatureHandles.configurationChanged(this.handles, configuration);
       this.configuration = configuration;
       snapshot = this.listeners.iterator();
     }

@@ -3,6 +3,7 @@ package com.datadog.openfeature.internal;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
+import static java.util.Collections.singletonMap;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -30,6 +31,8 @@ import com.datadog.openfeature.internal.config.TestSettings;
 import com.datadog.openfeature.internal.delivery.FlagSelectionRequest;
 import com.datadog.openfeature.internal.delivery.FlagSelectionTestSupport;
 import com.datadog.openfeature.internal.delivery.FlagSelectionTestSupport.RecordingHealthMetrics;
+import com.datadog.openfeature.internal.evaluation.EvaluationFeatureHandles;
+import com.datadog.openfeature.internal.evaluation.EvaluationFeatureHandlesForTest;
 import com.datadog.openfeature.internal.flagevaluation.FlagEvalEvent;
 import com.datadog.openfeature.internal.ufc.ServerConfiguration;
 import com.datadog.openfeature.testlog.CapturingServiceProvider;
@@ -415,6 +418,30 @@ class FeatureFlagsRuntimeTest {
     assertTrue(source.closed);
     // Extra releases are ignored.
     FeatureFlagsRuntime.release();
+  }
+
+  @Test
+  void lastReleaseRetiresTheEvaluationFeatureHandles() {
+    final TestConfigurationSource source = new TestConfigurationSource();
+    final AgentBridge bridge = new TestAgentBridge(source, null);
+    FeatureFlagsRuntime.acquire(
+        bridge, TestSettings.of("feature.flags.configuration.source", "remote_config"));
+    FeatureFlagsRuntime.acquire(bridge, TestSettings.of());
+    final long handle;
+    try {
+      source.listener.accept(EMPTY_UFC);
+      handle = EvaluationFeatureHandlesForTest.register(singletonMap("k", "v"));
+      FeatureFlagsRuntime.release();
+      assertNotNull(EvaluationFeatureHandles.lookup(handle), "another provider still holds it");
+    } finally {
+      FeatureFlagsRuntime.release();
+    }
+    assertNull(EvaluationFeatureHandles.lookup(handle));
+
+    // A delivery that was already in flight when the runtime stopped starts no epoch.
+    final long afterRelease = EvaluationFeatureHandlesForTest.register(singletonMap("k", "v"));
+    source.listener.accept(EMPTY_UFC);
+    assertNotNull(EvaluationFeatureHandles.lookup(afterRelease));
   }
 
   @Test
