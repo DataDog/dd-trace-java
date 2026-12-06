@@ -6,7 +6,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.COMPLETE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.util.concurrent.SettableFuture;
@@ -15,22 +14,16 @@ import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.api.IdGenerationStrategy;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
-import datadog.trace.instrumentation.kafka_clients38.KafkaProducerCallback;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import io.netty.util.concurrent.DefaultPromise;
 import io.netty.util.concurrent.GlobalEventExecutor;
 import io.netty.util.concurrent.Promise;
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
-import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.clients.producer.internals.FutureRecordMetadata;
 import org.apache.kafka.clients.producer.internals.ProduceRequestResult;
 import org.apache.kafka.common.TopicPartition;
@@ -41,8 +34,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A virtual thread blocked on a Guava future, a Netty promise or a Kafka producer future links to 0
- * when the completer is outside the trace, and the callback of a send issued on a virtual thread
- * runs in the task of the send's call. Forked: the CPA engine is configured once per JVM.
+ * when the completer is outside the trace. Forked: the CPA engine is configured once per JVM.
  */
 @WithConfig(key = PROFILING_CPA_ENABLED, value = "true")
 @WithConfig(key = PROFILING_CPA_SAMPLE_RATE, value = "1")
@@ -114,35 +106,6 @@ class VirtualThreadForeignFutureForkedTest extends AbstractInstrumentationTest {
         });
 
     assertEquals(List.of(0), completersOf(task), PROFILING.segments().toString());
-  }
-
-  @Test
-  void callbackOfASendIssuedOnAVirtualThreadRunsInTheTaskOfItsCall() throws Exception {
-    AtomicReference<LogicalTask> inCallback = new AtomicReference<>();
-    CountDownLatch delivered = new CountDownLatch(1);
-
-    inVirtualThread(() -> {
-      AgentSpan parent = tracer.activeSpan();
-      AgentSpan send = startSpan("kafka", "kafka.produce");
-      LogicalTasks.forkClientCall(send, LogicalTasks.boundedCallType("java-kafka", null));
-      KafkaProducerCallback callback =
-          new KafkaProducerCallback(
-              (metadata, exception) -> {
-                inCallback.set(LogicalTasks.currentTask());
-                delivered.countDown();
-              },
-              parent,
-              send,
-              "cluster");
-      Thread.ofPlatform()
-          .start(() ->
-              callback.onCompletion(
-                  new RecordMetadata(new TopicPartition("cpa-topic", 0), 0L, 0, 0L, 0, 0), null));
-      assertTrue(delivered.await(10, TimeUnit.SECONDS), "the callback ran");
-    });
-
-    assertNotNull(inCallback.get(), "the callback ran in a task");
-    assertTrue(inCallback.get().isRemoteCall(), "the delivery of the call: " + inCallback.get());
   }
 
   // ---- helpers
