@@ -1,6 +1,7 @@
 package datadog.common.container;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -30,6 +31,24 @@ import org.tabletest.junit.TableTest;
 
 @SuppressForbidden
 public class ContainerInfoTest extends DDJavaSpecification {
+
+  private static final String POD_UID = "2b308a1a-ce47-4c71-a201-5e6f637107c4";
+
+  @TempDir Path tempDir;
+
+  /** Writes a mountinfo with the termination-log mount of {@code containerName} in POD_UID. */
+  private Path writeMountinfo(String containerName) throws IOException {
+    Path mountinfo = tempDir.resolve("mountinfo");
+    Files.write(
+        mountinfo,
+        ("1282 1270 254:1 /var/lib/kubelet/pods/"
+                + POD_UID
+                + "/containers/"
+                + containerName
+                + "/1 /dev/termination-log rw - ext4 /dev/vda1 rw\n")
+            .getBytes(Charset.defaultCharset()));
+    return mountinfo;
+  }
 
   // spotless:off
   @TableTest({
@@ -290,7 +309,7 @@ public class ContainerInfoTest extends DDJavaSpecification {
     containerInfo.setContainerId(cid);
 
     assertEquals("cid-" + cid,
-        ContainerInfo.readEntityID(containerInfo, true, Paths.get("/sys/fs/cgroup")));
+        readEntityID(containerInfo, true, Paths.get("/sys/fs/cgroup")));
   }
   // spotless:on
 
@@ -303,7 +322,7 @@ public class ContainerInfoTest extends DDJavaSpecification {
     ContainerInfo containerInfo = new ContainerInfo();
     containerInfo.setContainerId(cid);
 
-    assertNull(ContainerInfo.readEntityID(containerInfo, true, Paths.get("/sys/fs/cgroup")));
+    assertNull(readEntityID(containerInfo, true, Paths.get("/sys/fs/cgroup")));
   }
 
   // spotless:off
@@ -328,7 +347,7 @@ public class ContainerInfoTest extends DDJavaSpecification {
     containerInfo.setcGroups(Arrays.asList(cGroupInfo));
 
     String expected = hasEntityId ? "in-" + ino : null;
-    assertEquals(expected, ContainerInfo.readEntityID(containerInfo, false, mountPath.toPath()));
+    assertEquals(expected, readEntityID(containerInfo, false, mountPath.toPath()));
   }
 
   @TableTest({
@@ -355,7 +374,7 @@ public class ContainerInfoTest extends DDJavaSpecification {
     containerInfo.setcGroups(Arrays.asList(cGroupInfo));
 
     String expected = hasEntityId ? "in-" + ino : null;
-    assertEquals(expected, ContainerInfo.readEntityID(containerInfo, false, mountPath.toPath()));
+    assertEquals(expected, readEntityID(containerInfo, false, mountPath.toPath()));
   }
   // spotless:on
 
@@ -372,7 +391,211 @@ public class ContainerInfoTest extends DDJavaSpecification {
     cGroupInfo.setPath("/");
     containerInfo.setcGroups(Arrays.asList(cGroupInfo));
 
-    assertEquals("in-" + ino, ContainerInfo.readEntityID(containerInfo, false, mountPath.toPath()));
+    assertEquals("in-" + ino, readEntityID(containerInfo, false, mountPath.toPath()));
+  }
+
+  @TableTest({
+    "Scenario                          | Entity ID env                        | External env pod UID                 | Cgroup pod ID                        | Expected                            ",
+    "entity ID env first               | 2b308a1a-ce47-4c71-a201-5e6f637107c4 | 3d274242-8ee0-11e9-a8a6-1e68d864ef1a | 3d274242-8ee0-11e9-a8a6-1e68d864ef1a | 2b308a1a-ce47-4c71-a201-5e6f637107c4",
+    "external env when no entity ID    |                                      | 3d274242-8ee0-11e9-a8a6-1e68d864ef1a | 90d81341_92de_11e7_8cf2_507b9d4141fa | 3d274242-8ee0-11e9-a8a6-1e68d864ef1a",
+    "entity ID env not a pod UID       | cid-3726184226f5d3147c25fdeab5b6     | 3d274242-8ee0-11e9-a8a6-1e68d864ef1a |                                      | 3d274242-8ee0-11e9-a8a6-1e68d864ef1a",
+    "cgroup v1 pod ID                  |                                      |                                      | 3d274242-8ee0-11e9-a8a6-1e68d864ef1a | 3d274242-8ee0-11e9-a8a6-1e68d864ef1a",
+    "systemd cgroup driver underscores |                                      |                                      | 90d81341_92de_11e7_8cf2_507b9d4141fa | 90d81341-92de-11e7-8cf2-507b9d4141fa",
+    "PCF cgroup ID is not a pod UID    |                                      |                                      | 6f265890-5165-7fab-6b52-18d1         |                                     ",
+    "none                              |                                      |                                      |                                      |                                     "
+  })
+  void podUidIsTakenFromTheFirstValidSource(
+      String entityIdEnv, String externalEnvPodUid, String cgroupPodId, String expected) {
+    assertEquals(
+        expected,
+        ContainerInfo.PodIdentity.firstValidPodUid(entityIdEnv, externalEnvPodUid, cgroupPodId));
+  }
+
+  @TableTest({
+    "Scenario       | External env                                            | Prefix | Expected                            ",
+    "pod UID        | it-false,cn-app,pu-2b308a1a-ce47-4c71-a201-5e6f637107c4 | pu-    | 2b308a1a-ce47-4c71-a201-5e6f637107c4",
+    "container name | it-false,cn-app,pu-2b308a1a-ce47-4c71-a201-5e6f637107c4 | cn-    | app                                 ",
+    "init container | it-true,cn-init-db                                      | cn-    | init-db                             ",
+    "missing entry  | it-false,pu-2b308a1a-ce47-4c71-a201-5e6f637107c4        | cn-    |                                     ",
+    "empty entry    | it-false,cn-,pu-2b308a1a-ce47-4c71-a201-5e6f637107c4    | cn-    |                                     ",
+    "not set        |                                                         | cn-    |                                     "
+  })
+  void externalEnvValueIsParsed(String externalEnv, String prefix, String expected) {
+    assertEquals(expected, ContainerInfo.externalEnvValue(externalEnv, prefix));
+  }
+
+  @Test
+  void mountinfoGivesPodUidAndContainerNameOnCgroupV2() {
+    // /proc/self/mountinfo of a pod on minikube (cgroup v2, private cgroup namespace)
+    String mountinfo =
+        "1270 1192 0:263 / / rw,relatime master:443 - overlay overlay rw\n"
+            + "1281 1270 254:1 /docker/volumes/minikube/_data/lib/kubelet/pods/"
+            + POD_UID
+            + "/etc-hosts /etc/hosts rw,relatime - ext4"
+            + " /dev/vda1 rw\n"
+            + "1282 1270 254:1 /docker/volumes/minikube/_data/lib/kubelet/pods/"
+            + POD_UID
+            + "/containers/cg2-probe/8779d97a"
+            + " /dev/termination-log rw,relatime - ext4 /dev/vda1 rw\n";
+
+    ContainerInfo.PodIdentity podIdentity = ContainerInfo.PodIdentity.parseMountinfo(mountinfo);
+
+    assertEquals(POD_UID, podIdentity.podUid);
+    assertEquals("cg2-probe", podIdentity.containerName);
+  }
+
+  @Test
+  void mountinfoIgnoresConflictingPodUids() {
+    String mountinfo =
+        "1281 1270 254:1 /var/lib/kubelet/pods/"
+            + POD_UID
+            + "/etc-hosts"
+            + " /etc/hosts rw - ext4 /dev/vda1 rw\n"
+            + "1282 1270 254:1 /var/lib/kubelet/pods/3d274242-8ee0-11e9-a8a6-1e68d864ef1a/volumes"
+            + " /mnt/other rw - ext4 /dev/vda1 rw\n";
+
+    ContainerInfo.PodIdentity podIdentity = ContainerInfo.PodIdentity.parseMountinfo(mountinfo);
+
+    assertNull(podIdentity.podUid);
+    assertNull(podIdentity.containerName);
+  }
+
+  @Test
+  void mountinfoIgnoresConflictingContainerNames() {
+    String mountinfo =
+        "1281 1270 254:1 /var/lib/kubelet/pods/"
+            + POD_UID
+            + "/containers/app/1"
+            + " /dev/termination-log rw - ext4 /dev/vda1 rw\n"
+            + "1282 1270 254:1 /var/lib/kubelet/pods/"
+            + POD_UID
+            + "/containers/sidecar/2"
+            + " /mnt/sidecar-log rw - ext4 /dev/vda1 rw\n";
+
+    ContainerInfo.PodIdentity podIdentity = ContainerInfo.PodIdentity.parseMountinfo(mountinfo);
+
+    assertEquals(POD_UID, podIdentity.podUid);
+    assertNull(podIdentity.containerName);
+  }
+
+  @Test
+  void mountinfoIsEmptyOutsideKubernetes() {
+    String mountinfo =
+        "1270 1192 0:263 / / rw,relatime - overlay overlay rw\n"
+            + "1281 1270 254:1 /var/lib/docker/containers/3726184226f5/hosts /etc/hosts rw - ext4"
+            + " /dev/vda1 rw\n";
+
+    ContainerInfo.PodIdentity podIdentity = ContainerInfo.PodIdentity.parseMountinfo(mountinfo);
+
+    assertNull(podIdentity.podUid);
+    assertNull(podIdentity.containerName);
+  }
+
+  @Test
+  void mountinfoFromMissingFileIsEmpty() {
+    ContainerInfo.PodIdentity podIdentity =
+        ContainerInfo.PodIdentity.fromMountinfo(tempDir.resolve("mountinfo"));
+
+    assertNull(podIdentity.podUid);
+    assertNull(podIdentity.containerName);
+  }
+
+  @Test
+  void mountinfoIsReadFromProcFile() throws IOException {
+    Path mountinfo = writeMountinfo("app");
+
+    ContainerInfo.PodIdentity podIdentity = ContainerInfo.PodIdentity.fromMountinfo(mountinfo);
+
+    assertEquals(POD_UID, podIdentity.podUid);
+    assertEquals("app", podIdentity.containerName);
+  }
+
+  // spotless:off
+  @TableTest({
+    "Scenario                              | Entity ID env                        | External env                                            | Expected pod UID                     | Expected container name",
+    "Admission Controller, no mountinfo    | 2b308a1a-ce47-4c71-a201-5e6f637107c4 | it-false,cn-app,pu-2b308a1a-ce47-4c71-a201-5e6f637107c4 | 2b308a1a-ce47-4c71-a201-5e6f637107c4 | app                    ",
+    "pod UID only, name from mountinfo     | 2b308a1a-ce47-4c71-a201-5e6f637107c4 |                                                         | 2b308a1a-ce47-4c71-a201-5e6f637107c4 | probe                  ",
+    "nothing set, all from mountinfo       |                                      |                                                         | 2b308a1a-ce47-4c71-a201-5e6f637107c4 | probe                  ",
+    "mountinfo of another pod: no name     | 3d274242-8ee0-11e9-a8a6-1e68d864ef1a |                                                         | 3d274242-8ee0-11e9-a8a6-1e68d864ef1a |                        "
+  })
+  // spotless:on
+  void podIdentityFallsBackToMountinfo(
+      String entityIdEnv, String externalEnv, String expectedPodUid, String expectedContainerName)
+      throws IOException {
+    Path mountinfo = writeMountinfo("probe");
+
+    ContainerInfo.PodIdentity podIdentity =
+        ContainerInfo.PodIdentity.resolve(entityIdEnv, externalEnv, null, true, mountinfo);
+
+    assertEquals(expectedPodUid, podIdentity.podUid);
+    assertEquals(expectedContainerName, podIdentity.containerName);
+  }
+
+  @Test
+  void podIdentitySkipsMountinfoOutsideAContainer() throws IOException {
+    Path mountinfo = writeMountinfo("probe");
+
+    ContainerInfo.PodIdentity podIdentity =
+        ContainerInfo.PodIdentity.resolve(null, "it-false,cn-app", null, false, mountinfo);
+
+    assertNull(podIdentity.podUid);
+    assertEquals("app", podIdentity.containerName);
+  }
+
+  @TableTest({
+    "Scenario                           | Container ID | Cgroup inode | Has identity",
+    "container ID known                 | abc          | 0            | true        ",
+    "private cgroup namespace           |              | 19971        | true        ",
+    "host cgroup namespace or no cgroup |              | 0            | false       ",
+    "empty container ID                 | ''           | 0            | false       "
+  })
+  void hasContainerIdentityFromContainerIdOrCgroupInode(
+      String containerId, long cgroupInode, boolean expected) {
+    assertEquals(expected, ContainerInfo.hasContainerIdentity(containerId, cgroupInode));
+  }
+
+  /** Holds on any host: outside Kubernetes the pod UID is null, inside it is well formed. */
+  @Test
+  void podUidOfThisJvmIsNullOrWellFormed() {
+    String podUid = ContainerInfo.getPodUid();
+    if (podUid != null) {
+      assertEquals(
+          podUid,
+          ContainerInfo.PodIdentity.firstValidPodUid(podUid, null, null),
+          "not a valid pod UID: " + podUid);
+    }
+    String containerName = ContainerInfo.getContainerName();
+    if (containerName != null) {
+      assertFalse(containerName.isEmpty(), "empty container name");
+    }
+  }
+
+  @Test
+  void podIdentityIsEmptyOutsideKubernetes() {
+    ContainerInfo.PodIdentity podIdentity =
+        ContainerInfo.PodIdentity.resolve(null, null, null, true, tempDir.resolve("mountinfo"));
+
+    assertNull(podIdentity.podUid);
+    assertNull(podIdentity.containerName);
+  }
+
+  @TableTest({
+    "Scenario           | Container ID | Cgroup inode | Expected",
+    "container ID first | abc          | 19971        | cid-abc ",
+    "cgroup inode       |              | 19971        | in-19971",
+    "empty container ID | ''           | 19971        | in-19971",
+    "none               |              | 0            |         "
+  })
+  void entityIdPrefersContainerIdToCgroupInode(
+      String containerId, long cgroupInode, String expected) {
+    assertEquals(expected, ContainerInfo.entityId(containerId, cgroupInode));
+  }
+
+  private static String readEntityID(
+      ContainerInfo containerInfo, boolean isHostCgroupNamespace, Path cgroupMountPath) {
+    return ContainerInfo.entityId(
+        containerInfo.getContainerId(),
+        ContainerInfo.fallbackCgroupInode(containerInfo, isHostCgroupNamespace, cgroupMountPath));
   }
 
   private static File createTempDir() throws IOException {
