@@ -23,6 +23,8 @@ object TagRegistryGenerator {
     // Emitting validates too (a KnownTags constant claimed by two tags fails), so everything is
     // rendered before the tree is touched as well.
     val conv = TagConventions.parse(domain, overlay)
+    // The shared, canonical names must form a valid registry too, not only this tracer's.
+    conv.canonical?.let { TagRegistry.build(it) }
     val reg = TagRegistry.build(conv)
     val resolved = resolvedReport(conv)
     val assignment = assignmentReport(reg)
@@ -126,14 +128,28 @@ object TagRegistryGenerator {
     )
     for (t in reg.tags.filter { it.concept }) {
       appendLine(
-        "  %-20s datadog %-14s otel %-14s resolves on %s".format(
+        "  %-20s datadog %-14s canonical %-24s otel %-14s resolves on %s".format(
           Locale.ROOT,
           t.name,
           t.datadogName,
+          t.canonicalName,
           t.otelName ?: t.datadogName,
           t.resolvesOn.joinToString(", ") { it.yamlKey },
         )
       )
+    }
+    appendLine(
+      """
+
+      # LEGACY NAMES. This tracer emits these Datadog names in place of the shared conventions'
+      # canonical ones (tracer overlay `legacy-names:`). Only the emitted name resolves to the id.
+      #   concept                    canonical                  emitted
+      """.trimIndent()
+    )
+    val legacy = reg.tags.filter { it.canonicalName != it.datadogName }.sortedBy { it.canonicalName }
+    for (t in legacy) {
+      val concept = if (t.concept) t.name else t.canonicalName
+      appendLine("  %-26s %-26s %s".format(Locale.ROOT, concept, t.canonicalName, t.datadogName))
     }
   }
 }

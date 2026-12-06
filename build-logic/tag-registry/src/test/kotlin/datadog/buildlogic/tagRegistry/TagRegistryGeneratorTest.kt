@@ -582,9 +582,9 @@ class TagRegistryGeneratorTest {
 
     val report = contents(output).getValue("tag-assignment.txt").substringAfter("# CONCEPTS")
     assertThat(report.lines().map { it.trim().replace(Regex("\\s+"), " ") }).contains(
-      "server.port datadog server.port otel server.port resolves on server",
-      "peer.server.port datadog peer.port otel server.port resolves on client, producer, consumer",
-      "peer.client.port datadog peer.port otel client.port resolves on server",
+      "server.port datadog server.port canonical server.port otel server.port resolves on server",
+      "peer.server.port datadog peer.port canonical peer.port otel server.port resolves on client, producer, consumer",
+      "peer.client.port datadog peer.port canonical peer.port otel client.port resolves on server",
     )
   }
 

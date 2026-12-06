@@ -57,6 +57,11 @@ class TagRegistry private constructor(
     val datadogName: String = ddName,
     /** For a concept, the span kinds on which its names resolve to it: those of the types that carry it. */
     val resolvesOn: Set<TagConventions.SpanKind> = emptySet(),
+    /**
+     * The shared conventions' Datadog name. Differs from [datadogName] only when the tracer overlay
+     * gives the concept a legacy name, which is then what this tracer emits. Not resolved by name.
+     */
+    val canonicalName: String = datadogName,
   ) {
 
     /** The tag as reports and generated constant names show it. */
@@ -119,6 +124,7 @@ class TagRegistry private constructor(
             concept = first.concept,
             datadogName = first.datadogName ?: first.ddName,
             resolvesOn = conceptKinds[first.identity].orEmpty(),
+            canonicalName = conv.canonicalNames[first.ddName] ?: first.datadogName ?: first.ddName,
           )
         }
 

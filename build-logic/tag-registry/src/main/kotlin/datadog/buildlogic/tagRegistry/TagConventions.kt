@@ -16,6 +16,18 @@ class TagConventions private constructor(
    * from the tracer overlay.
    */
   val javaNames: Map<String, String> = emptyMap(),
+  /**
+   * The shared conventions' name for each tag or concept whose Datadog name this tracer replaces with
+   * a legacy name, keyed by the name this tracer uses as its identity: its legacy name for a plain
+   * tag, its id for a concept. Empty without `legacy-names:`.
+   */
+  val canonicalNames: Map<String, String> = emptyMap(),
+  /**
+   * The conventions under their shared, canonical names, before this tracer's `legacy-names:` are
+   * applied; null when there are none, since then the two are the same. Kept so the canonical names
+   * are validated as well as this tracer's.
+   */
+  val canonical: TagConventions? = null,
 ) {
   /**
    * A tag's identity: its Datadog name, plus the direction when that name is declared once per
@@ -78,6 +90,10 @@ class TagConventions private constructor(
     /** The Datadog-namespace name, shared by the tags of a name declared per direction. */
     val ddName: String
       get() = identity.ddName
+
+    /** The Datadog name the tag is emitted under: a concept's Datadog name, or the tag's own name. */
+    val emittedName: String
+      get() = datadogName ?: ddName
   }
 
   /**
@@ -259,6 +275,30 @@ class TagConventions private constructor(
     return kinds
   }
 
+  /**
+   * Rejects a concrete span type that would carry one name twice, under its Datadog names or its
+   * OpenTelemetry names (a tag with no rename passes through under its Datadog name). [scheme] says
+   * which names are checked, canonical or legacy, so a writer never needs a runtime guard.
+   */
+  fun validateUniqueNamesPerType(scheme: String) {
+    val namings: List<Pair<String, (Tag) -> String>> =
+      listOf("Datadog" to { t -> t.emittedName }, "OpenTelemetry" to { t -> t.otelName ?: t.emittedName })
+    for (type in concreteTypes()) {
+      val tags = resolve(type)
+      for ((label, nameOf) in namings) {
+        val owners = HashMap<String, String>()
+        for (t in tags) {
+          val name = nameOf(t)
+          val prev = owners.put(name, t.ddName)
+          require(prev == null) {
+            "span type '$type' would carry $label name '$name' twice under the $scheme names, for " +
+              "'$prev' and '${t.ddName}'"
+          }
+        }
+      }
+    }
+  }
+
   companion object {
     private val SPAN_KIND_DIRECTIONS =
       mapOf(
@@ -377,24 +417,140 @@ class TagConventions private constructor(
     /** What a java_names entry must be: an upper-case Java identifier, used as a constant base. */
     private val JAVA_CONSTANT_BASE = Regex("[A-Z][A-Z0-9_]*")
 
+    /** The tracer overlay section mapping concepts to this tracer's legacy Datadog names. */
+    const val LEGACY_NAMES = "legacy-names"
+
     /**
      * Parses [root], the language-agnostic conventions, plus [overlay], this tracer's own additions:
      * `tags` declares keys that exist only to be routed (e.g. `resource.name`), so each is
      * intercepted; `span_types` declares this tracer's own span types, each extending a shared one
      * (e.g. servlet's request extends http.server); `mixins` declares this tracer's cross-cutting
      * tags, each mixin pushed onto span types with `applies`; `intercepted` adds the declared tags
-     * the tracer also routes; and `java_names` gives a tag or OpenTelemetry name its own KnownTags
-     * constant base.
+     * the tracer also routes; `java_names` gives a tag or OpenTelemetry name its own KnownTags
+     * constant base; and `legacy-names` maps concepts to this tracer's Datadog names. `intercepted`
+     * and `java_names` use this tracer's names.
+     *
+     * A `legacy-names` key is a concept's id, or a plain tag's shared Datadog name; its value is the
+     * Datadog name this tracer emits instead of the shared, canonical one. The returned conventions
+     * use the legacy names throughout, as if the shared file had declared them, so ids, serials,
+     * constants and name tables are what they would be without the mapping. [canonical] keeps the
+     * shared names, validated the same way. Canonical names are not added to name resolution: a
+     * canonical spelling written by name stays a custom tag.
+     */
+    fun parse(root: Map<String, Any?>, overlay: Map<String, Any?> = emptyMap()): TagConventions {
+      val legacy = parseLegacyNames(overlay[LEGACY_NAMES])
+      if (legacy.isEmpty()) {
+        val conv = parseCanonical(root, overlay - LEGACY_NAMES)
+        conv.validateUniqueNamesPerType("canonical")
+        return conv
+      }
+      // The shared names, checked on their own. intercepted lists this tracer's names, so map them
+      // back; java_names name this tracer's constants, so they have no canonical meaning.
+      val legacyToKey = legacy.entries.associate { (key, name) -> name to key }
+      val canonicalOverlay = LinkedHashMap(overlay - LEGACY_NAMES - "java_names")
+      (overlay["intercepted"] as? List<*>)?.let { names ->
+        canonicalOverlay["intercepted"] = names.map { legacyToKey[it] ?: it }
+      }
+      val canonical = parseCanonical(root, canonicalOverlay)
+      canonical.validateUniqueNamesPerType("canonical")
+
+      val declared = canonical.allDeclaredTags().associateBy { it.ddName }
+      for ((key, name) in legacy) {
+        val tag = requireNotNull(declared[key]) {
+          "$LEGACY_NAMES maps '$key', which is neither a concept nor a tag in the conventions. Key each " +
+            "legacy name by a concept's id, or by a tag's shared Datadog name."
+        }
+        require(name != tag.emittedName) {
+          "$LEGACY_NAMES maps '$key' to '$name', which is already its Datadog name; drop the entry"
+        }
+      }
+      // Only concepts may share a Datadog name, kept apart by span kind (which TagRegistry checks).
+      for ((name, owners) in declared.values.groupBy { legacy[it.ddName] ?: it.emittedName }) {
+        if (owners.size < 2 || owners.all { it.concept }) continue
+        throw IllegalArgumentException(
+          "Datadog name '$name' would name both ${owners.joinToString(" and ") { "'${it.ddName}'" }} once " +
+            "$LEGACY_NAMES are applied. Only concepts may share a name, where span kinds keep them apart."
+        )
+      }
+
+      val plainRenames = legacy.filterKeys { !declared.getValue(it).concept }
+      val conceptRenames = legacy.filterKeys { declared.getValue(it).concept }
+      val localized =
+        parseCanonical(
+          localize(root, plainRenames, conceptRenames),
+          localize(overlay - LEGACY_NAMES, plainRenames, conceptRenames),
+        )
+      localized.validateUniqueNamesPerType("legacy")
+      val canonicalNames =
+        plainRenames.entries.associate { (key, name) -> name to key } +
+          conceptRenames.keys.associateWith { declared.getValue(it).emittedName }
+      return TagConventions(
+        localized.spanTypes,
+        localized.mixins,
+        localized.traceLevel,
+        localized.interceptedNames,
+        localized.javaNames,
+        canonicalNames,
+        canonical,
+      )
+    }
+
+    /** Reads `legacy-names:`, a mapping of concepts to nonblank Datadog names. */
+    private fun parseLegacyNames(raw: Any?): Map<String, String> {
+      if (raw == null) return emptyMap()
+      require(raw is Map<*, *>) { "$LEGACY_NAMES must be a mapping of concepts to this tracer's Datadog names" }
+      return raw.entries.associate { (key, name) ->
+        require(key is String && name is String && name.isNotBlank()) {
+          "$LEGACY_NAMES maps '$key' to '$name', not to a Datadog name"
+        }
+        key to name
+      }
+    }
+
+    /**
+     * Rewrites a conventions document so each renamed plain tag is declared, and referenced, under its
+     * legacy name, and each renamed concept carries its legacy name as its Datadog name.
      */
     @Suppress("UNCHECKED_CAST")
-    fun parse(root: Map<String, Any?>, overlay: Map<String, Any?> = emptyMap()): TagConventions {
+    private fun localize(
+      doc: Map<String, Any?>,
+      plainRenames: Map<String, String>,
+      conceptRenames: Map<String, String>,
+    ): Map<String, Any?> {
+      fun entry(e: Any?): Any? {
+        if (e !is Map<*, *>) return e
+        val m = LinkedHashMap(e as Map<String, Any?>)
+        when {
+          m.containsKey("concept") -> conceptRenames[m["concept"]]?.let { m["dd-name"] = it }
+          m.containsKey("ref") -> plainRenames[m["ref"]]?.let { m["ref"] = it }
+          m.containsKey("dd-name") -> plainRenames[m["dd-name"]]?.let { m["dd-name"] = it }
+        }
+        return m
+      }
+      fun entries(list: Any?): Any? = (list as? List<*>)?.map(::entry) ?: list
+      fun container(c: Any?): Any? {
+        if (c !is Map<*, *>) return c
+        val m = LinkedHashMap(c as Map<String, Any?>)
+        if (m.containsKey("tags")) m["tags"] = entries(m["tags"])
+        return m
+      }
+      fun section(s: Any?): Any? = (s as? Map<String, Any?>)?.mapValues { (_, v) -> container(v) } ?: s
+      val out = LinkedHashMap(doc)
+      for (key in listOf("span_types", "mixins")) if (out.containsKey(key)) out[key] = section(out[key])
+      if (out.containsKey("trace_level")) out["trace_level"] = container(out["trace_level"])
+      for (key in listOf("tags", "concepts")) if (out.containsKey(key)) out[key] = entries(out[key])
+      return out
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun parseCanonical(root: Map<String, Any?>, overlay: Map<String, Any?>): TagConventions {
       require(root["mixins"] !is Map<*, *> || CONCEPTS_MIXIN !in (root["mixins"] as Map<*, *>)) {
         "'$CONCEPTS_MIXIN' is reserved for the concepts section; rename the mixin"
       }
       for (section in listOf("span_types", "mixins", "trace_level")) {
         require(root[section] == null || root[section] is Map<*, *>) { "$section must be a mapping" }
       }
-      val overlayKeys = setOf("tags", "span_types", "mixins", "intercepted", "java_names")
+      val overlayKeys = setOf("tags", "span_types", "mixins", "intercepted", "java_names", LEGACY_NAMES)
       require(overlay.keys.all { it in overlayKeys }) {
         "the tracer overlay may only declare $overlayKeys, not ${overlay.keys - overlayKeys}"
       }

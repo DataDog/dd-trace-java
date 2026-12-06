@@ -41,10 +41,15 @@
 # globally, and where a rename is declared scopes it: in a scope without a span-kind (trace_level, an
 # abstract type, a plain mixin) it applies in every direction; in a directional scope, only in that
 # direction.
-# CONCEPTS. A tag's id must mean the same thing on every span. A name that doesn't -- peer.port is the
-# remote server's port on a client span and the client's port on a server span -- becomes several ids
-# in `concepts:`, one per meaning, referenced with `{ concept-ref: <id> }`. The generator won't guess:
-# an ambiguous name declared any other way fails generation.
+# CONCEPTS. A tag's id must mean the same thing on every span. A name that doesn't -- Java's peer.port
+# is the remote server's port on a client span and the client's port on a server span -- becomes
+# several ids in `concepts:`, one per meaning, referenced with `{ concept-ref: <id> }`. The generator
+# won't guess: an ambiguous name declared any other way fails generation.
+# CANONICAL AND LEGACY NAMES. The Datadog names here are the canonical ones, following the
+# apm-tag-registry rulings where one exists. A tracer that emits a different name for a concept maps
+# it in its overlay's `legacy-names:` (keyed by a concept's id, or a plain tag's name here), and keeps
+# emitting that name. A tracer's legacy names may share one name between concepts only where span
+# kinds keep them apart, as Java's peer.port does.
 # The tracer core resolves names without a direction, so only renames that apply in every direction
 # resolve a name to a tag there. A directional rename, including one under `span-kind: internal`, is
 # applied when a span's tags are emitted under OpenTelemetry names, and by the OpenTelemetry API,
@@ -98,9 +103,11 @@ concepts:
   # A server's own port.
   - { concept: server.port,      type: int, dd-name: server.port, otel-name: server.port }
   # The remote server's port, as a client, producer or consumer sees it (a consumer's broker is the server).
-  - { concept: peer.server.port, type: int, dd-name: peer.port,   otel-name: server.port }
-  # The remote client's port, as a server sees it.
-  - { concept: peer.client.port, type: int, dd-name: peer.port,   otel-name: client.port }
+  # Ruled canonical: network.destination.port.
+  - { concept: peer.server.port, type: int, dd-name: network.destination.port, otel-name: server.port }
+  # The remote client's port, as a server sees it. No ruling yet: named after network.client.ip, the
+  # Datadog name for the client's socket address on server spans.
+  - { concept: peer.client.port, type: int, dd-name: network.client.port,      otel-name: client.port }
 
 span_types:
   # root: per-span tags every span has (incl. the per-span core tags parent_id / integration / svc_src
@@ -115,7 +122,7 @@ span_types:
       - { dd-name: _dd.integration, type: string, required: recommended }
       - { dd-name: _dd.svc_src,     type: string, required: optional }
       - { dd-name: error.type,      type: string, required: recommended }  # TODO(otel): map error.* to exception.* semconv
-      - { dd-name: error.message,   type: string, required: recommended }
+      - { dd-name: error.msg,       type: string, required: recommended }  # ruled canonical
       - { dd-name: error.stack,     type: string, required: recommended }
       - { dd-name: _dd.span_links,  type: string, required: optional }  # JSON; only for a span with links, when links are injected as tags
       - { dd-name: events,          type: string, required: optional }  # span events as JSON, when the writer can't encode them natively
@@ -138,7 +145,7 @@ span_types:
     include: [ peer_address, inbound_peer ]
     tags:
       - { dd-name: http.route,        type: string, required: conditional }  # passes through: dd-name already is the OTel name
-      - { dd-name: http.hostname,     type: string, required: required,    otel-name: server.address }  # inbound only; on outbound spans server.address is peer.hostname
+      - { dd-name: http.hostname,     type: string, required: required,    otel-name: server.address }  # inbound only; on outbound spans server.address is network.destination.name
       - { concept-ref: server.port, required: conditional }  # the server's own port
       - { dd-name: http.useragent,    type: string, required: recommended, otel-name: user_agent.original, span-kind-neutral: true }
       - { dd-name: url.path,          type: string, required: conditional }  # OTel-only; server replacement for http.url
@@ -285,7 +292,7 @@ span_types:
     span-kind: producer
     include: [ peer, peer_address, outbound_peer ]
 
-  # TODO: RabbitMQ consumers also set peer.hostname, which outbound_peer declares for client spans only
+  # TODO: RabbitMQ consumers also set network.destination.name (Java: peer.hostname), which outbound_peer declares for client spans only
   # (as on websocket spans).
   messaging.consumer:
     extends: messaging
@@ -504,7 +511,7 @@ span_types:
     span-kind: internal
 
   # Websocket spans: one per message received or sent, and one per close. Receive spans and inbound
-  # close spans start their own trace, linked to the handshake. TODO: they also copy peer.hostname
+  # close spans start their own trace, linked to the handshake. TODO: they also copy network.destination.name
   # from the handshake, which outbound_peer declares for client spans only.
   websocket:
     abstract: true
@@ -552,7 +559,7 @@ mixins:
   outbound_peer:
     span-kind: client
     tags:
-      - { dd-name: peer.hostname, type: string, required: recommended, otel-name: server.address }
+      - { dd-name: network.destination.name, type: string, required: recommended, otel-name: server.address }  # ruled canonical
       - { concept-ref: peer.server.port }
 
   # inbound_peer — the other end of an inbound connection: the client.
@@ -625,9 +632,9 @@ mixins:
       - { dd-name: messaging.kafka.bootstrap.servers, type: string,  required: optional }
       - { dd-name: messaging.kafka.cluster.id,        type: string,  required: optional }
       - { dd-name: kafka.group,                       type: string,  required: optional }     # consumers
-      - { dd-name: partition,                         type: int,     required: optional }
-      - { dd-name: offset,                            type: long,    required: optional }
-      - { dd-name: tombstone,                         type: boolean, required: optional }     # a null record value
+      - { dd-name: kafka.partition,                   type: int,     required: optional }     # ruled canonical
+      - { dd-name: kafka.offset,                      type: long,    required: optional }     # ruled canonical
+      - { dd-name: kafka.tombstone,                   type: boolean, required: optional }     # ruled canonical; a null record value
       - { dd-name: processor.name,                    type: string,  required: optional }     # Kafka Streams
 
   # amqp — RabbitMQ (AMQP) spans: publish, consume, other commands, and time in queue.
