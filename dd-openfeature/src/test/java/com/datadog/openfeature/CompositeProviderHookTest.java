@@ -157,6 +157,7 @@ class CompositeProviderHookTest {
     final HookContext<Object> later = hookContext(new MutableContext("user-1"), data);
     finallyAfter(composite, later);
     assertEquals(asList("exposure"), this.calls);
+    assertTrue(CompositeProviderHook.optedOutDecision(later));
   }
 
   @Test
