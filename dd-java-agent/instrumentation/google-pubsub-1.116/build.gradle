@@ -32,7 +32,14 @@ dependencies {
   testImplementation project(":dd-java-agent:instrumentation:grpc-1.5")
   testImplementation project(":dd-java-agent:instrumentation:guava-10.0")
   testImplementation project(":dd-java-agent:instrumentation:gax-1.4")
-  latestDepTestImplementation group: 'com.google.cloud', name: 'google-cloud-pubsub', version: '+'
+  // TODO: Once Maven Central has all Pub/Sub 1.162.0 transitive artifacts, restore the
+  // plain '+' dependency and remove the Muzzle skip. See googleapis/google-cloud-java#15458.
+  latestDepTestImplementation('com.google.cloud:google-cloud-pubsub:+') {
+    version {
+      reject '1.162.0'
+    }
+    because 'Pub/Sub 1.162.0 has missing transitive artifacts on Maven Central'
+  }
 }
 
 tasks.withType(Test).configureEach {
