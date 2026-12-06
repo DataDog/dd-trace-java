@@ -310,6 +310,20 @@ public final class LogicalTraceState {
     }
   }
 
+  /**
+   * Like {@link #emitEdge(int, int, byte)}, for an input that the calling thread just completed.
+   * Call it only on the completing thread itself, never for an edge sent at registration or by a
+   * thread that waited: the sink names the calling thread as the completer.
+   */
+  public void emitEdgeByCompleter(int fromTaskId, int toTaskId, byte kind) {
+    if (fromTaskId == toTaskId && kind != LogicalTaskSink.JOIN_OR) {
+      return;
+    }
+    if (tryEmit()) {
+      sink.recordLogicalEdgeByCompleter(localRootSpanId, fromTaskId, toTaskId, kind);
+    }
+  }
+
   /** Whether the sink stamps an edge with the tick it is given, so an edge can be sent late. */
   boolean sinkSupportsEdgeTicks() {
     return sink.supportsEdgeTicks();

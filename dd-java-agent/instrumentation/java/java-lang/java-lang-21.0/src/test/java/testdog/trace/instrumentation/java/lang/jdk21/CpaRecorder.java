@@ -28,6 +28,9 @@ final class CpaRecorder extends TestProfilingContextIntegration {
   /** One recorded edge. */
   record Edge(int from, int to, byte kind) {}
 
+  /** One edge recorded for an input that the writing thread completed, and that thread. */
+  record CompleterEdge(int from, int to, byte kind, String thread, boolean virtual) {}
+
   /** One recorded edge with the {@link System#nanoTime} at which the sink received it. */
   record TimedEdge(int from, int to, byte kind, long nanos) {}
 
@@ -43,6 +46,7 @@ final class CpaRecorder extends TestProfilingContextIntegration {
   private final List<Segment> segments = new ArrayList<>();
   private final List<Edge> edges = new ArrayList<>();
   private final List<TimedEdge> timedEdges = new ArrayList<>();
+  private final List<CompleterEdge> completerEdges = new ArrayList<>();
   // the tick each FORK edge was written with, by target task, for an edge written with one
   private final Map<Integer, Long> forkTicks = new ConcurrentHashMap<>();
   private final Map<String, List<Boolean>> bindings = new ConcurrentHashMap<>();
@@ -106,6 +110,18 @@ final class CpaRecorder extends TestProfilingContextIntegration {
         }
 
         @Override
+        public void recordLogicalEdgeByCompleter(
+            long localRootSpanId, int fromTaskId, int toTaskId, byte kind) {
+          synchronized (CpaRecorder.this) {
+            Thread thread = Thread.currentThread();
+            completerEdges.add(
+                new CompleterEdge(
+                    fromTaskId, toTaskId, kind, thread.getName(), thread.isVirtual()));
+          }
+          recordLogicalEdge(localRootSpanId, fromTaskId, toTaskId, kind);
+        }
+
+        @Override
         public boolean supportsEdgeTicks() {
           return true;
         }
@@ -148,6 +164,7 @@ final class CpaRecorder extends TestProfilingContextIntegration {
     segments.clear();
     edges.clear();
     timedEdges.clear();
+    completerEdges.clear();
     forkTicks.clear();
     bindings.clear();
     filterCalls.clear();
@@ -162,6 +179,17 @@ final class CpaRecorder extends TestProfilingContextIntegration {
     List<Edge> matching = new ArrayList<>();
     for (Edge edge : edges) {
       if (edge.kind() == kind) {
+        matching.add(edge);
+      }
+    }
+    return matching;
+  }
+
+  /** The edges into {@code to} that were recorded for an input their writing thread completed. */
+  synchronized List<CompleterEdge> completerEdgesInto(int to) {
+    List<CompleterEdge> matching = new ArrayList<>();
+    for (CompleterEdge edge : completerEdges) {
+      if (edge.to() == to) {
         matching.add(edge);
       }
     }

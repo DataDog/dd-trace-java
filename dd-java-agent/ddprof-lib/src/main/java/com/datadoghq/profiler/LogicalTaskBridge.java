@@ -61,6 +61,17 @@ public final class LogicalTaskBridge {
           byte.class,
           long.class);
 
+  // optional: a ddprof without it records every edge without a completer thread
+  private static final MethodHandle RECORD_LOGICAL_EDGE_BY_COMPLETER =
+      findVirtual(
+          JavaProfiler.class,
+          "recordLogicalEdgeByCompleter",
+          void.class,
+          long.class,
+          int.class,
+          int.class,
+          byte.class);
+
   // optional: a ddprof that ships only the first CPA hooks lacks them
   private static final MethodHandle SUSPEND_ACTIVE_ROOT =
       findVirtual(JavaProfiler.class, "suspendActiveRoot", void.class);
@@ -150,6 +161,11 @@ public final class LogicalTaskBridge {
   /** Returns whether the loaded ddprof stamps an edge with the tick it is given. */
   public boolean isEdgeTickSupported() {
     return isSupported() && RECORD_LOGICAL_EDGE_AT != null;
+  }
+
+  /** Returns whether the loaded ddprof can name the thread that completed an edge's input. */
+  public boolean isEdgeCompleterSupported() {
+    return isSupported() && RECORD_LOGICAL_EDGE_BY_COMPLETER != null;
   }
 
   /** Returns whether the loaded ddprof records the waits of a task inside a trace context. */
@@ -360,6 +376,25 @@ public final class LogicalTaskBridge {
     }
     try {
       RECORD_LOGICAL_EDGE.invokeExact(profiler, localRootSpanId, fromTaskId, toTaskId, kind);
+    } catch (Throwable t) {
+      onFailure(t);
+    }
+  }
+
+  /**
+   * Records a dependency edge for an input that the calling thread completed, which the profiler
+   * names as the edge's completer; a ddprof without {@link #isEdgeCompleterSupported()} records a
+   * plain edge.
+   */
+  public void recordLogicalEdgeByCompleter(
+      long localRootSpanId, int fromTaskId, int toTaskId, byte kind) {
+    if (!isEdgeCompleterSupported()) {
+      recordLogicalEdge(localRootSpanId, fromTaskId, toTaskId, kind);
+      return;
+    }
+    try {
+      RECORD_LOGICAL_EDGE_BY_COMPLETER.invokeExact(
+          profiler, localRootSpanId, fromTaskId, toTaskId, kind);
     } catch (Throwable t) {
       onFailure(t);
     }

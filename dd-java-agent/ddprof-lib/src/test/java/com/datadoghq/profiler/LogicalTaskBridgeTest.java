@@ -117,6 +117,15 @@ class LogicalTaskBridgeTest {
               + "  }\n"
               + "  void suspendActiveRoot()");
 
+  // LINKED_PROFILER plus the edge hook that names the thread that completed the edge's input
+  private static final String EDGE_COMPLETER_PROFILER =
+      LINKED_PROFILER.replace(
+          "  void suspendActiveRoot()",
+          "  void recordLogicalEdgeByCompleter(long r, int from, int to, byte kind) {\n"
+              + "    CALLS.add(r + \":\" + from + \"->\" + to + \"#\" + kind + \"!completer\");\n"
+              + "  }\n"
+              + "  void suspendActiveRoot()");
+
   // LINKED_PROFILER plus the constant a ddprof that accepts the budget-exhausted flag declares
   private static final String BUDGET_FLAG_PROFILER =
       LINKED_PROFILER.replace(
@@ -534,6 +543,48 @@ class LogicalTaskBridgeTest {
     }
   }
 
+  @Test
+  void edgeOfACompleterIsRecordedByCompleterForADdprofThatNamesIt() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(EDGE_COMPLETER_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      recordLogicalEdgeByCompleter(bridge);
+
+      assertEquals(true, invoke(bridge, "isEdgeCompleterSupported"));
+      assertEquals(java.util.Collections.singletonList("11:2->3#1!completer"), calls(loader));
+    }
+  }
+
+  @Test
+  void edgeOfACompleterIsAPlainEdgeForADdprofThatCannotNameIt() throws Exception {
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(LINKED_PROFILER))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      recordLogicalEdgeByCompleter(bridge);
+
+      assertEquals(true, invoke(bridge, "isSupported"));
+      assertEquals(false, invoke(bridge, "isEdgeCompleterSupported"));
+      assertEquals(
+          java.util.Collections.singletonList("11:2->3#1"),
+          calls(loader),
+          "the edge still arrives, without a completer");
+    }
+  }
+
+  @Test
+  void edgeCompleterIsNotSupportedWhenTheCpaHooksDoNotResolve() throws Exception {
+    String source =
+        MISMATCHED_PROFILER.replace(
+            "  void recordLogicalEdge(long r, int from, int to, byte kind) {}\n",
+            "  void recordLogicalEdgeByCompleter(long r, int from, int to, byte kind) {}\n");
+    try (URLClassLoader loader = isolatedLoader(compileProfiler(source))) {
+      Object bridge = newBridge(loader, newProfiler(loader), reason -> {});
+
+      assertEquals(false, invoke(bridge, "isSupported"));
+      assertEquals(false, invoke(bridge, "isEdgeCompleterSupported"));
+    }
+  }
+
   private static void recordRootAnchor(Object bridge, boolean budgetExhausted, long truncatedAt)
       throws Exception {
     bridge
@@ -638,6 +689,13 @@ class LogicalTaskBridgeTest {
         .getClass()
         .getMethod("recordLogicalEdge", long.class, int.class, int.class, byte.class)
         .invoke(bridge, 11L, 2, 3, (byte) 4);
+  }
+
+  private static void recordLogicalEdgeByCompleter(Object bridge) throws Exception {
+    bridge
+        .getClass()
+        .getMethod("recordLogicalEdgeByCompleter", long.class, int.class, int.class, byte.class)
+        .invoke(bridge, 11L, 2, 3, (byte) 1);
   }
 
   private static void recordLogicalEdgeAt(Object bridge, long ticks) throws Exception {
