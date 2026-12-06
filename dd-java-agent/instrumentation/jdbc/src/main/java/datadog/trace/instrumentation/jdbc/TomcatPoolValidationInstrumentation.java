@@ -59,16 +59,13 @@ public final class TomcatPoolValidationInstrumentation extends InstrumenterModul
   }
 
   public static final class ValidateAdvice {
-    /** {@code org.apache.tomcat.jdbc.pool.PooledConnection.VALIDATE_INIT} */
-    public static final int VALIDATE_INIT = 4;
-
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(
         @Advice.This final PooledConnection connection,
         @Advice.Argument(0) final int validateAction) {
       PoolConfiguration pool = connection.getPoolProperties();
       if (pool.getValidator() != null
-          || (validateAction == VALIDATE_INIT && pool.getInitSQL() != null)
+          || (validateAction == PooledConnection.VALIDATE_INIT && pool.getInitSQL() != null)
           || activeSpan() instanceof BlackHoleSpan) {
         return null;
       }

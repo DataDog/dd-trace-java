@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.mchange.v2.c3p0.ComboPooledDataSource;
 import com.mchange.v2.c3p0.ConnectionTester;
+import com.mchange.v2.c3p0.impl.DefaultConnectionTester;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -141,7 +142,7 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
    * request context SQL RASP needs, so its statements stay traced.
    */
   @ParameterizedTest
-  @ValueSource(strings = {"tomcat", "c3p0"})
+  @ValueSource(strings = {"tomcat", "c3p0", "c3p0-default-subclass"})
   void customValidatorsStayTraced(String pool) throws Exception {
     try (Pool p = createPoolWithCustomValidator(pool)) {
       DataSource ds = p.dataSource;
@@ -199,6 +200,18 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
     }
   }
 
+  /**
+   * An application subclass of c3p0's default tester: c3p0's own {@code connectionTesterIsDefault}
+   * flag is still true for it, but it runs application code.
+   */
+  public static final class CustomDefaultSubclassTester extends DefaultConnectionTester {
+    @Override
+    public int activeCheckConnection(
+        Connection connection, String preferredTestQuery, Throwable[] rootCauseOutParamHolder) {
+      return customCheck(connection) ? CONNECTION_IS_OKAY : CONNECTION_IS_INVALID;
+    }
+  }
+
   private static Pool createPoolWithCustomValidator(String pool) throws Exception {
     switch (pool) {
       case "tomcat":
@@ -208,10 +221,14 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
         tomcat.setValidationInterval(0);
         return new Pool(tomcat, tomcat::close);
       case "c3p0":
+      case "c3p0-default-subclass":
         ComboPooledDataSource c3p0 = new ComboPooledDataSource();
         c3p0.setDriverClass("org.h2.Driver");
         c3p0.setJdbcUrl(URL);
-        c3p0.setConnectionTesterClassName(CustomC3p0Tester.class.getName());
+        c3p0.setConnectionTesterClassName(
+            pool.equals("c3p0")
+                ? CustomC3p0Tester.class.getName()
+                : CustomDefaultSubclassTester.class.getName());
         c3p0.setTestConnectionOnCheckout(true);
         c3p0.setMinPoolSize(1);
         c3p0.setInitialPoolSize(1);

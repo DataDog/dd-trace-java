@@ -27,9 +27,10 @@ import net.bytebuddy.asm.Advice;
  *
  * <p>Statements the pool runs on the application's behalf, such as connection init SQL, stay
  * traced. So does validation through an application-supplied validator (a c3p0 {@code
- * ConnectionTester} other than its default): it runs application code, and the black-hole span
- * would also hide the request context that SQL RASP checks need. Tomcat JDBC is handled by {@link
- * TomcatPoolValidationInstrumentation}, which needs Tomcat's types.
+ * ConnectionTester} that isn't one of c3p0's own, including a subclass of its default): it runs
+ * application code, and the black-hole span would also hide the request context that SQL RASP
+ * checks need. Tomcat JDBC is handled by {@link TomcatPoolValidationInstrumentation}, which needs
+ * Tomcat's types.
  *
  * <p>On by default with the {@code jdbc} integration; {@code DD_TRACE_JDBC_POOL_VALIDATION_ENABLED=
  * false} turns it off, even when {@code jdbc} is enabled explicitly.
@@ -110,12 +111,19 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
     }
   }
 
-  /** c3p0 runs an application-supplied {@code ConnectionTester} here too; that stays traced. */
+  /**
+   * c3p0 runs an application-supplied {@code ConnectionTester} here too; that stays traced. Only
+   * c3p0's own testers are muted: its {@code connectionTesterIsDefault} flag is an {@code
+   * instanceof}, so it's also true for an application subclass of the default tester.
+   */
   public static final class C3p0ValidationAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(
-        @Advice.FieldValue("connectionTesterIsDefault") final boolean testerIsDefault) {
-      if (!testerIsDefault || activeSpan() instanceof BlackHoleSpan) {
+        // typed as Object so the advice carries no reference to c3p0's types
+        @Advice.FieldValue("val$connectionTester") final Object tester) {
+      if (tester == null
+          || !tester.getClass().getName().startsWith("com.mchange.v2.c3p0.")
+          || activeSpan() instanceof BlackHoleSpan) {
         return null;
       }
       return activateSpan(blackholeSpan());
