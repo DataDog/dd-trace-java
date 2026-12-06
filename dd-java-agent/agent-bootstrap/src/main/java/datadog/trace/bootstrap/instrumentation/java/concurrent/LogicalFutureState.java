@@ -22,6 +22,10 @@ import javax.annotation.Nullable;
  * CPA view of a sampled {@link CompletableFuture}: the task of the stage that completes it, the
  * future it relays ({@code thenCompose}), or the inputs of the join it stands for. A pending input
  * that nothing describes gets its edge from whoever completes it, through any completion path.
+ *
+ * <p>Limitation: the completer thread an edge names is the thread that ran the future's completion
+ * callback, normally the completer. When another thread runs that callback, the edge names that
+ * thread, not the completer.
  */
 public final class LogicalFutureState {
   public static final ContextStore.Factory<LogicalFutureState> FACTORY = LogicalFutureState::new;
@@ -826,7 +830,8 @@ public final class LogicalFutureState {
       fire(true);
     }
 
-    // only the JDK's callback (completerRuns) runs on the thread that completed the future
+    // the JDK's callback (completerRuns) runs on the thread that ran the future's completion
+    // callback, normally the completer
     private void fire(boolean completerRuns) {
       for (; ; ) {
         switch (state) {
