@@ -31,6 +31,14 @@ final class CpaRecorder extends TestProfilingContextIntegration {
   /** One recorded edge with the {@link System#nanoTime} at which the sink received it. */
   record TimedEdge(int from, int to, byte kind, long nanos) {}
 
+  // Loads the records before a sink call does under the recorder's monitor: on JDK 21 that load
+  // hung in defineClass1 while a virtual thread's unmount was blocked on the same monitor.
+  static {
+    new Segment(0, "", "", "", 0, 0, (byte) 0);
+    new Edge(0, 0, (byte) 0);
+    new TimedEdge(0, 0, (byte) 0, 0);
+  }
+
   private final AtomicLong ticks = new AtomicLong();
   private final List<Segment> segments = new ArrayList<>();
   private final List<Edge> edges = new ArrayList<>();
