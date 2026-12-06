@@ -25,6 +25,13 @@ dependencies {
   testImplementation project(':dd-java-agent:instrumentation:java:java-concurrent:java-concurrent-21.0')
   // the JDK HttpClient test runs the client span's whenComplete wrapper that wraps sendAsync
   testImplementation project(':dd-java-agent:instrumentation:java:java-net:java-net-11.0')
+  // CPA completion tracking of the futures of Guava, Netty and the Kafka producer, from virtual threads
+  testImplementation project(':dd-java-agent:instrumentation:guava-10.0')
+  testImplementation group: 'com.google.guava', name: 'guava', version: '33.0.0-jre'
+  testImplementation project(':dd-java-agent:instrumentation:netty:netty-promise-4.0')
+  testImplementation group: 'io.netty', name: 'netty-common', version: '4.1.100.Final'
+  testImplementation project(':dd-java-agent:instrumentation:kafka:kafka-clients-3.8')
+  testImplementation group: 'org.apache.kafka', name: 'kafka-clients', version: '3.8.0'
 }
 
 tasks.named('forkedTest', Test) {
