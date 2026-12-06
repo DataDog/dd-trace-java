@@ -3,7 +3,9 @@ package datadog.trace.instrumentation.netty41;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_CALLBACK_SPAN_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
@@ -83,13 +85,13 @@ public class NettyChannelHandlerContextInstrumentation extends InstrumenterModul
         // don't modify the scope
         return null;
       }
-      if (ServerRequestContext.currentRequest(ctx.channel()) != null) {
-        // Keep baggage added by server handlers when restoring the server span.
-        return channelSpan.attachWithContext();
+      // Restore captured context for empty client callers such as TLS completion callbacks.
+      // Otherwise preserve live context, including baggage added by server or forwarding handlers.
+      if ((current == rootContext() || current == noopSpan())
+          && ServerRequestContext.currentRequest(ctx.channel()) == null) {
+        return channelContext.attach();
       }
-      // Client events such as TLS completion may arrive without request context.
-      // Restore the captured context so subsequent requests inherit its baggage.
-      return channelContext.attach();
+      return channelSpan.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

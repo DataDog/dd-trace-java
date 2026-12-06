@@ -6,11 +6,13 @@ import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_PARENT_
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY;
+import static io.netty.buffer.Unpooled.EMPTY_BUFFER;
 import static io.netty.handler.codec.http.HttpResponseStatus.OK;
 import static io.netty.handler.codec.http.HttpResponseStatus.SWITCHING_PROTOCOLS;
 import static io.netty.handler.codec.http.HttpVersion.HTTP_1_1;
 import static io.netty.util.AttributeKey.valueOf;
 import static io.netty.util.ReferenceCountUtil.release;
+import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -23,12 +25,14 @@ import datadog.context.ContextKey;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.handler.codec.DecoderException;
 import io.netty.handler.codec.http.DefaultFullHttpRequest;
 import io.netty.handler.codec.http.DefaultFullHttpResponse;
+import io.netty.handler.codec.http.DefaultHttpContent;
 import io.netty.handler.codec.http.DefaultHttpHeaders;
 import io.netty.handler.codec.http.DefaultHttpResponse;
 import io.netty.handler.codec.http.FullHttpResponse;
@@ -431,6 +435,64 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
       completeResponse(channel);
       assertSame(next.get(), channel.attr(CONTEXT_ATTRIBUTE_KEY).get());
       completeResponse(channel);
+    } finally {
+      channel.finishAndReleaseAll();
+      parent.finish();
+    }
+  }
+
+  @TableTest({
+    "Scenario    | Status",
+    "final       | 200   ",
+    "continue    | 100   ",
+    "early hints | 103   "
+  })
+  void forwardingResponsePreservesHandlerBaggage(int status) {
+    AgentSpan parent = startSpan("test", "request-parent");
+    Baggage handlerBaggage = Baggage.create(singletonMap("handler", "handler-value"));
+    AtomicReference<AgentSpan> handlerSpan = new AtomicReference<>();
+    AtomicReference<Context> downstream = new AtomicReference<>();
+    EmbeddedChannel channel =
+        new EmbeddedChannel(
+            new HttpClientTracingHandler(),
+            new ChannelInboundHandlerAdapter() {
+              @Override
+              public void channelRead(ChannelHandlerContext ctx, Object msg) {
+                AgentSpan child = startSpan("test", "handler-child");
+                handlerSpan.set(child);
+                try (ContextScope ignored =
+                    Context.current().with(handlerBaggage).with(child).attach()) {
+                  ctx.fireChannelRead(msg);
+                  assertSame(child, AgentSpan.current());
+                } finally {
+                  child.finish();
+                }
+              }
+            },
+            new ChannelInboundHandlerAdapter() {
+              @Override
+              public void channelRead(ChannelHandlerContext ctx, Object msg) {
+                downstream.set(Context.current());
+                ctx.fireChannelRead(msg);
+              }
+            });
+    try {
+      try (ContextScope ignored = parent.attach()) {
+        writeRequest(channel);
+      }
+      deliver(channel, new DefaultHttpResponse(HTTP_1_1, HttpResponseStatus.valueOf(status)));
+      assertSame(
+          status < 200 ? handlerSpan.get() : parent, AgentSpan.fromContext(downstream.get()));
+      assertSame(handlerBaggage, Baggage.fromContext(downstream.get()));
+      if (status < 200) {
+        completeResponse(channel);
+      } else {
+        deliver(channel, new DefaultHttpContent(EMPTY_BUFFER));
+        assertSame(parent, AgentSpan.fromContext(downstream.get()));
+        assertSame(handlerBaggage, Baggage.fromContext(downstream.get()));
+        deliver(channel, LastHttpContent.EMPTY_LAST_CONTENT);
+      }
+      assertNull(channel.attr(CONTEXT_ATTRIBUTE_KEY).get());
     } finally {
       channel.finishAndReleaseAll();
       parent.finish();
