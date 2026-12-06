@@ -328,6 +328,23 @@ class LockSupportHelperTest {
   }
 
   @Test
+  void anUntracedUnparkIsReportedWhereNoUnparkIsNot() {
+    Thread target = newTargetThread();
+    AgentTracer.forceRegister(tracerWithActiveSpan(null, false));
+
+    LockSupportHelper.beginTracedPark(LockSupportHelper.UNPARKING_STATE, target);
+    LockSupportHelper.recordUnpark(target);
+    assertSame(
+        LockSupportHelper.UNTRACED,
+        LockSupportHelper.endTracedPark(LockSupportHelper.UNPARKING_STATE, target));
+
+    LockSupportHelper.beginTracedPark(LockSupportHelper.UNPARKING_STATE, target);
+    assertNull(
+        LockSupportHelper.endTracedPark(LockSupportHelper.UNPARKING_STATE, target),
+        "a park that nothing unparked, a timeout, is not a wake from outside");
+  }
+
+  @Test
   void tracedUnparkOfAVirtualThreadOutsideATracedParkCreatesNoState() throws Exception {
     Optional<ExecutorService> maybeExecutor = ThreadSupport.newVirtualThreadPerTaskExecutor();
     assumeTrue(maybeExecutor.isPresent(), "Virtual threads are unavailable");

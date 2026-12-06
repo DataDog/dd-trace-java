@@ -8,6 +8,7 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration.TRACED_WAIT_PARK;
 import static datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration.TRACED_WAIT_SLEEP;
+import static datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration.UNBLOCKED_OUTSIDE_TRACE;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -28,12 +29,14 @@ import datadog.trace.core.CoreTracer;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -156,7 +159,7 @@ class LogicalTaskTracedWaitForkedTest extends AbstractInstrumentationTest {
   }
 
   @Test
-  void parkWokenByAThreadOutsideTheTraceNamesNoUnblocker() throws Exception {
+  void parkWokenByAThreadOutsideTheTraceIsMarkedOutsideTheTrace() throws Exception {
     LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>();
     underRoot(() -> {
       Thread untraced =
@@ -173,11 +176,11 @@ class LogicalTaskTracedWaitForkedTest extends AbstractInstrumentationTest {
 
     long[] park = onlyWait(TRACED_WAIT_PARK);
     assertEquals(ROOT, park[4]);
-    assertEquals(0, park[5], PROFILING.tracedWaits().toString());
+    assertEquals(UNBLOCKED_OUTSIDE_TRACE, park[5], PROFILING.tracedWaits().toString());
   }
 
   @Test
-  void parkWokenByATaskOfAnotherTraceNamesNoUnblocker() throws Exception {
+  void parkWokenByATaskOfAnotherTraceIsMarkedOutsideTheTrace() throws Exception {
     Thread main = Thread.currentThread();
     // typed Object: test class signatures must not name bootstrap classes
     AtomicReference<Object> other = new AtomicReference<>();
@@ -205,7 +208,10 @@ class LogicalTaskTracedWaitForkedTest extends AbstractInstrumentationTest {
     long[] park = onlyWait(TRACED_WAIT_PARK);
     assertEquals(ROOT, park[4]);
     assertEquals(
-        0, park[5], "an unparker of another trace must not be linked: " + PROFILING.tracedWaits());
+        UNBLOCKED_OUTSIDE_TRACE,
+        park[5],
+        "an unparker of another trace is outside this trace, not linked: "
+            + PROFILING.tracedWaits());
   }
 
   @Test
@@ -236,12 +242,13 @@ class LogicalTaskTracedWaitForkedTest extends AbstractInstrumentationTest {
   }
 
   @Test
-  void parkOfAWorkerTheRootWokeEndedByAnUntracedThreadNamesNoUnblocker() throws Exception {
+  void parkOfAWorkerTheRootWokeEndedByAnUntracedThreadIsMarkedOutsideTheTrace() throws Exception {
     parkOfAWorkerTheRootWokeEndedByAnUntracedThread(r -> new Thread(r, "cpa-single"));
   }
 
   @Test
-  void parkOfAVirtualWorkerTheRootWokeEndedByAnUntracedThreadNamesNoUnblocker() throws Exception {
+  void parkOfAVirtualWorkerTheRootWokeEndedByAnUntracedThreadIsMarkedOutsideTheTrace()
+      throws Exception {
     parkOfAWorkerTheRootWokeEndedByAnUntracedThread(virtualThreadFactory());
   }
 
@@ -272,7 +279,72 @@ class LogicalTaskTracedWaitForkedTest extends AbstractInstrumentationTest {
 
     long[] take = onlyWait(TRACED_WAIT_PARK, 2);
     assertTrue(take[1] >= MILLISECONDS.toNanos(50), "elapsed " + take[1]);
-    assertEquals(0, take[5], "the untraced thread ended the park: " + PROFILING);
+    assertEquals(UNBLOCKED_OUTSIDE_TRACE, take[5], "the untraced thread ended it: " + PROFILING);
+  }
+
+  @Test
+  void blockingGetOnAFutureALibraryThreadCompletesIsMarkedOutsideTheTrace() throws Exception {
+    blockingGetOnALibraryFuture(r -> new Thread(r, "cpa-single"), false);
+  }
+
+  @Test
+  void blockingGetOfAVirtualCallerOnAFutureALibraryThreadCompletesIsMarkedOutsideTheTrace()
+      throws Exception {
+    blockingGetOnALibraryFuture(virtualThreadFactory(), false);
+  }
+
+  @Test
+  void timedGetThatTimesOutNamesNoUnblocker() throws Exception {
+    blockingGetOnALibraryFuture(r -> new Thread(r, "cpa-single"), true);
+  }
+
+  @Test
+  void timedGetOfAVirtualCallerThatTimesOutNamesNoUnblocker() throws Exception {
+    blockingGetOnALibraryFuture(virtualThreadFactory(), true);
+  }
+
+  /**
+   * The caller runs on {@code factory}'s worker, a library thread (no sampled task) completes the
+   * future after 100 ms, and the get either waits for it or gives up after 30 ms.
+   */
+  private void blockingGetOnALibraryFuture(ThreadFactory factory, boolean timesOut)
+      throws Exception {
+    ExecutorService caller = idleSingleWorker(factory);
+    PROFILING.setUnparkAttributionEnabled(false); // the default: owned TaskBlock producers off
+    try {
+      CompletableFuture<String> reply = new CompletableFuture<>();
+      underRoot(() -> {
+        Future<?> get =
+            caller.submit(() -> {
+              try {
+                return timesOut ? reply.get(30, MILLISECONDS) : reply.get();
+              } catch (TimeoutException e) {
+                return "timeout";
+              }
+            });
+        Thread library =
+            new Thread(
+                () -> {
+                  sleepOutsideTheTest(100);
+                  reply.complete("done");
+                },
+                "library-poller");
+        library.start();
+        assertEquals(timesOut ? "timeout" : "done", get.get());
+        library.join();
+      });
+    } finally {
+      caller.shutdownNow();
+      PROFILING.setUnparkAttributionEnabled(true);
+    }
+
+    long[] get = onlyWait(TRACED_WAIT_PARK, 2);
+    assertTrue(get[1] >= MILLISECONDS.toNanos(timesOut ? 25 : 90), "elapsed " + get[1]);
+    assertEquals(
+        timesOut ? 0 : UNBLOCKED_OUTSIDE_TRACE,
+        get[5],
+        (timesOut ? "nothing unparked a timed out get: " : "the library thread ended it: ")
+            + PROFILING);
   }
 
   @Test

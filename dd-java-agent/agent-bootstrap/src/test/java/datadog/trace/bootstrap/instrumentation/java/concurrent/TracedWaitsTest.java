@@ -50,7 +50,7 @@ class TracedWaitsTest {
   }
 
   @Test
-  void aWakeFromAnotherTraceKeepsTheWaitButLinksNoTask() {
+  void aWakeFromAnotherTraceKeepsTheWaitMarksItOutsideTheTraceAndLinksNoTask() {
     TracedWaits.exit(
         profiling,
         waitOf(3, ROOT, 50),
@@ -64,6 +64,50 @@ class TracedWaitsTest {
             anyLong(),
             org.mockito.ArgumentMatchers.eq(BLOCKER),
             org.mockito.ArgumentMatchers.eq(9L),
+            org.mockito.ArgumentMatchers.eq(3),
+            org.mockito.ArgumentMatchers.eq(ProfilingContextIntegration.UNBLOCKED_OUTSIDE_TRACE));
+  }
+
+  @Test
+  void aWakeFromAnUntracedThreadMarksTheParkOutsideTheTrace() {
+    TracedWaits.exit(
+        profiling, waitOf(3, ROOT, 50), TRACED_WAIT_PARK, BLOCKER, LockSupportHelper.UNTRACED);
+
+    verify(profiling)
+        .recordTracedTaskBlock(
+            org.mockito.ArgumentMatchers.eq(TRACED_WAIT_PARK),
+            anyLong(),
+            org.mockito.ArgumentMatchers.eq(BLOCKER),
+            org.mockito.ArgumentMatchers.eq(0L),
+            org.mockito.ArgumentMatchers.eq(3),
+            org.mockito.ArgumentMatchers.eq(ProfilingContextIntegration.UNBLOCKED_OUTSIDE_TRACE));
+  }
+
+  @Test
+  void aParkNothingUnparkedIsNotMarkedOutsideTheTrace() {
+    TracedWaits.exit(profiling, waitOf(3, ROOT, 50), TRACED_WAIT_PARK, BLOCKER, null);
+
+    verify(profiling)
+        .recordTracedTaskBlock(
+            org.mockito.ArgumentMatchers.eq(TRACED_WAIT_PARK),
+            anyLong(),
+            org.mockito.ArgumentMatchers.eq(BLOCKER),
+            org.mockito.ArgumentMatchers.eq(0L),
+            org.mockito.ArgumentMatchers.eq(3),
+            org.mockito.ArgumentMatchers.eq(0));
+  }
+
+  @Test
+  void onlyAParkCanBeMarkedOutsideTheTrace() {
+    TracedWaits.exit(
+        profiling, waitOf(3, ROOT, 50), TRACED_WAIT_SLEEP, 0L, LockSupportHelper.UNTRACED);
+
+    verify(profiling)
+        .recordTracedTaskBlock(
+            org.mockito.ArgumentMatchers.eq(TRACED_WAIT_SLEEP),
+            anyLong(),
+            org.mockito.ArgumentMatchers.eq(0L),
+            org.mockito.ArgumentMatchers.eq(0L),
             org.mockito.ArgumentMatchers.eq(3),
             org.mockito.ArgumentMatchers.eq(0));
   }
