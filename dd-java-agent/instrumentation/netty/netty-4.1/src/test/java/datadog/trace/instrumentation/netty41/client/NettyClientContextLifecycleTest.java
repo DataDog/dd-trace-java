@@ -9,6 +9,7 @@ import static datadog.trace.instrumentation.netty41.AttributeKeys.HTTP_CLIENT_UP
 import static io.netty.handler.codec.http.HttpResponseStatus.OK;
 import static io.netty.handler.codec.http.HttpResponseStatus.SWITCHING_PROTOCOLS;
 import static io.netty.handler.codec.http.HttpVersion.HTTP_1_1;
+import static io.netty.util.AttributeKey.valueOf;
 import static io.netty.util.ReferenceCountUtil.release;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -319,6 +320,7 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
       completeResponse(channel);
       assertTrue(connect.getDurationNano() > 0);
       channel.pipeline().fireUserEventTriggered(new Object());
+      assertFalse(channel.hasAttr(valueOf("datadog.server.request.contexts")));
       assertSame(parent, channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
       assertEquals("request", channel.attr(CONTEXT_ATTRIBUTE_KEY).get().get(requestKey));
       assertFalse(channel.hasAttr(HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY));
