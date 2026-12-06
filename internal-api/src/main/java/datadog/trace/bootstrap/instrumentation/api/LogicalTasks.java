@@ -296,7 +296,9 @@ public final class LogicalTasks implements LogicalTaskApi {
 
   /**
    * Returns the task the calling thread's current context runs in, or {@code null}: the context
-   * lookup that {@link #mayRunSampledTask} guards.
+   * lookup that {@link #mayRunSampledTask} guards. A context that {@link #isRootFallback} credits
+   * to the root (a stored request context re-attached by a callback) names the task of its trace
+   * that the thread runs below it, when there is one: the callback runs in that task.
    */
   @Nullable
   public static LogicalTask currentTask() {
@@ -304,7 +306,23 @@ public final class LogicalTasks implements LogicalTaskApi {
     if (lookups != null) {
       lookups.incrementAndGet();
     }
-    return taskOf(Context.current());
+    Context context = Context.current();
+    LogicalTask task = taskOf(context);
+    if (task != null && isRootFallback(context, task)) {
+      LogicalTask reattaching = reattachingTask(context, task.trace);
+      if (reattaching != null) {
+        return reattaching;
+      }
+    }
+    return task;
+  }
+
+  /** The task of {@code trace} that the calling thread runs below {@code context}, or null. */
+  @Nullable
+  private static LogicalTask reattachingTask(Context context, LogicalTraceState trace) {
+    LogicalTasks engine = active();
+    ThreadHooks hooks = engine != null ? engine.threadHooks : null;
+    return hooks != null ? hooks.reattachingTask(context, trace) : null;
   }
 
   /**
@@ -518,7 +536,8 @@ public final class LogicalTasks implements LogicalTaskApi {
    * Whether the calling thread running {@code segment} in {@code context} credits it to the root by
    * {@link #taskIn}'s fallback: the root task, reached because {@code context} names no task of its
    * trace, on a thread other than the one that started the root span. The root's own thread runs it
-   * without a task key by design. Allocation-free, for the thread that opens a segment.
+   * without a task key by design. Allocation-free, for the thread that opens a segment. A caller
+   * that finds a task of the trace below {@code context} runs the activation in that task instead.
    */
   public static boolean isRootFallback(Context context, LogicalTask segment) {
     LogicalTraceState trace = segment.trace;

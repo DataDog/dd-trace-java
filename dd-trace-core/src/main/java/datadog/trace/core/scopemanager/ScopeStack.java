@@ -179,7 +179,7 @@ final class ScopeStack {
       return;
     }
     ContinuableScope scope = top;
-    LogicalTask task = scope != null ? LogicalTasks.taskOf(scope.context) : null;
+    LogicalTask task = scope != null ? runningTask(scope) : null;
     trackSampledSlot(task != null ? LogicalTasks.currentThreadSlot() : -1);
     LogicalTask segment;
     if (task != null && task.isInline()) {
@@ -230,6 +230,21 @@ final class ScopeStack {
       engine.setCurrentTaskId(taskId);
       profilerTaskId = taskId;
     }
+  }
+
+  /**
+   * Returns the task the top activation {@code scope} runs in. A re-attached keyless request
+   * context runs inside the task below it, so no root-fallback segment splits that task's.
+   */
+  private LogicalTask runningTask(ContinuableScope scope) {
+    LogicalTask task = LogicalTasks.taskOf(scope.context);
+    if (task != null && LogicalTasks.isRootFallback(scope.context, task)) {
+      LogicalTask below = reattachingTask(scope.context, task.trace());
+      if (below != null && below != task) { // below == root: inline under it, still a fallback
+        return below;
+      }
+    }
+    return task;
   }
 
   /**
@@ -388,7 +403,7 @@ final class ScopeStack {
     if (scope == null || scope.context != context) {
       return null;
     }
-    Iterator<ContinuableScope> below = null;
+    Iterator<ContinuableScope> deeper = null; // allocated only below the second activation
     while (scope != null) {
       LogicalTask task = LogicalTasks.taskOf(scope.context);
       if (task == null || task.trace() != trace) {
@@ -397,10 +412,15 @@ final class ScopeStack {
       if (scope.context.get(LogicalTask.CONTEXT_KEY) == task) {
         return scope == top ? null : task.recorded();
       }
-      if (below == null) {
-        below = stack.iterator();
+      if (scope == top) {
+        scope = stack.peek(); // no index on an ArrayDeque: peek reads the parent, no iterator
+      } else {
+        if (deeper == null) {
+          deeper = stack.iterator();
+          deeper.next(); // the parent, already visited
+        }
+        scope = deeper.hasNext() ? deeper.next() : null;
       }
-      scope = below.hasNext() ? below.next() : null;
     }
     return null;
   }

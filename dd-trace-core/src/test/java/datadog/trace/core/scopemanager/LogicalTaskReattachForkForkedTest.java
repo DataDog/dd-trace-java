@@ -80,13 +80,14 @@ class LogicalTaskReattachForkForkedTest extends DDCoreJavaSpecification {
     root.finish();
 
     assertEquals(singletonList((long) WRITER), forkSourcesInto(CHILD), "the writer forked it");
-    assertEquals(2, sink.segmentsOf(WRITER).size(), "the root's segment still splits the task's");
     assertEquals(
-        1,
+        1, sink.segmentsOf(WRITER).size(), "the root's segment no longer splits the task's");
+    assertEquals(
+        0,
         sink.segmentsOf(LogicalTraceState.ROOT_TASK_ID).stream()
             .filter(segment -> EVENT_LOOP.equals(segment.thread))
             .count(),
-        "the re-attached root context keeps its root segment");
+        "the re-attached root context opens no root segment");
     assertEquals(0, sink.segmentsOf(CHILD).size());
   }
 

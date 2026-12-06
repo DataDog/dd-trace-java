@@ -11,6 +11,9 @@ muzzle {
 }
 
 addTestSuiteForDir('latestDepTest', 'test')
+// CPA test: the RxJava instrumentation next to the executor and park instrumentation that a
+// pipeline's tasks and blocking waits run under; kept out of 'test' so the Spock tests stay as is
+addTestSuiteForDir('cpaTest', 'cpaTest')
 
 dependencies {
   compileOnly group: 'org.reactivestreams', name: 'reactive-streams', version: '1.0.0'
@@ -21,5 +24,9 @@ dependencies {
 
   testImplementation group: 'io.reactivex.rxjava2', name: 'rxjava', version: '2.0.5'
   testImplementation group: 'io.opentelemetry.instrumentation', name: 'opentelemetry-instrumentation-annotations', version: '1.28.0'
+
+  cpaTestImplementation project(':dd-java-agent:instrumentation:java:java-concurrent:java-concurrent-1.8')
+  cpaTestImplementation project(':dd-java-agent:instrumentation:datadog:profiling:lock-support')
+
   latestDepTestImplementation group: 'io.reactivex.rxjava2', name: 'rxjava', version: '+'
 }
