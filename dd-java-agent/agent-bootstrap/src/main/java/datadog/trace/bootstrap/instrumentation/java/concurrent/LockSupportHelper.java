@@ -181,7 +181,12 @@ public final class LockSupportHelper {
     AgentSpanContext context = span == null ? null : span.spanContext();
     boolean profiled = context instanceof ProfilerContext;
     long spanId = profiled ? ((ProfilerContext) context).getSpanId() : 0L;
-    UnparkState state = getUnparkState(unparkingState, thread);
+    // without attribution the state only serves a traced park, which counts itself in before it
+    // sets WAITING: a target counted out holds no WAITING park an unpark could end
+    UnparkState state =
+        attributed || TRACED_PARKS.get(slotOf(thread)) != 0
+            ? getUnparkState(unparkingState, thread)
+            : null;
     if (attributed) {
       if (state == null && profiled) {
         state = newUnparkState(unparkingState, thread);

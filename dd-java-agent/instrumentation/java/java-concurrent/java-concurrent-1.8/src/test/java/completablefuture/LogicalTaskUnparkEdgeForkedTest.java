@@ -4,9 +4,11 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_PARK_EDGES;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.COMPLETE;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,6 +26,7 @@ import datadog.trace.core.CoreTracer;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -236,6 +239,81 @@ class LogicalTaskUnparkEdgeForkedTest extends AbstractInstrumentationTest {
       return;
     }
     fail("no handoff under a millisecond in " + MAX_HANDOFF_ATTEMPTS + " attempts");
+  }
+
+  @Test
+  void parkUnparkedByAThreadThatEntersTheTraceJustBeforeGetsTheEdgeFromItsTask() throws Exception {
+    AtomicBoolean woken = new AtomicBoolean();
+    AtomicReference<Thread> reader = new AtomicReference<>();
+    underRoot(() -> {
+      // typed Object: test class signatures must not name bootstrap classes
+      Object root = activeSpan();
+      Future<?> read = executor.submit(() -> parkUntil(woken, reader));
+      awaitWaiting(reader);
+      Thread feeder =
+          new Thread(
+              () -> {
+                // the root's task runs on this thread only inside the scope, around the unpark
+                try (ContextScope ignored = activateSpan((AgentSpan) root)) {
+                  woken.set(true);
+                  LockSupport.unpark(reader.get());
+                }
+              },
+              "enters-then-unparks");
+      feeder.start();
+      read.get();
+      feeder.join();
+    });
+
+    assertEquals(1, count(PROFILING.edgesInto(2), edge(ROOT, 2)), PROFILING.toString());
+  }
+
+  @Test
+  void parkUnparkedByAThreadThatEntersTheTraceJustAfterGetsNoEdge() throws Exception {
+    AtomicBoolean woken = new AtomicBoolean();
+    AtomicReference<Thread> reader = new AtomicReference<>();
+    underRoot(() -> {
+      // typed Object: test class signatures must not name bootstrap classes
+      Object root = activeSpan();
+      CountDownLatch woke = new CountDownLatch(1);
+      Future<?> read =
+          executor.submit(() -> {
+            parkUntil(woken, reader);
+            woke.countDown();
+          });
+      awaitWaiting(reader);
+      Thread feeder =
+          new Thread(
+              () -> {
+                woken.set(true);
+                LockSupport.unpark(reader.get()); // this thread runs no task yet
+                try {
+                  assertTrue(woke.await(10, SECONDS), "the reader left its park");
+                } catch (InterruptedException e) {
+                  Thread.currentThread().interrupt();
+                }
+                try (ContextScope ignored = activateSpan((AgentSpan) root)) {
+                  sleep(1);
+                }
+              },
+              "unparks-then-enters");
+      feeder.start();
+      read.get();
+      feeder.join();
+    });
+
+    // the root's wait on the reader's future still gets its own edge: only the reader's park has
+    // none
+    for (List<Long> edge : PROFILING.edgesInto(2)) {
+      assertTrue(edge.get(2) != COMPLETE, "no wake edge into the reader: " + PROFILING);
+    }
+  }
+
+  private static void parkUntil(AtomicBoolean woken, AtomicReference<Thread> reader) {
+    reader.set(Thread.currentThread());
+    while (!woken.get()) {
+      LockSupport.park(woken);
+    }
   }
 
   private void underRoot(Body body) throws Exception {

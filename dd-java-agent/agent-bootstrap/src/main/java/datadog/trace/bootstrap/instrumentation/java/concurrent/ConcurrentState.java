@@ -9,6 +9,7 @@ import datadog.context.ContextScope;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTask;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import javax.annotation.Nullable;
 import org.slf4j.Logger;
@@ -84,7 +85,12 @@ public final class ConcurrentState {
       K key,
       ContextScope scope,
       Throwable throwable) {
-    final ConcurrentState state = contextStore.get(key);
+    closeScope(contextStore.get(key), scope, throwable);
+  }
+
+  /** Like {@link #closeScope(ContextStore, Object, ContextScope, Throwable)} on a fetched state. */
+  public static void closeScope(
+      @Nullable ConcurrentState state, ContextScope scope, Throwable throwable) {
     if (scope != null) {
       scope.close();
       return;
@@ -101,11 +107,69 @@ public final class ConcurrentState {
 
   public static <K> void cancelAndClearContinuation(
       ContextStore<K, ConcurrentState> contextStore, K key) {
-    final ConcurrentState state = contextStore.get(key);
-    if (state == null) {
-      return;
+    cancelAndClearContinuation(contextStore.get(key));
+  }
+
+  /** Like {@link #cancelAndClearContinuation(ContextStore, Object)} on a fetched state. */
+  public static void cancelAndClearContinuation(@Nullable ConcurrentState state) {
+    if (state != null) {
+      state.cancelAndClearContinuation();
     }
-    state.cancelAndClearContinuation();
+  }
+
+  /**
+   * Records a stage built under a CPA task (its continuation carries one): names the task after
+   * {@code callback} and makes it the producer of {@code dependent}. A stage built on completed
+   * inputs ({@code immediate}) is dispatched now; any other is stamped when {@code tryFire}
+   * dispatches it, or stays unknown when it runs inline.
+   */
+  public static void recordLogicalStage(
+      ConcurrentState state,
+      ContextStore<CompletableFuture, LogicalFutureState> futures,
+      CompletableFuture<?> dependent,
+      Object completion,
+      Object callback,
+      boolean immediate) {
+    state.describeLogicalTask(callback);
+    int taskId = state.logicalTaskId();
+    if (taskId != 0) {
+      if (!immediate) {
+        state.deferLogicalTaskReadiness();
+      }
+      LogicalFutureState.recordStage(futures, dependent, taskId, completion);
+    }
+  }
+
+  /**
+   * Records a callback-less stage ({@code allOf}, {@code anyOf}, {@code thenCompose} relays) built
+   * under a CPA task: not a task of its own, so it runs under its parent; a relay also makes {@code
+   * dependent} complete with {@code source}.
+   */
+  public static void recordLogicalRelay(
+      ConcurrentState state,
+      ContextStore<CompletableFuture, LogicalFutureState> futures,
+      boolean relay,
+      CompletableFuture<?> dependent,
+      CompletableFuture<?> source) {
+    state.inlineLogicalTask();
+    if (relay && LogicalTasks.hasLiveTraces()) {
+      LogicalFutureState.recordRelay(futures, dependent, source);
+    }
+  }
+
+  /**
+   * Activates a fired stage that carries a CPA task: the call dispatches the task to its executor,
+   * or claims it, without running it ({@code hadExecutor}, {@code wasClaimed}, or inputs still
+   * {@code pending}), or runs it.
+   */
+  @Nullable
+  public static ContextScope activateLogicalStage(
+      ConcurrentState state, boolean hadExecutor, boolean wasClaimed, boolean pending) {
+    if (hadExecutor || wasClaimed || pending) {
+      // this call cannot run the callback, at most claim it and hand it to its executor
+      return state.activateForDispatch(hadExecutor && !wasClaimed && !pending);
+    }
+    return state.activateAndContinueContinuation();
   }
 
   /** Names the CPA task of the captured continuation after the callback it will run. */

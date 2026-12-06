@@ -23,8 +23,11 @@ import datadog.trace.test.junit.utils.config.WithConfig;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -145,6 +148,88 @@ class VirtualThreadUnparkEdgeForkedTest extends AbstractInstrumentationTest {
           "no wake edge into the reader: " + PROFILING.edges());
     }
     assertTrue(PROFILING.segmentsOf(2) >= 2, "the park still unmounted the thread");
+  }
+
+  @Test
+  void virtualThreadUnparkedByAThreadThatEntersTheTraceJustBeforeGetsTheEdgeFromItsTask()
+      throws Exception {
+    AtomicBoolean woken = new AtomicBoolean();
+    AgentSpan root = startSpan("test", "root.op");
+    // typed Object: test class signatures must not name bootstrap classes
+    Object rootRef = root;
+    try (ContextScope ignored = activateSpan(root)) {
+      Thread reader = Thread.ofVirtual().name("cpa-reader").start(() -> parkUntil(woken));
+      awaitWaiting(reader);
+      Thread feeder =
+          new Thread(
+              () -> {
+                // the root's task runs on this platform thread only inside the scope
+                try (ContextScope inTrace = activateSpan((AgentSpan) rootRef)) {
+                  woken.set(true);
+                  LockSupport.unpark(reader);
+                }
+              },
+              "enters-then-unparks");
+      feeder.start();
+      assertTrue(reader.join(Duration.ofSeconds(10)), "reader did not finish");
+      feeder.join();
+    }
+    root.finish();
+
+    assertEquals(
+        1,
+        count(PROFILING.edges(), 1, 2, LogicalTaskSink.COMPLETE),
+        "root (1) -> reader (2) once: " + PROFILING.edges());
+  }
+
+  @Test
+  void virtualThreadUnparkedByAThreadThatEntersTheTraceJustAfterGetsNoEdge() throws Exception {
+    AtomicBoolean woken = new AtomicBoolean();
+    CountDownLatch woke = new CountDownLatch(1);
+    AgentSpan root = startSpan("test", "root.op");
+    // typed Object: test class signatures must not name bootstrap classes
+    Object rootRef = root;
+    try (ContextScope ignored = activateSpan(root)) {
+      Thread reader =
+          Thread.ofVirtual()
+              .name("cpa-reader")
+              .start(() -> {
+                parkUntil(woken);
+                woke.countDown();
+              });
+      awaitWaiting(reader);
+      Thread feeder =
+          new Thread(
+              () -> {
+                woken.set(true);
+                LockSupport.unpark(reader); // this thread runs no task yet
+                try {
+                  assertTrue(woke.await(10, TimeUnit.SECONDS), "the reader left its park");
+                } catch (InterruptedException e) {
+                  Thread.currentThread().interrupt();
+                }
+                try (ContextScope inTrace = activateSpan((AgentSpan) rootRef)) {
+                  sleep(1);
+                }
+              },
+              "unparks-then-enters");
+      feeder.start();
+      assertTrue(reader.join(Duration.ofSeconds(10)), "reader did not finish");
+      feeder.join();
+    }
+    root.finish();
+
+    for (List<Long> edge : PROFILING.edges()) {
+      assertTrue(
+          edge.get(1) != 2 || edge.get(2) == LogicalTaskSink.FORK,
+          "no wake edge into the reader: " + PROFILING.edges());
+    }
+  }
+
+  private static void parkUntil(AtomicBoolean woken) {
+    while (!woken.get()) {
+      LockSupport.park(woken);
+    }
   }
 
   private static void take(LinkedBlockingQueue<String> queue) {
