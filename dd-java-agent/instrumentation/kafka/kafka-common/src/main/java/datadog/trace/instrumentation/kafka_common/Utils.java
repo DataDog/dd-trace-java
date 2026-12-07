@@ -53,8 +53,6 @@ public final class Utils {
    * Uses the record's baggage when present, otherwise retaining the caller's baggage.
    *
    * <p>Record baggage replaces the caller's baggage as a whole, matching trace-context precedence.
-   * When forwarding reused headers, update or remove the record's {@code baggage} header to
-   * propagate caller changes.
    */
   public static Context withExtractedBaggage(Context context, Context extracted) {
     Baggage baggage = Baggage.fromContext(extracted);

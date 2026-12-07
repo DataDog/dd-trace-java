@@ -286,6 +286,7 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
     }
     assertEquals(HEADER, header(record));
     assertNull(record.headers().lastHeader("traceparent"));
+    assertEquals(TIME_IN_QUEUE_ENABLED, record.headers().lastHeader(KAFKA_PRODUCED_KEY) != null);
   }
 
   private static void injectRecordContext(ProducerRecord<String, String> record) {

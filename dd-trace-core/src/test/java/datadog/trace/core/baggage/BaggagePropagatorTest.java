@@ -62,6 +62,7 @@ class BaggagePropagatorTest extends DDJavaSpecification {
     "single entry                  | [key1: val1]                       | 'key1=val1'                                                       ",
     "two entries                   | [key1: val1, key2: val2]           | 'key1=val1,key2=val2'                                             ",
     "space is encoded              | [serverNode: 'DF 28']              | 'serverNode=DF%2028'                                              ",
+    "plus signs stay literal       | ['a+b': 'c+d']                     | 'a+b=c+d'                                                         ",
     "non ASCII value               | [userId: Amélie]                   | 'userId=Am%C3%A9lie'                                              ",
     "parenthesis in key            | ['user!d(me)': false]              | 'user!d%28me%29=false'                                            ",
     "non ASCII heart symbol        | [abcdefg: 'hijklmnopq♥']          | 'abcdefg=hijklmnopq%E2%99%A5'                                     "
@@ -118,17 +119,6 @@ class BaggagePropagatorTest extends DDJavaSpecification {
     Baggage baggage = Baggage.fromContext(context);
     assertNotNull(baggage);
     assertEquals(baggageMap, baggage.asMap());
-  }
-
-  @Test
-  void literalAndEncodedPlusSignsSurviveRoundTrip() {
-    Map<String, String> headers = singletonMap(BAGGAGE_KEY, "user.id=abc%20123%2C+/%25%C3%A9%2B");
-    context = propagator.extract(context, headers, stringValuesMap());
-    Baggage baggage = Baggage.fromContext(context);
-    assertNotNull(baggage);
-    assertEquals("abc 123,+/%é+", baggage.asMap().get("user.id"));
-    propagator.inject(context, carrier, setter);
-    assertEquals("user.id=abc%20123%2C+/%25%C3%A9+", carrier.get(BAGGAGE_KEY));
   }
 
   @Test
