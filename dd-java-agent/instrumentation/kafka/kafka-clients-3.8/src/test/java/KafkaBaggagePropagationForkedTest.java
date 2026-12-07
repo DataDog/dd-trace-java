@@ -244,7 +244,8 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
       }
     }
     assertEquals(HEADER, header(record));
-    assertEquals(TIME_IN_QUEUE_ENABLED, record.headers().lastHeader(KAFKA_PRODUCED_KEY) != null);
+    assertEquals(
+        withSpan && TIME_IN_QUEUE_ENABLED, record.headers().lastHeader(KAFKA_PRODUCED_KEY) != null);
   }
 
   @Test

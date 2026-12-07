@@ -88,7 +88,7 @@ public class ProducerContextPropagationAdvice {
         dsmPropagator.inject(span.with(dsmContext), record.headers(), setter);
       }
     }
-    if (TIME_IN_QUEUE_ENABLED) {
+    if (span != null && TIME_IN_QUEUE_ENABLED) {
       setter.injectTimeInQueue(record.headers());
     }
   }

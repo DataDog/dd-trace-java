@@ -292,10 +292,10 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
           dsmPropagator.inject(span.with(dsmContext), record.headers(), setter);
         }
       }
-      if (TIME_IN_QUEUE_ENABLED) {
-        setter.injectTimeInQueue(record.headers());
-      }
       if (span != null) {
+        if (TIME_IN_QUEUE_ENABLED) {
+          setter.injectTimeInQueue(record.headers());
+        }
         AgentTracer.get()
             .getDataStreamsMonitoring()
             .trackTransaction(
