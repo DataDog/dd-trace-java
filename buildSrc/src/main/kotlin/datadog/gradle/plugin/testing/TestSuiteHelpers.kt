@@ -75,7 +75,7 @@ internal class TestSuiteHelpers(private val project: Project) {
         extendsFrom(parentConfiguration.get())
       }
       if (isForkedSuite) {
-        val nonForkedName = testSuiteName.replaceFirst("Forked", "")
+        val nonForkedName = testSuiteName.removeSuffix("ForkedTest") + "Test"
         val nonForkedConfiguration = configurations.maybeCreate("$nonForkedName$suffix")
         configuration.configure {
           extendsFrom(nonForkedConfiguration)
