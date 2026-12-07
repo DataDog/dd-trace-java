@@ -627,6 +627,12 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
       throw new IllegalStateException("Invalid status: " + status.getClass());
     }
     LogStatus logStatus = (LogStatus) status;
+    if (!singleProbe && probeBudget != null && !probeBudget.hasCapacity()) {
+      // several probes on the same method skip the per-probe isReadyToCapture check: skip
+      // condition, template and capture expressions evaluation here once the budget is exhausted
+      skipExhaustedBudget(logStatus, methodLocation);
+      return;
+    }
     if (!hasCondition()) {
       if (singleProbe) {
         // sampling was already done in isReadyToCapture so we assume that if we are executing the
@@ -652,6 +658,17 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     }
     processMsgTemplate(context, logStatus);
     processCaptureExpressions(context, logStatus);
+  }
+
+  private void skipExhaustedBudget(LogStatus logStatus, MethodLocation methodLocation) {
+    logStatus.setSampled(false);
+    logStatus.setCondition(false);
+    // record the skip once per hit; in an active debug session the status is sent regardless of
+    // sampling, so the skip is recorded by the budget check at commit instead
+    if (MethodLocation.isSame(methodLocation, evaluateAt)
+        && !logStatus.getDebugSessionStatus().isActive()) {
+      DebuggerAgent.getSink().skipSnapshot(id, BUDGET_EXCEEDED);
+    }
   }
 
   private void processMsgTemplate(CapturedContext context, LogStatus logStatus) {

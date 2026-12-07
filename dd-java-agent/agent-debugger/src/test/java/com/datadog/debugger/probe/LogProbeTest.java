@@ -935,6 +935,48 @@ public class LogProbeTest {
   }
 
   @Test
+  public void multiProbeEvaluationSkipsExhaustedBudget() {
+    DebuggerSink sink = spy(new DebuggerSink(getConfig(), mock(ProbeStatusSink.class)));
+    DebuggerAgentHelper.injectSink(sink);
+    ProbeCondition condition = mock(ProbeCondition.class);
+    when(condition.execute(any(), any())).thenReturn(true);
+    LogProbe exhausted =
+        createLog("exhausted")
+            .evaluateAt(MethodLocation.EXIT)
+            .when(condition)
+            .budget(1, "TOTAL")
+            .build();
+    assertTrue(exhausted.probeBudget.tryAcquire());
+    Assertions.assertFalse(exhausted.probeBudget.tryAcquire());
+    LogProbe other =
+        createLog("other")
+            .probeId(ProbeId.newId())
+            .evaluateAt(MethodLocation.EXIT)
+            .when(condition)
+            .build();
+    CapturedContext context = new CapturedContext();
+    LogStatus exhaustedEntry = new LogStatus(exhausted);
+    LogStatus exhaustedExit = new LogStatus(exhausted);
+    LogStatus otherExit = new LogStatus(other);
+
+    // multi-probe instrumentation: singleProbe == false, isReadyToCapture was not called
+    exhausted.evaluate(context, exhaustedEntry, MethodLocation.ENTRY, false);
+    exhausted.evaluate(context, exhaustedExit, MethodLocation.EXIT, false);
+    other.evaluate(context, otherExit, MethodLocation.EXIT, false);
+
+    // the exhausted probe neither evaluates its condition nor its template
+    verify(condition, times(1)).execute(any(), any());
+    Assertions.assertFalse(exhaustedEntry.shouldSend());
+    Assertions.assertFalse(exhaustedExit.shouldSend());
+    assertNull(exhaustedExit.getMessage());
+    // the skip is recorded once per hit, at the evaluation location
+    verify(sink, times(1)).skipSnapshot(PROBE_ID.getId(), BUDGET_EXCEEDED);
+    // the other probe on the same method is unaffected
+    assertTrue(otherExit.shouldSend());
+    assertEquals("other", otherExit.getMessage());
+  }
+
+  @Test
   public void evaluateConditionTimeoutRecordsSkipAndConditionErrors() {
     DebuggerSink sink = spy(new DebuggerSink(getConfig(), mock(ProbeStatusSink.class)));
     DebuggerAgentHelper.injectSink(sink);
