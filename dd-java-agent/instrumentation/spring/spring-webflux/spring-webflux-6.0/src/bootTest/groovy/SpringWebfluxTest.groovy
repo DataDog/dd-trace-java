@@ -8,6 +8,7 @@ import static datadog.trace.agent.test.base.HttpServerTest.websocketReceiveSpan
 import static datadog.trace.agent.test.base.HttpServerTest.websocketSendSpan
 import static datadog.trace.api.appsec.route.NormalizedRouteHelper.NORMALIZED_ROUTE_TAG
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ANNOTATION_ASYNC
+import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_MESSAGE_RECEIVE_TIME
 
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.agent.test.asserts.TraceAssert
@@ -800,7 +801,7 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
       }
       trace(2) {
         sortSpansByStart()
-        websocketReceiveSpan(it, handshake, msgType, size, chunks)
+        websocketReceiveSpan(it, handshake, msgType, size, chunks, [(WEBSOCKET_MESSAGE_RECEIVE_TIME): Number])
         websocketSendSpan(it, handshake, msgType, size, chunks)
       }
       trace(1) {
