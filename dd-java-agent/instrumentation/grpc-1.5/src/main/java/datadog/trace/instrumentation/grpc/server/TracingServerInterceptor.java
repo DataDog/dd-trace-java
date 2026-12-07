@@ -56,10 +56,15 @@ public class TracingServerInterceptor implements ServerInterceptor {
   public static final TracingServerInterceptor INSTANCE = new TracingServerInterceptor();
   private static final Set<String> IGNORED_METHODS = Config.get().getGrpcIgnoredInboundMethods();
 
-  private TracingServerInterceptor() {}
+  protected TracingServerInterceptor() {}
 
   protected static AgentTracer.TracerAPI tracer() {
     return AgentTracer.get();
+  }
+
+  /** Allows a transport to supply its own call completion policy. */
+  protected CallCompletion newCallCompletion(AgentSpan span) {
+    return null;
   }
 
   @Override
@@ -93,6 +98,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
 
     DECORATE.afterStart(span);
     DECORATE.onCall(span, call);
+    final CallCompletion completion = newCallCompletion(span);
 
     final Context context = parentContext.with(span);
     final ServerCall.Listener<ReqT> result;
@@ -100,48 +106,48 @@ public class TracingServerInterceptor implements ServerInterceptor {
       // Wrap the server call so that we can decorate the span
       // with the resulting status
       final TracingServerCall<ReqT, RespT> tracingServerCall =
-          new TracingServerCall<>(context, call);
+          new TracingServerCall<>(context, call, completion);
       // call other interceptors
       result = next.startCall(tracingServerCall, headers);
     } catch (final Throwable e) {
-      if (span.phasedFinish()) {
-        DECORATE.onError(span, e);
-        DECORATE.beforeFinish(span);
-        callIGCallbackRequestEnded(span);
-        span.publish();
-      }
+      finishSpan(span, completion, span, e);
       throw e;
     }
 
     // This ensures the server implementation can see the span in scope
-    return new TracingServerCallListener<>(context, result);
+    return new TracingServerCallListener<>(context, result, completion);
   }
 
   static final class TracingServerCall<ReqT, RespT>
       extends ForwardingServerCall.SimpleForwardingServerCall<ReqT, RespT> {
     final AgentSpan span;
     private final Context context;
+    private final CallCompletion completion;
 
-    TracingServerCall(final Context context, final ServerCall<ReqT, RespT> delegate) {
+    TracingServerCall(
+        final Context context,
+        final ServerCall<ReqT, RespT> delegate,
+        final CallCompletion completion) {
       super(delegate);
       this.span = fromContext(context);
       this.context = context;
+      this.completion = completion;
     }
 
     @Override
     public void close(final Status status, final Metadata trailers) {
-      DECORATE.onClose(span, status);
+      if (completion == null) {
+        DECORATE.onClose(span, status);
+      } else {
+        completion.onClose(status);
+      }
       try (final ContextScope scope = context.attach()) {
         delegate().close(status, trailers);
       } catch (final Throwable e) {
-        DECORATE.onError(span, e);
+        onError(span, completion, e);
         throw e;
       } finally {
-        if (span.phasedFinish()) {
-          DECORATE.beforeFinish(span);
-          callIGCallbackRequestEnded(span);
-          span.publish();
-        }
+        finishSpan(span, completion);
       }
     }
   }
@@ -150,11 +156,16 @@ public class TracingServerInterceptor implements ServerInterceptor {
       extends ForwardingServerCallListener.SimpleForwardingServerCallListener<ReqT> {
     private final AgentSpan span;
     private final Context context;
+    private final CallCompletion completion;
 
-    TracingServerCallListener(final Context context, final ServerCall.Listener<ReqT> delegate) {
+    TracingServerCallListener(
+        final Context context,
+        final ServerCall.Listener<ReqT> delegate,
+        final CallCompletion completion) {
       super(delegate);
       this.span = fromContext(context);
       this.context = context;
+      this.completion = completion;
     }
 
     @Override
@@ -168,12 +179,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
         delegate().onMessage(message);
       } catch (final Throwable e) {
         // I'm not convinced we should actually be finishing the span here...
-        if (span.phasedFinish()) {
-          DECORATE.onError(msgSpan, e);
-          DECORATE.beforeFinish(span);
-          callIGCallbackRequestEnded(span);
-          span.publish();
-        }
+        finishSpan(span, completion, msgSpan, e);
         throw e;
       } finally {
         DECORATE.beforeFinish(msgSpan);
@@ -186,12 +192,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
       try (final ContextScope scope = context.attach()) {
         delegate().onHalfClose();
       } catch (final Throwable e) {
-        if (span.phasedFinish()) {
-          DECORATE.onError(span, e);
-          DECORATE.beforeFinish(span);
-          callIGCallbackRequestEnded(span);
-          span.publish();
-        }
+        finishSpan(span, completion, span, e);
         throw e;
       }
     }
@@ -199,21 +200,22 @@ public class TracingServerInterceptor implements ServerInterceptor {
     @Override
     public void onCancel() {
       // Finishes span.
+      if (completion != null) {
+        completion.onCancel();
+      }
       try (final ContextScope scope = context.attach()) {
         delegate().onCancel();
-        span.setTag("canceled", true);
+        if (completion == null) {
+          span.setTag("canceled", true);
+        }
       } catch (CancellationException e) {
         // No need to report an exception or mark as error that it was canceled.
         throw e;
       } catch (final Throwable e) {
-        DECORATE.onError(span, e);
+        onError(span, completion, e);
         throw e;
       } finally {
-        if (span.phasedFinish()) {
-          DECORATE.beforeFinish(span);
-          callIGCallbackRequestEnded(span);
-          span.publish();
-        }
+        finishSpan(span, completion);
       }
     }
 
@@ -223,18 +225,14 @@ public class TracingServerInterceptor implements ServerInterceptor {
       try (final ContextScope scope = context.attach()) {
         delegate().onComplete();
       } catch (final Throwable e) {
-        DECORATE.onError(span, e);
+        onError(span, completion, e);
         throw e;
       } finally {
         /**
          * grpc has quite a few states that can finish the span. rather than track down the correct
          * combination of them to exclusively finish the span, use phasedFinish.
          */
-        if (span.phasedFinish()) {
-          DECORATE.beforeFinish(span);
-          callIGCallbackRequestEnded(span);
-          span.publish();
-        }
+        finishSpan(span, completion);
       }
     }
 
@@ -243,14 +241,59 @@ public class TracingServerInterceptor implements ServerInterceptor {
       try (final ContextScope scope = context.attach()) {
         delegate().onReady();
       } catch (final Throwable e) {
-        if (span.phasedFinish()) {
-          DECORATE.onError(span, e);
-          DECORATE.beforeFinish(span);
-          callIGCallbackRequestEnded(span);
-          span.publish();
-        }
+        finishSpan(span, completion, span, e);
         throw e;
       }
+    }
+  }
+
+  private static void onError(AgentSpan span, CallCompletion completion, Throwable error) {
+    if (completion == null) {
+      DECORATE.onError(span, error);
+    } else {
+      completion.onError(error);
+    }
+  }
+
+  private static void finishSpan(AgentSpan span, CallCompletion completion) {
+    finishSpan(span, completion, null, null);
+  }
+
+  private static void finishSpan(
+      AgentSpan span, CallCompletion completion, AgentSpan errorSpan, Throwable error) {
+    if (completion != null) {
+      completion.finish(errorSpan, error);
+    } else if (span.phasedFinish()) {
+      if (error != null) {
+        DECORATE.onError(errorSpan, error);
+      }
+      publishSpan(span);
+    }
+  }
+
+  private static void publishSpan(AgentSpan span) {
+    DECORATE.beforeFinish(span);
+    callIGCallbackRequestEnded(span);
+    span.publish();
+  }
+
+  protected abstract static class CallCompletion {
+    protected final AgentSpan span;
+
+    protected CallCompletion(AgentSpan span) {
+      this.span = span;
+    }
+
+    protected abstract void onClose(Status status);
+
+    protected abstract void onError(Throwable error);
+
+    protected abstract void onCancel();
+
+    protected abstract void finish(AgentSpan errorSpan, Throwable error);
+
+    protected final void publishSpan() {
+      TracingServerInterceptor.publishSpan(span);
     }
   }
 
