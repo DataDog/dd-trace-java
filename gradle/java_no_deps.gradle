@@ -7,9 +7,8 @@ import org.gradle.api.services.BuildServiceParameters
 import java.nio.file.Files
 import java.nio.file.LinkOption
 
-apply plugin: 'dd-trace-java.configure-tests'
 apply plugin: 'java-library'
-apply plugin: 'dd-trace-java.test-jvm-constraints'
+apply plugin: 'dd-trace-java.configure-tests'
 apply plugin: 'dd-trace-java.conventions.forbidden-apis'
 apply plugin: 'dd-trace-java.conventions.spotbugs'
 

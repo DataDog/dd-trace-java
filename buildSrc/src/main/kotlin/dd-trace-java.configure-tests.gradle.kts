@@ -20,12 +20,12 @@ plugins {
   id("dd-trace-java.modifiable-config")
 }
 
+pluginManager.apply("dd-trace-java.test-jvm-constraints")
+
 private val testSuiteHelpers = configureTestSuiteHelpers()
 
-// The forked task inherits the default suite's JVM constraints.
-pluginManager.withPlugin("dd-trace-java.test-jvm-constraints") {
-  testSuiteHelpers.addForkedTestTask(SourceSet.TEST_SOURCE_SET_NAME)
-}
+// Every project gets a forked test task for its default 'test' source set.
+testSuiteHelpers.addForkedTestTask(SourceSet.TEST_SOURCE_SET_NAME)
 
 // Need concrete implementation of BuildService in Kotlin
 abstract class ForkedTestLimit : BuildService<BuildServiceParameters.None>

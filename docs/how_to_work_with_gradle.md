@@ -763,8 +763,8 @@ provides helpers to create test suites with configuration inheritance:
 | `addTestSuiteForDir('name', 'dir')`                    | Creates `name` test suite extending `test`, sources in `src/dir/`              |
 | `addTestSuiteExtendingForDir('name', 'parent', 'dir')` | Creates `name` test suite extending `parent` test suite, sources in `src/dir/` |
 
-The convention registers `forkedTest` for the default `test` suite. Each helper also registers a forked task
-for its suite by default. The task runs the suite's
+The test convention applies the JVM constraints plugin and registers `forkedTest` for the default `test`
+suite. Each helper also registers a forked task for its suite by default. The task runs the suite's
 `*ForkedTest` classes, each in its own JVM, reusing the suite's compiled classes and runtime classpath. The task is
 named after the suite with its `Test` suffix replaced by `ForkedTest`, and it uses the suite's Java launcher and
 test JVM constraints.
