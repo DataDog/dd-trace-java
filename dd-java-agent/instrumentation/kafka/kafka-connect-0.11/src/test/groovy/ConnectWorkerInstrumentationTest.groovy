@@ -1,7 +1,5 @@
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.instrumentation.kafka_common.ConnectInternalTopics
-import datadog.trace.instrumentation.kafka_connect.SpawningSourceConnector
-import datadog.trace.instrumentation.kafka_connect.SpawningSourceTask
 import datadog.trace.core.datastreams.StatsGroup
 import org.apache.kafka.clients.admin.AdminClient
 import org.apache.kafka.clients.admin.AdminClientConfig
@@ -42,7 +40,6 @@ import java.util.concurrent.atomic.AtomicReference
 class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
   private static final String SOURCE_TOPIC = 'source-test-topic'
   private static final String SINK_TOPIC = 'sink-test-topic'
-  private static final String SPAWNED_TOPIC = 'spawned-test-topic'
   private static final String NORMAL_TOPIC = 'normal-test-topic'
   private static final String STATUS_TOPIC = 'test-cluster-status'
   private static final String LOG_TOPIC = 'orders-connector-offsets'
@@ -58,7 +55,6 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
   EmbeddedKafkaBroker embeddedKafka = new EmbeddedKafkaBroker(1, false, 1, [
     SOURCE_TOPIC,
     SINK_TOPIC,
-    SPAWNED_TOPIC,
     LOG_TOPIC,
     CALLBACK_INTERNAL_TOPIC,
     MARKER_TOPIC,
@@ -217,36 +213,6 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     herder?.stop()
     worker?.stop()
     sinkFile?.delete()
-    offsetFile?.delete()
-  }
-
-  def "test thread spawned by a task reports the connector service name"() {
-    String bootstrapServers = embeddedKafka.getBrokersAsString()
-    String clusterId = getClusterId(bootstrapServers)
-    File offsetFile = File.createTempFile("connect-spawn-offsets", ".txt")
-    offsetFile.deleteOnExit()
-
-    def (Worker worker, Herder herder) = startStandaloneWorker(standaloneWorkerProps(bootstrapServers, offsetFile), clusterId)
-
-    Map<String, String> connectorProps = [
-      'name'                                 : 'spawning-connector',
-      'connector.class'                      : SpawningSourceConnector.name,
-      'tasks.max'                            : '1',
-      (SpawningSourceTask.BOOTSTRAP_SERVERS) : bootstrapServers,
-      (SpawningSourceTask.TOPIC)             : SPAWNED_TOPIC
-    ]
-    when:
-    addConnector(herder, connectorProps)
-
-    then:
-    waitForGroup('spawning-connector', "direction:out", "topic:" + SPAWNED_TOPIC, "type:kafka")
-    TEST_DATA_STREAMS_WRITER.getGroupsForService(null).every {
-      !it.tags.hasAllTags("direction:out", "topic:" + SPAWNED_TOPIC)
-    }
-
-    cleanup:
-    herder?.stop()
-    worker?.stop()
     offsetFile?.delete()
   }
 

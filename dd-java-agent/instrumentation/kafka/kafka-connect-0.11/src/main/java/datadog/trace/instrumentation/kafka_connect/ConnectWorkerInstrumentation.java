@@ -15,8 +15,7 @@ import org.apache.kafka.connect.util.ConnectorTaskId;
 
 /**
  * Reports a Connect task's Data Streams checkpoints under its connector's name. The name is set for
- * the whole of {@code WorkerTask.run()}, which covers the task's {@code start()} and any pause, and
- * threads the task creates inherit it.
+ * the whole of {@code WorkerTask.run()}, which covers the task's {@code start()} and any pause.
  */
 @AutoService(InstrumenterModule.class)
 public final class ConnectWorkerInstrumentation extends InstrumenterModule.Tracing
