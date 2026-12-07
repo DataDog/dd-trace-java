@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.spark
 
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS
+import static datadog.trace.bootstrap.instrumentation.api.AgentSpanLink.SAMPLED_FLAG
 
 import datadog.environment.JavaVirtualMachine
 import datadog.trace.agent.test.InstrumentationSpecification
@@ -86,6 +87,7 @@ class AbstractSparkStructuredStreamingTest extends InstrumentationSpecification 
     injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS, dedicated.toString())
     injectSysConfig(DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, experimental.toString())
     def sparkSession = createSparkSession("Sample Streaming Application", openLineage)
+    def externalContext = batchWork ? OpenlineageParentContext.from(sparkSession.sparkContext().getConf()).get() : null
 
     def inputStream = memoryStream(sparkSession)
     def query = generateTestStreamingComputation(inputStream.toDS())
@@ -110,6 +112,9 @@ class AbstractSparkStructuredStreamingTest extends InstrumentationSpecification 
             operationName "spark.application"
             spanType "spark"
             parent()
+            links({
+              link(externalContext.traceId, externalContext.spanId, SAMPLED_FLAG)
+            })
           }
           span {
             operationName "spark.job"

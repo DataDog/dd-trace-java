@@ -283,8 +283,7 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     OpenlineageParentContext external =
         OpenlineageParentContext.from(spark.sparkContext().getConf())
             .orElseThrow(AssertionError::new);
-    DDTraceId forwardedTraceId =
-        AbstractDatadogSparkListener.listener.getTraceIdForOpenLineage();
+    DDTraceId forwardedTraceId = AbstractDatadogSparkListener.listener.getTraceIdForOpenLineage();
     TestSparkComputation.generateTestSparkComputation(spark);
     stopCurrentSession();
 
