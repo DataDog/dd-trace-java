@@ -98,8 +98,8 @@ abstract class NativeGrpcTest extends GrpcTest {
             "request.type" "example.Helloworld\$Request"
             "response.type" "example.Helloworld\$Response"
             "status.description" { it == null || String}
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             peerServiceFrom(Tags.RPC_SERVICE)
             defaultTags()
@@ -122,8 +122,8 @@ abstract class NativeGrpcTest extends GrpcTest {
             "$InstrumentationTags.GRPC_STATUS_CODE" status.code.value()
             "status.description"  { it == null || String}
             errorTags error.class, error.message
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags(true)
           }

@@ -8,6 +8,7 @@ import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
+import datadog.trace.agent.tooling.muzzle.Reference;
 import datadog.trace.instrumentation.grpc.server.TracingServerInterceptor;
 import io.grpc.ServerInterceptors;
 import io.grpc.ServerServiceDefinition;
@@ -17,12 +18,21 @@ import net.bytebuddy.asm.Advice;
 public final class VertxGrpcIoServerInstrumentation extends InstrumenterModule.Tracing
     implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
   public VertxGrpcIoServerInstrumentation() {
-    super("grpc", "grpc-server");
+    super("vertx-grpcio-server", "vertx", "grpc", "grpc-server");
   }
 
   @Override
   public String instrumentedType() {
     return "io.vertx.grpcio.server.impl.GrpcIoServiceBridgeImpl";
+  }
+
+  @Override
+  public Reference[] additionalMuzzleReferences() {
+    return new Reference[] {
+      new Reference.Builder(instrumentedType())
+          .withMethod(new String[0], 0, "<init>", "V", "Lio/grpc/ServerServiceDefinition;")
+          .build()
+    };
   }
 
   @Override
