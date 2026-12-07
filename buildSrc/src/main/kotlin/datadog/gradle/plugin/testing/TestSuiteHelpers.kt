@@ -85,7 +85,6 @@ internal class TestSuiteHelpers(private val project: Project) {
 
     val sourceSet = project.extensions.getByType<SourceSetContainer>().named(testSuiteName)
     project.tasks.register<Jar>("${testSuiteName}Jar") {
-      dependsOn(project.tasks.named("${testSuiteName}Classes"))
       from(sourceSet.map { it.output })
       archiveClassifier.set(testSuiteName)
     }
