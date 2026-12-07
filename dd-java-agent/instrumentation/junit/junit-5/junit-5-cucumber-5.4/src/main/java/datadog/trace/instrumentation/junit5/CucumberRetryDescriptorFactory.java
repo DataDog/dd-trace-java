@@ -90,6 +90,7 @@ public final class CucumberRetryDescriptorFactory implements RetryDescriptorFact
     if (CONSTRUCTOR_5_4 != null) {
       return METHOD_HANDLES.invoke(CONSTRUCTOR_5_4, newId, name, source, pickle);
     }
+    // No known constructor matches this Cucumber version.
     return null;
   }
 
