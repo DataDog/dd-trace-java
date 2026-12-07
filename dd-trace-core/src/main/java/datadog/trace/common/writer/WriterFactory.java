@@ -41,22 +41,16 @@ public class WriterFactory {
   private static final Logger log = LoggerFactory.getLogger(WriterFactory.class);
 
   /**
-   * The span budget for writers made from this configuration: the configured limit, or unlimited
-   * when the configured prioritization doesn't use one. Made before the writer, so health metrics
-   * can be built with it.
+   * A new span budget for one writer, registered with health metrics: the configured limit, or
+   * unlimited when {@code prioritization} doesn't use one. Each writer gets its own, so with
+   * several writers a stalled one can't fill the budget of a healthy one; the trace objects are
+   * shared between their queues, so the spans held stay bounded by one budget's worth per writer.
    */
-  public static SpanBudget spanBudget(final Config config) {
-    return prioritization(config).spanBudget(config.getTraceWriterSpanBudget());
-  }
-
-  /**
-   * The OTLP writer always uses {@link Prioritization#FAST_LANE}, which counts traces against a
-   * budget even when the configured prioritization doesn't, so it then gets its own.
-   */
-  private static SpanBudget otlpSpanBudget(final Config config, final SpanBudget spanBudget) {
-    return prioritization(config).usesSpanBudget()
-        ? spanBudget
-        : FAST_LANE.spanBudget(config.getTraceWriterSpanBudget());
+  static SpanBudget spanBudget(
+      final Prioritization prioritization, final Config config, final HealthMetrics healthMetrics) {
+    SpanBudget budget = prioritization.spanBudget(config.getTraceWriterSpanBudget());
+    healthMetrics.onSpanBudget(budget);
+    return budget;
   }
 
   private static Prioritization prioritization(final Config config) {
@@ -68,16 +62,9 @@ public class WriterFactory {
       final SharedCommunicationObjects commObjects,
       final Sampler sampler,
       final SingleSpanSampler singleSpanSampler,
-      final HealthMetrics healthMetrics,
-      final SpanBudget spanBudget) {
+      final HealthMetrics healthMetrics) {
     return createWriter(
-        config,
-        commObjects,
-        sampler,
-        singleSpanSampler,
-        healthMetrics,
-        spanBudget,
-        config.getWriterType());
+        config, commObjects, sampler, singleSpanSampler, healthMetrics, config.getWriterType());
   }
 
   @SuppressForbidden
@@ -87,7 +74,6 @@ public class WriterFactory {
       final Sampler sampler,
       final SingleSpanSampler singleSpanSampler,
       final HealthMetrics healthMetrics,
-      final SpanBudget spanBudget,
       String configuredType) {
 
     int flushIntervalMilliseconds = Math.round(config.getTraceFlushIntervalSeconds() * 1000);
@@ -101,13 +87,7 @@ public class WriterFactory {
           Strings.replace(configuredType, TRACE_STRUCTURE_WRITER_TYPE, ""));
     } else if (configuredType.startsWith(MULTI_WRITER_TYPE)) {
       return new MultiWriter(
-          config,
-          commObjects,
-          sampler,
-          singleSpanSampler,
-          healthMetrics,
-          spanBudget,
-          configuredType);
+          config, commObjects, sampler, singleSpanSampler, healthMetrics, configuredType);
     } else if (OTLP_WRITER_TYPE.equals(configuredType)) {
       return OtlpWriter.builder()
           .endpoint(config.getOtlpTracesEndpoint())
@@ -117,7 +97,8 @@ public class WriterFactory {
           .timeoutMillis(config.getOtlpTracesTimeout())
           .spanSamplingRules(singleSpanSampler)
           .healthMetrics(healthMetrics)
-          .spanBudget(otlpSpanBudget(config, spanBudget))
+          // OTLP always uses FAST_LANE, so it has a budget whatever the configured prioritization
+          .spanBudget(spanBudget(FAST_LANE, config, healthMetrics))
           .flushIntervalMilliseconds(flushIntervalMilliseconds)
           .build();
     }
@@ -151,7 +132,7 @@ public class WriterFactory {
       TraceProcessingWorker worker =
           new TraceProcessingWorker(
               1024,
-              spanBudget,
+              spanBudget(prioritization, config, healthMetrics),
               healthMetrics,
               dispatcher,
               DroppingPolicy.DISABLED,
@@ -193,7 +174,7 @@ public class WriterFactory {
               .addTrack(trackType, remoteApi)
               .prioritization(prioritization)
               .healthMetrics(healthMetrics)
-              .spanBudget(spanBudget)
+              .spanBudget(spanBudget(prioritization, config, healthMetrics))
               .monitoring(commObjects.monitoring)
               .singleSpanSampler(singleSpanSampler)
               .alwaysFlush(isServerlessDefault)
@@ -258,7 +239,7 @@ public class WriterFactory {
               .droppingPolicy(droppingPolicy)
               .prioritization(prioritization)
               .healthMetrics(healthMetrics)
-              .spanBudget(spanBudget)
+              .spanBudget(spanBudget(prioritization, config, healthMetrics))
               .monitoring(commObjects.monitoring)
               .alwaysFlush(alwaysFlush)
               .spanSamplingRules(singleSpanSampler)

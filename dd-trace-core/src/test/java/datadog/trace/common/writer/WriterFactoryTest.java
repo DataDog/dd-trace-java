@@ -10,6 +10,7 @@ import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -127,13 +128,7 @@ class WriterFactoryTest extends DDJavaSpecification {
 
     Writer writer =
         WriterFactory.createWriter(
-            config,
-            sharedComm,
-            sampler,
-            null,
-            HealthMetrics.NO_OP,
-            SpanBudget.unlimited(),
-            configuredType);
+            config, sharedComm, sampler, null, HealthMetrics.NO_OP, configuredType);
 
     List<Class<?>> expectedApiClasses =
         expectedApiClass != null ? singletonList(expectedApiClass) : null;
@@ -213,13 +208,7 @@ class WriterFactoryTest extends DDJavaSpecification {
 
     Writer writer =
         WriterFactory.createWriter(
-            config,
-            sharedComm,
-            sampler,
-            null,
-            HealthMetrics.NO_OP,
-            SpanBudget.unlimited(),
-            configuredType);
+            config, sharedComm, sampler, null, HealthMetrics.NO_OP, configuredType);
     List<Class<?>> llmObsApiClasses =
         ((RemoteWriter) writer)
             .getApis().stream()
@@ -267,8 +256,7 @@ class WriterFactoryTest extends DDJavaSpecification {
 
     // OTLP branch in WriterFactory does not consult sharedComm or sampler, so nulls are safe here.
     Writer writer =
-        WriterFactory.createWriter(
-            config, null, null, null, HealthMetrics.NO_OP, SpanBudget.unlimited(), "OtlpWriter");
+        WriterFactory.createWriter(config, null, null, null, HealthMetrics.NO_OP, "OtlpWriter");
     Object sender = readField(writer, "sender");
 
     assertEquals(OtlpWriter.class, writer.getClass());
@@ -327,12 +315,7 @@ class WriterFactoryTest extends DDJavaSpecification {
           MetricsAggregatorFactory.createMetricsAggregator(config, comm, HealthMetrics.NO_OP);
       try (Writer writer =
           WriterFactory.createWriter(
-              config,
-              comm,
-              mock(Sampler.class),
-              null,
-              HealthMetrics.NO_OP,
-              SpanBudget.unlimited())) {
+              config, comm, mock(Sampler.class), null, HealthMetrics.NO_OP)) {
         if ("none".equals(statsWriter)) {
           assertInstanceOf(NoOpMetricsAggregator.class, aggregator);
         } else {
@@ -442,13 +425,7 @@ class WriterFactoryTest extends DDJavaSpecification {
     sharedComm.createRemaining(config);
 
     return WriterFactory.createWriter(
-        config,
-        sharedComm,
-        sampler,
-        null,
-        HealthMetrics.NO_OP,
-        SpanBudget.unlimited(),
-        "DDAgentWriter");
+        config, sharedComm, sampler, null, HealthMetrics.NO_OP, "DDAgentWriter");
   }
 
   private static DDAgentApi onlyApi(Writer writer) {
@@ -512,26 +489,59 @@ class WriterFactoryTest extends DDJavaSpecification {
   void testSpanBudgetFollowsConfig(
       Prioritization prioritization, int limit, boolean unlimited, long expectedLimit) {
     Config config = mock(Config.class);
-    //noinspection unchecked
-    doReturn(prioritization)
-        .when(config)
-        .getEnumValue(
-            eq(PRIORITIZATION_TYPE),
-            (Class<Prioritization>) any(Class.class),
-            any(Prioritization.class));
     when(config.getTraceWriterSpanBudget()).thenReturn(limit);
+    HealthMetrics healthMetrics = mock(HealthMetrics.class);
 
-    SpanBudget budget = WriterFactory.spanBudget(config);
+    SpanBudget budget = WriterFactory.spanBudget(prioritization, config, healthMetrics);
 
     assertEquals(unlimited, budget.isUnlimited());
     if (!unlimited) {
       assertEquals(expectedLimit, budget.limit());
     }
+    verify(healthMetrics).onSpanBudget(budget);
   }
 
   @Test
-  void testOtlpWriterKeepsItsSpanBudgetWhenTheConfiguredPrioritizationDoesNotUseOne() {
-    // OTLP always uses FAST_LANE, so ENSURE_TRACE in the config must not take its budget away
+  void testOtlpWriterHasAReportedSpanBudgetWhenTheConfiguredPrioritizationDoesNotUseOne() {
+    // OTLP always uses FAST_LANE, so ENSURE_TRACE in the config must not take its budget away; the
+    // OTLP writer has no health metrics of its own, so the factory reports its budget
+    Config config = otlpConfig();
+    stubPrioritization(config, Prioritization.ENSURE_TRACE);
+    HealthMetrics healthMetrics = mock(HealthMetrics.class);
+
+    OtlpWriter writer =
+        (OtlpWriter)
+            WriterFactory.createWriter(config, null, null, null, healthMetrics, "OtlpWriter");
+
+    SpanBudget otlpBudget = writer.traceProcessingWorker.spanBudget();
+    assertFalse(otlpBudget.isUnlimited());
+    assertEquals(20000, otlpBudget.limit());
+    verify(healthMetrics).onSpanBudget(otlpBudget);
+    writer.close();
+  }
+
+  @Test
+  void testEachWriterOfAMultiWriterHasItsOwnSpanBudget() throws Exception {
+    Config config = otlpConfig();
+    stubPrioritization(config, Prioritization.FAST_LANE);
+
+    MultiWriter writer =
+        (MultiWriter)
+            WriterFactory.createWriter(
+                config, null, null, null, HealthMetrics.NO_OP, "MultiWriter:OtlpWriter,OtlpWriter");
+
+    Writer[] writers = (Writer[]) readField(writer, "writers");
+    SpanBudget stalled = ((OtlpWriter) writers[0]).traceProcessingWorker.spanBudget();
+    SpanBudget healthy = ((OtlpWriter) writers[1]).traceProcessingWorker.spanBudget();
+    assertNotSame(stalled, healthy);
+    // a stalled writer fills its own budget ...
+    while (stalled.tryAdmitKept(800)) {}
+    // ... and the other still admits kept traces
+    assertTrue(healthy.tryAdmitKept(800));
+    writer.close();
+  }
+
+  private static Config otlpConfig() {
     Config config = mock(Config.class);
     when(config.getTraceFlushIntervalSeconds()).thenReturn(1.0f);
     when(config.getOtlpTracesEndpoint()).thenReturn("http://otel-collector:4318/v1/traces");
@@ -540,19 +550,7 @@ class WriterFactoryTest extends DDJavaSpecification {
     when(config.getOtlpTracesCompression()).thenReturn(OtlpConfig.Compression.NONE);
     when(config.getOtlpTracesTimeout()).thenReturn(5000);
     when(config.getTraceWriterSpanBudget()).thenReturn(20000);
-    stubPrioritization(config, Prioritization.ENSURE_TRACE);
-
-    SpanBudget factoryBudget = WriterFactory.spanBudget(config);
-    OtlpWriter writer =
-        (OtlpWriter)
-            WriterFactory.createWriter(
-                config, null, null, null, HealthMetrics.NO_OP, factoryBudget, "OtlpWriter");
-
-    assertTrue(factoryBudget.isUnlimited());
-    SpanBudget otlpBudget = writer.traceProcessingWorker.spanBudget();
-    assertFalse(otlpBudget.isUnlimited());
-    assertEquals(20000, otlpBudget.limit());
-    writer.close();
+    return config;
   }
 
   @SuppressWarnings("unchecked")

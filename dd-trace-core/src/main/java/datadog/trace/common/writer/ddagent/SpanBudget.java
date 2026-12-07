@@ -6,9 +6,10 @@ import java.util.concurrent.atomic.AtomicLongFieldUpdater;
  * Bounds the spans the writer holds between publish and serialization.
  *
  * <p>The writer's queues are bounded by trace count, which says nothing about memory: a stalled
- * agent leaves them full of traces of any size. This budget counts spans instead, shared across
- * every writer queue. A trace's spans are added when it is enqueued, and released once the
- * serializer has consumed the trace, or when the trace is dropped after admission.
+ * agent leaves them full of traces of any size. This budget counts spans instead, across one
+ * writer's queues; each writer has its own, so a stalled writer can't starve another. A trace's
+ * spans are added when it is enqueued, and released once the serializer has consumed the trace, or
+ * when the trace is dropped after admission.
  *
  * <p>Each kind of trace gets its own cutoff, so the least valuable shed first as usage rises:
  *

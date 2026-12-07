@@ -143,15 +143,15 @@ class HealthMetricsTest {
   }
 
   @Test
-  void testReportsSpanLimitOnStartAndUsageOnFlush() throws InterruptedException {
+  void testReportsSpanLimitOnRegistrationAndUsageOnFlush() throws InterruptedException {
     SpanBudget budget = SpanBudget.of(1000);
     assertTrue(budget.tryAdmitKept(300));
-    CountDownLatch latch = new CountDownLatch(3);
+    // one registration gauge, then a flush
+    CountDownLatch latch = new CountDownLatch(2);
     try (TracerHealthMetrics healthMetrics =
-        new TracerHealthMetrics(new Latched(statsD, latch), 100, TimeUnit.MILLISECONDS, budget)) {
-      healthMetrics.onStart(1024);
-      // the limit is constant, so it is reported once, with the queue capacity
-      verify(statsD).gauge("queue.max_length", 1024L);
+        new TracerHealthMetrics(new Latched(statsD, latch), 100, TimeUnit.MILLISECONDS)) {
+      healthMetrics.onSpanBudget(budget);
+      // the limit is constant, so it is reported once, when the writer registers its budget
       verify(statsD).gauge("queue.span_limit", 1000L);
       healthMetrics.start();
       assertTrue(latch.await(10, TimeUnit.SECONDS));
@@ -161,10 +161,29 @@ class HealthMetricsTest {
   }
 
   @Test
+  void testReportsTheSumOfEachWritersSpanBudget() throws InterruptedException {
+    SpanBudget first = SpanBudget.of(1000);
+    SpanBudget second = SpanBudget.of(500);
+    assertTrue(first.tryAdmitKept(300));
+    assertTrue(second.tryAdmitKept(40));
+    // two registration gauges, then a flush
+    CountDownLatch latch = new CountDownLatch(3);
+    try (TracerHealthMetrics healthMetrics =
+        new TracerHealthMetrics(new Latched(statsD, latch), 100, TimeUnit.MILLISECONDS)) {
+      healthMetrics.onSpanBudget(first);
+      healthMetrics.onSpanBudget(second);
+      verify(statsD).gauge("queue.span_limit", 1500L);
+      healthMetrics.start();
+      assertTrue(latch.await(10, TimeUnit.SECONDS));
+    }
+    verify(statsD, atLeastOnce()).gauge("queue.spans", 340L);
+  }
+
+  @Test
   void testUnlimitedSpanBudgetReportsNoSpanGauges() throws InterruptedException {
     try (TracerHealthMetrics healthMetrics =
-        new TracerHealthMetrics(statsD, 100, TimeUnit.MILLISECONDS, SpanBudget.unlimited())) {
-      healthMetrics.onStart(1024);
+        new TracerHealthMetrics(statsD, 100, TimeUnit.MILLISECONDS)) {
+      healthMetrics.onSpanBudget(SpanBudget.unlimited());
       healthMetrics.start();
       Thread.sleep(300);
     }
