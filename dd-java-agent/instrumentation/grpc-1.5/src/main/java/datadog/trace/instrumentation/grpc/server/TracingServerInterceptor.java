@@ -100,7 +100,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
       // Wrap the server call so that we can decorate the span
       // with the resulting status
       final TracingServerCall<ReqT, RespT> tracingServerCall =
-          new TracingServerCall<>(span, context, call);
+          new TracingServerCall<>(context, call);
       // call other interceptors
       result = next.startCall(tracingServerCall, headers);
     } catch (final Throwable e) {
@@ -114,7 +114,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
     }
 
     // This ensures the server implementation can see the span in scope
-    return new TracingServerCallListener<>(span, context, result);
+    return new TracingServerCallListener<>(context, result);
   }
 
   static final class TracingServerCall<ReqT, RespT>
@@ -122,10 +122,9 @@ public class TracingServerInterceptor implements ServerInterceptor {
     final AgentSpan span;
     private final Context context;
 
-    TracingServerCall(
-        final AgentSpan span, final Context context, final ServerCall<ReqT, RespT> delegate) {
+    TracingServerCall(final Context context, final ServerCall<ReqT, RespT> delegate) {
       super(delegate);
-      this.span = span;
+      this.span = fromContext(context);
       this.context = context;
     }
 
@@ -152,10 +151,9 @@ public class TracingServerInterceptor implements ServerInterceptor {
     private final AgentSpan span;
     private final Context context;
 
-    TracingServerCallListener(
-        final AgentSpan span, final Context context, final ServerCall.Listener<ReqT> delegate) {
+    TracingServerCallListener(final Context context, final ServerCall.Listener<ReqT> delegate) {
       super(delegate);
-      this.span = span;
+      this.span = fromContext(context);
       this.context = context;
     }
 
