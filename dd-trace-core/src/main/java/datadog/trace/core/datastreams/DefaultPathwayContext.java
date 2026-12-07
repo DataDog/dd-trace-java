@@ -258,11 +258,11 @@ public class DefaultPathwayContext implements PathwayContext {
   @Nullable
   protected static DefaultPathwayContext decode(
       TimeSource timeSource, String serviceNameOverride, String base64) throws IOException {
-    byte[] base64Bytes = base64.getBytes(UTF_8);
-    if (base64Bytes.length > MAX_ENCODED_LENGTH) {
+    // valid Base64 is ASCII, so checking chars before converting matches the byte limit
+    if (base64.length() > MAX_ENCODED_LENGTH) {
       return null;
     }
-    byte[] bytes = Base64Decoding.decode(base64Bytes);
+    byte[] bytes = Base64Decoding.decode(base64.getBytes(UTF_8));
     if (bytes == null || bytes.length < MIN_DECODED_LENGTH) {
       return null;
     }

@@ -264,7 +264,8 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
 
   @Test
   void ignoresValueOverLengthLimit() throws IOException {
-    String overLimit = repeat('A', DefaultPathwayContext.MAX_ENCODED_LENGTH + 1);
+    // valid Base64 that decodes to a complete context, so only the length guard rejects it
+    String overLimit = repeat('A', DefaultPathwayContext.MAX_ENCODED_LENGTH + 4);
 
     assertNull(DefaultPathwayContext.decode(new ControllableTimeSource(), null, overLimit));
   }
