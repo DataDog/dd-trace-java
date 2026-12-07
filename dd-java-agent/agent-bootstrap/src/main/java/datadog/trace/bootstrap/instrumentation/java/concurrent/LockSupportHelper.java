@@ -9,7 +9,6 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.api.ProfilerContext;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongFieldUpdater;
@@ -86,9 +85,6 @@ public final class LockSupportHelper {
     return states != null ? states : createUnparkingStates();
   }
 
-  @SuppressFBWarnings(
-      value = "USO_UNSAFE_STATIC_METHOD_SYNCHRONIZATION",
-      justification = "Agent-internal class; its lock does not escape to application code")
   private static synchronized WeakMap<Thread, UnparkState> createUnparkingStates() {
     if (unparkingStates == null && !creatingUnparkingStates) {
       creatingUnparkingStates = true;
