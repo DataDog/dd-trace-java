@@ -119,7 +119,8 @@ public class GrpcClientDecorator extends ClientDecorator {
     }
     AgentSpan span = fromContext(context);
     if (span != null && !span.isValid()) {
-      // Use the invalid span alone to suppress caller baggage while preserving any DSM pathway.
+      // Ignored calls activate a black-hole span. Preserve their baggage suppression.
+      // Inject the invalid span alone; DSM context is added separately below.
       context = span;
     }
     if (traceConfig().isDataStreamsEnabled()) {
