@@ -5,6 +5,7 @@ import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.DSM_CONCERN;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.RECORD_QUEUE_TIME_MS;
 import static datadog.trace.instrumentation.jms.MessageExtractAdapter.GETTER;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
@@ -184,7 +185,7 @@ public final class JMSDecorator extends MessagingClientDecorator {
     if (null == message
         || null == destinationName
         || destinationName.isEmpty()
-        || !Config.get().isDataStreamsEnabled()) {
+        || !traceConfig().isDataStreamsEnabled()) {
       return;
     }
     final String tech = messageTechnology(message);
@@ -207,7 +208,7 @@ public final class JMSDecorator extends MessagingClientDecorator {
     if (null == message
         || null == destinationName
         || destinationName.length() == 0
-        || !Config.get().isDataStreamsEnabled()) {
+        || !traceConfig().isDataStreamsEnabled()) {
       return;
     }
     final String tech = messageTechnology(message);

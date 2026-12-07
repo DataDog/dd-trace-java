@@ -257,9 +257,9 @@ public class AgentTracer {
 
     CallbackProvider getUniversalCallbackProvider();
 
-    /** Whether the native Lambda lifecycle is enabled in this build. */
-    default boolean isNativeLambdaTracingEnabled() {
-      return false;
+    /** Prepares Lambda AppSec context and the invocation clock without notifying the extension. */
+    default AgentSpanContext notifyLambdaRequestStart(Object event) {
+      return null;
     }
 
     AgentSpanContext notifyLambdaStart(Object event, String lambdaRequestId);
