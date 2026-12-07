@@ -1075,8 +1075,8 @@ public final class Hashtable {
    * SizeManager} tracks the array, use {@link #resize(SizeManager, Hashtable.Entry[])}.
    *
    * <p>Entries are relinked by their stored {@link Entry#keyHash}. So an array can only be resized
-   * if its entries were inserted and are looked up by that same hash, as {@link D1} and {@link D2}
-   * do. An array whose caller routes entries by some other hash (through {@link
+   * if its entries were inserted and are looked up by that same hash, as {@link D1}, {@link D2} and
+   * {@link LruTable} do. An array whose caller routes entries by some other hash (through {@link
    * #insertHeadEntryFor} or {@link #bucketFor}) must not be resized: after the resize, lookups by
    * that hash would miss the entries that moved.
    *
