@@ -44,6 +44,10 @@ class WeakCipherModuleTest extends IastModuleImplTestBase {
     "TripleDES"                   | _
     "3des/CBC/NoPadding"          | _
     "tripleDes/CBC/NoPadding"     | _
+    " 3DES"                       | _
+    "TripleDES "                  | _
+    "3des /CBC/NoPadding"        | _
+    "tripleDes / CBC / NoPadding" | _
     "PBEWithMD5AndDES"            | _
     "PBEWithMD5AndTripleDES"      | _
     "PBEWithSHA1AndDESede"        | _
@@ -75,6 +79,6 @@ class WeakCipherModuleTest extends IastModuleImplTestBase {
     0 * _
 
     where:
-    algorithm << ["SecureAlgorithm", "3DESOther", "TripleDESOther"]
+    algorithm << ["SecureAlgorithm", "3DESOther", "TripleDESOther", "TripleDES Other"]
   }
 }
