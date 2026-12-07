@@ -225,10 +225,14 @@ public class OtelSpanBuilder implements SpanBuilder {
 
   /**
    * The tag to store attribute {@code key} under, or {@code null} when it depends on the span's
-   * direction and the kind is not set yet.
+   * direction or kind and the kind is not set yet.
    */
   private String tagOf(String key) {
     if (this.direction == DIRECTION_UNKNOWN && KnownTagCodec.isDirectionScoped(key)) {
+      return null;
+    }
+    // A concept's shared OpenTelemetry name (server.port) means a different concept by kind.
+    if (this.spanKind == KnownTagCodec.KIND_UNSET && KnownTagCodec.isKindScoped(key)) {
       return null;
     }
     return attributeTag(key, this.direction, this.spanKind);

@@ -55,7 +55,7 @@ object KnownTagsEmitter {
 
     // A concept's names are shared with other ids, so none of them is in the direction-free lookup:
     // datadogIdOf and openTelemetryIdOf resolve them with the span's kind.
-    val keyOfOrder = reg.tags.filter { !it.concept }.map { it.ddName } // stable emit order
+    val idOfOrder = reg.tags.filter { !it.concept }.map { it.ddName } // stable emit order
     // OpenTelemetry names that denote a different tag depending on the span's direction. idOf
     // ignores direction; directionalIdOf(name, direction) switches on each one's tag per direction.
     val directional = sortedMapOf<String, MutableMap<TagConventions.Direction, String>>()
@@ -186,7 +186,7 @@ object KnownTagsEmitter {
           private static final String[] IDOF_NAMES = {
         """.trimIndent()
       )
-      keyOfOrder.forEach { appendLine("    ${nameC(it)},") }
+      idOfOrder.forEach { appendLine("    ${nameC(it)},") }
       otelByCanonical.forEach { (otel, _) ->
         appendLine("    \"${escape(otel)}\",")
       }
@@ -196,7 +196,7 @@ object KnownTagsEmitter {
           private static final long[] IDOF_VALUES = {
         """.trimIndent()
       )
-      keyOfOrder.forEach { appendLine("    ${idC(it)},") }
+      idOfOrder.forEach { appendLine("    ${idC(it)},") }
       otelByCanonical.forEach { (_, canonical) ->
         appendLine("    ${idC(canonical)},")
       }
@@ -210,11 +210,14 @@ object KnownTagsEmitter {
           private static final long[] IDOF_IDS;
 
           static {
-            StringIndex.Data data = StringIndex.EmbeddingSupport.create(IDOF_NAMES);
+            // Read the arrays once: a static field read inside its own class's initializer is not
+            // cached by the interpreter, which on JDK 21 makes this loop cost tens of ms per JVM start.
+            String[] names = IDOF_NAMES;
+            long[] values = IDOF_VALUES;
+            StringIndex.Data data = StringIndex.EmbeddingSupport.create(names);
             long[] ids = new long[data.names.length];
-            for (int j = 0; j < IDOF_NAMES.length; j++) {
-              ids[StringIndex.EmbeddingSupport.indexOf(data.hashes, data.names, IDOF_NAMES[j])] =
-                  IDOF_VALUES[j];
+            for (int j = 0; j < names.length; j++) {
+              ids[StringIndex.EmbeddingSupport.indexOf(data.hashes, data.names, names[j])] = values[j];
             }
             IDOF_HASHES = data.hashes;
             IDOF_KEYS = data.names;
@@ -237,6 +240,21 @@ object KnownTagsEmitter {
           };
 
           /**
+           * Each tag's id, indexed by serial; slot 0 (no tag) is 0. Lets a store that keeps only the
+           * 16-bit serial recover the full id, flag and slot bits included.
+           */
+          static final long[] IDS_BY_SERIAL = {
+            0L,
+        """.trimIndent()
+      )
+      for (t in reg.tags.sortedBy { it.serial }) {
+        appendLine("    ${idC(t.ddName)},")
+      }
+      appendLine(
+        """
+          };
+
+          /**
            * The registry's name&harr;id tables, as a {@link KnownTagCodec.Resolver}. {@code KnownTagCodec}
            * reads this field from its own holder, so the two classes complete each other: the codec owns
            * the bit layout and the naming policy, this class owns the data. Nothing has to be called first.
@@ -249,6 +267,11 @@ object KnownTagsEmitter {
                 public String nameOf(long tagId) {
                   int serial = KnownTagCodec.serialNum(tagId);
                   return serial < NAMES_BY_SERIAL.length ? NAMES_BY_SERIAL[serial] : null;
+                }
+
+                @Override
+                public long idOf(int serial) {
+                  return IDS_BY_SERIAL[serial];
                 }
         
                 // openTelemetryNameOf: id -> OTel-namespace name on spans of a direction, null when

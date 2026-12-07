@@ -96,14 +96,10 @@ class TagRegistry private constructor(
       val (slots, sharing) = colorSlots(conv)
       val conceptKinds = conv.conceptKinds()
 
-      // One tag per Datadog name, in a stable order (by name) so serials -- and therefore ids -- are
-      // a pure function of the input. A name's declarations per direction merge into its one tag.
+      // One tag per declaration, in a stable order (by name) so serials -- and therefore ids -- are
+      // a pure function of the input. TagConventions already rejects a name declared twice.
       val tags =
-        conv.allDeclaredTags().groupBy { it.ddName }.toSortedMap().values.mapIndexed { i, decls ->
-          val first = decls.first()
-          require(decls.all { it.type == first.type }) {
-            "'${first.ddName}' is declared per direction with different types: ${decls.map { it.type }}"
-          }
+        conv.allDeclaredTags().sortedBy { it.ddName }.mapIndexed { i, first ->
           val serial = FIRST_SERIAL + i
           val isTraceLevel = first.ddName in traceLevel
           val isIntercepted = first.ddName in conv.interceptedNames
@@ -112,7 +108,7 @@ class TagRegistry private constructor(
           Tag(
             first.ddName,
             first.type,
-            strongestRequirement(decls.map { it.required }),
+            first.required,
             serial,
             isTraceLevel,
             isIntercepted,
@@ -227,15 +223,12 @@ class TagRegistry private constructor(
       return slots to sharing
     }
 
-    /**
-     * A tag's renames, as one name for every direction or one name per direction. The rename of a
-     * declaration made per direction applies in that declaration's direction.
-     */
+    /** A tag's renames, as one name for every direction or one name per direction. */
     private fun otelNamesOf(
       ddName: String,
       mappings: List<TagConventions.OtelMapping>,
     ): Pair<String?, Map<TagConventions.Direction, String>> {
-      val everywhere = mappings.filter { (it.direction ?: it.tag.direction) == null }.map { it.otelName }.distinct()
+      val everywhere = mappings.filter { it.direction == null }.map { it.otelName }.distinct()
       require(everywhere.size <= 1) { "'$ddName' has several direction-free OpenTelemetry names: $everywhere" }
       if (everywhere.isNotEmpty()) {
         require(mappings.all { it.otelName == everywhere[0] }) {
@@ -245,7 +238,7 @@ class TagRegistry private constructor(
       }
       val scoped = sortedMapOf<TagConventions.Direction, String>()
       for (m in mappings) {
-        val direction = m.direction ?: m.tag.direction!!
+        val direction = m.direction!!
         val prev = scoped.put(direction, m.otelName)
         require(prev == null || prev == m.otelName) {
           "'$ddName' has two OpenTelemetry names on ${direction.yamlKey} spans: '$prev' and '${m.otelName}'"
@@ -289,11 +282,6 @@ class TagRegistry private constructor(
         }
       }
     }
-
-    private val REQUIREMENT_STRENGTH = listOf("required", "conditional", "recommended", "optional")
-
-    /** The strongest of a name's requirement levels across its declarations per direction. */
-    private fun strongestRequirement(levels: List<String>): String = levels.minBy { REQUIREMENT_STRENGTH.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }
 
     /**
      * Within each direction, a rename must belong to a single tag. A direction-free rename can't
