@@ -39,8 +39,8 @@ final class TypeOutline extends WithName {
   private List<MethodDescription.InDefinedShape> declaredMethods;
 
   /**
-   * Library outline whose members haven't been adapted yet. Most outlines are matched only on name
-   * and hierarchy, so fields, methods, and annotations are adapted on first request.
+   * Library outline whose members haven't been adapted yet. Fields, methods, and annotations are
+   * adapted on first request, so an outline matched only on name and hierarchy never builds them.
    */
   private volatile ClassOutline pendingMembers;
 

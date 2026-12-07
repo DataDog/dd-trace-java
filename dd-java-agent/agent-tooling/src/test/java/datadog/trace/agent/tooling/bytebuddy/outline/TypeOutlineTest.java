@@ -89,7 +89,7 @@ class TypeOutlineTest {
   }
 
   @Test
-  void membersAreAdaptedOnce() throws IOException {
+  void reusesAdaptedListsOnSequentialAccess() throws IOException {
     TypeOutline outline = new TypeOutline(ClassFile.outline(bytecode(Sample.class)));
 
     assertSame(outline.getDeclaredMethods(), outline.getDeclaredMethods());

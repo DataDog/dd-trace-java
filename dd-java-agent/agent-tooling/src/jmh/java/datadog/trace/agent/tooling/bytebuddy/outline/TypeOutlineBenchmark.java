@@ -30,13 +30,19 @@ import org.openjdk.jmh.infra.Blackhole;
  * parsed once in setup, so only the outline adaptation is measured. Each operation is one pass over
  * the whole corpus; setup prints the number of classes.
  *
+ * <p>The two arms are isolated access patterns, the two ends of what an outline can be asked for,
+ * not a model of the agent's mix. In PetClinic most outlined types have all their members adapted.
+ *
  * <ul>
- *   <li>{@code nameOnly}: name and modifiers, which is all most outlines are asked for before the
- *       type is rejected.
+ *   <li>{@code nameOnly}: name and modifiers only, as for a type rejected before its members are
+ *       requested.
  *   <li>{@code withMembers}: the same, then the declared fields, methods and annotations, as when a
  *       type is memoized. Supertypes aren't resolved here: that goes through the type factory and
  *       isn't part of building the outline.
  * </ul>
+ *
+ * <p>Setup registers no annotations of interest, so the annotation lists are empty and {@code
+ * withMembers} measures field and method adaptation only.
  *
  * <p>Results per class (6,412 classes), eager member adaptation before this change vs lazy after
  * it, 3 forks each run alternately, {@code -prof gc}:
