@@ -56,7 +56,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
 
   @AutoCleanup
   @Shared
-  def server = httpServer {
+  def server = httpServer(testServerIdleTimeoutMillis()) {
     handlers {
       prefix("success") {
         handleDistributedRequest()
@@ -113,6 +113,10 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         .sendWithType('application/json', responseBody)
       }
     }
+  }
+
+  protected Long testServerIdleTimeoutMillis() {
+    return null
   }
 
   @AutoCleanup
