@@ -175,6 +175,26 @@ class AdvicesTest extends BaseCallSiteTest {
   }
 
   @Test
+  void anOwnerAndANameFromDifferentCallsAreNotAMatch() {
+    // StringConcatExample references org/slf4j/Logger and calls String.concat, so both strings are
+    // in its constant pool and the pre-check passes; no method reference pairs them, so parsing the
+    // constant pool rejects the class
+    Pointcut loggerConcat =
+        new Pointcut("org/slf4j/Logger", "concat", "(Ljava/lang/String;)Ljava/lang/String;");
+    Advices advices = Advices.fromCallSites(mockCallSites(mock(InvokeAdvice.class), loggerConcat));
+    TypeDescription type = new TypeDescription.ForLoadedType(StringConcatExample.class);
+
+    Advices result =
+        Advices.AdviceIntrospector.ConstantPoolInstrospector.INSTANCE.findAdvices(
+            advices,
+            mock(DynamicType.Builder.class),
+            type,
+            StringConcatExample.class.getClassLoader());
+
+    assertTrue(result.isEmpty());
+  }
+
+  @Test
   void listenersSeeTheConstantPoolOfClassesThatMatchNoAdvice() throws NoSuchMethodException {
     // with a listener, every class's constant pool is still parsed and passed to it, so the
     // sieve's pre-check is not used; StringConcatExample calls nothing from MessageDigest

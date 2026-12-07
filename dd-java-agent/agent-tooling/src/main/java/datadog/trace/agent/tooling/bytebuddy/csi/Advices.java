@@ -11,16 +11,15 @@ import datadog.trace.agent.tooling.csi.InvokeAdvice;
 import datadog.trace.agent.tooling.csi.InvokeDynamicAdvice;
 import datadog.trace.util.Strings;
 import java.lang.reflect.Field;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.dynamic.ClassFileLocator;
 import net.bytebuddy.dynamic.DynamicType;
@@ -59,24 +58,14 @@ public class Advices {
   private final Listener[] listeners;
 
   /**
-   * Looks for every advised owner and method name in a class's constant pool. A class can only call
-   * an advised method if both its owner and its name are there, so a class missing every such pair
-   * can't match, and is rejected without parsing its constant pool.
-   *
-   * <p>Only used when no listener is registered, as with RASP alone; null otherwise. With listeners
-   * (IAST fully enabled), the constant pool is parsed for every class anyway, and IAST advises
-   * methods that nearly every class references (such as {@code StringBuilder.append}), so the
-   * pre-check would add a walk of the constant pool without saving one. Measured on PetClinic, it
-   * halved this introspection with RASP alone and slowed it with IAST. It can help there once the
-   * pre-check and the constant pool parse share one walk.
+   * Rejects classes that can't call any advised method before their constant pool is parsed. Null
+   * when not used: with listeners (IAST fully enabled), the constant pool is parsed for every class
+   * anyway, and IAST advises methods that nearly every class references (such as {@code
+   * StringBuilder.append}), so the pre-check would add a walk of the constant pool without saving
+   * one. Measured on PetClinic, it halved this introspection with RASP alone and slowed it with
+   * IAST. It can help there once the pre-check and the constant pool parse share one walk.
    */
-  private final ConstantPoolSieve sieve;
-
-  /** Sieve ids of each advised (owner, method name) pair, interleaved. */
-  private final int[] pairs;
-
-  /** True when some advised name can't be looked for, so every class may match. */
-  private final boolean alwaysMayMatch;
+  @Nullable private final PreCheck preCheck;
 
   private Advices(
       final Map<String, Map<String, Map<String, CallSiteAdvice>>> advices,
@@ -87,56 +76,72 @@ public class Advices {
     this.helpers = helpers;
     this.introspector = introspector;
     this.listeners = listeners;
-    if (listeners != null && listeners.length > 0) {
-      this.sieve = null; // see the field: no pre-check when listeners parse every class
-      this.pairs = new int[0];
-      this.alwaysMayMatch = true;
-      return;
-    }
-    Set<String> needles = new HashSet<>();
-    for (Map.Entry<String, Map<String, Map<String, CallSiteAdvice>>> owner : advices.entrySet()) {
-      needles.add(owner.getKey());
-      needles.addAll(owner.getValue().keySet());
-    }
-    this.sieve = new ConstantPoolSieve(needles);
-    List<Integer> pairs = new ArrayList<>();
-    boolean always = false;
-    for (Map.Entry<String, Map<String, Map<String, CallSiteAdvice>>> owner : advices.entrySet()) {
-      int ownerId = sieve.id(owner.getKey());
-      for (String method : owner.getValue().keySet()) {
-        int methodId = sieve.id(method);
-        if (ownerId < 0 || methodId < 0) {
-          always = true; // can't be looked for, so treat as present
-        }
-        pairs.add(ownerId);
-        pairs.add(methodId);
-      }
-    }
-    this.alwaysMayMatch = always;
-    this.pairs = new int[pairs.size()];
-    for (int i = 0; i < this.pairs.length; i++) {
-      this.pairs[i] = pairs.get(i);
-    }
+    this.preCheck = listeners != null && listeners.length > 0 ? null : PreCheck.of(advices);
   }
 
   /**
-   * One-sided pre-check: false only if the class file can't call any advised method. Always true
-   * when listeners are registered (see {@link #sieve}), and for a class file the sieve can't walk.
+   * One-sided pre-check: false only if the class file can't call any advised method. True when no
+   * pre-check is used, and for a class file the sieve can't walk.
    */
   boolean mayMatch(byte[] classFile) {
-    if (alwaysMayMatch) {
-      return true;
+    return preCheck == null || preCheck.mayMatch(classFile);
+  }
+
+  /**
+   * Looks for every advised owner and method name in a class's constant pool. A class can only call
+   * an advised method if both its owner and its name are there, so a class missing every such pair
+   * can't match.
+   */
+  private static final class PreCheck {
+    private final ConstantPoolSieve sieve;
+
+    /** Sieve ids of each advised (owner, method name) pair, interleaved. */
+    private final int[] pairs;
+
+    private PreCheck(ConstantPoolSieve sieve, int[] pairs) {
+      this.sieve = sieve;
+      this.pairs = pairs;
     }
-    BitSet present = sieve.newResult();
-    if (!sieve.scan(classFile, present)) {
-      return true;
+
+    /** The pre-check for these advices, or null if some name can't be looked for. */
+    @Nullable
+    static PreCheck of(Map<String, Map<String, Map<String, CallSiteAdvice>>> advices) {
+      Set<String> needles = new HashSet<>();
+      int pairCount = 0;
+      for (Map.Entry<String, Map<String, Map<String, CallSiteAdvice>>> owner : advices.entrySet()) {
+        needles.add(owner.getKey());
+        needles.addAll(owner.getValue().keySet());
+        pairCount += owner.getValue().size();
+      }
+      ConstantPoolSieve sieve = new ConstantPoolSieve(needles);
+      int[] pairs = new int[2 * pairCount];
+      int next = 0;
+      for (Map.Entry<String, Map<String, Map<String, CallSiteAdvice>>> owner : advices.entrySet()) {
+        int ownerId = sieve.id(owner.getKey());
+        for (String method : owner.getValue().keySet()) {
+          int methodId = sieve.id(method);
+          if (ownerId < 0 || methodId < 0) {
+            return null; // can't be looked for, so every class may match
+          }
+          pairs[next++] = ownerId;
+          pairs[next++] = methodId;
+        }
+      }
+      return new PreCheck(sieve, pairs);
     }
-    for (int i = 0; i < pairs.length; i += 2) {
-      if (present.get(pairs[i]) && present.get(pairs[i + 1])) {
+
+    boolean mayMatch(byte[] classFile) {
+      BitSet present = sieve.newResult();
+      if (!sieve.scan(classFile, present)) {
         return true;
       }
+      for (int i = 0; i < pairs.length; i += 2) {
+        if (present.get(pairs[i]) && present.get(pairs[i + 1])) {
+          return true;
+        }
+      }
+      return false;
     }
-    return false;
   }
 
   public static Advices fromCallSites(@Nonnull final CallSites... callSites) {
@@ -340,8 +345,8 @@ public class Advices {
           return advices; // do not do any filtering if we don't have access to the class file
           // buffer
         }
-        if (!advices.mayMatch(classFile)) {
-          return EMPTY; // nothing advised is referenced (checked only when there are no listeners)
+        if (listeners.length == 0 && !advices.mayMatch(classFile)) {
+          return EMPTY; // nothing advised is referenced, and no listener needs the constant pool
         }
         final ConstantPool cp = new ConstantPool(classFile);
         for (final Listener listener : listeners) {
