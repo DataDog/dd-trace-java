@@ -9,6 +9,7 @@ import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.PRODU
 import static datadog.trace.instrumentation.kafka_common.ConnectInternalTopics.isInternal;
 
 import datadog.context.ContextScope;
+import datadog.trace.api.datastreams.DataStreamsServiceName;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -20,6 +21,8 @@ public class KafkaProducerCallback implements Callback {
   private final Callback callback;
   private final AgentSpan parent;
   private final AgentSpan span;
+  // The sender's Data Streams service name: the callback runs on the producer's network thread
+  private final String serviceName;
   private final MetadataState metadataState;
   private String clusterId;
 
@@ -32,6 +35,10 @@ public class KafkaProducerCallback implements Callback {
     this.callback = callback;
     this.parent = parent;
     this.span = span;
+    this.serviceName =
+        traceConfig().isDataStreamsEnabled()
+            ? AgentTracer.get().getDataStreamsMonitoring().getThreadServiceName()
+            : null;
     this.clusterId = clusterId;
     this.metadataState = metadataState;
   }
@@ -53,6 +60,17 @@ public class KafkaProducerCallback implements Callback {
     PRODUCER_DECORATE.onError(span, exception);
     PRODUCER_DECORATE.beforeFinish(span);
     span.finish();
+    if (serviceName == null) {
+      completeAfterSpan(metadata, exception);
+      return;
+    }
+    // Nested sends and backlogs report under the sender's name, as on the sending thread
+    try (ContextScope ignored = DataStreamsServiceName.attach(serviceName)) {
+      completeAfterSpan(metadata, exception);
+    }
+  }
+
+  private void completeAfterSpan(final RecordMetadata metadata, final Exception exception) {
     if (callback != null) {
       if (parent != null) {
         try (final ContextScope scope = activateSpan(parent)) {

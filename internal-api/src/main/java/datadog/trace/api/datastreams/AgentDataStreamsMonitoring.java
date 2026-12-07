@@ -61,7 +61,8 @@ public interface AgentDataStreamsMonitoring
 
   /**
    * setServiceNameOverride is used override service name for all DataStreams payloads produced
-   * within Thread.currentThread()
+   * within Thread.currentThread(). A name in the current context ({@link DataStreamsServiceName})
+   * takes precedence. Threads this thread creates inherit the name, except executor worker threads.
    *
    * @param serviceName new service name to use for DSM checkpoints.
    */

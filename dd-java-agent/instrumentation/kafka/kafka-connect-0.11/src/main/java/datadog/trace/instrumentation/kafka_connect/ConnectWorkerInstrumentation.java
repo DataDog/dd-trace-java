@@ -5,8 +5,10 @@ import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
 
 import com.google.auto.service.AutoService;
+import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
+import datadog.trace.api.datastreams.DataStreamsServiceName;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.instrumentation.kafka_common.ConnectInternalTopics;
 import net.bytebuddy.asm.Advice;
@@ -14,8 +16,15 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.connect.util.ConnectorTaskId;
 
 /**
- * Reports a Connect task's Data Streams checkpoints under its connector's name. The name is set for
- * the whole of {@code WorkerTask.run()}, which covers the task's {@code start()} and any pause.
+ * Reports a Connect task's Data Streams checkpoints under its connector's name, for the whole of
+ * {@code WorkerTask.run()}, which covers the task's {@code start()} and any pause. The name is set
+ * twice:
+ *
+ * <ul>
+ *   <li>in the context, which the executor instrumentation carries with each task the thread
+ *       submits, so pool threads run that work under the connector;
+ *   <li>on the thread, which threads the task creates inherit, such as a sink's commit coordinator.
+ * </ul>
  */
 @AutoService(InstrumenterModule.class)
 public final class ConnectWorkerInstrumentation extends InstrumenterModule.Tracing
@@ -45,13 +54,18 @@ public final class ConnectWorkerInstrumentation extends InstrumenterModule.Traci
   public static class RunAdvice {
 
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static void onEnter(@Advice.FieldValue("id") ConnectorTaskId id) {
+    public static ContextScope onEnter(@Advice.FieldValue("id") ConnectorTaskId id) {
       ConnectInternalTopics.markConnectWorker();
-      AgentTracer.get().getDataStreamsMonitoring().setThreadServiceName(id.connector());
+      String connector = id.connector();
+      AgentTracer.get().getDataStreamsMonitoring().setThreadServiceName(connector);
+      return DataStreamsServiceName.attach(connector);
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
-    public static void onExit() {
+    public static void onExit(@Advice.Enter ContextScope scope) {
+      if (scope != null) {
+        scope.close();
+      }
       AgentTracer.get().getDataStreamsMonitoring().clearThreadServiceName();
     }
 

@@ -1,5 +1,7 @@
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.instrumentation.kafka_common.ConnectInternalTopics
+import datadog.trace.instrumentation.kafka_connect.SpawningSourceConnector
+import datadog.trace.instrumentation.kafka_connect.SpawningSourceTask
 import datadog.trace.core.datastreams.StatsGroup
 import org.apache.kafka.clients.admin.AdminClient
 import org.apache.kafka.clients.admin.AdminClientConfig
@@ -34,6 +36,8 @@ import spock.util.concurrent.PollingConditions
 
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
@@ -46,6 +50,15 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
   private static final String CALLBACK_INTERNAL_TOPIC = 'mm2-offset-syncs.callback.internal'
   private static final String MARKER_TOPIC = 'marker-test-topic'
   private static final String CALLBACK_INPUT_TOPIC = 'callback-input-topic'
+  // Topics a connector's task produces to from other threads, by SpawningSourceTask mode
+  private static final Map<String, String> HANDOFF_TOPICS = [
+    thread    : 'handoff-thread-topic',
+    pool      : 'handoff-pool-a-topic',
+    poolB     : 'handoff-pool-b-topic',
+    prestarted: 'handoff-prestarted-topic',
+    callback  : 'handoff-callback-topic',
+    trigger   : 'handoff-trigger-topic'
+  ]
   // MirrorMaker 2 topics written by task producers, matched by name
   private static final List<String> NAMED_INTERNAL_TOPICS = ['mm2-offset-syncs.source.internal', 'source.checkpoints.internal']
   // Topics that only look internal, so they keep their checkpoints
@@ -59,7 +72,7 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     CALLBACK_INTERNAL_TOPIC,
     MARKER_TOPIC,
     CALLBACK_INPUT_TOPIC
-  ] + NAMED_INTERNAL_TOPICS + KEPT_TOPICS as String[])
+  ] + HANDOFF_TOPICS.values() + NAMED_INTERNAL_TOPICS + KEPT_TOPICS as String[])
 
   def setupSpec() {
     embeddedKafka.afterPropertiesSet() // Initializes the broker
@@ -213,6 +226,67 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     herder?.stop()
     worker?.stop()
     sinkFile?.delete()
+    offsetFile?.delete()
+  }
+
+  def "test work a task hands to other threads reports the connector service name"() {
+    String bootstrapServers = embeddedKafka.getBrokersAsString()
+    String clusterId = getClusterId(bootstrapServers)
+    File offsetFile = File.createTempFile("connect-handoff-offsets", ".txt")
+    offsetFile.deleteOnExit()
+    Properties producerProps = new Properties()
+    producerProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
+    producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringSerializer")
+    producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringSerializer")
+    // Created outside any task, so their network threads and the prestarted pool have no name
+    SpawningSourceTask.sharedProducer = new KafkaProducer<>(producerProps)
+    SpawningSourceTask.callbackProducer = new KafkaProducer<>(producerProps)
+    ThreadPoolExecutor prestarted = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<Runnable>())
+    prestarted.prestartAllCoreThreads()
+    SpawningSourceTask.prestartedPool = prestarted
+    // The callback mode sends from a network thread, which must not wait for metadata
+    SpawningSourceTask.callbackProducer.partitionsFor(HANDOFF_TOPICS.callback)
+    def (Worker worker, Herder herder) = startStandaloneWorker(standaloneWorkerProps(bootstrapServers, offsetFile), clusterId)
+
+    when:
+    addConnector(herder, handoffConnector('thread-connector', 'thread', HANDOFF_TOPICS.thread, bootstrapServers))
+    // The first pool task creates the shared pool's thread, from its connector's task thread
+    addConnector(herder, handoffConnector('pool-a-connector', 'pool', HANDOFF_TOPICS.pool, bootstrapServers))
+    waitForGroup('pool-a-connector', "direction:out", "topic:" + HANDOFF_TOPICS.pool, "type:kafka")
+    addConnector(herder, handoffConnector('pool-b-connector', 'pool', HANDOFF_TOPICS.poolB, bootstrapServers))
+    addConnector(herder, handoffConnector('prestarted-connector', 'prestarted', HANDOFF_TOPICS.prestarted, bootstrapServers))
+    addConnector(herder, handoffConnector('callback-connector', 'callback', HANDOFF_TOPICS.callback, bootstrapServers))
+
+    then:
+    waitForGroup('thread-connector', "direction:out", "topic:" + HANDOFF_TOPICS.thread, "type:kafka")
+    waitForGroup('pool-b-connector', "direction:out", "topic:" + HANDOFF_TOPICS.poolB, "type:kafka")
+    waitForGroup('prestarted-connector', "direction:out", "topic:" + HANDOFF_TOPICS.prestarted, "type:kafka")
+    waitForGroup('callback-connector', "direction:out", "topic:" + HANDOFF_TOPICS.callback, "type:kafka")
+    // and under no other service: not another connector, not the default
+    [
+      thread    : 'thread-connector',
+      pool      : 'pool-a-connector',
+      poolB     : 'pool-b-connector',
+      prestarted: 'prestarted-connector',
+      callback  : 'callback-connector'
+    ].every { mode, connector ->
+      TEST_DATA_STREAMS_WRITER.services.findAll { it != connector }.every { service ->
+        TEST_DATA_STREAMS_WRITER.getGroupsForService(service).every {
+          !it.tags.hasAllTags("direction:out", "topic:" + HANDOFF_TOPICS[mode])
+        }
+      }
+    }
+
+    cleanup:
+    herder?.stop()
+    worker?.stop()
+    SpawningSourceTask.shutdownSharedPool()
+    prestarted?.shutdownNow()
+    SpawningSourceTask.sharedProducer?.close()
+    SpawningSourceTask.callbackProducer?.close()
+    SpawningSourceTask.prestartedPool = null
+    SpawningSourceTask.sharedProducer = null
+    SpawningSourceTask.callbackProducer = null
     offsetFile?.delete()
   }
 
@@ -393,6 +467,18 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
       assert clusterId != null : "Cluster ID is null"
       return clusterId
     }
+  }
+
+  private static Map<String, String> handoffConnector(String name, String mode, String topic, String bootstrapServers) {
+    return [
+      'name'                                 : name,
+      'connector.class'                      : SpawningSourceConnector.name,
+      'tasks.max'                            : '1',
+      (SpawningSourceTask.MODE)              : mode,
+      (SpawningSourceTask.TOPIC)             : topic,
+      (SpawningSourceTask.TRIGGER_TOPIC)     : HANDOFF_TOPICS.trigger,
+      (SpawningSourceTask.BOOTSTRAP_SERVERS) : bootstrapServers
+    ]
   }
 
   /** Starts a standalone worker and herder; returns them as [worker, herder]. */

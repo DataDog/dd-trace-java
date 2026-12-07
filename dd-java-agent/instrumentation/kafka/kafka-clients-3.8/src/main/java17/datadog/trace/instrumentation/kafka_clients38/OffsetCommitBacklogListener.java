@@ -2,7 +2,9 @@ package datadog.trace.instrumentation.kafka_clients38;
 
 import static datadog.trace.instrumentation.kafka_common.ConnectInternalTopics.isInternal;
 
+import datadog.context.ContextScope;
 import datadog.trace.api.datastreams.AgentDataStreamsMonitoring;
+import datadog.trace.api.datastreams.DataStreamsServiceName;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.util.HashMap;
@@ -38,7 +40,13 @@ public final class OffsetCommitBacklogListener implements RequestFutureListener<
         if (switchService) {
           monitoring.setThreadServiceName(serviceName);
         }
-        trackBacklogs();
+        // A name in the context wins over the thread's own, so carry the submitter's there too
+        try (ContextScope ignored =
+            switchService && serviceName != null
+                ? DataStreamsServiceName.attach(serviceName)
+                : null) {
+          trackBacklogs();
+        }
       } finally {
         if (switchService) {
           monitoring.setThreadServiceName(completionServiceName);

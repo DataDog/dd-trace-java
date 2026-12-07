@@ -43,4 +43,6 @@ dependencies {
   testRuntimeOnly project(':dd-java-agent:instrumentation:kafka:kafka-clients-3.8')
   testRuntimeOnly project(':dd-java-agent:instrumentation:kafka:kafka-streams-0.11')
   testRuntimeOnly project(':dd-java-agent:instrumentation:kafka:kafka-streams-1.0')
+  // Carries the context, and with it the connector name, to pool threads
+  testRuntimeOnly project(':dd-java-agent:instrumentation:java:java-concurrent:java-concurrent-1.8')
 }
