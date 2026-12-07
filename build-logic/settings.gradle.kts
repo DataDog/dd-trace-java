@@ -57,6 +57,7 @@ rootProject.name = "build-logic"
 
 include(
   ":conventions",
+  ":memory-footprint",
   ":smoke-test-app",
   ":tag-registry",
 )

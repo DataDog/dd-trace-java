@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1320" viewBox="0 0 1240 1320" role="img" aria-labelledby="title description">
+  <title id="title">How the Java agent footprint capture works</title>
+  <desc id="description">Gradle builds the packaged agent and fixture jars. A capture runner forks matched control and agent JVMs. The catalogue capture walks a bounded graph and uses JOL to size each distinct object. A separate idle diagnostic compares live HPROF dumps before and after marking that graph to investigate probe overhead and unassigned heap.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#62798b"/>
+    </marker>
+    <style>
+      text { font-family: Helvetica, Arial, sans-serif; fill: #142f44; }
+      .title { font-size: 41px; font-weight: 700; }
+      .subtitle { font-size: 21px; fill: #486176; }
+      .heading { font-size: 25px; font-weight: 700; }
+      .step { font-size: 21px; font-weight: 700; }
+      .body { font-size: 18px; fill: #344f63; }
+      .mono { font-family: Menlo, Consolas, monospace; font-size: 17px; fill: #344f63; }
+      .card { fill: #fff; stroke: #b7c8d6; stroke-width: 1.5; }
+      .fixture { fill: #e9f7f5; stroke: #76b2a9; stroke-width: 1.5; }
+      .capture { fill: #edf4fe; stroke: #91afd2; stroke-width: 1.5; }
+      .diagnostic { fill: #fbf2e7; stroke: #c9a675; stroke-width: 1.5; }
+      .divider { stroke: #b7c8d6; stroke-width: 1; }
+      .flow { fill: none; stroke: #62798b; stroke-width: 2; marker-end: url(#arrow); }
+      .output { fill: #16384f; }
+      .on-output { fill: #fff; }
+      .output-body { font-size: 18px; fill: #e4eff7; }
+    </style>
+  </defs>
+  <rect width="1240" height="1320" fill="#f3f7fa"/>
+  <text class="title" x="56" y="67">How the Java agent footprint capture works</text>
+  <text class="subtitle" x="56" y="101">Measure the agent footprint with live object sizing. Investigate leftover idle heap with heap dumps.</text>
+
+  <path class="flow" d="M 332 262 V 283 H 556 V 305"/>
+  <path class="flow" d="M 908 262 V 283 H 684 V 305"/>
+  <path class="flow" d="M 620 409 V 427 H 332 V 449"/>
+  <path class="flow" d="M 620 409 V 427 H 908 V 449"/>
+  <path class="flow" d="M 332 537 V 562"/>
+  <path class="flow" d="M 908 537 V 562"/>
+  <path class="flow" d="M 332 665 V 704"/>
+  <path class="flow" d="M 908 665 V 704"/>
+  <path class="flow" d="M 332 1146 V 1180"/>
+  <path class="flow" d="M 908 1146 V 1180"/>
+
+  <rect class="card" x="56" y="132" width="552" height="130" rx="14"/>
+  <text class="heading" x="80" y="170">Gradle builds the inputs</text>
+  <text class="mono" x="80" y="201">:dd-java-agent:assembleMemoryFootprintCatalogue</text>
+  <text class="body" x="80" y="231">Resolves the packaged agent and module fixture JARs.</text>
+
+  <rect class="fixture" x="632" y="132" width="552" height="130" rx="14"/>
+  <text class="heading" x="656" y="170">Fixture code defines the workload</text>
+  <text class="body" x="656" y="201">Start the library, exercise an operation and hold it in flight.</text>
+  <text class="body" x="656" y="231">Expose live objects and verify that the expected advice ran.</text>
+
+  <rect class="capture" x="286" y="305" width="668" height="104" rx="14"/>
+  <text class="heading" x="310" y="341">Capture runner starts matched JVMs</text>
+  <text class="body" x="310" y="371">Pin the JDK, agent, fixture and probe. Save completed runs</text>
+  <text class="body" x="310" y="395">so the capture can resume across instrumentation selections.</text>
+
+  <rect class="card" x="56" y="449" width="552" height="88" rx="14"/>
+  <text class="heading" x="80" y="484">Control JVM</text>
+  <text class="body" x="80" y="515">Runs the workload and measurement probe alone.</text>
+
+  <rect class="card" x="632" y="449" width="552" height="88" rx="14"/>
+  <text class="heading" x="656" y="484">Agent JVM</text>
+  <text class="body" x="656" y="515">Adds the packaged agent with the selected switches.</text>
+
+  <rect class="capture" x="56" y="562" width="1128" height="103" rx="14"/>
+  <text class="heading" x="80" y="599">Bring both JVMs to the same checkpoint</text>
+  <text class="body" x="80" y="630">Measure startup and warmed idle. Hold a known batch, then release and drain it. Stall the local intake to inspect export state.</text>
+
+  <rect class="capture" x="56" y="704" width="552" height="442" rx="14"/>
+  <text class="heading" x="80" y="746">Catalogue capture with JOL</text>
+  <text class="step" x="80" y="789">Pick the starting objects</text>
+  <text class="body" x="80" y="817">Agent statics, class and loader metadata, thread-locals</text>
+  <text class="body" x="80" y="842">and agent-owned state sampled from held operations.</text>
+  <path class="divider" d="M 80 862 H 584"/>
+  <text class="step" x="80" y="895">Walk the graph and size each object</text>
+  <text class="body" x="80" y="923">HeapGraph follows allowed references. JOL measures</text>
+  <text class="body" x="80" y="948">each object's shallow size. Identity deduplication</text>
+  <text class="body" x="80" y="973">counts shared objects once.</text>
+  <path class="divider" d="M 80 994 H 584"/>
+  <text class="step" x="80" y="1027">Calculate and validate the costs</text>
+  <text class="body" x="80" y="1055">Subtract the matched control. Fit fixed costs, traffic</text>
+  <text class="body" x="80" y="1080">costs and joint adjustments. Check held-out runs.</text>
+  <text class="body" x="80" y="1105">jcmd measures metaspace separately.</text>
+
+  <rect class="diagnostic" x="632" y="704" width="552" height="442" rx="14"/>
+  <text class="heading" x="656" y="746">On-demand idle diagnostic with HPROF</text>
+  <text class="step" x="656" y="789">Dump live heap before the walk</text>
+  <text class="body" x="656" y="817">At warmed idle, HotSpot writes a live heap dump</text>
+  <text class="body" x="656" y="842">in both the control and agent JVMs.</text>
+  <path class="divider" d="M 656 862 H 1160"/>
+  <text class="step" x="656" y="895">Mark the bounded graph and dump again</text>
+  <text class="body" x="656" y="923">Run the same graph walk and record the identities</text>
+  <text class="body" x="656" y="948">it counted. The second dump includes that marker.</text>
+  <text class="body" x="656" y="973">The parser excludes the marker array from totals.</text>
+  <path class="divider" d="M 656 994 H 1160"/>
+  <text class="step" x="656" y="1027">Reconcile counted and unassigned bytes</text>
+  <text class="body" x="656" y="1055">Compare marked and unmarked objects with the control.</text>
+  <text class="body" x="656" y="1080">Inspect nearby referrers for candidate owners. Compare</text>
+  <text class="body" x="656" y="1105">before and after dumps to estimate probe overhead.</text>
+
+  <rect class="output" x="56" y="1180" width="552" height="93" rx="14"/>
+  <text class="heading on-output" x="80" y="1215">catalogue.json</text>
+  <text class="output-body" x="80" y="1245">The browser uses the fitted costs and agent inventory.</text>
+
+  <rect class="card" x="632" y="1180" width="552" height="93" rx="14"/>
+  <text class="heading" x="656" y="1215">idle-ownership.json</text>
+  <text class="body" x="656" y="1245">Residual heap, candidate owners and probe overhead.</text>
+</svg>

@@ -1,5 +1,6 @@
 plugins {
   id 'dd-trace-java.module.instrumentation'
+  id 'dd-trace-java.memory-footprint-fixture'
 }
 
 muzzle {
@@ -54,7 +55,13 @@ tasks.withType(GroovyCompile).configureEach {
   configureCompiler(it, JavaVersion.VERSION_17)
 }
 
+memoryFootprintFixture {
+  integrationIds.add('kafka')
+}
+
 dependencies {
+  memoryFootprintCompileOnly 'org.apache.kafka:kafka-clients:3.8.1'
+
   components.all {
     if (id.group == 'org.apache.kafka') {
       belongsTo("org.apache.kafka:kafka-virtual-platform:${id.version}")

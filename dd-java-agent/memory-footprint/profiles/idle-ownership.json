@@ -1,0 +1,6 @@
+{
+  "profile": "servlet-jdbc",
+  "outputDirectory": "dd-java-agent/memory-footprint/runs/idle-diagnostic",
+  "idleHeapDump": true,
+  "selections": [-1, 7]
+}
