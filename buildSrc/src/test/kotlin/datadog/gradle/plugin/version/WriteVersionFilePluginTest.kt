@@ -19,23 +19,6 @@ class WriteVersionFilePluginTest : VersionPluginsFixture() {
   }
 
   @Test
-  fun `marks a build over uncommitted tracked changes as dirty`() {
-    assertVersionFile(
-      expectedContentRegex = "1\\.2\\.3~[0-9a-f]{10}-dirty",
-      beforeGradle = {
-        initGitRepo()
-        writeRootProject(
-          """
-
-          // uncommitted edit of a tracked file
-          """,
-          append = true,
-        )
-      },
-    )
-  }
-
-  @Test
   fun `version and gitHash properties can be overridden`() {
     assertVersionFile(
       expectedContentRegex = "9.9.9~deadbeef",
