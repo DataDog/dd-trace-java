@@ -82,7 +82,7 @@ public class ChannelFutureListenerInstrumentation extends InstrumenterModule.Tra
         return null;
       }
       final Throwable cause = future.cause();
-      if (cause == null) {
+      if (cause == null || !future.channel().hasAttr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)) {
         return null;
       }
       final Channel channel = future.channel();

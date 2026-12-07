@@ -221,6 +221,16 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   }
 
   @Override
+  public boolean recordsExports() {
+    for (HealthMetrics delegate : delegates) {
+      if (delegate.recordsExports()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @Override
   public void onExportStart(final OtelExporterId exporter, final long itemCount) {
     for (HealthMetrics delegate : delegates) {
       delegate.onExportStart(exporter, itemCount);
