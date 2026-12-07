@@ -33,8 +33,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p>It also gates the identifiable evaluation telemetry hooks on the {@code
  * dd_evaluation_telemetry_opt_out} context parameter, deciding once per evaluation for all of them.
- * If reading that parameter throws at the final stage, those hooks are skipped and the others still
- * run, as they did when each identifiable telemetry hook was gated separately.
+ * If reading that parameter throws while the decision is captured, those hooks are skipped and the
+ * others still run, as they did when each identifiable telemetry hook was gated separately.
  */
 final class CompositeProviderHook implements Hook<Object> {
   private static final Logger log = LoggerFactory.getLogger(CompositeProviderHook.class);
@@ -122,7 +122,7 @@ final class CompositeProviderHook implements Hook<Object> {
     if (this.optOutEnabled) {
       // Provider before hooks see the merged context, including application before hooks.
       // Hook data belongs to this evaluation, including nested and concurrent calls.
-      context.getHookData().set(OPT_OUT_DECISION, isOptedOut(context.getCtx()));
+      captureOptOutDecision(context);
     }
     return Optional.empty();
   }
@@ -133,7 +133,7 @@ final class CompositeProviderHook implements Hook<Object> {
     // A failing application before hook can prevent our before hook from running. Preserve its
     // decision before application error hooks can change the context.
     if (this.optOutEnabled && context.getHookData().get(OPT_OUT_DECISION) == null) {
-      context.getHookData().set(OPT_OUT_DECISION, isOptedOut(context.getCtx()));
+      captureOptOutDecision(context);
     }
   }
 
@@ -142,12 +142,12 @@ final class CompositeProviderHook implements Hook<Object> {
       final HookContext<Object> context,
       final FlagEvaluationDetails<Object> details,
       final Map<String, Object> hints) {
-    final boolean optedOut = this.optOutEnabled && optedOutAtFinal(context);
-    // Make the final effective decision available to always-running aggregate telemetry hooks so
-    // they can avoid trace-correlated exemplars without re-reading a mutable evaluation context.
-    if (this.optOutEnabled) {
-      context.getHookData().set(OPT_OUT_DECISION, optedOut);
+    // In normal evaluations before (or error when before was skipped) has already captured this.
+    // Capture here only for SDK paths that invoke finally without either earlier stage.
+    if (this.optOutEnabled && context.getHookData().get(OPT_OUT_DECISION) == null) {
+      captureOptOutDecision(context);
     }
+    final boolean optedOut = this.optOutEnabled && optedOutDecision(context);
     final Hook<Object>[] hooks = this.hooks;
     for (int i = 0; i < hooks.length; i++) {
       final Hook<Object> hook = hooks[i];
@@ -168,19 +168,13 @@ final class CompositeProviderHook implements Hook<Object> {
     return context != null && Boolean.TRUE.equals(context.getHookData().get(OPT_OUT_DECISION));
   }
 
-  /**
-   * Whether this evaluation opted out of telemetry, as decided before or recomputed now. The lookup
-   * runs ahead of every hook, so a context that throws on it must not stop the exposure and debug
-   * hooks: the failure is logged and only telemetry is skipped.
-   */
-  private boolean optedOutAtFinal(final HookContext<Object> context) {
-    if (Boolean.TRUE.equals(context.getHookData().get(OPT_OUT_DECISION))) {
-      return true;
-    }
+  /** Captures the decision once; a failed lookup opts out without failing flag evaluation. */
+  private void captureOptOutDecision(final HookContext<Object> context) {
+    boolean optedOut = true;
     try {
-      return isOptedOut(context.getCtx());
+      optedOut = isOptedOut(context.getCtx());
     } catch (final Exception e) {
-      // A context that throws here can throw on every evaluation, so warn once, then log at debug.
+      // A context that throws can do so on every evaluation, so warn once, then log at debug.
       if (this.warnedOptOutLookup.compareAndSet(false, true)) {
         log.warn(
             "Could not read the {} context parameter; skipping evaluation telemetry for this"
@@ -190,8 +184,8 @@ final class CompositeProviderHook implements Hook<Object> {
       } else {
         log.debug("Could not read the {} context parameter", OPT_OUT_PARAMETER, e);
       }
-      return true;
     }
+    context.getHookData().set(OPT_OUT_DECISION, optedOut);
   }
 
   private static boolean isOptedOut(final EvaluationContext context) {

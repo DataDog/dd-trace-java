@@ -456,7 +456,7 @@ class EvaluationTelemetryOptOutTest {
   }
 
   @Test
-  void optingOutInAnAfterHookStopsTelemetryBeforeEmission() throws Exception {
+  void optingOutInAnAfterHookCannotChangeTheEvaluationDecision() throws Exception {
     start();
     final MutableContext invocationContext = new MutableContext("subject-1").add(PARAMETER, false);
     this.api.addHooks(
@@ -476,9 +476,9 @@ class EvaluationTelemetryOptOutTest {
     }
 
     assertNull(details.getErrorCode());
-    assertTelemetryCounts(0);
-    assertEquals(0, this.ambientContextMetrics.get());
-    assertEquals(1, this.rootContextMetrics.get());
+    assertTelemetryCounts(1);
+    assertEquals(1, this.ambientContextMetrics.get());
+    assertEquals(0, this.rootContextMetrics.get());
     assertEquals(1, this.exposures.size());
   }
 

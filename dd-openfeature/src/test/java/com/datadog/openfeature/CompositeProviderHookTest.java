@@ -162,6 +162,22 @@ class CompositeProviderHookTest {
 
   @Test
   @SuppressWarnings("unchecked")
+  void keepsANotOptedOutDecisionTakenBeforeTheContextChanges() {
+    final Hook composite = optOutComposite();
+    final HookData data = new DefaultHookData();
+
+    composite.before(hookContext(new MutableContext("user-1"), data), emptyMap());
+    // An application hook adds the parameter after the provider's before hook has run.
+    final MutableContext changed = new MutableContext("user-1");
+    changed.add(CompositeProviderHook.OPT_OUT_PARAMETER, true);
+    final HookContext<Object> later = hookContext(changed, data);
+    finallyAfter(composite, later);
+    assertEquals(asList("telemetry", "exposure"), this.calls);
+    assertEquals(false, CompositeProviderHook.optedOutDecision(later));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
   void decidesAtTheErrorStageWhenTheBeforeStageDidNotRun() {
     final Hook composite = optOutComposite();
     final MutableContext context = new MutableContext("user-1");
@@ -173,15 +189,15 @@ class CompositeProviderHookTest {
     assertEquals(asList("exposure"), this.calls);
   }
 
-  /**
-   * The opt-out lookup runs ahead of every hook at the final stage, so a context that throws on it
-   * must skip only telemetry: exposures and debug logging still run.
-   */
+  /** A failed lookup must skip only telemetry: exposures and debug logging still run. */
   @Test
+  @SuppressWarnings("unchecked")
   void aThrowingOptOutLookupSkipsTelemetryButNotTheOtherHooks() {
     final Hook composite = optOutComposite();
+    final HookContext<Object> context = hookContext(throwingContext());
 
-    assertDoesNotThrow(() -> finallyAfter(composite, hookContext(throwingContext())));
+    assertDoesNotThrow(() -> composite.before(context, emptyMap()));
+    assertDoesNotThrow(() -> finallyAfter(composite, context));
     assertEquals(asList("exposure"), this.calls);
   }
 
