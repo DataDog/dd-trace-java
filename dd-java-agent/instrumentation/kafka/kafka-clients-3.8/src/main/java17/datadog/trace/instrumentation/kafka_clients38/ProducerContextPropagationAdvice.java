@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
+import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.api.datastreams.DataStreamsContext.fromTagsWithoutCheckpoint;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
@@ -11,7 +12,6 @@ import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.ro
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.TIME_IN_QUEUE_ENABLED;
 import static datadog.trace.instrumentation.kafka_common.StreamingContext.STREAMING_CONTEXT;
-import static datadog.trace.instrumentation.kafka_common.Utils.injectContext;
 
 import datadog.context.Context;
 import datadog.context.propagation.Propagator;
@@ -57,7 +57,7 @@ public class ProducerContextPropagationAdvice {
       tags = create("kafka", OUTBOUND, record.topic(), null, clusterId);
     }
     try {
-      injectContext(context, record.headers(), setter);
+      defaultPropagator().inject(context, record.headers(), setter);
       if (tags != null
           && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
               || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
@@ -79,7 +79,7 @@ public class ProducerContextPropagationAdvice {
               record.value(),
               record.headers());
 
-      injectContext(context, record.headers(), setter);
+      defaultPropagator().inject(context, record.headers(), setter);
       if (tags != null
           && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
               || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {

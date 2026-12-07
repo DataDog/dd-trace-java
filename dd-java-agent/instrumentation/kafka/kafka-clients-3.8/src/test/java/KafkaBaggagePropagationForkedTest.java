@@ -2,6 +2,8 @@ import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.KAFKA_CLIENT_PROPAGATION_DISABLED_TOPICS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.KAFKA_PRODUCED_KEY;
 import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.TIME_IN_QUEUE_ENABLED;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -49,6 +51,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
+import org.tabletest.junit.TableTest;
 
 @WithConfig(key = TRACE_PROPAGATION_STYLE, value = "tracecontext,baggage")
 @WithConfig(key = "kafka.time-in-queue.enabled", value = "true")
@@ -263,6 +266,26 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
     assertNull(header(record));
     assertNull(record.headers().lastHeader(KAFKA_PRODUCED_KEY));
     assertNull(baggage.getW3cHeader());
+  }
+
+  @TableTest({
+    "scenario        | blackhole",
+    "no-op span      | false    ",
+    "black-hole span | true     "
+  })
+  @WithConfig(key = DATA_STREAMS_ENABLED, value = "false")
+  void invalidSpanDoesNotSuppressBaggage(boolean blackhole) {
+    AgentSpan span = blackhole ? blackholeSpan() : noopSpan();
+    Baggage baggage = Baggage.create(singletonMap(USER_KEY, VALUE));
+    ProducerRecord<String, String> record = new ProducerRecord<>(TOPIC, "invalid-span");
+    assertFalse(span.isValid());
+    try (ContextScope ignored = Context.root().with(baggage).with(span).attach()) {
+      injectRecordContext(record);
+      assertSame(span, AgentSpan.current());
+      assertSame(baggage, Baggage.fromContext(Context.current()));
+    }
+    assertEquals(HEADER, header(record));
+    assertNull(record.headers().lastHeader("traceparent"));
   }
 
   private static void injectRecordContext(ProducerRecord<String, String> record) {

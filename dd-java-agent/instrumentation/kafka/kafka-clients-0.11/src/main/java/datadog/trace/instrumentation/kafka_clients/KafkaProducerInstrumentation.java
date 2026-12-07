@@ -23,7 +23,6 @@ import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.TIME_IN
 import static datadog.trace.instrumentation.kafka_common.StreamingContext.STREAMING_CONTEXT;
 import static datadog.trace.instrumentation.kafka_common.Utils.DSM_TRANSACTION_SOURCE_READER;
 import static datadog.trace.instrumentation.kafka_common.Utils.hasHeaders;
-import static datadog.trace.instrumentation.kafka_common.Utils.injectContext;
 import static datadog.trace.instrumentation.kafka_common.Utils.withExtractedBaggage;
 import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
@@ -261,7 +260,7 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
         tags = createWithClusterId("kafka", OUTBOUND, record.topic(), clusterId);
       }
       try {
-        injectContext(context, record.headers(), setter);
+        defaultPropagator().inject(context, record.headers(), setter);
         if (tags != null
             && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
                 || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
@@ -283,7 +282,7 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
                 record.value(),
                 record.headers());
 
-        injectContext(context, record.headers(), setter);
+        defaultPropagator().inject(context, record.headers(), setter);
         if (tags != null
             && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
                 || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {

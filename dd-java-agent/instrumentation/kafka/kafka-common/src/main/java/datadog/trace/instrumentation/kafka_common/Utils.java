@@ -1,12 +1,7 @@
 package datadog.trace.instrumentation.kafka_common;
 
-import static datadog.context.propagation.Propagators.defaultPropagator;
-import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
-
 import datadog.context.Context;
-import datadog.context.propagation.CarrierSetter;
 import datadog.trace.api.datastreams.DataStreamsTransactionTracker;
-import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -64,16 +59,6 @@ public final class Utils {
   public static Context withExtractedBaggage(Context context, Context extracted) {
     Baggage baggage = Baggage.fromContext(extracted);
     return baggage == null ? context : context.with(baggage);
-  }
-
-  /** Injects the context, suppressing baggage for invalid spans. */
-  public static <C> void injectContext(Context context, C carrier, CarrierSetter<C> setter) {
-    AgentSpan span = fromContext(context);
-    if (span != null && !span.isValid()) {
-      // Use the invalid span alone to suppress caller baggage while preserving any DSM pathway.
-      context = span;
-    }
-    defaultPropagator().inject(context, carrier, setter);
   }
 
   // this method is used in kafka-clients and kafka-streams instrumentations
