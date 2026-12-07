@@ -22,7 +22,7 @@ public final class Http2ConnectContinuationListener implements ChannelFutureList
   }
 
   public static void cancel(final Channel channel) {
-    if (channel == null) {
+    if (channel == null || !channel.hasAttr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)) {
       return;
     }
     final ContextContinuation continuation =

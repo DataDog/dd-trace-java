@@ -766,6 +766,7 @@ import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.TRACE_
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableList;
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableSet;
 import static datadog.trace.util.ConfigStrings.propertyNameToEnvironmentVariableName;
+import static datadog.trace.util.Strings.percentDecode;
 import static datadog.trace.util.json.JsonPathParser.parseJsonPaths;
 
 import datadog.environment.JavaVirtualMachine;
@@ -807,13 +808,11 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.UnsupportedEncodingException;
 import java.net.InetAddress;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
-import java.net.URLDecoder;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
@@ -3604,20 +3603,8 @@ public class Config {
 
   /** Decodes resolved OTLP header values after parsing and precedence resolution. */
   private static Map<String, String> decodeOtlpHeaders(Map<String, String> headers) {
-    headers.replaceAll((name, value) -> decodeOtlpHeaderValue(value));
+    headers.replaceAll((name, value) -> percentDecode(value));
     return headers;
-  }
-
-  private static String decodeOtlpHeaderValue(String value) {
-    if (value.indexOf('%') == -1) {
-      return value;
-    }
-    try {
-      // Baggage-style percent encoding preserves literal '+', unlike form encoding.
-      return URLDecoder.decode(value.replace("+", "%2B"), "UTF-8");
-    } catch (UnsupportedEncodingException | IllegalArgumentException ignored) {
-      return value;
-    }
   }
 
   private static int nonNegativeBaggageLimit(String setting, int value) {

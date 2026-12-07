@@ -692,6 +692,7 @@ include(
   ":dd-java-agent:instrumentation:undertow:undertow-common",
   ":dd-java-agent:instrumentation:valkey-java-5.3",
   ":dd-java-agent:instrumentation:velocity-1.5",
+  ":dd-java-agent:instrumentation:vertx:vertx-grpcio-server:vertx-grpcio-server-5.0",
   ":dd-java-agent:instrumentation:vertx:vertx-mysql-client:vertx-mysql-client-3.9",
   ":dd-java-agent:instrumentation:vertx:vertx-mysql-client:vertx-mysql-client-4.0",
   ":dd-java-agent:instrumentation:vertx:vertx-mysql-client:vertx-mysql-client-4.4.2",
