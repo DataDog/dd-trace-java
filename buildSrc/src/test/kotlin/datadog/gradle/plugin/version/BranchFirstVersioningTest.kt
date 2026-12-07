@@ -2,6 +2,9 @@ package datadog.gradle.plugin.version
 
 import com.github.zafarkhaja.semver.Version
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.gradle.api.GradleException
+import org.junit.jupiter.api.Test
 import org.tabletest.junit.TableTest
 
 class BranchFirstVersioningTest {
@@ -24,36 +27,29 @@ class BranchFirstVersioningTest {
     assertThat(ReleaseLine.fromBranch(branch)?.toString()).isEqualTo(expectedLine)
   }
 
+  // A blank nextDevelopment means the property is absent.
   @TableTest(
     """
-    scenario                  | refs                                                                            | expectedLine
-    no release branch         | []                                                                              |
-    ls-remote output          | ['abc123\trefs/heads/release/v1.68.x', 'def456\trefs/heads/release/v1.69.x']    | 1.69
-    for-each-ref output       | [refs/remotes/origin/release/v1.69.x, refs/remotes/origin/release/v1.68.x]      | 1.69
-    numeric not lexical order | [refs/remotes/origin/release/v1.9.x, refs/remotes/origin/release/v1.10.x]       | 1.10
-    major beats minor         | [refs/remotes/origin/release/v1.99.x, refs/remotes/origin/release/v2.0.x]       | 2.0
-    unparsable names ignored  | [refs/remotes/origin/release/v1.99.x-test, refs/remotes/origin/release/v1.68.x] | 1.68
-    only unparsable names     | [refs/remotes/origin/release/v1.99, refs/remotes/origin/release/vnext]          |
+    scenario                  | lastTag | nextDevelopment | expectedVersion
+    absent                    | 1.68.0  |                 | 1.69.0
+    blank                     | 1.68.0  | ' '             | 1.69.0
+    stale equal to next minor | 1.68.0  | 1.69.0          | 1.69.0
+    stale below next minor    | 1.69.0  | 1.69.0          | 1.70.0
+    release branch cut        | 1.68.0  | 1.70.0          | 1.70.0
+    new major                 | 1.99.0  | 2.0.0           | 2.0.0
+    numeric not lexical order | 1.9.0   | 1.10.0          | 1.10.0
     """
   )
-  fun findsNewestReleaseLine(refs: List<String>, expectedLine: String?) {
-    val tabSeparatedRefs = refs.map { it.replace("\\t", "\t") }
-    assertThat(BranchFirstVersioning.newestReleaseLine(tabSeparatedRefs)?.toString()).isEqualTo(expectedLine)
+  fun computesNextDevelopmentVersion(lastTag: String, nextDevelopment: String?, expectedVersion: String) {
+    assertThat(BranchFirstVersioning.nextDevelopmentVersion(Version.parse(lastTag), nextDevelopment).toString())
+      .isEqualTo(expectedVersion)
   }
 
-  @TableTest(
-    """
-    scenario                          | lastTag | newestReleaseLine | expectedVersion
-    no release branch                 | 1.68.0  |                   | 1.69.0
-    release branch of last tag line   | 1.68.0  | 1.68              | 1.69.0
-    older release branch              | 1.68.2  | 1.67              | 1.69.0
-    release branch cut before its tag | 1.68.0  | 1.69              | 1.70.0
-    release branch of new major       | 1.99.0  | 2.0               | 2.1.0
-    """
-  )
-  fun computesNextMinorVersion(lastTag: String, newestReleaseLine: String?, expectedVersion: String) {
-    val line = newestReleaseLine?.let { ReleaseLine.fromBranch("release/v$it.x") }
-    assertThat(BranchFirstVersioning.nextMinorVersion(Version.parse(lastTag), line).toString()).isEqualTo(expectedVersion)
+  @Test
+  fun rejectsInvalidNextDevelopmentVersion() {
+    assertThatThrownBy { BranchFirstVersioning.nextDevelopmentVersion(Version.parse("1.68.0"), "1.70") }
+      .isInstanceOf(GradleException::class.java)
+      .hasMessageContaining("tracerVersion.nextDevelopment")
   }
 
   @TableTest(

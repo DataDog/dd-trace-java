@@ -22,9 +22,7 @@ import javax.inject.Inject
  * In the branch-first release process, `release/vX.Y.x` is cut from master before `vX.Y.0` is
  * tagged, so the branch name, not the last tag, tells which line a build belongs to.
  */
-internal data class ReleaseLine(val major: Long, val minor: Long) : Comparable<ReleaseLine> {
-  override fun compareTo(other: ReleaseLine): Int = compareValuesBy(this, other, ReleaseLine::major, ReleaseLine::minor)
-
+internal data class ReleaseLine(val major: Long, val minor: Long) {
   /** The `git describe --match` pattern of the tags of this line, like `v1.69.[0-9]*`. */
   fun tagPattern(tagPrefix: String): String = "$tagPrefix$major.$minor.[0-9]*"
 
@@ -45,12 +43,22 @@ internal data class ReleaseLine(val major: Long, val minor: Long) : Comparable<R
  * Computes the tracer version of a git clone in the branch-first release process.
  *
  * - `release/vX.Y.x` branches build `X.Y.0-rc.N` before the `vX.Y.0` tag, where `N` is the number
- *   of first-parent commits since the branch was cut from master, then `X.Y.(Z+1)-rc.N` after the
+ *   of first-parent commits since the recorded release cut, then `X.Y.(Z+1)-rc.N` after the
  *   `vX.Y.Z` tag, where `N` is the number of commits since that tag.
  * - Other `release/v*` branches build the next patch `-rc.N` version of the last tag.
- * - Master and feature branches build the next minor `-SNAPSHOT` version, one above the newer of
- *   the last tag line and the newest `release/vX.Y.x` branch line.
+ * - Master and feature branches build the next development `-SNAPSHOT` version: the higher of the
+ *   recorded next development version and the next minor version of the last tag.
  * - A build checked out on a release tag builds that exact version.
+ *
+ * The branch-cut automation records two inputs as Gradle properties, so the version never depends
+ * on the refs of the clone or on the network:
+ * - [RELEASE_CUT_PROPERTY], written to `gradle.properties` on the release branch: the commit SHA
+ *   the branch was cut from. Until it is recorded, as on the cut commit itself, or when it is not
+ *   on the first-parent history of HEAD, the release branch counts its commits since its merge
+ *   base with master instead, with a warning.
+ * - [NEXT_DEVELOPMENT_PROPERTY], bumped on master: the next development version, like `1.70.0`.
+ *   It only raises the version, so a stale or missing value falls back to the next minor version
+ *   of the last tag.
  *
  * @param warn reports the warnings, such as a release branch with master merged into it
  */
@@ -66,21 +74,25 @@ internal class BranchFirstVersioning(
    * @param extension the version settings: tag prefix, qualifier, dirtiness, snapshot, default version
    * @param isReleaseTag checks whether a build checked out on that exact tag, with its prefix, may
    *     use it as the release version
+   * @param releaseCut the [RELEASE_CUT_PROPERTY] value, if any
+   * @param nextDevelopment the [NEXT_DEVELOPMENT_PROPERTY] value, if any
    */
   fun version(
     branch: String,
     extension: TracerVersionExtension,
     isReleaseTag: (String) -> Boolean,
+    releaseCut: String?,
+    nextDevelopment: String?,
   ): String {
     val releaseLine = ReleaseLine.fromBranch(branch)
     if (releaseLine != null) {
-      return releaseLineVersion(releaseLine, extension, isReleaseTag)
+      return releaseLineVersion(releaseLine, extension, isReleaseTag, releaseCut?.trim()?.ifBlank { null })
     }
     val isReleaseBranch = branch.startsWith(RELEASE_BRANCH_PREFIX)
     // Use --first-parent only on release branches so they stay anchored to their own version
     // line; feature branches pick up newer tags merged in from master.
     val describeString = describe(extension, firstParent = isReleaseBranch)
-    return tagVersion(describeString, extension, isReleaseBranch, isReleaseTag)
+    return tagVersion(describeString, extension, isReleaseBranch, isReleaseTag, nextDevelopment)
   }
 
   /**
@@ -90,20 +102,29 @@ internal class BranchFirstVersioning(
     releaseLine: ReleaseLine,
     extension: TracerVersionExtension,
     isReleaseTag: (String) -> Boolean,
+    releaseCut: String?,
   ): String {
     val tagPrefix = extension.tagVersionPrefix.get()
     val linePattern = releaseLine.tagPattern(tagPrefix)
     // --always prints the commit hash, with the dirtiness, while the line has no tag
     val describeString = describe(extension, firstParent = true, match = linePattern, always = true)
-    if (describeString.startsWith(tagPrefix)) {
-      return tagVersion(describeString, extension, isReleaseBranch = true, isReleaseTag)
+    if (tagRegex(tagPrefix).matches(describeString)) {
+      return tagVersion(describeString, extension, isReleaseBranch = true, isReleaseTag, nextDevelopment = null)
     }
 
     LOGGER.info("Git describe output: {} (no {} tag yet)", describeString, linePattern)
-    val commitsSinceCut = commitsSinceMasterCut(releaseLine) ?: run {
-      val lastTagDescribe = describe(extension, firstParent = true)
-      commitsSinceTag(tagRegex(tagPrefix).find(lastTagDescribe)?.groupValues?.get(2).orEmpty())
+    if (releaseCut == null) {
+      warn(
+        "No release cut is recorded ($RELEASE_CUT_PROPERTY) for release/v$releaseLine.x: " +
+          "rc.N counts its commits since its merge base with master instead"
+      )
     }
+    val commitsSinceCut = releaseCut?.let { commitsSinceRecordedCut(releaseLine, it) }
+      ?: commitsSinceMasterCut(releaseLine)
+      ?: run {
+        val lastTagDescribe = describe(extension, firstParent = true)
+        commitsSinceTag(tagRegex(tagPrefix).find(lastTagDescribe)?.groupValues?.get(2).orEmpty())
+      }
     return firstReleaseCandidateVersion(
       releaseLine,
       commitsSinceCut,
@@ -116,7 +137,7 @@ internal class BranchFirstVersioning(
   /**
    * Builds the version from the `git describe` output of a version tag.
    *
-   * Builds with commits after the last tag get the next minor `-SNAPSHOT` version, except on
+   * Builds with commits after the last tag get the next development `-SNAPSHOT` version, except on
    * release branches, which get the next patch `-rc.N` version, where `N` is the number of commits
    * since the last tag.
    */
@@ -125,6 +146,7 @@ internal class BranchFirstVersioning(
     extension: TracerVersionExtension,
     isReleaseBranch: Boolean,
     isReleaseTag: (String) -> Boolean,
+    nextDevelopment: String?,
   ): String {
     LOGGER.info("Git describe output: {}", describeString)
 
@@ -144,8 +166,8 @@ internal class BranchFirstVersioning(
         }
 
         else -> {
-          LOGGER.info("Incrementing minor")
-          nextMinorVersion(it, newestReleaseLine(releaseBranchRefs()))
+          LOGGER.info("Using next development version")
+          nextDevelopmentVersion(it, nextDevelopment)
         }
       }
     }
@@ -176,8 +198,31 @@ internal class BranchFirstVersioning(
   }
 
   /**
-   * Counts the first-parent commits of HEAD since it was cut from master, so later master commits
-   * are never counted.
+   * Counts the first-parent commits of HEAD since the recorded release cut.
+   *
+   * @return the commit count, or `null`, with a warning, when the cut is not on the first-parent
+   *     history of HEAD
+   */
+  private fun commitsSinceRecordedCut(releaseLine: ReleaseLine, releaseCut: String): Int? {
+    val cut = git("rev-parse", "--verify", "--quiet", "$releaseCut^{commit}", ignoreFailure = true)
+    if (cut.isNotBlank()) {
+      val count = git("rev-list", "--count", "--first-parent", "$cut..HEAD").toInt()
+      // HEAD~count is the cut commit when it is on the first-parent history
+      if (git("rev-parse", "--verify", "--quiet", "HEAD~$count", ignoreFailure = true) == cut) {
+        return count
+      }
+    }
+    warn(
+      "The recorded release cut $releaseCut ($RELEASE_CUT_PROPERTY) is not on the first-parent " +
+        "history of release/v$releaseLine.x (wrong commit or shallow clone?): " +
+        "rc.N counts its commits since its merge base with master instead"
+    )
+    return null
+  }
+
+  /**
+   * Counts the first-parent commits of HEAD since its merge base with master, the fallback when no
+   * valid release cut is recorded.
    *
    * Warns when the cut commit, the merge base with master, is not on the first-parent history of
    * HEAD: master was merged into the release branch, which moved the merge base to the merged
@@ -222,16 +267,6 @@ internal class BranchFirstVersioning(
     return count
   }
 
-  /**
-   * Lists the release branches of origin, or the local remote-tracking ones when origin can't be
-   * reached or has none.
-   */
-  private fun releaseBranchRefs(): List<String> {
-    val refs = git("ls-remote", "--heads", ORIGIN, "refs/heads/release/v*", ignoreFailure = true)
-      .ifBlank { git("for-each-ref", "--format=%(refname)", "refs/remotes/$ORIGIN/release/") }
-    return refs.lines().filter { it.isNotBlank() }
-  }
-
   private fun describe(
     extension: TracerVersionExtension,
     firstParent: Boolean,
@@ -264,6 +299,12 @@ internal class BranchFirstVersioning(
   companion object {
     private val LOGGER = Logging.getLogger(BranchFirstVersioning::class.java)
 
+    /** The Gradle property of the commit SHA a `release/vX.Y.x` branch was cut from. */
+    const val RELEASE_CUT_PROPERTY = "tracerVersion.releaseCut"
+
+    /** The Gradle property of the next development version of master, like `1.70.0`. */
+    const val NEXT_DEVELOPMENT_PROPERTY = "tracerVersion.nextDevelopment"
+
     private const val ORIGIN = "origin"
 
     /** Branches starting with this prefix build the next patch `-rc.N` version. */
@@ -278,28 +319,21 @@ internal class BranchFirstVersioning(
     private val COMMITS_SINCE_TAG_REGEX = Regex("^-(\\d+)-g[0-9a-f]+")
 
     /**
-     * Finds the newest release line among release branch refs.
+     * Returns the next development version of master and feature branches: the higher of the
+     * recorded next development version and the next minor version of the last tag, so a stale or
+     * missing [NEXT_DEVELOPMENT_PROPERTY] never goes backwards.
      *
-     * @param refs lines of `git ls-remote` (`<sha>\trefs/heads/release/vX.Y.x`) or
-     *     `git for-each-ref` (`refs/remotes/origin/release/vX.Y.x`) output; other names are ignored
+     * @param nextDevelopment the [NEXT_DEVELOPMENT_PROPERTY] value, if any
      */
-    fun newestReleaseLine(refs: List<String>): ReleaseLine? = refs.asSequence()
-      .map { it.substringAfterLast('\t').trim().removePrefix("refs/heads/").removePrefix("refs/remotes/origin/") }
-      .mapNotNull(ReleaseLine::fromBranch)
-      .maxOrNull()
-
-    /**
-     * Returns the next minor version of master and feature branches: one above the newer of the
-     * last tag line and the newest release branch line, since a release branch may exist before
-     * its `vX.Y.0` tag.
-     */
-    fun nextMinorVersion(lastTagVersion: Version, newestReleaseLine: ReleaseLine?): Version {
-      val lastTagLine = ReleaseLine(lastTagVersion.majorVersion(), lastTagVersion.minorVersion())
-      return if (newestReleaseLine != null && newestReleaseLine > lastTagLine) {
-        Version.of(newestReleaseLine.major, newestReleaseLine.minor + 1, 0)
-      } else {
-        lastTagVersion.nextMinorVersion()
+    fun nextDevelopmentVersion(lastTagVersion: Version, nextDevelopment: String?): Version {
+      val nextMinor = lastTagVersion.nextMinorVersion()
+      val recorded = nextDevelopment?.trim()?.ifBlank { null } ?: return nextMinor
+      val recordedVersion = try {
+        Version.parse(recorded)
+      } catch (e: RuntimeException) {
+        throw GradleException("Invalid $NEXT_DEVELOPMENT_PROPERTY version: $recorded", e)
       }
+      return maxOf(nextMinor, recordedVersion)
     }
 
     /**
