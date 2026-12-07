@@ -82,11 +82,22 @@ public class SharedDBCommenter {
   // Build database comment content without comment delimiters such as /* */
   public static String buildComment(
       String dbService, String dbType, String hostname, String dbName, String traceParent) {
+    return buildComment(dbService, dbType, hostname, dbName, traceParent, activeSpan());
+  }
+
+  /** Builds a comment using the database span even when it is not active. */
+  public static String buildComment(
+      String dbService,
+      String dbType,
+      String hostname,
+      String dbName,
+      String traceParent,
+      AgentSpan dbSpan) {
     ensureStaticPrefixComputed();
     String service = encode(dbService);
     String host = encode(hostname);
     String database = encode(dbName);
-    String peerService = encode(getPeerService());
+    String peerService = encode(getPeerService(dbSpan));
     String parent = encode(traceParent);
     Config config = Config.get();
     String serviceHash =
@@ -131,8 +142,7 @@ public class SharedDBCommenter {
     staticPrefixComputed = false;
   }
 
-  private static String getPeerService() {
-    AgentSpan span = activeSpan();
+  private static String getPeerService(AgentSpan span) {
     Object peerService = null;
     if (span != null) {
       // FIXME: this will never work since peer service is computed later if enabled

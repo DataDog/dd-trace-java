@@ -25,6 +25,7 @@ import datadog.communication.ddagent.ExternalAgentLauncher;
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
+import datadog.context.ContextHandle;
 import datadog.context.ContextScope;
 import datadog.context.propagation.Propagators;
 import datadog.environment.ThreadSupport;
@@ -98,10 +99,12 @@ import datadog.trace.core.datastreams.DataStreamsMonitoring;
 import datadog.trace.core.datastreams.DataStreamsTransactionExtractors;
 import datadog.trace.core.datastreams.DefaultDataStreamsMonitoring;
 import datadog.trace.core.datastreams.DisabledDataStreamsMonitoring;
+import datadog.trace.core.monitor.CompositeHealthMetrics;
 import datadog.trace.core.monitor.HealthMetrics;
 import datadog.trace.core.monitor.TracerHealthMetrics;
 import datadog.trace.core.otlp.logs.OtlpLogsService;
 import datadog.trace.core.otlp.metrics.OtlpMetricsService;
+import datadog.trace.core.otlp.sdk.OtelSdkSelfMonitoring;
 import datadog.trace.core.propagation.ExtractedContext;
 import datadog.trace.core.propagation.HttpCodec;
 import datadog.trace.core.propagation.InferredProxyPropagator;
@@ -146,6 +149,9 @@ import org.slf4j.LoggerFactory;
  */
 public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   private static final Logger log = LoggerFactory.getLogger(CoreTracer.class);
+
+  /** Temporary development gate; remove together with the legacy Lambda path. */
+  private static final boolean NATIVE_LAMBDA_TRACING_ENABLED = false;
 
   public static CoreTracerBuilder builder() {
     return new CoreTracerBuilder();
@@ -233,11 +239,21 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   private final Monitoring performanceMonitoring;
 
-  private final HealthMetrics healthMetrics;
+  @VisibleForTesting final HealthMetrics healthMetrics;
   private final Recording traceWriteTimer;
   private final IdGenerationStrategy idGenerationStrategy;
   private final TraceCollector.Factory traceCollectorFactory;
   private final DataStreamsMonitoring dataStreamsMonitoring;
+
+  /** Orders a remote config DSM enable against the constructor registering the DSM propagator. */
+  private final Object dataStreamsPropagatorLock = new Object();
+
+  /** Set once the DSM propagator can be registered; guarded by dataStreamsPropagatorLock. */
+  private DataStreamsMonitoring dataStreamsPropagatorSource;
+
+  /** Remote config enabled DSM; guarded by dataStreamsPropagatorLock. */
+  private boolean dataStreamsPropagatorRequested;
+
   private final ExternalAgentLauncher externalAgentLauncher;
   private final boolean disableSamplingMechanismValidation;
   private final TimeSource timeSource;
@@ -763,12 +779,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
             ? Config.get().getIdGenerationStrategy()
             : idGenerationStrategy;
 
-    this.healthMetrics =
-        healthMetrics != null
-            ? healthMetrics
-            : (config.isHealthMetricsEnabled()
-                ? new TracerHealthMetrics(AgentMeter.statsDClient())
-                : HealthMetrics.NO_OP);
+    this.healthMetrics = healthMetrics != null ? healthMetrics : createHealthMetrics(config);
     this.healthMetrics.start();
 
     performanceMonitoring =
@@ -880,8 +891,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
         new TracingPropagator(config.isApmTracingEnabled(), tracingInjector, tracingExtractor);
     Propagators.register(TRACING_CONCERN, tracingPropagator);
     Propagators.register(XRAY_TRACING_CONCERN, new XRayPropagator(config), false);
-    if (config.isDataStreamsEnabled()) {
-      Propagators.register(DSM_CONCERN, this.dataStreamsMonitoring.propagator());
+    synchronized (dataStreamsPropagatorLock) {
+      dataStreamsPropagatorSource = this.dataStreamsMonitoring;
+      // Remote config may have enabled DSM before this point
+      if (config.isDataStreamsEnabled() || dataStreamsPropagatorRequested) {
+        Propagators.register(DSM_CONCERN, this.dataStreamsMonitoring.propagator());
+      }
     }
     if (config.isBaggagePropagationEnabled()
         && config.getTracePropagationBehaviorExtract() != IGNORE) {
@@ -987,13 +1002,13 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
         .scheduleWithJitter(MetricsAggregator::start, metricsAggregator, 1, SECONDS);
 
     if (config.isMetricsOtlpExporterEnabled()) {
-      OtlpMetricsService.INSTANCE.start();
+      OtlpMetricsService.INSTANCE.start(this.healthMetrics);
     }
   }
 
   private void maybeStartLogsExport(Config config) {
     if (config.isLogsOtlpExporterEnabled()) {
-      OtlpLogsService.INSTANCE.start();
+      OtlpLogsService.INSTANCE.start(this.healthMetrics);
     }
   }
 
@@ -1268,16 +1283,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
-  public boolean isAsyncPropagationEnabled() {
-    return scopeManager.isAsyncPropagationEnabled();
-  }
-
-  @Override
-  public void setAsyncPropagationEnabled(boolean asyncPropagationEnabled) {
-    scopeManager.setAsyncPropagationEnabled(asyncPropagationEnabled);
-  }
-
-  @Override
   public void closePrevious(boolean finishSpan) {
     if (!InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
       throw new IllegalStateException(
@@ -1332,6 +1337,11 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     if (activeScope != null) {
       activeScope.close();
     }
+  }
+
+  @Override
+  public boolean isNativeLambdaTracingEnabled() {
+    return NATIVE_LAMBDA_TRACING_ENABLED;
   }
 
   @Override
@@ -1677,6 +1687,23 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       inverted.put(entry.getValue(), entry.getKey());
     }
     return Collections.unmodifiableMap(inverted);
+  }
+
+  /** Combines the enabled health metrics sinks: DD health metrics and OTel SDK self-monitoring. */
+  private static HealthMetrics createHealthMetrics(Config config) {
+    HealthMetrics dd =
+        config.isHealthMetricsEnabled() ? new TracerHealthMetrics(AgentMeter.statsDClient()) : null;
+    HealthMetrics otel = OtelSdkSelfMonitoring.healthMetrics(config);
+    if (dd != null && otel != null) {
+      return new CompositeHealthMetrics(dd, otel);
+    }
+    if (dd != null) {
+      return dd;
+    }
+    if (otel != null) {
+      return otel;
+    }
+    return HealthMetrics.NO_OP;
   }
 
   /** Spans are built using this builder */
@@ -2589,6 +2616,20 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     }
   }
 
+  /**
+   * Registers the DSM propagator, or defers it to the constructor when remote config enables DSM
+   * before the propagators are registered.
+   */
+  private void requestDataStreamsPropagator() {
+    synchronized (dataStreamsPropagatorLock) {
+      dataStreamsPropagatorRequested = true;
+      if (null != dataStreamsPropagatorSource) {
+        // Kept after a later disable: the default propagator stays a composite even without baggage
+        Propagators.register(DSM_CONCERN, dataStreamsPropagatorSource.propagator());
+      }
+    }
+  }
+
   protected class ConfigSnapshot extends DynamicConfig.Snapshot {
     final Sampler sampler;
 
@@ -2627,6 +2668,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       } else {
         // Reuse the agent sampler: registration for agent rates happens once, at construction.
         sampler = Sampler.Builder.forConfig(CoreTracer.this.initialConfig, this, agentSampler);
+      }
+
+      // Registered lazily so DSM costs nothing until enabled.
+      // Runs before this snapshot is published.
+      if (null != oldSnapshot && isDataStreamsEnabled() && !oldSnapshot.isDataStreamsEnabled()) {
+        requestDataStreamsPropagator();
       }
 
       if (null != oldSnapshot
@@ -2726,6 +2773,16 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
+  public boolean isCaptureEnabled() {
+    return scopeManager.isCaptureEnabled();
+  }
+
+  @Override
+  public void setCaptureEnabled(boolean enabled) {
+    scopeManager.setCaptureEnabled(enabled);
+  }
+
+  @Override
   public Context currentContext() {
     return scopeManager.currentContext();
   }
@@ -2736,7 +2793,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
-  public Context swap(Context context) {
+  public ContextHandle checkpoint(Context context) {
+    return scopeManager.checkpoint(context);
+  }
+
+  @Override
+  public ContextHandle swap(ContextHandle context) {
     return scopeManager.swap(context);
   }
 

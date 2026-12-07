@@ -128,6 +128,13 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   }
 
   @Override
+  public void onEndSpan() {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onEndSpan();
+    }
+  }
+
+  @Override
   public void onFinishSpan() {
     for (HealthMetrics delegate : delegates) {
       delegate.onFinishSpan();
@@ -214,6 +221,43 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   }
 
   @Override
+  public boolean recordsExports() {
+    for (HealthMetrics delegate : delegates) {
+      if (delegate.recordsExports()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @Override
+  public void onExportStart(final OtelExporterId exporter, final long itemCount) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onExportStart(exporter, itemCount);
+    }
+  }
+
+  @Override
+  public void onExportEnd(
+      final OtelExporterId exporter,
+      final long itemCount,
+      final long durationNanos,
+      final RemoteApi.Response response,
+      final Throwable error) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onExportEnd(exporter, itemCount, durationNanos, response, error);
+    }
+  }
+
+  @Override
+  public void onMetricCollection(
+      final OtelComponentId reader, final long durationNanos, final Throwable error) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onMetricCollection(reader, durationNanos, error);
+    }
+  }
+
+  @Override
   public void onLongRunningUpdate(final int dropped, final int write, final int expired) {
     for (HealthMetrics delegate : delegates) {
       delegate.onLongRunningUpdate(dropped, write, expired);
@@ -246,6 +290,13 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   public void onClientStatDowngraded() {
     for (HealthMetrics delegate : delegates) {
       delegate.onClientStatDowngraded();
+    }
+  }
+
+  @Override
+  public void onClientStatPayloadDropped() {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onClientStatPayloadDropped();
     }
   }
 
