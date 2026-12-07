@@ -92,6 +92,7 @@ public final class LambdaInvocationHelper {
         }
       }
       span = builder.start();
+      span.setServiceName(serviceName, "aws-lambda");
       return new LambdaInvocationHelper(tracer, span, Context.root().with(span), functionName);
     } catch (RuntimeException | Error failure) {
       try {
