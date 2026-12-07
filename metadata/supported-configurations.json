@@ -1292,6 +1292,15 @@
         "aliases": ["DD_JMXFETCH_START_DELAY"]
       }
     ],
+    "DD_DOGSTATSD_URL": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": "http://localhost:8125",
+        "aliases": [],
+        "sensitive": true
+      }
+    ],
     "DD_INTERNAL_DYNAMIC_INSTRUMENTATION_TIMEOUT_CHECKER_MODE": [
       {
         "version": "A",
@@ -2353,7 +2362,7 @@
         "version": "A",
         "type": "string",
         "default": null,
-        "aliases": ["DD_DOGSTATSD_HOST"]
+        "aliases": []
       }
     ],
     "DD_JMXFETCH_STATSD_PORT": [
@@ -2361,7 +2370,7 @@
         "version": "A",
         "type": "int",
         "default": null,
-        "aliases": ["DD_DOGSTATSD_PORT"]
+        "aliases": []
       }
     ],
     "DD_KAFKA_CLIENT_BASE64_DECODING_ENABLED": [
@@ -11777,6 +11786,14 @@
         "type": "boolean",
         "default": "true",
         "aliases": ["DD_TRACE_INTEGRATION_VERTX_ENABLED", "DD_INTEGRATION_VERTX_ENABLED"]
+      }
+    ],
+    "DD_TRACE_VERTX_GRPCIO_SERVER_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_VERTX_GRPCIO_SERVER_ENABLED", "DD_INTEGRATION_VERTX_GRPCIO_SERVER_ENABLED"]
       }
     ],
     "DD_TRACE_VERTX_REDIS_CLIENT_ANALYTICS_ENABLED": [

@@ -49,6 +49,7 @@ public final class GeneralConfig {
   public static final String DOGSTATSD_HOST = "dogstatsd.host";
   public static final String DOGSTATSD_PORT = "dogstatsd.port";
   public static final String DOGSTATSD_PATH = "dogstatsd.path";
+  public static final String DOGSTATSD_URL = "dogstatsd.url";
   public static final String DOGSTATSD_ARGS = "dogstatsd.args";
   public static final String DOGSTATSD_NAMED_PIPE = "dogstatsd.pipe.name";
 
