@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
-import java.util.function.IntSupplier;
 import org.jctools.queues.MessagePassingQueue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,7 +43,6 @@ public class TraceProcessingWorker implements AutoCloseable {
   private final MessagePassingBlockingQueue<Object> primaryQueue;
   private final MessagePassingBlockingQueue<Object> secondaryQueue;
   private final HealthMetrics healthMetrics;
-  private final IntSupplier primaryQueueSize;
 
   private final TraceSerializingHandler serializingHandler;
   private final Thread serializerThread;
@@ -70,7 +68,6 @@ public class TraceProcessingWorker implements AutoCloseable {
     this.primaryQueue = createQueue(capacity);
     this.secondaryQueue = createQueue(capacity);
     this.healthMetrics = healthMetrics;
-    this.primaryQueueSize = primaryQueue::size;
     this.spanSamplingWorker =
         SpanSamplingWorker.build(
             capacity,
@@ -96,7 +93,7 @@ public class TraceProcessingWorker implements AutoCloseable {
     this.serializerThread.start();
     this.spanSamplingWorker.start();
     // the queue's real capacity: it rounds the requested one up to a power of two
-    healthMetrics.onProcessorQueueStart(primaryQueue.capacity(), primaryQueueSize);
+    healthMetrics.onProcessorQueueStart(primaryQueue.capacity());
   }
 
   public boolean flush(long timeout, TimeUnit timeUnit) {
@@ -128,7 +125,7 @@ public class TraceProcessingWorker implements AutoCloseable {
 
   @Override
   public void close() {
-    healthMetrics.onProcessorQueueStop(primaryQueueSize);
+    healthMetrics.onProcessorQueueStop();
     spanSamplingWorker.close();
     serializerThread.interrupt();
     try {

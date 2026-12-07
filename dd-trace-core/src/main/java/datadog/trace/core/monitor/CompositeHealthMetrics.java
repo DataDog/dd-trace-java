@@ -4,7 +4,6 @@ import datadog.trace.common.writer.RemoteApi;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.propagation.opg.OrgGuard;
 import java.util.List;
-import java.util.function.IntSupplier;
 
 /**
  * Forwards every {@link HealthMetrics} callback to each delegate in order, so each event keeps a
@@ -259,16 +258,16 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   }
 
   @Override
-  public void onProcessorQueueStart(final int queueCapacity, final IntSupplier queueSize) {
+  public void onProcessorQueueStart(final int queueCapacity) {
     for (HealthMetrics delegate : delegates) {
-      delegate.onProcessorQueueStart(queueCapacity, queueSize);
+      delegate.onProcessorQueueStart(queueCapacity);
     }
   }
 
   @Override
-  public void onProcessorQueueStop(final IntSupplier queueSize) {
+  public void onProcessorQueueStop() {
     for (HealthMetrics delegate : delegates) {
-      delegate.onProcessorQueueStop(queueSize);
+      delegate.onProcessorQueueStop();
     }
   }
 

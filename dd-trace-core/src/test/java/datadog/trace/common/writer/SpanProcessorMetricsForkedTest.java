@@ -9,7 +9,6 @@ import static datadog.trace.common.writer.ddagent.Prioritization.FAST_LANE;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -25,88 +24,48 @@ import datadog.trace.core.monitor.HealthMetrics;
 import datadog.trace.core.otlp.common.OtlpSender;
 import datadog.trace.core.otlp.sdk.OtelSdkSelfMonitoring;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.util.PollingConditions;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.BooleanSupplier;
-import java.util.function.IntSupplier;
 import org.junit.jupiter.api.Test;
 
 /**
  * The span processor metrics, through the OTel metric registry. How each drop maps to the hooks is
- * covered by the writer and span sampling worker tests. Its own JVM: the queue metrics follow the
+ * covered by the writer and span sampling worker tests. Its own JVM: the queue capacity follows the
  * one running processor. Cumulative temporality makes {@code processed} report totals, which the
  * tests compare before and after.
  */
 @WithConfig(key = OTLP_METRICS_TEMPORALITY_PREFERENCE, value = "cumulative")
 class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
   private static final String CAPACITY = "otel.sdk.processor.span.queue.capacity";
-  private static final String SIZE = "otel.sdk.processor.span.queue.size";
   private static final String PROCESSED = "otel.sdk.processor.span.processed";
   private static final String QUEUE_FULL = "queue_full";
   private static final String ALREADY_SHUTDOWN = "already_shutdown";
 
   private final HealthMetrics sink = otelSink();
 
-  /** Capacity, size, units and identity, while the processor runs and after it closes. */
+  /** Capacity, unit and identity, while the processor runs and after it closes. */
   @Test
-  void queueMetricsFollowTheRunningProcessor() throws InterruptedException {
-    CountDownLatch dispatching = new CountDownLatch(1);
-    CountDownLatch release = new CountDownLatch(1);
-    PayloadDispatcher dispatcher = mock(PayloadDispatcher.class);
-    doAnswer(
-            invocation -> {
-              dispatching.countDown();
-              release.await();
-              return null;
-            })
-        .when(dispatcher)
-        .addTrace(any());
+  void queueCapacityFollowsTheRunningProcessor() {
     // the queue rounds the requested capacity up to a power of two
-    TraceProcessingWorker worker = worker(1000, dispatcher, null);
-    DDAgentWriter writer = writer(worker, dispatcher);
-    assertQueue(collect(), 0, 0); // no processor runs before start
+    DDAgentWriter writer = writer(worker(1000, mock(PayloadDispatcher.class), null), null);
+    assertCapacity(collect(), 0); // no processor runs before start
 
     writer.start();
     try {
       OtelMetricCollector started = collect();
-      assertQueue(started, 1024, 0);
+      assertCapacity(started, 1024);
       assertEquals("{chunk}", started.descriptors.get(CAPACITY).getUnit().toString());
-      assertEquals("{chunk}", started.descriptors.get(SIZE).getUnit().toString());
       DataPointEntry capacity = started.points(CAPACITY).get(0);
       assertEquals("datadog_trace_processor", capacity.attrs.get("otel.component.type"));
       assertEquals("datadog_trace_processor/0", capacity.attrs.get("otel.component.name"));
-
-      // the serializer holds the first chunk, so the next three wait in the queue
-      writer.write(trace(USER_KEEP, 1));
-      assertTrue(dispatching.await(10, SECONDS));
-      for (int i = 0; i < 3; i++) {
-        writer.write(trace(USER_KEEP, 2));
-      }
-      assertQueue(collect(), 1024, 3);
     } finally {
-      release.countDown();
       writer.close();
     }
-    assertQueue(collect(), 0, 0); // no processor runs after close
-  }
-
-  /** A processor stopping after a newer one started leaves the newer one's queue reported. */
-  @Test
-  void aStaleStopKeepsTheNewerQueue() {
-    IntSupplier older = () -> 5;
-    IntSupplier newer = () -> 7;
-    sink.onProcessorQueueStart(512, older);
-    sink.onProcessorQueueStart(1024, newer);
-    try {
-      sink.onProcessorQueueStop(older);
-      assertQueue(collect(), 1024, 7);
-    } finally {
-      sink.onProcessorQueueStop(newer);
-    }
+    assertCapacity(collect(), 0); // no processor runs after close
   }
 
   /**
@@ -137,7 +96,7 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
       writer.write(trace(USER_KEEP, 3));
       writer.write(sampledOut);
       // 2 + 3 kept, 1 kept by single-span sampling, 2 unsampled through the secondary queue
-      await(() -> dispatched.get() == 8);
+      new PollingConditions(10).eventually(() -> assertEquals(8, dispatched.get()));
     } finally {
       writer.close();
     }
@@ -176,7 +135,7 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
     writer.start();
     try {
       writer.write(trace(USER_KEEP, 2));
-      assertQueue(collect(), 0, 0);
+      assertCapacity(collect(), 0);
     } finally {
       writer.close();
     }
@@ -239,22 +198,9 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
         ALREADY_SHUTDOWN);
   }
 
-  private static void assertQueue(OtelMetricCollector metrics, long capacity, long size) {
-    assertEquals(capacity, onlyValue(metrics, CAPACITY), CAPACITY);
-    assertEquals(size, onlyValue(metrics, SIZE), SIZE);
-  }
-
-  private static long onlyValue(OtelMetricCollector metrics, String metric) {
-    List<DataPointEntry> points = metrics.points(metric);
-    assertEquals(1, points.size(), metric + " points");
-    return points.get(0).value.longValue();
-  }
-
-  private static void await(BooleanSupplier condition) {
-    long deadline = System.nanoTime() + SECONDS.toNanos(10);
-    while (!condition.getAsBoolean()) {
-      assertTrue(System.nanoTime() < deadline, "timed out");
-      Thread.yield();
-    }
+  private static void assertCapacity(OtelMetricCollector metrics, long capacity) {
+    List<DataPointEntry> points = metrics.points(CAPACITY);
+    assertEquals(1, points.size(), CAPACITY + " points");
+    assertEquals(capacity, points.get(0).value.longValue(), CAPACITY);
   }
 }

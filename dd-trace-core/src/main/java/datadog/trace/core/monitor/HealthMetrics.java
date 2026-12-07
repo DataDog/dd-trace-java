@@ -4,7 +4,6 @@ import datadog.trace.common.writer.RemoteApi;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.propagation.opg.OrgGuard;
 import java.util.List;
-import java.util.function.IntSupplier;
 import javax.annotation.Nullable;
 
 /**
@@ -125,13 +124,12 @@ public abstract class HealthMetrics implements AutoCloseable {
 
   /**
    * Reports that a writer's span processor started: its primary queue holds up to {@code
-   * queueCapacity} trace chunks, and {@code queueSize} returns how many it holds. The processor
-   * passes the same supplier to {@link #onProcessorQueueStop} when it closes.
+   * queueCapacity} trace chunks.
    */
-  public void onProcessorQueueStart(final int queueCapacity, final IntSupplier queueSize) {}
+  public void onProcessorQueueStart(final int queueCapacity) {}
 
-  /** Reports that the span processor that passed {@code queueSize} to start has closed. */
-  public void onProcessorQueueStop(final IntSupplier queueSize) {}
+  /** Reports that the writer's span processor has closed. */
+  public void onProcessorQueueStop() {}
 
   /**
    * Reports that the span processor finished with {@code spanCount} spans: taken off its queue for
