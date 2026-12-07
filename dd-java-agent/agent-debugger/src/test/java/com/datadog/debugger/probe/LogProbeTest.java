@@ -32,6 +32,7 @@ import static java.lang.String.format;
 import static java.lang.Thread.currentThread;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -61,6 +62,7 @@ import com.datadog.debugger.probe.LogProbe.LogStatus;
 import com.datadog.debugger.sink.DebuggerSink;
 import com.datadog.debugger.sink.ProbeStatusSink;
 import com.datadog.debugger.sink.Snapshot;
+import com.datadog.debugger.util.ProbeBudget;
 import datadog.context.ContextScope;
 import datadog.trace.api.Config;
 import datadog.trace.api.IdGenerationStrategy;
@@ -931,6 +933,31 @@ public class LogProbeTest {
       verify(sink).skipSnapshot(PROBE_ID.getId(), RATE_LIMIT);
     } finally {
       ProbeRateLimiter.setSamplerSupplier(null);
+    }
+  }
+
+  @Test
+  public void budgetStatusListenerReportsToProbeStatusSink() {
+    ProbeStatusSink probeStatusSink = mock(ProbeStatusSink.class);
+    DebuggerAgentHelper.injectSink(new DebuggerSink(getConfig(), probeStatusSink));
+    ProbeBudget budget = ProbeBudget.create(5, ProbeBudget.Unit.HOUR, null);
+    LogProbe.BudgetStatusListener listener = new LogProbe.BudgetStatusListener(PROBE_ID);
+    listener.onBudgetExceeded(budget);
+    verify(probeStatusSink).addBudgetExceeded(PROBE_ID, budget);
+    listener.onEmitting(budget);
+    verify(probeStatusSink).addBudgetEmitting(PROBE_ID);
+  }
+
+  @Test
+  public void budgetStatusListenerIgnoresMissingSink() {
+    DebuggerAgentHelper.injectSink(null);
+    try {
+      ProbeBudget budget = ProbeBudget.create(5, ProbeBudget.Unit.HOUR, null);
+      LogProbe.BudgetStatusListener listener = new LogProbe.BudgetStatusListener(PROBE_ID);
+      assertDoesNotThrow(() -> listener.onBudgetExceeded(budget));
+      assertDoesNotThrow(() -> listener.onEmitting(budget));
+    } finally {
+      DebuggerAgentHelper.injectSink(new DebuggerSink(getConfig(), mock(ProbeStatusSink.class)));
     }
   }
 

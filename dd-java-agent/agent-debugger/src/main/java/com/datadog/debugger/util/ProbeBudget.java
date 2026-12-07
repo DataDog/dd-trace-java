@@ -240,7 +240,7 @@ public abstract class ProbeBudget {
     static final int EMITTING = 2;
 
     private final long minIntervalMs;
-    private boolean reportedExceeded;
+    private volatile boolean reportedExceeded;
     private boolean hasReported;
     private long lastReportMs;
 

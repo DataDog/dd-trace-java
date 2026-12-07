@@ -33,6 +33,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.CorrelationIdentifier;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.debugger.DebuggerMetricCollector;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.sampling.Sampler;
 import datadog.trace.bootstrap.debugger.CapturedContext;
 import datadog.trace.bootstrap.debugger.CapturedContextProbe;
@@ -1249,7 +1250,8 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
   }
 
   /** Reports probe budget transitions as probe statuses. */
-  private static class BudgetStatusListener implements ProbeBudget.Listener {
+  @VisibleForTesting
+  static class BudgetStatusListener implements ProbeBudget.Listener {
     private final ProbeId probeId;
 
     BudgetStatusListener(ProbeId probeId) {
