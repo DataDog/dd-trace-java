@@ -560,7 +560,7 @@ class GrpcLogicalTaskForkedTest extends AbstractInstrumentationTest {
     return result;
   }
 
-  /** prof-viz-java's CompletableFutureUnaryObserver shape: completes in onCompleted. */
+  /** A unary observer that completes its future in onCompleted, like a client wrapper. */
   static StreamObserver<Long> completingObserver(CompletableFuture<Long> result) {
     return new StreamObserver<Long>() {
       private final AtomicLong last = new AtomicLong();
