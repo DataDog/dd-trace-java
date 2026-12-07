@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.grpc.client;
 
+import static datadog.context.Context.root;
 import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.api.datastreams.DataStreamsContext.fromTags;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
@@ -113,6 +114,9 @@ public class GrpcClientDecorator extends ClientDecorator {
   }
 
   public <C> void injectContext(Context context, final C request, CarrierSetter<C> setter) {
+    if (context == root()) {
+      return;
+    }
     AgentSpan span = fromContext(context);
     if (span != null && !span.isValid()) {
       // Use the invalid span alone to suppress caller baggage while preserving any DSM pathway.
