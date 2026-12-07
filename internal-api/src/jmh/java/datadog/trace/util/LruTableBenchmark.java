@@ -25,8 +25,9 @@ import org.openjdk.jmh.annotations.Warmup;
  * <ul>
  *   <li>{@code fits}: the keys are half the bound, so after warmup every operation is a hit that
  *       moves the entry to the most recent end.
- *   <li>{@code overflows}: the keys are four times the bound and visited in shuffled order, so most
- *       operations are a miss, an insert and an eviction.
+ *   <li>{@code overflows}: the keys are four times the bound, cycled in one fixed shuffled order,
+ *       so each key is evicted before it comes around again: after warmup every operation is a
+ *       miss, an insert and an eviction.
  * </ul>
  *
  * <p>Tables are per thread, as a lock would make them; the threads only add realistic cache and

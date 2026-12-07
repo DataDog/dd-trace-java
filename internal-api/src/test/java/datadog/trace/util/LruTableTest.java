@@ -230,6 +230,99 @@ class LruTableTest {
     assertSame(b, ab.key2());
   }
 
+  @Test
+  void twoPartGetMakesTheEntryTheMostRecentAndPeekDoesNot() {
+    final LruTable.D2<String, Integer, Pair> table = new LruTable.D2<>(2);
+    final Pair a = new Pair("flag", 1);
+    final Pair b = new Pair("flag", 2);
+    table.insert(a);
+    table.insert(b);
+    assertSame(a, table.peek("flag", 1));
+    assertSame(a, table.eldest());
+    assertSame(a, table.get("flag", 1));
+    assertSame(b, table.eldest());
+    assertSame(b, table.insert(new Pair("flag", 3)));
+    assertSame(a, table.peek("flag", 1));
+    assertNull(table.peek("flag", 2));
+  }
+
+  @Test
+  void removingTheYoungestOrAMiddleEntryKeepsBothListDirections() {
+    final LruTable.D1<Object, Counter> table = new LruTable.D1<>(8);
+    final Counter a = new Counter("a");
+    final Counter b = new Counter("b");
+    final Counter c = new Counter("c");
+    final Counter d = new Counter("d");
+    table.insert(a);
+    table.insert(b);
+    table.insert(c);
+    table.insert(d);
+    assertSame(d, table.remove("d"));
+    final Counter e = new Counter("e");
+    table.insert(e);
+    assertEquals(list("a", "b", "c", "e"), keys(table));
+    assertSame(b, table.remove("b"));
+    assertSame(c, table.remove("c"));
+    assertEquals(list("a", "e"), keys(table));
+    assertNull(a.older);
+    assertSame(e, a.newer);
+    assertSame(a, e.older);
+    assertNull(e.newer);
+    for (final Counter removed : new Counter[] {b, c, d}) {
+      assertNull(removed.older);
+      assertNull(removed.newer);
+      assertNull(removed.next());
+    }
+  }
+
+  @Test
+  void clearAfterGrowthUnlinksEveryEntryAndKeepsTheArray() {
+    final LruTable.D1<Object, Counter> table =
+        LruTable.D1.create(Counter.class, Hashtable.Sizing.bounded(100).initialCapacity(0));
+    final List<Counter> counters = new ArrayList<>();
+    for (int i = 0; i < 100; i++) {
+      final Counter counter = new Counter(i < 4 ? new Colliding("k" + i) : (Object) i);
+      counters.add(counter);
+      table.insert(counter);
+    }
+    assertEquals(Hashtable.capacityFor(100), table.buckets.length);
+    table.clear();
+    assertEquals(Hashtable.capacityFor(100), table.buckets.length);
+    assertEquals(0, table.size());
+    assertNull(table.eldest());
+    for (final Counter counter : counters) {
+      assertNull(counter.next());
+      assertNull(counter.older);
+      assertNull(counter.newer);
+    }
+    for (final Counter counter : counters) {
+      assertNull(table.insert(counter));
+    }
+    for (int i = 0; i < 4; i++) {
+      assertSame(counters.get(i), table.peek(new Colliding("k" + i)));
+    }
+    assertEquals(100, table.size());
+  }
+
+  @Test
+  void doublesOncePastThreeQuartersFull() {
+    final LruTable.D1<Object, Counter> table =
+        LruTable.D1.create(Counter.class, Hashtable.Sizing.bounded(100).initialCapacity(0));
+    final List<Object> lengths = new ArrayList<>();
+    int last = table.buckets.length;
+    lengths.add(last);
+    for (int i = 0; i < 100; i++) {
+      assertNull(table.insert(new Counter(i)));
+      if (table.buckets.length != last) {
+        assertEquals(last * 2, table.buckets.length);
+        last = table.buckets.length;
+        lengths.add(i + 1);
+        lengths.add(last);
+      }
+    }
+    assertEquals(list(64, 49, 128, 97, 256), lengths, "growth points");
+  }
+
   private static List<Object> keys(final LruTable.D1<Object, Counter> table) {
     final List<Object> keys = new ArrayList<>();
     table.forEach(entry -> keys.add(entry.key()));
