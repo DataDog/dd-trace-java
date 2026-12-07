@@ -46,7 +46,7 @@ abstract class RabbitMQPublishBaggageTest extends AbstractInstrumentationTest {
   }
 
   @Test
-  void baggageOnlyPublishInjectsTimeInQueue() {
+  void baggageOnlyPublishSkipsTimeInQueue() {
     Propagator original = Propagators.forConcern(BAGGAGE_CONCERN);
     RecordingPropagator recording = new RecordingPropagator(original);
     Baggage baggage = Baggage.create(singletonMap(USER_KEY, VALUE));
@@ -66,7 +66,7 @@ abstract class RabbitMQPublishBaggageTest extends AbstractInstrumentationTest {
     assertNotNull(recording.headers);
     assertEquals(USER_KEY + "=" + VALUE, recording.headers.get(BAGGAGE_HEADER));
     assertNull(recording.headers.get("traceparent"));
-    assertNotNull(recording.headers.get(RABBITMQ_PRODUCED_KEY));
+    assertNull(recording.headers.get(RABBITMQ_PRODUCED_KEY));
     assertNull(Baggage.fromContext(Context.current()));
   }
 

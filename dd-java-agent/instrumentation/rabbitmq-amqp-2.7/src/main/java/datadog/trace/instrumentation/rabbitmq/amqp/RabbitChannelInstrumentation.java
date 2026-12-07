@@ -222,21 +222,23 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
       // We need to copy the BasicProperties and provide a header map we can modify
       Map<String, Object> headers = props.getHeaders();
       headers = (headers == null) ? new HashMap<String, Object>() : new HashMap<>(headers);
-      if (TIME_IN_QUEUE_ENABLED) {
-        RabbitDecorator.injectTimeInQueueStart(headers);
-      }
-      // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
-      if (span != null && traceConfig().isDataStreamsEnabled()) {
-        final boolean hasRoutingKey = routingKey != null && !routingKey.isEmpty();
-        DataStreamsTags tags;
-        if (isDefaultExchange && hasRoutingKey) {
-          tags = create("rabbitmq", OUTBOUND, RabbitDsmNames.normalize(routingKey));
-        } else {
-          tags =
-              createWithExchange(
-                  "rabbitmq", OUTBOUND, RabbitDsmNames.normalize(exchange), hasRoutingKey);
+      if (span != null) {
+        if (TIME_IN_QUEUE_ENABLED) {
+          RabbitDecorator.injectTimeInQueueStart(headers);
         }
-        context = context.with(DataStreamsContext.fromTags(tags));
+        // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
+        if (traceConfig().isDataStreamsEnabled()) {
+          final boolean hasRoutingKey = routingKey != null && !routingKey.isEmpty();
+          DataStreamsTags tags;
+          if (isDefaultExchange && hasRoutingKey) {
+            tags = create("rabbitmq", OUTBOUND, RabbitDsmNames.normalize(routingKey));
+          } else {
+            tags =
+                createWithExchange(
+                    "rabbitmq", OUTBOUND, RabbitDsmNames.normalize(exchange), hasRoutingKey);
+          }
+          context = context.with(DataStreamsContext.fromTags(tags));
+        }
       }
       defaultPropagator().inject(context, headers, SETTER);
       props =
