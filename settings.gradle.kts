@@ -31,7 +31,6 @@ pluginManagement {
       }
     }
   }
-  includeBuild("build-logic")
 }
 
 plugins {
@@ -42,13 +41,13 @@ plugins {
 
 val isCI = providers.environmentVariable("CI")
 val isGitLabCI = providers.environmentVariable("GITLAB_CI")
-val skipBuildscan = providers.environmentVariable("SKIP_BUILDSCAN").map { it.toBoolean() }.orElse(false)
 
 develocity {
   buildScan {
+    val publishBuildScan = isCI.isPresent && !providers.environmentVariable("SKIP_BUILDSCAN").orNull.toBoolean()
     termsOfUseUrl = "https://gradle.com/help/legal-terms-of-use"
     termsOfUseAgree = "yes"
-    publishing.onlyIf { isCI.isPresent && !skipBuildscan.get() }
+    publishing.onlyIf { publishBuildScan }
   }
 }
 
@@ -103,6 +102,9 @@ if (isCI.isPresent) {
 
 rootProject.name = "dd-trace-java"
 
+// Include build-logic after settings plugin resolution so it inherits the root build cache.
+includeBuild("build-logic")
+
 // external apis
 include(
   ":dd-openfeature",
@@ -136,6 +138,7 @@ include(
   ":dd-java-agent:agent-profiling:profiling-controller-ddprof",
   ":dd-java-agent:agent-profiling:profiling-controller-openjdk",
   ":dd-java-agent:agent-profiling:profiling-controller-oracle",
+  ":dd-java-agent:agent-profiling:profiling-remote-config",
   ":dd-java-agent:agent-profiling:profiling-scrubber",
   ":dd-java-agent:agent-profiling:profiling-testing",
   ":dd-java-agent:agent-profiling:profiling-uploader",
@@ -324,7 +327,6 @@ include(
   ":dd-smoke-tests:appsec:springboot-graphql",
   ":dd-smoke-tests:appsec:springboot-security",
   ":dd-smoke-tests:debugger-integration-tests",
-  ":dd-smoke-tests:datastreams:kafkaschemaregistry",
   ":dd-smoke-tests:iast-propagation",
   ":dd-smoke-tests:iast-util",
   ":dd-smoke-tests:iast-util:iast-util-11",
@@ -351,6 +353,7 @@ include(
   ":dd-java-agent:instrumentation:akka:akka-http:akka-http-10.0",
   ":dd-java-agent:instrumentation:akka:akka-http:akka-http-10.2-iast",
   // dd-java-agent:instrumentation:akka:akka-http:akka-http-10.6 will be included when `akkaRepositoryToken` is present, see next `include` block.
+  ":dd-java-agent:instrumentation:apache-camel:apache-camel-4.2",
   ":dd-java-agent:instrumentation:apache-httpclient:apache-httpasyncclient-4.0",
   ":dd-java-agent:instrumentation:apache-httpclient:apache-httpclient-4.0",
   ":dd-java-agent:instrumentation:apache-httpclient:apache-httpclient-5.0",
@@ -689,6 +692,7 @@ include(
   ":dd-java-agent:instrumentation:undertow:undertow-common",
   ":dd-java-agent:instrumentation:valkey-java-5.3",
   ":dd-java-agent:instrumentation:velocity-1.5",
+  ":dd-java-agent:instrumentation:vertx:vertx-grpcio-server:vertx-grpcio-server-5.0",
   ":dd-java-agent:instrumentation:vertx:vertx-mysql-client:vertx-mysql-client-3.9",
   ":dd-java-agent:instrumentation:vertx:vertx-mysql-client:vertx-mysql-client-4.0",
   ":dd-java-agent:instrumentation:vertx:vertx-mysql-client:vertx-mysql-client-4.4.2",
@@ -703,6 +707,7 @@ include(
   ":dd-java-agent:instrumentation:vertx:vertx-web:vertx-web-3.9",
   ":dd-java-agent:instrumentation:vertx:vertx-web:vertx-web-4.0",
   ":dd-java-agent:instrumentation:vertx:vertx-web:vertx-web-5.0",
+  ":dd-java-agent:instrumentation:vertx:vertx-web:vertx-web-common",
   ":dd-java-agent:instrumentation:weaver-0.9",
   ":dd-java-agent:instrumentation:websocket:jakarta-websocket-2.0",
   ":dd-java-agent:instrumentation:websocket:javax-websocket-1.0",
