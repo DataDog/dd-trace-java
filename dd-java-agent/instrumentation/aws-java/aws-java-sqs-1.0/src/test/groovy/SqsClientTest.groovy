@@ -634,16 +634,20 @@ abstract class SqsClientTest extends VersionedNamingTestBase {
       .setConsumeCheckpoint('kafka', 'upstream', DataStreamsContextCarrier.NoOp.INSTANCE)
       client.sendMessage(queueUrl, 'from-b')
     })
+    // A _datadog attribute without a pathway context: no produce checkpoint, and its consume starts
+    // a new pathway
+    def emptyDatadogAttribute = new MessageAttributeValue().withDataType('String').withStringValue('{}')
+    client.sendMessage(new SendMessageRequest(queueUrl, 'from-c').withMessageAttributes(['_datadog': emptyDatadogAttribute]))
     def messages = client.receiveMessage(new ReceiveMessageRequest(queueUrl).withMaxNumberOfMessages(10)).messages
     messages.forEach {/* consume to create message spans */ }
 
     def produced = waitForGroups('direction:out', 'topic:mixedbatchqueue', 2)
-    def consumed = waitForGroups('direction:in', 'topic:mixedbatchqueue', 2)
+    def consumed = waitForGroups('direction:in', 'topic:mixedbatchqueue', 3)
 
     then:
-    messages.size() == 2
+    messages.size() == 3
     produced*.hash.toSet().size() == 2
-    consumed*.parentHash.toSet() == produced*.hash.toSet()
+    consumed*.parentHash.toSet() == produced*.hash.toSet() + [0L]
 
     cleanup:
     client.shutdown()
