@@ -136,8 +136,8 @@ public class DefaultPathwayContext implements PathwayContext {
             DataStreamsTags.longToBytes(newHash),
             FNV64Hash.Version.v1);
 
-    long pathwayLatencyNano = nanoTicks - pathwayStartNanoTicks;
-    long edgeLatencyNano = nanoTicks - edgeStartNanoTicks;
+    long pathwayLatencyNano = Math.max(0, nanoTicks - pathwayStartNanoTicks);
+    long edgeLatencyNano = Math.max(0, nanoTicks - edgeStartNanoTicks);
 
     StatsPoint point =
         new StatsPoint(

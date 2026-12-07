@@ -296,6 +296,57 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     assertEquals(context.getHash(), extracted.getHash());
   }
 
+  @Test
+  void decodedContextFromSkewedClockDoesNotRecordNegativeLatencies() throws IOException {
+    ControllableTimeSource producerTimeSource = new ControllableTimeSource();
+    producerTimeSource.set(MILLISECONDS.toNanos(10_000));
+    DefaultPathwayContext producerContext = new DefaultPathwayContext(producerTimeSource, null);
+    producerContext.setCheckpoint(
+        fromTags(DataStreamsTags.create("kafka", DataStreamsTags.Direction.OUTBOUND)),
+        pointConsumer);
+    String encoded = producerContext.encode();
+
+    ControllableTimeSource consumerTimeSource = new ControllableTimeSource();
+    consumerTimeSource.set(MILLISECONDS.toNanos(8_000));
+    DefaultPathwayContext consumerContext =
+        DefaultPathwayContext.decode(consumerTimeSource, null, encoded);
+    consumerTimeSource.advance(MILLISECONDS.toNanos(5));
+    consumerContext.setCheckpoint(
+        fromTags(DataStreamsTags.create("kafka", DataStreamsTags.Direction.INBOUND)),
+        pointConsumer);
+
+    assertEquals(2, pointConsumer.points.size());
+    StatsPoint consumed = pointConsumer.points.get(1);
+    assertEquals(pointConsumer.points.get(0).getHash(), consumed.getParentHash());
+    assertEquals(0L, consumed.getPathwayLatencyNano());
+    assertEquals(0L, consumed.getEdgeLatencyNano());
+
+    consumerTimeSource.advance(MILLISECONDS.toNanos(10));
+    consumerContext.setCheckpoint(
+        fromTags(DataStreamsTags.create("kafka", DataStreamsTags.Direction.OUTBOUND)),
+        pointConsumer);
+
+    StatsPoint forwarded = pointConsumer.points.get(2);
+    assertEquals(0L, forwarded.getPathwayLatencyNano());
+    assertEquals(MILLISECONDS.toNanos(10), forwarded.getEdgeLatencyNano());
+  }
+
+  @Test
+  void setCheckpointWithFutureTimestampDoesNotRecordNegativeLatencies() {
+    ControllableTimeSource timeSource = new ControllableTimeSource();
+    timeSource.set(MILLISECONDS.toNanos(10_000));
+    DefaultPathwayContext context = new DefaultPathwayContext(timeSource, null);
+    long timeFromQueue = timeSource.getCurrentTimeMillis() + 2_000;
+
+    context.setCheckpoint(
+        create(DataStreamsTags.create("internal", null), timeFromQueue, 0), pointConsumer);
+
+    assertEquals(1, pointConsumer.points.size());
+    StatsPoint first = pointConsumer.points.get(0);
+    assertEquals(0L, first.getPathwayLatencyNano());
+    assertEquals(0L, first.getEdgeLatencyNano());
+  }
+
   private static String repeat(char c, int count) {
     char[] chars = new char[count];
     Arrays.fill(chars, c);
