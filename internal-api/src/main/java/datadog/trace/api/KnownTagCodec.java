@@ -361,7 +361,15 @@ public final class KnownTagCodec {
    * broker or custom one) a shared name isn't resolved, since it isn't yet known what it means.
    */
   public static long datadogWriteIdOf(String name, int spanKind) {
-    return spanKind >= KIND_SERVER && spanKind <= KIND_CONSUMER ? datadogIdOf(name, spanKind) : 0L;
+    return resolvesConcepts(spanKind) ? datadogIdOf(name, spanKind) : 0L;
+  }
+
+  /**
+   * True for the kinds whose spans resolve a concept's shared name: server, client, producer,
+   * consumer.
+   */
+  private static boolean resolvesConcepts(int spanKind) {
+    return spanKind >= KIND_SERVER && spanKind <= KIND_CONSUMER;
   }
 
   /** The concept {@code name}, an OpenTelemetry name, means on spans of {@code spanKind}, or 0. */
@@ -374,8 +382,10 @@ public final class KnownTagCodec {
    * resolve the name. Empty for any other name; the array is shared, so don't modify it.
    */
   public static long[] conceptsNamed(String name) {
-    return Installed.RESOLVER.conceptsNamed(name);
+    return name == null ? NO_CONCEPTS : Installed.RESOLVER.conceptsNamed(name);
   }
+
+  private static final long[] NO_CONCEPTS = {};
 
   private KnownTagCodec() {}
 
@@ -397,7 +407,7 @@ public final class KnownTagCodec {
    * server's port on a client span. Only server, client, producer and consumer spans resolve one.
    */
   public static boolean isKindScoped(String name) {
-    for (int kind = KIND_SERVER; kind <= KIND_CONSUMER; kind++) {
+    for (int kind = KIND_SERVER; resolvesConcepts(kind); kind++) {
       if (openTelemetryIdOf(name, kind) != 0) {
         return true;
       }

@@ -18,17 +18,13 @@ class TagConventions private constructor(
   val javaNames: Map<String, String> = emptyMap(),
 ) {
   /**
-   * A tag's identity: its Datadog name, plus the direction when that name is declared once per
-   * direction, as `peer.port` is. Two declarations of a name in different directions are two tags.
-   * A value, not a string, so no declared name can be mistaken for a derived identity.
+   * A tag's identity: its Datadog name, or a concept's id. A value, not a string, so no declared
+   * name can be mistaken for a derived identity.
    */
-  data class TagIdentity(val ddName: String, val direction: Direction? = null) {
-    /**
-     * How reports and generated constant names show the identity: the Datadog name, or
-     * `<dd-name>@<direction>` for a name declared per direction. Display only, not YAML syntax.
-     */
+  data class TagIdentity(val ddName: String) {
+    /** How reports and generated constant names show the identity. */
     val label: String
-      get() = if (direction == null) ddName else "$ddName@${direction.yamlKey}"
+      get() = ddName
 
     override fun toString() = label
   }
@@ -479,11 +475,9 @@ class TagConventions private constructor(
       val names = declaredNames(parsedSpanTypes, parsedMixins, traceLevel)
       for (st in parsedSpanTypes.values) requireDeclared(names, st.refs, "span type '${st.name}'")
       for (mx in parsedMixins.values) requireDeclared(names, mx.refs, "mixin '${mx.name}'")
-      val spanTypes = parsedSpanTypes
-      val mixins = parsedMixins
-      validateOtelNameScope(spanTypes, mixins, traceLevel)
-      val conv = TagConventions(spanTypes, mixins, traceLevel, intercepted, javaNames)
-      validateRefKinds(conv, spanTypes.values.flatMap { it.refs } + mixins.values.flatMap { it.refs })
+      validateOtelNameScope(parsedSpanTypes, parsedMixins, traceLevel)
+      val conv = TagConventions(parsedSpanTypes, parsedMixins, traceLevel, intercepted, javaNames)
+      validateRefKinds(conv, parsedSpanTypes.values.flatMap { it.refs } + parsedMixins.values.flatMap { it.refs })
       val declared = conv.allDeclaredTags().map { it.ddName }.toSet()
       for (name in intercepted) {
         require(name in declared) { "intercepted tag '$name' is not declared" }

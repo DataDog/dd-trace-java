@@ -1535,22 +1535,32 @@ public class DDSpanContext
   }
 
   private void setConcept(long tagId, int value) {
-    if (tagInterceptor.needsIntercept(tagId)) {
-      setConcept(tagId, (Object) value);
-      return;
-    }
     synchronized (knownTags) {
+      storeConceptLocked(tagId, value);
+    }
+  }
+
+  /** Stores a primitive concept value, boxing it only when the concept may be intercepted. */
+  private void storeConceptLocked(long tagId, int value) {
+    if (tagInterceptor.needsIntercept(tagId)) {
+      putConceptLocked(tagId, value);
+    } else {
       dropUnresolvedNameLocked(tagId);
       knownTags.store(tagId, value);
     }
   }
 
   private void setConcept(long tagId, long value) {
-    if (tagInterceptor.needsIntercept(tagId)) {
-      setConcept(tagId, (Object) value);
-      return;
-    }
     synchronized (knownTags) {
+      storeConceptLocked(tagId, value);
+    }
+  }
+
+  /** Stores a primitive concept value, boxing it only when the concept may be intercepted. */
+  private void storeConceptLocked(long tagId, long value) {
+    if (tagInterceptor.needsIntercept(tagId)) {
+      putConceptLocked(tagId, value);
+    } else {
       dropUnresolvedNameLocked(tagId);
       knownTags.store(tagId, value);
     }
@@ -1647,12 +1657,7 @@ public class DDSpanContext
     if (target == 0) {
       customTagsForWrite().store(tag, value);
     } else if (target != DROP_CONCEPT_NAME) {
-      dropUnresolvedNameLocked(target);
-      if (!tagInterceptor.needsIntercept(target)) {
-        knownTags.store(target, value);
-      } else {
-        putConceptLocked(target, value);
-      }
+      storeConceptLocked(target, value);
     }
   }
 
@@ -1661,12 +1666,7 @@ public class DDSpanContext
     if (target == 0) {
       customTagsForWrite().store(tag, value);
     } else if (target != DROP_CONCEPT_NAME) {
-      dropUnresolvedNameLocked(target);
-      if (!tagInterceptor.needsIntercept(target)) {
-        knownTags.store(target, value);
-      } else {
-        putConceptLocked(target, value);
-      }
+      storeConceptLocked(target, value);
     }
   }
 
@@ -1822,7 +1822,7 @@ public class DDSpanContext
       // as before. A shared name (peer.port) is resolved with the kind known at build time --
       // whether the builder's kind was set before or after it -- so take the ledger's final
       // span.kind first.
-      String kind = finalSpanKind(ledger);
+      String kind = ledger.finalSpanKind();
       if (kind != null) {
         setSpanKindOrdinal(kind);
       }
@@ -1844,17 +1844,6 @@ public class DDSpanContext
         }
       }
     }
-  }
-
-  /** The span.kind a builder's ledger leaves set, or null when it sets none (or removes it). */
-  private static String finalSpanKind(final TagMap.Ledger ledger) {
-    String kind = null;
-    for (final TagMap.EntryChange entryChange : ledger) {
-      if (tagEquals(entryChange.tag(), Tags.SPAN_KIND)) {
-        kind = entryChange.isRemoval() ? null : ((TagMap.Entry) entryChange).stringValue();
-      }
-    }
-    return kind;
   }
 
   void setAllTags(final Map<String, ?> map) {

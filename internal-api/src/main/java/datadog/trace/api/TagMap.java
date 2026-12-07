@@ -1030,6 +1030,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     int nextPos = 0;
     boolean containsRemovals = false;
 
+    /** Where the last span.kind change sits in {@link #entryChanges}, or -1 if there is none. */
+    int lastSpanKindPos = -1;
+
     Ledger() {
       this(8);
     }
@@ -1054,6 +1057,19 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
     public boolean containsRemovals() {
       return this.containsRemovals;
+    }
+
+    /**
+     * The span.kind this ledger leaves set, or null when it sets none or its last change removes
+     * it. Read without a pass over the ledger: each change records whether it is span.kind.
+     */
+    public String finalSpanKind() {
+      int pos = this.lastSpanKindPos;
+      if (pos < 0) {
+        return null;
+      }
+      EntryChange change = this.entryChanges[pos];
+      return change.isRemoval() ? null : ((Entry) change).stringValue();
     }
 
     public Ledger set(String tag, Object value) {
@@ -1093,11 +1109,17 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     }
 
     private Ledger recordEntry(Entry entry) {
+      if (entry.tagId() == KnownTags.SPAN_KIND) { // the id is computed already: a long compare
+        this.lastSpanKindPos = this.nextPos;
+      }
       this.recordChange(entry);
       return this;
     }
 
     private Ledger recordRemoval(EntryRemoval entry) {
+      if (entry.matches(KnownTags.SPAN_KIND_NAME)) { // removals are rare
+        this.lastSpanKindPos = this.nextPos;
+      }
       this.recordChange(entry);
       this.containsRemovals = true;
 
@@ -1155,6 +1177,7 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       Arrays.fill(this.entryChanges, null);
       this.nextPos = 0;
       this.containsRemovals = false;
+      this.lastSpanKindPos = -1;
     }
 
     @Override
