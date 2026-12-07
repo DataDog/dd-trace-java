@@ -25,9 +25,12 @@ import java.util.concurrent.atomic.AtomicLongFieldUpdater;
  *
  * <p>Admission checks headroom, not fit: a trace is admitted when usage before it is below its
  * cutoff, and then all its spans are counted. A large trace is admitted whenever a small one would
- * be, so a nearly full budget does not turn away only the large traces. Usage can overshoot a
- * cutoff by the traces admitted while it was below; partial flush bounds chunk size, which bounds
- * that.
+ * be, so a nearly full budget does not turn away only the large traces. Usage can therefore
+ * overshoot a cutoff by the spans of the chunks admitted while it was below, however large they
+ * are. Partial flush usually keeps chunks small, but a chunk can be larger than its flush
+ * threshold, and with partial flush disabled a whole trace is one chunk: a 100,000-span trace is
+ * admitted into an empty 20,000-span budget. A fixed ceiling would need an enforced maximum chunk
+ * size or an admission limit.
  *
  * <p>A refused trace only reads the counter, so a saturated budget adds no contended writes to the
  * rejection path, which is the common path while it stays saturated. Each admitted trace must be
