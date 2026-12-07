@@ -165,42 +165,56 @@ public enum Prioritization {
     public <T extends CoreSpan<T>> PublishResult publish(T root, int priority, List<T> trace) {
       final int spans = trace.size();
       if (root.isForceKeep()) {
-        return enqueue(primary, trace, budget.tryAdmitForceKept(spans))
-            ? PublishResult.ENQUEUED_FOR_SERIALIZATION
-            : PublishResult.DROPPED_BUFFER_OVERFLOW;
+        return budget.tryAdmitForceKept(spans)
+            ? enqueue(
+                primary,
+                trace,
+                PublishResult.ENQUEUED_FOR_SERIALIZATION,
+                PublishResult.DROPPED_BUFFER_OVERFLOW)
+            : PublishResult.DROPPED_SPAN_BUDGET;
       }
       switch (priority) {
         case SAMPLER_DROP:
         case USER_DROP:
           if (spanSampling != null) {
             // send dropped traces for single span sampling
-            return enqueue(spanSampling, trace, budget.tryAdmitSampledOut(spans))
-                ? PublishResult.ENQUEUED_FOR_SINGLE_SPAN_SAMPLING
-                : PublishResult.DROPPED_BUFFER_OVERFLOW_SINGLE_SPAN;
+            return budget.tryAdmitSampledOut(spans)
+                ? enqueue(
+                    spanSampling,
+                    trace,
+                    PublishResult.ENQUEUED_FOR_SINGLE_SPAN_SAMPLING,
+                    PublishResult.DROPPED_BUFFER_OVERFLOW_SINGLE_SPAN)
+                : PublishResult.DROPPED_SPAN_BUDGET_SINGLE_SPAN;
           }
           if (droppingPolicy.active()) {
             return PublishResult.DROPPED_BY_POLICY;
           }
-          return enqueue(secondary, trace, budget.tryAdmitSampledOut(spans))
-              ? PublishResult.ENQUEUED_FOR_SERIALIZATION
-              : PublishResult.DROPPED_BUFFER_OVERFLOW_SAMPLED_OUT;
+          return budget.tryAdmitSampledOut(spans)
+              ? enqueue(
+                  secondary,
+                  trace,
+                  PublishResult.ENQUEUED_FOR_SERIALIZATION,
+                  PublishResult.DROPPED_BUFFER_OVERFLOW_SAMPLED_OUT)
+              : PublishResult.DROPPED_SPAN_BUDGET_SAMPLED_OUT;
         default:
-          return enqueue(primary, trace, budget.tryAdmitKept(spans))
-              ? PublishResult.ENQUEUED_FOR_SERIALIZATION
-              : PublishResult.DROPPED_BUFFER_OVERFLOW;
+          return budget.tryAdmitKept(spans)
+              ? enqueue(
+                  primary,
+                  trace,
+                  PublishResult.ENQUEUED_FOR_SERIALIZATION,
+                  PublishResult.DROPPED_BUFFER_OVERFLOW)
+              : PublishResult.DROPPED_SPAN_BUDGET;
       }
     }
 
     /** Offers an admitted trace, returning its spans to the budget if the queue is full. */
-    private boolean enqueue(Queue<Object> queue, List<?> trace, boolean admitted) {
-      if (!admitted) {
-        return false;
-      }
+    private PublishResult enqueue(
+        Queue<Object> queue, List<?> trace, PublishResult enqueued, PublishResult overflowed) {
       if (queue.offer(trace)) {
-        return true;
+        return enqueued;
       }
       budget.release(trace.size());
-      return false;
+      return overflowed;
     }
   }
 }

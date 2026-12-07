@@ -334,7 +334,7 @@ class PrioritizationTest extends DDJavaSpecification {
     PublishResult result =
         fastLane.publish(mock(DDSpan.class), PrioritySampling.SAMPLER_KEEP, trace);
 
-    assertEquals(PublishResult.DROPPED_BUFFER_OVERFLOW, result);
+    assertEquals(PublishResult.DROPPED_SPAN_BUDGET, result);
     verify(primary, never()).offer(any());
     assertEquals(100, budget.used());
   }
@@ -375,7 +375,7 @@ class PrioritizationTest extends DDJavaSpecification {
     List<DDSpan> trace = Collections.singletonList(mock(DDSpan.class));
 
     assertEquals(
-        PublishResult.DROPPED_BUFFER_OVERFLOW_SAMPLED_OUT,
+        PublishResult.DROPPED_SPAN_BUDGET_SAMPLED_OUT,
         fastLane.publish(mock(DDSpan.class), PrioritySampling.SAMPLER_DROP, trace));
     assertEquals(
         ENQUEUED_FOR_SERIALIZATION,

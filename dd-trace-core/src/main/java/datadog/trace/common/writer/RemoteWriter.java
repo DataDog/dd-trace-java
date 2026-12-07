@@ -125,6 +125,36 @@ public abstract class RemoteWriter implements Writer {
             }
             handleDroppedTrace(trace);
             break;
+          case DROPPED_SPAN_BUDGET:
+            if (log.isDebugEnabled()) {
+              log.debug("Dropped a kept trace over the writer's span budget: {}", trace);
+            } else {
+              rlLog.warn(
+                  "Dropped a kept trace over the writer's span budget: [{} spans]."
+                      + " The writer is holding too many spans that haven't been sent yet.",
+                  trace.size());
+            }
+            handleDroppedTrace(trace);
+            break;
+          case DROPPED_SPAN_BUDGET_SAMPLED_OUT:
+            // Only sampled-out traces were lost, so this is not worth alarming the user over.
+            log.debug("Dropped a sampled-out trace over the writer's span budget: {}", trace);
+            handleDroppedTrace(trace);
+            break;
+          case DROPPED_SPAN_BUDGET_SINGLE_SPAN:
+            if (log.isDebugEnabled()) {
+              log.debug(
+                  "Dropped a single span sampling candidate over the writer's span budget: {}",
+                  trace);
+            } else {
+              rlLog.warn(
+                  "Dropped a single span sampling candidate over the writer's span budget:"
+                      + " [{} spans]. The writer is holding too many spans that haven't been sent"
+                      + " yet.",
+                  trace.size());
+            }
+            handleDroppedTrace(trace);
+            break;
         }
       }
     }

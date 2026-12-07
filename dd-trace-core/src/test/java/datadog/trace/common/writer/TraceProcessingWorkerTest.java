@@ -799,7 +799,7 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
       }
       assertTrue(admittedSmall < 100, "small traces should shed under the budget");
       assertEquals(
-          PublishResult.DROPPED_BUFFER_OVERFLOW_SAMPLED_OUT,
+          PublishResult.DROPPED_SPAN_BUDGET_SAMPLED_OUT,
           worker.publish(root, SAMPLER_DROP, trace(1)));
 
       // a large trace still gets in past the point small ones were shed
