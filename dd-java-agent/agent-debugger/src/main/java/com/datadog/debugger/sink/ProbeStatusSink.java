@@ -41,8 +41,12 @@ public class ProbeStatusSink {
   private final Builder messageBuilder;
   private final Map<String, TimedMessage> probeStatuses = new ConcurrentHashMap<>();
 
-  /** Budgets reported as exceeded, polled on flush so recovery is reported without traffic. */
-  private final Map<String, ProbeBudget> exceededBudgets = new ConcurrentHashMap<>();
+  /**
+   * Budgets that have been exceeded at least once, polled on flush so that status transitions are
+   * reported without traffic. Kept until the probe is removed: a recovered budget can have a
+   * throttled exhaustion pending, which only polling would deliver.
+   */
+  private final Map<String, ProbeBudget> polledBudgets = new ConcurrentHashMap<>();
 
   private final ArrayBlockingQueue<ProbeStatus> queue;
   private final Duration interval;
@@ -106,14 +110,13 @@ public class ProbeStatusSink {
 
   /** Reports that the budget of the probe is exhausted and events are dropped. */
   public void addBudgetExceeded(ProbeId probeId, ProbeBudget budget) {
-    exceededBudgets.put(probeId.getEncodedId(), budget);
+    polledBudgets.put(probeId.getEncodedId(), budget);
     addDiagnostics(
         messageBuilder.budgetExceededMessage(probeId, budget.limit(), budget.unit().name()));
   }
 
   /** Reports that the budget of the probe has capacity again and the probe is emitting. */
   public void addBudgetEmitting(ProbeId probeId) {
-    exceededBudgets.remove(probeId.getEncodedId());
     addDiagnostics(messageBuilder.emittingMessage(probeId.getEncodedId()));
   }
 
@@ -131,7 +134,7 @@ public class ProbeStatusSink {
 
   public void flush(String tags) {
     try {
-      refreshExceededBudgets();
+      refreshPolledBudgets();
       List<String> serializedDiagnostics = getSerializedDiagnostics();
       if (!serializedDiagnostics.isEmpty()) {
         List<byte[]> batches = IntakeBatchHelper.createBatches(serializedDiagnostics);
@@ -216,18 +219,17 @@ public class ProbeStatusSink {
   }
 
   /**
-   * Lets exhausted budgets report a recovery that no probe hit would report (the EMITTING flip may
-   * have been throttled, then traffic stopped). A recovery calls back {@link #addBudgetEmitting},
-   * which removes the entry.
+   * Lets budgets report a transition that no probe hit would report because traffic stopped after
+   * the flip was throttled: a recovery, or an exhaustion right after a recovery.
    */
-  private void refreshExceededBudgets() {
-    for (ProbeBudget budget : exceededBudgets.values()) {
+  private void refreshPolledBudgets() {
+    for (ProbeBudget budget : polledBudgets.values()) {
       budget.refreshStatus();
     }
   }
 
   public void removeDiagnostics(ProbeId probeId) {
-    exceededBudgets.remove(probeId.getEncodedId());
+    polledBudgets.remove(probeId.getEncodedId());
     probeStatuses.remove(probeId.getEncodedId());
   }
 

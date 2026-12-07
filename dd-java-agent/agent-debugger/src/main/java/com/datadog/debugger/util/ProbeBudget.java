@@ -80,7 +80,12 @@ public abstract class ProbeBudget {
     }
   }
 
-  /** Receives status transitions. Called outside of any lock; exceptions are swallowed. */
+  /**
+   * Receives status transitions. Windowed budgets call it while holding their lock, so that
+   * transitions are delivered in the order they were decided (a TOTAL budget reports a single
+   * transition): implementations must be quick and must not call back into the budget. Exceptions
+   * are swallowed.
+   */
   public interface Listener {
     /** The budget was exhausted: the probe now drops events (diagnostic status BUDGET_EXCEEDED). */
     void onBudgetExceeded(ProbeBudget budget);
@@ -265,6 +270,18 @@ public abstract class ProbeBudget {
       return exceeded ? EXCEEDED : EMITTING;
     }
 
+    /**
+     * Like {@link #update} but for a status poll, which is not a hit: a poll may report a recovery
+     * or deliver a throttled exhaustion, but never reports an exhaustion on its own (a budget used
+     * up to its limit without any dropped event is not exceeded).
+     */
+    int refresh(boolean exceeded, long nowMs) {
+      if (exceeded && !reportedExceeded && pendingDueMs == Long.MAX_VALUE) {
+        return NONE;
+      }
+      return update(exceeded, nowMs);
+    }
+
     /** True when a throttled flip is pending and its report interval has elapsed. */
     boolean isReportDue(long nowMs) {
       return nowMs >= pendingDueMs;
@@ -389,14 +406,15 @@ public abstract class ProbeBudget {
       if (exhausted && nowMs < retryAtMs && !reporter.isReportDue(nowMs)) {
         return false;
       }
-      boolean allowed;
-      int event;
       synchronized (lock) {
-        allowed = acquireLocked(nowMs);
-        event = reporter.update(!allowed, nowMs);
+        // read the clock again under the lock: callers may get the lock in a different order than
+        // their first read, and a stale time would move lastSeenMs backwards
+        nowMs = clock.getAsLong();
+        boolean allowed = acquireLocked(nowMs);
+        // fire under the lock so that transitions are delivered in the order they were decided
+        fire(reporter.update(!allowed, nowMs));
+        return allowed;
       }
-      fire(event);
-      return allowed;
     }
 
     /** Must be called with the monitor held. */
@@ -470,12 +488,10 @@ public abstract class ProbeBudget {
 
     @Override
     public void refreshStatus() {
-      int event;
       synchronized (lock) {
         long nowMs = clock.getAsLong();
-        event = reporter.update(usedLocked(nowMs) >= limit, nowMs);
+        fire(reporter.refresh(usedLocked(nowMs) >= limit, nowMs));
       }
-      fire(event);
     }
 
     /** Must be called with the monitor held. */

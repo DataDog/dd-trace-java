@@ -166,6 +166,45 @@ class ProbeStatusSinkTest {
     assertFalse(recovered.contains("\"BUDGET_EXCEEDED\""), recovered);
   }
 
+  @Test
+  void flushReportsExhaustionAfterRecoveryWithoutTraffic() {
+    BatchUploader uploader = mock(BatchUploader.class);
+    ProbeStatusSink sink = new ProbeStatusSink(config, uploader, false);
+    AtomicLong now = new AtomicLong(0);
+    ProbeBudget.Listener listener =
+        new ProbeBudget.Listener() {
+          @Override
+          public void onBudgetExceeded(ProbeBudget budget) {
+            sink.addBudgetExceeded(PROBE_ID, budget);
+          }
+
+          @Override
+          public void onEmitting(ProbeBudget budget) {
+            sink.addBudgetEmitting(PROBE_ID);
+          }
+        };
+    long hour = Duration.ofHours(1).toMillis();
+    ProbeBudget budget =
+        ProbeBudget.create(1, ProbeBudget.Unit.HOUR, listener, now::get, 1024, 60_000L);
+    assertTrue(budget.tryAcquire());
+    assertFalse(budget.tryAcquire());
+    sink.flush("tags");
+    now.set(hour);
+    assertTrue(budget.tryAcquire());
+    sink.flush("tags");
+    // denied right after the recovery: exhaustion throttled, then traffic stops
+    now.set(hour + 1_000L);
+    assertFalse(budget.tryAcquire());
+    now.set(hour + 61_000L);
+    sink.flush("tags");
+    ArgumentCaptor<byte[]> batches = ArgumentCaptor.forClass(byte[].class);
+    verify(uploader, times(3)).upload(batches.capture(), eq("tags"));
+    String recovered = new String(batches.getAllValues().get(1), StandardCharsets.UTF_8);
+    String exceededAgain = new String(batches.getAllValues().get(2), StandardCharsets.UTF_8);
+    assertTrue(recovered.contains("\"EMITTING\""), recovered);
+    assertTrue(exceededAgain.contains("\"BUDGET_EXCEEDED\""), exceededAgain);
+  }
+
   private static ProbeBudget hourBudget(long limit) {
     return ProbeBudget.create(limit, ProbeBudget.Unit.HOUR, null);
   }

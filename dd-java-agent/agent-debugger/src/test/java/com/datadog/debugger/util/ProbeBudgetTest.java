@@ -9,11 +9,13 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import com.datadog.debugger.util.ProbeBudget.Unit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -315,6 +317,78 @@ class ProbeBudgetTest {
     b.refreshStatus();
     assertEquals(2, events.size(), "window elapsed: " + events);
     assertEquals("EMITTING", events.get(1));
+  }
+
+  @Test
+  void admissionUsesClockReadUnderLock() {
+    // first read of each call is the lock-free pre-check, second one is under the lock
+    ArrayDeque<Long> reads = new ArrayDeque<>(Arrays.asList(0L, 1_000L));
+    AtomicLong last = new AtomicLong();
+    LongSupplier clock =
+        () -> {
+          Long next = reads.pollFirst();
+          if (next != null) {
+            last.set(next);
+          }
+          return last.get();
+        };
+    ProbeBudget b = ProbeBudget.create(2, Unit.HOUR, null, clock, 1024, 60_000L);
+    // stale pre-check read (0), admitted at the time read under the lock (1000)
+    assertTrue(b.tryAcquire());
+    assertTrue(b.tryAcquire());
+    // the first event is still in the window at HOUR + 500 only if it was admitted at 1000
+    last.set(HOUR + 500);
+    assertFalse(b.tryAcquire(), "an event admitted at 1000 is still in the window");
+  }
+
+  @Test
+  void refreshStatusDoesNotReportExhaustionWithoutDrop() {
+    AtomicLong now = new AtomicLong(0);
+    List<String> events = new ArrayList<>();
+    ProbeBudget b = ProbeBudget.create(2, Unit.HOUR, recorder(events, now), now::get, 1024, 0L);
+    assertTrue(b.tryAcquire());
+    assertTrue(b.tryAcquire());
+    b.refreshStatus();
+    assertTrue(events.isEmpty(), "used up to the limit but nothing dropped: " + events);
+  }
+
+  @Test
+  void refreshStatusDeliversThrottledExhaustionAfterRecovery() {
+    AtomicLong now = new AtomicLong(0);
+    List<String> events = new ArrayList<>();
+    ProbeBudget b =
+        ProbeBudget.create(1, Unit.HOUR, recorder(events, now), now::get, 1024, 60_000L);
+    assertTrue(b.tryAcquire());
+    assertFalse(b.tryAcquire());
+    now.set(HOUR);
+    assertTrue(b.tryAcquire());
+    assertEquals(Arrays.asList("EXCEEDED@0", "EMITTING@" + HOUR), events);
+    // denied within the report interval: the exhaustion is throttled
+    now.set(HOUR + 1_000L);
+    assertFalse(b.tryAcquire());
+    assertEquals(2, events.size(), "throttled: " + events);
+    // no more traffic: only a refresh can deliver it, once the interval elapsed
+    now.set(HOUR + 30_000L);
+    b.refreshStatus();
+    assertEquals(2, events.size(), "still throttled: " + events);
+    now.set(HOUR + 61_000L);
+    b.refreshStatus();
+    assertEquals(
+        Arrays.asList("EXCEEDED@0", "EMITTING@" + HOUR, "EXCEEDED@" + (HOUR + 61_000L)), events);
+  }
+
+  private static ProbeBudget.Listener recorder(List<String> events, AtomicLong now) {
+    return new ProbeBudget.Listener() {
+      @Override
+      public void onBudgetExceeded(ProbeBudget budget) {
+        events.add("EXCEEDED@" + now.get());
+      }
+
+      @Override
+      public void onEmitting(ProbeBudget budget) {
+        events.add("EMITTING@" + now.get());
+      }
+    };
   }
 
   @ParameterizedTest
