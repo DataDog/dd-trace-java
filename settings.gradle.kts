@@ -39,12 +39,13 @@ plugins {
   id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
-val isCI = providers.environmentVariable("CI")
-val isGitLabCI = providers.environmentVariable("GITLAB_CI")
+val isGitLabCI = providers.environmentVariable("GITLAB_CI").isPresent
+val isGitHubActions = providers.environmentVariable("GITHUB_ACTIONS").isPresent
+val isCI = isGitLabCI || isGitHubActions || providers.environmentVariable("CI").isPresent
 
 develocity {
   buildScan {
-    val publishBuildScan = isCI.isPresent && !providers.environmentVariable("SKIP_BUILDSCAN").orNull.toBoolean()
+    val publishBuildScan = isCI && !providers.environmentVariable("SKIP_BUILDSCAN").orNull.toBoolean()
     termsOfUseUrl = "https://gradle.com/help/legal-terms-of-use"
     termsOfUseAgree = "yes"
     publishing.onlyIf { publishBuildScan }
@@ -52,13 +53,13 @@ develocity {
 }
 
 // Don't pollute the dependency cache with the build cache
-if (isCI.isPresent) {
+if (isCI) {
   buildCache {
     local {
       directory = File(rootDir, "workspace/build-cache")
     }
     // Only GitLab CI provides the S3 build cache configuration and credentials.
-    if (isGitLabCI.isPresent) {
+    if (isGitLabCI) {
       val defaultCachePrefix = providers.provider {
         val os = OperatingSystem.current().familyName.replace(' ', '-')
         val arch = providers.systemProperty("os.arch").get()
