@@ -5,7 +5,7 @@ import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecora
 import datadog.context.Context;
 import org.eclipse.jetty.server.Request;
 
-/** Coordinates span completion between channel abort and recycle. */
+/** Coordinates span completion across Jetty channel lifecycle hooks. */
 public final class JettyRequestCompletion {
   private static final String COMPLETION = "datadog.jetty.completion";
 
@@ -20,8 +20,8 @@ public final class JettyRequestCompletion {
   }
 
   /**
-   * Claims the context for recycle or for an abort triggered by the recorded completion failure.
-   * Recycle passes a null failure.
+   * Claims the context for recycle or for a recorded completion failure. Recycle passes a null
+   * failure.
    */
   public static Context contextToFinish(Request request, Throwable failure) {
     Object context = request.getAttribute(DD_CONTEXT_ATTRIBUTE);

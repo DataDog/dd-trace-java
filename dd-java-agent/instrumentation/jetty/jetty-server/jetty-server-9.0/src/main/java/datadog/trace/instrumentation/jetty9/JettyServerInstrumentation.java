@@ -213,8 +213,15 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
-    public static void closeScope(@Advice.Enter final ContextScope scope) {
+    public static void closeScope(
+        @Advice.Enter final ContextScope scope,
+        @Advice.This final HttpChannel<?> channel,
+        @Advice.Thrown final Throwable failure) {
       scope.close();
+      if (failure != null) {
+        // In Jetty 9.3, a completion failure can escape before abort or recycle.
+        DECORATE.finishSpan(channel, failure);
+      }
     }
   }
 
