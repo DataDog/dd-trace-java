@@ -143,14 +143,24 @@ public class DefaultPathwayContext implements PathwayContext {
     pointConsumer.accept(point);
   }
 
-  // Synchronized like setCheckpoint, which saves the point, so concurrent sends sharing this
-  // pathway can't take a point twice or clear one that was saved after it was taken.
+  /**
+   * Synchronized like setCheckpoint, which saves the point, so concurrent sends sharing this
+   * pathway can't take a point twice or clear one that was saved after it was taken.
+   */
   @Override
+  @SuppressFBWarnings(
+      value = "USO_UNSAFE_METHOD_SYNCHRONIZATION",
+      justification =
+          "Agent-internal pathway object; instances do not escape to application code that could synchronize on the monitor.")
   public synchronized void saveStats(StatsPoint point) {
     this.savedStats = point;
   }
 
   @Override
+  @SuppressFBWarnings(
+      value = "USO_UNSAFE_METHOD_SYNCHRONIZATION",
+      justification =
+          "Agent-internal pathway object; instances do not escape to application code that could synchronize on the monitor.")
   public synchronized StatsPoint takeSavedStats() {
     StatsPoint point = this.savedStats;
     this.savedStats = null;
