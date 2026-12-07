@@ -111,18 +111,21 @@ class SupportedVersionsTest {
   }
 
   @Test
-  fun `CI Java versions match the instrumentation test jobs`() {
+  fun `CI Java versions match the default JVMs of the instrumentation test jobs`() {
     val ci = File("../.gitlab-ci.yml").readText()
+    val defaultJvms = Regex("""DEFAULT_TEST_JVMS: /\^\(([^)]+)\)\$/""").find(ci)!!.groupValues[1].split('|').toSet()
     val testJvms = Regex("""- testJvm: &test_jvms\n((?:\s+- "[^"]+"\n)+)""").find(ci)!!.groupValues[1]
     val latestDepTestJvms = Regex("""(?s)\ntest_inst_latest:.*?testJvm: \[([^]]+)]""").find(ci)!!.groupValues[1]
 
-    assertThat(SupportedVersions.TEST_JAVA_VERSIONS).isEqualTo(javaVersions(testJvms))
-    assertThat(SupportedVersions.LATEST_DEP_TEST_JAVA_VERSIONS).isEqualTo(javaVersions(latestDepTestJvms))
+    assertThat(SupportedVersions.TEST_JAVA_VERSIONS).isEqualTo(javaVersions(testJvms, defaultJvms))
+    assertThat(SupportedVersions.LATEST_DEP_TEST_JAVA_VERSIONS).isEqualTo(javaVersions(latestDepTestJvms, defaultJvms))
   }
 
-  /** The plain `testJvm` majors, without vendor JVMs like `zulu8` and the moving `tip`. */
-  private fun javaVersions(testJvms: String): List<Int> =
-    Regex(""""(\d+)"""").findAll(testJvms).map { it.groupValues[1].toInt() }.toList()
+  /**
+   * The plain `testJvm` majors that are default JVMs, without vendor JVMs like `zulu8`, early access JVMs and the
+   * moving `tip`.
+   */
+  private fun javaVersions(testJvms: String, defaultJvms: Set<String>): List<Int> = Regex(""""(\d+)"""").findAll(testJvms).map { it.groupValues[1] }.filter { it in defaultJvms }.map { it.toInt() }.toList()
 
   @Test
   fun `merges fragments of the same library and integration`() {

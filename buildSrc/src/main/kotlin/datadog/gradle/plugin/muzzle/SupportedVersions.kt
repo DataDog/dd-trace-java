@@ -44,10 +44,10 @@ internal object SupportedVersions {
     val runtimes: Map<Int, RuntimeSupport>,
   )
 
-  /** Java major versions `:instrumentationTest` runs on, see the `.test_matrix` in `.gitlab-ci.yml`. */
+  /** Default JVMs `:instrumentationTest` runs on, see `.test_matrix` and `DEFAULT_TEST_JVMS` in `.gitlab-ci.yml`. */
   internal val TEST_JAVA_VERSIONS = listOf(8, 11, 17, 21, 25)
 
-  /** Java major versions `:instrumentationLatestDepTest` runs on, see `test_inst_latest` in `.gitlab-ci.yml`. */
+  /** Default JVMs `:instrumentationLatestDepTest` runs on, see `test_inst_latest` in `.gitlab-ci.yml`. */
   internal val LATEST_DEP_TEST_JAVA_VERSIONS = listOf(8, 17, 21, 25)
 
   /** The JVM constraints of a test task named after its source set. */
@@ -64,21 +64,20 @@ internal object SupportedVersions {
    * Maps each test suite's runtime classpath configuration to the Java major versions CI runs the suite on.
    * Forked test tasks share the constraints and classpath of their suite, so the suites cover them.
    */
-  fun testedRuntimes(suites: List<TestSuite>): Map<String, Set<Int>> =
-    suites.associate { suite ->
-      val ciJavaVersions = if (isLatestDepTest(suite.name)) LATEST_DEP_TEST_JAVA_VERSIONS else TEST_JAVA_VERSIONS
-      "${suite.name}RuntimeClasspath" to ciJavaVersions.filter { javaVersion ->
-        isTestJvmAllowed(
-          javaVersion.toString(),
-          { JavaVersion.toVersion(javaVersion) },
-          suite.includeJdk,
-          suite.excludeJdk,
-          suite.forceJdk,
-          suite.minJavaVersion,
-          suite.maxJavaVersion,
-        )
-      }.toSet()
-    }
+  fun testedRuntimes(suites: List<TestSuite>): Map<String, Set<Int>> = suites.associate { suite ->
+    val ciJavaVersions = if (isLatestDepTest(suite.name)) LATEST_DEP_TEST_JAVA_VERSIONS else TEST_JAVA_VERSIONS
+    "${suite.name}RuntimeClasspath" to ciJavaVersions.filter { javaVersion ->
+      isTestJvmAllowed(
+        javaVersion.toString(),
+        { JavaVersion.toVersion(javaVersion) },
+        suite.includeJdk,
+        suite.excludeJdk,
+        suite.forceJdk,
+        suite.minJavaVersion,
+        suite.maxJavaVersion,
+      )
+    }.toSet()
+  }
 
   /**
    * Parses a Gradle `gradle.lockfile` into `group:module` to version to the configurations resolving it.
@@ -152,42 +151,40 @@ internal object SupportedVersions {
   }
 
   /** Merges the fragments that several projects wrote for the same library and integration. */
-  fun merge(fragments: List<SupportedVersionsFragment>): List<SupportedVersionsFragment> =
-    fragments
-      .groupBy { it.libraryName to it.integrationName }
-      .map { (key, group) ->
-        val runtimes = mutableMapOf<Int, RuntimeSupport>()
-        group.forEach { fragment ->
-          fragment.runtimes.forEach { (javaVersion, support) ->
-            runtimes.merge(javaVersion, support) { a, b -> RuntimeSupport(a.ranges + b.ranges, a.tested + b.tested) }
-          }
+  fun merge(fragments: List<SupportedVersionsFragment>): List<SupportedVersionsFragment> = fragments
+    .groupBy { it.libraryName to it.integrationName }
+    .map { (key, group) ->
+      val runtimes = mutableMapOf<Int, RuntimeSupport>()
+      group.forEach { fragment ->
+        fragment.runtimes.forEach { (javaVersion, support) ->
+          runtimes.merge(javaVersion, support) { a, b -> RuntimeSupport(a.ranges + b.ranges, a.tested + b.tested) }
         }
-        SupportedVersionsFragment(key.first, key.second, group.any { it.autoInstrumented }, runtimes)
       }
-      .sortedWith(compareBy({ it.integrationName }, { it.libraryName }))
+      SupportedVersionsFragment(key.first, key.second, group.any { it.autoInstrumented }, runtimes)
+    }
+    .sortedWith(compareBy({ it.integrationName }, { it.libraryName }))
 
   /** Converts merged fragments to the `supported_versions.json` entries. */
-  fun entries(fragments: List<SupportedVersionsFragment>): List<Map<String, Any>> =
-    fragments.map { fragment ->
-      // Java versions with the same supported range and tested versions share one entry.
-      val versions = fragment.runtimes.entries
-        .groupBy({ (_, support) -> supportedRange(support.ranges) to sortVersions(support.tested) }, { it.key })
-        .map { (support, javaVersions) -> javaVersions.sorted() to support }
-        .sortedBy { (javaVersions, _) -> javaVersions.first() }
-        .map { (javaVersions, support) ->
-          linkedMapOf(
-            "testedRuntimes" to mapOf("java" to javaVersions.map { it.toString() }),
-            "supportedRange" to support.first,
-            "tested" to support.second,
-          )
-        }
-      linkedMapOf(
-        "libraryName" to fragment.libraryName,
-        "integrationName" to fragment.integrationName,
-        "autoInstrumented" to fragment.autoInstrumented,
-        "versions" to versions,
-      )
-    }
+  fun entries(fragments: List<SupportedVersionsFragment>): List<Map<String, Any>> = fragments.map { fragment ->
+    // Java versions with the same supported range and tested versions share one entry.
+    val versions = fragment.runtimes.entries
+      .groupBy({ (_, support) -> supportedRange(support.ranges) to sortVersions(support.tested) }, { it.key })
+      .map { (support, javaVersions) -> javaVersions.sorted() to support }
+      .sortedBy { (javaVersions, _) -> javaVersions.first() }
+      .map { (javaVersions, support) ->
+        linkedMapOf(
+          "testedRuntimes" to mapOf("java" to javaVersions.map { it.toString() }),
+          "supportedRange" to support.first,
+          "tested" to support.second,
+        )
+      }
+    linkedMapOf(
+      "libraryName" to fragment.libraryName,
+      "integrationName" to fragment.integrationName,
+      "autoInstrumented" to fragment.autoInstrumented,
+      "versions" to versions,
+    )
+  }
 
   /** Merges Maven ranges into one Maven range union without overlapping intervals. */
   fun supportedRange(ranges: Set<String>): String {
@@ -207,7 +204,7 @@ internal object SupportedVersions {
     return merged.joinToString(",") { it.toString() }
   }
 
-  /** Removes [versions] from a Maven [range], like `[4,8)` without `4.4.19` is `[4,4.4.19),(4.4.19,8)`. */
+  /** Removes [versions] from a Maven [range], like `[4,8)` without `4.4.19` is `[4,4.4.19), (4.4.19,8)`. */
   fun excludeVersions(range: String, versions: Set<String>): String {
     if (versions.isEmpty()) return range
     return intervals(range).flatMap { interval ->
@@ -220,11 +217,9 @@ internal object SupportedVersions {
   }
 
   /** Whether [version] is in any of the Maven [ranges]. */
-  fun inRange(ranges: Set<String>, version: String): Boolean =
-    ranges.any { range -> intervals(range).any { contains(it, version) } }
+  fun inRange(ranges: Set<String>, version: String): Boolean = ranges.any { range -> intervals(range).any { contains(it, version) } }
 
-  fun sortVersions(versions: Collection<String>): List<String> =
-    versions.sortedBy { versionScheme.parseVersion(it) }
+  fun sortVersions(versions: Collection<String>): List<String> = versions.sortedBy { versionScheme.parseVersion(it) }
 
   /** A project's fragments and the pairs it doesn't report because nothing tests them. */
   data class ProjectReport(val fragments: List<SupportedVersionsFragment>, val untested: Set<Pair<String, String>>)
@@ -275,17 +270,15 @@ internal object SupportedVersions {
 
   /** A Maven range interval, where a `null` bound is unbounded. */
   private data class Interval(val lower: String?, val lowerInclusive: Boolean, val upper: String?, val upperInclusive: Boolean) {
-    override fun toString(): String =
-      if (lower != null && lower == upper) {
-        "[$lower]"
-      } else {
-        "${if (lower != null && lowerInclusive) "[" else "("}${lower.orEmpty()},${upper.orEmpty()}${if (upper != null && upperInclusive) "]" else ")"}"
-      }
+    override fun toString(): String = if (lower != null && lower == upper) {
+      "[$lower]"
+    } else {
+      "${if (lower != null && lowerInclusive) "[" else "("}${lower.orEmpty()},${upper.orEmpty()}${if (upper != null && upperInclusive) "]" else ")"}"
+    }
   }
 
   /** Parses a Maven range, which can be a union like `[1.9,1.16],[5,6)` or a bare version, the only one allowed. */
-  private fun intervals(range: String): List<Interval> =
-    INTERVAL.findAll(range).map { parseInterval(it.value) }.toList().ifEmpty { listOf(Interval(range.trim(), true, range.trim(), true)) }
+  private fun intervals(range: String): List<Interval> = INTERVAL.findAll(range).map { parseInterval(it.value) }.toList().ifEmpty { listOf(Interval(range.trim(), true, range.trim(), true)) }
 
   private fun contains(interval: Interval, version: String): Boolean {
     val lower = interval.lower?.let { compareVersions(version, it) }
@@ -306,8 +299,7 @@ internal object SupportedVersions {
     return Interval(bounds[0], interval.first() == '[', upper, interval.last() == ']')
   }
 
-  private fun compareVersions(a: String, b: String): Int =
-    versionScheme.parseVersion(a).compareTo(versionScheme.parseVersion(b))
+  private fun compareVersions(a: String, b: String): Int = versionScheme.parseVersion(a).compareTo(versionScheme.parseVersion(b))
 
   private fun compareLower(a: Interval, b: Interval): Int = when {
     a.lower == null -> if (b.lower == null) 0 else -1
