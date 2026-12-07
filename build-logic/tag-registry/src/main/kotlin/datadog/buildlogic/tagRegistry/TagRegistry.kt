@@ -118,9 +118,9 @@ class TagRegistry private constructor(
             scopedOtelNames = scoped,
             sharesSlot = first.ddName in sharing,
             concept = first.concept,
-            datadogName = first.datadogName ?: first.ddName,
+            datadogName = first.emittedName,
             resolvesOn = conceptKinds[first.identity].orEmpty(),
-            canonicalName = conv.canonicalNames[first.ddName] ?: first.datadogName ?: first.ddName,
+            canonicalName = conv.canonicalNames[first.ddName] ?: first.emittedName,
           )
         }
 

@@ -441,7 +441,9 @@ class TagConventions private constructor(
         return conv
       }
       // The shared names, checked on their own. intercepted lists this tracer's names, so map them
-      // back; java_names name this tracer's constants, so they have no canonical meaning.
+      // back; java_names name this tracer's constants, so they have no canonical meaning. Only a
+      // plain tag's entry matters here: intercepted never lists a concept's shared name (peer.port),
+      // so which of a shared name's keys this map keeps makes no difference.
       val legacyToKey = legacy.entries.associate { (key, name) -> name to key }
       val canonicalOverlay = LinkedHashMap(overlay - LEGACY_NAMES - "java_names")
       (overlay["intercepted"] as? List<*>)?.let { names ->
@@ -461,6 +463,8 @@ class TagConventions private constructor(
         }
       }
       // Only concepts may share a Datadog name, kept apart by span kind (which TagRegistry checks).
+      // Later checks would also reject these collisions; this one runs first so the error names
+      // legacy-names as the cause.
       for ((name, owners) in declared.values.groupBy { legacy[it.ddName] ?: it.emittedName }) {
         if (owners.size < 2 || owners.all { it.concept }) continue
         throw IllegalArgumentException(
@@ -546,7 +550,8 @@ class TagConventions private constructor(
       for (section in listOf("span_types", "mixins", "trace_level")) {
         require(root[section] == null || root[section] is Map<*, *>) { "$section must be a mapping" }
       }
-      val overlayKeys = setOf("tags", "span_types", "mixins", "intercepted", "java_names", LEGACY_NAMES)
+      // LEGACY_NAMES is not here: parse() removes it first, so a caller that forgets fails loudly.
+      val overlayKeys = setOf("tags", "span_types", "mixins", "intercepted", "java_names")
       require(overlay.keys.all { it in overlayKeys }) {
         "the tracer overlay may only declare $overlayKeys, not ${overlay.keys - overlayKeys}"
       }
