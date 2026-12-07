@@ -46,7 +46,8 @@ public class ListenableFutureWaitInstrumentation extends InstrumenterModule.Trac
   @Override
   public Map<String, String> contextStore() {
     Map<String, String> stores = new HashMap<>(2);
-    stores.put(AbstractFuture.class.getName(), ForeignFutureBridge.class.getName());
+    stores.put(
+        "com.google.common.util.concurrent.AbstractFuture", ForeignFutureBridge.class.getName());
     stores.put(CompletableFuture.class.getName(), LogicalFutureState.class.getName());
     return stores;
   }

@@ -5,6 +5,7 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_CPA_SAMPLE_RATE
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.COMPLETE;
+import static datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink.FORK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -131,11 +132,13 @@ class HttpClientSourceCompletionEdgeForkedTest extends AbstractInstrumentationTe
     List<CpaRecorder.TimedEdge> edges = PROFILING.edgesInto(continuation, COMPLETE);
     assertEquals(1, edges.size(), "one COMPLETE edge into the continuation: " + edges);
     int from = edges.get(0).from();
+    // the bounded client call is a task forked for the request: it carries the response
+    boolean fromTheClientCall = !PROFILING.edgesInto(from, FORK).isEmpty();
     assertTrue(
-        from == 0 || from == httpRequest,
-        "from the thread that completed the response, an untraced one or the http.request task "
+        from == 0 || from == httpRequest || fromTheClientCall,
+        "from the thread that completed the response: an untraced one, the http.request task "
             + httpRequest
-            + ": "
+            + " or the client call task: "
             + edges);
     assertTrue(before != 0, "the continuation was dispatched or started");
     assertTrue(

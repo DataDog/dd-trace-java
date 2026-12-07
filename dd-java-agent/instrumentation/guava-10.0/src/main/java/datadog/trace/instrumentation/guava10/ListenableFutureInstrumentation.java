@@ -52,7 +52,8 @@ public class ListenableFutureInstrumentation extends InstrumenterModule.ContextT
   public Map<String, String> contextStore() {
     Map<String, String> stores = new HashMap<>(4);
     stores.put(Runnable.class.getName(), State.class.getName());
-    stores.put(AbstractFuture.class.getName(), ForeignFutureBridge.class.getName());
+    stores.put(
+        "com.google.common.util.concurrent.AbstractFuture", ForeignFutureBridge.class.getName());
     stores.put(CompletableFuture.class.getName(), LogicalFutureState.class.getName());
     return stores;
   }

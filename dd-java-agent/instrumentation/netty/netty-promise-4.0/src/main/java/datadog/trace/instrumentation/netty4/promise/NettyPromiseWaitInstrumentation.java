@@ -50,7 +50,7 @@ public class NettyPromiseWaitInstrumentation extends InstrumenterModule.ContextT
   @Override
   public Map<String, String> contextStore() {
     Map<String, String> stores = new HashMap<>(2);
-    stores.put(DefaultPromise.class.getName(), ForeignFutureBridge.class.getName());
+    stores.put("io.netty.util.concurrent.DefaultPromise", ForeignFutureBridge.class.getName());
     stores.put(CompletableFuture.class.getName(), LogicalFutureState.class.getName());
     return stores;
   }

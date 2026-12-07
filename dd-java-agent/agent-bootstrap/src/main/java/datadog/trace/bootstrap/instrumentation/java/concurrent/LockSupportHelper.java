@@ -9,6 +9,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.api.ProfilerContext;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongFieldUpdater;
@@ -68,12 +69,37 @@ public final class LockSupportHelper {
    * active span. Weak keys avoid retaining terminated threads and each target reuses a primitive
    * state holder to avoid boxing span identifiers.
    *
-   * <p>Deliberately the last field to be initialized: building the map itself parks and unparks
-   * threads, so the instrumented {@code LockSupport} methods can re-enter this class on the very
-   * thread running {@code <clinit>}. A {@code null} read is therefore a legal observation meaning
-   * "initialization still in progress", and every reader must tolerate it.
+   * <p>Created on first use, not in {@code <clinit>}: the {@link WeakMap} supplier is only
+   * registered by the agent installer, and loading every bootstrap class must not need it. Building
+   * the map itself parks and unparks threads, so the instrumented {@code LockSupport} methods can
+   * re-enter {@link #unparkingStates()} on the thread creating it. A {@code null} return is
+   * therefore a legal observation meaning "creation still in progress", and every reader must
+   * tolerate it.
    */
-  static final WeakMap<Thread, UnparkState> UNPARKING_STATE = WeakMap.Supplier.newWeakMap();
+  private static volatile WeakMap<Thread, UnparkState> unparkingStates;
+
+  /** Set while the creating thread builds the map, so that its re-entrant call returns null. */
+  private static boolean creatingUnparkingStates;
+
+  static WeakMap<Thread, UnparkState> unparkingStates() {
+    WeakMap<Thread, UnparkState> states = unparkingStates;
+    return states != null ? states : createUnparkingStates();
+  }
+
+  @SuppressFBWarnings(
+      value = "USO_UNSAFE_STATIC_METHOD_SYNCHRONIZATION",
+      justification = "Agent-internal class; its lock does not escape to application code")
+  private static synchronized WeakMap<Thread, UnparkState> createUnparkingStates() {
+    if (unparkingStates == null && !creatingUnparkingStates) {
+      creatingUnparkingStates = true;
+      try {
+        unparkingStates = WeakMap.Supplier.newWeakMap();
+      } finally {
+        creatingUnparkingStates = false;
+      }
+    }
+    return unparkingStates;
+  }
 
   static final class UnparkState {
     volatile long unblockingSpanId;
@@ -105,7 +131,7 @@ public final class LockSupportHelper {
 
   /** Drains unpark attribution and balances an accepted park entry. */
   public static void parkExit(ProfilingContextIntegration profiling, long blockerHash) {
-    parkExit(profiling, blockerHash, UNPARKING_STATE);
+    parkExit(profiling, blockerHash, unparkingStates());
   }
 
   static void parkExit(
@@ -159,9 +185,9 @@ public final class LockSupportHelper {
     boolean traced = LogicalTasks.mayRunSampledTask() && profiling.isTracedTaskBlockEnabled();
     boolean attributed = profiling.isUnparkAttributionEnabled() && !ThreadSupport.isVirtual(thread);
     if (traced || attributed) {
-      recordUnpark(thread, UNPARKING_STATE, traced, attributed);
+      recordUnpark(thread, unparkingStates(), traced, attributed);
     } else if (TRACED_PARKS.get(slotOf(thread)) != 0) {
-      wakeTracedPark(getUnparkState(UNPARKING_STATE, thread), UNTRACED);
+      wakeTracedPark(getUnparkState(unparkingStates(), thread), UNTRACED);
     }
   }
 
@@ -274,7 +300,7 @@ public final class LockSupportHelper {
   public static TracedWaits.Wait tracedParkEnter(long nanos) {
     TracedWaits.Wait wait = TracedWaits.enter(nanos);
     if (wait != null) {
-      beginTracedPark(UNPARKING_STATE, Thread.currentThread());
+      beginTracedPark(unparkingStates(), Thread.currentThread());
     }
     return wait;
   }
@@ -323,7 +349,7 @@ public final class LockSupportHelper {
    * thread, not on a carrier.
    */
   public static void tracedParkExit(TracedWaits.Wait wait, long blockerHash) {
-    tracedParkExit(AgentTracer.get().getProfilingContext(), wait, blockerHash, UNPARKING_STATE);
+    tracedParkExit(AgentTracer.get().getProfilingContext(), wait, blockerHash, unparkingStates());
   }
 
   static void tracedParkExit(

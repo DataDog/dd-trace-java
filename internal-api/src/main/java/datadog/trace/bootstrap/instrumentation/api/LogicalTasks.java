@@ -109,9 +109,12 @@ public final class LogicalTasks implements LogicalTaskApi {
 
   /**
    * Sampled traces that have not ended: their root has not finished, their TTL has not passed when
-   * last swept, and their state is reachable. Its monitor guards the tracked-trace registry.
+   * last swept, and their state is reachable. Updated under {@link #LIVE_TRACES_LOCK}.
    */
   private static final AtomicInteger LIVE_TRACES = new AtomicInteger();
+
+  /** Guards the tracked-trace registry and {@link #LIVE_TRACES}; an atomic is not a monitor. */
+  private static final Object LIVE_TRACES_LOCK = new Object();
 
   /** Pool id of virtual-thread tasks until a mount names the scheduler's carrier pool. */
   static final String VIRTUAL_THREAD_SCHEDULER = "VirtualThreadScheduler";
@@ -129,7 +132,7 @@ public final class LogicalTasks implements LogicalTaskApi {
       engine -> sweep(System.nanoTime());
 
   // tracked sampled traces in [0, registrySize), allocated by the first one; guarded by the
-  // LIVE_TRACES monitor
+  // LIVE_TRACES_LOCK monitor
   @Nullable private static LiveTrace[] registry;
   private static int registrySize;
 
@@ -348,7 +351,7 @@ public final class LogicalTasks implements LogicalTaskApi {
    * ended and uncounted ({@link LiveTrace#tracked} false): the trace must not be sampled.
    */
   static LiveTrace onTraceStarted(LogicalTraceState trace) {
-    synchronized (LIVE_TRACES) {
+    synchronized (LIVE_TRACES_LOCK) {
       if (registrySize == MAX_TRACKED_TRACES) {
         sweepLocked(System.nanoTime());
       }
@@ -370,7 +373,7 @@ public final class LogicalTasks implements LogicalTaskApi {
    * unreachable, and drops the entries of ended traces.
    */
   static void sweep(long nowNanos) {
-    synchronized (LIVE_TRACES) {
+    synchronized (LIVE_TRACES_LOCK) {
       sweepLocked(nowNanos);
     }
   }
@@ -392,7 +395,7 @@ public final class LogicalTasks implements LogicalTaskApi {
 
   /** The volatile write comes last: a thread that reads the count also sees the hint. */
   private static void updateLiveTraces(int delta) {
-    synchronized (LIVE_TRACES) {
+    synchronized (LIVE_TRACES_LOCK) {
       int live = LIVE_TRACES.get() + delta;
       liveHint = live > 0;
       LIVE_TRACES.set(live);

@@ -10,6 +10,7 @@ import datadog.trace.bootstrap.instrumentation.api.LogicalTaskSink;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTasks;
 import datadog.trace.bootstrap.instrumentation.api.LogicalTraceState;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayDeque;
 import java.util.Iterator;
 import javax.annotation.Nullable;
@@ -18,6 +19,9 @@ import javax.annotation.Nullable;
  * The invariant is that the top of a non-empty stack is always active. Anytime a scope is closed,
  * cleanup() is called to ensure the invariant
  */
+@SuppressFBWarnings(
+    value = {"AT_STALE_THREAD_WRITE_OF_PRIMITIVE", "AT_NONATOMIC_64BIT_PRIMITIVE"},
+    justification = "The CPA segment fields are only touched by the thread that owns this stack")
 final class ScopeStack {
 
   private final ProfilingContextIntegration profilingContextIntegration;

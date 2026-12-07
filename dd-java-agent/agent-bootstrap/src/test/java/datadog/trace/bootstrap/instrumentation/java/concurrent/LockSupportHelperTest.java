@@ -62,14 +62,14 @@ class LockSupportHelperTest {
   void setUp() {
     previousTracer = AgentTracer.get();
     AgentTracer.forceRegister(tracerWithActiveSpan(null));
-    LockSupportHelper.UNPARKING_STATE.remove(Thread.currentThread());
+    LockSupportHelper.unparkingStates().remove(Thread.currentThread());
   }
 
   @AfterEach
   void tearDown() {
-    LockSupportHelper.UNPARKING_STATE.remove(Thread.currentThread());
+    LockSupportHelper.unparkingStates().remove(Thread.currentThread());
     for (Thread target : targetThreads) {
-      LockSupportHelper.UNPARKING_STATE.remove(target);
+      LockSupportHelper.unparkingStates().remove(target);
     }
     targetThreads.clear();
     AgentTracer.forceRegister(previousTracer);
@@ -80,12 +80,12 @@ class LockSupportHelperTest {
     Thread current = Thread.currentThread();
     LockSupportHelper.UnparkState state = new LockSupportHelper.UnparkState();
     state.unblocker = new TracedWaits.Unblocker(9L, 77L, 2);
-    LockSupportHelper.UNPARKING_STATE.put(current, state);
+    LockSupportHelper.unparkingStates().put(current, state);
     ProfilingContextIntegration profiling = mock(ProfilingContextIntegration.class);
     TracedWaits.Wait wait =
         new TracedWaits.Wait(3, 77L, System.nanoTime() - TimeUnit.MILLISECONDS.toNanos(50));
 
-    LockSupportHelper.tracedParkExit(profiling, wait, 19L, LockSupportHelper.UNPARKING_STATE);
+    LockSupportHelper.tracedParkExit(profiling, wait, 19L, LockSupportHelper.unparkingStates());
 
     verify(profiling)
         .recordTracedTaskBlock(
@@ -104,7 +104,7 @@ class LockSupportHelperTest {
     TracedWaits.Wait wait =
         new TracedWaits.Wait(3, 77L, System.nanoTime() - TimeUnit.MILLISECONDS.toNanos(50));
 
-    LockSupportHelper.tracedParkExit(profiling, wait, 0L, LockSupportHelper.UNPARKING_STATE);
+    LockSupportHelper.tracedParkExit(profiling, wait, 0L, LockSupportHelper.unparkingStates());
 
     verify(profiling)
         .recordTracedTaskBlock(
@@ -175,7 +175,7 @@ class LockSupportHelperTest {
     Thread current = Thread.currentThread();
     LockSupportHelper.UnparkState state = new LockSupportHelper.UnparkState();
     state.unblockingSpanId = 31L;
-    LockSupportHelper.UNPARKING_STATE.put(current, state);
+    LockSupportHelper.unparkingStates().put(current, state);
     ProfilingContextIntegration profiling = mock(ProfilingContextIntegration.class);
 
     LockSupportHelper.parkExit(profiling, 0L);
@@ -189,7 +189,7 @@ class LockSupportHelperTest {
     Thread current = Thread.currentThread();
     LockSupportHelper.UnparkState state = new LockSupportHelper.UnparkState();
     state.unblockingSpanId = 32L;
-    LockSupportHelper.UNPARKING_STATE.put(current, state);
+    LockSupportHelper.unparkingStates().put(current, state);
 
     LockSupportHelper.parkExit(null, 0L);
 
@@ -237,12 +237,12 @@ class LockSupportHelperTest {
   @Test
   void nullUnparkTargetIsNoOp() {
     installActiveSpan(71L);
-    // UNPARKING_STATE is shared for the whole JVM, so only the delta is meaningful.
-    int sizeBefore = LockSupportHelper.UNPARKING_STATE.size();
+    // the unparking state map is shared for the whole JVM, so only the delta is meaningful.
+    int sizeBefore = LockSupportHelper.unparkingStates().size();
 
     LockSupportHelper.recordUnpark(null);
 
-    assertEquals(sizeBefore, LockSupportHelper.UNPARKING_STATE.size());
+    assertEquals(sizeBefore, LockSupportHelper.unparkingStates().size());
   }
 
   @Test
@@ -256,7 +256,7 @@ class LockSupportHelperTest {
 
     LockSupportHelper.recordUnpark(target);
 
-    assertNull(LockSupportHelper.UNPARKING_STATE.get(target));
+    assertNull(LockSupportHelper.unparkingStates().get(target));
     verify(span, never()).spanContext();
   }
 
@@ -285,14 +285,14 @@ class LockSupportHelperTest {
     assumeTrue(maybeExecutor.isPresent(), "Virtual threads are unavailable");
     ExecutorService executor = maybeExecutor.get();
     installActiveSpan(101L);
-    int sizeBefore = LockSupportHelper.UNPARKING_STATE.size();
+    int sizeBefore = LockSupportHelper.unparkingStates().size();
     try {
       CompletableFuture<Thread> virtual = new CompletableFuture<>();
       executor.execute(() -> virtual.complete(Thread.currentThread()));
       // ddprof never owns virtual-thread park intervals, so nothing would ever drain the state.
       LockSupportHelper.recordUnpark(virtual.get(10, TimeUnit.SECONDS));
 
-      assertEquals(sizeBefore, LockSupportHelper.UNPARKING_STATE.size());
+      assertEquals(sizeBefore, LockSupportHelper.unparkingStates().size());
     } finally {
       executor.shutdown();
     }
@@ -304,26 +304,26 @@ class LockSupportHelperTest {
     LockSupportHelper.UnparkState state = new LockSupportHelper.UnparkState();
     // e.g. the root that woke an idle pool worker whose own park was untraced
     state.unblocker = new TracedWaits.Unblocker(9L, 77L, 2);
-    LockSupportHelper.UNPARKING_STATE.put(current, state);
+    LockSupportHelper.unparkingStates().put(current, state);
 
-    LockSupportHelper.beginTracedPark(LockSupportHelper.UNPARKING_STATE, current);
+    LockSupportHelper.beginTracedPark(LockSupportHelper.unparkingStates(), current);
 
-    assertNull(LockSupportHelper.endTracedPark(LockSupportHelper.UNPARKING_STATE, current));
+    assertNull(LockSupportHelper.endTracedPark(LockSupportHelper.unparkingStates(), current));
   }
 
   @Test
   void untracedUnparkEndsATracedParkWithNoUnblocker() {
     Thread target = newTargetThread();
-    LockSupportHelper.beginTracedPark(LockSupportHelper.UNPARKING_STATE, target);
+    LockSupportHelper.beginTracedPark(LockSupportHelper.unparkingStates(), target);
     // the default config: owned producers off, so unpark attribution is not consumed
     AgentTracer.forceRegister(tracerWithActiveSpan(null, false));
     try {
       LockSupportHelper.recordUnpark(target);
 
       assertSame(
-          LockSupportHelper.UNTRACED, LockSupportHelper.UNPARKING_STATE.get(target).unblocker);
+          LockSupportHelper.UNTRACED, LockSupportHelper.unparkingStates().get(target).unblocker);
     } finally {
-      LockSupportHelper.endTracedPark(LockSupportHelper.UNPARKING_STATE, target);
+      LockSupportHelper.endTracedPark(LockSupportHelper.unparkingStates(), target);
     }
   }
 
@@ -332,15 +332,15 @@ class LockSupportHelperTest {
     Thread target = newTargetThread();
     AgentTracer.forceRegister(tracerWithActiveSpan(null, false));
 
-    LockSupportHelper.beginTracedPark(LockSupportHelper.UNPARKING_STATE, target);
+    LockSupportHelper.beginTracedPark(LockSupportHelper.unparkingStates(), target);
     LockSupportHelper.recordUnpark(target);
     assertSame(
         LockSupportHelper.UNTRACED,
-        LockSupportHelper.endTracedPark(LockSupportHelper.UNPARKING_STATE, target));
+        LockSupportHelper.endTracedPark(LockSupportHelper.unparkingStates(), target));
 
-    LockSupportHelper.beginTracedPark(LockSupportHelper.UNPARKING_STATE, target);
+    LockSupportHelper.beginTracedPark(LockSupportHelper.unparkingStates(), target);
     assertNull(
-        LockSupportHelper.endTracedPark(LockSupportHelper.UNPARKING_STATE, target),
+        LockSupportHelper.endTracedPark(LockSupportHelper.unparkingStates(), target),
         "a park that nothing unparked, a timeout, is not a wake from outside");
   }
 
@@ -355,9 +355,9 @@ class LockSupportHelperTest {
       executor.execute(() -> virtual.complete(Thread.currentThread()));
       Thread target = virtual.get(10, TimeUnit.SECONDS);
 
-      LockSupportHelper.recordUnpark(target, LockSupportHelper.UNPARKING_STATE, true, false);
+      LockSupportHelper.recordUnpark(target, LockSupportHelper.unparkingStates(), true, false);
 
-      assertNull(LockSupportHelper.UNPARKING_STATE.get(target));
+      assertNull(LockSupportHelper.unparkingStates().get(target));
     } finally {
       executor.shutdown();
     }
@@ -372,10 +372,10 @@ class LockSupportHelperTest {
       CompletableFuture<boolean[]> held = new CompletableFuture<>();
       executor.execute(() -> {
         Thread current = Thread.currentThread();
-        LockSupportHelper.beginTracedPark(LockSupportHelper.UNPARKING_STATE, current);
-        boolean during = LockSupportHelper.UNPARKING_STATE.get(current) != null;
-        LockSupportHelper.endTracedPark(LockSupportHelper.UNPARKING_STATE, current);
-        boolean after = LockSupportHelper.UNPARKING_STATE.get(current) != null;
+        LockSupportHelper.beginTracedPark(LockSupportHelper.unparkingStates(), current);
+        boolean during = LockSupportHelper.unparkingStates().get(current) != null;
+        LockSupportHelper.endTracedPark(LockSupportHelper.unparkingStates(), current);
+        boolean after = LockSupportHelper.unparkingStates().get(current) != null;
         held.complete(new boolean[] {during, after});
       });
       boolean[] state = held.get(10, TimeUnit.SECONDS);
@@ -423,7 +423,7 @@ class LockSupportHelperTest {
     installActiveSpan(113L);
     ProfilingContextIntegration profiling = AgentTracer.get().getProfilingContext();
 
-    LockSupportHelper.recordUnpark(target, LockSupportHelper.UNPARKING_STATE);
+    LockSupportHelper.recordUnpark(target, LockSupportHelper.unparkingStates());
 
     verify(profiling, never()).unparkStateRefused();
   }
@@ -434,11 +434,12 @@ class LockSupportHelperTest {
     LockSupportHelper.UnparkState state = new LockSupportHelper.UnparkState();
     long end = System.nanoTime();
     state.unblocker = new TracedWaits.Unblocker(9L, 77L, 2, end + 1);
-    LockSupportHelper.UNPARKING_STATE.put(current, state);
+    LockSupportHelper.unparkingStates().put(current, state);
     ProfilingContextIntegration profiling = mock(ProfilingContextIntegration.class);
     TracedWaits.Wait wait = new TracedWaits.Wait(3, 77L, end - TimeUnit.MILLISECONDS.toNanos(50));
 
-    LockSupportHelper.tracedParkExit(profiling, wait, 19L, LockSupportHelper.UNPARKING_STATE, end);
+    LockSupportHelper.tracedParkExit(
+        profiling, wait, 19L, LockSupportHelper.unparkingStates(), end);
 
     verify(profiling)
         .recordTracedTaskBlock(
@@ -458,7 +459,7 @@ class LockSupportHelperTest {
     long start = System.nanoTime();
     long timeout = TimeUnit.MILLISECONDS.toNanos(20);
     state.unblocker = new TracedWaits.Unblocker(9L, 77L, 2, start + timeout);
-    LockSupportHelper.UNPARKING_STATE.put(current, state);
+    LockSupportHelper.unparkingStates().put(current, state);
     ProfilingContextIntegration profiling = mock(ProfilingContextIntegration.class);
     TracedWaits.Wait wait = new TracedWaits.Wait(3, 77L, start, timeout);
 
@@ -466,7 +467,7 @@ class LockSupportHelperTest {
         profiling,
         wait,
         19L,
-        LockSupportHelper.UNPARKING_STATE,
+        LockSupportHelper.unparkingStates(),
         start + TimeUnit.MILLISECONDS.toNanos(30));
 
     verify(profiling)
@@ -488,7 +489,7 @@ class LockSupportHelperTest {
         profiling,
         null,
         19L,
-        LockSupportHelper.UNPARKING_STATE,
+        LockSupportHelper.unparkingStates(),
         () -> {
           reads.incrementAndGet();
           return 0L;
@@ -510,7 +511,7 @@ class LockSupportHelperTest {
     Thread current = Thread.currentThread();
     LockSupportHelper.UnparkState state = new LockSupportHelper.UnparkState();
     state.unblocker = new TracedWaits.Unblocker(9L, 77L, 2);
-    LockSupportHelper.UNPARKING_STATE.put(current, state);
+    LockSupportHelper.unparkingStates().put(current, state);
     ProfilingContextIntegration profiling = mock(ProfilingContextIntegration.class);
     long start = System.nanoTime();
     TracedWaits.Wait wait = new TracedWaits.Wait(3, 77L, start);
@@ -521,7 +522,7 @@ class LockSupportHelperTest {
         profiling,
         wait,
         19L,
-        LockSupportHelper.UNPARKING_STATE,
+        LockSupportHelper.unparkingStates(),
         () -> {
           reads.incrementAndGet();
           unblockerAtRead.set(state.unblocker);
@@ -856,7 +857,7 @@ class LockSupportHelperTest {
   }
 
   private static long unblockingSpanId(Thread thread) {
-    LockSupportHelper.UnparkState state = LockSupportHelper.UNPARKING_STATE.get(thread);
+    LockSupportHelper.UnparkState state = LockSupportHelper.unparkingStates().get(thread);
     return state == null ? 0L : state.unblockingSpanId;
   }
 

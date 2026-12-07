@@ -68,8 +68,8 @@ public final class LogicalTask {
   @Nullable private volatile LogicalTask summarizedBy;
   // on a member of a remote summary, guarded by the summary lock: its outstanding window was
   // taken, and its closing was counted
-  private boolean windowTaken;
-  private boolean closeCounted;
+  private volatile boolean windowTaken;
+  private volatile boolean closeCounted;
   // a remote call delivered a response message: a later request from its consumer gates the call
   private volatile boolean remoteOutput;
   private volatile boolean remoteClosed;

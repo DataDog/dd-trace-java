@@ -31,6 +31,7 @@ import datadog.trace.test.junit.utils.config.WithConfig;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -307,7 +308,7 @@ class LogicalTaskTracedWaitForkedTest extends AbstractInstrumentationTest {
 
   /**
    * The caller runs on {@code factory}'s worker, a library thread (no sampled task) completes the
-   * future after 100 ms, and the get either waits for it or gives up after 30 ms.
+   * future 150 ms after the get started, and the get either waits for it or gives up after 30 ms.
    */
   private void blockingGetOnALibraryFuture(ThreadFactory factory, boolean timesOut)
       throws Exception {
@@ -315,10 +316,12 @@ class LogicalTaskTracedWaitForkedTest extends AbstractInstrumentationTest {
     PROFILING.setUnparkAttributionEnabled(false); // the default: owned TaskBlock producers off
     try {
       CompletableFuture<String> reply = new CompletableFuture<>();
+      CountDownLatch getStarted = new CountDownLatch(1);
       underRoot(() -> {
         Future<?> get =
             caller.submit(() -> {
               try {
+                getStarted.countDown();
                 return timesOut ? reply.get(30, MILLISECONDS) : reply.get();
               } catch (TimeoutException e) {
                 return "timeout";
@@ -327,7 +330,12 @@ class LogicalTaskTracedWaitForkedTest extends AbstractInstrumentationTest {
         Thread library =
             new Thread(
                 () -> {
-                  sleepOutsideTheTest(100);
+                  try {
+                    getStarted.await(); // a slow worker start must not shorten the wait
+                  } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                  }
+                  sleepOutsideTheTest(150);
                   reply.complete("done");
                 },
                 "library-poller");
