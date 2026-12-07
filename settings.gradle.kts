@@ -126,7 +126,6 @@ include(
   ":dd-java-agent:agent-logging",
   ":dd-java-agent:agent-logs-intake",
   ":dd-java-agent:load-generator",
-  ":dd-java-agent:memory-footprint",
 )
 
 // profiling

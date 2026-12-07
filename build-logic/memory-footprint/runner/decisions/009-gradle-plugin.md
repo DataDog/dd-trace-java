@@ -55,9 +55,10 @@ with their frozen runner.
 Gradle's locked runtime graph also aligns six transitive artifacts across Commons IO, Jackson,
 and SLF4J. Earlier runs retain the exact binaries recorded in their manifests.
 
-The runner and isolated heap analyser are variants of `:dd-java-agent:memory-footprint`. The
-agent project owns the assembly and delivery tasks. This ties catalogue production to the agent
-archive it measures and keeps the runner off Gradle's build logic classpath. The default run
+The plugin resolves runner and heap analysis variants from its companion project
+`:memory-footprint-runner` in `build-logic`. The agent project supplies its archive and fixture
+graph and owns the assembly and delivery tasks. This ties the catalogue to the archive it
+measures and keeps both Java tool classpaths separate from Gradle's. The default run
 directories live under `memory-footprint/runs` in the agent build directory. An explicit run
 directory outside `build/` keeps captures across `clean`.
 

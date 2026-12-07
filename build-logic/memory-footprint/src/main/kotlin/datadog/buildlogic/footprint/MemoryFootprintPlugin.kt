@@ -3,6 +3,7 @@ package datadog.buildlogic.footprint
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.artifacts.ExternalModuleDependency
 import org.gradle.api.artifacts.ResolvableConfiguration
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.attributes.LibraryElements
@@ -39,6 +40,12 @@ class MemoryFootprintPlugin : Plugin<Project> {
 
     val runner = project.runtimeJars("memoryFootprintRunner")
     val heapAnalyzer = project.runtimeJars("memoryFootprintHeapAnalyzer")
+    val runnerModule = "com.datadoghq:memory-footprint-runner"
+    project.dependencies.add("memoryFootprintRunner", runnerModule)
+    val analyserDependency = project.dependencies.create(runnerModule) as ExternalModuleDependency
+    analyserDependency.capabilities { requireFeature("heap-analysis") }
+    project.dependencies.add("memoryFootprintHeapAnalyzer", analyserDependency)
+
     val fixtureGraph = project.runtimeJars("memoryFootprintFixtures")
     val fixtureJars = fixtureGraph.map { configuration ->
       configuration.incoming.artifactView {
@@ -49,7 +56,7 @@ class MemoryFootprintPlugin : Plugin<Project> {
       }.files
     }
     val root = project.isolated.rootProject.projectDirectory
-    val footprintDirectory = "dd-java-agent/memory-footprint"
+    val profiles = root.dir("build-logic/memory-footprint/runner/profiles")
     val properties = project.providers
     val runs = project.layout.buildDirectory.dir("memory-footprint/runs")
     val run = root.dir(properties.gradleProperty("memoryFootprintRunDirectory"))
@@ -69,19 +76,13 @@ class MemoryFootprintPlugin : Plugin<Project> {
       description = "Capture the assembled Java agent memory footprint with a diagnostic fixture"
       defaultRunDirectory.set(idleRun)
       configuration.set(
-        root.file(
-          properties.gradleProperty("memoryFootprintConfig")
-            .orElse("$footprintDirectory/profiles/idle-ownership.json"),
-        ),
+        root.file(properties.gradleProperty("memoryFootprintConfig")).orElse(profiles.file("idle-ownership.json")),
       )
     }
     val capture = tasks.register<CaptureMemoryFootprintTask>("captureMemoryFootprintReference") {
       description = "Capture or resume the shared memory footprint reference with module fixtures"
       configuration.set(
-        root.file(
-          properties.gradleProperty("memoryFootprintReferenceConfig")
-            .orElse("$footprintDirectory/profiles/joint.json"),
-        ),
+        root.file(properties.gradleProperty("memoryFootprintReferenceConfig")).orElse(profiles.file("joint.json")),
       )
       fixtures.from(fixtureJars)
       runDirectory.set(run)

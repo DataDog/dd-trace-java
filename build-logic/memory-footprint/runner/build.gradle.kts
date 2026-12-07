@@ -1,13 +1,28 @@
 plugins {
   java
-  id("dd-trace-java.dependency-locking")
+  alias(libs.plugins.spotless)
 }
 
-apply(from = rootDir.resolve("gradle/repositories.gradle"))
-apply(from = rootDir.resolve("gradle/spotless.gradle"))
+group = "com.datadoghq"
+
+dependencyLocking {
+  lockAllConfigurations()
+  lockMode = LockMode.LENIENT
+}
 
 java {
   toolchain.languageVersion.set(JavaLanguageVersion.of(17))
+}
+
+spotless {
+  java {
+    toggleOffOn()
+    target("src/**/*.java")
+    removeUnusedImports()
+    forbidWildcardImports()
+    googleJavaFormat()
+    tableTestFormatter(libs.versions.tabletest.formatter.get())
+  }
 }
 
 val heapAnalysis = sourceSets.create("heapAnalysis")

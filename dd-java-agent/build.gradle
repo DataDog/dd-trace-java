@@ -648,12 +648,6 @@ memoryFootprint {
 }
 
 dependencies {
-  memoryFootprintRunner project(':dd-java-agent:memory-footprint')
-  memoryFootprintHeapAnalyzer(project(':dd-java-agent:memory-footprint')) {
-    capabilities {
-      requireFeature('heap-analysis')
-    }
-  }
   memoryFootprintFixtures project(':dd-java-agent:instrumentation')
 }
 

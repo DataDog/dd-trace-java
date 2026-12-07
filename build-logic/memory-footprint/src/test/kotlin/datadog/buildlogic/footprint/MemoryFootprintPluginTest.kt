@@ -14,7 +14,13 @@ class MemoryFootprintPluginTest {
 
   @Test
   fun `assembly builds the packaged runner and fixtures unless a capture is imported`() {
-    write("settings.gradle.kts", """include("agent", "runner", "fixtures", "fixture", "plain")""")
+    write(
+      "settings.gradle.kts",
+      """
+      include("agent", "fixtures", "fixture", "plain")
+      includeBuild("runner") { name = "footprint-companion" }
+      """,
+    )
     write(
       "agent/build.gradle.kts",
       """
@@ -25,12 +31,21 @@ class MemoryFootprintPluginTest {
         javaLauncher.set(the<JavaToolchainService>().launcherFor {})
       }
       dependencies {
-        "memoryFootprintRunner"(project(":runner"))
         "memoryFootprintFixtures"(project(":fixtures"))
       }
       """,
     )
-    write("runner/build.gradle.kts", "plugins { java }")
+    write("runner/settings.gradle.kts", "rootProject.name = \"memory-footprint-runner\"")
+    write(
+      "runner/build.gradle.kts",
+      """
+      plugins { java }
+      group = "com.datadoghq"
+      version = "1.0"
+      val heapAnalysis = sourceSets.create("heapAnalysis")
+      java.registerFeature("heapAnalysis") { usingSourceSet(heapAnalysis) }
+      """,
+    )
     write(
       "fixtures/build.gradle.kts",
       """
@@ -88,6 +103,25 @@ class MemoryFootprintPluginTest {
       """,
     )
     write(
+      "runner/src/heapAnalysis/java/datadog/footprint/FootprintHeap.java",
+      """
+      package datadog.footprint;
+
+      import java.nio.file.Files;
+      import java.nio.file.Path;
+
+      public class FootprintHeap {
+        public static void main(String[] args) throws Exception {
+          Path analyser = Path.of(FootprintHeap.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+          if (!Files.isRegularFile(analyser) || FootprintHeap.class.getResource("Footprint.class") != null) {
+            throw new IllegalStateException("Expected an isolated analyser JAR");
+          }
+          Files.writeString(Path.of(args[0], "analysis"), "analysed");
+        }
+      }
+      """,
+    )
+    write(
       "fixture/build.gradle",
       """
       plugins { id 'dd-trace-java.memory-footprint-fixture' }
@@ -120,9 +154,14 @@ class MemoryFootprintPluginTest {
     write("agent/build/memory-footprint/runs/raw.hprof", "raw capture")
     write("agent/build/reports/memory-footprint/site/stale.html", "stale output")
 
+    val analysed = runner("-PmemoryFootprintIdleRun=imported", ":agent:analyseMemoryFootprintIdleHeap").build()
+    assertEquals(SUCCESS, analysed.task(":agent:analyseMemoryFootprintIdleHeap")?.outcome)
+    assertNull(analysed.task(":footprint-companion:jar"))
+    assertEquals("analysed", directory.resolve("imported/analysis").readText())
+
     val capture = runner("-PmemoryFootprintReferenceConfig=capture.json").build()
     assertEquals(SUCCESS, capture.task(":agent:agentBinary")?.outcome)
-    assertEquals(SUCCESS, capture.task(":runner:jar")?.outcome)
+    assertEquals(SUCCESS, capture.task(":footprint-companion:jar")?.outcome)
     assertEquals(SUCCESS, capture.task(":fixture:memoryFootprintFixtureJar")?.outcome)
     assertEquals(SUCCESS, capture.task(":agent:captureMemoryFootprintReference")?.outcome)
     val catalogue = directory.resolve("agent/build/reports/memory-footprint/catalogue.json")

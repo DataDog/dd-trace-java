@@ -28,10 +28,11 @@ bundled with the plugin.
 The assembled catalogue includes the model and validation observations. The raw captures stay
 in the run directory.
 
-The `dd-trace-java.memory-footprint` plugin uses `:dd-java-agent:shadowJar` and the runner from
-`:dd-java-agent:memory-footprint`. It discovers fixture JARs on the instrumentation aggregate's
-runtime dependency graph. The reference capture runs the fixtures jointly and the assembly task
-combines that reference with the inventory from the assembled agent.
+The `dd-trace-java.memory-footprint` plugin uses `:dd-java-agent:shadowJar` and resolves the capture
+runner and heap analyser separately from its companion project in `build-logic`. It selects the
+fixture JARs from the instrumentation aggregate's runtime dependency graph. The reference capture
+runs the fixtures jointly. The assembly task combines the reference with the assembled agent's
+inventory.
 Each request also runs a JDBC query and an S3 PutObject. The capture measures a no-agent control
 and selected integration combinations in three fresh JVMs per configuration. It holds
 4, 16, 32 and 64 operations on each axis separately, plus three mixed points.
@@ -160,7 +161,7 @@ label. The active heap comparison also shows the change from drained to active.
 ## Verification
 
 ```sh
-./gradlew :dd-java-agent:memory-footprint:test
+./gradlew :build-logic:memory-footprint-runner:test
 FOOTPRINT_CATALOGUE=dd-java-agent/build/reports/memory-footprint/catalogue.json \
   node --test build-logic/memory-footprint/src/test/js/model.test.js
 ```

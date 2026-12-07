@@ -22,6 +22,10 @@ pluginManagement {
   }
 }
 
+plugins {
+  id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
 dependencyResolutionManagement {
   versionCatalogs {
     create("libs") {
@@ -58,7 +62,10 @@ rootProject.name = "build-logic"
 include(
   ":conventions",
   ":memory-footprint",
+  ":memory-footprint-runner",
   ":smoke-test-app",
   ":tag-registry",
 )
 include(":testcontainers")
+
+project(":memory-footprint-runner").projectDir = file("memory-footprint/runner")

@@ -1,7 +1,7 @@
 # This is a Gradle generated file for dependency locking.
 # Manual edits can break the build and are not advised.
 # This file is expected to be part of source control.
-# To regenerate this file, run: ./gradlew :dd-java-agent:memory-footprint:dependencies --write-locks
+# To regenerate this file, run: ./gradlew -p build-logic :memory-footprint-runner:dependencies --write-locks
 com.fasterxml.jackson.core:jackson-annotations:2.16.2=runtimeClasspath,testRuntimeClasspath
 com.fasterxml.jackson.core:jackson-core:2.16.2=runtimeClasspath,testRuntimeClasspath
 com.fasterxml.jackson.core:jackson-databind:2.16.2=runtimeClasspath,testRuntimeClasspath
