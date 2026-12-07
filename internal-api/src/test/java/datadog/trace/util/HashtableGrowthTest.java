@@ -16,7 +16,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.ObjIntConsumer;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -170,6 +172,34 @@ class HashtableGrowthTest {
         for (int i = 0; i < BOUND; i++) {
           assertNotNull(table.get(key(i)), "path " + p + " lost " + key(i));
         }
+      }
+    }
+
+    @Test
+    void aThrowingCreatorCausesNoGrowth() {
+      List<Consumer<Hashtable.D1<String, StringIntEntry>>> creates = new ArrayList<>();
+      creates.add(t -> t.tryGetOrCreate("boom", HashtableGrowthTest::failingCreate));
+      creates.add(t -> t.tryGetOrCreateOrNull("boom", HashtableGrowthTest::failingCreate));
+      creates.add(
+          t -> t.tryGetOrCreateOrEvict("boom", HashtableGrowthTest::failingCreate, e -> true));
+      creates.add(t ->
+          t.tryGetOrCreateOrEvictOrNull("boom", HashtableGrowthTest::failingCreate, e -> true));
+
+      for (int c = 0; c < creates.size(); c++) {
+        Hashtable.D1<String, StringIntEntry> table = d1(BOUND);
+        // 48 entries fill 64 buckets to 3/4, so the next new entry would double the array.
+        for (int i = 0; i < 48; i++) {
+          assertTrue(table.insert(new StringIntEntry(key(i), i)));
+        }
+        final Hashtable.Entry[] before = table.buckets;
+        final Consumer<Hashtable.D1<String, StringIntEntry>> create = creates.get(c);
+        assertThrows(IllegalStateException.class, () -> create.accept(table), "path " + c);
+        assertSame(before, table.buckets, "path " + c + " grew for an entry it never added");
+        assertEquals(48, table.size(), "path " + c);
+        assertNull(table.get("boom"), "path " + c);
+
+        assertNotNull(table.tryGetOrCreateOrNull("ok", k -> new StringIntEntry(k, 0)));
+        assertEquals(128, table.buckets.length, "path " + c + " did not grow on a real insert");
       }
     }
 
@@ -343,6 +373,34 @@ class HashtableGrowthTest {
     }
 
     @Test
+    void aThrowingCreatorCausesNoGrowth() {
+      List<Consumer<Hashtable.D2<String, Integer, PairEntry>>> creates = new ArrayList<>();
+      creates.add(t -> t.tryGetOrCreate("boom", 0, HashtableGrowthTest::failingCreatePair));
+      creates.add(t -> t.tryGetOrCreateOrNull("boom", 0, HashtableGrowthTest::failingCreatePair));
+      creates.add(t ->
+          t.tryGetOrCreateOrEvict("boom", 0, HashtableGrowthTest::failingCreatePair, e -> true));
+      creates.add(t ->
+          t.tryGetOrCreateOrEvictOrNull(
+              "boom", 0, HashtableGrowthTest::failingCreatePair, e -> true));
+
+      for (int c = 0; c < creates.size(); c++) {
+        Hashtable.D2<String, Integer, PairEntry> table = d2(BOUND);
+        for (int i = 0; i < 48; i++) {
+          assertTrue(table.insert(new PairEntry(key(i), i)));
+        }
+        final Hashtable.Entry[] before = table.buckets;
+        final Consumer<Hashtable.D2<String, Integer, PairEntry>> create = creates.get(c);
+        assertThrows(IllegalStateException.class, () -> create.accept(table), "path " + c);
+        assertSame(before, table.buckets, "path " + c + " grew for an entry it never added");
+        assertEquals(48, table.size(), "path " + c);
+        assertNull(table.get("boom", 0), "path " + c);
+
+        assertNotNull(table.tryGetOrCreateOrNull("ok", 0, PairEntry::new));
+        assertEquals(128, table.buckets.length, "path " + c + " did not grow on a real insert");
+      }
+    }
+
+    @Test
     void evictionRemoveAndIterationAfterGrowth() {
       Hashtable.D2<String, Integer, PairEntry> table = d2(BOUND);
       for (int i = 0; i < 2 * BOUND; i++) {
@@ -510,35 +568,41 @@ class HashtableGrowthTest {
 
     @Test
     void resizeWithSizeManagerRestartsEvictionScanAndKeepsCount() {
-      Hashtable.SizeManager size = new Hashtable.SizeManager(6);
+      Hashtable.SizeManager size = new Hashtable.SizeManager(10);
       Hashtable.Entry[] buckets = Hashtable.create(4);
-      for (int i = 0; i < 6; i++) {
-        StringIntEntry e = new StringIntEntry(key(i), i);
-        assertTrue(Hashtable.insertHeadEntryFor(size, buckets, e.keyHash, e));
+      // Bucket 0 of the 4-bucket array chains [p, x, e] (head first); y sits alone in bucket 1.
+      CollidingKeyEntry e = colliding("e", 8, true);
+      CollidingKeyEntry x = colliding("x", 4, true);
+      CollidingKeyEntry p = colliding("p", 0, false);
+      CollidingKeyEntry y = colliding("y", 1, true);
+      for (CollidingKeyEntry entry : asList(e, x, p, y)) {
+        assertTrue(Hashtable.insertHeadEntryFor(size, buckets, entry.keyHash, entry));
       }
-      // Leave the scan saved mid-table in the old array.
-      StringIntEntry evicted = size.evictOne(buckets, e -> ((StringIntEntry) e).value >= 3);
-      assertNotNull(evicted);
-      assertEquals(5, size.estimateSize());
+      // p isn't evictable, so the scan evicts x mid-chain and saves bucket 0 with p as the
+      // predecessor to resume after.
+      assertSame(x, size.evictOne(buckets, EVICTABLE));
+      assertEquals(3, size.estimateSize());
 
       Hashtable.Entry[] grown = Hashtable.resize(size, buckets);
-      assertEquals(5, size.estimateSize());
-
-      Set<String> remaining = new HashSet<>();
-      Hashtable.<StringIntEntry>forEach(grown, e -> remaining.add(e.key()));
-      assertEquals(5, remaining.size());
-      assertFalse(remaining.contains(evicted.key()));
-
-      // Every remaining evictable entry is still found in the new array.
-      int evictions = 0;
-      while (size.evictOne(grown, e -> ((StringIntEntry) e).value >= 3) != null) {
-        evictions++;
-      }
-      assertEquals(2, evictions);
       assertEquals(3, size.estimateSize());
+
+      // Doubled, bucket 0 chains [e, p] and y stays in bucket 1. A scan that restarted from the
+      // head
+      // of bucket 0 evicts e. A stale one would resume after p, skip e and evict y.
+      assertSame(e, size.evictOne(grown, EVICTABLE));
+      assertSame(y, size.evictOne(grown, EVICTABLE));
+      assertNull(size.evictOne(grown, EVICTABLE));
+      assertEquals(1, size.estimateSize());
       int[] count = {0};
-      Hashtable.forEach(grown, e -> count[0]++);
-      assertEquals(3, count[0]);
+      Hashtable.forEach(grown, entry -> count[0]++);
+      assertEquals(1, count[0]);
+    }
+
+    private final Predicate<Hashtable.Entry> EVICTABLE =
+        entry -> ((CollidingKeyEntry) entry).value > 0;
+
+    private CollidingKeyEntry colliding(String label, int hash, boolean evictable) {
+      return new CollidingKeyEntry(new CollidingKey(label, hash), evictable ? 1 : 0);
     }
 
     @Test
@@ -547,6 +611,14 @@ class HashtableGrowthTest {
       assertEquals(Hashtable.MAX_BUCKETS, Hashtable.grownLength(Hashtable.MAX_BUCKETS >> 1));
       assertThrows(IllegalStateException.class, () -> Hashtable.grownLength(Hashtable.MAX_BUCKETS));
     }
+  }
+
+  private static StringIntEntry failingCreate(String key) {
+    throw new IllegalStateException("creator failed for " + key);
+  }
+
+  private static PairEntry failingCreatePair(String key1, Integer key2) {
+    throw new IllegalStateException("creator failed for " + key1 + "/" + key2);
   }
 
   private static final class PairEntry extends Hashtable.D2.Entry<String, Integer> {
