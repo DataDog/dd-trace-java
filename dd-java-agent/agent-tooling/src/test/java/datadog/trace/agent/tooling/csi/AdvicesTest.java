@@ -1,6 +1,7 @@
 package datadog.trace.agent.tooling.csi;
 
 import static java.util.Arrays.asList;
+import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -8,9 +9,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import datadog.trace.agent.tooling.bytebuddy.csi.Advices;
+import datadog.trace.agent.tooling.bytebuddy.csi.ConstantPool;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.dynamic.DynamicType;
 import org.junit.jupiter.api.Test;
@@ -167,5 +172,29 @@ class AdvicesTest extends BaseCallSiteTest {
     // then
     assertEquals(emptyAdvices, result.isEmpty());
     assertEquals(adviceFound, found);
+  }
+
+  @Test
+  void listenersSeeTheConstantPoolOfClassesThatMatchNoAdvice() throws NoSuchMethodException {
+    // with a listener, every class's constant pool is still parsed and passed to it, so the
+    // sieve's pre-check is not used; StringConcatExample calls nothing from MessageDigest
+    Advices.Listener listener = mock(Advices.Listener.class);
+    Advices advices =
+        Advices.fromCallSites(
+            singletonList(
+                mockCallSites(mock(InvokeAdvice.class), messageDigestGetInstancePointcut())),
+            listener);
+    TypeDescription type = new TypeDescription.ForLoadedType(StringConcatExample.class);
+
+    Advices result =
+        Advices.AdviceIntrospector.ConstantPoolInstrospector.INSTANCE.findAdvices(
+            advices,
+            mock(DynamicType.Builder.class),
+            type,
+            StringConcatExample.class.getClassLoader(),
+            listener);
+
+    assertTrue(result.isEmpty());
+    verify(listener).onConstantPool(eq(type), any(ConstantPool.class), any(byte[].class));
   }
 }
