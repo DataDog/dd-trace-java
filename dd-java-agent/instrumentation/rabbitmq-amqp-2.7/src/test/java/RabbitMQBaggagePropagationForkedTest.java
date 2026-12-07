@@ -164,7 +164,7 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
   }
 
   @Test
-  void blackholeSpanDoesNotInjectCallerBaggage() throws Exception {
+  void blackholeSpanPreservesBaggageWithoutTraceHeaders() throws Exception {
     String queue = channel.queueDeclare().getQueue();
     AgentSpan span = AgentTracer.blackholeSpan();
     Baggage baggage = Baggage.create(singletonMap(USER_KEY, VALUE));
@@ -174,7 +174,9 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
       assertSame(baggage, Baggage.fromContext(Context.current()));
     }
     Map<String, Object> headers = receive(queue).getProps().getHeaders();
-    assertNull(headers == null ? null : headers.get(BAGGAGE_HEADER));
+    assertNotNull(headers);
+    assertEquals(HEADER, headers.get(BAGGAGE_HEADER).toString());
+    assertNull(headers.get("traceparent"));
     assertNull(currentUser());
   }
 

@@ -211,10 +211,6 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
       final String destination = isDefaultExchange ? routingKey : exchange;
       if (!config.isRabbitPropagationEnabled()
           || config.isRabbitPropagationDisabledForDestination(destination)) return;
-      // Use the invalid span alone to suppress caller baggage while preserving any DSM pathway.
-      if (span != null && !span.isValid()) {
-        context = span;
-      }
       // This is the internal behavior when props are null.  We're just doing it earlier now.
       if (props == null) {
         props = MessageProperties.MINIMAL_BASIC;
