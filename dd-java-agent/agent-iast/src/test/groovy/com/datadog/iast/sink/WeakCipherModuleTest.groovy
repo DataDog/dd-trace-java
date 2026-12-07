@@ -40,6 +40,10 @@ class WeakCipherModuleTest extends IastModuleImplTestBase {
     "DES/CBC/NoPadding"           | _
     "DESede/CBC/NoPadding"        | _
     "DESede"                      | _
+    "3DES"                        | _
+    "TripleDES"                   | _
+    "3des/CBC/NoPadding"          | _
+    "tripleDes/CBC/NoPadding"     | _
     "PBEWithMD5AndDES"            | _
     "PBEWithMD5AndTripleDES"      | _
     "PBEWithSHA1AndDESede"        | _
@@ -63,11 +67,14 @@ class WeakCipherModuleTest extends IastModuleImplTestBase {
     "PBEWithHmacSHA1AndAES_128"   | _
   }
 
-  void 'iast module not blocklisted cipher algorithm'(){
+  void 'iast module not blocklisted cipher algorithm'(final String algorithm){
     when:
-    module.onCipherAlgorithm("SecureAlgorithm")
+    module.onCipherAlgorithm(algorithm)
 
     then:
     0 * _
+
+    where:
+    algorithm << ["SecureAlgorithm", "3DESOther", "TripleDESOther"]
   }
 }
