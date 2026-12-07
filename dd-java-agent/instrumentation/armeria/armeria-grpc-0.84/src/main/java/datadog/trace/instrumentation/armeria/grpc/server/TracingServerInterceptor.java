@@ -72,10 +72,8 @@ public class TracingServerInterceptor implements ServerInterceptor {
 
     // Extract the full context so non-span elements (e.g. W3C baggage) stay current with the span
     Context parentContext = defaultPropagator().extract(root(), headers, GETTER);
-    AgentSpan extractedSpan = fromContext(parentContext);
-    AgentSpanContext spanContext = extractedSpan == null ? null : extractedSpan.spanContext();
     AgentTracer.TracerAPI tracer = tracer();
-    spanContext = callIGCallbackRequestStarted(tracer, spanContext);
+    AgentSpanContext spanContext = callIGCallbackRequestStarted(tracer, parentContext);
 
     CallbackProvider cbp = tracer.getCallbackProvider(RequestContextSlot.APPSEC);
     final AgentSpan span =
@@ -260,21 +258,23 @@ public class TracingServerInterceptor implements ServerInterceptor {
   // IG helpers follow
 
   private static AgentSpanContext callIGCallbackRequestStarted(
-      AgentTracer.TracerAPI cbp, AgentSpanContext context) {
+      AgentTracer.TracerAPI cbp, Context parentContext) {
+    AgentSpan extractedSpan = fromContext(parentContext);
+    AgentSpanContext spanContext = extractedSpan == null ? null : extractedSpan.spanContext();
     Supplier<Flow<Object>> startedCbAppSec =
         cbp.getCallbackProvider(RequestContextSlot.APPSEC).getCallback(EVENTS.requestStarted());
     Supplier<Flow<Object>> startedCbIast =
         cbp.getCallbackProvider(RequestContextSlot.IAST).getCallback(EVENTS.requestStarted());
 
     if (startedCbAppSec == null && startedCbIast == null) {
-      return context;
+      return spanContext;
     }
 
     TagContext tagContext = null;
-    if (context == null) {
+    if (spanContext == null) {
       tagContext = new TagContext();
-    } else if (context instanceof TagContext) {
-      tagContext = (TagContext) context;
+    } else if (spanContext instanceof TagContext) {
+      tagContext = (TagContext) spanContext;
     }
     if (tagContext != null) {
       if (startedCbAppSec != null) {
@@ -288,7 +288,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
       return tagContext;
     }
 
-    return context;
+    return spanContext;
   }
 
   private static <ReqT, RespT> void callIGCallbackClientAddress(
