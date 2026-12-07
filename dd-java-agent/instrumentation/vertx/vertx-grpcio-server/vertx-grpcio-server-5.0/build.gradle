@@ -53,6 +53,7 @@ dependencies {
   testImplementation 'io.grpc:grpc-stub'
   testImplementation "com.google.protobuf:protobuf-java:${protobufVersion}"
   testImplementation testFixtures(project(':dd-java-agent:instrumentation:grpc-1.5'))
+  testImplementation project(':dd-java-agent:appsec')
 
   testRuntimeOnly 'io.grpc:grpc-netty-shaded'
 }

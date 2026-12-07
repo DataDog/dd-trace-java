@@ -21,6 +21,11 @@ public final class VertxGrpcTracingServerInterceptor extends TracingServerInterc
     return context.getDeadline() == null ? null : new DeadlineCompletion(span, context);
   }
 
+  /**
+   * Expiry can publish from gRPC's deadline scheduler while handler work is still running.
+   * Publishing ends the AppSec request and closes its WAF context; late AppSec callbacks skip WAF
+   * evaluation. Later handler completion leaves the published span's outcome unchanged.
+   */
   static final class DeadlineCompletion extends CallCompletion
       implements Context.CancellationListener {
     private static final Executor DIRECT_EXECUTOR =
@@ -59,10 +64,14 @@ public final class VertxGrpcTracingServerInterceptor extends TracingServerInterc
     }
 
     @Override
-    protected synchronized void onCancel() {
-      if (!finished && !cancelled) {
-        cancelled = true;
-        deadlineCancellation = context.cancellationCause() instanceof TimeoutException;
+    protected void onCancel() {
+      // gRPC can invoke direct-executor listeners while holding its context monitor.
+      boolean expired = context.cancellationCause() instanceof TimeoutException;
+      synchronized (this) {
+        if (!finished && !cancelled) {
+          cancelled = true;
+          deadlineCancellation = expired;
+        }
       }
     }
 
@@ -77,8 +86,8 @@ public final class VertxGrpcTracingServerInterceptor extends TracingServerInterc
     }
 
     private void finish(AgentSpan errorSpan, Throwable error, boolean fromContextCancellation) {
+      boolean expired = context.cancellationCause() instanceof TimeoutException;
       synchronized (this) {
-        boolean expired = context.cancellationCause() instanceof TimeoutException;
         if (finished
             || (fromContextCancellation && (closeStatusReceived || cancelled || !expired))) {
           return;

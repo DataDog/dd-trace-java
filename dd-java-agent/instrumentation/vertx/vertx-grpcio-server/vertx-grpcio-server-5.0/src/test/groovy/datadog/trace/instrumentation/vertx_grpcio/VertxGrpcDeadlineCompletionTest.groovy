@@ -74,6 +74,27 @@ class VertxGrpcDeadlineCompletionTest extends InstrumentationSpecification {
     "explicit OK close" | Status.OK   | null
   }
 
+  def "reads cancellation cause without holding the completion monitor"() {
+    given:
+    def context = Mock(Context)
+    def span = startSpan("grpc-server", "grpc.server")
+    def completion = new VertxGrpcTracingServerInterceptor.DeadlineCompletion(span, context)
+
+    when:
+    completion.onCancel()
+    completion.finish(null, null)
+
+    then:
+    2 * context.cancellationCause() >> {
+      assert !Thread.holdsLock(completion)
+      null
+    }
+
+    cleanup:
+    // Finish even if the lock-order assertion fails in onCancel.
+    span.finish()
+  }
+
   private static final class TestTicker extends Deadline.Ticker {
     private long nanos
 
