@@ -1,9 +1,11 @@
 package datadog.trace.instrumentation.grpc.client;
 
+import static datadog.context.Context.root;
 import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.api.datastreams.DataStreamsContext.fromTags;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
+import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 
@@ -128,6 +130,15 @@ public class GrpcClientDecorator extends ClientDecorator {
   }
 
   public <C> void injectContext(Context context, final C request, CarrierSetter<C> setter) {
+    if (context == root()) {
+      return;
+    }
+    AgentSpan span = fromContext(context);
+    if (span != null && !span.isValid()) {
+      // Ignored calls activate a black-hole span. Preserve their baggage suppression.
+      // Inject the invalid span alone; DSM context is added separately below.
+      context = span;
+    }
     if (traceConfig().isDataStreamsEnabled()) {
       context = context.with(createDsmContext());
     }
