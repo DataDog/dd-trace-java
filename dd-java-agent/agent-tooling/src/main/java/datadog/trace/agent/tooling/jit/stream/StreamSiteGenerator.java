@@ -58,8 +58,9 @@ import org.objectweb.asm.Type;
  * loop for String.chars()).
  */
 final class StreamSiteGenerator {
-  private static final String FUSE = "datadog/trace/bootstrap/jit/StreamFusion";
-  private static final String FALLBACK = "datadog/trace/bootstrap/jit/StreamFusion$Fallback";
+  private static final String FUSE = "datadog/trace/agent/tooling/jit/stream/runtime/FusedStreams";
+  private static final String FALLBACK =
+      "datadog/trace/agent/tooling/jit/stream/runtime/FusedStreams$Fallback";
   private static final String FUNCTION = "Ljava/util/function/Function;";
 
   /**

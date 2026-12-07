@@ -3,9 +3,12 @@ package datadog.trace.agent.tooling.jit.stream;
 import static datadog.trace.agent.tooling.bytebuddy.csi.ConstantPool.CONSTANT_INTERFACE_METHODREF_TAG;
 import static datadog.trace.agent.tooling.bytebuddy.csi.ConstantPool.CONSTANT_METHODREF_TAG;
 
+import datadog.instrument.classinject.ClassInjector;
 import datadog.trace.agent.tooling.bytebuddy.matcher.ConstantPoolSieve;
 import datadog.trace.agent.tooling.jit.stream.StreamShape.Terminal;
+import datadog.trace.agent.tooling.jit.stream.runtime.FusedStreams;
 import datadog.trace.bootstrap.jit.StreamFusion;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
@@ -18,6 +21,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.objectweb.asm.ClassReader;
@@ -36,8 +40,9 @@ import org.slf4j.LoggerFactory;
  * <p>A pipeline such as {@code list.stream().filter(p).map(f).collect(toList())} is rewritten in
  * place, without moving any code: {@code stream()} becomes a source check, each intermediate
  * operation becomes a hook that keeps its argument on the stack, and the terminal becomes an {@code
- * invokedynamic} linked to a class generated for that call site. See {@code StreamFusion} in the
- * bootstrap for the runtime side.
+ * invokedynamic} linked to a class generated for that call site. The code they call, {@link
+ * FusedStreams}, is injected into the class's own loader first; a class is only rewritten if that
+ * succeeded, so rewritten code never refers to a class its loader can't find.
  *
  * <p>Only methods that call a stream terminal are parsed and analyzed; all other methods are copied
  * byte for byte. Frames are recomputed only for rewritten methods, and a method is left unchanged
@@ -47,6 +52,29 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
   private static final Logger log = LoggerFactory.getLogger(StreamFusionTransformer.class);
 
   private static final AtomicInteger SITE_IDS = new AtomicInteger();
+
+  /** Once this many sites have failed to link, no further classes are rewritten. */
+  static final int MAX_FAILED_LINKS = 16;
+
+  /** Puts the runtime support into a class loader. Returns false if it couldn't. */
+  interface HelperInstaller {
+    boolean install(ClassLoader loader);
+  }
+
+  private final HelperInstaller installer;
+  private final int maxFailedLinks;
+
+  /** Whether each class loader has the runtime support, so a failure isn't retried. */
+  private final Map<ClassLoader, Boolean> installed = new WeakHashMap<>();
+
+  public StreamFusionTransformer() {
+    this(new InjectingInstaller(), MAX_FAILED_LINKS);
+  }
+
+  StreamFusionTransformer(HelperInstaller installer, int maxFailedLinks) {
+    this.installer = installer;
+    this.maxFailedLinks = maxFailedLinks;
+  }
 
   static final AtomicLong FUSED_PIPELINES = new AtomicLong();
 
@@ -105,6 +133,9 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
     }
     if (!mayCallTerminal(bytes)) {
       return null; // cheap pre-check before parsing the class
+    }
+    if (StreamFusion.failedLinks() >= maxFailedLinks) {
+      return null; // linking keeps failing in this JVM: stop rewriting
     }
     try {
       return rewrite(loader, name, bytes);
@@ -242,6 +273,9 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
         },
         0);
     byte[] result = writer.toByteArray();
+    if (!hasRuntimeSupport(loader)) {
+      return null; // without the helper in this loader, rewritten code couldn't link
+    }
     // only now is the rewrite certain to be used, so only now are its site classes registered
     for (StreamPipelines.PendingSite site : pending) {
       StreamFusion.register(loader, site.id, site.binaryName, site.bytes);
@@ -251,6 +285,71 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
       log.debug("Stream fusion rewrote {}: {}", name, fusedSites);
     }
     return result;
+  }
+
+  /**
+   * Installs the runtime support in {@code loader} the first time it's needed. The install runs
+   * outside the lock: it takes the target loader's own locks, and a thread holding one of those may
+   * be waiting to transform. Two threads installing at once is harmless, since an already injected
+   * class is returned as it is.
+   */
+  private boolean hasRuntimeSupport(ClassLoader loader) {
+    Boolean known;
+    synchronized (installed) {
+      known = installed.get(loader);
+    }
+    if (known != null) {
+      return known;
+    }
+    boolean ok = installer.install(loader);
+    synchronized (installed) {
+      Boolean racing = installed.get(loader);
+      if (racing == null || (ok && !racing)) {
+        installed.put(loader, ok);
+      }
+    }
+    return ok;
+  }
+
+  /**
+   * Injects {@link FusedStreams} and its nested classes into the loader, as instrumentation helpers
+   * are injected, and initializes it there, so its initialization can't fail later in rewritten
+   * code.
+   */
+  static final class InjectingInstaller implements HelperInstaller {
+    @Override
+    public boolean install(ClassLoader loader) {
+      try {
+        Map<String, byte[]> classes = new HashMap<>();
+        ClassLoader own = StreamFusionTransformer.class.getClassLoader();
+        for (String name : FusedStreams.CLASS_NAMES) {
+          classes.put(name, read(own, name));
+        }
+        for (Class<?> injected : ClassInjector.injectClasses(classes, loader)) {
+          if (injected.getName().equals(FusedStreams.class.getName())) {
+            injected.getMethod("initialize").invoke(null);
+          }
+        }
+        return true;
+      } catch (Throwable e) {
+        log.debug("Stream fusion disabled for {}: can't inject its runtime support", loader, e);
+        return false;
+      }
+    }
+
+    private static byte[] read(ClassLoader loader, String name) throws IOException {
+      try (InputStream in = loader.getResourceAsStream(name.replace('.', '/') + ".class")) {
+        if (in == null) {
+          throw new IOException("missing class file for " + name);
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        for (int n; (n = in.read(buffer)) > 0; ) {
+          out.write(buffer, 0, n);
+        }
+        return out.toByteArray();
+      }
+    }
   }
 
   static boolean isTerminal(String owner, String name) {

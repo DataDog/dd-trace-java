@@ -179,6 +179,21 @@ final class StreamShape {
     return sb.toString();
   }
 
+  /**
+   * The bootstrap argument a site is replayed from when its generated class can't be linked: {@code
+   * <C|S>|op,op,...|TERMINAL}, read by {@code FusedStreams.Replay}.
+   */
+  String replayShape() {
+    StringBuilder sb = new StringBuilder(source == Source.COLLECTION ? "C|" : "S|");
+    for (int i = 0; i < ops.size(); i++) {
+      if (i > 0) {
+        sb.append(',');
+      }
+      sb.append(ops.get(i).name);
+    }
+    return sb.append('|').append(terminal.name()).toString();
+  }
+
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder(source == Source.COLLECTION ? "stream" : "chars");
