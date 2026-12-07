@@ -23,7 +23,8 @@ JDK, which must be 18 or later. Cancel the build to stop it.
 | `archiveMemoryFootprintSite` | `build/reports/memory-footprint/memory-footprint-site.zip` |
 
 Serve the extracted ZIP with any static HTTP server, or open its `index.html` directly and use
-the file picker to select the extracted catalogue. The two delivery tasks use the same site files.
+the file picker to select the extracted catalogue. Both delivery tasks use the calculator assets
+bundled with the plugin.
 The assembled catalogue includes the model and validation observations. The raw captures stay
 in the run directory.
 
@@ -56,7 +57,7 @@ To serve or archive an existing reference, pass its directory to either task:
 
 ```sh
 ./gradlew :dd-java-agent:archiveMemoryFootprintSite \
-  -PmemoryFootprintReferenceRun=dd-java-agent/memory-footprint/runs/gradle-joint
+  -PmemoryFootprintReferenceRun=dd-java-agent/build/memory-footprint/runs/gradle-joint
 ```
 
 The reference must match the packaged agent by hash and its recorded JDK must be available.
@@ -75,10 +76,10 @@ checkpoints. See
 
 ## Resume
 
-Rerun `assembleMemoryFootprintCatalogue` after an interruption with the same inputs. Its reference
-run is stored in `dd-java-agent/memory-footprint/runs/reference`. Set
-`-PmemoryFootprintRunDirectory=<directory>` for a capture with changed inputs. Gradle preserves
-the previous run directory. Existing captures can still be imported or resumed.
+Rerun `assembleMemoryFootprintCatalogue` after an interruption with the same inputs. The default
+reference run is stored in `dd-java-agent/build/memory-footprint/runs/reference`. Use
+`-PmemoryFootprintRunDirectory=<directory>` to start a capture with changed inputs or keep it
+outside the build directory. `clean` removes runs under `build/`.
 
 The run directory contains `run.json`, frozen agent and probe jars, copied dependency jars,
 and the completed repetition files. The manifest records JDK and artifact hashes and embedded
@@ -161,7 +162,7 @@ label. The active heap comparison also shows the change from drained to active.
 ```sh
 ./gradlew :dd-java-agent:memory-footprint:test
 FOOTPRINT_CATALOGUE=dd-java-agent/build/reports/memory-footprint/catalogue.json \
-  node --test dd-java-agent/memory-footprint/model.test.js
+  node --test build-logic/memory-footprint/src/test/js/model.test.js
 ```
 
 The implementation choices and alternatives are in the [ADRs](decisions).
@@ -189,8 +190,9 @@ capture matched dumps with [the idle configuration](profiles/idle-ownership.json
 ./gradlew :dd-java-agent:captureMemoryFootprint :dd-java-agent:analyseMemoryFootprintIdleHeap
 ```
 
-`-PmemoryFootprintConfig=<file>` selects a diagnostic profile. Pass its run directory to the
-analyser with `-PmemoryFootprintIdleRun=<directory>`.
+`-PmemoryFootprintConfig=<file>` selects a diagnostic profile. Capture and analysis default to
+`dd-java-agent/build/memory-footprint/runs/idle-diagnostic`. If the profile sets `outputDirectory`,
+pass that location to the analyser with `-PmemoryFootprintIdleRun=<directory>`.
 
 The original probe increased the matched idle heap delta by 1.83 MiB in three controlled pairs.
 Almost all of it was JDK reflective metadata created by traversal. The revised probe reduced

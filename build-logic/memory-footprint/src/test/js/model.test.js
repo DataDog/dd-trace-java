@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const { readCatalogue, projectSelection, calculate, fixedInteraction, measuredSelection,
-  observation, matchedFeatures, inFlight, roundTraffic, trafficStatus } = require('./model');
+  observation, matchedFeatures, inFlight, roundTraffic, trafficStatus } =
+  require('../../main/resources/datadog/buildlogic/footprint/site/model.js');
 
 test('adds signed interactions only when both integrations are enabled', () => {
   const model = { terms: [

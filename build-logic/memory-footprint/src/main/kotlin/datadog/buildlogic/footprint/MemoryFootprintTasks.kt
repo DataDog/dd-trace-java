@@ -3,6 +3,7 @@ package datadog.buildlogic.footprint
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Classpath
@@ -69,6 +70,9 @@ abstract class CaptureMemoryFootprintTask : MemoryFootprintTask() {
   @get:Optional
   abstract val runDirectory: DirectoryProperty
 
+  @get:Internal
+  abstract val defaultRunDirectory: DirectoryProperty
+
   @TaskAction
   fun capture() {
     val config = configuration.get().asFile.absolutePath
@@ -80,6 +84,7 @@ abstract class CaptureMemoryFootprintTask : MemoryFootprintTask() {
       check(!fixtures.isEmpty) { "A reference capture requires module fixtures" }
       listOf("capture-reference", config, runDirectory.get().asFile.absolutePath)
     } else {
+      variables["FOOTPRINT_RUN_DIRECTORY"] = defaultRunDirectory.get().asFile.absolutePath
       listOf("capture", config)
     }
     runFootprint(arguments, variables)
@@ -134,6 +139,37 @@ abstract class MemoryFootprintRunTask : MemoryFootprintTask() {
       Operation.RESUME -> runFootprint(listOf("resume", run))
       Operation.COMPILE -> runFootprint(listOf("catalogue", run))
       Operation.ANALYSE -> runFootprint(listOf(run), main = "datadog.footprint.FootprintHeap")
+    }
+  }
+}
+
+@DisableCachingByDefault(because = "Copies the calculator assets and its catalogue.")
+abstract class PrepareMemoryFootprintSiteTask : DefaultTask() {
+  @get:Inject
+  protected abstract val fileSystemOperations: FileSystemOperations
+
+  @get:InputFile
+  @get:PathSensitive(PathSensitivity.NONE)
+  abstract val catalogue: RegularFileProperty
+
+  @get:Input
+  val siteAssets: Map<String, String>
+    get() = listOf("index.html", "calculator.css", "calculator.js", "model.js").associateWith { name ->
+      checkNotNull(PrepareMemoryFootprintSiteTask::class.java.getResource("site/$name")).readText()
+    }
+
+  @get:OutputDirectory
+  abstract val siteDirectory: DirectoryProperty
+
+  @TaskAction
+  fun prepare() {
+    val assets = siteAssets
+    val staging = temporaryDir
+    assets.forEach { (name, contents) -> staging.resolve(name).writeText(contents) }
+    fileSystemOperations.sync {
+      from(staging) { include(assets.keys) }
+      from(catalogue) { rename { "catalogue.json" } }
+      into(siteDirectory.get())
     }
   }
 }

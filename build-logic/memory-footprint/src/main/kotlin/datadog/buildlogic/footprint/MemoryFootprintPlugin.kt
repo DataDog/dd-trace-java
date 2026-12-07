@@ -10,7 +10,6 @@ import org.gradle.api.attributes.Usage
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.plugins.JavaBasePlugin
 import org.gradle.api.provider.Property
-import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.bundling.Zip
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.jvm.toolchain.JavaLauncher
@@ -52,10 +51,10 @@ class MemoryFootprintPlugin : Plugin<Project> {
     val root = project.isolated.rootProject.projectDirectory
     val footprintDirectory = "dd-java-agent/memory-footprint"
     val properties = project.providers
-    val run = root.dir(
-      properties.gradleProperty("memoryFootprintRunDirectory")
-        .orElse("$footprintDirectory/runs/reference"),
-    )
+    val runs = project.layout.buildDirectory.dir("memory-footprint/runs")
+    val run = root.dir(properties.gradleProperty("memoryFootprintRunDirectory"))
+      .orElse(runs.map { it.dir("reference") })
+    val idleRun = runs.map { it.dir("idle-diagnostic") }
     val tasks = project.tasks
     tasks.withType<MemoryFootprintTask>().configureEach {
       group = LifecycleBasePlugin.VERIFICATION_GROUP
@@ -68,6 +67,7 @@ class MemoryFootprintPlugin : Plugin<Project> {
     }
     val diagnostic = tasks.register<CaptureMemoryFootprintTask>("captureMemoryFootprint") {
       description = "Capture the assembled Java agent memory footprint with a diagnostic fixture"
+      defaultRunDirectory.set(idleRun)
       configuration.set(
         root.file(
           properties.gradleProperty("memoryFootprintConfig")
@@ -96,26 +96,23 @@ class MemoryFootprintPlugin : Plugin<Project> {
       reference.set(if (imported.isPresent) imported else capture.flatMap { it.runDirectory })
       catalogue.set(reportDirectory.map { it.file("catalogue.json") })
     }
-    val prepareSite = tasks.register<Sync>("prepareMemoryFootprintSite") {
+    val prepareSite = tasks.register<PrepareMemoryFootprintSiteTask>("prepareMemoryFootprintSite") {
       group = LifecycleBasePlugin.VERIFICATION_GROUP
       description = "Prepare the memory footprint calculator and its catalogue"
-      from(project.layout.projectDirectory.dir("memory-footprint")) {
-        include("index.html", "calculator.css", "calculator.js", "model.js")
-      }
-      from(assemble.flatMap { it.catalogue })
-      into(reportDirectory.map { it.dir("site") })
+      catalogue.set(assemble.flatMap { it.catalogue })
+      siteDirectory.set(reportDirectory.map { it.dir("site") })
     }
     tasks.register<ServeMemoryFootprintSiteTask>("serveMemoryFootprint") {
       group = LifecycleBasePlugin.VERIFICATION_GROUP
       description = "Serve the memory footprint calculator locally until the build is cancelled"
       javaLauncher.set(toolchains.launcherFor {})
-      siteDirectory.fileProvider(prepareSite.map { it.destinationDir })
+      siteDirectory.set(prepareSite.flatMap { it.siteDirectory })
       port.set(properties.gradleProperty("memoryFootprintPort").map(String::toInt).orElse(8080))
     }
     tasks.register<Zip>("archiveMemoryFootprintSite") {
       group = LifecycleBasePlugin.VERIFICATION_GROUP
       description = "Archive the memory footprint calculator and its catalogue for deployment"
-      from(prepareSite)
+      from(prepareSite.flatMap { it.siteDirectory })
       destinationDirectory.set(reportDirectory)
       archiveFileName.set("memory-footprint-site.zip")
     }
@@ -137,10 +134,7 @@ class MemoryFootprintPlugin : Plugin<Project> {
       runnerClasspath.from(heapAnalyzer)
       operation.set(MemoryFootprintRunTask.Operation.ANALYSE)
       runDirectory.set(
-        root.dir(
-          properties.gradleProperty("memoryFootprintIdleRun")
-            .orElse("$footprintDirectory/runs/idle-diagnostic"),
-        ),
+        root.dir(properties.gradleProperty("memoryFootprintIdleRun")).orElse(idleRun),
       )
     }
   }

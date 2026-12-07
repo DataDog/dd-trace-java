@@ -82,7 +82,7 @@ public final class Footprint {
   static final class Config {
     String javaHome = System.getProperty("java.home");
     String agentJar;
-    String outputDirectory = "dd-java-agent/memory-footprint/runs/servlet-jdbc";
+    String outputDirectory;
     int repetitions = 3;
     int warmupRequests = 20;
     boolean idleHeapDump;
@@ -223,6 +223,9 @@ public final class Footprint {
       String builtAgent = System.getenv("FOOTPRINT_AGENT_JAR");
       if (builtAgent != null && !builtAgent.isBlank()) {
         config.agentJar = builtAgent;
+      }
+      if (config.outputDirectory == null) {
+        config.outputDirectory = System.getenv("FOOTPRINT_RUN_DIRECTORY");
       }
       config.validate();
       output = Path.of(config.outputDirectory).toAbsolutePath().normalize();

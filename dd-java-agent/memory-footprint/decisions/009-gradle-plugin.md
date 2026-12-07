@@ -49,17 +49,18 @@ several roots once.
 
 Capture is an on-demand, machine-dependent task. Persist progress by repetition and use the
 run manifest to validate resumed inputs. Assemble the catalogue from a completed reference.
-Keep the previous default run directory available for import and start Gradle-built captures in
-`runs/gradle-joint` because the runner archive hash changes.
+Changing capture inputs requires a new run directory. Existing runs can be imported or resumed
+with their frozen runner.
 
 Gradle's locked runtime graph also aligns six transitive artifacts across Commons IO, Jackson,
 and SLF4J. Earlier runs retain the exact binaries recorded in their manifests.
 
 The runner and isolated heap analyser are variants of `:dd-java-agent:memory-footprint`. The
 agent project owns the assembly and delivery tasks. This ties catalogue production to the agent
-archive it measures and keeps the runner off Gradle's build logic classpath. Fresh captures use
-`runs/reference`. Use the import or resume task for the moved runs in `runs/gradle-joint` and `runs/joint`.
+archive it measures and keeps the runner off Gradle's build logic classpath. The default run
+directories live under `memory-footprint/runs` in the agent build directory. An explicit run
+directory outside `build/` keeps captures across `clean`.
 
-Serve and ZIP the same prepared site directory, containing only the calculator assets and the
-assembled catalogue. HTTP pages load the adjacent catalogue automatically. The file picker
+Serve and ZIP the same prepared site directory, containing the calculator assets bundled in the
+plugin and the assembled catalogue. HTTP pages load the adjacent catalogue automatically. The file picker
 supports direct file access and serves as a fallback if the HTTP catalogue is unavailable.

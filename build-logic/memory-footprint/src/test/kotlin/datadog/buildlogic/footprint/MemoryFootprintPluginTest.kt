@@ -117,8 +117,8 @@ class MemoryFootprintPluginTest {
     write("capture.json", "{}")
     write("imported/measurements", "imported")
     val siteAssets = setOf("index.html", "calculator.css", "calculator.js", "model.js")
-    siteAssets.forEach { write("agent/memory-footprint/$it", it) }
-    write("agent/memory-footprint/runs/raw.hprof", "raw capture")
+    write("agent/build/memory-footprint/runs/raw.hprof", "raw capture")
+    write("agent/build/reports/memory-footprint/site/stale.html", "stale output")
 
     val capture = runner("-PmemoryFootprintReferenceConfig=capture.json").build()
     assertEquals(SUCCESS, capture.task(":agent:agentBinary")?.outcome)
@@ -127,6 +127,7 @@ class MemoryFootprintPluginTest {
     assertEquals(SUCCESS, capture.task(":agent:captureMemoryFootprintReference")?.outcome)
     val catalogue = directory.resolve("agent/build/reports/memory-footprint/catalogue.json")
     assertEquals("captured", catalogue.readText())
+    assertEquals("captured", directory.resolve("agent/build/memory-footprint/runs/reference/measurements").readText())
 
     val imported = runner("-PmemoryFootprintReferenceRun=imported", ":agent:archiveMemoryFootprintSite").build()
     assertNull(imported.task(":fixture:memoryFootprintFixtureJar"))
@@ -135,6 +136,11 @@ class MemoryFootprintPluginTest {
     assertEquals("imported", catalogue.parentFile.resolve("site/catalogue.json").readText())
     ZipFile(catalogue.parentFile.resolve("memory-footprint-site.zip")).use { archive ->
       assertEquals(siteAssets + "catalogue.json", archive.entries().asSequence().map { it.name }.toSet())
+      siteAssets.forEach { name ->
+        val embedded = checkNotNull(PrepareMemoryFootprintSiteTask::class.java.getResource("site/$name")).readText()
+        val archived = archive.getInputStream(archive.getEntry(name)).bufferedReader().use { it.readText() }
+        assertEquals(embedded, archived)
+      }
       val archivedCatalogue = archive.getInputStream(archive.getEntry("catalogue.json"))
       assertEquals("imported", archivedCatalogue.bufferedReader().use { it.readText() })
     }
