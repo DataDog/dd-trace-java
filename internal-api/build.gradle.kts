@@ -278,7 +278,9 @@ dependencies {
   api(project(":components:context"))
   api(project(":components:environment"))
   api(project(":components:json"))
-  api(project(":components:toolbox"))
+  api(project(":components:collections"))
+  api(project(":components:function"))
+  api(project(":components:strings"))
   api(project(":utils:config-utils"))
   api(project(":utils:time-utils"))
 

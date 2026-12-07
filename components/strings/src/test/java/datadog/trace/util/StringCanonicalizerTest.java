@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 class StringCanonicalizerTest {
@@ -73,12 +74,12 @@ class StringCanonicalizerTest {
     final int keyCount = 10_000;
     final String keyPattern = "scale-bulk-%05d";
     for (int i = 0; i < keyCount; i++) {
-      final char[] key = Strings.format(keyPattern, i).toCharArray();
+      final char[] key = String.format(Locale.ROOT, keyPattern, i).toCharArray();
       firsts.add(strings.canonical(key, 0, key.length));
     }
     assertEquals(keyCount, strings.size());
     for (int i = 0; i < keyCount; i++) {
-      assertSame(firsts.get(i), strings.canonical(Strings.format(keyPattern, i)));
+      assertSame(firsts.get(i), strings.canonical(String.format(Locale.ROOT, keyPattern, i)));
     }
   }
 

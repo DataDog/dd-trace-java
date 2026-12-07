@@ -11,8 +11,9 @@ Available today: `Strings`, `SubSequence`, `HashingUtils`, `Hashtable`, `FlatHas
 `ConcurrentHashtable`, `StringIndex` (immutable string set/map), `ChunkedBuffer`
 (+ `ChunkedStreamingBuffer` in `datadog.communication.serialization`),
 `BenchmarkUtils.warmUpHashDispatch(Blackhole)` for JMH setup (all `datadog.trace.util` unless
-noted), `RE2J` (`com.google.re2j`). The `datadog.trace.util` primitives live in
-`components/toolbox`, which has no dependencies, so standalone SDKs can shade them.
+noted), `RE2J` (`com.google.re2j`). The `datadog.trace.util` primitives, except `Strings`, live in
+`components/collections` and `components/strings`, which have no third-party dependencies, so
+standalone SDKs can shade them.
 
 Coming (name as "coming", don't imply it's present): `StringCanonicalizer` (per-parse string
 sharing), `LruTable` (allocation-free bounded LRU), `UTF8BytesString.Cache` (recurring-string
