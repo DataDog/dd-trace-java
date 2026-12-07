@@ -46,6 +46,7 @@ class WeakCipherModuleTest extends IastModuleImplTestBase {
     "tripleDes/CBC/NoPadding"     | _
     " 3DES"                       | _
     "TripleDES "                  | _
+    "\tTripleDES\t"               | _
     "3des /CBC/NoPadding"        | _
     "tripleDes / CBC / NoPadding" | _
     "PBEWithMD5AndDES"            | _
