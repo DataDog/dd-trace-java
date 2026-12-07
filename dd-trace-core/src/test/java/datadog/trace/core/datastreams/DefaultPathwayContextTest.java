@@ -78,6 +78,19 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
   }
 
   @Test
+  void takeSavedStatsReturnsTheSavedPointOnce() {
+    ControllableTimeSource timeSource = new ControllableTimeSource();
+    DefaultPathwayContext context = new DefaultPathwayContext(timeSource, null);
+
+    context.setCheckpoint(fromTags(DataStreamsTags.create("internal", null)), context::saveStats);
+
+    StatsPoint saved = context.takeSavedStats();
+    assertNotNull(saved);
+    verifyFirstPoint(saved);
+    assertNull(context.takeSavedStats());
+  }
+
+  @Test
   void checkpointGenerated() {
     ControllableTimeSource timeSource = new ControllableTimeSource();
     DefaultPathwayContext context = new DefaultPathwayContext(timeSource, null);

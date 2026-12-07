@@ -15,7 +15,8 @@ public interface PathwayContext {
 
   void saveStats(StatsPoint point);
 
-  StatsPoint getSavedStats();
+  /** Returns the point saved by {@link #saveStats} and clears it, so each point is sent once. */
+  StatsPoint takeSavedStats();
 
   String encode() throws IOException;
 }

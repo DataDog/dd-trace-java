@@ -1,8 +1,11 @@
 package datadog.trace.instrumentation.kafka_common;
 
+import datadog.trace.api.cache.DDCache;
+import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.internal.VisibleForTesting;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 /**
  * Kafka Connect and MirrorMaker 2 internal topics, which get no Data Streams checkpoints.
@@ -23,7 +26,13 @@ public final class ConnectInternalTopics {
   // A worker has three internal topics, plus one per connector with its own offsets topic.
   private static final int MAX_REGISTERED_TOPICS = 1000;
 
+  // The exact record of registered topics. Not a DDCache, which can evict entries.
   private static final Set<String> REGISTERED_TOPICS = ConcurrentHashMap.newKeySet();
+
+  // The name match depends on the topic name only, so it is cached per topic
+  private static final DDCache<String, Boolean> NAME_MATCHES = DDCaches.newFixedSizeCache(256);
+  private static final Function<String, Boolean> MATCH_NAME =
+      ConnectInternalTopics::matchesInternalName;
 
   private static volatile boolean connectWorkerRunning;
 
@@ -52,7 +61,7 @@ public final class ConnectInternalTopics {
     if (!connectWorkerRunning || topic == null) {
       return false;
     }
-    return REGISTERED_TOPICS.contains(topic) || matchesInternalName(topic);
+    return REGISTERED_TOPICS.contains(topic) || NAME_MATCHES.computeIfAbsent(topic, MATCH_NAME);
   }
 
   static boolean matchesInternalName(String topic) {

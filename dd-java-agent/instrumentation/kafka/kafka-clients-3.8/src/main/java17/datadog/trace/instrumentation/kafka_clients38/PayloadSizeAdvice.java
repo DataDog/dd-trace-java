@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.kafka_clients38;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 
-import datadog.trace.api.datastreams.PathwayContext;
 import datadog.trace.api.datastreams.StatsPoint;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import net.bytebuddy.asm.Advice;
@@ -16,13 +15,10 @@ public class PayloadSizeAdvice {
    */
   @Advice.OnMethodEnter(suppress = Throwable.class)
   public static void onEnter(@Advice.Argument(value = 0) int estimatedPayloadSize) {
-    PathwayContext pathwayContext = activeSpan().spanContext().getPathwayContext();
-    StatsPoint saved = pathwayContext.getSavedStats();
+    // Take the saved point, so a later send on the same pathway that saves no point of its own,
+    // such as one to a Kafka Connect internal topic from this send's callback, can't send it again
+    StatsPoint saved = activeSpan().spanContext().getPathwayContext().takeSavedStats();
     if (saved != null) {
-      // Send the saved point once. A later send on the same pathway that saves no point of its
-      // own, such as one to a Kafka Connect internal topic from this send's callback, would
-      // otherwise send it again.
-      pathwayContext.saveStats(null);
       // create new stats including the payload size
       StatsPoint updated =
           new StatsPoint(

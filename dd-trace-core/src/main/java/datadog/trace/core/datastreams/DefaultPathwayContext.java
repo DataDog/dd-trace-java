@@ -143,14 +143,18 @@ public class DefaultPathwayContext implements PathwayContext {
     pointConsumer.accept(point);
   }
 
+  // Synchronized like setCheckpoint, which saves the point, so concurrent sends sharing this
+  // pathway can't take a point twice or clear one that was saved after it was taken.
   @Override
-  public void saveStats(StatsPoint point) {
+  public synchronized void saveStats(StatsPoint point) {
     this.savedStats = point;
   }
 
   @Override
-  public StatsPoint getSavedStats() {
-    return this.savedStats;
+  public synchronized StatsPoint takeSavedStats() {
+    StatsPoint point = this.savedStats;
+    this.savedStats = null;
+    return point;
   }
 
   @Override
