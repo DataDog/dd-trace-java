@@ -50,15 +50,17 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
   private static final String CALLBACK_INTERNAL_TOPIC = 'mm2-offset-syncs.callback.internal'
   private static final String MARKER_TOPIC = 'marker-test-topic'
   private static final String CALLBACK_INPUT_TOPIC = 'callback-input-topic'
-  // Topics a connector's task produces to from other threads, by SpawningSourceTask mode
-  private static final Map<String, String> HANDOFF_TOPICS = [
-    thread    : 'handoff-thread-topic',
-    pool      : 'handoff-pool-a-topic',
-    poolB     : 'handoff-pool-b-topic',
-    prestarted: 'handoff-prestarted-topic',
-    callback  : 'handoff-callback-topic',
-    trigger   : 'handoff-trigger-topic'
+  // The hand-off test's cases: each connector's task hands one produce to another thread. pool-a
+  // runs first, so its task thread creates the pool that pool-b's task also uses.
+  private static final List<Map<String, String>> HANDOFF_CASES = [
+    [connector: 'thread-connector', mode: 'thread', topic: 'handoff-thread-topic'],
+    [connector: 'pool-a-connector', mode: 'pool', topic: 'handoff-pool-a-topic'],
+    [connector: 'pool-b-connector', mode: 'pool', topic: 'handoff-pool-b-topic'],
+    [connector: 'prestarted-connector', mode: 'prestarted', topic: 'handoff-prestarted-topic'],
+    [connector: 'callback-connector', mode: 'callback', topic: 'handoff-callback-topic']
   ]
+  // The callback case's first send, from the task thread, whose callback sends to its topic
+  private static final String HANDOFF_TRIGGER_TOPIC = 'handoff-trigger-topic'
   // MirrorMaker 2 topics written by task producers, matched by name
   private static final List<String> NAMED_INTERNAL_TOPICS = ['mm2-offset-syncs.source.internal', 'source.checkpoints.internal']
   // Topics that only look internal, so they keep their checkpoints
@@ -72,7 +74,7 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     CALLBACK_INTERNAL_TOPIC,
     MARKER_TOPIC,
     CALLBACK_INPUT_TOPIC
-  ] + HANDOFF_TOPICS.values() + NAMED_INTERNAL_TOPICS + KEPT_TOPICS as String[])
+  ] + HANDOFF_CASES*.topic + [HANDOFF_TRIGGER_TOPIC] + NAMED_INTERNAL_TOPICS + KEPT_TOPICS as String[])
 
   def setupSpec() {
     embeddedKafka.afterPropertiesSet() // Initializes the broker
@@ -187,10 +189,7 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     addConnector(herder, connectorProps)
 
     // Produce a message to the topic that we expect to be written to the file
-    Properties producerProps = new Properties()
-    producerProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
-    producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringSerializer")
-    producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringSerializer")
+    Properties producerProps = newProducerProps(bootstrapServers)
 
     KafkaProducer<String, String> producer = new KafkaProducer<>(producerProps)
     producer.send(new ProducerRecord<>(SINK_TOPIC, "key1", "Hello Kafka Sink"))
@@ -234,48 +233,32 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     String clusterId = getClusterId(bootstrapServers)
     File offsetFile = File.createTempFile("connect-handoff-offsets", ".txt")
     offsetFile.deleteOnExit()
-    Properties producerProps = new Properties()
-    producerProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
-    producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringSerializer")
-    producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringSerializer")
     // Created outside any task, so their network threads and the prestarted pool have no name
-    SpawningSourceTask.sharedProducer = new KafkaProducer<>(producerProps)
-    SpawningSourceTask.callbackProducer = new KafkaProducer<>(producerProps)
+    SpawningSourceTask.sharedProducer = new KafkaProducer<>(newProducerProps(bootstrapServers))
+    SpawningSourceTask.callbackProducer = new KafkaProducer<>(newProducerProps(bootstrapServers))
     ThreadPoolExecutor prestarted = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<Runnable>())
     prestarted.prestartAllCoreThreads()
     SpawningSourceTask.prestartedPool = prestarted
-    // The callback mode sends from a network thread, which must not wait for metadata
-    SpawningSourceTask.callbackProducer.partitionsFor(HANDOFF_TOPICS.callback)
+    // The callback case sends from a network thread, which must not wait for metadata
+    SpawningSourceTask.callbackProducer.partitionsFor(HANDOFF_CASES.find { it.mode == 'callback' }.topic)
     def (Worker worker, Herder herder) = startStandaloneWorker(standaloneWorkerProps(bootstrapServers, offsetFile), clusterId)
 
     when:
-    addConnector(herder, handoffConnector('thread-connector', 'thread', HANDOFF_TOPICS.thread, bootstrapServers))
-    // The first pool task creates the shared pool's thread, from its connector's task thread
-    addConnector(herder, handoffConnector('pool-a-connector', 'pool', HANDOFF_TOPICS.pool, bootstrapServers))
-    waitForGroup('pool-a-connector', "direction:out", "topic:" + HANDOFF_TOPICS.pool, "type:kafka")
-    addConnector(herder, handoffConnector('pool-b-connector', 'pool', HANDOFF_TOPICS.poolB, bootstrapServers))
-    addConnector(herder, handoffConnector('prestarted-connector', 'prestarted', HANDOFF_TOPICS.prestarted, bootstrapServers))
-    addConnector(herder, handoffConnector('callback-connector', 'callback', HANDOFF_TOPICS.callback, bootstrapServers))
+    // One at a time, each waiting for its produce under its connector
+    HANDOFF_CASES.each { handoff ->
+      addConnector(herder, handoffConnector(handoff, bootstrapServers))
+      waitForGroup(handoff.connector, "direction:out", "topic:" + handoff.topic, "type:kafka")
+    }
 
     then:
-    waitForGroup('thread-connector', "direction:out", "topic:" + HANDOFF_TOPICS.thread, "type:kafka")
-    waitForGroup('pool-b-connector', "direction:out", "topic:" + HANDOFF_TOPICS.poolB, "type:kafka")
-    waitForGroup('prestarted-connector', "direction:out", "topic:" + HANDOFF_TOPICS.prestarted, "type:kafka")
-    waitForGroup('callback-connector', "direction:out", "topic:" + HANDOFF_TOPICS.callback, "type:kafka")
     // and under no other service: not another connector, not the default
-    [
-      thread    : 'thread-connector',
-      pool      : 'pool-a-connector',
-      poolB     : 'pool-b-connector',
-      prestarted: 'prestarted-connector',
-      callback  : 'callback-connector'
-    ].every { mode, connector ->
-      TEST_DATA_STREAMS_WRITER.services.findAll { it != connector }.every { service ->
-        TEST_DATA_STREAMS_WRITER.getGroupsForService(service).every {
-          !it.tags.hasAllTags("direction:out", "topic:" + HANDOFF_TOPICS[mode])
+    HANDOFF_CASES.collectMany { handoff ->
+      TEST_DATA_STREAMS_WRITER.services.findAll { service ->
+        service != handoff.connector && TEST_DATA_STREAMS_WRITER.getGroupsForService(service).any {
+          it.tags.hasAllTags("direction:out", "topic:" + handoff.topic)
         }
-      }
-    }
+      }.collect { service -> [handoff.topic, service] }
+    }.isEmpty()
 
     cleanup:
     herder?.stop()
@@ -312,10 +295,7 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     statusStore.start()
     ConnectorTaskId taskId = new ConnectorTaskId('status-connector', 0)
 
-    Properties producerProps = new Properties()
-    producerProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
-    producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringSerializer")
-    producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringSerializer")
+    Properties producerProps = newProducerProps(bootstrapServers)
     Properties consumerProps = new Properties()
     consumerProps.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
     consumerProps.put(ConsumerConfig.GROUP_ID_CONFIG, "internal-topics-consumer")
@@ -411,10 +391,7 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     // from that send's callback. Both sends share the consumed record's pathway.
     String bootstrapServers = embeddedKafka.getBrokersAsString()
     ConnectInternalTopics.register(CALLBACK_INTERNAL_TOPIC)
-    Properties producerProps = new Properties()
-    producerProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
-    producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringSerializer")
-    producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringSerializer")
+    Properties producerProps = newProducerProps(bootstrapServers)
     Properties consumerProps = new Properties()
     consumerProps.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
     consumerProps.put(ConsumerConfig.GROUP_ID_CONFIG, "callback-consumer")
@@ -469,16 +446,24 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     }
   }
 
-  private static Map<String, String> handoffConnector(String name, String mode, String topic, String bootstrapServers) {
+  private static Map<String, String> handoffConnector(Map<String, String> handoff, String bootstrapServers) {
     return [
-      'name'                                 : name,
+      'name'                                 : handoff.connector,
       'connector.class'                      : SpawningSourceConnector.name,
       'tasks.max'                            : '1',
-      (SpawningSourceTask.MODE)              : mode,
-      (SpawningSourceTask.TOPIC)             : topic,
-      (SpawningSourceTask.TRIGGER_TOPIC)     : HANDOFF_TOPICS.trigger,
+      (SpawningSourceTask.MODE)              : handoff.mode,
+      (SpawningSourceTask.TOPIC)             : handoff.topic,
+      (SpawningSourceTask.TRIGGER_TOPIC)     : HANDOFF_TRIGGER_TOPIC,
       (SpawningSourceTask.BOOTSTRAP_SERVERS) : bootstrapServers
     ]
+  }
+
+  private static Properties newProducerProps(String bootstrapServers) {
+    Properties producerProps = new Properties()
+    producerProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
+    producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringSerializer")
+    producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringSerializer")
+    return producerProps
   }
 
   /** Starts a standalone worker and herder; returns them as [worker, herder]. */

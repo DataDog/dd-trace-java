@@ -32,25 +32,13 @@ public final class OffsetCommitBacklogListener implements RequestFutureListener<
 
   @Override
   public void onSuccess(Void result) {
+    // A heartbeat thread can complete a request submitted by a Kafka Connect task. Report under the
+    // submitter's name, or under none if it had none, through the context, which wins over the
+    // completion thread's own name and leaves it untouched.
     try {
-      String completionServiceName = monitoring.getThreadServiceName();
-      boolean switchService = !Objects.equals(serviceName, completionServiceName);
-      // A heartbeat thread can complete a request submitted by a Kafka Connect task.
-      try {
-        if (switchService) {
-          monitoring.setThreadServiceName(serviceName);
-        }
-        // A name in the context wins over the thread's own, so carry the submitter's there too
-        try (ContextScope ignored =
-            switchService && serviceName != null
-                ? DataStreamsServiceName.attach(serviceName)
-                : null) {
-          trackBacklogs();
-        }
-      } finally {
-        if (switchService) {
-          monitoring.setThreadServiceName(completionServiceName);
-        }
+      boolean switchService = !Objects.equals(serviceName, monitoring.getThreadServiceName());
+      try (ContextScope scope = switchService ? DataStreamsServiceName.attach(serviceName) : null) {
+        trackBacklogs();
       }
     } catch (Throwable ignored) {
       // Kafka propagates listener failures into request completion.

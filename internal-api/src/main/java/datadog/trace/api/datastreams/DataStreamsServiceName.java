@@ -12,20 +12,29 @@ import datadog.context.ContextScope;
 public final class DataStreamsServiceName {
   private static final ContextKey<String> KEY = ContextKey.named("dsm-service-name");
 
+  /** Stands for "no name", which hides the thread's own. Payloads treat an empty name as none. */
+  public static final String NO_NAME = "";
+
   // Set once a name is attached, so applications that never attach one skip the context lookup
   private static volatile boolean attached;
 
   private DataStreamsServiceName() {}
 
-  /** Attaches the current context with this service name. Close the scope to restore it. */
+  /**
+   * Attaches the current context with this service name, or with {@link #NO_NAME} when it is null.
+   * Close the scope to restore the previous context.
+   */
   public static ContextScope attach(String serviceName) {
     if (!attached) {
       attached = true;
     }
-    return Context.current().with(KEY, serviceName).attach();
+    return Context.current().with(KEY, serviceName != null ? serviceName : NO_NAME).attach();
   }
 
-  /** The service name carried by the current context, or null. */
+  /**
+   * The service name carried by the current context: null when it carries none, {@link #NO_NAME}
+   * when it carries "no name".
+   */
   public static String current() {
     return attached ? Context.current().get(KEY) : null;
   }

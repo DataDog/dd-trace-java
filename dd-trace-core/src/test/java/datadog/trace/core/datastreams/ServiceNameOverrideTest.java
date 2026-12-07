@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class ServiceNameOverrideTest {
+  private static final long TIMEOUT_SECONDS = 10;
 
   @Test
   void readsNullBeforeAnyNameIsSet() {
@@ -40,8 +41,8 @@ class ServiceNameOverrideTest {
     ExecutorService pool = Executors.newSingleThreadExecutor();
     ForkJoinPool forkJoinPool = new ForkJoinPool(1);
     try {
-      assertNull(pool.submit(override::get).get(10, TimeUnit.SECONDS));
-      assertNull(forkJoinPool.submit(override::get).get(10, TimeUnit.SECONDS));
+      assertNull(pool.submit(override::get).get(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+      assertNull(forkJoinPool.submit(override::get).get(TIMEOUT_SECONDS, TimeUnit.SECONDS));
     } finally {
       pool.shutdownNow();
       forkJoinPool.shutdownNow();
@@ -65,7 +66,7 @@ class ServiceNameOverrideTest {
                       override.remove();
                     }
                   })
-              .get(10, TimeUnit.SECONDS);
+              .get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
       assertEquals("connector", seen);
     } finally {
       pool.shutdownNow();
@@ -79,6 +80,20 @@ class ServiceNameOverrideTest {
     try {
       try (ContextScope ignored = DataStreamsServiceName.attach("context")) {
         assertEquals("context", override.get());
+      }
+      assertEquals("thread", override.get());
+    } finally {
+      override.remove();
+    }
+  }
+
+  @Test
+  void noNameInTheContextHidesTheThreadsName() {
+    ServiceNameOverride override = new ServiceNameOverride();
+    override.set("thread");
+    try {
+      try (ContextScope ignored = DataStreamsServiceName.attach(null)) {
+        assertNull(override.get());
       }
       assertEquals("thread", override.get());
     } finally {

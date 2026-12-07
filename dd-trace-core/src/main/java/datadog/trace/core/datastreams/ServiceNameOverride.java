@@ -8,8 +8,9 @@ import datadog.trace.api.datastreams.DataStreamsServiceName;
  * <p>A name in the current context ({@link DataStreamsServiceName}) wins. The executor
  * instrumentation carries the context with each task, so a pool thread runs each task under the
  * name of whoever submitted it. Otherwise the thread's own name applies. A thread inherits it from
- * the thread that creates it, except executor worker threads, whose tasks bring their own names: a
- * pool created from a named thread would otherwise report every later task under that name.
+ * the thread that creates it, except JDK {@code ThreadPoolExecutor} and {@code ForkJoinPool} worker
+ * threads, whose tasks bring their own names: a pool created from a named thread would otherwise
+ * report every later task under that name.
  *
  * <p>{@link ThreadLocal#get()} creates the thread's map even when no value was set, and every
  * thread copies the inheritable map of the thread that created it. Until some thread sets a name,
@@ -22,7 +23,7 @@ final class ServiceNameOverride extends InheritableThreadLocal<String> {
   public String get() {
     String fromContext = DataStreamsServiceName.current();
     if (fromContext != null) {
-      return fromContext;
+      return fromContext.isEmpty() ? null : fromContext;
     }
     return used ? super.get() : null;
   }
@@ -37,12 +38,19 @@ final class ServiceNameOverride extends InheritableThreadLocal<String> {
 
   @Override
   protected String childValue(String parentValue) {
-    // Runs on the creating thread, and only when it has a name
+    // Runs on the creating thread. A thread that only read the name has an empty entry, which
+    // needs no stack check.
+    if (parentValue == null) {
+      return null;
+    }
     return createdByExecutor() ? null : parentValue;
   }
 
-  // Matches the constructors that create pool threads, not just any pool frame: a Kafka Connect
-  // task itself runs on a pool thread, and threads it starts must still inherit its name.
+  /**
+   * Whether the thread being created is a JDK pool worker. Matches the constructors that create
+   * pool threads, not just any pool frame: a Kafka Connect task itself runs on a pool thread, and
+   * threads it starts must still inherit its name.
+   */
   private static boolean createdByExecutor() {
     for (StackTraceElement frame : new Throwable().getStackTrace()) {
       if ("<init>".equals(frame.getMethodName())) {

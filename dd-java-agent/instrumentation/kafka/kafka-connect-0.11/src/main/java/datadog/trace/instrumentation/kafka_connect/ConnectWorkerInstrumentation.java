@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.kafka_connect;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
 
@@ -21,8 +22,8 @@ import org.apache.kafka.connect.util.ConnectorTaskId;
  * twice:
  *
  * <ul>
- *   <li>in the context, which the executor instrumentation carries with each task the thread
- *       submits, so pool threads run that work under the connector;
+ *   <li>in the context, with Data Streams on, which the executor instrumentation carries with each
+ *       task the thread submits, so pool threads run that work under the connector;
  *   <li>on the thread, which threads the task creates inherit, such as a sink's commit coordinator.
  * </ul>
  */
@@ -58,7 +59,9 @@ public final class ConnectWorkerInstrumentation extends InstrumenterModule.Traci
       ConnectInternalTopics.markConnectWorker();
       String connector = id.connector();
       AgentTracer.get().getDataStreamsMonitoring().setThreadServiceName(connector);
-      return DataStreamsServiceName.attach(connector);
+      // Only DSM reads the context's name, and an attached context makes every span activation
+      // and pool submission on this thread carry it
+      return traceConfig().isDataStreamsEnabled() ? DataStreamsServiceName.attach(connector) : null;
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

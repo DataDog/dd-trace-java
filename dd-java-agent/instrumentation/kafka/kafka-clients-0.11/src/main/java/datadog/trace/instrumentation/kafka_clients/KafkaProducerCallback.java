@@ -61,12 +61,9 @@ public class KafkaProducerCallback implements Callback {
     PRODUCER_DECORATE.onError(span, exception);
     PRODUCER_DECORATE.beforeFinish(span);
     span.finish();
-    if (serviceName == null) {
-      completeAfterSpan(metadata, exception);
-      return;
-    }
     // Nested sends and backlogs report under the sender's name, as on the sending thread
-    try (ContextScope ignored = DataStreamsServiceName.attach(serviceName)) {
+    try (ContextScope scope =
+        serviceName != null ? DataStreamsServiceName.attach(serviceName) : null) {
       completeAfterSpan(metadata, exception);
     }
   }
