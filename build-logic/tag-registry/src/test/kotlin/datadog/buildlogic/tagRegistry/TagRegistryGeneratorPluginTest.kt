@@ -247,6 +247,7 @@ class TagRegistryGeneratorPluginTest {
       public final class KnownTagCodec {
         public interface Resolver {
           String nameOf(long id);
+          long idOf(int serial);
           String openTelemetryNameOf(long id, int direction);
           long idOf(String name);
           long directionalIdOf(String name, int direction);

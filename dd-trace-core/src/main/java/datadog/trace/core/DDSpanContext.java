@@ -15,6 +15,8 @@ import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDTags;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.Functions;
+import datadog.trace.api.HashStore;
+import datadog.trace.api.IdStore;
 import datadog.trace.api.KnownTagCodec;
 import datadog.trace.api.KnownTags;
 import datadog.trace.api.ProcessTags;
@@ -38,6 +40,7 @@ import datadog.trace.bootstrap.instrumentation.api.ClientIpAddressData;
 import datadog.trace.bootstrap.instrumentation.api.ProfilerContext;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.bootstrap.instrumentation.api.ResourceNamePriorities;
+import datadog.trace.bootstrap.instrumentation.api.SpanKind;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
@@ -45,6 +48,7 @@ import datadog.trace.core.propagation.PropagationTags;
 import datadog.trace.core.taginterceptor.TagInterceptor;
 import datadog.trace.core.tagprocessor.TagsPostProcessorFactory;
 import datadog.trace.util.TagsHelper;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Closeable;
 import java.io.IOException;
 import java.util.Collections;
@@ -57,6 +61,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import javax.annotation.Nonnull;
+import javax.annotation.concurrent.GuardedBy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -102,6 +107,18 @@ public class DDSpanContext
   private final DDTraceId traceId;
   private final long spanId;
   private final long parentId;
+
+  /** The span has no parent. */
+  public static final byte PARENT_ORIGIN_NONE = 0;
+
+  /** The parent span was created in this process. */
+  public static final byte PARENT_ORIGIN_LOCAL = 1;
+
+  /** The parent span context was extracted from another process. */
+  public static final byte PARENT_ORIGIN_REMOTE = 2;
+
+  /** Where the parent span came from: one of the {@code PARENT_ORIGIN_*} constants. */
+  private final byte parentOrigin;
 
   private final String parentServiceName;
 
@@ -150,15 +167,28 @@ public class DDSpanContext
   private CharSequence serviceNameSource;
 
   /**
-   * Tags are associated to the current span, they will not propagate to the children span.
-   *
-   * <p>The underlying assumption for using a normal Map with synchronized access instead of a
-   * ConcurrentHashMap is that even though the tags can be accessed and modified from multiple
-   * threads, they will rarely, if ever, be read and modified concurrently by multiple threads but
-   * rather read and accessed in a serial fashion on thread after thread. The synchronization can
-   * then be wrapped around bulk operations to minimize the costly atomic operations.
+   * The span's known tags, by id, and the lock for all of its tag state: both stores, {@link
+   * #customTagsBorrowed} and {@link #tagView}. Reentrant, since the tag interceptor calls back into
+   * the setters. {@link #unsafeGetTag} and {@code unsafeSetTag} skip it, for callers that hold it
+   * or know nothing else touches the span.
    */
-  private final TagMap unsafeTags;
+  @GuardedBy("knownTags")
+  private final IdStore knownTags;
+
+  /** Custom tags by name: null, borrowed from the read-through parent, or the span's own. */
+  @GuardedBy("knownTags")
+  private HashStore customTags;
+
+  /** True while {@link #customTags} is the read-through parent's store, borrowed read-only. */
+  @GuardedBy("knownTags")
+  @SuppressFBWarnings(
+      value = "AT_STALE_THREAD_WRITE_OF_PRIMITIVE",
+      justification = "guarded by the knownTags lock, which every accessor's caller holds")
+  private boolean customTagsBorrowed;
+
+  /** This span's view of its tag stores for its internal readers; see {@link #tagView()}. */
+  @GuardedBy("knownTags")
+  private TagMap tagView;
 
   /** The service name is required, otherwise the span are dropped by the agent */
   private volatile String serviceName;
@@ -228,7 +258,6 @@ public class DDSpanContext
       final Map<String, String> baggageItems,
       final boolean errorFlag,
       final CharSequence spanType,
-      final int tagsSize,
       final TraceCollector traceCollector,
       final Object requestContextDataAppSec,
       final Object requestContextDataIast,
@@ -250,7 +279,6 @@ public class DDSpanContext
         null,
         errorFlag,
         spanType,
-        tagsSize,
         traceCollector,
         requestContextDataAppSec,
         requestContextDataIast,
@@ -277,7 +305,6 @@ public class DDSpanContext
       final Map<String, String> baggageItems,
       final boolean errorFlag,
       final CharSequence spanType,
-      final int tagsSize,
       final TraceCollector traceCollector,
       final Object requestContextDataAppSec,
       final Object requestContextDataIast,
@@ -301,7 +328,6 @@ public class DDSpanContext
         null,
         errorFlag,
         spanType,
-        tagsSize,
         traceCollector,
         requestContextDataAppSec,
         requestContextDataIast,
@@ -331,7 +357,6 @@ public class DDSpanContext
       final Baggage w3cBaggage,
       final boolean errorFlag,
       final CharSequence spanType,
-      final int tagsSize,
       final TraceCollector traceCollector,
       final Object requestContextDataAppSec,
       final Object requestContextDataIast,
@@ -357,7 +382,6 @@ public class DDSpanContext
         w3cBaggage,
         errorFlag,
         spanType,
-        tagsSize,
         traceCollector,
         requestContextDataAppSec,
         requestContextDataIast,
@@ -386,7 +410,6 @@ public class DDSpanContext
       final Baggage w3cBaggage,
       final boolean errorFlag,
       final CharSequence spanType,
-      final int tagsSize,
       final TraceCollector traceCollector,
       final Object requestContextDataAppSec,
       final Object requestContextDataIast,
@@ -398,6 +421,62 @@ public class DDSpanContext
       final boolean injectBaggageAsTags,
       final boolean injectLinksAsTags,
       final TagMap readThroughParent) {
+    this(
+        traceId,
+        spanId,
+        parentId,
+        parentServiceName,
+        serviceNameSource,
+        serviceName,
+        operationName,
+        resourceName,
+        samplingPriority,
+        origin,
+        baggageItems,
+        w3cBaggage,
+        errorFlag,
+        spanType,
+        traceCollector,
+        requestContextDataAppSec,
+        requestContextDataIast,
+        CiVisibilityContextData,
+        pathwayContext,
+        disableSamplingMechanismValidation,
+        propagationTags,
+        profilingContextIntegration,
+        injectBaggageAsTags,
+        injectLinksAsTags,
+        readThroughParent,
+        parentId == DDSpanId.ZERO ? PARENT_ORIGIN_NONE : PARENT_ORIGIN_LOCAL);
+  }
+
+  public DDSpanContext(
+      final DDTraceId traceId,
+      final long spanId,
+      final long parentId,
+      final CharSequence parentServiceName,
+      final CharSequence serviceNameSource,
+      final String serviceName,
+      final CharSequence operationName,
+      final CharSequence resourceName,
+      final int samplingPriority,
+      final CharSequence origin,
+      final Map<String, String> baggageItems,
+      final Baggage w3cBaggage,
+      final boolean errorFlag,
+      final CharSequence spanType,
+      final TraceCollector traceCollector,
+      final Object requestContextDataAppSec,
+      final Object requestContextDataIast,
+      final Object CiVisibilityContextData,
+      final PathwayContext pathwayContext,
+      final boolean disableSamplingMechanismValidation,
+      final PropagationTags propagationTags,
+      final ProfilingContextIntegration profilingContextIntegration,
+      final boolean injectBaggageAsTags,
+      final boolean injectLinksAsTags,
+      final TagMap readThroughParent,
+      final byte parentOrigin) {
 
     assert traceCollector != null;
     this.traceCollector = traceCollector;
@@ -407,6 +486,7 @@ public class DDSpanContext
     this.traceId = traceId;
     this.spanId = spanId;
     this.parentId = parentId;
+    this.parentOrigin = parentOrigin;
     this.parentServiceName = String.valueOf(parentServiceName);
 
     if (baggageItems == null || baggageItems.isEmpty()) {
@@ -423,13 +503,11 @@ public class DDSpanContext
     assert pathwayContext != null;
     this.pathwayContext = pathwayContext;
 
-    // The +1 is the magic number from the tags below that we set at the end,
-    // and "* 4 / 3" is to make sure that we don't resize immediately
-    final int capacity = Math.max((tagsSize <= 0 ? 3 : (tagsSize + 1)) * 4 / 3, 8);
-    this.unsafeTags =
-        readThroughParent != null
-            ? TagMap.createFromParent(readThroughParent)
-            : TagMap.create(capacity);
+    // Reads through to the frozen tracer-level tags, if any.
+    TagMap parentTags = TagMap.readThroughParent(readThroughParent);
+    this.knownTags = IdStore.create(parentTags);
+    this.customTags = HashStore.inheritedFrom(parentTags);
+    this.customTagsBorrowed = this.customTags != null;
 
     // must set this before setting the service and resource names below
     this.profilingContextIntegration = profilingContextIntegration;
@@ -474,6 +552,11 @@ public class DDSpanContext
 
   public long getParentId() {
     return parentId;
+  }
+
+  /** Where the parent span came from: one of the {@code PARENT_ORIGIN_*} constants. */
+  public byte getParentOrigin() {
+    return parentOrigin;
   }
 
   @Override
@@ -640,6 +723,10 @@ public class DDSpanContext
         setSpanType(spanType);
       }
     }
+    final SpanKind kind = prototype.kind();
+    if (kind != null) {
+      seedAbsentSpanKind(kind, prototype.tags());
+    }
     seedAbsentTags(prototype.tags());
     if (this.integrationName == null) {
       final CharSequence integrationName = prototype.integrationName();
@@ -670,6 +757,21 @@ public class DDSpanContext
   }
 
   /**
+   * Seeds a standard {@code span.kind} if the span has none: sets the kind ordinal straight from
+   * the enum and stores the prototype's own tag entry. That's what interception would do (cache the
+   * ordinal and keep the tag) without comparing strings; {@link #seedAbsentTags} then skips the tag
+   * as already present.
+   */
+  private void seedAbsentSpanKind(final SpanKind kind, final TagMap prototypeTags) {
+    synchronized (knownTags) {
+      if (knownTags.getEntryReader(KnownTags.SPAN_KIND) == null) {
+        spanKindOrdinal = spanKindOrdinalOf(kind);
+        routePut(prototypeTags.getEntry(Tags.SPAN_KIND));
+      }
+    }
+  }
+
+  /**
    * Seeds tags that are not already present, routed through the interceptor. Mirrors {@link
    * #setAllTags(TagMap, boolean)}'s intercepting path but skips any key already set, so explicit
    * tags keep precedence over the prototype's constant defaults.
@@ -678,12 +780,11 @@ public class DDSpanContext
     if (map == null) {
       return;
     }
-    synchronized (unsafeTags) {
+    synchronized (knownTags) {
       map.forEach(
           this,
           (ctx, tagEntry) -> {
-            final String tag = tagEntry.tag();
-            if (ctx.unsafeTags.containsKey(tag)) {
+            if (ctx.isPresent(tagEntry)) {
               return;
             }
             if (!ctx.tagInterceptor.interceptTag(ctx, tagEntry)) {
@@ -812,7 +913,7 @@ public class DDSpanContext
   }
 
   public void setSpanSamplingPriority(double rate, int limit) {
-    synchronized (unsafeTags) {
+    synchronized (knownTags) {
       unsafeSetTag(SPAN_SAMPLING_MECHANISM_TAG, SamplingMechanism.SPAN_SAMPLING_RATE);
       unsafeSetTag(SPAN_SAMPLING_RULE_RATE_TAG, rate);
       if (limit != Integer.MAX_VALUE) {
@@ -945,6 +1046,139 @@ public class DDSpanContext
     spanKindOrdinal = spanKindOrdinalOf(kind);
   }
 
+  /**
+   * The span's cached view of its tag stores, for bulk readers: post-processors, the serializer and
+   * the snapshot copy. Post-processors write through the view, never through the span's setters.
+   * {@link #customTagsForWrite} drops it when the span creates its own custom store. Call under the
+   * {@code knownTags} lock.
+   */
+  private TagMap tagView() {
+    TagMap view = this.tagView;
+    if (view == null) {
+      // a view handed to the post-processor chain escapes, so allocate it once per span
+      this.tagView = view = TagMap.viewOf(knownTags, customTags, customTagsBorrowed);
+    }
+    return view;
+  }
+
+  /** Adopts any custom store the view created. Call under the {@code knownTags} lock. */
+  private void adoptViewStores(TagMap view) {
+    // a view dropped while in use is stale; post-processors mustn't call the span's setters
+    if (view == this.tagView) {
+      this.customTags = view.customStore();
+      this.customTagsBorrowed = view.isCustomStoreBorrowed();
+    }
+  }
+
+  /** The custom store to write to, created on the first custom write; drops the cached view. */
+  private HashStore customTagsForWrite() {
+    HashStore custom = this.customTags;
+    if (custom == null || this.customTagsBorrowed) {
+      custom = HashStore.create(custom); // reads through to the store borrowed till now
+      this.customTags = custom;
+      this.customTagsBorrowed = false;
+      this.tagView = null;
+    }
+    return custom;
+  }
+
+  /**
+   * Removes the custom tag {@code name}: hiding an inherited one needs a store of the span's own.
+   */
+  private void removeCustomTag(String name) {
+    HashStore custom = this.customTags;
+    if (custom == null) {
+      return;
+    }
+    if (this.customTagsBorrowed) {
+      if (custom.getEntry(name) == null) {
+        return; // nothing to hide: keep borrowing
+      }
+      custom = customTagsForWrite();
+    }
+    custom.remove(name);
+  }
+
+  /*
+   * The route* operations send a tag to the store that holds it: the known store by id, else the
+   * custom store by name. Call them while holding the knownTags lock.
+   */
+
+  /** Removes {@code tag}, known or custom. Call under the {@code knownTags} lock. */
+  private void routeRemoval(String tag) {
+    routeRemoval(KnownTagCodec.idOf(tag), tag);
+  }
+
+  private void routeRemoval(long key, String tag) {
+    if (key != 0) {
+      knownTags.remove(key);
+    } else {
+      removeCustomTag(tag);
+    }
+  }
+
+  /**
+   * Copies {@code map}'s tags into the stores, sharing its Entry objects where a store keeps them.
+   */
+  private void routePutAll(TagMap map) {
+    // not through the view: one created this early would be dropped by the next custom write
+    map.forEach(this, (ctx, entryReader) -> ctx.routePut(entryReader));
+  }
+
+  /** A null value removes the tag, as {@code setTag(tag, null)} does; the stores take no nulls. */
+  private void routeSet(long key, String tag, Object value) {
+    if (value == null) {
+      routeRemoval(key, tag);
+    } else if (key != 0) {
+      knownTags.store(key, value);
+    } else {
+      customTagsForWrite().store(tag, value);
+    }
+  }
+
+  /** A null value removes the tag, as {@code setTag(tag, null)} does; the stores take no nulls. */
+  private void routeSet(long key, String tag, CharSequence value) {
+    if (value == null) {
+      routeRemoval(key, tag);
+    } else if (key != 0) {
+      knownTags.store(key, value);
+    } else {
+      customTagsForWrite().store(tag, value);
+    }
+  }
+
+  private void routeSet(long key, String tag, int value) {
+    if (key != 0) {
+      knownTags.store(key, value);
+    } else {
+      customTagsForWrite().store(tag, value);
+    }
+  }
+
+  private void routeSet(long key, String tag, long value) {
+    if (key != 0) {
+      knownTags.store(key, value);
+    } else {
+      customTagsForWrite().store(tag, value);
+    }
+  }
+
+  private void routeSet(long key, String tag, float value) {
+    if (key != 0) {
+      knownTags.store(key, value);
+    } else {
+      customTagsForWrite().store(tag, value);
+    }
+  }
+
+  private void routeSet(long key, String tag, double value) {
+    if (key != 0) {
+      knownTags.store(key, value);
+    } else {
+      customTagsForWrite().store(tag, value);
+    }
+  }
+
   static byte spanKindOrdinalOf(String kind) {
     if (kind == null) {
       return SPAN_KIND_UNSET;
@@ -965,6 +1199,25 @@ public class DDSpanContext
     }
   }
 
+  static byte spanKindOrdinalOf(final SpanKind kind) {
+    switch (kind) {
+      case SERVER:
+        return SPAN_KIND_SERVER;
+      case CLIENT:
+        return SPAN_KIND_CLIENT;
+      case PRODUCER:
+        return SPAN_KIND_PRODUCER;
+      case CONSUMER:
+        return SPAN_KIND_CONSUMER;
+      case INTERNAL:
+        return SPAN_KIND_INTERNAL;
+      case BROKER:
+        return SPAN_KIND_BROKER;
+      default:
+        return SPAN_KIND_CUSTOM;
+    }
+  }
+
   byte getSpanKindOrdinal() {
     return spanKindOrdinal;
   }
@@ -976,8 +1229,9 @@ public class DDSpanContext
       return SPAN_KIND_VALUES[ordinal];
     }
     // UNSET or CUSTOM -- fall through to tag map
-    synchronized (unsafeTags) {
-      return unsafeTags.getString(Tags.SPAN_KIND);
+    synchronized (knownTags) {
+      TagMap.EntryReader kind = knownTags.getEntryReader(KnownTags.SPAN_KIND);
+      return kind == null ? null : kind.stringValue();
     }
   }
 
@@ -988,32 +1242,40 @@ public class DDSpanContext
   }
 
   public void setMetric(final CharSequence key, final Number value) {
-    synchronized (unsafeTags) {
+    synchronized (knownTags) {
       unsafeSetTag(key.toString(), value);
     }
   }
 
   public void setMetric(final CharSequence key, final int value) {
-    synchronized (unsafeTags) {
-      unsafeTags.set(key.toString(), value);
+    String tag = key.toString();
+    long tagId = KnownTagCodec.idOf(tag);
+    synchronized (knownTags) {
+      routeSet(tagId, tag, value);
     }
   }
 
   public void setMetric(final CharSequence key, final long value) {
-    synchronized (unsafeTags) {
-      unsafeTags.set(key.toString(), value);
+    String tag = key.toString();
+    long tagId = KnownTagCodec.idOf(tag);
+    synchronized (knownTags) {
+      routeSet(tagId, tag, value);
     }
   }
 
   public void setMetric(final CharSequence key, final float value) {
-    synchronized (unsafeTags) {
-      unsafeTags.set(key.toString(), value);
+    String tag = key.toString();
+    long tagId = KnownTagCodec.idOf(tag);
+    synchronized (knownTags) {
+      routeSet(tagId, tag, value);
     }
   }
 
   public void setMetric(final CharSequence key, final double value) {
-    synchronized (unsafeTags) {
-      unsafeTags.set(key.toString(), value);
+    String tag = key.toString();
+    long tagId = KnownTagCodec.idOf(tag);
+    synchronized (knownTags) {
+      routeSet(tagId, tag, value);
     }
   }
 
@@ -1022,18 +1284,30 @@ public class DDSpanContext
       return;
     }
 
-    synchronized (unsafeTags) {
-      unsafeTags.set(entry);
+    synchronized (knownTags) {
+      routePut(entry);
+    }
+  }
+
+  /** Stores {@code entry}, sharing its Entry where the store keeps Entry objects. */
+  private void routePut(TagMap.EntryReader entryReader) {
+    if (entryReader.tagId() != 0) {
+      knownTags.put(entryReader); // no Entry built for a dense store, or for a flyweight from one
+    } else {
+      TagMap.Entry entry = entryReader.entry();
+      if (entry != null) { // a reader with no entry is a no-op, as for TagMap.set
+        customTagsForWrite().put(entry);
+      }
     }
   }
 
   public void removeTag(String tag) {
     if (tagEquals(tag, Tags.SPAN_KIND)) {
-      // Clear the cached ordinal; unsafeTags still needs to be updated below.
+      // Clear the cached ordinal; the tag store still needs to be updated below.
       spanKindOrdinal = SPAN_KIND_UNSET;
     }
-    synchronized (unsafeTags) {
-      unsafeTags.remove(tag);
+    synchronized (knownTags) {
+      routeRemoval(tag);
       removeConceptLocked(tag);
     }
   }
@@ -1042,17 +1316,17 @@ public class DDSpanContext
   private void removeConceptLocked(String tag) {
     long tagId = KnownTagCodec.datadogIdOf(tag, spanKindOrdinal);
     if (tagId != 0) {
-      unsafeTags.getAndRemove(tagId);
+      knownTags.remove(tagId);
       return;
     }
     for (long concept : KnownTagCodec.conceptsNamed(tag)) {
-      unsafeTags.getAndRemove(concept);
+      knownTags.remove(concept);
     }
   }
 
   /**
-   * Removes a known tag by id rather than by its name. An id the id-keyed setters ignore is ignored
-   * here too.
+   * Removes a known tag by id rather than by its name. An id that names no known tag is ignored,
+   * like the id-keyed setters do.
    *
    * @param tagId a {@code KnownTags} id constant
    */
@@ -1063,9 +1337,19 @@ public class DDSpanContext
     if (tagId == KnownTags.SPAN_KIND) {
       spanKindOrdinal = SPAN_KIND_UNSET;
     }
-    synchronized (unsafeTags) {
-      unsafeTags.getAndRemove(tagId);
+    synchronized (knownTags) {
+      knownTags.remove(tagId);
     }
+  }
+
+  /** Whether {@code entry}'s tag is already on this span. */
+  private boolean isPresent(TagMap.EntryReader entry) {
+    long key = entry.tagId(); // the reader already carries its id: no name lookup
+    if (key != 0) {
+      return knownTags.load(key) != null;
+    }
+    HashStore custom = customTags;
+    return custom != null && custom.getEntry(entry.tag()) != null;
   }
 
   /**
@@ -1090,7 +1374,7 @@ public class DDSpanContext
     } else if (null == value) {
       removeTag(tag);
     } else if (!tagInterceptor.interceptCustomTag(this, tag, value)) {
-      synchronized (unsafeTags) {
+      synchronized (knownTags) {
         setNamedLocked(tag, value);
       }
     }
@@ -1106,7 +1390,7 @@ public class DDSpanContext
     } else if (null == value) {
       removeTag(tag);
     } else if (!tagInterceptor.interceptCustomTag(this, tag, value)) {
-      synchronized (unsafeTags) {
+      synchronized (knownTags) {
         setNamedLocked(tag, value);
       }
     }
@@ -1127,8 +1411,8 @@ public class DDSpanContext
       setConcept(tagId, (Object) value);
     } else if (!tagInterceptor.needsIntercept(tagId)
         || !tagInterceptor.interceptTag(this, tagId, value)) {
-      synchronized (unsafeTags) {
-        unsafeTags.internals().setKnown(tagId, value);
+      synchronized (knownTags) {
+        knownTags.store(tagId, value);
       }
     }
   }
@@ -1143,8 +1427,8 @@ public class DDSpanContext
       setConcept(tagId, (Object) value);
     } else if (!tagInterceptor.needsIntercept(tagId)
         || !tagInterceptor.interceptTag(this, tagId, value)) {
-      synchronized (unsafeTags) {
-        unsafeTags.internals().setKnown(tagId, value);
+      synchronized (knownTags) {
+        knownTags.store(tagId, value);
       }
     }
   }
@@ -1158,8 +1442,8 @@ public class DDSpanContext
     } else if (tagInterceptor.needsIntercept(tagId)) {
       this.setBox(tagId, value);
     } else {
-      synchronized (unsafeTags) {
-        unsafeTags.internals().setKnown(tagId, value);
+      synchronized (knownTags) {
+        knownTags.store(tagId, value);
       }
     }
   }
@@ -1173,8 +1457,8 @@ public class DDSpanContext
     } else if (tagInterceptor.needsIntercept(tagId)) {
       this.setBox(tagId, value);
     } else {
-      synchronized (unsafeTags) {
-        unsafeTags.internals().setKnown(tagId, value);
+      synchronized (knownTags) {
+        knownTags.store(tagId, value);
       }
     }
   }
@@ -1188,8 +1472,8 @@ public class DDSpanContext
     } else if (tagInterceptor.needsIntercept(tagId)) {
       this.setBox(tagId, value);
     } else {
-      synchronized (unsafeTags) {
-        unsafeTags.internals().setKnown(tagId, value);
+      synchronized (knownTags) {
+        knownTags.store(tagId, value);
       }
     }
   }
@@ -1203,8 +1487,8 @@ public class DDSpanContext
     } else if (tagInterceptor.needsIntercept(tagId)) {
       this.setBox(tagId, value);
     } else {
-      synchronized (unsafeTags) {
-        unsafeTags.internals().setKnown(tagId, value);
+      synchronized (knownTags) {
+        knownTags.store(tagId, value);
       }
     }
   }
@@ -1218,8 +1502,8 @@ public class DDSpanContext
     } else if (tagInterceptor.needsIntercept(tagId)) {
       this.setBox(tagId, value);
     } else {
-      synchronized (unsafeTags) {
-        unsafeTags.internals().setKnown(tagId, value);
+      synchronized (knownTags) {
+        knownTags.store(tagId, value);
       }
     }
   }
@@ -1231,7 +1515,7 @@ public class DDSpanContext
 
     // the interceptor prechecks the entry, to avoid boxing
     if (!tagInterceptor.interceptTag(this, entry)) {
-      synchronized (unsafeTags) {
+      synchronized (knownTags) {
         setEntryLocked(entry);
       }
     }
@@ -1245,7 +1529,7 @@ public class DDSpanContext
    */
 
   private void setConcept(long tagId, Object value) {
-    synchronized (unsafeTags) {
+    synchronized (knownTags) {
       putConceptLocked(tagId, value);
     }
   }
@@ -1255,9 +1539,9 @@ public class DDSpanContext
       setConcept(tagId, (Object) value);
       return;
     }
-    synchronized (unsafeTags) {
+    synchronized (knownTags) {
       dropUnresolvedNameLocked(tagId);
-      unsafeTags.internals().setKnown(tagId, value);
+      knownTags.store(tagId, value);
     }
   }
 
@@ -1266,27 +1550,27 @@ public class DDSpanContext
       setConcept(tagId, (Object) value);
       return;
     }
-    synchronized (unsafeTags) {
+    synchronized (knownTags) {
       dropUnresolvedNameLocked(tagId);
-      unsafeTags.internals().setKnown(tagId, value);
+      knownTags.store(tagId, value);
     }
   }
 
   private void putConceptLocked(long tagId, Object value) {
     if (value == null) {
-      unsafeTags.getAndRemove(tagId);
+      knownTags.remove(tagId);
       return;
     }
     dropUnresolvedNameLocked(tagId);
     if (!tagInterceptor.needsIntercept(tagId) || !tagInterceptor.interceptTag(this, tagId, value)) {
-      unsafeTags.internals().setKnown(tagId, value);
+      knownTags.store(tagId, value);
     }
   }
 
   /** A plain tag stored under the concept's name before the kind was known gives way to it. */
   private void dropUnresolvedNameLocked(long tagId) {
     if (unresolvedConceptName) {
-      unsafeTags.remove(KnownTagCodec.nameOf(tagId));
+      removeCustomTag(KnownTagCodec.nameOf(tagId));
     }
   }
 
@@ -1307,7 +1591,7 @@ public class DDSpanContext
       return tagId;
     }
     for (long concept : concepts) {
-      if (unsafeTags.getEntry(concept) != null) {
+      if (knownTags.load(concept) != null) {
         return DROP_CONCEPT_NAME;
       }
     }
@@ -1332,7 +1616,7 @@ public class DDSpanContext
         return;
       }
     }
-    unsafeTags.set(entry);
+    routePut(entry);
   }
 
   /*
@@ -1343,7 +1627,7 @@ public class DDSpanContext
   private void setNamedLocked(String tag, Object value) {
     long target = conceptNameTarget(tag);
     if (target == 0) {
-      unsafeTags.set(tag, value);
+      customTagsForWrite().store(tag, value);
     } else if (target != DROP_CONCEPT_NAME) {
       putConceptLocked(target, value);
     }
@@ -1352,7 +1636,7 @@ public class DDSpanContext
   private void setNamedLocked(String tag, boolean value) {
     long target = conceptNameTarget(tag);
     if (target == 0) {
-      unsafeTags.set(tag, value);
+      customTagsForWrite().store(tag, value);
     } else if (target != DROP_CONCEPT_NAME) {
       putConceptLocked(target, value);
     }
@@ -1361,11 +1645,11 @@ public class DDSpanContext
   private void setNamedLocked(String tag, int value) {
     long target = conceptNameTarget(tag);
     if (target == 0) {
-      unsafeTags.set(tag, value);
+      customTagsForWrite().store(tag, value);
     } else if (target != DROP_CONCEPT_NAME) {
       dropUnresolvedNameLocked(target);
       if (!tagInterceptor.needsIntercept(target)) {
-        unsafeTags.internals().setKnown(target, value);
+        knownTags.store(target, value);
       } else {
         putConceptLocked(target, value);
       }
@@ -1375,11 +1659,11 @@ public class DDSpanContext
   private void setNamedLocked(String tag, long value) {
     long target = conceptNameTarget(tag);
     if (target == 0) {
-      unsafeTags.set(tag, value);
+      customTagsForWrite().store(tag, value);
     } else if (target != DROP_CONCEPT_NAME) {
       dropUnresolvedNameLocked(target);
       if (!tagInterceptor.needsIntercept(target)) {
-        unsafeTags.internals().setKnown(target, value);
+        knownTags.store(target, value);
       } else {
         putConceptLocked(target, value);
       }
@@ -1389,7 +1673,7 @@ public class DDSpanContext
   private void setNamedLocked(String tag, float value) {
     long target = conceptNameTarget(tag);
     if (target == 0) {
-      unsafeTags.set(tag, value);
+      customTagsForWrite().store(tag, value);
     } else if (target != DROP_CONCEPT_NAME) {
       putConceptLocked(target, value);
     }
@@ -1398,7 +1682,7 @@ public class DDSpanContext
   private void setNamedLocked(String tag, double value) {
     long target = conceptNameTarget(tag);
     if (target == 0) {
-      unsafeTags.set(tag, value);
+      customTagsForWrite().store(tag, value);
     } else if (target != DROP_CONCEPT_NAME) {
       putConceptLocked(target, value);
     }
@@ -1418,8 +1702,8 @@ public class DDSpanContext
    */
   private void setBox(long tagId, Object box) {
     if (!tagInterceptor.interceptTag(this, tagId, box)) {
-      synchronized (unsafeTags) {
-        unsafeTags.internals().setKnown(tagId, box);
+      synchronized (knownTags) {
+        knownTags.store(tagId, box);
       }
     }
   }
@@ -1433,7 +1717,7 @@ public class DDSpanContext
       setTag(tagId, value);
     } else if (!tagInterceptor.needsInterceptCustomTag(tag)
         || !tagInterceptor.interceptCustomTag(this, tag, value)) {
-      synchronized (unsafeTags) {
+      synchronized (knownTags) {
         setNamedLocked(tag, value);
       }
     }
@@ -1448,7 +1732,7 @@ public class DDSpanContext
       setTag(tagId, value);
     } else if (!tagInterceptor.needsInterceptCustomTag(tag)
         || !tagInterceptor.interceptCustomTag(this, tag, value)) {
-      synchronized (unsafeTags) {
+      synchronized (knownTags) {
         setNamedLocked(tag, value);
       }
     }
@@ -1463,7 +1747,7 @@ public class DDSpanContext
       setTag(tagId, value);
     } else if (!tagInterceptor.needsInterceptCustomTag(tag)
         || !tagInterceptor.interceptCustomTag(this, tag, value)) {
-      synchronized (unsafeTags) {
+      synchronized (knownTags) {
         setNamedLocked(tag, value);
       }
     }
@@ -1478,7 +1762,7 @@ public class DDSpanContext
       setTag(tagId, value);
     } else if (!tagInterceptor.needsInterceptCustomTag(tag)
         || !tagInterceptor.interceptCustomTag(this, tag, value)) {
-      synchronized (unsafeTags) {
+      synchronized (knownTags) {
         setNamedLocked(tag, value);
       }
     }
@@ -1493,7 +1777,7 @@ public class DDSpanContext
       setTag(tagId, value);
     } else if (!tagInterceptor.needsInterceptCustomTag(tag)
         || !tagInterceptor.interceptCustomTag(this, tag, value)) {
-      synchronized (unsafeTags) {
+      synchronized (knownTags) {
         setNamedLocked(tag, value);
       }
     }
@@ -1508,7 +1792,7 @@ public class DDSpanContext
       return;
     }
 
-    synchronized (unsafeTags) {
+    synchronized (knownTags) {
       if (needsIntercept) {
         // forEach out-performs the iterator of TagMap
         // Taking advantage of ability to pass through other context arguments
@@ -1523,7 +1807,7 @@ public class DDSpanContext
       } else {
         // Tracer-level maps (merged tracer tags, core and root span tags) never carry a concept's
         // shared name, so they are copied as they are.
-        unsafeTags.putAll(map);
+        routePutAll(map);
       }
     }
   }
@@ -1533,7 +1817,7 @@ public class DDSpanContext
       return;
     }
 
-    synchronized (unsafeTags) {
+    synchronized (knownTags) {
       // The builder's tags are replayed in the order they were set, so the last write wins exactly
       // as before. A shared name (peer.port) is resolved with the kind known at build time --
       // whether the builder's kind was set before or after it -- so take the ledger's final
@@ -1546,10 +1830,10 @@ public class DDSpanContext
         String tag = entryChange.tag();
         if (entryChange.isRemoval()) {
           if (tagEquals(tag, Tags.SPAN_KIND)) {
-            // mirror removeTag(String): keep the cached ordinal in sync with unsafeTags
+            // mirror removeTag(String): keep the cached ordinal in sync with the tags
             spanKindOrdinal = SPAN_KIND_UNSET;
           }
-          unsafeTags.remove(tag);
+          routeRemoval(tag);
           removeConceptLocked(tag);
         } else {
           TagMap.Entry entry = (TagMap.Entry) entryChange;
@@ -1579,10 +1863,15 @@ public class DDSpanContext
     } else if (map instanceof TagMap) {
       setAllTags((TagMap) map);
     } else if (!map.isEmpty()) {
-      synchronized (unsafeTags) {
+      synchronized (knownTags) {
         for (final Map.Entry<String, ?> tag : map.entrySet()) {
-          if (!tagInterceptor.interceptTag(this, tag.getKey(), tag.getValue())) {
-            unsafeSetTag(tag.getKey(), tag.getValue());
+          long tagId = KnownTagCodec.idOf(tag.getKey());
+          boolean intercepted =
+              tagId != 0
+                  ? tagInterceptor.interceptTag(this, tagId, tag.getValue())
+                  : tagInterceptor.interceptCustomTag(this, tag.getKey(), tag.getValue());
+          if (!intercepted) {
+            routeSet(tagId, tag.getKey(), tag.getValue()); // the id from above: no second lookup
           }
         }
       }
@@ -1590,19 +1879,19 @@ public class DDSpanContext
   }
 
   void unsafeSetTag(final String tag, final Object value) {
-    unsafeTags.set(tag, value);
+    routeSet(KnownTagCodec.idOf(tag), tag, value);
   }
 
   void unsafeSetTag(final String tag, final CharSequence value) {
-    unsafeTags.set(tag, value);
+    routeSet(KnownTagCodec.idOf(tag), tag, value);
   }
 
   void unsafeSetTag(final String tag, final byte value) {
-    unsafeTags.set(tag, value);
+    routeSet(KnownTagCodec.idOf(tag), tag, value);
   }
 
   void unsafeSetTag(final String tag, final double value) {
-    unsafeTags.set(tag, value);
+    routeSet(KnownTagCodec.idOf(tag), tag, value);
   }
 
   Object getTag(final String key) {
@@ -1619,7 +1908,7 @@ public class DDSpanContext
         return getSpanKindString();
       default:
         Object value;
-        synchronized (unsafeTags) {
+        synchronized (knownTags) {
           value = unsafeGetTag(key);
         }
         // maintain previously observable type of http url :|
@@ -1632,43 +1921,65 @@ public class DDSpanContext
    * interpretation -- the storage beneath the span, as a Map was beneath a TagMap. A span isn't
    * conceptually a TagStore. It implements one so post-processing is handed the span's storage
    * without allocating: a wrapper would be free only if escape analysis removed it, and the
-   * post-processor chain's dispatch loop defeats that. Callers hold the span's tag lock, as
+   * post-processor chain's dispatch loop defeats that. Callers hold the knownTags lock, as
    * post-processing does.
    */
 
   @Override
   public Object load(String tag) {
-    return unsafeTags.getObject(tag);
+    long key = KnownTagCodec.idOf(tag);
+    if (key != 0) {
+      return knownTags.load(key);
+    }
+    HashStore custom = customTags;
+    TagMap.Entry entry = custom == null ? null : custom.getEntry(tag);
+    return entry == null ? null : entry.objectValue();
   }
 
   @Override
   public String loadString(String tag) {
-    return unsafeTags.getString(tag);
+    long key = KnownTagCodec.idOf(tag);
+    if (key != 0) {
+      return knownTags.loadString(key);
+    }
+    HashStore custom = customTags;
+    TagMap.Entry entry = custom == null ? null : custom.getEntry(tag);
+    return entry == null ? null : entry.stringValue();
   }
 
   @Override
   public Object load(long tagId) {
-    return unsafeTags.load(tagId);
+    return knownTags.load(tagId);
   }
 
   @Override
   public String loadString(long tagId) {
-    return unsafeTags.loadString(tagId);
+    return knownTags.loadString(tagId);
   }
 
   @Override
   public void store(String tag, Object value) {
-    unsafeTags.set(tag, value);
+    if (value == null) {
+      routeRemoval(tag);
+    } else {
+      routeSet(KnownTagCodec.idOf(tag), tag, value);
+    }
   }
 
   @Override
   public void store(long tagId, Object value) {
-    unsafeTags.set(tagId, value);
+    if (value == null) {
+      knownTags.remove(tagId);
+    } else {
+      knownTags.store(tagId, value);
+    }
   }
 
   @Override
   public void store(TagMap.EntryReader entry) {
-    unsafeTags.set(entry);
+    if (entry != null) {
+      routePut(entry);
+    }
   }
 
   /**
@@ -1679,7 +1990,7 @@ public class DDSpanContext
    * @return the value associated with the tag
    */
   public Object unsafeGetTag(final String tag) {
-    Object value = unsafeTags.getObject(tag);
+    Object value = load(tag);
     return value != null ? value : unsafeGetDirectionScopedTag(tag);
   }
 
@@ -1692,28 +2003,27 @@ public class DDSpanContext
    */
   private Object unsafeGetDirectionScopedTag(final String tag) {
     byte kind = spanKindOrdinal;
-    // A concept's shared Datadog name (peer.port): the concept this span's kind says it means, or
-    // on a
-    // span whose kind doesn't resolve it, whichever concept of that name the span holds.
+    // A concept's shared Datadog name (peer.port): the concept this span's kind says it means, or on
+    // a span whose kind doesn't resolve it, whichever concept of that name the span holds.
     long tagId = KnownTagCodec.datadogIdOf(tag, kind);
     if (tagId != 0) {
-      TagMap.Entry entry = unsafeTags.getEntry(tagId);
-      if (entry != null) {
-        return entry.objectValue();
+      Object value = knownTags.load(tagId);
+      if (value != null) {
+        return value;
       }
     } else {
       for (long concept : KnownTagCodec.conceptsNamed(tag)) {
-        TagMap.Entry entry = unsafeTags.getEntry(concept);
-        if (entry != null) {
-          return entry.objectValue();
+        Object value = knownTags.load(concept);
+        if (value != null) {
+          return value;
         }
       }
     }
     tagId = KnownTagCodec.openTelemetryIdOf(tag, kind);
     if (tagId != 0) {
-      TagMap.Entry entry = unsafeTags.getEntry(tagId);
-      if (entry != null) {
-        return entry.objectValue();
+      Object value = knownTags.load(tagId);
+      if (value != null) {
+        return value;
       }
     }
     int direction = directionOfKind(kind);
@@ -1724,8 +2034,7 @@ public class DDSpanContext
     if (tagId == 0) {
       return null;
     }
-    TagMap.Entry entry = unsafeTags.getEntry(tagId);
-    return entry == null ? null : entry.objectValue();
+    return knownTags.load(tagId);
   }
 
   /**
@@ -1748,8 +2057,8 @@ public class DDSpanContext
 
   @Deprecated
   public TagMap getTags() {
-    synchronized (unsafeTags) {
-      TagMap tags = unsafeTags.copy();
+    synchronized (knownTags) {
+      TagMap tags = tagView().copy();
 
       tags.put(DDTags.THREAD_ID, threadId);
       // maintain previously observable type of the thread name :|
@@ -1801,7 +2110,7 @@ public class DDSpanContext
   }
 
   void earlyProcessTags(AppendableSpanLinks links) {
-    synchronized (unsafeTags) {
+    synchronized (knownTags) {
       TagsPostProcessorFactory.eagerProcessor().processTags(this, this, links);
     }
   }
@@ -1831,15 +2140,17 @@ public class DDSpanContext
     // This is a compromise to avoid...
     // - creating an extra wrapper object that would create significant allocation
     // - implementing an interface to read the spans that require making the read method public
-    synchronized (unsafeTags) {
+    synchronized (knownTags) {
+      TagMap tags = tagView();
+
       // Tags
-      TagsPostProcessorFactory.lazyProcessor().processTags(unsafeTags, this, restrictedSpan);
+      TagsPostProcessorFactory.lazyProcessor().processTags(tags, this, restrictedSpan);
 
       // Links
       if (injectLinksAsTags) {
         String linksTag = DDSpanLink.toTag(restrictedSpan.getLinks());
         if (linksTag != null) {
-          unsafeTags.set(SPAN_LINKS, linksTag);
+          tags.set(SPAN_LINKS, linksTag);
         }
       }
 
@@ -1848,7 +2159,7 @@ public class DDSpanContext
       if (injectEventsAsTags) {
         String eventsTag = spanEventsToTag(events);
         if (eventsTag != null) {
-          unsafeTags.set(SPAN_EVENTS, eventsTag);
+          tags.set(SPAN_EVENTS, eventsTag);
         }
       }
 
@@ -1874,7 +2185,7 @@ public class DDSpanContext
           new Metadata(
               threadId,
               threadName,
-              unsafeTags,
+              tags,
               traceConfig.globalTags,
               traceConfig.spanDefaultTags,
               baggageItemsWithPropagationTags,
@@ -1889,6 +2200,7 @@ public class DDSpanContext
               Config.get().isOtlpTracesExportEnabled() ? OTLP_EXPORT_TRUE : OTLP_EXPORT_FALSE,
               restrictedSpan.getLinks(),
               events));
+      adoptViewStores(tags);
     }
   }
 
@@ -2039,7 +2351,7 @@ public class DDSpanContext
       s.append(" *measured*");
     }
 
-    synchronized (unsafeTags) {
+    synchronized (knownTags) {
       s.append(" tags=").append(new TreeMap<>(getTags()));
     }
     return s.toString();
