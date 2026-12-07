@@ -73,7 +73,7 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
                 takesArgument(
                     3,
                     named(
-                        "org.junit.platform.engine.support.hierarchical.ThrowableCollector.Factory"))),
+                        "org.junit.platform.engine.support.hierarchical.ThrowableCollector$Factory"))),
         JUnit5ExecutionInstrumentation.class.getName() + "$BeforeTaskConstructor");
     transformer.applyAdvice(
         named("execute").and(takesNoArguments()),
@@ -85,7 +85,9 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
     public static void replaceThrowableCollectorFactory(
         @Advice.Argument(value = 3, readOnly = false)
             ThrowableCollector.Factory throwableCollectorFactory) {
-      throwableCollectorFactory = new ThrowableCollectorFactoryWrapper(throwableCollectorFactory);
+      if (!(throwableCollectorFactory instanceof ThrowableCollectorFactoryWrapper)) {
+        throwableCollectorFactory = new ThrowableCollectorFactoryWrapper(throwableCollectorFactory);
+      }
     }
   }
 
@@ -142,19 +144,23 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
       HierarchicalTestExecutorService.TestTask currentTask = testTask;
       TestDescriptor currentDescriptor = testDescriptor;
       UniqueId originalId = testDescriptor.getUniqueId();
+      boolean allowsRetries = executionPolicy.allowsRetries();
       int retryAttemptIdx = 0;
       while (true) {
-        // Gradle requires a distinct ID for each execution. Always append to the original ID.
-        UniqueId retryId =
-            originalId.append(
-                JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX, String.valueOf(++retryAttemptIdx));
-        TestDescriptor retryDescriptor =
-            TestDescriptorHandle.copyForRetry(currentDescriptor, retryId);
-        // If the engine cannot rebuild the descriptor, report this execution normally.
-        if (retryDescriptor != null) {
+        TestDescriptor retryDescriptor = null;
+        if (allowsRetries) {
+          // Gradle requires a distinct ID for each execution. Always append to the original ID.
+          UniqueId retryId =
+              originalId.append(
+                  JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX, String.valueOf(++retryAttemptIdx));
+          retryDescriptor = TestDescriptorHandle.copyForRetry(currentDescriptor, retryId);
+        }
+        // A one-shot quarantine can suppress the failure even when the engine cannot retry.
+        boolean applyPolicy = !allowsRetries || retryDescriptor != null;
+        if (applyPolicy) {
           TestEventsHandlerHolder.setExecutionTracker(currentDescriptor, executionPolicy);
         }
-        factory.setSuppressFailures(retryDescriptor != null && executionPolicy.suppressFailures());
+        factory.setSuppressFailures(applyPolicy && executionPolicy.suppressFailures());
         CallDepthThreadLocalMap.incrementCallDepth(HierarchicalTestExecutorService.TestTask.class);
         try {
           currentTask.execute();

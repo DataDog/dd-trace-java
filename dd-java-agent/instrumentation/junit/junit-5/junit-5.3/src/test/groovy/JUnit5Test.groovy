@@ -4,8 +4,10 @@ import datadog.environment.JavaVirtualMachine
 import datadog.trace.api.DisableTestTrace
 import datadog.trace.api.civisibility.config.TestFQN
 import datadog.trace.api.civisibility.config.TestIdentifier
+import datadog.trace.api.civisibility.execution.TestStatus
 import datadog.trace.civisibility.CiVisibilityInstrumentationTest
 import datadog.trace.civisibility.diff.LineDiff
+import datadog.trace.instrumentation.junit5.LegacyJupiterRunner
 import datadog.trace.instrumentation.junit5.JUnitPlatformUtils
 import datadog.trace.instrumentation.junit5.TestEventsHandlerHolder
 import java.util.concurrent.ConcurrentHashMap
@@ -23,6 +25,7 @@ import org.example.TestFailedParameterized
 import org.example.TestFailedSuiteSetup
 import org.example.TestFailedSuiteTearDown
 import org.example.TestFailedTemplate
+import org.example.TestFailedCustomEngine
 import org.example.TestFailedThenSucceed
 import org.example.TestInheritance
 import org.example.TestParameterized
@@ -46,6 +49,7 @@ import org.example.TestTemplate
 import org.junit.jupiter.api.Assumptions
 import org.junit.jupiter.engine.JupiterTestEngine
 import org.junit.platform.engine.DiscoverySelector
+import org.junit.platform.engine.TestEngine
 import org.junit.platform.engine.TestExecutionResult
 import org.junit.platform.engine.reporting.ReportEntry
 import org.junit.platform.launcher.TestExecutionListener
@@ -212,6 +216,52 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     "test-succeed-impacted" | [TestSucceed] | new LineDiff([(DUMMY_SOURCE_PATH): lines(DUMMY_TEST_METHOD_START)])
   }
 
+  def "legacy Jupiter retries method, template and dynamic leaves on platform #platform"() {
+    given:
+    def suite = "org.example.TestTemplateRetryCases"
+    givenFlakyRetryEnabled(true)
+    givenFlakyTests(["ordinary", "parameterized", "factory"].collect { new TestFQN(suite, it) })
+
+    when:
+    LegacyJupiterRunner.execute(platform)
+
+    then:
+    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "parameterized" }
+    spans.size() == 3
+    spans*.getTag("test.parameters") == ['{"metadata":{"test_name":"label-1"}}'] * 3
+
+    where:
+    platform << ["1.3.0", "1.4.0", "1.12.2"]
+  }
+
+  def "an unsupported engine executes once and only quarantine suppresses its failure"() {
+    given:
+    def engine = new TestFailedCustomEngine()
+    def id = new TestFQN(TestFailedCustomEngine.name, "failure")
+    if (quarantined) {
+      givenQuarantinedTests([id])
+    } else {
+      givenFlakyRetryEnabled(true)
+      givenFlakyTests([id])
+    }
+
+    when:
+    def listener = runTests([TestFailedCustomEngine], quarantined, engine)
+
+    then:
+    engine.executions == 1
+    listener.dynamicTests.isEmpty()
+    listener.testsByStatus[status].count { it.test } == 1
+    def span = TEST_WRITER.toList().flatten().find { it.getTag("test.name") == "failure" }
+    span.getTag("test.status") == TestStatus.fail
+    span.getTag("test.failure_suppressed") == (quarantined ? true : null)
+
+    where:
+    quarantined | status
+    true        | TestExecutionResult.Status.ABORTED
+    false       | TestExecutionResult.Status.FAILED
+  }
+
   def "test quarantined #testcaseName"() {
     givenQuarantinedTests(quarantined)
 
@@ -308,7 +358,7 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     assertCapabilities(JUnitPlatformUtils.JUNIT_CAPABILITIES_BASE, 4)
   }
 
-  protected TestResultListener runTests(List<Class<?>> tests, boolean expectSuccess = true) {
+  protected TestResultListener runTests(List<Class<?>> tests, boolean expectSuccess = true, TestEngine engine = new JupiterTestEngine()) {
     DiscoverySelector[] selectors = new DiscoverySelector[tests.size()]
     for (i in 0..<tests.size()) {
       selectors[i] = selectClass(tests[i])
@@ -321,7 +371,7 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     def launcherConfig = LauncherConfig
     .builder()
     .enableTestEngineAutoRegistration(false)
-    .addTestEngines(new JupiterTestEngine())
+    .addTestEngines(engine)
     .build()
 
     def launcher = LauncherFactory.create(launcherConfig)

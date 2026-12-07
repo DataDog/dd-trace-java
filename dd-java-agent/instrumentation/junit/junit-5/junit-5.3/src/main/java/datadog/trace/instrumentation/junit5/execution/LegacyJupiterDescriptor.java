@@ -2,6 +2,10 @@ package datadog.trace.instrumentation.junit5.execution;
 
 import datadog.trace.util.MethodHandles;
 import java.lang.invoke.MethodHandle;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -40,12 +44,15 @@ final class LegacyJupiterDescriptor {
           TEST_CLASS,
           TEST_METHOD);
 
+  private static final MethodHandle INVOCATION_CONTEXT =
+      HANDLES.privateFieldGetter(TEMPLATE, "invocationContext");
+
   private static final LegacyJupiterDescriptor TEMPLATE_COPY =
       new LegacyJupiterDescriptor(
           TEMPLATE,
           TEST_CLASS,
           TEST_METHOD,
-          HANDLES.privateFieldGetter(TEMPLATE, "invocationContext"),
+          INVOCATION_CONTEXT,
           HANDLES.privateFieldGetter(TEMPLATE, "index"));
 
   private static final LegacyJupiterDescriptor DYNAMIC_COPY =
@@ -106,8 +113,62 @@ final class LegacyJupiterDescriptor {
     Object[] arguments = new Object[1 + getters.size()];
     arguments[0] = id;
     for (int i = 0; i < getters.size(); i++) {
-      arguments[i + 1] = HANDLES.invoke(getters.get(i), original);
+      MethodHandle getter = getters.get(i);
+      Object value = HANDLES.invoke(getter, original);
+      if (getter == INVOCATION_CONTEXT) {
+        if (value == null) {
+          return null;
+        }
+        try {
+          value = RetryInvocationContext.wrap(value, original.getDisplayName());
+        } catch (SecurityException denied) {
+          return null;
+        }
+      }
+      arguments[i + 1] = value;
     }
     return HANDLES.invoke(constructor, arguments);
+  }
+
+  /** Keep the name computed at discovery while letting the engine use the original extensions. */
+  private static final class RetryInvocationContext implements InvocationHandler {
+    private final Object delegate;
+    private final String displayName;
+
+    private RetryInvocationContext(Object delegate, String displayName) {
+      this.delegate = delegate;
+      this.displayName = displayName;
+    }
+
+    static Object wrap(Object context, String displayName) {
+      if (Proxy.isProxyClass(context.getClass())
+          && Proxy.getInvocationHandler(context) instanceof RetryInvocationContext) {
+        return context;
+      }
+      // This instrumentation also runs with engines that do not have the Jupiter API.
+      Class<?> contextType = INVOCATION_CONTEXT.type().returnType();
+      return Proxy.newProxyInstance(
+          contextType.getClassLoader(),
+          new Class<?>[] {contextType},
+          new RetryInvocationContext(context, displayName));
+    }
+
+    @Override
+    public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+      if (method.getName().equals("getDisplayName")) {
+        return displayName;
+      }
+      if (method.getName().equals("equals")) {
+        return proxy == args[0];
+      }
+      if (method.getName().equals("hashCode")) {
+        return System.identityHashCode(proxy);
+      }
+      try {
+        return method.invoke(delegate, args);
+      } catch (InvocationTargetException e) {
+        throw e.getCause();
+      }
+    }
   }
 }

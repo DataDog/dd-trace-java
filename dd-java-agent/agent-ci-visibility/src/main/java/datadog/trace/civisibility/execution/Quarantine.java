@@ -29,6 +29,11 @@ public class Quarantine implements TestExecutionPolicy {
   }
 
   @Override
+  public boolean allowsRetries() {
+    return false;
+  }
+
+  @Override
   public boolean suppressFailures() {
     return true;
   }

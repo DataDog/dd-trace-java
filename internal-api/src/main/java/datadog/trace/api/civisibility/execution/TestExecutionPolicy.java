@@ -20,6 +20,11 @@ public interface TestExecutionPolicy extends TestExecutionTracker {
    */
   boolean applicable();
 
+  /** Whether this policy may request another execution when {@link #applicable()} is true. */
+  default boolean allowsRetries() {
+    return true;
+  }
+
   /**
    * Must be called before the execution is registered by {@link
    * TestExecutionTracker#registerExecution(TestStatus, long)}.
