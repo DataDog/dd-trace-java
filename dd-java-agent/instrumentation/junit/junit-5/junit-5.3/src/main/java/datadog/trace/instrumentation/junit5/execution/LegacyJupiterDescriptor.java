@@ -20,12 +20,16 @@ final class LegacyJupiterDescriptor {
 
   private static final MethodHandles HANDLES =
       new MethodHandles(ClassLoaderUtils.getDefaultClassLoader());
+
   private static final MethodHandle TEST_CLASS =
       HANDLES.method(PACKAGE + "MethodBasedTestDescriptor", "getTestClass");
+
   private static final MethodHandle TEST_METHOD =
       HANDLES.method(PACKAGE + "MethodBasedTestDescriptor", "getTestMethod");
+
   private static final MethodHandle CONFIGURATION =
       HANDLES.privateFieldGetter(PACKAGE + "JupiterTestDescriptor", "configuration");
+
   private static final MethodHandle INTERCEPTOR =
       HANDLES.privateFieldGetter(METHOD, "interceptorCall");
 
@@ -35,6 +39,7 @@ final class LegacyJupiterDescriptor {
           HANDLES.method(AbstractTestDescriptor.class, "getDisplayName"),
           TEST_CLASS,
           TEST_METHOD);
+
   private static final LegacyJupiterDescriptor TEMPLATE_COPY =
       new LegacyJupiterDescriptor(
           TEMPLATE,
@@ -42,6 +47,7 @@ final class LegacyJupiterDescriptor {
           TEST_METHOD,
           HANDLES.privateFieldGetter(TEMPLATE, "invocationContext"),
           HANDLES.privateFieldGetter(TEMPLATE, "index"));
+
   private static final LegacyJupiterDescriptor DYNAMIC_COPY =
       new LegacyJupiterDescriptor(
           DYNAMIC,
@@ -50,6 +56,7 @@ final class LegacyJupiterDescriptor {
           HANDLES.privateFieldGetter(AbstractTestDescriptor.class, "source"));
 
   private final MethodHandle constructor;
+
   private final List<MethodHandle> getters;
 
   private LegacyJupiterDescriptor(String type, MethodHandle... required) {
@@ -58,9 +65,11 @@ final class LegacyJupiterDescriptor {
     if (CONFIGURATION != null) {
       getters.add(CONFIGURATION);
     }
+
     if (METHOD.equals(type) && INTERCEPTOR != null) {
       getters.add(INTERCEPTOR);
     }
+
     Class<?>[] parameters = new Class<?>[1 + getters.size()];
     parameters[0] = UniqueId.class;
     for (int i = 0; i < getters.size(); i++) {
@@ -93,6 +102,7 @@ final class LegacyJupiterDescriptor {
     if (constructor == null) {
       return null;
     }
+
     Object[] arguments = new Object[1 + getters.size()];
     arguments[0] = id;
     for (int i = 0; i < getters.size(); i++) {
