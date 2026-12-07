@@ -391,6 +391,20 @@ public final class KnownTagCodec {
     return name == null ? 0L : Installed.RESOLVER.directionalIdOf(name, direction);
   }
 
+  /**
+   * True if {@code name}, an OpenTelemetry name, is a concept's name whose meaning depends on the
+   * span's kind: {@code server.port} is the server's own port on a server span and the remote
+   * server's port on a client span. Only server, client, producer and consumer spans resolve one.
+   */
+  public static boolean isKindScoped(String name) {
+    for (int kind = KIND_SERVER; kind <= KIND_CONSUMER; kind++) {
+      if (openTelemetryIdOf(name, kind) != 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** True if {@code name} denotes a different tag depending on the span's direction. */
   public static boolean isDirectionScoped(String name) {
     for (int direction = DIRECTION_INBOUND; direction <= DIRECTION_NONE; direction++) {

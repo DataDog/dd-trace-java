@@ -2003,8 +2003,8 @@ public class DDSpanContext
    */
   private Object unsafeGetDirectionScopedTag(final String tag) {
     byte kind = spanKindOrdinal;
-    // A concept's shared Datadog name (peer.port): the concept this span's kind says it means, or on
-    // a span whose kind doesn't resolve it, whichever concept of that name the span holds.
+    // A concept's shared Datadog name (peer.port): the concept this span's kind says it means or,
+    // when the kind doesn't resolve it, whichever concept of that name the span holds.
     long tagId = KnownTagCodec.datadogIdOf(tag, kind);
     if (tagId != 0) {
       Object value = knownTags.load(tagId);
