@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.junit5;
 import datadog.trace.instrumentation.junit5.execution.RetryDescriptorFactory;
 import datadog.trace.util.MethodHandles;
 import java.lang.invoke.MethodHandle;
-import java.util.function.UnaryOperator;
 import org.junit.platform.commons.util.ClassLoaderUtils;
 import org.junit.platform.engine.TestDescriptor;
 import org.junit.platform.engine.UniqueId;
@@ -45,18 +44,17 @@ public final class SpockRetryDescriptorFactory implements RetryDescriptorFactory
       METHOD_HANDLES.privateFieldGetter(IterationNode.class, "iterationInfo");
 
   @Override
-  public TestDescriptor copy(TestDescriptor original, UnaryOperator<UniqueId> idTransform) {
+  public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
     if (original instanceof SimpleFeatureNode) {
-      return copySimpleFeatureNode((SimpleFeatureNode) original, idTransform);
+      return copySimpleFeatureNode((SimpleFeatureNode) original, newId);
     }
     if (original instanceof IterationNode) {
-      return copyIterationNode((IterationNode) original, idTransform);
+      return copyIterationNode((IterationNode) original, newId);
     }
-    return null; // unknown Spock node type -> fall back to the generic clone
+    return null;
   }
 
-  private static TestDescriptor copySimpleFeatureNode(
-      SimpleFeatureNode original, UnaryOperator<UniqueId> idTransform) {
+  private static TestDescriptor copySimpleFeatureNode(SimpleFeatureNode original, UniqueId newId) {
     if (SIMPLE_FEATURE_NODE_CONSTRUCTOR == null || ITERATION_NODE_CONSTRUCTOR == null) {
       return null;
     }
@@ -68,7 +66,6 @@ public final class SpockRetryDescriptorFactory implements RetryDescriptorFactory
     }
     IterationInfo iterationInfo = METHOD_HANDLES.invoke(ITERATION_NODE_INFO, originalDelegate);
 
-    UniqueId newId = idTransform.apply(original.getUniqueId());
     // keep the delegate a proper child of the copy and distinct across attempts
     UniqueId.Segment delegateSegment = originalDelegate.getUniqueId().getLastSegment();
     UniqueId newDelegateId = newId.append(delegateSegment.getType(), delegateSegment.getValue());
@@ -83,8 +80,7 @@ public final class SpockRetryDescriptorFactory implements RetryDescriptorFactory
         SIMPLE_FEATURE_NODE_CONSTRUCTOR, newId, configuration, featureInfo, delegate);
   }
 
-  private static TestDescriptor copyIterationNode(
-      IterationNode original, UnaryOperator<UniqueId> idTransform) {
+  private static TestDescriptor copyIterationNode(IterationNode original, UniqueId newId) {
     if (ITERATION_NODE_CONSTRUCTOR == null) {
       return null;
     }
@@ -93,7 +89,6 @@ public final class SpockRetryDescriptorFactory implements RetryDescriptorFactory
     if (iterationInfo == null) {
       return null;
     }
-    UniqueId newId = idTransform.apply(original.getUniqueId());
     return METHOD_HANDLES.invoke(ITERATION_NODE_CONSTRUCTOR, newId, configuration, iterationInfo);
   }
 }

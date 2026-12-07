@@ -22,11 +22,10 @@ import datadog.trace.instrumentation.junit5.TestEventsHandlerHolder;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import net.bytebuddy.asm.Advice;
 import org.junit.platform.engine.TestDescriptor;
+import org.junit.platform.engine.UniqueId;
 import org.junit.platform.engine.support.hierarchical.EngineExecutionContext;
 import org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutorService;
 import org.junit.platform.engine.support.hierarchical.ThrowableCollector;
@@ -57,7 +56,6 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
   @Override
   public Reference[] additionalMuzzleReferences() {
     List<Reference> additionalReferences = new ArrayList<>();
-    additionalReferences.addAll(TestDescriptorHandle.MuzzleHelper.compileReferences());
     additionalReferences.addAll(TestTaskHandle.MuzzleHelper.compileReferences());
     additionalReferences.add(
         new Reference.Builder("org.junit.platform.engine.support.hierarchical.NodeTestTask")
@@ -137,41 +135,41 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
         return null;
       }
 
-      TestEventsHandlerHolder.setExecutionTracker(testDescriptor, executionPolicy);
-
       ThrowableCollectorFactoryWrapper factory =
           (ThrowableCollectorFactoryWrapper) taskHandle.getThrowableCollectorFactory();
       EngineExecutionContext parentContext = taskHandle.getParentContext();
-      TestDescriptorHandle descriptorHandle = new TestDescriptorHandle(testDescriptor);
 
       HierarchicalTestExecutorService.TestTask currentTask = testTask;
+      TestDescriptor currentDescriptor = testDescriptor;
+      UniqueId originalId = testDescriptor.getUniqueId();
       int retryAttemptIdx = 0;
       while (true) {
-        factory.setSuppressFailures(executionPolicy.suppressFailures());
-
+        // Gradle requires a distinct ID for each execution. Always append to the original ID.
+        UniqueId retryId =
+            originalId.append(
+                JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX, String.valueOf(++retryAttemptIdx));
+        TestDescriptor retryDescriptor =
+            TestDescriptorHandle.copyForRetry(currentDescriptor, retryId);
+        // If the engine cannot rebuild the descriptor, report this execution normally.
+        if (retryDescriptor != null) {
+          TestEventsHandlerHolder.setExecutionTracker(currentDescriptor, executionPolicy);
+        }
+        factory.setSuppressFailures(retryDescriptor != null && executionPolicy.suppressFailures());
         CallDepthThreadLocalMap.incrementCallDepth(HierarchicalTestExecutorService.TestTask.class);
-        currentTask.execute();
-        CallDepthThreadLocalMap.decrementCallDepth(HierarchicalTestExecutorService.TestTask.class);
+        try {
+          currentTask.execute();
+        } finally {
+          CallDepthThreadLocalMap.decrementCallDepth(
+              HierarchicalTestExecutorService.TestTask.class);
+          factory.setSuppressFailures(false);
+        }
 
-        factory.setSuppressFailures(false); // restore default behavior
-
-        if (!executionPolicy.applicable()) {
+        if (retryDescriptor == null || !executionPolicy.applicable()) {
           break;
         }
 
-        /*
-         * Some event listeners (notably the one used by Gradle)
-         * require every test execution to have a distinct unique ID.
-         * Rerunning a test with the ID that was executed previously will cause errors.
-         */
-        Map<String, Object> suffix =
-            Collections.singletonMap(
-                JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX, String.valueOf(++retryAttemptIdx));
-
-        TestDescriptor retryDescriptor = descriptorHandle.withIdSuffix(suffix);
         taskHandle.getListener().dynamicTestRegistered(retryDescriptor);
-        TestEventsHandlerHolder.setExecutionTracker(retryDescriptor, executionPolicy);
-
+        currentDescriptor = retryDescriptor;
         // build a fresh task for the retry and reuse the original parent context, since execution
         // overwrites it with null
         currentTask = taskHandle.createRetryTask(retryDescriptor, parentContext);
