@@ -7,16 +7,19 @@ instrumentation must still be enabled separately. The effective mode is captured
 listener is constructed, so rollback requires disabling both flags and restarting the driver.
 
 In enabled mode, one `spark.application` root represents the lifetime of a non-streaming Spark
-application. OpenLineage execution context is linked from that root.
+application. Its trace ID is reserved before OpenLineage forwarding, but the span is created lazily
+when batch work starts (or at completion for an application with no jobs). OpenLineage execution
+context is linked from that root.
 
 Databricks drivers are not part of this rollout: with either flag enabled they keep the existing
 topology, where Spark spans are parented to the Databricks task and no `spark.application` span is
 emitted. A shared Databricks driver runs many task runs, so task-level traces are introduced
 separately.
 
-Structured Streaming and mixed batch/streaming drivers are not part of this rollout. The optional
-`spark-executor` instrumentation also remains separate and does not join executor diagnostic
-traces to the driver trace.
+Structured Streaming keeps its per-microbatch traces. Streaming-only drivers do not emit an
+application-lifetime `spark.application`, even when OpenLineage parent metadata is present. Mixed
+batch/streaming drivers are not part of this rollout. The optional `spark-executor` instrumentation
+also remains separate and does not join executor diagnostic traces to the driver trace.
 
 Delivery uses the tracer's existing partial-flush settings. A lower threshold can make completed
 children visible while the application root is open. With partial flush disabled, or below the

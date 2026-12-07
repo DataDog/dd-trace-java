@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.ContextScope;
@@ -22,6 +23,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpanLink;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -47,6 +49,8 @@ import org.apache.spark.util.AccumulatorV2;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** Versioned behavior coverage for independent Spark application traces. */
 @WithConfig(key = DATA_JOBS_ENABLED, value = "true")
@@ -156,9 +160,11 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
   void ignoresAmbientActiveSpan() throws Exception {
     AgentSpan ambient = startSpan("test", "ambient");
+    DDTraceId reservedTraceId;
     try (ContextScope ignored = activateSpan(ambient)) {
       MinimalSparkListener listener =
           new MinimalSparkListener(new SparkConf(false), "ambient-context", "test");
+      reservedTraceId = listener.getTraceIdForOpenLineage();
       listener.finishApplication(System.currentTimeMillis(), null, 0, null);
     } finally {
       ambient.finish();
@@ -171,33 +177,61 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
 
     assertEquals(0, application.getParentId());
     assertNotEquals(ambientSpan.getTraceId(), application.getTraceId());
+    assertEquals(reservedTraceId, application.getTraceId());
   }
 
-  @Test
-  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
-  void forwardsOpenLineageWithApplicationTraceId() throws Exception {
+  @ParameterizedTest(name = "forwarding: dedicated={0}, experimental={1}, parent={2}")
+  @CsvSource({"true, false, true", "true, false, false", "false, true, true", "false, true, false"})
+  void forwardsReservedTraceIdBeforeBatchWork(
+      boolean dedicated, boolean experimental, boolean openLineage) throws Exception {
+    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS, Boolean.toString(dedicated));
+    injectSysConfig(DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, Boolean.toString(experimental));
     RecordingSparkListener openLineageListener = new RecordingSparkListener();
     SparkConf forwardedConf = new SparkConf(false);
     InstanceStore.of(SparkListenerInterface.class).put("openLineageListener", openLineageListener);
     InstanceStore.of(SparkConf.class).put("openLineageSparkConf", forwardedConf);
 
-    SparkSession spark = newSession("openlineage-forwarding", false, true);
-    OpenlineageParentContext external =
-        OpenlineageParentContext.from(spark.sparkContext().getConf())
-            .orElseThrow(AssertionError::new);
+    SparkSession spark = newSession("openlineage-forwarding", false, openLineage);
+    spark.sparkContext().listenerBus().waitUntilEmpty(10000);
+    AbstractDatadogSparkListener listener = AbstractDatadogSparkListener.listener;
+    assertNotNull(listener);
+    Field applicationSpan = AbstractDatadogSparkListener.class.getDeclaredField("applicationSpan");
+    applicationSpan.setAccessible(true);
+    assertNull(applicationSpan.get(listener), "application startup must keep the span lazy");
+
+    DDTraceId forwardedTraceId = listener.getTraceIdForOpenLineage();
+    assertNotEquals(DDTraceId.ZERO, forwardedTraceId);
+    assertNull(applicationSpan.get(listener), "trace-ID forwarding must keep the span lazy");
+    List<String> runTags =
+        Arrays.asList(Pattern.compile(";").split(forwardedConf.get("spark.openlineage.run.tags")));
+    assertTrue(runTags.contains("_dd.trace_id:" + forwardedTraceId));
+
+    TestSparkComputation.generateTestSparkComputation(spark);
     stopCurrentSession();
 
     List<DDSpan> trace = waitForSingleTrace();
     DDSpan application = onlySpan(trace, "spark.application");
-    List<String> runTags =
-        Arrays.asList(Pattern.compile(";").split(forwardedConf.get("spark.openlineage.run.tags")));
-
+    DDSpan job = onlySpan(trace, "spark.job");
+    List<DDSpan> stages = spans(trace, "spark.stage");
     assertEquals(1, openLineageListener.applicationStarts.get());
     assertEquals(1, openLineageListener.applicationEnds.get());
-    assertTrue(runTags.contains("_dd.trace_id:" + application.getTraceId()));
+    assertEquals(forwardedTraceId, application.getTraceId());
+    assertEquals(0, application.getParentId());
+    assertEquals(application.getSpanId(), job.getParentId());
+    assertEquals(2, stages.size());
+    assertTrue(stages.stream().allMatch(stage -> stage.getParentId() == job.getSpanId()));
+    assertTrue(trace.stream().allMatch(span -> span.getTraceId().equals(forwardedTraceId)));
     assertTrue(runTags.contains("_dd.ol_intake.emit_spans:false"));
-    assertLink(application, external.getTraceId(), external.getSpanId());
-    assertEquals(1, trace.size(), "the forwarded listener must not duplicate tracer spans");
+    if (openLineage) {
+      OpenlineageParentContext external =
+          OpenlineageParentContext.from(spark.sparkContext().getConf())
+              .orElseThrow(AssertionError::new);
+      assertNotEquals(external.getTraceId(), application.getTraceId());
+      assertLink(application, external.getTraceId(), external.getSpanId());
+    } else {
+      assertTrue(application.getLinks().isEmpty());
+    }
+    assertEquals(4, trace.size(), "the forwarded listener must not duplicate tracer spans");
   }
 
   @Test
@@ -205,6 +239,11 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   @WithConfig(key = DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, value = "true")
   void databricksKeepsLegacyTopologyWhenSpanLinksAreEnabled() throws Exception {
     SparkSession spark = newSession("databricks-legacy-topology", true, true);
+    assertEquals(
+        OpenlineageParentContext.from(spark.sparkContext().getConf())
+            .orElseThrow(AssertionError::new)
+            .getTraceId(),
+        AbstractDatadogSparkListener.listener.getTraceIdForOpenLineage());
     setDatabricksTask(spark, "1234", "5678", "9012");
     TestSparkComputation.generateTestSparkComputation(spark);
     stopCurrentSession();
@@ -244,6 +283,8 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     OpenlineageParentContext external =
         OpenlineageParentContext.from(spark.sparkContext().getConf())
             .orElseThrow(AssertionError::new);
+    DDTraceId forwardedTraceId =
+        AbstractDatadogSparkListener.listener.getTraceIdForOpenLineage();
     TestSparkComputation.generateTestSparkComputation(spark);
     stopCurrentSession();
 
@@ -252,6 +293,7 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     DDSpan job = onlySpan(trace, "spark.job");
     List<DDSpan> stages = spans(trace, "spark.stage");
 
+    assertEquals(forwardedTraceId, application.getTraceId());
     assertEquals(application.getSpanId(), job.getParentId());
     assertFalse(stages.isEmpty());
     assertTrue(stages.stream().allMatch(s -> s.getParentId() == job.getSpanId()));

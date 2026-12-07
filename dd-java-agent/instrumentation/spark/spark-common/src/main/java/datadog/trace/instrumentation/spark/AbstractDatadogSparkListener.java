@@ -107,7 +107,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   private final AgentTracer.TracerAPI tracer;
 
-  // Used only by the legacy topology when there is no OpenLineage parent.
+  // Reserves the application trace identity without materializing its span.
   private final PredeterminedTraceIdContext predeterminedTraceIdContext;
   private final boolean spanLinksEnabled;
 
@@ -174,9 +174,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
         (config.isDataJobsSparkSpanLinksEnabled() || config.isDataJobsExperimentalFeaturesEnabled())
             && !isRunningOnDatabricks;
     predeterminedTraceIdContext =
-        spanLinksEnabled
-            ? null
-            : new PredeterminedTraceIdContext(config.getIdGenerationStrategy().generateTraceId());
+        new PredeterminedTraceIdContext(config.getIdGenerationStrategy().generateTraceId());
 
     // If JVM exiting with System.exit(code), it bypass the code closing the application span
     //
@@ -260,6 +258,16 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
    */
   protected abstract List<AccumulatorV2> getExternalAccumulators(TaskMetrics metrics);
 
+  /** Returns the forwarding identity without materializing the application span. */
+  public DDTraceId getTraceIdForOpenLineage() {
+    if (spanLinksEnabled) {
+      return predeterminedTraceIdContext.getTraceId();
+    }
+    return OpenlineageParentContext.from(sparkConf)
+        .map(context -> context.getTraceId())
+        .orElse(predeterminedTraceIdContext.getTraceId());
+  }
+
   @Override
   public synchronized void onApplicationStart(SparkListenerApplicationStart applicationStart) {
     this.applicationStart = applicationStart;
@@ -270,23 +278,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       openLineageSparkConf = InstanceStore.of(SparkConf.class).get("openLineageSparkConf");
     }
 
-    if (spanLinksEnabled) {
-      // The application trace must exist before OpenLineage is configured so forwarded events use
-      // its independently generated trace id rather than an external execution's identity.
-      initApplicationSpanIfNotInitialized();
-    }
-
     if (openLineageSparkListener != null) {
-      DDTraceId traceId;
-      if (spanLinksEnabled) {
-        traceId = applicationSpan.getTraceId();
-      } else {
-        traceId =
-            OpenlineageParentContext.from(sparkConf)
-                .map(context -> context.getTraceId())
-                .orElse(predeterminedTraceIdContext.getTraceId());
-      }
-      setupOpenLineage(traceId);
+      setupOpenLineage(getTraceIdForOpenLineage());
     }
     notifyOl(x -> openLineageSparkListener.onApplicationStart(x), applicationStart);
   }
@@ -300,7 +293,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
     AgentTracer.SpanBuilder builder = buildSparkSpan("spark.application", null);
     if (spanLinksEnabled) {
-      builder.ignoreActiveSpan();
+      builder.ignoreActiveSpan().asChildOf(predeterminedTraceIdContext);
     }
 
     if (applicationStart != null) {
