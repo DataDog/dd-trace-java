@@ -19,7 +19,6 @@ import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.instrumentation.netty41.server.NettyHttpServerDecorator;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
-import io.netty.util.Attribute;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.matcher.ElementMatcher;
@@ -90,12 +89,8 @@ public class ChannelFutureListenerInstrumentation extends InstrumenterModule.Tra
       if (channel == null) {
         return null;
       }
-      final Attribute<ContextContinuation> attr =
-          channel.attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY);
-      if (attr == null) {
-        return null;
-      }
-      final ContextContinuation continuation = attr.getAndRemove();
+      final ContextContinuation continuation =
+          channel.attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
       if (continuation == null) {
         return null;
       }
