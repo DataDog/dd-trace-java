@@ -179,10 +179,15 @@ public final class ConfigDefaults {
   public static final int DEFAULT_IAST_REQUEST_SAMPLING = 33;
   static final Set<String> DEFAULT_IAST_WEAK_HASH_ALGORITHMS =
       new HashSet<>(asList("SHA1", "SHA-1", "MD2", "MD5", "RIPEMD128", "MD4"));
-  // Match the characters that String.trim() removes around a JCA cipher algorithm name.
+
+  /**
+   * Default weak cipher pattern. The Triple DES alternatives account for the JCA cipher parser's
+   * use of {@link String#trim()} on the algorithm name.
+   */
   static final String DEFAULT_IAST_WEAK_CIPHER_ALGORITHMS =
       "^(?:PBEWITH(?:HMACSHA(?:2(?:24ANDAES_(?:128|256)|56ANDAES_(?:128|256))|384ANDAES_(?:128|256)|512ANDAES_(?:128|256)|1ANDAES_(?:128|256))|SHA1AND(?:RC(?:2_(?:128|40)|4_(?:128|40))|DESEDE)|MD5AND(?:TRIPLEDES|DES))|DES(?:EDE(?:WRAP)?)?|BLOWFISH|ARCFOUR|RC2"
           + "|[\\x00-\\x20]*(?:3DES|TRIPLEDES)[\\x00-\\x20]*(?=/|$)).*$";
+
   static final boolean DEFAULT_IAST_REDACTION_ENABLED = true;
   public static final String DEFAULT_IAST_REDACTION_NAME_PATTERN =
       "(?:p(?:ass)?w(?:or)?d|pass(?:_?phrase)?|secret|(?:api_?|private_?|public_?|access_?|secret_?)key(?:_?id)?|token|consumer_?(?:id|key|secret)|sign(?:ed|ature)?|auth(?:entication|orization)?)";
