@@ -27,7 +27,6 @@ class SpanBudgetTest {
   void largeTraceWinsOverSmallOnesUnderPressure() {
     SpanBudget budget = SpanBudget.of(1000);
     assertTrue(budget.tryAdmitKept(600));
-
     assertFalse(budget.tryAdmitSampledOut(1));
     assertFalse(budget.tryAdmitKept(10));
     assertTrue(budget.tryAdmitKept(100));
@@ -37,7 +36,6 @@ class SpanBudgetTest {
   void sampledOutShedsFirst() {
     SpanBudget budget = SpanBudget.of(1000);
     assertTrue(budget.tryAdmitKept(250));
-
     assertFalse(budget.tryAdmitSampledOut(1));
     assertTrue(budget.tryAdmitKept(1));
   }
@@ -46,7 +44,6 @@ class SpanBudgetTest {
   void forceKeptGetsPastTheLimit() {
     SpanBudget budget = SpanBudget.of(1000);
     assertTrue(budget.tryAdmitKept(1500));
-
     assertFalse(budget.tryAdmitKept(1000));
     assertTrue(budget.tryAdmitForceKept(1));
   }
@@ -55,7 +52,6 @@ class SpanBudgetTest {
   void forceKeptStopsAtTwiceTheLimit() {
     SpanBudget budget = SpanBudget.of(1000);
     assertTrue(budget.tryAdmitForceKept(2000));
-
     assertFalse(budget.tryAdmitForceKept(1));
   }
 
@@ -101,7 +97,6 @@ class SpanBudgetTest {
 
     assertTrue(budget.tryAdmitKept(600));
     assertTrue(budget.tryAdmitKept(300));
-
     assertEquals(900, budget.used());
   }
 
@@ -112,7 +107,6 @@ class SpanBudgetTest {
 
     // 10 spans left, 500 asked: headroom, not fit, decides
     assertTrue(budget.tryAdmitKept(500));
-
     assertEquals(1490, budget.used());
   }
 
@@ -127,9 +121,7 @@ class SpanBudgetTest {
   void refusesAtTheLimitWithoutCounting() {
     SpanBudget budget = SpanBudget.of(1000);
     assertTrue(budget.tryAdmitKept(1000));
-
     assertFalse(budget.tryAdmitKept(100));
-
     assertEquals(1000, budget.used());
   }
 

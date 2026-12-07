@@ -148,8 +148,7 @@ public interface SpanSamplingWorker extends AutoCloseable {
           }
 
           // The whole trace was counted against the budget. Parts forwarded below stay counted
-          // until
-          // serialized; parts dropped here are released here.
+          // until serialized; parts dropped here are released here.
 
           ArrayList<DDSpan> sampledSpans = new ArrayList<>(trace.size());
           ArrayList<DDSpan> unsampledSpans = new ArrayList<>(trace.size());

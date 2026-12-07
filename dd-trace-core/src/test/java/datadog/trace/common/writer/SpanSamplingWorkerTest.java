@@ -37,14 +37,7 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
     SingleSpanSampler singleSpanSampler = mock(SingleSpanSampler.class);
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
     SpanSamplingWorker worker =
-        SpanSamplingWorker.build(
-            10,
-            primaryQueue,
-            secondaryQueue,
-            singleSpanSampler,
-            healthMetrics,
-            SpanBudget.unlimited(),
-            () -> false);
+        build(primaryQueue, secondaryQueue, singleSpanSampler, healthMetrics);
     worker.start();
     DDSpan span1 = mock(DDSpan.class);
     DDSpan span2 = mock(DDSpan.class);
@@ -68,14 +61,7 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
     SingleSpanSampler singleSpanSampler = mock(SingleSpanSampler.class);
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
     SpanSamplingWorker worker =
-        SpanSamplingWorker.build(
-            10,
-            primaryQueue,
-            secondaryQueue,
-            singleSpanSampler,
-            healthMetrics,
-            SpanBudget.unlimited(),
-            () -> false);
+        build(primaryQueue, secondaryQueue, singleSpanSampler, healthMetrics);
     worker.start();
     DDSpan span1 = mock(DDSpan.class);
     DDSpan span2 = mock(DDSpan.class);
@@ -106,14 +92,7 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
     SingleSpanSampler singleSpanSampler = mock(SingleSpanSampler.class);
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
     SpanSamplingWorker worker =
-        SpanSamplingWorker.build(
-            10,
-            primaryQueue,
-            secondaryQueue,
-            singleSpanSampler,
-            healthMetrics,
-            SpanBudget.unlimited(),
-            () -> false);
+        build(primaryQueue, secondaryQueue, singleSpanSampler, healthMetrics);
     worker.start();
     DDSpan span1 = mock(DDSpan.class);
     DDSpan span2 = mock(DDSpan.class);
@@ -149,14 +128,7 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
     SingleSpanSampler singleSpanSampler = mock(SingleSpanSampler.class);
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
     SpanSamplingWorker worker =
-        SpanSamplingWorker.build(
-            10,
-            primaryQueue,
-            secondaryQueue,
-            singleSpanSampler,
-            healthMetrics,
-            SpanBudget.unlimited(),
-            () -> false);
+        build(primaryQueue, secondaryQueue, singleSpanSampler, healthMetrics);
     worker.start();
     DDSpan span1 = mock(DDSpan.class);
     when(singleSpanSampler.setSamplingPriority(span1)).thenReturn(true);
@@ -263,14 +235,7 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
     SingleSpanSampler singleSpanSampler = mock(SingleSpanSampler.class);
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
     SpanSamplingWorker worker =
-        SpanSamplingWorker.build(
-            10,
-            primaryQueue,
-            secondaryQueue,
-            singleSpanSampler,
-            healthMetrics,
-            SpanBudget.unlimited(),
-            () -> false);
+        build(primaryQueue, secondaryQueue, singleSpanSampler, healthMetrics);
     worker.start();
     DDSpan span1 = mock(DDSpan.class);
     DDSpan span2 = mock(DDSpan.class);
@@ -300,14 +265,7 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
     SingleSpanSampler singleSpanSampler = mock(SingleSpanSampler.class);
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
     SpanSamplingWorker worker =
-        SpanSamplingWorker.build(
-            10,
-            primaryQueue,
-            secondaryQueue,
-            singleSpanSampler,
-            healthMetrics,
-            SpanBudget.unlimited(),
-            () -> false);
+        build(primaryQueue, secondaryQueue, singleSpanSampler, healthMetrics);
     worker.start();
     DDSpan span1 = mock(DDSpan.class);
     DDSpan span2 = mock(DDSpan.class);
@@ -464,5 +422,21 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
     assertEquals(1, budget.used());
 
     worker.close();
+  }
+
+  /** A worker with an unlimited span budget and no dropping policy. */
+  private static SpanSamplingWorker build(
+      BlockingQueue<Object> primaryQueue,
+      BlockingQueue<Object> secondaryQueue,
+      SingleSpanSampler singleSpanSampler,
+      HealthMetrics healthMetrics) {
+    return SpanSamplingWorker.build(
+        10,
+        primaryQueue,
+        secondaryQueue,
+        singleSpanSampler,
+        healthMetrics,
+        SpanBudget.unlimited(),
+        () -> false);
   }
 }
