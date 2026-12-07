@@ -187,9 +187,7 @@ abstract class Aws2SnsDataStreamsTest extends VersionedNamingTestBase {
             "aws.topic.name" "mytopic"
             "topicname" "mytopic"
             "aws.topic.arn" "arnprefix:mytopic"
-            "$DDTags.PATHWAY_HASH" {
-              String
-            }
+            "$DDTags.PATHWAY_HASH" String
             checkPeerService = true
             urlTags("${server.address}${path}", ExpectedQueryParams.getExpectedQueryParams(operation))
             defaultTags(false, checkPeerService)
@@ -298,9 +296,7 @@ abstract class Aws2SnsDataStreamsTest extends VersionedNamingTestBase {
             "aws.topic.name" "mytopic"
             "topicname" "mytopic"
             "aws.topic.arn" "arnprefix:mytopic"
-            "$DDTags.PATHWAY_HASH" {
-              String
-            }
+            "$DDTags.PATHWAY_HASH" String
             urlTags("${server.address}${path}", ExpectedQueryParams.getExpectedQueryParams(operation))
             defaultTags(false, true)
           }
