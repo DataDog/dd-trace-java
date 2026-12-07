@@ -1,6 +1,8 @@
 plugins {
   base
   alias(libs.plugins.spotless)
+  // Share the Kotlin plugin classloader across subprojects.
+  `kotlin-dsl` apply false
 }
 
 // Formats the Kotlin sources and build scripts of every build-logic project from here,

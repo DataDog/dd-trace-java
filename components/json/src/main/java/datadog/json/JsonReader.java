@@ -6,6 +6,7 @@ import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -22,9 +23,26 @@ public class JsonReader implements AutoCloseable {
   private int lineNumber = 1;
   private int linePosition = 0;
 
+  /** How deep {@link #nextValue()} reads nested objects and arrays, see {@link #enterNested()}. */
+  private final int maxDepth;
+
+  private int depth = 0;
+
   /** Creates a reader with structure check. */
   public JsonReader(String json) {
     this(new StringReader(json), true);
+  }
+
+  /**
+   * Creates a reader with structure check, whose {@link #nextValue()} rejects objects and arrays
+   * nested deeper than the given depth, instead of reading them recursively until the stack
+   * overflows, e.g. for input that could be crafted.
+   *
+   * @param json The JSON to read.
+   * @param maxDepth The deepest nesting of objects and arrays to read.
+   */
+  public JsonReader(String json, int maxDepth) {
+    this(new StringReader(json), true, maxDepth);
   }
 
   /** Creates a reader with structure check. */
@@ -39,11 +57,16 @@ public class JsonReader implements AutoCloseable {
    * @param safe {@code true} to use safe structure check, {@code false} for lenient mode.
    */
   public JsonReader(Reader reader, boolean safe) {
+    this(reader, safe, Integer.MAX_VALUE);
+  }
+
+  private JsonReader(Reader reader, boolean safe, int maxDepth) {
     if (reader == null) {
       throw new IllegalArgumentException("reader cannot be null");
     }
     this.reader = reader;
     this.structure = safe ? new SafeJsonStructure() : new LenientJsonStructure();
+    this.maxDepth = maxDepth;
   }
 
   /**
@@ -244,6 +267,19 @@ public class JsonReader implements AutoCloseable {
   }
 
   /**
+   * Checks whether the document is over, i.e. only whitespace is left after what was read.
+   *
+   * @return {@code true} if there is nothing else to read, {@code false} otherwise.
+   * @throws IOException If an I/O error occurs.
+   */
+  public boolean isEndOfDocument() throws IOException {
+    consumeWhitespace();
+    // peek() gives '\0' at the end, which can also be a character of the document
+    peek();
+    return this.position >= this.limit;
+  }
+
+  /**
    * Reads the next value and automatically detects its type.
    *
    * <p>Supported types are:
@@ -265,27 +301,40 @@ public class JsonReader implements AutoCloseable {
       case '"':
         return nextString();
       case '{':
-        Map<String, Object> map = new HashMap<>();
-        beginObject();
-        String name;
-        while ((name = nextName()) != null) {
-          map.put(name, nextValue());
+        enterNested();
+        try {
+          Map<String, Object> map = new HashMap<>();
+          beginObject();
+          String name;
+          while ((name = nextName()) != null) {
+            map.put(name, nextValue());
+          }
+          endObject();
+          return map;
+        } finally {
+          depth--;
         }
-        endObject();
-        return map;
       case '[':
-        List<Object> list = new ArrayList<>();
-        beginArray();
-        while (hasNext()) {
-          list.add(nextValue());
+        enterNested();
+        try {
+          List<Object> list = new ArrayList<>();
+          beginArray();
+          while (hasNext()) {
+            list.add(nextValue());
+          }
+          endArray();
+          return list;
+        } finally {
+          depth--;
         }
-        endArray();
-        return list;
       case 't':
       case 'f':
         return nextBoolean();
       case 'n':
-        readLiteral(4); // Skip "null"
+        String literal = readLiteral(4);
+        if (!"null".equals(literal)) {
+          throw unexpectedSyntaxError("'null'", literal);
+        }
         return null;
       case '-':
       case '0':
@@ -315,6 +364,14 @@ public class JsonReader implements AutoCloseable {
       default:
         throw syntaxError("Unexpected character: " + c);
     }
+  }
+
+  /** Enters an object or array of {@link #nextValue()}, rejecting it beyond {@link #maxDepth}. */
+  private void enterNested() throws IOException {
+    if (depth >= maxDepth) {
+      throw syntaxError("Objects and arrays nested deeper than " + maxDepth);
+    }
+    depth++;
   }
 
   private char advanceUpToNextValueChar() throws IOException {
@@ -490,22 +547,33 @@ public class JsonReader implements AutoCloseable {
   private IOException unexpectedSyntaxError(String expected, String found) {
     return new IOException(
         String.format(
+            Locale.ROOT,
             "Syntax error at line %d, position %d: expected %s but found '%s'",
-            this.lineNumber, this.linePosition, expected, found));
+            this.lineNumber,
+            this.linePosition,
+            expected,
+            found));
   }
 
   private IOException unexpectedSyntaxError(String expected, char found) {
     return new IOException(
         String.format(
+            Locale.ROOT,
             "Syntax error at line %d, position %d: expected %s but found '%s'",
-            this.lineNumber, this.linePosition, expected, found));
+            this.lineNumber,
+            this.linePosition,
+            expected,
+            found));
   }
 
   private IOException syntaxError(String message) {
     return new IOException(
         String.format(
+            Locale.ROOT,
             "Syntax error at line %d, position %d: %s",
-            this.lineNumber, this.linePosition, message));
+            this.lineNumber,
+            this.linePosition,
+            message));
   }
 
   @Override

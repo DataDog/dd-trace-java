@@ -4,6 +4,7 @@ import datadog.trace.common.writer.RemoteApi;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.propagation.opg.OrgGuard;
 import java.util.List;
+import javax.annotation.Nullable;
 
 /**
  * Callback for monitoring the health of the DDAgentWriter. Provides hooks for major lifecycle
@@ -48,6 +49,13 @@ public abstract class HealthMetrics implements AutoCloseable {
 
   public void onCreateSpan(final DDSpan span) {}
 
+  /**
+   * Called once per span when it ends: on {@code finish()}, or on {@code phasedFinish()} before the
+   * span is published.
+   */
+  public void onEndSpan() {}
+
+  /** Called once per span when it is published to its trace, after it ends. */
   public void onFinishSpan() {}
 
   public void onCreateTrace() {}
@@ -78,6 +86,42 @@ public abstract class HealthMetrics implements AutoCloseable {
   public void onFailedSend(
       final int traceCount, final int sizeInBytes, final RemoteApi.Response response) {}
 
+  /**
+   * Whether this sink reports the export hooks below. When it doesn't, {@link
+   * ExportRecorder#create} returns {@link ExportRecorder#NO_OP} so sends skip the timing work.
+   */
+  public boolean recordsExports() {
+    return false;
+  }
+
+  /**
+   * Reports that {@code exporter} started sending {@code itemCount} items. Called through {@link
+   * ExportRecorder}, which pairs it with exactly one {@link #onExportEnd}.
+   */
+  public void onExportStart(final OtelExporterId exporter, final long itemCount) {}
+
+  /**
+   * Reports that {@code exporter} finished sending {@code itemCount} items after {@code
+   * durationNanos}, retries included.
+   *
+   * @param response the sender's response, which may report a failure; null when the send threw
+   * @param error the exception the send threw, or null
+   */
+  public void onExportEnd(
+      final OtelExporterId exporter,
+      final long itemCount,
+      final long durationNanos,
+      @Nullable final RemoteApi.Response response,
+      @Nullable final Throwable error) {}
+
+  /**
+   * Reports that metric reader {@code reader} finished one collection after {@code durationNanos}.
+   *
+   * @param error the exception the collection threw, or null when it succeeded
+   */
+  public void onMetricCollection(
+      final OtelComponentId reader, final long durationNanos, @Nullable final Throwable error) {}
+
   public void onLongRunningUpdate(final int dropped, final int write, final int expired) {}
 
   /**
@@ -97,6 +141,9 @@ public abstract class HealthMetrics implements AutoCloseable {
   public void onClientStatErrorReceived() {}
 
   public void onClientStatDowngraded() {}
+
+  /** A stats payload was larger than the writer's cap, so it was dropped instead of sent. */
+  public void onClientStatPayloadDropped() {}
 
   public void onStatsAggregateDropped() {}
 

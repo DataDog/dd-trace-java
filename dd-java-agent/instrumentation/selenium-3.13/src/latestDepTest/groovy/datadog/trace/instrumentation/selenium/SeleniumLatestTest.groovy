@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.selenium
 
 import org.example.TestSucceedMultipleSelenium
 import org.junit.jupiter.api.Assumptions
+import org.openqa.selenium.BuildInfo
 import spock.util.environment.Jvm
 
 class SeleniumLatestTest extends AbstractSeleniumTest {
@@ -13,7 +14,7 @@ class SeleniumLatestTest extends AbstractSeleniumTest {
     runTests(tests)
 
     def dynamicData = assertSpansData(testcaseName, [
-      "content.meta.['test.browser.driver_version']": SeleniumUtils.SELENIUM_VERSION,
+      "content.meta.['test.browser.driver_version']": new BuildInfo().getReleaseLabel(),
     ])
     assertRumData(testCasesCount, dynamicData)
 
