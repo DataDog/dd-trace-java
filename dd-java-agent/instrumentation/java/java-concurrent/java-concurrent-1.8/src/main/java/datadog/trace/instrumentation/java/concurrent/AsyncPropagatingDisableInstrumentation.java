@@ -32,8 +32,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
     super(EXECUTOR_INSTRUMENTATION_NAME);
   }
 
-  private static final ElementMatcher.Junction<TypeDescription> RX_WORKERS =
-      nameStartsWith("rx.").and(extendsClass(named("rx.Scheduler$Worker")));
   private static final ElementMatcher<TypeDescription> NETTY_UNSAFE =
       namedOneOf(
           "io.netty.channel.nio.AbstractNioChannel$AbstractNioUnsafe",
@@ -42,19 +40,8 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
           "io.grpc.netty.shaded.io.netty.channel.epoll.AbstractEpollChannel$AbstractEpollUnsafe",
           "io.netty.channel.kqueue.AbstractKQueueChannel$AbstractKQueueUnsafe",
           "io.grpc.netty.shaded.io.netty.channel.kqueue.AbstractKQueueChannel$AbstractKQueueUnsafe");
-  private static final ElementMatcher<TypeDescription> GRPC_MANAGED_CHANNEL =
+  private static final ElementMatcher.Junction<TypeDescription> GRPC_MANAGED_CHANNEL =
       nameEndsWith("io.grpc.internal.ManagedChannelImpl");
-  private static final ElementMatcher<TypeDescription> REACTOR_DISABLED_TYPE_INITIALIZERS =
-      namedOneOf("reactor.core.scheduler.SchedulerTask", "reactor.core.scheduler.WorkerTask");
-  private static final ElementMatcher<TypeDescription> RXJAVA2_DISABLED_TYPE_INITIALIZERS =
-      named("io.reactivex.internal.schedulers.AbstractDirectTask");
-
-  /**
-   * RxJava 3's AbstractDirectTask creates FINISHED/DISPOSED sentinel FutureTask instances in its
-   * static initializer.
-   */
-  private static final ElementMatcher<TypeDescription> RXJAVA3_DISABLED_TYPE_INITIALIZERS =
-      named("io.reactivex.rxjava3.internal.schedulers.AbstractDirectTask");
 
   private static final ElementMatcher<TypeDescription> NETTY_GLOBAL_EVENT_EXECUTOR =
       namedOneOf(
@@ -81,7 +68,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
   @Override
   public String[] knownMatchingTypes() {
     return new String[] {
-      "rx.internal.operators.OperatorTimeoutBase",
       "com.amazonaws.http.timers.request.HttpRequestTimer",
       "io.netty.handler.timeout.WriteTimeoutHandler",
       "java.util.concurrent.ScheduledThreadPoolExecutor",
@@ -91,7 +77,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
       "io.grpc.netty.shaded.io.netty.channel.epoll.AbstractEpollChannel$AbstractEpollUnsafe",
       "io.netty.channel.kqueue.AbstractKQueueChannel$AbstractKQueueUnsafe",
       "io.grpc.netty.shaded.io.netty.channel.kqueue.AbstractKQueueChannel$AbstractKQueueUnsafe",
-      "rx.internal.util.ObjectPool",
       "io.grpc.internal.ServerImpl$ServerTransportListenerImpl",
       "okhttp3.ConnectionPool",
       "okhttp3.internal.connection.RealConnectionPool",
@@ -106,8 +91,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
       "org.springframework.jms.listener.DefaultMessageListenerContainer",
       "org.apache.activemq.broker.TransactionBroker",
       "com.mongodb.internal.connection.DefaultConnectionPool$AsyncWorkManager",
-      "io.reactivex.internal.schedulers.AbstractDirectTask",
-      "io.reactivex.rxjava3.internal.schedulers.AbstractDirectTask",
       "jdk.internal.net.http.HttpClientImpl",
       LETTUCE_HANDSHAKE_HANDLER,
       "io.netty.util.concurrent.GlobalEventExecutor",
@@ -129,13 +112,7 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
 
   @Override
   public ElementMatcher<TypeDescription> hierarchyMatcher() {
-    return RX_WORKERS
-        .or(GRPC_MANAGED_CHANNEL)
-        .or(REACTOR_DISABLED_TYPE_INITIALIZERS)
-        .or(RXJAVA2_DISABLED_TYPE_INITIALIZERS)
-        .or(RXJAVA3_DISABLED_TYPE_INITIALIZERS)
-        .or(JAVA_HTTP_CLIENT)
-        .or(PEKKO_HTTP_STREAM_STAGE);
+    return GRPC_MANAGED_CHANNEL.or(JAVA_HTTP_CLIENT).or(PEKKO_HTTP_STREAM_STAGE);
   }
 
   @Override
@@ -154,10 +131,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
             .and(
                 isDeclaredBy(
                     named("akka.http.impl.engine.server.HttpServerBluePrint$TimeoutAccessImpl"))),
-        advice);
-    transformer.applyAdvice(named("schedulePeriodically").and(isDeclaredBy(RX_WORKERS)), advice);
-    transformer.applyAdvice(
-        named("call").and(isDeclaredBy(named("rx.internal.operators.OperatorTimeoutBase"))),
         advice);
     transformer.applyAdvice(named("connect").and(isDeclaredBy(NETTY_UNSAFE)), advice);
     transformer.applyAdvice(
@@ -178,8 +151,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
         namedOneOf("scheduleAtFixedRate", "scheduleWithFixedDelay")
             .and(isDeclaredBy(named("java.util.concurrent.ScheduledThreadPoolExecutor"))),
         advice);
-    transformer.applyAdvice(
-        named("start").and(isDeclaredBy(named("rx.internal.util.ObjectPool"))), advice);
     transformer.applyAdvice(
         namedOneOf("addConnection", "put")
             .and(isDeclaredBy(named("com.squareup.okhttp.ConnectionPool"))),
@@ -235,12 +206,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
                     named(
                         "com.mongodb.internal.connection.DefaultConnectionPool$AsyncWorkManager"))),
         advice);
-    transformer.applyAdvice(
-        isTypeInitializer().and(isDeclaredBy(REACTOR_DISABLED_TYPE_INITIALIZERS)), advice);
-    transformer.applyAdvice(
-        isTypeInitializer().and(isDeclaredBy(RXJAVA2_DISABLED_TYPE_INITIALIZERS)), advice);
-    transformer.applyAdvice(
-        isTypeInitializer().and(isDeclaredBy(RXJAVA3_DISABLED_TYPE_INITIALIZERS)), advice);
     transformer.applyAdvice(
         isTypeInitializer().and(isDeclaredBy(NETTY_GLOBAL_EVENT_EXECUTOR)), advice);
     transformer.applyAdvice(

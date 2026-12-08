@@ -8,6 +8,13 @@ muzzle {
     module = "reactor-core"
     versions = "[3.1.0.RELEASE,)"
   }
+  pass {
+    name = "async-propagation-suppression"
+    skipFromReport = true
+    group = "io.projectreactor"
+    module = "reactor-core"
+    versions = "3.1.0.RELEASE"
+  }
 }
 
 addTestSuite('latestDepTest')
