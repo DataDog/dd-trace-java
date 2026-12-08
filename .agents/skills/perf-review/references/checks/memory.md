@@ -40,13 +40,15 @@ container kill. Flag aggressively.
   its 16-byte header, and `GrowableBuffer` rounds up to a power of two.
 - **J15 — JVM-wide interning of parsed input** *(refines #3)*. `String.intern()`, or Jackson's
   `JsonFactory.Feature.INTERN_FIELD_NAMES` (on by default), applied to text read from input: a
-  configuration, a payload, a header, a parsed document. The JVM's string table outlives the parse,
-  so it holds that text for the life of the process: it grows with the input's cardinality, and it
-  can retain customer data (targeting ids, user names) that should die with the parse. Literals and
-  a small closed set of names are fine; the JVM interns literals anyway.
-  **flag-with-confidence** when the interned text comes from input — SEV-2 for request or payload
-  data (unbounded cardinality), SEV-3 for configuration. Fix: share strings per parse — a per-parse
-  canonicalizing table dropped when the parse returns — and turn `INTERN_FIELD_NAMES` off on the
+  configuration, a payload, a header, a parsed document. This is not a leak: HotSpot's string table
+  holds its entries weakly, so an interned string is collected once nothing else references it.
+  The cost is the shared table: every intern is a lookup in one JVM-wide table, high-cardinality
+  input grows and churns it, and the GC has to clear its dead entries. Literals and a small closed
+  set of names are fine; the JVM interns literals anyway.
+  **flag-as-measure** for input-derived interning ("may add string-table and GC work that grows
+  with the input's cardinality; verify with a parse benchmark under `-prof gc`") — SEV-3, or SEV-2
+  with measured CPU or GC cost on a request or payload path. Remedy: share strings per parse, with a
+  canonicalizing table dropped when the parse returns, and turn `INTERN_FIELD_NAMES` off on the
   `JsonFactory`.
 
 ## Patterns

@@ -40,8 +40,10 @@ escapes, and it's real.
   - *Special-casing a path:* returning a shared sentinel (an empty iterator, a cached empty cursor
     or result) on some paths and a fresh object on others. To C2 the result is a merge of "new" and
     "existing", and it won't scalar-replace a merged allocation, so the fresh object becomes a real
-    allocation on the common path too. Fix: return a new object of the same class on every path,
-    the empty case included; keep any shared object out of the short-lived role.
+    allocation on the common path too. A second `new` of the same class in another branch is still
+    a merge of two allocation sites. Fix: construct the object at one site that every path reaches,
+    the empty case included, deciding its state before that single `new`; keep any shared object
+    out of the short-lived role.
   - *Inheriting shared bytecode for a hot traversal:* an immutable collection iterated on a hot
     path that inherits `AbstractList`'s or `AbstractCollection`'s iterator, `isEmpty()` or
     `Iterable.forEach`. That bytecode, and its profile, is shared by every subclass in the
