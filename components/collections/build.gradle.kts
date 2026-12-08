@@ -13,4 +13,6 @@ dependencies {
   api(project(":components:function"))
 
   testImplementation(libs.bundles.junit5)
+  testImplementation(project(":components:environment"))
+  testImplementation(libs.jol.core)
 }
