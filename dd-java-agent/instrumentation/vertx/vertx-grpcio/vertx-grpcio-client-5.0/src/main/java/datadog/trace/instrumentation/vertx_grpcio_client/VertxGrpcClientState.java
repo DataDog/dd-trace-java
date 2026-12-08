@@ -6,6 +6,7 @@ import io.grpc.ClientCall;
 import io.grpc.MethodDescriptor;
 import io.grpc.Status;
 
+/** Bridges call creation to start and provides fallback span completion when the call fails. */
 public final class VertxGrpcClientState {
   private final MethodDescriptor<?, ?> method;
   private volatile VertxGrpcClientListener<?> listener;

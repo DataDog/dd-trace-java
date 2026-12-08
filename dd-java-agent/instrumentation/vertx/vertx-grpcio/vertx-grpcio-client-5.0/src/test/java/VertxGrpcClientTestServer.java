@@ -14,6 +14,8 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeoutException;
 
 final class VertxGrpcClientTestServer implements GrpcTestServer {
+  private static final int TIMEOUT_SECONDS = 10;
+
   private final Vertx vertx;
   private final Server server;
   private final Channel channel;
@@ -51,13 +53,13 @@ final class VertxGrpcClientTestServer implements GrpcTestServer {
     try {
       closeVertx(vertx);
     } finally {
-      server.shutdownNow().awaitTermination(10, SECONDS);
+      server.shutdownNow().awaitTermination(TIMEOUT_SECONDS, SECONDS);
     }
   }
 
   static void closeVertx(Vertx vertx) {
     try {
-      vertx.close().await(10, SECONDS);
+      vertx.close().await(TIMEOUT_SECONDS, SECONDS);
     } catch (TimeoutException error) {
       throw new AssertionError(error);
     }

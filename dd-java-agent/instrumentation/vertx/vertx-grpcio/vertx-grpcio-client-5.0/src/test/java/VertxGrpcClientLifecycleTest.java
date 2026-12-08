@@ -35,6 +35,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class VertxGrpcClientLifecycleTest extends AbstractInstrumentationTest {
+  private static final int TIMEOUT_SECONDS = 10;
+
   @ParameterizedTest
   @EnumSource(
       value = Status.Code.class,
@@ -53,7 +55,7 @@ class VertxGrpcClientLifecycleTest extends AbstractInstrumentationTest {
     try (VertxGrpcClientTestServer server = new VertxGrpcClientTestServer(service, Runnable::run)) {
       ClientCall<Helloworld.Request, Helloworld.Response> call = newCall(server.getChannel());
       CompletableFuture<Status> result = sendUnaryRequest(call);
-      StreamObserver<Helloworld.Response> reply = pendingReply.get(10, SECONDS);
+      StreamObserver<Helloworld.Response> reply = pendingReply.get(TIMEOUT_SECONDS, SECONDS);
       tracer.flush();
       assertTrue(writer.isEmpty(), "The client span must stay open after half-close");
 
@@ -72,7 +74,7 @@ class VertxGrpcClientLifecycleTest extends AbstractInstrumentationTest {
           throw new AssertionError(outcome);
       }
 
-      assertEquals(outcome, result.get(10, SECONDS).getCode());
+      assertEquals(outcome, result.get(TIMEOUT_SECONDS, SECONDS).getCode());
       assertClientSpan(outcome, 2);
     }
   }
@@ -82,10 +84,15 @@ class VertxGrpcClientLifecycleTest extends AbstractInstrumentationTest {
     Vertx vertx = Vertx.vertx();
     try {
       NetServer peer =
-          vertx.createNetServer().connectHandler(NetSocket::close).listen(0).await(10, SECONDS);
+          vertx
+              .createNetServer()
+              .connectHandler(NetSocket::close)
+              .listen(0)
+              .await(TIMEOUT_SECONDS, SECONDS);
       ClientCall<Helloworld.Request, Helloworld.Response> call =
           newCall(VertxGrpcClientTestServer.newChannel(vertx, peer.actualPort()));
-      assertEquals(Status.Code.UNAVAILABLE, sendUnaryRequest(call).get(10, SECONDS).getCode());
+      assertEquals(
+          Status.Code.UNAVAILABLE, sendUnaryRequest(call).get(TIMEOUT_SECONDS, SECONDS).getCode());
       assertClientSpan(Status.Code.UNAVAILABLE, 1);
     } finally {
       VertxGrpcClientTestServer.closeVertx(vertx);
@@ -101,7 +108,7 @@ class VertxGrpcClientLifecycleTest extends AbstractInstrumentationTest {
     call.cancel("cancelled by the caller", null);
     pending.fail("connection failed");
 
-    assertEquals(Status.Code.UNAVAILABLE, result.get(10, SECONDS).getCode());
+    assertEquals(Status.Code.UNAVAILABLE, result.get(TIMEOUT_SECONDS, SECONDS).getCode());
     assertClientSpan(Status.Code.UNAVAILABLE, 1);
   }
 
@@ -166,7 +173,7 @@ class VertxGrpcClientLifecycleTest extends AbstractInstrumentationTest {
               .newCall(
                   method.toBuilder().setRequestMarshaller(requestMarshaller).build(),
                   CallOptions.DEFAULT);
-      assertEquals(Status.Code.OK, sendUnaryRequest(call).get(10, SECONDS).getCode());
+      assertEquals(Status.Code.OK, sendUnaryRequest(call).get(TIMEOUT_SECONDS, SECONDS).getCode());
 
       DDSpan clientSpan = assertClientSpan(Status.Code.OK, 2);
       DDSpan serverSpan =

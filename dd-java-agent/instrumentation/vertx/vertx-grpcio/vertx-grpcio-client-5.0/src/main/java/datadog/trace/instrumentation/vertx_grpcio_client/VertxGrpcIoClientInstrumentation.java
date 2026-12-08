@@ -30,6 +30,7 @@ import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.method.MethodDescription;
 import net.bytebuddy.matcher.ElementMatcher;
 
+/** Traces Vert.x gRPC client calls and propagates their context through the gRPC metadata. */
 @AutoService(InstrumenterModule.class)
 public final class VertxGrpcIoClientInstrumentation extends InstrumenterModule.Tracing {
   private static final String VERTX_CLIENT_CALL = "io.vertx.grpcio.client.VertxClientCall";

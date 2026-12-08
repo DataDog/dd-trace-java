@@ -17,6 +17,7 @@ import io.vertx.core.transport.Transport;
 import io.vertx.grpc.client.GrpcClientRequest;
 import java.net.InetSocketAddress;
 
+/** Activates the client span for callbacks and records the final status and peer. */
 public final class VertxGrpcClientListener<T>
     extends ForwardingClientCallListener.SimpleForwardingClientCallListener<T> {
   private static final boolean TRACE_MESSAGES =
@@ -67,9 +68,11 @@ public final class VertxGrpcClientListener<T>
   @Override
   public void onClose(Status status, Metadata trailers) {
     try (ContextScope scope = activateSpan(span)) {
-      super.onClose(status, trailers);
-    } finally {
-      finish(status);
+      try {
+        super.onClose(status, trailers);
+      } finally {
+        finish(status);
+      }
     }
   }
 
