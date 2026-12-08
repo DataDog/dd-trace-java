@@ -94,6 +94,9 @@ class LambdaNativeResponseTest extends DDJavaSpecification {
         "{\"statusCode\":5e2}",
         "{\"statusCode\":499.99999999999999999999}",
         "{\"statusCode\":9223372036854775808}",
+        "{\"statusCode\":503,}",
+        "{\"statusCode\":0503}",
+        "{\"statusCode\":503 \"body\":\"missing comma\"}",
         "{\"statusCode\":503} trailing"
       })
   void missingOrUnsupportedStatusDoesNotCreateAnError(String json) {

@@ -184,6 +184,9 @@ public final class LambdaInvocationHelper {
     final long status;
     try {
       String response = ((ByteArrayOutputStream) result).toString(StandardCharsets.UTF_8.name());
+      if (!StripInjectedContext.isJsonObject(response)) {
+        return;
+      }
       Object value = JsonMapper.fromJsonToMap(response).get("statusCode");
       // Bottlecap accepts signed integer JSON values, not strings or floating-point numbers.
       if (!(value instanceof Integer) && !(value instanceof Long)) {

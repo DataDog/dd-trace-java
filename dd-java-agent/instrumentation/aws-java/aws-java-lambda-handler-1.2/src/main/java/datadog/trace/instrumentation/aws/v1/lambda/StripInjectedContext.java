@@ -189,8 +189,8 @@ public final class StripInjectedContext {
     return stripped.equals(decoded) ? null : JsonMapper.toJson(stripped);
   }
 
-  /** Brace-delimited customer text such as {@code "{...} is an example {}"} is not encoded JSON. */
-  private static boolean isJsonObject(String text) {
+  /** Returns whether the text contains exactly one valid JSON object. */
+  static boolean isJsonObject(String text) {
     int first = skipWhitespace(text, 0);
     if (first >= text.length() || text.charAt(first) != '{') {
       return false;
@@ -237,7 +237,7 @@ public final class StripInjectedContext {
         }
       } else if (c == '{' || c == '[') {
         if (depth == MAX_NESTING) {
-          log.debug("Skipping _datadog strip: encoded JSON nesting exceeds {}", MAX_NESTING);
+          log.debug("Skipping Lambda payload: JSON nesting exceeds {}", MAX_NESTING);
           return false;
         }
         boolean array = c == '[';
