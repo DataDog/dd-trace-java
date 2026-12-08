@@ -5,6 +5,7 @@ import static datadog.trace.util.AgentThreadFactory.newAgentThread;
 
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.trace.api.Config;
+import datadog.trace.api.featureflag.FeatureFlaggingConfig;
 import datadog.trace.api.featureflag.FeatureFlaggingGateway;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.slf4j.Logger;
@@ -23,11 +24,18 @@ public class FeatureFlaggingSystem {
 
   private FeatureFlaggingSystem() {}
 
+  /**
+   * Starts the Feature Flags backend, unless it is started already or Feature Flags is disabled.
+   *
+   * @param sco the shared communication objects
+   * @param featureFlagging the Feature Flags settings
+   */
   @SuppressFBWarnings(
       value = "USO_UNSAFE_STATIC_METHOD_SYNCHRONIZATION",
       justification =
           "Agent-internal class; Class object does not escape to app code and lock only guards the subsystem lifecycle.")
-  public static synchronized void start(final SharedCommunicationObjects sco) {
+  public static synchronized void start(
+      final SharedCommunicationObjects sco, final FeatureFlaggingConfig featureFlagging) {
     if (BACKEND != null) {
       LOGGER.debug("Feature Flagging system already started");
       return;
@@ -42,7 +50,8 @@ public class FeatureFlaggingSystem {
     // when tracing or its shutdown instrumentation is disabled. Stop from a shutdown hook as well
     // once the SDK subscribes to the shutdown, so it always flushes its pending events.
     final FeatureFlagsBackend backend =
-        new FeatureFlagsBackend(sco, config, FeatureFlaggingSystem::addShutdownHook);
+        new FeatureFlagsBackend(
+            sco, config, featureFlagging, FeatureFlaggingSystem::addShutdownHook);
     try {
       backend.start();
     } catch (final RuntimeException | Error e) {
