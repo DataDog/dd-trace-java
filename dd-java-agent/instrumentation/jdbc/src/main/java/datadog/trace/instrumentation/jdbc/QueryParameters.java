@@ -231,20 +231,13 @@ public final class QueryParameters {
       count++;
     }
     if (namedParameters != null) {
-      for (Map.Entry<String, NamedParameter> entry : namedParameters.entrySet()) {
+      for (NamedParameter parameter : namedParameters.values()) {
         if (count == MAX_PARAMETERS) {
           truncated = true;
           break;
         }
-        String name = entry.getKey();
-        NamedParameter parameter = entry.getValue();
         truncated |=
-            tag(
-                span,
-                VALUE_TAG_PREFIX + name,
-                TYPE_TAG_PREFIX + name,
-                parameter.type,
-                parameter.value);
+            tag(span, parameter.valueTag, parameter.typeTag, parameter.type, parameter.value);
         count++;
       }
     }
@@ -276,14 +269,18 @@ public final class QueryParameters {
         namedParameters = new LinkedHashMap<>();
       }
       String name = (String) key;
-      if (!namedParameters.containsKey(name)) {
+      NamedParameter parameter = namedParameters.get(name);
+      if (null == parameter) {
         removeAliases(name);
         if (namedParameters.size() >= MAX_PARAMETERS) {
           incomplete = true;
           return;
         }
+        parameter = new NamedParameter(name);
+        namedParameters.put(name, parameter);
       }
-      namedParameters.put(name, new NamedParameter(type, snapshot(value)));
+      parameter.type = type;
+      parameter.value = snapshot(value);
     }
   }
 
@@ -697,13 +694,16 @@ public final class QueryParameters {
     }
   }
 
+  /** A bound name, with its tag names built once, when the name is first bound. */
   private static final class NamedParameter {
-    final String type;
-    final Object value;
+    final String valueTag;
+    final String typeTag;
+    String type;
+    Object value;
 
-    NamedParameter(String type, Object value) {
-      this.type = type;
-      this.value = value;
+    NamedParameter(String name) {
+      this.valueTag = VALUE_TAG_PREFIX + name;
+      this.typeTag = TYPE_TAG_PREFIX + name;
     }
   }
 }
