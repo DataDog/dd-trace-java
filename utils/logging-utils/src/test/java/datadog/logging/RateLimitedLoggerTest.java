@@ -45,6 +45,29 @@ class RateLimitedLoggerTest {
   }
 
   @Test
+  void intArgumentAtDebugLevelIsAlwaysLogged() {
+    when(this.log.isDebugEnabled()).thenReturn(true);
+    RatelimitedLogger rateLimitedLog = new RatelimitedLogger(this.log, 5, MINUTES, this.timeSource);
+
+    assertTrue(rateLimitedLog.warn("dropped [{} spans]", 42));
+    assertTrue(rateLimitedLog.warn("dropped [{} spans]", 43));
+
+    verify(this.log, times(2))
+        .warn(nullable(Marker.class), eq("dropped [{} spans]"), (Object[]) any());
+  }
+
+  @Test
+  void intArgumentIsNotLoggedWhenWarnIsDisabled() {
+    when(this.log.isWarnEnabled()).thenReturn(false);
+    when(this.log.isDebugEnabled()).thenReturn(false);
+    RatelimitedLogger rateLimitedLog = new RatelimitedLogger(this.log, 5, MINUTES, this.timeSource);
+
+    assertFalse(rateLimitedLog.warn("dropped [{} spans]", 42));
+
+    verify(this.log, never()).warn(nullable(Marker.class), any(String.class), (Object[]) any());
+  }
+
+  @Test
   void intArgumentIsLoggedOnceWithinTheDelay() {
     when(this.log.isWarnEnabled()).thenReturn(true);
     when(this.log.isDebugEnabled()).thenReturn(false);
