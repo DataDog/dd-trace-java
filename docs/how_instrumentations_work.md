@@ -760,6 +760,9 @@ by errors in user code. This has created confusion in the past.
 
 ## Context Stores
 
+For guidance on choosing between execution context, object associations, shared instances, and classloader state,
+see [Choosing how to store and propagate state](../ARCHITECTURE.md#choosing-how-to-store-and-propagate-state).
+
 Context stores pass information between instrumented methods, using library objects that both methods have access to.
 They can be used to attach data to a request when the request is received, and read that data where the request is
 deserialized.
