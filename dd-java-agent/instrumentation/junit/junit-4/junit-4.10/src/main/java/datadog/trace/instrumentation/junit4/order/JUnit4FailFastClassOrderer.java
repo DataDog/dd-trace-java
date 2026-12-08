@@ -8,6 +8,7 @@ import datadog.trace.api.civisibility.events.TestSuiteDescriptor;
 import datadog.trace.api.civisibility.telemetry.tag.TestFrameworkInstrumentation;
 import datadog.trace.instrumentation.junit4.JUnit4Utils;
 import java.lang.reflect.Method;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import javax.annotation.Nullable;
@@ -21,13 +22,27 @@ public class JUnit4FailFastClassOrderer implements Comparator<Class<?>> {
     this.testEventsHandler = testEventsHandler;
   }
 
+  public static List<Method> getOrderableTestMethods(Class<?> clazz) {
+    try {
+      List<Method> testMethods = JUnit4Utils.getTestMethods(clazz);
+      if (testMethods.isEmpty()) {
+        return Collections.emptyList();
+      }
+      if (JUnit4Utils.classToFramework(clazz) != TestFrameworkInstrumentation.JUNIT4) {
+        return Collections.emptyList();
+      }
+      return testMethods;
+    } catch (TypeNotPresentException | LinkageError e) {
+      return Collections.emptyList();
+    }
+  }
+
   public int classExecutionPriority(Class<?> clazz) {
-    TestFrameworkInstrumentation framework = JUnit4Utils.classToFramework(clazz);
-    if (testEventsHandler == null || framework != TestFrameworkInstrumentation.JUNIT4) {
+    if (testEventsHandler == null) {
       return 0;
     }
 
-    List<Method> children = JUnit4Utils.getTestMethods(clazz);
+    List<Method> children = getOrderableTestMethods(clazz);
     if (children.isEmpty()) {
       return 0;
     }

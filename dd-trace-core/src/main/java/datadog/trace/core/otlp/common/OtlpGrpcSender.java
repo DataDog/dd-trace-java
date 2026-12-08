@@ -5,14 +5,13 @@ import static datadog.communication.http.OkHttpUtils.isPlainHttp;
 import static datadog.communication.http.OkHttpUtils.sendWithRetries;
 import static datadog.trace.common.writer.RemoteApi.Response.failed;
 import static datadog.trace.common.writer.RemoteApi.Response.success;
+import static datadog.trace.util.Strings.percentDecode;
 
 import datadog.communication.http.HttpRetryPolicy;
 import datadog.logging.RatelimitedLogger;
 import datadog.trace.api.config.OtlpConfig.Compression;
 import datadog.trace.common.writer.RemoteApi;
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
-import java.net.URLDecoder;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.Nullable;
@@ -36,6 +35,7 @@ public final class OtlpGrpcSender implements OtlpSender {
       new HttpRetryPolicy.Factory(5, 100, 2.0, true);
 
   private final HttpUrl url;
+  private final boolean unixDomainSocket;
   private final Map<String, String> headers;
   private final boolean gzip;
 
@@ -57,6 +57,8 @@ public final class OtlpGrpcSender implements OtlpSender {
       this.url = HttpUrl.get(endpoint + signalPath); // GRPC endpoint does not include signal path
     }
 
+    this.unixDomainSocket = unixDomainSocketPath != null;
+
     this.headers = headers;
     this.gzip = compression == Compression.GZIP;
 
@@ -75,7 +77,7 @@ public final class OtlpGrpcSender implements OtlpSender {
             response.message());
         return failed(response.code());
       }
-      IOException grpcError = grpcError(response);
+      OtlpGrpcStatusException grpcError = grpcError(response);
       if (grpcError != null) {
         RATELIMITED_LOGGER.warn(
             "OTLP export to {} failed with {}", request.url(), grpcError.getMessage());
@@ -94,9 +96,10 @@ public final class OtlpGrpcSender implements OtlpSender {
     client.connectionPool().evictAll();
   }
 
-  // only used by tests
-  public HttpUrl url() {
-    return url;
+  @Override
+  @Nullable
+  public HttpUrl destination() {
+    return unixDomainSocket ? null : url;
   }
 
   private Request makeRequest(OtlpPayload payload) {
@@ -120,14 +123,15 @@ public final class OtlpGrpcSender implements OtlpSender {
    * UNKNOWN}.
    */
   @Nullable
-  private static IOException grpcError(okhttp3.Response response) {
+  private static OtlpGrpcStatusException grpcError(okhttp3.Response response) {
     String status = response.header("grpc-status");
     if (status == null) {
       String contentType = response.header("Content-Type");
       if (isGrpcContentType(contentType)) {
         return null; // status is in the trailers, which we can't read
       }
-      return new IOException(
+      return new OtlpGrpcStatusException(
+          GRPC_UNKNOWN,
           "gRPC status " + GRPC_UNKNOWN + " (no grpc-status, content-type: " + contentType + ")");
     }
     int code;
@@ -140,8 +144,9 @@ public final class OtlpGrpcSender implements OtlpSender {
       return null;
     }
     String grpcMessage = response.header("grpc-message");
-    return new IOException(
-        "gRPC status " + code + (grpcMessage == null ? "" : ": " + decodeGrpcMessage(grpcMessage)));
+    return new OtlpGrpcStatusException(
+        code,
+        "gRPC status " + code + (grpcMessage == null ? "" : ": " + percentDecode(grpcMessage)));
   }
 
   /**
@@ -159,21 +164,5 @@ public final class OtlpGrpcSender implements OtlpSender {
     }
     char next = contentType.charAt(length);
     return next == '+' || next == ';';
-  }
-
-  /**
-   * Decodes a {@code grpc-message}, which is percent-encoded UTF-8. A literal {@code +} stays as
-   * is, and a message with a malformed escape is kept undecoded.
-   */
-  private static String decodeGrpcMessage(String message) {
-    if (message.indexOf('%') == -1) {
-      return message;
-    }
-    try {
-      // percent encoding, not form encoding: '+' isn't a space
-      return URLDecoder.decode(message.replace("+", "%2B"), "UTF-8");
-    } catch (UnsupportedEncodingException | IllegalArgumentException e) {
-      return message;
-    }
   }
 }
