@@ -1,9 +1,9 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
+import static datadog.trace.agent.test.utils.TestContextStores.testContextStore;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.instrumentation.kafka_common.MetadataState;
@@ -12,9 +12,8 @@ import org.junit.jupiter.api.Test;
 
 class KafkaConsumerInstrumentationHelperTest {
 
-  @SuppressWarnings("unchecked")
   private final ContextStore<Metadata, MetadataState> metadataContextStore =
-      mock(ContextStore.class);
+      testContextStore(Metadata.class, MetadataState.class);
 
   @Test
   void extractGroupReturnsNullForNullKafkaConsumerInfo() {
@@ -73,7 +72,6 @@ class KafkaConsumerInstrumentationHelperTest {
     Metadata metadata = mock(Metadata.class);
     KafkaConsumerInfo kafkaConsumerInfo =
         new KafkaConsumerInfo("test-group", metadata, "localhost:9092");
-    when(metadataContextStore.get(metadata)).thenReturn(null);
     assertNull(
         KafkaConsumerInstrumentationHelper.extractClusterId(
             kafkaConsumerInfo, metadataContextStore));
@@ -86,10 +84,14 @@ class KafkaConsumerInstrumentationHelperTest {
         new KafkaConsumerInfo("test-group", metadata, "localhost:9092");
     MetadataState state = new MetadataState();
     state.clusterId = "cluster-1";
-    when(metadataContextStore.get(metadata)).thenReturn(state);
-    assertEquals(
-        "cluster-1",
-        KafkaConsumerInstrumentationHelper.extractClusterId(
-            kafkaConsumerInfo, metadataContextStore));
+    metadataContextStore.put(metadata, state);
+    try {
+      assertEquals(
+          "cluster-1",
+          KafkaConsumerInstrumentationHelper.extractClusterId(
+              kafkaConsumerInfo, metadataContextStore));
+    } finally {
+      metadataContextStore.remove(metadata);
+    }
   }
 }
