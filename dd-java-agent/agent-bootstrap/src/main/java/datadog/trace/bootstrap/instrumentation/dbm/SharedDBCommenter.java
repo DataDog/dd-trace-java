@@ -37,7 +37,7 @@ public class SharedDBCommenter {
 
   // Pre-built "<key>=" needles for containsTraceComment, computed once at class init. The keys
   // are assigned via encode(...), so "KEY + =" is a runtime concat, not a compile-time constant;
-  // doing it per call allocated nine throwaway Strings on every non-matching check.
+  // doing it per call allocated a throwaway String per key on every non-matching check.
   private static final String PARENT_SERVICE_EQ = PARENT_SERVICE + "=";
   private static final String DATABASE_SERVICE_EQ = DATABASE_SERVICE + "=";
   private static final String DD_HOSTNAME_EQ = DD_HOSTNAME + "=";
