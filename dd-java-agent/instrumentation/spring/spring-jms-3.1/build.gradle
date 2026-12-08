@@ -9,6 +9,14 @@ muzzle {
     versions = "[3.1.0.RELEASE,]"
     extraDependency 'javax.jms:jms-api:1.1-rev-1'
   }
+  pass {
+    name = 'async-propagation-suppression'
+    skipFromReport = true
+    group = 'org.springframework'
+    module = 'spring-jms'
+    versions = '4.3.21.RELEASE'
+    extraDependency 'javax.jms:jms-api:1.1-rev-1'
+  }
 }
 
 addTestSuiteForDir('latestDepTest', 'test')
