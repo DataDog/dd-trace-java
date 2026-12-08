@@ -29,11 +29,6 @@ public class HotSpotStackWalkerTest {
   @BeforeAll
   public static void setUp() {
     assumeTrue(isRunningJDK8WithHotSpot());
-    assumeFalse(
-        JavaVirtualMachine.isOracleJDK8(),
-        "Oracle JDK 1.8 did not merge the fix in JDK-8058322, leading to the JVM failing to correctly "
-            + "extract method parameters without args, when the code is compiled on a later JDK (targeting 8). "
-            + "This can manifest when creating mocks.");
   }
 
   static boolean isRunningJDK8WithHotSpot() {
@@ -83,6 +78,9 @@ public class HotSpotStackWalkerTest {
 
   @Test
   public void is_not_enabled_when_access_throws_exception() {
+    assumeFalse(
+        JavaVirtualMachine.isOracleJDK8(),
+        "Mockito can encounter unnamed method parameters on Oracle JDK 8 (JDK-8058322).");
     // When
     sun.misc.JavaLangAccess mockedAccess = mock(sun.misc.JavaLangAccess.class);
     when(mockedAccess.getStackTraceElement(any(Throwable.class), eq(0)))

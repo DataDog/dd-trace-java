@@ -158,6 +158,7 @@ Gradle consumers depend on `:internal-api`. Shared sources live in `internal-api
 and compile with the Gradle daemon's JDK using `--release 8`. The `internal-api-8` module
 uses the JDK 8 compiler for classes that reference `sun.misc` APIs. The agent also bundles
 `internal-api-9`, which provides implementations selected on Java 9 and later.
+For shared test fixtures, use `testFixtures(project(":internal-api:internal-api-common"))`.
 
 Core tracing abstractions:
 
