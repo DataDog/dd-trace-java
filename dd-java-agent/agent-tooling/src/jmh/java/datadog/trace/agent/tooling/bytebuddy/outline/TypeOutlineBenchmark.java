@@ -63,12 +63,13 @@ import org.openjdk.jmh.infra.Blackhole;
  *   withMembers   152.8 -> 147.8 ns (1.03x), 714 -> 670 B 210.5 -> 199.1 ns (1.06x), 782 -> 738 B
  * </pre>
  *
- * <p>Reading every member, adapted vs visited with flyweights (same jar, 3 forks, per class):
+ * <p>Reading class annotations and then every member, adapted vs visited with flyweights (same jar,
+ * Zulu 17 and 8, 3 forks, per class):
  *
  * <pre>
  *                 JDK 17               JDK 8
- *   adaptMembers  275.9 ns, 786 B      326.6 ns, 854 B
- *   visitMembers  137.1 ns, 168 B      167.3 ns, 236 B    (2.0x, -72 to -79% allocation)
+ *   adaptMembers  277.4 ns, 794 B      315.9 ns, 862 B
+ *   visitMembers  140.1 ns, 176 B      165.7 ns, 244 B    (1.9-2.0x, -72 to -78% allocation)
  * </pre>
  */
 @State(Scope.Benchmark)
