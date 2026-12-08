@@ -44,10 +44,11 @@ import org.openjdk.jmh.infra.Blackhole;
  *   <li>{@code withMembers}: the same, then the declared fields, methods and annotations, as when a
  *       type is memoized. Supertypes aren't resolved here: that goes through the type factory and
  *       isn't part of building the outline.
- *   <li>{@code adaptMembers} vs {@code visitMembers}: each declared field and method is read the
- *       way a member matcher reads it (name and descriptor), either from the adapted member lists
- *       or through {@link OutlineMembers}, which visits members that haven't been adapted with one
- *       flyweight per kind.
+ *   <li>{@code adaptMembers} vs {@code visitMembers}: the class annotations are read, then each
+ *       declared field and method the way a member matcher reads it (name and descriptor), as the
+ *       memoizer does. The members come either from the adapted member lists or through {@link
+ *       OutlineMembers}, which visits members that haven't been adapted with one flyweight per
+ *       kind.
  * </ul>
  *
  * <p>Setup registers no annotations of interest, so the annotation lists are empty and {@code
@@ -131,6 +132,7 @@ public class TypeOutlineBenchmark {
     BitSet memo = new BitSet();
     for (ClassOutline outline : outlines) {
       TypeOutline type = new TypeOutline(outline);
+      blackhole.consume(type.getDeclaredAnnotations());
       for (FieldDescription.InDefinedShape field : type.getDeclaredFields()) {
         touch(NO_IDS, field, memo);
       }
@@ -146,6 +148,7 @@ public class TypeOutlineBenchmark {
     BitSet memo = new BitSet();
     for (ClassOutline outline : outlines) {
       TypeOutline type = new TypeOutline(outline);
+      blackhole.consume(type.getDeclaredAnnotations());
       OutlineMembers.visitFields(type, NO_IDS, memo, TOUCH);
       OutlineMembers.visitMethods(type, NO_IDS, memo, TOUCH);
     }

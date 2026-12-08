@@ -3,6 +3,7 @@ package datadog.trace.agent.tooling.bytebuddy.outline;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.instrument.classmatch.ClassFile;
 import datadog.trace.agent.tooling.bytebuddy.ClassFileLocators;
@@ -73,6 +74,28 @@ class OutlineMembersTest {
     CachingType cached = new CachingType(new TypeOutline(ClassFile.outline(bytecode)));
     assertEquals(describeFields(expected.getDeclaredFields()), visitFields(cached));
     assertEquals(describeMethods(expected.getDeclaredMethods()), visitMethods(cached));
+  }
+
+  /** The memoizer reads class annotations before visiting members; that must not adapt them. */
+  @Test
+  void readingClassAnnotationsLeavesMembersForFlyweights() throws IOException {
+    TypeOutline outline = new TypeOutline(ClassFile.outline(bytecode(Sample.class)));
+    outline.getDeclaredAnnotations();
+
+    List<Object> fields = new ArrayList<>();
+    OutlineMembers.visitFields(
+        outline, new BitSet(), new BitSet(), (ids, f, memo) -> fields.add(f));
+    List<Object> methods = new ArrayList<>();
+    OutlineMembers.visitMethods(
+        outline, new BitSet(), new BitSet(), (ids, m, memo) -> methods.add(m));
+
+    assertTrue(fields.size() > 1 && methods.size() > 1, "Sample needs several of each");
+    for (Object field : fields) {
+      assertSame(fields.get(0), field, "fields should be visited with one flyweight");
+    }
+    for (Object method : methods) {
+      assertSame(methods.get(0), method, "methods should be visited with one flyweight");
+    }
   }
 
   @Test

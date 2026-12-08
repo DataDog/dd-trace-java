@@ -40,13 +40,24 @@ final class TypeOutline extends WithName {
   private List<MethodDescription.InDefinedShape> declaredMethods;
 
   /**
-   * Library outline whose members haven't been adapted yet. Fields, methods, and annotations are
-   * adapted on first request, so an outline matched only on name and hierarchy never builds them.
+   * Library outline whose fields and methods haven't been adapted yet. They are adapted on first
+   * request, so an outline matched only on name and hierarchy never builds them, and the memoizer
+   * can visit them with flyweights instead (see {@link OutlineMembers}).
    */
   private volatile ClassOutline pendingMembers;
 
-  /** Members adapted from {@link #pendingMembers}; immutable once published. */
+  /** Fields and methods adapted from {@link #pendingMembers}; immutable once published. */
   private volatile Members members;
+
+  /**
+   * Names of the library outline's class annotations, until they are adapted. Kept apart from
+   * {@link #pendingMembers} so that reading annotations, which the memoizer does first, doesn't
+   * adapt every field and method.
+   */
+  private volatile String[] pendingAnnotations;
+
+  /** Class annotations adapted from {@link #pendingAnnotations}; immutable once published. */
+  private volatile AnnotationList annotations;
 
   TypeOutline(int access, String internalName, String superName, String[] interfaces) {
     super(internalName.replace('/', '.'));
@@ -62,6 +73,7 @@ final class TypeOutline extends WithName {
     this.superName = outline.superName;
     this.interfaces = outline.interfaces;
     this.pendingMembers = outline;
+    this.pendingAnnotations = outline.annotations;
   }
 
   /**
@@ -127,15 +139,12 @@ final class TypeOutline extends WithName {
     return true;
   }
 
-  /** Fields, methods, and annotations adapted from a library outline. */
+  /** Fields and methods adapted from a library outline. */
   private static final class Members {
-    final AnnotationList annotations;
     final FieldList<FieldDescription.InDefinedShape> fields;
     final MethodList<MethodDescription.InDefinedShape> methods;
 
     Members(TypeOutline type, ClassOutline outline) {
-      this.annotations = annotationList(outline.annotations);
-
       // sizes are known up front, so plain arrays; the Explicit lists wrap them without copying
       int fieldCount = outline.fields.length;
       if (fieldCount == 0) {
@@ -160,27 +169,6 @@ final class TypeOutline extends WithName {
         }
         this.methods = new MethodList.Explicit<>(methodArray);
       }
-    }
-
-    private static AnnotationList annotationList(String[] names) {
-      if (names.length == 0) {
-        return NO_ANNOTATIONS;
-      }
-      AnnotationDescription[] annotationArray = new AnnotationDescription[names.length];
-      int count = 0;
-      for (String name : names) {
-        AnnotationDescription annotation = annotationOutline(name);
-        if (annotation != null) {
-          annotationArray[count++] = annotation;
-        }
-      }
-      if (count == 0) {
-        return NO_ANNOTATIONS;
-      }
-      return new AnnotationList.Explicit(
-          count == annotationArray.length
-              ? annotationArray
-              : Arrays.copyOf(annotationArray, count));
     }
   }
 
@@ -238,15 +226,49 @@ final class TypeOutline extends WithName {
     return (this.getModifiers() & mask) == mask;
   }
 
+  /**
+   * Adapts the library outline's class annotations on first use, without adapting fields or
+   * methods; published the same way as {@link #members()}.
+   */
   @Override
   public AnnotationList getDeclaredAnnotations() {
-    Members m = members();
-    if (m != null) {
-      return m.annotations;
+    AnnotationList a = annotations;
+    if (a != null) {
+      return a;
+    }
+    String[] names = pendingAnnotations;
+    if (names != null) {
+      a = annotationList(names);
+      annotations = a;
+      pendingAnnotations = null;
+      return a;
+    }
+    a = annotations; // published by a racing thread
+    if (a != null) {
+      return a;
     }
     return null == declaredAnnotations
         ? NO_ANNOTATIONS
         : new AnnotationList.Explicit(declaredAnnotations);
+  }
+
+  private static AnnotationList annotationList(String[] names) {
+    if (names.length == 0) {
+      return NO_ANNOTATIONS;
+    }
+    AnnotationDescription[] annotationArray = new AnnotationDescription[names.length];
+    int count = 0;
+    for (String name : names) {
+      AnnotationDescription annotation = annotationOutline(name);
+      if (annotation != null) {
+        annotationArray[count++] = annotation;
+      }
+    }
+    if (count == 0) {
+      return NO_ANNOTATIONS;
+    }
+    return new AnnotationList.Explicit(
+        count == annotationArray.length ? annotationArray : Arrays.copyOf(annotationArray, count));
   }
 
   @Override
