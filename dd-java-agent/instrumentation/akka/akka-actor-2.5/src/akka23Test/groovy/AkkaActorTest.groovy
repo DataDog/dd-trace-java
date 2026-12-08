@@ -1,5 +1,6 @@
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
+
 import datadog.trace.agent.test.InstrumentationSpecification
-import datadog.trace.api.config.TraceInstrumentationConfig
 import datadog.trace.bootstrap.instrumentation.api.Tags
 import spock.lang.AutoCleanup
 import spock.lang.Shared
@@ -92,6 +93,6 @@ class AkkaActorContextSwapForkedTest extends AbstractAkkaActorTest {
   @Override
   void configurePreAgent() {
     super.configurePreAgent()
-    injectSysConfig(TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED, "false")
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
   }
 }

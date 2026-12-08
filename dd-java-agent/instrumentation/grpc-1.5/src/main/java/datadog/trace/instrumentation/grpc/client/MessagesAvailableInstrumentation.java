@@ -4,12 +4,8 @@ import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEX
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
-import static datadog.trace.instrumentation.grpc.client.GrpcClientDecorator.COMPONENT_NAME;
 import static datadog.trace.instrumentation.grpc.client.GrpcClientDecorator.DECORATE;
-import static datadog.trace.instrumentation.grpc.client.GrpcClientDecorator.GRPC_MESSAGE;
-import static datadog.trace.instrumentation.grpc.client.GrpcClientDecorator.OPERATION_NAME;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 
 import datadog.context.ContextScope;
@@ -54,15 +50,8 @@ public final class MessagesAvailableInstrumentation
   public static final class ReceiveMessages {
     @Advice.OnMethodEnter
     public static ContextScope before() {
-      AgentSpan clientSpan = activeSpan();
-      if (clientSpan != null && OPERATION_NAME.equals(clientSpan.getOperationName())) {
-        AgentSpan messageSpan =
-            startSpan(COMPONENT_NAME.toString(), GRPC_MESSAGE)
-                .setTag("message.type", clientSpan.getTag("response.type"));
-        DECORATE.afterStart(messageSpan);
-        return activateSpan(messageSpan);
-      }
-      return null;
+      AgentSpan messageSpan = DECORATE.startMessage(activeSpan());
+      return messageSpan == null ? null : activateSpan(messageSpan);
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class)

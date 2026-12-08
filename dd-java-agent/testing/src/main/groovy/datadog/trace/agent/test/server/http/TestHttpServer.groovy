@@ -49,8 +49,11 @@ import static org.eclipse.jetty.http.HttpMethod.PUT
 ])
 class TestHttpServer implements AutoCloseable {
 
-  static TestHttpServer httpServer(@DelegatesTo(value = TestHttpServer, strategy = Closure.DELEGATE_FIRST) Closure spec) {
-    def server = new TestHttpServer()
+  static TestHttpServer httpServer(
+    Long idleTimeoutMillis = null,
+    @DelegatesTo(value = TestHttpServer, strategy = Closure.DELEGATE_FIRST) Closure spec
+  ) {
+    def server = new TestHttpServer(idleTimeoutMillis)
     def clone = (Closure) spec.clone()
     clone.delegate = server
     clone.resolveStrategy = Closure.DELEGATE_FIRST
@@ -60,6 +63,7 @@ class TestHttpServer implements AutoCloseable {
   }
 
   private final Server internalServer
+  private final Long idleTimeoutMillis
   private HandlersSpec handlers
   private Closure customizer =  {}
 
@@ -86,7 +90,8 @@ class TestHttpServer implements AutoCloseable {
     }
   }
 
-  private TestHttpServer() {
+  private TestHttpServer(Long idleTimeoutMillis) {
+    this.idleTimeoutMillis = idleTimeoutMillis
     // In some versions, Jetty requires max threads > than some arbitrary calculated value
     // The calculated value can be high in CI
     // There is no easy way to override the configuration in a version-neutral way
@@ -130,6 +135,11 @@ class TestHttpServer implements AutoCloseable {
         https.setHost('localhost')
         https.setPort(0)
         internalServer.addConnector(https)
+
+        if (idleTimeoutMillis != null) {
+          http.setIdleTimeout(idleTimeoutMillis)
+          https.setIdleTimeout(idleTimeoutMillis)
+        }
 
         // Guard against shading mismatch: test code may use non-shaded Jetty types
         // while TestHttpServer uses shaded Jetty (datadog.eclipse.jetty.*)

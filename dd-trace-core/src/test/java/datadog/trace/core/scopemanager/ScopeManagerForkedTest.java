@@ -1,5 +1,6 @@
 package datadog.trace.core.scopemanager;
 
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.core.scopemanager.ScopeManagerForkedTest.EVENT.ACTIVATE;
 import static datadog.trace.core.scopemanager.ScopeManagerForkedTest.EVENT.CLOSE;
@@ -15,9 +16,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -25,6 +28,7 @@ import static org.mockito.Mockito.when;
 
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
+import datadog.context.ContextHandle;
 import datadog.context.ContextKey;
 import datadog.context.ContextScope;
 import datadog.trace.api.DDTraceId;
@@ -42,6 +46,8 @@ import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDCoreJavaSpecification;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.ScopeManagerTestBridge;
+import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.ThreadUtils;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -55,13 +61,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
+@ExtendWith(LegacyContextTestingExtension.class)
+@WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "true")
 class ScopeManagerForkedTest extends DDCoreJavaSpecification {
 
   enum EVENT {
@@ -82,12 +90,6 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   EventCountingExtendedListener eventCountingExtendedListener;
   ProfilingContextIntegration profilingContext;
   Stateful state;
-
-  @BeforeAll
-  static void installLegacyContextManager() {
-    // this test requires use of legacy context manager
-    AgentTracer.installLegacyContextManager();
-  }
 
   @BeforeEach
   void setup() {
@@ -110,6 +112,111 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   @AfterEach
   void cleanup() {
     tracer.close();
+  }
+
+  @Test
+  void contextCaptureBypassesLegacyAsyncPropagationMethods() {
+    CoreTracer registeredTracer = spy(tracer);
+    AgentTracer.forceRegister(registeredTracer);
+    Context context = Context.root().with(ContextKey.named("test-key"), "value");
+    try (ContextScope ignored = context.attach()) {
+      Context.setCaptureEnabled(false);
+      assertFalse(Context.isCaptureEnabled());
+      assertFalse(scopeManager.isCaptureEnabled());
+      Context.setCaptureEnabled(true);
+      assertTrue(Context.isCaptureEnabled());
+      assertTrue(scopeManager.isCaptureEnabled());
+    } finally {
+      AgentTracer.forceRegister(tracer);
+    }
+    verify(registeredTracer, never()).isAsyncPropagationEnabled();
+    verify(registeredTracer, never()).setAsyncPropagationEnabled(anyBoolean());
+  }
+
+  @Test
+  @SuppressWarnings("deprecation")
+  void legacyAsyncPropagationAndContextCaptureShareScopeState() {
+    Context context = Context.root().with(ContextKey.named("test-key"), "value");
+    try (ContextScope ignored = context.attach()) {
+      tracer.setAsyncPropagationEnabled(false);
+      assertFalse(Context.isCaptureEnabled());
+      Context.setCaptureEnabled(true);
+      assertTrue(tracer.isAsyncPropagationEnabled());
+      tracer.setAsyncPropagationEnabled(false);
+      assertFalse(scopeManager.isCaptureEnabled());
+    }
+    assertTrue(Context.isCaptureEnabled());
+  }
+
+  @Test
+  void captureEnabledByDefaultWithoutAnActiveScope() {
+    assertNull(scopeManager.active());
+    assertTrue(Context.isCaptureEnabled());
+
+    Context context = Context.root().with(ContextKey.named("test-key"), "value");
+    ContextContinuation continuation = tracer.capture(context);
+    try {
+      assertSame(context, continuation.context());
+    } finally {
+      continuation.release();
+    }
+  }
+
+  @TableTest({
+    "Scenario              | before | during",
+    "enabled throughout    | true   | true  ",
+    "restore enabled       | true   | false ",
+    "restore suppressed    | false  | true  ",
+    "suppressed throughout | false  | false "
+  })
+  void attachingNewContextResetsCaptureFlag(boolean before, boolean during) {
+    ContextKey<String> key = ContextKey.named("test-key");
+    Context parent = Context.root().with(key, "parent");
+    Context child = parent.with(key, "child");
+    try (ContextScope ignored = parent.attach()) {
+      Context.setCaptureEnabled(before);
+      try (ContextScope ignored2 = child.attach()) {
+        assertSame(child, Context.current());
+        assertTrue(scopeManager.isCaptureEnabled());
+        assertTrue(Context.isCaptureEnabled());
+        ContextContinuation continuation = Context.current().capture();
+        assertSame(child, continuation.context());
+        continuation.release();
+        Context.setCaptureEnabled(during);
+      }
+      assertSame(parent, Context.current());
+      assertEquals(before, scopeManager.isCaptureEnabled());
+      assertEquals(before, Context.isCaptureEnabled());
+    }
+    assertSame(Context.root(), Context.current());
+    assertTrue(Context.isCaptureEnabled());
+    assertTrue(scopeManager.isCaptureEnabled());
+  }
+
+  @TableTest({
+    "Scenario              | before | during",
+    "enabled throughout    | true   | true  ",
+    "retain suppression    | true   | false ",
+    "retain enabled        | false  | true  ",
+    "suppressed throughout | false  | false "
+  })
+  void attachingTheCurrentContextPreservesCaptureFlag(boolean before, boolean during) {
+    Context context = Context.root().with(ContextKey.named("test-key"), "value");
+    try (ContextScope ignored = context.attach()) {
+      Context.setCaptureEnabled(before);
+      try (ContextScope ignored2 = context.attach()) {
+        assertSame(ignored, ignored2);
+        assertEquals(before, scopeManager.isCaptureEnabled());
+        assertEquals(before, Context.isCaptureEnabled());
+        Context.setCaptureEnabled(during);
+      }
+      assertSame(context, Context.current());
+      assertEquals(during, scopeManager.isCaptureEnabled());
+      assertEquals(during, Context.isCaptureEnabled());
+    }
+    assertSame(Context.root(), Context.current());
+    assertTrue(Context.isCaptureEnabled());
+    assertTrue(scopeManager.isCaptureEnabled());
   }
 
   @Test
@@ -219,15 +326,15 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   }
 
   @Test
-  void ddScopeCreatesNoOpContinuationsWhenPropagationIsNotSet() {
+  void captureReturnsNoopContinuationWhenDisabled() {
     AgentSpan span = tracer.buildSpan("test", "test").start();
     tracer.activateSpan(span);
-    tracer.setAsyncPropagationEnabled(false);
+    Context.setCaptureEnabled(false);
     ContextContinuation continuation = Context.current().capture();
 
     assertSame(Context.root(), continuation.context());
 
-    tracer.setAsyncPropagationEnabled(true);
+    Context.setCaptureEnabled(true);
     continuation = Context.current().capture();
 
     assertNotSame(Context.root(), continuation.context());
@@ -326,7 +433,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
 
     // the continued scope becomes active and span state doesn't change
     assertInstanceOf(ContinuableScope.class, newScope);
-    assertTrue(tracer.isAsyncPropagationEnabled());
+    assertTrue(Context.isCaptureEnabled());
     assertSame(newScope, scopeManager.active());
     assertNotSame(childScope, newScope);
     assertNotSame(parentScope, newScope);
@@ -1059,7 +1166,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     Context context1 = Context.root().with(testKey, "first-value");
     Context context2 = context1.with(testKey, "second-value");
 
-    Context swappedOut = scopeManager.swap(Context.root());
+    ContextHandle swappedOut = scopeManager.swap(Context.root());
 
     assertNull(scopeManager.active());
     assertEquals(Context.root(), scopeManager.currentContext());
@@ -1086,7 +1193,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     assertEquals(context2, scopeManager.currentContext());
     assertEquals("first-value", swappedOut.get(testKey));
 
-    Context context3 = swappedOut.with(testKey, "third-value");
+    Context context3 = context1.with(testKey, "third-value");
     scopeManager.swap(context3);
 
     assertNotNull(scopeManager.active());

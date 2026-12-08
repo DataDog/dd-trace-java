@@ -2,16 +2,14 @@ package datadog.trace.util;
 
 import static datadog.trace.util.AgentThreadFactory.AgentThread.TASK_SCHEDULER;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.test.util.GCUtils;
+import datadog.trace.test.util.PollingConditions;
 import java.lang.ref.WeakReference;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -74,6 +72,33 @@ class AgentTaskSchedulerTest {
   }
 
   @Test
+  void shutdownReleasesTheScheduler() throws InterruptedException {
+    // the JVM keeps the shutdown hook forever, so unless shutdown removes it, it keeps the
+    // scheduler alive: a scheduler per profiler restart would be leaked
+    AgentTaskScheduler shortLived = new AgentTaskScheduler(TASK_SCHEDULER);
+    CountDownLatch ran = new CountDownLatch(1);
+    shortLived.scheduleAtFixedRate(
+        new AgentTaskScheduler.Task<CountDownLatch>() {
+          @Override
+          public void run(CountDownLatch target) {
+            target.countDown();
+          }
+        },
+        ran,
+        0,
+        1000,
+        MILLISECONDS);
+    assertTrue(ran.await(5, SECONDS), "the scheduler started, and so registered its hook");
+    WeakReference<AgentTaskScheduler> weakScheduler = new WeakReference<>(shortLived);
+
+    shortLived.shutdown(5, SECONDS);
+    shortLived = null;
+
+    GCUtils.awaitGC(weakScheduler);
+    assertEquals(null, weakScheduler.get());
+  }
+
+  @Test
   void testDelay() throws InterruptedException {
     CountDownLatch latch = new CountDownLatch(1);
     AgentTaskScheduler.Task<CountDownLatch> task =
@@ -92,40 +117,78 @@ class AgentTaskSchedulerTest {
     assertEquals(0, scheduler.taskCount());
   }
 
-  private static boolean delta(long first, long second, float ratio, long expected) {
-    long difference = first - second;
-    long interval = (long) (difference * ratio);
-    return difference >= expected - interval && difference <= expected + interval;
-  }
-
   @Test
   void testFixedDelay() throws InterruptedException {
-    CountDownLatch latch = new CountDownLatch(3);
-    List<Long> timestamps = new ArrayList<>();
+    CountDownLatch workerStarted = new CountDownLatch(1);
+    CountDownLatch releaseWorker = new CountDownLatch(1);
+    CountDownLatch completed = new CountDownLatch(3);
+
+    long[] starts = new long[3];
+    long[] finishes = new long[3];
+
     AgentTaskScheduler.Task<CountDownLatch> task =
         new AgentTaskScheduler.Task<CountDownLatch>() {
+          private int execution;
+
           @Override
           public void run(CountDownLatch target) {
-            timestamps.add(System.nanoTime());
+            if (execution == starts.length) {
+              return;
+            }
+
+            int index = execution++;
+            starts[index] = System.nanoTime();
+
             try {
               Thread.sleep(100);
             } catch (InterruptedException e) {
               Thread.currentThread().interrupt();
+              return;
             }
+
+            finishes[index] = System.nanoTime();
             target.countDown();
           }
         };
 
     assertFalse(scheduler.isShutdown());
 
-    scheduler.scheduleWithFixedDelay(task, latch, 0, 200, MILLISECONDS);
-    assertEquals(1, scheduler.taskCount());
+    scheduler.execute(() -> {
+      workerStarted.countDown();
 
-    assertTrue(latch.await(1000, MILLISECONDS));
-    assertTrue(
-        delta(timestamps.get(1), timestamps.get(0), 0.15f, NANOSECONDS.convert(300, MILLISECONDS)));
-    assertTrue(
-        delta(timestamps.get(2), timestamps.get(1), 0.15f, NANOSECONDS.convert(300, MILLISECONDS)));
+      try {
+        releaseWorker.await();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    });
+
+    AgentTaskScheduler.Scheduled<CountDownLatch> scheduled = null;
+    try {
+      assertTrue(workerStarted.await(10, SECONDS), "Scheduler worker did not start");
+
+      scheduled = scheduler.scheduleWithFixedDelay(task, completed, 0, 200, MILLISECONDS);
+
+      // Keep the worker blocked so it cannot take the zero-delay task before taskCount() runs.
+      assertEquals(1, scheduler.taskCount());
+
+      releaseWorker.countDown();
+
+      assertTrue(completed.await(10, SECONDS), "Periodic task did not complete three executions");
+
+      for (int i = 1; i < starts.length; i++) {
+        long delay = starts[i] - finishes[i - 1];
+        assertTrue(
+            delay >= MILLISECONDS.toNanos(200),
+            "Execution " + (i + 1) + " started too soon after completion: " + delay + " ns");
+      }
+    } finally {
+      if (scheduled != null) {
+        scheduled.cancel();
+      }
+
+      releaseWorker.countDown();
+    }
   }
 
   @Test
@@ -185,7 +248,52 @@ class AgentTaskSchedulerTest {
 
     scheduler.shutdown(1, SECONDS);
     assertTrue(scheduler.isShutdown());
+    assertTrue(scheduler.isTerminated());
     assertEquals(0, scheduler.taskCount());
+  }
+
+  @Test
+  void isTerminatedOnlyOnceTheWorkerEnds() throws InterruptedException {
+    CountDownLatch running = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    AgentTaskScheduler.Task<CountDownLatch> task =
+        new AgentTaskScheduler.Task<CountDownLatch>() {
+          @Override
+          public void run(CountDownLatch target) {
+            running.countDown();
+            // ignores the interruption of shutdown, like a task blocked in uninterruptible I/O
+            while (true) {
+              try {
+                target.await();
+                return;
+              } catch (InterruptedException e) {
+                // keep waiting
+              }
+            }
+          }
+        };
+    assertFalse(scheduler.isTerminated(), "not shut down");
+    try {
+      scheduler.scheduleAtFixedRate(task, release, 0, 1, SECONDS);
+      assertTrue(running.await(5, SECONDS));
+
+      scheduler.shutdown(10, MILLISECONDS);
+
+      assertTrue(scheduler.isShutdown());
+      assertFalse(scheduler.isTerminated(), "the worker is still running the task");
+    } finally {
+      // the task ignores the interruption of shutdown: released even if an assertion failed, so
+      // that the worker doesn't keep running after the test
+      release.countDown();
+    }
+    new PollingConditions(5).eventually(() -> assertTrue(scheduler.isTerminated()));
+  }
+
+  @Test
+  void isTerminatedWhenShutDownWithoutEverStartingTheWorker() {
+    scheduler.shutdown(0, SECONDS);
+
+    assertTrue(scheduler.isTerminated());
   }
 
   @Test
