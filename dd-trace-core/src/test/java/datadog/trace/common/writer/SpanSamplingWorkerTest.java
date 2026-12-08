@@ -1,5 +1,6 @@
 package datadog.trace.common.writer;
 
+import static datadog.trace.core.monitor.HealthMetrics.ProcessorDropReason.QUEUE_FULL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -209,6 +210,7 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
     assertTrue(latch.await(10, TimeUnit.SECONDS));
     assertTrue(secondaryQueue.isEmpty());
     verify(healthMetrics).onFailedPublish(eq((int) PrioritySampling.SAMPLER_DROP), anyInt());
+    verify(healthMetrics).onProcessorSpans(1, QUEUE_FULL); // only the sampled span
     verify(healthMetrics, never()).onPublish(any(), anyInt());
     verify(healthMetrics, never()).onPartialPublish(anyInt());
 

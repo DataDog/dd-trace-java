@@ -1,5 +1,7 @@
 import datadog.gradle.plugin.testing.GeneratedGroovyClosureSpec
+import datadog.gradle.plugin.testing.configureFlakyTestSelection
 import datadog.gradle.plugin.testing.configureTestAgentPostChecks
+import datadog.gradle.plugin.testing.configureTestFailurePolicy
 import org.gradle.api.plugins.jvm.JvmTestSuite
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
@@ -37,14 +39,20 @@ val skipTestsProvider = rootProject.providers.gradleProperty("skipTests")
 val skipForkedTestsProvider = rootProject.providers.gradleProperty("skipForkedTests")
 val skipFlakyTestsProvider = rootProject.providers.gradleProperty("skipFlakyTests")
 val runFlakyTestsProvider = rootProject.providers.gradleProperty("runFlakyTests")
+val rerunAllTestsProvider = rootProject.providers.gradleProperty("rerun.tests")
 val rerunTestsProperty = "rerun.tests.${project.name}"
 val rerunTestsProvider = rootProject.providers.gradleProperty(rerunTestsProperty)
+val forkedTestMaxParallelForks = providers.gradleProperty("forked.test.max.parallel.forks")
+  .map(String::toInt)
+val testcontainersMaxParallelForks = providers.gradleProperty("testcontainers.max.parallel.forks")
+  .map(String::toInt)
 val isMasterBranch = providers.environmentVariable("CI_COMMIT_BRANCH")
   .map { it == "master" }
   .orElse(false)
 
 // Go through the Test tasks and configure them
 tasks.withType<Test>().configureEach {
+  configureTestFailurePolicy()
   configureTestAgentPostChecks()
 
   // Test suites get the JUnit Platform from `useJUnitJupiter()` above, but tasks registered with
@@ -52,18 +60,22 @@ tasks.withType<Test>().configureEach {
   useJUnitPlatform()
 
   // Disable all tests if skipTests property was specified
-  onlyIf("skipTests are undefined or false") { !skipTestsProvider.isPresent }
+  val skipTests = skipTestsProvider.isPresent
+  onlyIf("skipTests are undefined or false") { !skipTests }
 
   // Keep running tests on master even with the S3 build cache to keep
   // steady flaky-tests signals. Successful results still populate the cache.
-  outputs.upToDateWhen { task ->
-    val reason = when {
-      isMasterBranch.get() -> "CI_COMMIT_BRANCH=master"
-      rerunTestsProvider.isPresent -> "$rerunTestsProperty is set"
-      else -> return@upToDateWhen true
+  val rerunReason = when {
+    isMasterBranch.get() -> "CI_COMMIT_BRANCH=master"
+    rerunAllTestsProvider.isPresent -> "rerun.tests is set"
+    rerunTestsProvider.isPresent -> "$rerunTestsProperty is set"
+    else -> null
+  }
+  if (rerunReason != null) {
+    outputs.upToDateWhen { task ->
+      task.logger.info("Disabling output reuse for {}: {}", task.path, rerunReason)
+      false
     }
-    task.logger.info("Disabling output reuse for {}: {}", task.path, reason)
-    false
   }
 
   // Trick to avoid on CI: "Couldn't flush user prefs: java.util.prefs.BackingStoreException: Couldn't get file lock."
@@ -79,9 +91,14 @@ tasks.withType<Test>().configureEach {
     exclude(GeneratedGroovyClosureSpec())
     setIncludes(listOf("**/*ForkedTest*"))
     forkEvery = 1
+    forkedTestMaxParallelForks.orNull?.let { maxParallelForks = it }
+    pluginManager.withPlugin("dd-trace-java.testcontainers") {
+      testcontainersMaxParallelForks.orNull?.let { maxParallelForks = it }
+    }
     // Limit the number of concurrent forked tests
     usesService(forkedTestLimit)
-    onlyIf("skipForkedTests are undefined or false") { !skipForkedTestsProvider.isPresent }
+    val skipForkedTests = skipForkedTestsProvider.isPresent
+    onlyIf("skipForkedTests are undefined or false") { !skipForkedTests }
   } else {
     exclude("**/*ForkedTest*")
     // Gradle fails a test task that discovers no tests, which catches misconfigured tasks.
@@ -97,44 +114,34 @@ tasks.withType<Test>().configureEach {
 
   // Set test timeout for 20 minutes. Default job timeout is 1h (configured on CI level).
   timeout.set(Duration.of(20, ChronoUnit.MINUTES))
+
+  configureFlakyTestSelection(skipFlakyTestsProvider.isPresent, runFlakyTestsProvider.isPresent)
 }
 
 // Register a task "allTests" that depends on all non-latest and non-traceAgentTest Test tasks.
 // This is used when we only want to run the 'main' test sets.
 tasks.register("allTests") {
-  dependsOn(tasks.withType<Test>().matching { testTask ->
-    !testTask.name.contains("latest", ignoreCase = true) && testTask.name != "traceAgentTest"
-  })
+  dependsOn(
+    tasks.withType<Test>().matching { testTask ->
+      !testTask.name.contains("latest", ignoreCase = true) && testTask.name != "traceAgentTest"
+    }
+  )
 }
 
 // Register a task "allLatestDepTests" that depends on all Test tasks whose names include 'latest'.
 // This is used when we want to run tests against the latest dependency versions.
 tasks.register("allLatestDepTests") {
-  dependsOn(tasks.withType<Test>().matching { testTask ->
-    testTask.name.contains("latest", ignoreCase = true)
-  })
+  dependsOn(
+    tasks.withType<Test>().matching { testTask ->
+      testTask.name.contains("latest", ignoreCase = true)
+    }
+  )
 }
 
 // Make the 'check' task depend on all Test tasks in the project.
 // This means that when running the 'check' task, all Test tasks will run as well.
 tasks.named("check") {
   dependsOn(tasks.withType<Test>())
-}
-
-tasks.withType<Test>().configureEach {
-  // Keep suites without test-utils out of flaky-only runs. Runtime extensions refine this tag.
-  if (!skipFlakyTestsProvider.isPresent && runFlakyTestsProvider.isPresent) {
-    useJUnitPlatform {
-      includeTags("flaky")
-    }
-  }
-
-  // Let the JUnit and Spock extensions evaluate @Flaky conditions before selecting tests.
-  if (skipFlakyTestsProvider.isPresent) {
-    jvmArgs("-Drun.flaky.tests=false")
-  } else if (runFlakyTestsProvider.isPresent) {
-    jvmArgs("-Drun.flaky.tests=true")
-  }
 }
 
 tasks.withType<Test>().configureEach {
