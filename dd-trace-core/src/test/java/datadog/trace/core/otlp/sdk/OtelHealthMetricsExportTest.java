@@ -10,6 +10,7 @@ import static datadog.trace.common.writer.RemoteApi.Response.success;
 import static datadog.trace.core.monitor.OtelExporterId.Signal.LOG;
 import static datadog.trace.core.monitor.OtelExporterId.Signal.METRIC_DATA_POINT;
 import static datadog.trace.core.monitor.OtelExporterId.Signal.SPAN;
+import static java.util.Collections.singletonMap;
 import static java.util.stream.Collectors.toList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -24,6 +25,7 @@ import datadog.trace.common.writer.RemoteApi;
 import datadog.trace.core.monitor.OtelComponentId;
 import datadog.trace.core.monitor.OtelExporterId;
 import datadog.trace.core.otlp.common.OtlpGrpcStatusException;
+import datadog.trace.core.otlp.common.OtlpResponseTooLargeException;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
@@ -157,6 +159,21 @@ class OtelHealthMetricsExportTest {
     DataPointEntry duration = durations.get(0);
     assertEquals(1.0, ((OtlpHistogramPoint) duration.point).count);
     assertEquals("rejected", duration.attrs.get("error.type"));
+    assertEquals("200", duration.attrs.get("http.response.status_code"));
+  }
+
+  @Test
+  void tooLargeResponseFailsWithItsStatus() {
+    OtelExporterId id = exporter(SPAN, "otel_export_test_too_large", DESTINATION, false);
+
+    SINK.onExportStart(id, 4);
+    end(id, 4, failed(200, new OtlpResponseTooLargeException("over the limit")), null);
+    OtelMetricCollector collector = collect();
+
+    assertEquals(
+        singletonMap("response_too_large", 4L), valuesByErrorType(points(collector, EXPORTED, id)));
+    DataPointEntry duration = points(collector, DURATION, id).get(0);
+    assertEquals("response_too_large", duration.attrs.get("error.type"));
     assertEquals("200", duration.attrs.get("http.response.status_code"));
   }
 

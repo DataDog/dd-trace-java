@@ -5,13 +5,19 @@ import static datadog.trace.core.otlp.common.OtlpPartialSuccess.MAX_MESSAGE_CHAR
 import static datadog.trace.core.otlp.common.OtlpPartialSuccess.loggable;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.trace.common.writer.RemoteApi;
 import datadog.trace.core.otlp.common.OtlpPartialSuccess.Format;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
 import javax.annotation.Nullable;
 import okhttp3.MediaType;
@@ -20,6 +26,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 import okio.Buffer;
+import okio.ForwardingSource;
 import okio.Okio;
 import okio.Source;
 import okio.Timeout;
@@ -186,24 +193,47 @@ class OtlpPartialSuccessTest {
   }
 
   @Test
-  void oversizedGzipGrpcMessageIsFullSuccess() throws IOException {
+  void oversizedGzipGrpcMessageIsTooLarge() throws IOException {
     byte[] large = new byte[MAX_BODY_BYTES + 1];
     Response response = response(grpcFrame(1, gzip(large)), "grpc-encoding", "gzip");
 
-    assertNull(OtlpPartialSuccess.read(response, Format.GRPC));
+    assertThrows(
+        OtlpResponseTooLargeException.class, () -> OtlpPartialSuccess.read(response, Format.GRPC));
   }
 
   @TableTest({
-    "scenario     | extraBytes | rejected",
-    "at the cap   | 0          | 1       ",
-    "over the cap | 1          | 0       "
+    "scenario | format  ",
+    "protobuf | PROTOBUF",
+    "gRPC     | GRPC    "
   })
-  void bodyIsReadUpToTheCap(int extraBytes, long rejected) {
-    byte[] body = padded(protoResponse(1, null), MAX_BODY_BYTES + extraBytes);
+  void messageAtTheCapIsRead(Format format) {
+    byte[] message = padded(protoResponse(1, null), MAX_BODY_BYTES);
+    byte[] body = format == Format.GRPC ? grpcFrame(0, message) : message; // gRPC: cap + 5 bytes
 
-    OtlpPartialSuccess partial = read(body, Format.PROTOBUF);
+    assertPartial(1, null, read(body, format));
+  }
 
-    assertEquals(rejected, partial == null ? 0 : partial.rejected);
+  @TableTest({
+    "scenario | format  ",
+    "protobuf | PROTOBUF",
+    "gRPC     | GRPC    "
+  })
+  void tooLargeResponseIsANonRetryableFailure(Format format) {
+    byte[] message = padded(protoResponse(1, null), MAX_BODY_BYTES + 1);
+    byte[] body = format == Format.GRPC ? grpcFrame(0, message) : message;
+
+    RemoteApi.Response result = OtlpPartialSuccess.successResponse(response(body), format);
+
+    assertFalse(result.success());
+    Throwable error = result.exception().orElse(null);
+    if (format == Format.GRPC) {
+      OtlpGrpcStatusException grpcError = assertInstanceOf(OtlpGrpcStatusException.class, error);
+      assertEquals("RESOURCE_EXHAUSTED", grpcError.statusName());
+      assertTrue(grpcError.getMessage().startsWith("gRPC status 8: "));
+    } else {
+      assertInstanceOf(OtlpResponseTooLargeException.class, error);
+      assertEquals(200, result.status().getAsInt()); // the receiver's status is kept
+    }
   }
 
   @Test
@@ -216,7 +246,7 @@ class OtlpPartialSuccessTest {
   }
 
   @Test
-  void missingBodyIsFullSuccess() {
+  void missingBodyIsFullSuccess() throws IOException {
     Response response =
         new Response.Builder()
             .request(REQUEST)
@@ -229,7 +259,63 @@ class OtlpPartialSuccessTest {
   }
 
   @Test
-  void unreadableBodyIsFullSuccess() {
+  void emptyBodyIsNotRead() throws IOException {
+    Response response =
+        response(new byte[0])
+            .newBuilder()
+            .body(ResponseBody.create(null, 0, Okio.buffer(unreadableSource())))
+            .build();
+
+    assertNull(OtlpPartialSuccess.read(response, Format.PROTOBUF));
+  }
+
+  @Test
+  void declaredOversizedBodyIsTooLargeWithoutReading() {
+    Response response =
+        response(new byte[0])
+            .newBuilder()
+            .body(ResponseBody.create(null, MAX_BODY_BYTES + 1L, Okio.buffer(unreadableSource())))
+            .build();
+
+    assertThrows(
+        OtlpResponseTooLargeException.class,
+        () -> OtlpPartialSuccess.read(response, Format.PROTOBUF));
+  }
+
+  @Test
+  void readHasAnOverallDeadlineThatIsRestored() throws IOException {
+    Timeout timeout = new Timeout().timeout(1, TimeUnit.SECONDS);
+    long laterDeadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(1);
+    timeout.deadlineNanoTime(laterDeadline);
+    long[] deadlineDuringRead = new long[1];
+    byte[] message = protoResponse(2, null);
+    Source source =
+        new ForwardingSource(new Buffer().write(message)) {
+          @Override
+          public long read(Buffer sink, long byteCount) throws IOException {
+            deadlineDuringRead[0] = timeout.deadlineNanoTime();
+            return super.read(sink, byteCount);
+          }
+
+          @Override
+          public Timeout timeout() {
+            return timeout;
+          }
+        };
+    Response response =
+        response(new byte[0])
+            .newBuilder()
+            .body(ResponseBody.create(null, -1, Okio.buffer(source)))
+            .build();
+
+    assertPartial(2, null, OtlpPartialSuccess.read(response, Format.PROTOBUF));
+    // the read timeout, not the later deadline, bounded the read
+    assertTrue(deadlineDuringRead[0] - System.nanoTime() <= TimeUnit.SECONDS.toNanos(1));
+    assertEquals(laterDeadline, timeout.deadlineNanoTime());
+  }
+
+  @Test
+  void unreadableBodyIsFullSuccess() throws IOException {
     Source failing =
         new Source() {
           @Override
@@ -252,6 +338,24 @@ class OtlpPartialSuccessTest {
             .build();
 
     assertNull(OtlpPartialSuccess.read(response, Format.PROTOBUF));
+  }
+
+  /** A source that fails the test when read. */
+  private static Source unreadableSource() {
+    return new Source() {
+      @Override
+      public long read(Buffer sink, long byteCount) {
+        throw new AssertionError("the body was read");
+      }
+
+      @Override
+      public Timeout timeout() {
+        return Timeout.NONE;
+      }
+
+      @Override
+      public void close() {}
+    };
   }
 
   /** An {@code Export*ServiceResponse} with the given {@code partial_success}. */
@@ -298,7 +402,10 @@ class OtlpPartialSuccessTest {
 
   /** Pads a protobuf message to {@code size} bytes with an unknown bytes field. */
   private static byte[] padded(byte[] message, int size) {
-    int padding = size - message.length - 4; // tag and a 3-byte length
+    int padding = size - message.length - 1; // the tag
+    while (padding + varint(padding).length > size - message.length - 1) {
+      padding--; // the length prefix takes some of the room
+    }
     byte[] bytes =
         new Buffer()
             .write(message)
@@ -345,7 +452,11 @@ class OtlpPartialSuccessTest {
 
   @Nullable
   private static OtlpPartialSuccess read(byte[] body, Format format) {
-    return OtlpPartialSuccess.read(response(body), format);
+    try {
+      return OtlpPartialSuccess.read(response(body), format);
+    } catch (OtlpResponseTooLargeException e) {
+      throw new AssertionError(e);
+    }
   }
 
   private static Response response(byte[] body, String header, String value) {

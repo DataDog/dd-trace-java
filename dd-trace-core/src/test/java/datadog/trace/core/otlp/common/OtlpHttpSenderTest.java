@@ -4,6 +4,8 @@ import static datadog.trace.core.otlp.common.OtlpPayload.JSON_CONTENT_TYPE;
 import static datadog.trace.core.otlp.common.OtlpPayload.PROTOBUF_CONTENT_TYPE;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.emptyMap;
+import static java.util.Collections.singletonList;
+import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -17,6 +19,8 @@ import datadog.trace.api.config.OtlpConfig.Compression;
 import datadog.trace.common.writer.RemoteApi;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import okhttp3.HttpUrl;
 import okhttp3.MediaType;
@@ -26,6 +30,7 @@ import okhttp3.Response;
 import okhttp3.ResponseBody;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.RecordedRequest;
 import okio.Buffer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -174,7 +179,7 @@ class OtlpHttpSenderTest {
   }
 
   @Test
-  void gzipResponseIsDecompressedByOkHttp() throws Exception {
+  void gzipResponseSentAnywayIsNotDecoded() throws Exception {
     MockResponse gzip =
         new MockResponse()
             .addHeader("Content-Encoding", "gzip")
@@ -187,11 +192,42 @@ class OtlpHttpSenderTest {
     RemoteApi.Response result = sendToServer(gzip);
 
     assertTrue(result.success());
-    assertEquals(2, result.rejected());
+    assertEquals(0, result.rejected());
   }
 
-  /** Sends a JSON payload to a real HTTP server, answering it with the given response. */
-  private static RemoteApi.Response sendToServer(MockResponse mockResponse) throws IOException {
+  @Test
+  void tricklingBodyIsCutOffAtTheReadTimeout() throws Exception {
+    // a byte every 100 ms keeps each read under the 1 s read timeout, for 50 s in all
+    MockResponse trickle =
+        new MockResponse()
+            .setBody(new Buffer().write(new byte[500]))
+            .throttleBody(1, 100, TimeUnit.MILLISECONDS);
+
+    long start = System.nanoTime();
+    RemoteApi.Response result = sendToServer(trickle, emptyMap(), 1_000);
+
+    assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(10));
+    assertTrue(result.success());
+    assertEquals(0, result.rejected());
+  }
+
+  @Test
+  void configuredAcceptEncodingIsReplacedByIdentity() throws Exception {
+    sendToServer(new MockResponse(), singletonMap("Accept-Encoding", "gzip"), 5_000);
+  }
+
+  private static RemoteApi.Response sendToServer(MockResponse mockResponse)
+      throws IOException, InterruptedException {
+    return sendToServer(mockResponse, emptyMap(), 5_000);
+  }
+
+  /**
+   * Sends a JSON payload with the given headers to a real HTTP server, answering it with the given
+   * response, and checks the request asked only for an uncompressed response.
+   */
+  private static RemoteApi.Response sendToServer(
+      MockResponse mockResponse, Map<String, String> headers, int timeoutMillis)
+      throws IOException, InterruptedException {
     try (MockWebServer server = new MockWebServer()) {
       server.enqueue(mockResponse);
       server.start();
@@ -199,11 +235,15 @@ class OtlpHttpSenderTest {
           new OtlpHttpSender(
               server.url("/v1/traces").toString(),
               "/v1/traces",
-              emptyMap(),
-              5_000,
+              headers,
+              timeoutMillis,
               Compression.NONE);
       try {
-        return realSender.send(payload(JSON_CONTENT_TYPE));
+        RemoteApi.Response response = realSender.send(payload(JSON_CONTENT_TYPE));
+        RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
+        assertNotNull(request);
+        assertEquals(singletonList("identity"), request.getHeaders().values("Accept-Encoding"));
+        return response;
       } finally {
         realSender.shutdown();
       }

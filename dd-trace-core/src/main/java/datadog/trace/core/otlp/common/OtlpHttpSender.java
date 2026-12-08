@@ -124,6 +124,9 @@ public final class OtlpHttpSender implements OtlpSender {
 
     // add configured headers to the request
     headers.forEach(requestBuilder::addHeader);
+    // after the configured headers, replacing any Accept-Encoding: stops OkHttp's transparent
+    // gunzip, whose gzip header parsing the body cap doesn't bound
+    requestBuilder.header("Accept-Encoding", "identity");
 
     return requestBuilder.post(new OtlpHttpRequestBody(payload, gzip)).build();
   }

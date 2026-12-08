@@ -1,5 +1,6 @@
 package datadog.trace.core.otlp.common;
 
+import static datadog.trace.common.writer.RemoteApi.Response.failed;
 import static datadog.trace.common.writer.RemoteApi.Response.partialSuccess;
 import static datadog.trace.common.writer.RemoteApi.Response.success;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -16,6 +17,7 @@ import okio.Buffer;
 import okio.BufferedSource;
 import okio.GzipSource;
 import okio.Okio;
+import okio.Timeout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,8 +31,8 @@ import org.slf4j.LoggerFactory;
  * rejectedDataPoints} or {@code rejectedLogRecords}, and {@code errorMessage}.
  *
  * <p>Only rejected items make a partial success: a message alone is an OTLP warning, and a negative
- * count is invalid. Reading never fails an export: an empty, malformed, over-size or undecodable
- * body reads as no partial success, that is a full success.
+ * count is invalid. An empty, malformed or undecodable body reads as no partial success, that is a
+ * full success. Only a body over {@link #MAX_BODY_BYTES} fails the export, as OTLP requires.
  */
 final class OtlpPartialSuccess {
   private static final Logger LOGGER = LoggerFactory.getLogger(OtlpPartialSuccess.class);
@@ -39,14 +41,24 @@ final class OtlpPartialSuccess {
   private static final RatelimitedLogger RATELIMITED_LOGGER =
       new RatelimitedLogger(LOGGER, 5, TimeUnit.MINUTES);
 
+  /** Separate again, so recurring rejections can't hide a discarded response, nor the reverse. */
+  private static final RatelimitedLogger DISCARD_LOGGER =
+      new RatelimitedLogger(LOGGER, 5, TimeUnit.MINUTES);
+
   /** The most {@code error_message} characters logged, {@link #TRUNCATED} included. */
   static final int MAX_MESSAGE_CHARS = 256;
 
   /** Ends a message cut to {@link #MAX_MESSAGE_CHARS}. */
   static final String TRUNCATED = "...";
 
-  /** The most body bytes read, after any decompression; a larger body is ignored. */
-  static final int MAX_BODY_BYTES = 64 * 1024;
+  /**
+   * The most body bytes read, after any decompression: OTLP's recommended default, and the default
+   * limit of a receiver's responses. A larger body fails the export.
+   */
+  static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
+
+  /** The gRPC status a gRPC client reports for an oversized response. */
+  private static final int GRPC_RESOURCE_EXHAUSTED = 8;
 
   private static final int GRPC_HEADER_BYTES = 5;
 
@@ -93,10 +105,25 @@ final class OtlpPartialSuccess {
 
   /**
    * The result of a successful send: a partial success, logged as a rate-limited warning, when the
-   * receiver rejected items, otherwise a full success.
+   * receiver rejected items; a non-retryable failure when the body is over {@link #MAX_BODY_BYTES};
+   * otherwise a full success.
    */
   static RemoteApi.Response successResponse(okhttp3.Response response, Format format) {
-    OtlpPartialSuccess partial = read(response, format);
+    OtlpPartialSuccess partial;
+    try {
+      partial = read(response, format);
+    } catch (OtlpResponseTooLargeException e) {
+      DISCARD_LOGGER.warn(
+          "Discarded the OTLP export response from {}: {}", loggableUrl(response), e.getMessage());
+      if (format == Format.GRPC) {
+        // as a gRPC client reports it, so error.type matches other gRPC exporters
+        return failed(
+            new OtlpGrpcStatusException(
+                GRPC_RESOURCE_EXHAUSTED,
+                "gRPC status " + GRPC_RESOURCE_EXHAUSTED + ": " + e.getMessage()));
+      }
+      return failed(response.code(), e);
+    }
     if (partial == null) {
       return success(response.code());
     }
@@ -177,12 +204,17 @@ final class OtlpPartialSuccess {
   /**
    * Reads the partial success of a successful response, or returns null when nothing was rejected
    * or the body can't be read.
+   *
+   * @throws OtlpResponseTooLargeException when the body is over {@link #MAX_BODY_BYTES}
    */
   @Nullable
-  static OtlpPartialSuccess read(okhttp3.Response response, Format format) {
+  static OtlpPartialSuccess read(okhttp3.Response response, Format format)
+      throws OtlpResponseTooLargeException {
     try {
-      byte[] body = readBody(response);
-      if (body == null || body.length == 0) {
+      // a gRPC body also holds the 5-byte message prefix, and OTLP's limit is on the message
+      long limit = format == Format.GRPC ? MAX_BODY_BYTES + GRPC_HEADER_BYTES : MAX_BODY_BYTES;
+      Buffer body = readBody(response, limit);
+      if (body == null || body.size() == 0) {
         return null;
       }
       switch (format) {
@@ -192,8 +224,10 @@ final class OtlpPartialSuccess {
           byte[] message = grpcMessage(body, response.header("grpc-encoding"));
           return message == null ? null : decodeProtobuf(message);
         default:
-          return decodeProtobuf(body);
+          return decodeProtobuf(body.readByteArray());
       }
+    } catch (OtlpResponseTooLargeException e) {
+      throw e;
     } catch (IOException | RuntimeException e) {
       // not the throwable: Moshi's messages quote the receiver's values, so they get loggable() too
       LOGGER.debug(
@@ -206,31 +240,66 @@ final class OtlpPartialSuccess {
   }
 
   /**
-   * The body, or null when it's compressed or larger than {@link #MAX_BODY_BYTES}. OkHttp already
-   * decompresses gzip when it asked for it, and then drops {@code Content-Encoding}.
+   * The body, or null when it's empty or compressed. The senders ask for {@code Accept-Encoding:
+   * identity}, so a compressed body is one the receiver sent anyway.
+   *
+   * <p>The read gets one overall deadline of the read timeout, or any earlier deadline: the read
+   * timeout alone restarts with every byte, so a receiver trickling bytes could hold the exporting
+   * thread until {@link #MAX_BODY_BYTES}. Past the deadline the read fails, a full success.
+   *
+   * @throws OtlpResponseTooLargeException when it's over {@code limit} bytes
    */
   @Nullable
-  private static byte[] readBody(okhttp3.Response response) throws IOException {
+  private static Buffer readBody(okhttp3.Response response, long limit) throws IOException {
     String encoding = response.header("Content-Encoding");
     if (encoding != null && !"identity".equalsIgnoreCase(encoding.trim())) {
       LOGGER.debug("Ignoring OTLP export response with Content-Encoding {}", encoding);
       return null;
     }
     ResponseBody body = response.body();
-    if (body == null) {
-      return null;
+    if (body == null || body.contentLength() == 0) {
+      return null; // the usual protobuf full success
     }
-    return readCapped(body.source());
+    if (body.contentLength() > limit) {
+      throw new OtlpResponseTooLargeException( // declared too large: don't read it
+          "OTLP export response of " + body.contentLength() + " bytes");
+    }
+    BufferedSource source = body.source();
+    Timeout timeout = source.timeout();
+    boolean hadDeadline = timeout.hasDeadline();
+    long previousDeadline = hadDeadline ? timeout.deadlineNanoTime() : 0;
+    long readTimeoutNanos = timeout.timeoutNanos();
+    if (readTimeoutNanos > 0) {
+      long deadline = System.nanoTime() + readTimeoutNanos;
+      if (!hadDeadline || deadline - previousDeadline < 0) {
+        timeout.deadlineNanoTime(deadline);
+      }
+    }
+    try {
+      return readCapped(source, limit);
+    } finally {
+      // the connection may be reused
+      if (hadDeadline) {
+        timeout.deadlineNanoTime(previousDeadline);
+      } else {
+        timeout.clearDeadline();
+      }
+    }
   }
 
-  /** Reads at most {@link #MAX_BODY_BYTES}, or returns null when the source holds more. */
-  @Nullable
-  private static byte[] readCapped(BufferedSource source) throws IOException {
-    if (source.request(MAX_BODY_BYTES + 1L)) {
-      LOGGER.debug("Ignoring OTLP export response over {} bytes", MAX_BODY_BYTES);
-      return null;
+  /**
+   * Reads the whole source into a buffer of its own.
+   *
+   * @throws OtlpResponseTooLargeException when it holds more than {@code limit} bytes
+   */
+  private static Buffer readCapped(BufferedSource source, long limit) throws IOException {
+    if (source.request(limit + 1)) {
+      throw new OtlpResponseTooLargeException(
+          "OTLP export response over " + MAX_BODY_BYTES + " bytes");
     }
-    return source.getBuffer().readByteArray();
+    Buffer read = new Buffer();
+    source.getBuffer().readAll(read); // moves the segments, without copying
+    return read;
   }
 
   /**
@@ -238,22 +307,17 @@ final class OtlpPartialSuccess {
    * length), decompressed when it's gzip; null when it's compressed some other way.
    */
   @Nullable
-  static byte[] grpcMessage(byte[] body, @Nullable String grpcEncoding) throws IOException {
-    if (body.length < GRPC_HEADER_BYTES) {
+  static byte[] grpcMessage(Buffer body, @Nullable String grpcEncoding) throws IOException {
+    if (body.size() < GRPC_HEADER_BYTES) {
       throw new IOException("Truncated gRPC message header");
     }
-    int flag = body[0];
-    long length =
-        ((body[1] & 0xFFL) << 24)
-            | ((body[2] & 0xFF) << 16)
-            | ((body[3] & 0xFF) << 8)
-            | (body[4] & 0xFF);
-    if (length > body.length - GRPC_HEADER_BYTES) {
+    int flag = body.readByte();
+    long length = body.readInt() & 0xFFFFFFFFL; // unsigned, big-endian
+    if (length > body.size()) {
       throw new IOException("Truncated gRPC message");
     }
-    Buffer message = new Buffer().write(body, GRPC_HEADER_BYTES, (int) length);
     if (flag == 0) {
-      return message.readByteArray();
+      return body.readByteArray(length);
     }
     if (flag != 1) {
       throw new IOException("Invalid gRPC compressed flag " + flag);
@@ -262,8 +326,10 @@ final class OtlpPartialSuccess {
       LOGGER.debug("Ignoring OTLP export response with grpc-encoding {}", grpcEncoding);
       return null;
     }
+    Buffer message = new Buffer();
+    message.write(body, length); // moves the segments, without copying
     try (BufferedSource gunzipped = Okio.buffer(new GzipSource(message))) {
-      return readCapped(gunzipped);
+      return readCapped(gunzipped, MAX_BODY_BYTES).readByteArray();
     }
   }
 
@@ -304,8 +370,8 @@ final class OtlpPartialSuccess {
    * int64}, which proto JSON writes as a string; a number is accepted too.
    */
   @Nullable
-  static OtlpPartialSuccess decodeJson(byte[] bytes) throws IOException {
-    try (JsonReader reader = JsonReader.of(new Buffer().write(bytes))) {
+  static OtlpPartialSuccess decodeJson(Buffer body) throws IOException {
+    try (JsonReader reader = JsonReader.of(body)) {
       long rejected = 0;
       String errorMessage = null;
       reader.beginObject();

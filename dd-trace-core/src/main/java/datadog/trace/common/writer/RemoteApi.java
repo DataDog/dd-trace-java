@@ -160,6 +160,11 @@ public abstract class RemoteApi {
       return new Response(false, status, null, response);
     }
 
+    /** Factory method for a request that got a status, but failed on its response */
+    public static Response failed(final int status, final Throwable exception) {
+      return new Response(false, status, exception, null);
+    }
+
     /** Factory method for a failed communication attempt */
     public static Response failed(final Throwable exception) {
       return new Response(false, null, exception, null);

@@ -264,7 +264,8 @@ final class OtelHealthMetrics extends HealthMetrics {
     }
     String errorType = null;
     String grpcStatus = null;
-    int httpStatus = 0;
+    // kept for a failure on the response too, such as an oversized body
+    int httpStatus = response == null ? 0 : response.status().orElse(0);
     long errorItems = itemCount; // items counted under error.type
     if (error instanceof OtlpGrpcStatusException) {
       grpcStatus = ((OtlpGrpcStatusException) error).statusName();
@@ -274,7 +275,6 @@ final class OtelHealthMetrics extends HealthMetrics {
     } else if (response == null) {
       errorType = ErrorTypes.OTHER;
     } else {
-      httpStatus = response.status().orElse(0);
       if (response.success()) {
         if (exporter.grpc()) {
           grpcStatus = GRPC_OK;

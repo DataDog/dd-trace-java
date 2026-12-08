@@ -230,6 +230,7 @@ class OtlpGrpcSenderTest {
         RecordedRequest request = server.takeRequest(5, SECONDS);
         assertNotNull(request);
         assertEquals(SIGNAL_PATH, request.getPath());
+        assertEquals("identity", request.getHeader("Accept-Encoding"));
         assertEquals(1, server.getRequestCount());
         return response;
       } finally {
