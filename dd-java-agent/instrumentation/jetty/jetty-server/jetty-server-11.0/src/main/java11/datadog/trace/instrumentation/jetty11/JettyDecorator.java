@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.jetty11;
 
+import datadog.context.Context;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTags;
 import datadog.trace.api.gateway.BlockResponseFunction;
@@ -9,6 +10,7 @@ import datadog.trace.bootstrap.instrumentation.api.URIDataAdapter;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator;
 import datadog.trace.instrumentation.jetty.JettyBlockResponseFunction;
+import datadog.trace.instrumentation.jetty.JettyRequestCompletion;
 import jakarta.servlet.ServletException;
 import java.net.InetSocketAddress;
 import org.eclipse.jetty.server.HttpChannel;
@@ -100,6 +102,20 @@ public class JettyDecorator extends HttpServerDecorator<Request, Request, Respon
   @Override
   protected String getRequestHeader(final Request request, String key) {
     return request.getHeader(key);
+  }
+
+  public void finishSpan(HttpChannel channel, Throwable completionFailure) {
+    Context context =
+        JettyRequestCompletion.contextToFinish(channel.getRequest(), completionFailure);
+    if (context == null) {
+      return;
+    }
+    AgentSpan span = AgentSpan.fromContext(context);
+    if (span != null) {
+      onResponse(span, channel);
+      beforeFinish(context);
+      span.finish();
+    }
   }
 
   public void onResponse(AgentSpan span, HttpChannel channel) {

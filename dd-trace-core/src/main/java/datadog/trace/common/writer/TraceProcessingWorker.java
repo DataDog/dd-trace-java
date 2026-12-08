@@ -42,6 +42,8 @@ public class TraceProcessingWorker implements AutoCloseable {
   private final PrioritizationStrategy prioritizationStrategy;
   private final MessagePassingBlockingQueue<Object> primaryQueue;
   private final MessagePassingBlockingQueue<Object> secondaryQueue;
+  private final HealthMetrics healthMetrics;
+
   private final TraceSerializingHandler serializingHandler;
   private final Thread serializerThread;
   private final int capacity;
@@ -65,6 +67,7 @@ public class TraceProcessingWorker implements AutoCloseable {
     this.capacity = capacity;
     this.primaryQueue = createQueue(capacity);
     this.secondaryQueue = createQueue(capacity);
+    this.healthMetrics = healthMetrics;
     this.spanSamplingWorker =
         SpanSamplingWorker.build(
             capacity,
@@ -89,6 +92,8 @@ public class TraceProcessingWorker implements AutoCloseable {
   public void start() {
     this.serializerThread.start();
     this.spanSamplingWorker.start();
+    // the queue's real capacity: it rounds the requested one up to a power of two
+    healthMetrics.onProcessorQueueStart(primaryQueue.capacity());
   }
 
   public boolean flush(long timeout, TimeUnit timeUnit) {
@@ -120,6 +125,7 @@ public class TraceProcessingWorker implements AutoCloseable {
 
   @Override
   public void close() {
+    healthMetrics.onProcessorQueueStop();
     spanSamplingWorker.close();
     serializerThread.interrupt();
     try {
@@ -234,13 +240,25 @@ public class TraceProcessingWorker implements AutoCloseable {
       }
     }
 
+    /**
+     * Counts a primary-queue trace as processed by the span processor, then handles it. Secondary
+     * queue traces are not counted: they are sampled out and kept only for client-side stats.
+     */
+    @SuppressWarnings("unchecked")
+    private void onPrimaryEvent(Object event) {
+      if (event instanceof List) {
+        healthMetrics.onProcessorSpans(((List<DDSpan>) event).size(), null);
+      }
+      onEvent(event);
+    }
+
     protected void consumeFromPrimaryQueue() throws InterruptedException {
       Object event = primaryQueue.poll(100, MILLISECONDS);
       if (null != event) {
         // there's a high priority trace, consume it,
         // and then drain whatever's in the queue
-        onEvent(event);
-        consumeBatch(primaryQueue);
+        onPrimaryEvent(event);
+        primaryQueue.drain(this::onPrimaryEvent, primaryQueue.size());
       }
     }
 
