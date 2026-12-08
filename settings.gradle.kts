@@ -31,7 +31,6 @@ pluginManagement {
       }
     }
   }
-  includeBuild("build-logic")
 }
 
 plugins {
@@ -102,6 +101,9 @@ if (isCI.isPresent) {
 }
 
 rootProject.name = "dd-trace-java"
+
+// Include build-logic after settings plugin resolution so it inherits the root build cache.
+includeBuild("build-logic")
 
 // external apis
 include(
@@ -692,6 +694,8 @@ include(
   ":dd-java-agent:instrumentation:undertow:undertow-common",
   ":dd-java-agent:instrumentation:valkey-java-5.3",
   ":dd-java-agent:instrumentation:velocity-1.5",
+  ":dd-java-agent:instrumentation:vertx:vertx-grpcio:vertx-grpcio-client-5.0",
+  ":dd-java-agent:instrumentation:vertx:vertx-grpcio:vertx-grpcio-server-5.0",
   ":dd-java-agent:instrumentation:vertx:vertx-mysql-client:vertx-mysql-client-3.9",
   ":dd-java-agent:instrumentation:vertx:vertx-mysql-client:vertx-mysql-client-4.0",
   ":dd-java-agent:instrumentation:vertx:vertx-mysql-client:vertx-mysql-client-4.4.2",
@@ -706,6 +710,7 @@ include(
   ":dd-java-agent:instrumentation:vertx:vertx-web:vertx-web-3.9",
   ":dd-java-agent:instrumentation:vertx:vertx-web:vertx-web-4.0",
   ":dd-java-agent:instrumentation:vertx:vertx-web:vertx-web-5.0",
+  ":dd-java-agent:instrumentation:vertx:vertx-web:vertx-web-common",
   ":dd-java-agent:instrumentation:weaver-0.9",
   ":dd-java-agent:instrumentation:websocket:jakarta-websocket-2.0",
   ":dd-java-agent:instrumentation:websocket:javax-websocket-1.0",

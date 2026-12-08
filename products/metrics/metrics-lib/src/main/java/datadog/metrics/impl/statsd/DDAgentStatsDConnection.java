@@ -46,6 +46,7 @@ final class DDAgentStatsDConnection implements StatsDClientErrorHandler {
   volatile Integer port;
   private final String namedPipe;
   private final boolean useAggregation;
+  private final boolean redactEndpoint;
 
   private final AtomicInteger clientCount = new AtomicInteger(0);
   private final AtomicInteger errorCount = new AtomicInteger(0);
@@ -60,13 +61,18 @@ final class DDAgentStatsDConnection implements StatsDClientErrorHandler {
     this.port = port;
     this.namedPipe = namedPipe;
     this.useAggregation = useAggregation;
+    this.redactEndpoint = namedPipe == null && Config.get().isDogStatsDUrlHost(host);
   }
 
   @Override
   public void handle(final Exception e) {
     errorCount.incrementAndGet();
     String message = e.getClass().getSimpleName() + " in StatsD client - " + statsDAddress();
-    ioLogger.error(message, e);
+    if (redactEndpoint) {
+      ioLogger.error(message);
+    } else {
+      ioLogger.error(message, e);
+    }
   }
 
   /**
@@ -198,7 +204,7 @@ final class DDAgentStatsDConnection implements StatsDClientErrorHandler {
                 "Unable to create StatsD client - {} - Will keep retrying, at least every {} seconds: {}",
                 statsDAddress(),
                 MAX_RETRY_DELAY,
-                e.getMessage());
+                errorMessageForLogging(e));
             warned = true;
           } else if (delaySeconds >= MAX_RETRY_DELAY) {
             // keep a lasting failure visible without debug logs
@@ -208,7 +214,7 @@ final class DDAgentStatsDConnection implements StatsDClientErrorHandler {
                     statsDAddress(),
                     failedAttempts,
                     MAX_RETRY_DELAY,
-                    e.getMessage());
+                    errorMessageForLogging(e));
           }
           if (!warned && log.isDebugEnabled()) {
             log.debug(
@@ -217,7 +223,12 @@ final class DDAgentStatsDConnection implements StatsDClientErrorHandler {
           // no jitter, so the delay stays within MAX_RETRY_DELAY
           AgentTaskScheduler.get().schedule(ConnectTask.INSTANCE, this, delaySeconds, SECONDS);
         } catch (Throwable t) {
-          if (log.isDebugEnabled()) {
+          if (redactEndpoint) {
+            log.warn(
+                "Unable to create StatsD client - {} - Will not retry: {}",
+                statsDAddress(),
+                errorMessageForLogging(t));
+          } else if (log.isDebugEnabled()) {
             // Display full stack traces on debug logs
             log.warn("Unable to create StatsD client - {} - Will not retry", statsDAddress(), t);
           } else {
@@ -312,7 +323,8 @@ final class DDAgentStatsDConnection implements StatsDClientErrorHandler {
         try {
           statsd.close();
         } catch (final Exception e) {
-          log.debug("Problem closing StatsD client - {}", statsDAddress(), e);
+          log.debug(
+              "Problem closing StatsD client - {}", statsDAddress(), redactEndpoint ? null : e);
         } finally {
           statsd = NO_OP;
         }
@@ -330,7 +342,8 @@ final class DDAgentStatsDConnection implements StatsDClientErrorHandler {
         try {
           statsd.close();
         } catch (final Exception e) {
-          log.debug("Problem closing StatsD client - {}", statsDAddress(), e);
+          log.debug(
+              "Problem closing StatsD client - {}", statsDAddress(), redactEndpoint ? null : e);
         } finally {
           statsd = NO_OP;
         }
@@ -338,7 +351,15 @@ final class DDAgentStatsDConnection implements StatsDClientErrorHandler {
     }
   }
 
+  /** Omits exception messages, which may include the sensitive endpoint. */
+  private String errorMessageForLogging(Throwable error) {
+    return redactEndpoint ? error.getClass().getName() : error.getMessage();
+  }
+
   private String statsDAddress() {
+    if (redactEndpoint) {
+      return "<hidden>";
+    }
     if (namedPipe != null) {
       return namedPipe;
     }
