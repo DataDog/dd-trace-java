@@ -31,8 +31,8 @@ escapes, and it's real.
   to answer exactly this (e.g. its Javadoc says run with a GC profiler to confirm
   scalar-replacement) and that benchmark has been run, treat the question as answered — list it
   under Correctly suppressed / Checked, no issue instead of asking the reader to re-verify.
-- **J16 — "Optimizing" a short-lived object defeats Escape Analysis** *(refines #7, J1)*. Three
-  changes that look harmless make escape analysis keep an object it would otherwise have removed.
+- **J16 — "Optimizing" a short-lived object defeats Escape Analysis** *(refines #7, J1)*. Two
+  changes that look like wins make escape analysis keep an object it would otherwise have removed.
   Judge by the returned object's expected lifetime: these apply only to short-lived objects the
   caller drops within the loop or call (iterators, cursors, small result holders, lambdas).
   Sharing a long-lived object, or one that escapes anyway (stored, returned up the stack, kept), is
@@ -51,15 +51,6 @@ escapes, and it's real.
     Fix: give the class its own iterator, `forEach` and `isEmpty`, so their calls see one class.
     Mixing list classes at one call site (`emptyList`/`singletonList`/`ArrayList`) does the same
     to the caller's own sites, even unpolluted.
-  - *Declaring a field ahead of the one a short-lived object reads:* a new field, even an unused
-    `int` or `Object`, declared before a hot field moves that field out of the first slot after the
-    object header. `Hashtable.D1`/`D2` hit this in #13649: one added field moved `buckets` from
-    offset 12 to 16, and C2 stopped scalar-replacing the `TableCursor` that `cursor()` loops create.
-    That cost 24 B/op and about half the throughput, with the cursor code and the inline trees
-    unchanged. Any field in that slot did the same, so the trigger is the offset, not the field; the
-    JIT-level cause wasn't pinned down (that needs a debug JVM). Fix: keep the hot field first, for
-    example by moving the new state into another object (the growth limit went into
-    `SizeManager`), and pin the order with a JOL layout test (`HashtableLayoutTest`).
   - *Evidence to cite:* `EscapeShapeBenchmark` (internal-api JMH, `datadog.trace.util.escape`)
     measures these shapes across JDKs, in bytes per op on JDK 8 / 17 / 25: `singleSite` and
     `flagOnOneAllocation` 0 / 0 / 0, `mergeWithStatic` (the shared sentinel) 8 / 8 / 8,
@@ -72,9 +63,7 @@ escapes, and it's real.
 
   **flag-as-measure** ("may keep an object escape analysis would remove; verify with `-prof gc`,
   and with the shared profile polluted first by walking several other list classes before the trial,
-  as `BenchmarkUtils.warmUpHashDispatch` does for hashing"; for a field added to a class whose
-  short-lived objects read it, "compare the iterating benchmark's B/op before and after, and check
-  the layout with JOL") — SEV-2/3.
+  as `BenchmarkUtils.warmUpHashDispatch` does for hashing") — SEV-2/3.
 - **J4 — GC pressure → *tail* latency** *(refines #1)*. Hot-path allocation → more GC → STW pauses
   → app **tail** latency, not just throughput (the tracer shares the app heap). ZGC has short
   pauses but isn't common — assume G1/Parallel. flag-as-measure ("may raise tail latency; verify
