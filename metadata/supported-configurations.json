@@ -5436,6 +5436,14 @@
         "aliases": []
       }
     ],
+    "DD_TRACE_AWS_SERVICE_REPRESENTATION_ENABLED": [
+      {
+        "version": "B",
+        "type": "boolean",
+        "default": "true",
+        "aliases": []
+      }
+    ],
     "DD_TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED": [
       {
         "version": "A",
@@ -11778,6 +11786,22 @@
         "type": "boolean",
         "default": "true",
         "aliases": ["DD_TRACE_INTEGRATION_VERTX_ENABLED", "DD_INTEGRATION_VERTX_ENABLED"]
+      }
+    ],
+    "DD_TRACE_VERTX_GRPCIO_CLIENT_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_VERTX_GRPCIO_CLIENT_ENABLED", "DD_INTEGRATION_VERTX_GRPCIO_CLIENT_ENABLED"]
+      }
+    ],
+    "DD_TRACE_VERTX_GRPCIO_SERVER_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_VERTX_GRPCIO_SERVER_ENABLED", "DD_INTEGRATION_VERTX_GRPCIO_SERVER_ENABLED"]
       }
     ],
     "DD_TRACE_VERTX_REDIS_CLIENT_ANALYTICS_ENABLED": [

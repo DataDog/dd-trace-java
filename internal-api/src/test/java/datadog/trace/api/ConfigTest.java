@@ -155,6 +155,7 @@ import static datadog.trace.api.config.TracerConfig.SPAN_TAGS;
 import static datadog.trace.api.config.TracerConfig.SPLIT_BY_TAGS;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PORT;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_URL;
+import static datadog.trace.api.config.TracerConfig.TRACE_AWS_SERVICE_REPRESENTATION_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_BYTES;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_ITEMS;
 import static datadog.trace.api.config.TracerConfig.TRACE_CLOUD_REQUEST_PAYLOAD_TAGGING;
@@ -238,6 +239,14 @@ import org.tabletest.junit.TableTest;
 
 @ExtendWith(WithConfigExtension.class)
 class ConfigTest {
+  @Test
+  void awsServiceRepresentationDefaultsOnAndCanBeDisabled() {
+    Properties properties = new Properties();
+    assertTrue(Config.get(properties).isAwsServiceRepresentationEnabled());
+    properties.setProperty(TRACE_AWS_SERVICE_REPRESENTATION_ENABLED, "false");
+    assertFalse(Config.get(properties).isAwsServiceRepresentationEnabled());
+  }
+
   private static final String PREFIX = "dd.";
   private static final String DD_API_KEY_ENV = "DD_API_KEY";
   private static final String DD_SERVICE_NAME_ENV = "DD_SERVICE_NAME";
