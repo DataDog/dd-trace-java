@@ -320,8 +320,9 @@ public final class QueryParameters {
     if (value instanceof String) {
       return cut((String) value);
     }
-    if (value instanceof CharSequence) {
-      // A mutable text, like a StringBuilder: copy only the part that can be reported
+    if (value instanceof StringBuilder || value instanceof StringBuffer) {
+      // A mutable text: copy only the part that can be reported. Other texts are converted once
+      // below, since some, like a Groovy GString, render their whole content on each charAt
       return prefix((CharSequence) value);
     }
     if (isLongNumber(value)) {

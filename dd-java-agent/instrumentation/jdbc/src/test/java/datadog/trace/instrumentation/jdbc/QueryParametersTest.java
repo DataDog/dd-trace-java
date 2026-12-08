@@ -35,45 +35,45 @@ class QueryParametersTest {
     }
   }
 
-  /** A long text that counts how much of it is read. */
-  static final class CountingText implements CharSequence {
-    final int length = 100_000;
-    int conversions;
-    int charsRead;
+  /** A long text rendered in full on each read, like a Groovy GString. */
+  static final class RenderingText implements CharSequence {
+    int renders;
+
+    private String render() {
+      renders++;
+      return new String(new char[2000]);
+    }
 
     @Override
     public int length() {
-      return length;
+      return render().length();
     }
 
     @Override
     public char charAt(int index) {
-      charsRead++;
-      return 'x';
+      return render().charAt(index);
     }
 
     @Override
     public CharSequence subSequence(int start, int end) {
-      throw new UnsupportedOperationException();
+      return render().subSequence(start, end);
     }
 
     @Override
     public String toString() {
-      conversions++;
-      return new String(new char[length]);
+      return render();
     }
   }
 
-  // Copying a whole mutable text costs far more than the part that can be reported.
+  // Reading such a text character by character renders it once per character.
   @Test
-  void mutableTextsAreReadOnlyUpToTheLimit() {
+  void textsRenderedOnEachReadAreRenderedOnce() {
     QueryParameters queryParameters = new QueryParameters();
-    CountingText text = new CountingText();
+    RenderingText text = new RenderingText();
 
     queryParameters.bind(1, "setObject", text);
 
-    assertEquals(0, text.conversions);
-    assertTrue(text.charsRead <= QueryParameters.MAX_VALUE_LENGTH + 1);
+    assertEquals(1, text.renders);
   }
 
   // Writing out the digits of a huge number costs far more than the part that can be reported.
