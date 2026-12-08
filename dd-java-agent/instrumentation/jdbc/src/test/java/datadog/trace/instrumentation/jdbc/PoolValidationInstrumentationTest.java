@@ -1,9 +1,12 @@
 package datadog.trace.instrumentation.jdbc;
 
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace;
+import static net.bytebuddy.matcher.ElementMatchers.named;
+import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import com.mchange.v2.c3p0.ComboPooledDataSource;
 import com.mchange.v2.c3p0.ConnectionTester;
@@ -12,6 +15,7 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.core.DDSpan;
+import java.lang.reflect.Modifier;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
@@ -19,6 +23,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
+import net.bytebuddy.ByteBuddy;
+import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
+import net.bytebuddy.implementation.MethodDelegation;
+import net.bytebuddy.implementation.bind.annotation.Argument;
 import org.apache.commons.dbcp2.BasicDataSource;
 import org.apache.tomcat.jdbc.pool.Validator;
 import org.junit.jupiter.api.BeforeAll;
@@ -201,14 +209,41 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
   }
 
   /**
-   * An application subclass of c3p0's default tester: c3p0's own {@code connectionTesterIsDefault}
-   * flag is still true for it, but it runs application code.
+   * The name of an application subclass of c3p0's default tester: c3p0's own {@code
+   * connectionTesterIsDefault} flag is still true for it, but it runs application code. c3p0
+   * 0.9.5.5 made the default tester final, so the subclass is generated where it can exist, and the
+   * case is skipped where it can't.
    */
-  public static final class CustomDefaultSubclassTester extends DefaultConnectionTester {
-    @Override
-    public int activeCheckConnection(
-        Connection connection, String preferredTestQuery, Throwable[] rootCauseOutParamHolder) {
-      return customCheck(connection) ? CONNECTION_IS_OKAY : CONNECTION_IS_INVALID;
+  private static synchronized String defaultSubclassTesterName() {
+    assumeFalse(
+        Modifier.isFinal(DefaultConnectionTester.class.getModifiers()),
+        "this c3p0's default tester is final, so an application can't subclass it");
+    if (defaultSubclassTester == null) {
+      defaultSubclassTester =
+          new ByteBuddy()
+              .subclass(DefaultConnectionTester.class)
+              .name(PoolValidationInstrumentationTest.class.getName() + "$DefaultSubclassTester")
+              .method(
+                  named("activeCheckConnection")
+                      .and(takesArguments(Connection.class, String.class, Throwable[].class)))
+              .intercept(MethodDelegation.to(CustomCheckDelegate.class))
+              .make()
+              .load(
+                  PoolValidationInstrumentationTest.class.getClassLoader(),
+                  ClassLoadingStrategy.Default.INJECTION)
+              .getLoaded();
+    }
+    return defaultSubclassTester.getName();
+  }
+
+  private static Class<?> defaultSubclassTester;
+
+  /** What the generated default-tester subclass runs in place of c3p0's check. */
+  public static final class CustomCheckDelegate {
+    public static int activeCheckConnection(@Argument(0) Connection connection) {
+      return customCheck(connection)
+          ? ConnectionTester.CONNECTION_IS_OKAY
+          : ConnectionTester.CONNECTION_IS_INVALID;
     }
   }
 
@@ -222,13 +257,12 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
         return new Pool(tomcat, tomcat::close);
       case "c3p0":
       case "c3p0-default-subclass":
+        String testerName =
+            pool.equals("c3p0") ? CustomC3p0Tester.class.getName() : defaultSubclassTesterName();
         ComboPooledDataSource c3p0 = new ComboPooledDataSource();
         c3p0.setDriverClass("org.h2.Driver");
         c3p0.setJdbcUrl(URL);
-        c3p0.setConnectionTesterClassName(
-            pool.equals("c3p0")
-                ? CustomC3p0Tester.class.getName()
-                : CustomDefaultSubclassTester.class.getName());
+        c3p0.setConnectionTesterClassName(testerName);
         c3p0.setTestConnectionOnCheckout(true);
         c3p0.setMinPoolSize(1);
         c3p0.setInitialPoolSize(1);
