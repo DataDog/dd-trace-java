@@ -19,6 +19,7 @@ import java.sql.Struct;
 import java.sql.Time;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -29,6 +30,7 @@ import java.util.Calendar;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * The values bound to one prepared or callable statement, put on the database span when the
@@ -398,8 +400,7 @@ public final class QueryParameters {
   }
 
   private static boolean isImmutable(Object value) {
-    return value instanceof String
-        || value instanceof Integer
+    return value instanceof Integer
         || value instanceof Long
         || value instanceof Short
         || value instanceof Byte
@@ -413,7 +414,9 @@ public final class QueryParameters {
         || value instanceof LocalTime
         || value instanceof LocalDateTime
         || value instanceof OffsetTime
-        || value instanceof OffsetDateTime;
+        || value instanceof OffsetDateTime
+        || value instanceof Instant
+        || value instanceof UUID;
   }
 
   /** Returns {@code null} when the value can't be turned into a string. */
