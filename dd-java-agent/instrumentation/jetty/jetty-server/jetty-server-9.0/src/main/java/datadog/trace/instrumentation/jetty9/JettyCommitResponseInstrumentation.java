@@ -65,6 +65,7 @@ public final class JettyCommitResponseInstrumentation extends InstrumenterModule
       packageName + ".RequestURIDataAdapter",
       "datadog.trace.instrumentation.jetty.JettyBlockResponseFunction",
       "datadog.trace.instrumentation.jetty.JettyBlockingHelper",
+      "datadog.trace.instrumentation.jetty.JettyRequestCompletion",
     };
   }
 

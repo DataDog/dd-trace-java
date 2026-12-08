@@ -1,8 +1,10 @@
 package datadog.trace.civisibility.ci;
 
 import static datadog.trace.api.git.GitUtils.filterSensitiveInfo;
+import static datadog.trace.api.git.GitUtils.isPullRequestMergeRef;
 import static datadog.trace.api.git.GitUtils.isTagReference;
 import static datadog.trace.api.git.GitUtils.normalizeBranch;
+import static datadog.trace.api.git.GitUtils.normalizeFullCommitSha;
 import static datadog.trace.api.git.GitUtils.normalizeTag;
 import static datadog.trace.civisibility.utils.FileUtils.expandTilde;
 
@@ -73,6 +75,13 @@ class GithubActionsInfo implements CIProviderInfo {
     this.environment = environment;
     this.diagnosticsDir = diagnosticsDir;
     this.diagnosticsDirCached = diagnosticsDirCached;
+  }
+
+  @Override
+  public String getMergeCommitSha() {
+    return isPullRequestMergeRef(environment.get(GHACTIONS_REF))
+        ? normalizeFullCommitSha(environment.get(GHACTIONS_SHA))
+        : null;
   }
 
   @Override
@@ -204,25 +213,25 @@ class GithubActionsInfo implements CIProviderInfo {
       return null;
     }
 
-    return String.format("%s/%s.git", host, repo);
+    return Strings.format("%s/%s.git", host, repo);
   }
 
   private String buildPipelineUrl(
       final String host, final String repo, final String pipelineId, final String retry) {
     if (retry != null && !retry.isEmpty()) {
-      return String.format("%s/%s/actions/runs/%s/attempts/%s", host, repo, pipelineId, retry);
+      return Strings.format("%s/%s/actions/runs/%s/attempts/%s", host, repo, pipelineId, retry);
     } else {
-      return String.format("%s/%s/actions/runs/%s", host, repo, pipelineId);
+      return Strings.format("%s/%s/actions/runs/%s", host, repo, pipelineId);
     }
   }
 
   private String buildJobUrl(final String host, final String repo, final String commit) {
-    return String.format("%s/%s/commit/%s/checks", host, repo, commit);
+    return Strings.format("%s/%s/commit/%s/checks", host, repo, commit);
   }
 
   private String buildJobUrlWithNumericId(
       final String host, final String repo, final String pipelineId, final String jobId) {
-    return String.format("%s/%s/actions/runs/%s/job/%s", host, repo, pipelineId, jobId);
+    return Strings.format("%s/%s/actions/runs/%s/job/%s", host, repo, pipelineId, jobId);
   }
 
   /**

@@ -304,7 +304,9 @@ class DDAgentWriterCombinedTest extends DDCoreJavaSpecification {
     }
     writer.flush();
 
-    verify(discovery, times(2)).getTraceEndpoint();
+    // twice to pick the mapper, and once more when the buffer overflows: the dispatcher
+    // rechecks the protocol before the trace that started the next payload
+    verify(discovery, times(3)).getTraceEndpoint();
     verify(api, times(1))
         .sendSerializedTraces(
             argThat(payload -> payload != null && payload.traceCount() == maxedPayloadTraceCount));
@@ -339,6 +341,7 @@ class DDAgentWriterCombinedTest extends DDCoreJavaSpecification {
     verify(healthMetrics, times(1)).onFailedPublish(anyInt(), anyInt());
     verify(healthMetrics, times(1)).onFlush(any(Boolean.class));
     verify(healthMetrics, times(1)).onShutdown(any(Boolean.class));
+    verify(healthMetrics, times(1)).onProcessorQueueStop();
     verify(healthMetrics, times(1)).close();
     verifyNoMoreInteractions(healthMetrics, api, discovery);
 

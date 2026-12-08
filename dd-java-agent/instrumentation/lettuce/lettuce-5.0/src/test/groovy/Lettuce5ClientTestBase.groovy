@@ -1,4 +1,5 @@
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
+import static java.util.concurrent.TimeUnit.SECONDS
 
 import com.redis.testcontainers.RedisContainer
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
@@ -33,18 +34,51 @@ abstract class Lettuce5ClientTestBase extends VersionedNamingTestBase {
   String dbUriNonExistent
   String embeddedDbUri
 
+  // One server and one client per spec: starting a container per test cost ~2s each, and each
+  // client shutdown waits a 1s quiet period. A server-stopping test discards the fixture
+  // so the next test can start Redis and create a client for its new port.
+  @Shared
   RedisContainer redisServer = new RedisContainer(
   DockerImageName.parse(System.getProperty("test.redis.image"))
   .asCompatibleSubstituteFor("redis"))
   .waitingFor(Wait.forListeningPort())
 
+  @Shared
   RedisClient redisClient
+
   StatefulRedisConnection connection
   RedisReactiveCommands<String, ?> reactiveCommands
   RedisAsyncCommands<String, ?> asyncCommands
   RedisCommands<String, ?> syncCommands
 
+  private boolean restartRedisServer
+
+  def cleanupSpec() {
+    try {
+      shutdownRedisClient()
+    } finally {
+      redisServer.stop()
+    }
+  }
+
+  private void shutdownRedisClient() {
+    if (redisClient != null) {
+      try {
+        // Lettuce 5.1 needs its executor alive to deliver pending channel-close notifications.
+        redisClient.shutdownAsync(1, 10, SECONDS).get(15, SECONDS)
+      } finally {
+        redisClient = null
+      }
+    }
+  }
+
+  /** Marks the current test as stopping the shared server so cleanup discards the fixture. */
+  protected void redisServerStopsDuringTest() {
+    restartRedisServer = true
+  }
+
   def setup() {
+    // Testcontainers returns immediately if the shared container is already started.
     redisServer.start()
     println "Using redis: $redisServer.redisURI"
 
@@ -55,8 +89,10 @@ abstract class Lettuce5ClientTestBase extends VersionedNamingTestBase {
     dbUriNonExistent = "redis://" + dbAddrNonExistent
     embeddedDbUri = "redis://" + dbAddr
 
-    redisClient = RedisClient.create(embeddedDbUri)
-    redisClient.setOptions(CLIENT_OPTIONS)
+    if (redisClient == null) {
+      redisClient = RedisClient.create(embeddedDbUri)
+      redisClient.setOptions(CLIENT_OPTIONS)
+    }
 
     runUnderTrace("setup") {
       new PollingConditions(delay: 3, timeout: 15).eventually {
@@ -66,6 +102,8 @@ abstract class Lettuce5ClientTestBase extends VersionedNamingTestBase {
       asyncCommands = connection.async()
       syncCommands = connection.sync()
 
+      // The server is shared by the spec, so drop keys written by earlier tests.
+      syncCommands.flushall()
       syncCommands.set("TESTKEY", "TESTVAL")
       syncCommands.hmset("TESTHM", testHashMap)
     }
@@ -75,14 +113,17 @@ abstract class Lettuce5ClientTestBase extends VersionedNamingTestBase {
   }
 
   def cleanup() {
-    connection.close()
-
     try {
-      redisClient.shutdown(5, 10, TimeUnit.SECONDS)
-    } catch (Throwable ignored) {
-      // No-op.
+      connection?.close()
+    } finally {
+      if (restartRedisServer) {
+        // The new server gets a new mapped port, so the client must be recreated too.
+        try {
+          shutdownRedisClient()
+        } finally {
+          redisServer.stop()
+        }
+      }
     }
-
-    redisServer.stop()
   }
 }
