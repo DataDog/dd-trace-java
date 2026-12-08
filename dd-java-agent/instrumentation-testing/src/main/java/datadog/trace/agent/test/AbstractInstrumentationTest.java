@@ -58,9 +58,8 @@ import org.opentest4j.AssertionFailedError;
 /**
  * Base class for instrumentation tests using JUnit Jupiter.
  *
- * <p>It is still early development, and the overall API might change to leverage its extension
- * model. The current implementation is inspired and kept close to its Groovy / Spock counterpart,
- * the {@code InstrumentationSpecification}.
+ * <p>The base class is limited to APM tracing capabilities on purpose. Any other product-related
+ * testing must extends this class, or better, use composition-based JUnit extension mechanism.
  *
  * <ul>
  *   <li>{@code @BeforeAll}: Installs the agent and creates a shared tracer
