@@ -11,9 +11,12 @@ import java.sql.JDBCType;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** What {@link QueryParameters} puts on the span for the values bound to a statement. */
 class QueryParametersSpanTest extends AbstractInstrumentationTest {
@@ -77,6 +80,43 @@ class QueryParametersSpanTest extends AbstractInstrumentationTest {
 
     assertEquals(repeat('a', 1024), tags.get(VALUE + 0));
     assertEquals(true, tags.get(TRUNCATED));
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {512, 513})
+  void cutsLongBinaryValues(int length) {
+    // two hex digits per byte: 512 bytes fit in the value length limit
+    byte[] bytes = new byte[length];
+    Arrays.fill(bytes, (byte) 0xAB);
+    QueryParameters queryParameters = new QueryParameters();
+    queryParameters.bind(1, "setBytes", bytes);
+
+    Map<String, Object> tags = applied(queryParameters);
+
+    assertEquals(String.join("", Collections.nCopies(512, "AB")), tags.get(VALUE + 0));
+    assertEquals(length > 512 ? true : null, tags.get(TRUNCATED));
+  }
+
+  /** A value that can't be turned into a string. */
+  static final class FailingValue {
+    @Override
+    public String toString() {
+      throw new IllegalStateException();
+    }
+  }
+
+  @Test
+  void leavesOutValuesThatCannotBeTurnedIntoStrings() {
+    QueryParameters queryParameters = new QueryParameters();
+    queryParameters.bind(1, "setObject", new FailingValue());
+    queryParameters.bind(2, "setInt", 2);
+
+    Map<String, Object> expected = new TreeMap<>();
+    expected.put(TYPE + 0, "JAVA_OBJECT");
+    expected.put(VALUE + 1, "2");
+    expected.put(TYPE + 1, "INTEGER");
+    expected.put(TRUNCATED, true);
+    assertEquals(expected, applied(queryParameters));
   }
 
   @Test
@@ -153,6 +193,36 @@ class QueryParametersSpanTest extends AbstractInstrumentationTest {
     Map<String, Object> expected = new TreeMap<>();
     expected.put(VALUE + 0, "7");
     expected.put(TYPE + 0, "BIGINT");
+    expected.put(TRUNCATED, true);
+    assertEquals(expected, applied(queryParameters));
+  }
+
+  @Test
+  void bindingByNameAfterPositionLeavesThePositionsOut() {
+    QueryParameters queryParameters = new QueryParameters();
+    queryParameters.bind(1, "setLong", 7L);
+    queryParameters.bind("order_id", "setLong", 48213L);
+
+    Map<String, Object> expected = new TreeMap<>();
+    expected.put(VALUE + "order_id", "48213");
+    expected.put(TYPE + "order_id", "BIGINT");
+    expected.put(TRUNCATED, true);
+    assertEquals(expected, applied(queryParameters));
+  }
+
+  @Test
+  void namesThatMayBeTheSameParameterLeaveTheEarlierValueOut() {
+    // drivers may ignore the case or the prefix of a name
+    QueryParameters queryParameters = new QueryParameters();
+    queryParameters.bind("ORDER_ID", "setLong", 1L);
+    queryParameters.bind("status", "setString", "NEW");
+    queryParameters.bind("@order_id", "setLong", 2L);
+
+    Map<String, Object> expected = new TreeMap<>();
+    expected.put(VALUE + "status", "NEW");
+    expected.put(TYPE + "status", "VARCHAR");
+    expected.put(VALUE + "@order_id", "2");
+    expected.put(TYPE + "@order_id", "BIGINT");
     expected.put(TRUNCATED, true);
     assertEquals(expected, applied(queryParameters));
   }
