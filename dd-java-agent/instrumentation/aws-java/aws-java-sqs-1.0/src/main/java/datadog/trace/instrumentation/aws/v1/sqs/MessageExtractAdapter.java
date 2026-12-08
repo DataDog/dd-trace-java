@@ -37,14 +37,16 @@ public final class MessageExtractAdapter implements AgentPropagation.ContextVisi
     Map<String, MessageAttributeValue> messageAttributes = carrier.getMessageAttributes();
     if (messageAttributes.containsKey("_datadog")) {
       MessageAttributeValue datadog = messageAttributes.get("_datadog");
+      // Only the body fallback below needs to know whether the attribute has a pathway context
       boolean hasPathwayContext = false;
       if ("String".equals(datadog.getDataType())) {
         String value = datadog.getStringValue();
-        hasPathwayContext = value != null && value.contains(PROPAGATION_KEY_BASE64);
+        hasPathwayContext =
+            shouldExtractContextFromBody && value != null && value.contains(PROPAGATION_KEY_BASE64);
         DatadogAttributeParser.forEachProperty(classifier, value);
       } else if ("Binary".equals(datadog.getDataType())) {
         ByteBuffer value = datadog.getBinaryValue();
-        if (value != null) {
+        if (shouldExtractContextFromBody && value != null) {
           ByteBuffer duplicate = value.duplicate();
           hasPathwayContext =
               StandardCharsets.UTF_8.decode(duplicate).toString().contains(PROPAGATION_KEY_BASE64);
