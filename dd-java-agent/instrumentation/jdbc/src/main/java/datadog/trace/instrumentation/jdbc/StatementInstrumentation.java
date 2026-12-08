@@ -3,17 +3,19 @@ package datadog.trace.instrumentation.jdbc;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static datadog.trace.api.KnownTags.DD_DBM_TRACE_INJECTED;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
+import static datadog.trace.instrumentation.jdbc.JDBCDecorator.CAPTURE_QUERY_PARAMETERS;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DATABASE_QUERY;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DECORATE;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.INJECT_COMMENT;
-import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
+import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import com.google.auto.service.AutoService;
 import datadog.appsec.api.blocking.BlockingException;
@@ -29,8 +31,10 @@ import datadog.trace.bootstrap.instrumentation.dbm.SQLCommenter;
 import datadog.trace.bootstrap.instrumentation.jdbc.DBInfo;
 import datadog.trace.bootstrap.instrumentation.jdbc.JDBCConnectionContext;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.HashMap;
 import java.util.Map;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.type.TypeDescription;
@@ -58,7 +62,10 @@ public final class StatementInstrumentation extends InstrumenterModule.Tracing
 
   @Override
   public Map<String, String> contextStore() {
-    return singletonMap("java.sql.Connection", JDBCConnectionContext.class.getName());
+    Map<String, String> contextStore = new HashMap<>(4);
+    contextStore.put("java.sql.Connection", JDBCConnectionContext.class.getName());
+    contextStore.put("java.sql.PreparedStatement", QueryParameters.class.getName());
+    return contextStore;
   }
 
   @Override
@@ -66,6 +73,14 @@ public final class StatementInstrumentation extends InstrumenterModule.Tracing
     transformer.applyAdvice(
         nameStartsWith("execute").and(takesArgument(0, String.class)).and(isPublic()),
         StatementInstrumentation.class.getName() + "$StatementAdvice");
+    // Instrumented on every statement class, since drivers declare them on their Statement class,
+    // not on the prepared statement classes. The advice checks CAPTURE_QUERY_PARAMETERS itself.
+    transformer.applyAdvice(
+        isPublic().and(namedOneOf("executeBatch", "executeLargeBatch")).and(takesArguments(0)),
+        StatementInstrumentation.class.getName() + "$InvalidateQueryParametersAdvice");
+    transformer.applyAdvice(
+        isPublic().and(named("close")).and(takesArguments(0)),
+        StatementInstrumentation.class.getName() + "$ForgetQueryParametersAdvice");
   }
 
   public static class StatementAdvice {
@@ -197,6 +212,37 @@ public final class StatementInstrumentation extends InstrumenterModule.Tracing
       DECORATE.beforeFinish(span);
       scope.close();
       span.finish();
+    }
+  }
+
+  /** Drivers may replace the bound values while running a batch, without calling a setter. */
+  public static class InvalidateQueryParametersAdvice {
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void onExit(@Advice.This final Statement statement) {
+      if (!CAPTURE_QUERY_PARAMETERS || !(statement instanceof PreparedStatement)) {
+        return;
+      }
+      final QueryParameters queryParameters =
+          InstrumentationContext.get(PreparedStatement.class, QueryParameters.class)
+              .get((PreparedStatement) statement);
+      if (null != queryParameters) {
+        queryParameters.invalidate();
+      }
+    }
+  }
+
+  /**
+   * Drops the values of a closed statement, which may stay reachable for long, for example in a
+   * statement cache.
+   */
+  public static class ForgetQueryParametersAdvice {
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void onExit(@Advice.This final Statement statement) {
+      if (!CAPTURE_QUERY_PARAMETERS || !(statement instanceof PreparedStatement)) {
+        return;
+      }
+      InstrumentationContext.get(PreparedStatement.class, QueryParameters.class)
+          .remove((PreparedStatement) statement);
     }
   }
 }

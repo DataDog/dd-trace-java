@@ -88,12 +88,12 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
         nameStartsWith("execute").and(takesArguments(0)).and(isPublic());
     // The advice is always installed: it checks CAPTURE_QUERY_PARAMETERS itself, so the helpers it
     // uses are found at build time whatever the configuration.
-    // values are not captured for batches, which run several sets of values
-    transformer.applyAdvices(
+    // values are not captured for batches, which run several sets of values.
+    // StatementInstrumentation forgets them after a batch, and on close, which drivers declare on
+    // their Statement class
+    transformer.applyAdvice(
         execute.and(nameEndsWith("Batch")),
-        AbstractPreparedStatementInstrumentation.class.getName() + "$PreparedStatementAdvice",
-        AbstractPreparedStatementInstrumentation.class.getName()
-            + "$InvalidateQueryParametersAdvice");
+        AbstractPreparedStatementInstrumentation.class.getName() + "$PreparedStatementAdvice");
     transformer.applyAdvices(
         execute.and(not(nameEndsWith("Batch"))),
         AbstractPreparedStatementInstrumentation.class.getName() + "$CaptureQueryParametersAdvice",
@@ -125,9 +125,6 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
     transformer.applyAdvice(
         isPublic().and(named("clearParameters")).and(takesArguments(0)),
         AbstractPreparedStatementInstrumentation.class.getName() + "$ClearParametersAdvice");
-    transformer.applyAdvice(
-        isPublic().and(named("close")).and(takesArguments(0)),
-        AbstractPreparedStatementInstrumentation.class.getName() + "$ForgetQueryParametersAdvice");
   }
 
   public static class PreparedStatementAdvice {
@@ -301,24 +298,6 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
     }
   }
 
-  /** Drivers may replace the bound values while running a batch, without calling a setter. */
-  public static class InvalidateQueryParametersAdvice {
-    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
-    public static void onExit(@Advice.This final Statement statement) {
-      if (!CAPTURE_QUERY_PARAMETERS) {
-        return;
-      }
-      if (statement instanceof PreparedStatement) {
-        final QueryParameters queryParameters =
-            InstrumentationContext.get(PreparedStatement.class, QueryParameters.class)
-                .get((PreparedStatement) statement);
-        if (null != queryParameters) {
-          queryParameters.invalidate();
-        }
-      }
-    }
-  }
-
   /** An execution may replace the values of INOUT parameters, without calling a setter. */
   public static class InvalidateOutParametersAdvice {
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -349,21 +328,6 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
                 (PreparedStatement) statement)
             .registerOutParameter();
       }
-    }
-  }
-
-  /**
-   * Drops the values of a closed statement, which may stay reachable for long, for example in a
-   * statement cache.
-   */
-  public static class ForgetQueryParametersAdvice {
-    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
-    public static void onExit(@Advice.This final Statement statement) {
-      if (!CAPTURE_QUERY_PARAMETERS || !(statement instanceof PreparedStatement)) {
-        return;
-      }
-      InstrumentationContext.get(PreparedStatement.class, QueryParameters.class)
-          .remove((PreparedStatement) statement);
     }
   }
 
