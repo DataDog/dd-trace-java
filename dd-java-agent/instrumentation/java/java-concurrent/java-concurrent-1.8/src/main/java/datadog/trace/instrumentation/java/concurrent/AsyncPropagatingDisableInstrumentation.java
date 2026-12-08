@@ -7,9 +7,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static datadog.trace.instrumentation.java.concurrent.ConcurrentInstrumentationNames.EXECUTOR_INSTRUMENTATION_NAME;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
-import static net.bytebuddy.matcher.ElementMatchers.isTypeInitializer;
-import static net.bytebuddy.matcher.ElementMatchers.returns;
-import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
 
 import com.google.auto.service.AutoService;
@@ -32,26 +29,9 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
     super(EXECUTOR_INSTRUMENTATION_NAME);
   }
 
-  private static final ElementMatcher<TypeDescription> NETTY_UNSAFE =
-      namedOneOf(
-          "io.netty.channel.nio.AbstractNioChannel$AbstractNioUnsafe",
-          "io.grpc.netty.shaded.io.netty.channel.nio.AbstractNioChannel$AbstractNioUnsafe",
-          "io.netty.channel.epoll.AbstractEpollChannel$AbstractEpollUnsafe",
-          "io.grpc.netty.shaded.io.netty.channel.epoll.AbstractEpollChannel$AbstractEpollUnsafe",
-          "io.netty.channel.kqueue.AbstractKQueueChannel$AbstractKQueueUnsafe",
-          "io.grpc.netty.shaded.io.netty.channel.kqueue.AbstractKQueueChannel$AbstractKQueueUnsafe");
   private static final ElementMatcher.Junction<TypeDescription> GRPC_MANAGED_CHANNEL =
       nameEndsWith("io.grpc.internal.ManagedChannelImpl");
 
-  private static final ElementMatcher<TypeDescription> NETTY_GLOBAL_EVENT_EXECUTOR =
-      namedOneOf(
-          "io.netty.util.concurrent.GlobalEventExecutor",
-          "io.grpc.netty.shaded.io.netty.util.concurrent.GlobalEventExecutor",
-          "com.couchbase.client.deps.io.netty.util.concurrent.GlobalEventExecutor");
-  private static final ElementMatcher<TypeDescription> NETTY_IDLE_STATE_HANDLER =
-      namedOneOf(
-          "io.netty.handler.timeout.IdleStateHandler",
-          "io.grpc.netty.shaded.io.netty.handler.timeout.IdleStateHandler");
   private static final ElementMatcher<TypeDescription> JAVA_HTTP_CLIENT =
       extendsClass(named("java.net.http.HttpClient"));
   private static final String LETTUCE_HANDSHAKE_HANDLER =
@@ -69,14 +49,7 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
   public String[] knownMatchingTypes() {
     return new String[] {
       "com.amazonaws.http.timers.request.HttpRequestTimer",
-      "io.netty.handler.timeout.WriteTimeoutHandler",
       "java.util.concurrent.ScheduledThreadPoolExecutor",
-      "io.netty.channel.nio.AbstractNioChannel$AbstractNioUnsafe",
-      "io.grpc.netty.shaded.io.netty.channel.nio.AbstractNioChannel$AbstractNioUnsafe",
-      "io.netty.channel.epoll.AbstractEpollChannel$AbstractEpollUnsafe",
-      "io.grpc.netty.shaded.io.netty.channel.epoll.AbstractEpollChannel$AbstractEpollUnsafe",
-      "io.netty.channel.kqueue.AbstractKQueueChannel$AbstractKQueueUnsafe",
-      "io.grpc.netty.shaded.io.netty.channel.kqueue.AbstractKQueueChannel$AbstractKQueueUnsafe",
       "io.grpc.internal.ServerImpl$ServerTransportListenerImpl",
       "okhttp3.ConnectionPool",
       "okhttp3.internal.connection.RealConnectionPool",
@@ -93,11 +66,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
       "com.mongodb.internal.connection.DefaultConnectionPool$AsyncWorkManager",
       "jdk.internal.net.http.HttpClientImpl",
       LETTUCE_HANDSHAKE_HANDLER,
-      "io.netty.util.concurrent.GlobalEventExecutor",
-      "io.grpc.netty.shaded.io.netty.util.concurrent.GlobalEventExecutor",
-      "com.couchbase.client.deps.io.netty.util.concurrent.GlobalEventExecutor",
-      "io.netty.handler.timeout.IdleStateHandler",
-      "io.grpc.netty.shaded.io.netty.handler.timeout.IdleStateHandler",
       "com.linecorp.armeria.client.HttpClientFactory",
       "com.linecorp.armeria.client.HttpChannelPool",
       "akka.http.impl.engine.server.HttpServerBluePrint$TimeoutAccessImpl",
@@ -132,7 +100,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
                 isDeclaredBy(
                     named("akka.http.impl.engine.server.HttpServerBluePrint$TimeoutAccessImpl"))),
         advice);
-    transformer.applyAdvice(named("connect").and(isDeclaredBy(NETTY_UNSAFE)), advice);
     transformer.applyAdvice(
         named("init")
             .and(isDeclaredBy(named("io.grpc.internal.ServerImpl$ServerTransportListenerImpl"))),
@@ -140,10 +107,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
     transformer.applyAdvice(
         named("startTimer")
             .and(isDeclaredBy(named("com.amazonaws.http.timers.request.HttpRequestTimer"))),
-        advice);
-    transformer.applyAdvice(
-        named("scheduleTimeout")
-            .and(isDeclaredBy(named("io.netty.handler.timeout.WriteTimeoutHandler"))),
         advice);
     transformer.applyAdvice(
         named("rescheduleIdleTimer").and(isDeclaredBy(GRPC_MANAGED_CHANNEL)), advice);
@@ -205,19 +168,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
                 isDeclaredBy(
                     named(
                         "com.mongodb.internal.connection.DefaultConnectionPool$AsyncWorkManager"))),
-        advice);
-    transformer.applyAdvice(
-        isTypeInitializer().and(isDeclaredBy(NETTY_GLOBAL_EVENT_EXECUTOR)), advice);
-    transformer.applyAdvice(
-        named("initialize")
-            .and(returns(void.class))
-            .and(
-                takesArgument(
-                    0,
-                    namedOneOf(
-                        "io.netty.channel.ChannelHandlerContext",
-                        "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext")))
-            .and(isDeclaredBy(NETTY_IDLE_STATE_HANDLER)),
         advice);
     transformer.applyAdvice(namedOneOf("sendAsync").and(isDeclaredBy(JAVA_HTTP_CLIENT)), advice);
     transformer.applyAdvice(
