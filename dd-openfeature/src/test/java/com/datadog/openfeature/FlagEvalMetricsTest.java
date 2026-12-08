@@ -1,6 +1,5 @@
 package com.datadog.openfeature;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -9,36 +8,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import dev.openfeature.sdk.ErrorCode;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.metrics.LongCounter;
-import io.opentelemetry.api.trace.Span;
-import io.opentelemetry.api.trace.SpanContext;
-import io.opentelemetry.api.trace.TraceFlags;
-import io.opentelemetry.api.trace.TraceState;
-import io.opentelemetry.context.Context;
-import io.opentelemetry.context.Scope;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class FlagEvalMetricsTest {
-
-  @Test
-  void optedOutEvaluationUsesRootContext() {
-    LongCounter counter = mock(LongCounter.class);
-    FlagEvalMetrics metrics = new FlagEvalMetrics(counter);
-    SpanContext sampledSpan =
-        SpanContext.create(
-            "00000000000000000000000000000001",
-            "0000000000000001",
-            TraceFlags.getSampled(),
-            TraceState.getDefault());
-
-    try (Scope ignored = Span.wrap(sampledSpan).makeCurrent()) {
-      assertTrue(Span.current().getSpanContext().isSampled());
-      metrics.record("my-flag", "on", "TARGETING_MATCH", null, null, true);
-    }
-
-    verify(counter)
-        .add(eq(1L), org.mockito.ArgumentMatchers.any(Attributes.class), eq(Context.root()));
-  }
 
   @Test
   void recordBasicAttributes() {

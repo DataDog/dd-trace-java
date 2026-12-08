@@ -44,7 +44,7 @@ final class CompositeProviderHook implements Hook<Object> {
 
   private final Hook<Object>[] hooks;
 
-  /** Parallel to {@link #hooks}: whether the evaluation telemetry opt-out skips the hook. */
+  /** Parallel to {@link #hooks}: whether the identifiable telemetry opt-out skips the hook. */
   private final boolean[] telemetry;
 
   private final boolean optOutEnabled;
@@ -177,7 +177,7 @@ final class CompositeProviderHook implements Hook<Object> {
       // A context that throws can do so on every evaluation, so warn once, then log at debug.
       if (this.warnedOptOutLookup.compareAndSet(false, true)) {
         log.warn(
-            "Could not read the {} context parameter; skipping evaluation telemetry for this"
+            "Could not read the {} context parameter; skipping identifiable evaluation telemetry for this"
                 + " evaluation. Later failures are logged at debug level",
             OPT_OUT_PARAMETER,
             e);

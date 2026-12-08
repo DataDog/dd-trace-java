@@ -33,13 +33,7 @@ class FlagEvalMetricsHook implements Hook<Object> {
         allocationKey = metadata.getString("allocationKey");
       }
 
-      metrics.record(
-          flagKey,
-          variant,
-          reason,
-          errorCode,
-          allocationKey,
-          CompositeProviderHook.optedOutDecision(ctx));
+      metrics.record(flagKey, variant, reason, errorCode, allocationKey);
     } catch (Exception e) {
       // Never let metrics recording break flag evaluation
     }

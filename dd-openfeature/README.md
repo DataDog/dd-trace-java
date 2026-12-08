@@ -294,8 +294,8 @@ reporting is enabled. Existing reporting controls and consent settings still app
 
 ## Per-subject evaluation telemetry opt-out
 
-Applications can keep flag evaluation enabled while excluding selected subjects from evaluation
-telemetry. Configure the provider once, then pass the decision with each evaluation:
+Applications can keep flag evaluation enabled while excluding selected subjects from identifiable
+evaluation telemetry. Configure the provider once, then pass the decision with each evaluation:
 
 ```java
 import com.datadog.openfeature.Provider;
@@ -329,21 +329,22 @@ DD_FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED=true
 The equivalent JVM property is `-Ddd.feature.flags.evaluation.telemetry.per.subject.opt.out.enabled=true`.
 The provider reads the normal Datadog configuration sources at construction. The default is `false`.
 An explicit provider option overrides these sources, including an explicit `false`.
-This setting only enables support for the subject attribute. It does not suppress telemetry for all subjects.
+This setting only enables support for the subject attribute. It does not suppress identifiable
+telemetry for all subjects.
 
-Only boolean `true` suppresses telemetry. Missing, false, null, and other types preserve telemetry.
-The provider suppresses telemetry only when the option is enabled before provider construction.
+Only boolean `true` suppresses identifiable telemetry. Missing, false, null, and other types
+preserve telemetry. The provider suppresses identifiable telemetry only when the option is enabled
+before provider construction.
 
 The attribute remains available for targeting and exposure reporting with either activation setting.
 Existing privacy and reporting settings apply. Targeting rules can use the attribute to select
 assignments. Normal exposure deduplication applies when its value changes.
 
-Opt-out suppresses new evaluation EVP events and counts and automatic flag-related span enrichment.
-The aggregate `feature_flag.evaluations` OpenTelemetry metric remains active because it does not
-contain subject identifiers or evaluation context, and opted-out measurements do not carry
-trace-correlated exemplars. Opt-out does not change flag values, evaluation details, application
-defaults, experiment assignment, or exposure logging. Application hooks and unrelated tracing
-remain active. Previously recorded or queued data is not removed.
+Opt-out suppresses new evaluation EVP events and automatic flag-related span enrichment. The
+aggregate `feature_flag.evaluations` OpenTelemetry metric remains active and uses the normal
+OpenTelemetry context and exemplar behavior. Opt-out does not change flag values, evaluation
+details, application defaults, experiment assignment, or exposure logging. Application hooks and
+unrelated tracing remain active. Previously recorded or queued data is not removed.
 
 ## Migrating from earlier versions
 

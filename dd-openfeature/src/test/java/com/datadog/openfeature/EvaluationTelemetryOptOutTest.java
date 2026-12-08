@@ -103,7 +103,6 @@ class EvaluationTelemetryOptOutTest {
   private final List<ExposureEvent> exposures = new CopyOnWriteArrayList<>();
   private final List<ExposureHook.Evaluation> customerEvaluations = new CopyOnWriteArrayList<>();
   private final AtomicInteger metrics = new AtomicInteger();
-  private final AtomicInteger ambientContextMetrics = new AtomicInteger();
   private final AtomicInteger rootContextMetrics = new AtomicInteger();
   private final ExposureDeduplicationCache exposureCache = new ExposureDeduplicationCache();
   private final SpanEnricher spanEnricher =
@@ -140,11 +139,7 @@ class EvaluationTelemetryOptOutTest {
             .setDescription("Number of feature flag evaluations")
             .build())
         .thenReturn(counter);
-    doAnswer(
-            invocation -> {
-              this.metrics.incrementAndGet();
-              return this.ambientContextMetrics.incrementAndGet();
-            })
+    doAnswer(invocation -> this.metrics.incrementAndGet())
         .when(counter)
         .add(eq(1L), any(Attributes.class));
     doAnswer(
@@ -450,8 +445,7 @@ class EvaluationTelemetryOptOutTest {
 
     assertNull(details.getErrorCode());
     assertTelemetryCounts(0);
-    assertEquals(0, this.ambientContextMetrics.get());
-    assertEquals(1, this.rootContextMetrics.get());
+    assertEquals(0, this.rootContextMetrics.get());
     assertEquals(1, this.exposures.size());
   }
 
@@ -477,9 +471,32 @@ class EvaluationTelemetryOptOutTest {
 
     assertNull(details.getErrorCode());
     assertTelemetryCounts(1);
-    assertEquals(1, this.ambientContextMetrics.get());
     assertEquals(0, this.rootContextMetrics.get());
     assertEquals(1, this.exposures.size());
+  }
+
+  @ParameterizedTest
+  @MethodSource("metricContextCases")
+  void aggregateMetricUsesNormalContextRegardlessOfIdentifiableTelemetryOptOut(
+      final boolean optOutEnabled, final Value optOut, final int expectedIdentifiableTelemetry)
+      throws Exception {
+    start(new Provider.Options().enableEvaluationTelemetryOptOutParameter(optOutEnabled));
+
+    try (Scope ignored = sampledSpanContext().makeCurrent()) {
+      evaluate("subject-1", optOut);
+    }
+
+    assertTelemetryCounts(expectedIdentifiableTelemetry);
+    assertEquals(0, this.rootContextMetrics.get(), "the SDK must not replace the OTel context");
+  }
+
+  static Stream<Arguments> metricContextCases() {
+    return Stream.of(
+        Arguments.of(true, new Value(true), 0),
+        Arguments.of(true, new Value(false), 1),
+        Arguments.of(true, null, 1),
+        Arguments.of(false, new Value(true), 1),
+        Arguments.of(false, null, 1));
   }
 
   @Test
@@ -629,13 +646,13 @@ class EvaluationTelemetryOptOutTest {
   }
 
   @TableTest({
-    "scenario         | mode                    | exclude experimentation | suppress telemetry",
-    "neither          | DISABLED                | false                   | false             ",
-    "telemetry only   | DISABLED                | false                   | true              ",
-    "experiments only | IMMEDIATE               | true                    | false             ",
-    "both             | IMMEDIATE               | true                    | true              ",
-    "retained future  | FUTURE_EXPERIMENTS_ONLY | false                   | false             ",
-    "retained private | FUTURE_EXPERIMENTS_ONLY | false                   | true              "
+    "scenario         | mode                    | exclude experimentation | suppress identifiable telemetry",
+    "neither          | DISABLED                | false                   | false                          ",
+    "telemetry only   | DISABLED                | false                   | true                           ",
+    "experiments only | IMMEDIATE               | true                    | false                          ",
+    "both             | IMMEDIATE               | true                    | true                           ",
+    "retained future  | FUTURE_EXPERIMENTS_ONLY | false                   | false                          ",
+    "retained private | FUTURE_EXPERIMENTS_ONLY | false                   | true                           "
   })
   void experimentationAndEvaluationTelemetryControlsRemainIndependent(
       final ExperimentationOptOutMode mode,

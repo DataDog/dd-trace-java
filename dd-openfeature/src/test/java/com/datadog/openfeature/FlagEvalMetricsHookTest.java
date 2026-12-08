@@ -38,8 +38,7 @@ class FlagEvalMetricsHookTest {
             eq("on"),
             eq(Reason.TARGETING_MATCH.name()),
             isNull(),
-            eq("default-alloc"),
-            eq(false));
+            eq("default-alloc"));
   }
 
   @Test
@@ -63,8 +62,7 @@ class FlagEvalMetricsHookTest {
             isNull(),
             eq(Reason.ERROR.name()),
             eq(ErrorCode.FLAG_NOT_FOUND),
-            isNull(),
-            eq(false));
+            isNull());
   }
 
   @Test
@@ -83,13 +81,7 @@ class FlagEvalMetricsHookTest {
     hook.finallyAfter(null, details, Collections.emptyMap());
 
     verify(metrics)
-        .record(
-            eq("my-flag"),
-            eq("on"),
-            eq(Reason.TARGETING_MATCH.name()),
-            isNull(),
-            isNull(),
-            eq(false));
+        .record(eq("my-flag"), eq("on"), eq(Reason.TARGETING_MATCH.name()), isNull(), isNull());
   }
 
   @Test
@@ -102,7 +94,7 @@ class FlagEvalMetricsHookTest {
 
     hook.finallyAfter(null, details, Collections.emptyMap());
 
-    verify(metrics).record(eq("my-flag"), isNull(), isNull(), isNull(), isNull(), eq(false));
+    verify(metrics).record(eq("my-flag"), isNull(), isNull(), isNull(), isNull());
   }
 
   @Test

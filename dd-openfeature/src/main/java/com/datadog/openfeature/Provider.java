@@ -534,17 +534,17 @@ public class Provider extends EventProvider implements Metadata {
     }
 
     /**
-     * Enables per-evaluation telemetry opt-out through the {@code dd_evaluation_telemetry_opt_out}
-     * context attribute. Overrides {@code
+     * Enables per-evaluation identifiable telemetry opt-out through the {@code
+     * dd_evaluation_telemetry_opt_out} context attribute. Overrides {@code
      * DD_FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED}, including when false.
      * Without an explicit option, the provider reads configuration at construction. Disabled by
      * default.
      *
      * <p>Only boolean {@code true} suppresses new Datadog evaluation events and automatic flag span
-     * enrichment. The aggregate OpenTelemetry evaluation metric remains active because it contains
-     * no subject identifiers or evaluation context; opted-out measurements do not carry
-     * trace-correlated exemplars. Missing or other values preserve telemetry. This does not change
-     * flag results, exposure logging, application hooks, or previously recorded data.
+     * enrichment. The aggregate OpenTelemetry evaluation metric remains active and uses the normal
+     * OpenTelemetry context and exemplar behavior. Missing or other values preserve telemetry. This
+     * does not change flag results, exposure logging, application hooks, or previously recorded
+     * data.
      *
      * <p>The attribute remains available for targeting and exposure reporting. Existing privacy and
      * reporting settings apply.

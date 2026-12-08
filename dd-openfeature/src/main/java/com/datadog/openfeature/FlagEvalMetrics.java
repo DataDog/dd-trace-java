@@ -8,7 +8,6 @@ import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.common.AttributesBuilder;
 import io.opentelemetry.api.metrics.LongCounter;
 import io.opentelemetry.api.metrics.Meter;
-import io.opentelemetry.context.Context;
 import java.io.Closeable;
 import java.util.Locale;
 import org.slf4j.Logger;
@@ -125,16 +124,6 @@ class FlagEvalMetrics implements Closeable {
 
   void record(
       String flagKey, String variant, String reason, ErrorCode errorCode, String allocationKey) {
-    record(flagKey, variant, reason, errorCode, allocationKey, false);
-  }
-
-  void record(
-      String flagKey,
-      String variant,
-      String reason,
-      ErrorCode errorCode,
-      String allocationKey,
-      boolean evaluationTelemetryOptedOut) {
     LongCounter c = resolveCounter();
     if (c == null) {
       return;
@@ -154,13 +143,7 @@ class FlagEvalMetrics implements Closeable {
         builder.put(ATTR_ALLOCATION_KEY, allocationKey);
       }
 
-      Attributes attributes = builder.build();
-      if (evaluationTelemetryOptedOut) {
-        // Keep the aggregate count without linking an opted-out evaluation to an active trace.
-        c.add(1, attributes, Context.root());
-      } else {
-        c.add(1, attributes);
-      }
+      c.add(1, builder.build());
     } catch (Exception e) {
       log.debug("Failed to record flag evaluation metric for {}", flagKey, e);
     }
