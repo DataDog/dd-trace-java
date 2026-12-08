@@ -137,10 +137,10 @@ public class Provider extends EventProvider implements Metadata {
     // pipeline is absent (killswitch off or provider not initialized). The pipeline is resolved
     // lazily on each call.
     if (this.evaluationTelemetryEnabled) {
-      hooks.addTelemetry(new FlagEvalLoggingHook<>(this::flagEvaluationPipeline));
+      hooks.addIdentifiableTelemetry(new FlagEvalLoggingHook<>(this::flagEvaluationPipeline));
     }
     if (spanEnrichmentHook != null) {
-      hooks.addTelemetry(spanEnrichmentHook);
+      hooks.addIdentifiableTelemetry(spanEnrichmentHook);
     }
     hooks.optOutEnabled(options.isEvaluationTelemetryOptOutParameterEnabled(this.settings));
     // Local debug diagnostics are not telemetry, so the opt-out does not apply to them.

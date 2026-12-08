@@ -475,28 +475,25 @@ class EvaluationTelemetryOptOutTest {
     assertEquals(1, this.exposures.size());
   }
 
-  @ParameterizedTest
-  @MethodSource("metricContextCases")
+  @TableTest({
+    "scenario                 | opt out enabled | opt out | expected identifiable telemetry",
+    "opted out                | true            | true    | 0                              ",
+    "not opted out            | true            | false   | 1                              ",
+    "opt out absent           | true            |         | 1                              ",
+    "feature disabled, true   | false           | true    | 1                              ",
+    "feature disabled, absent | false           |         | 1                              "
+  })
   void aggregateMetricUsesNormalContextRegardlessOfIdentifiableTelemetryOptOut(
-      final boolean optOutEnabled, final Value optOut, final int expectedIdentifiableTelemetry)
+      final boolean optOutEnabled, final Boolean optOut, final int expectedIdentifiableTelemetry)
       throws Exception {
     start(new Provider.Options().enableEvaluationTelemetryOptOutParameter(optOutEnabled));
 
     try (Scope ignored = sampledSpanContext().makeCurrent()) {
-      evaluate("subject-1", optOut);
+      evaluate("subject-1", optOut == null ? null : new Value(optOut));
     }
 
     assertTelemetryCounts(expectedIdentifiableTelemetry);
     assertEquals(0, this.rootContextMetrics.get(), "the SDK must not replace the OTel context");
-  }
-
-  static Stream<Arguments> metricContextCases() {
-    return Stream.of(
-        Arguments.of(true, new Value(true), 0),
-        Arguments.of(true, new Value(false), 1),
-        Arguments.of(true, null, 1),
-        Arguments.of(false, new Value(true), 1),
-        Arguments.of(false, null, 1));
   }
 
   @Test
@@ -657,7 +654,7 @@ class EvaluationTelemetryOptOutTest {
   void experimentationAndEvaluationTelemetryControlsRemainIndependent(
       final ExperimentationOptOutMode mode,
       final boolean excludeExperimentation,
-      final boolean suppressTelemetry)
+      final boolean suppressIdentifiableTelemetry)
       throws Exception {
     this.evaluator =
         new CapturingEvaluator(
@@ -666,7 +663,7 @@ class EvaluationTelemetryOptOutTest {
         provider(
             new Provider.Options()
                 .experimentationOptOutMode(mode)
-                .enableEvaluationTelemetryOptOutParameter(suppressTelemetry),
+                .enableEvaluationTelemetryOptOutParameter(suppressIdentifiableTelemetry),
             this.evaluator));
     final FlagEvaluationDetails<Integer> details =
         this.api
@@ -681,7 +678,7 @@ class EvaluationTelemetryOptOutTest {
     assertNull(details.getErrorCode());
     assertEquals(excludeExperimentation ? 2 : 1, details.getValue());
     assertEquals(excludeExperimentation ? 0 : 1, this.exposures.size());
-    assertTelemetryCounts(suppressTelemetry ? 0 : 1);
+    assertTelemetryCounts(suppressIdentifiableTelemetry ? 0 : 1);
     assertEquals(1, this.customerEvaluations.size());
   }
 

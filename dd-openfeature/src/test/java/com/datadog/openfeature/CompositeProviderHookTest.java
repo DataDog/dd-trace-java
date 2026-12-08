@@ -4,6 +4,7 @@ import static java.util.Arrays.asList;
 import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -64,9 +65,9 @@ class CompositeProviderHookTest {
   void registersOneHookThatRunsTheHooksInOrder() {
     final List<Hook> registered =
         new CompositeProviderHook.Builder()
-            .addTelemetry(new Recording("a"))
+            .addIdentifiableTelemetry(new Recording("a"))
             .add(new Recording("b"))
-            .addTelemetry(new Recording("c"))
+            .addIdentifiableTelemetry(new Recording("c"))
             .build();
 
     assertEquals(1, registered.size());
@@ -133,7 +134,7 @@ class CompositeProviderHookTest {
   void theOptOutIsIgnoredUnlessEnabled() {
     final Hook composite =
         new CompositeProviderHook.Builder()
-            .addTelemetry(new Recording("telemetry"))
+            .addIdentifiableTelemetry(new Recording("telemetry"))
             .add(new Recording("exposure"))
             .build()
             .get(0);
@@ -173,7 +174,7 @@ class CompositeProviderHookTest {
     final HookContext<Object> later = hookContext(changed, data);
     finallyAfter(composite, later);
     assertEquals(asList("telemetry", "exposure"), this.calls);
-    assertEquals(false, CompositeProviderHook.optedOutDecision(later));
+    assertFalse(CompositeProviderHook.optedOutDecision(later));
   }
 
   @Test
@@ -234,7 +235,7 @@ class CompositeProviderHookTest {
     final Recording b = new Recording("b");
     final CompositeProviderHook composite =
         (CompositeProviderHook)
-            new CompositeProviderHook.Builder().addTelemetry(a).add(b).build().get(0);
+            new CompositeProviderHook.Builder().addIdentifiableTelemetry(a).add(b).build().get(0);
 
     assertEquals(2, composite.hooks().size());
     assertSame(a, composite.hooks().get(0));
@@ -244,7 +245,7 @@ class CompositeProviderHookTest {
 
   private Hook optOutComposite() {
     return new CompositeProviderHook.Builder()
-        .addTelemetry(new Recording("telemetry"))
+        .addIdentifiableTelemetry(new Recording("telemetry"))
         .add(new Recording("exposure"))
         .optOutEnabled(true)
         .build()

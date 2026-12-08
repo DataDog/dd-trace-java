@@ -45,16 +45,18 @@ final class CompositeProviderHook implements Hook<Object> {
   private final Hook<Object>[] hooks;
 
   /** Parallel to {@link #hooks}: whether the identifiable telemetry opt-out skips the hook. */
-  private final boolean[] telemetry;
+  private final boolean[] identifiableTelemetry;
 
   private final boolean optOutEnabled;
 
   private final AtomicBoolean warnedOptOutLookup = new AtomicBoolean();
 
   private CompositeProviderHook(
-      final Hook<Object>[] hooks, final boolean[] telemetry, final boolean optOutEnabled) {
+      final Hook<Object>[] hooks,
+      final boolean[] identifiableTelemetry,
+      final boolean optOutEnabled) {
     this.hooks = hooks;
-    this.telemetry = telemetry;
+    this.identifiableTelemetry = identifiableTelemetry;
     this.optOutEnabled = optOutEnabled;
   }
 
@@ -67,11 +69,11 @@ final class CompositeProviderHook implements Hook<Object> {
    */
   static final class Builder {
     private final List<Hook<?>> hooks = new ArrayList<>(5);
-    private final List<Boolean> telemetry = new ArrayList<>(5);
+    private final List<Boolean> identifiableTelemetry = new ArrayList<>(5);
     private boolean optOutEnabled;
 
     /** Adds an identifiable evaluation telemetry hook, which the opt-out skips when enabled. */
-    Builder addTelemetry(final Hook<?> hook) {
+    Builder addIdentifiableTelemetry(final Hook<?> hook) {
       return add(hook, true);
     }
 
@@ -86,9 +88,9 @@ final class CompositeProviderHook implements Hook<Object> {
       return this;
     }
 
-    private Builder add(final Hook<?> hook, final boolean isTelemetry) {
+    private Builder add(final Hook<?> hook, final boolean isIdentifiableTelemetry) {
       this.hooks.add(hook);
-      this.telemetry.add(isTelemetry);
+      this.identifiableTelemetry.add(isIdentifiableTelemetry);
       return this;
     }
 
@@ -98,16 +100,18 @@ final class CompositeProviderHook implements Hook<Object> {
       if (this.hooks.isEmpty()) {
         return emptyList();
       }
-      final boolean[] telemetry = new boolean[this.telemetry.size()];
-      boolean anyTelemetry = false;
-      for (int i = 0; i < telemetry.length; i++) {
-        telemetry[i] = this.telemetry.get(i);
-        anyTelemetry |= telemetry[i];
+      final boolean[] identifiableTelemetry = new boolean[this.identifiableTelemetry.size()];
+      boolean anyIdentifiableTelemetry = false;
+      for (int i = 0; i < identifiableTelemetry.length; i++) {
+        identifiableTelemetry[i] = this.identifiableTelemetry.get(i);
+        anyIdentifiableTelemetry |= identifiableTelemetry[i];
       }
       // Without telemetry hooks, the opt-out has nothing to skip: don't read its parameter.
       return singletonList(
           new CompositeProviderHook(
-              this.hooks.toArray(new Hook[0]), telemetry, this.optOutEnabled && anyTelemetry));
+              this.hooks.toArray(new Hook[0]),
+              identifiableTelemetry,
+              this.optOutEnabled && anyIdentifiableTelemetry));
     }
   }
 
@@ -151,7 +155,8 @@ final class CompositeProviderHook implements Hook<Object> {
     final Hook<Object>[] hooks = this.hooks;
     for (int i = 0; i < hooks.length; i++) {
       final Hook<Object> hook = hooks[i];
-      if ((optedOut && this.telemetry[i]) || !hook.supportsFlagValueType(context.getType())) {
+      if ((optedOut && this.identifiableTelemetry[i])
+          || !hook.supportsFlagValueType(context.getType())) {
         continue;
       }
       try {
