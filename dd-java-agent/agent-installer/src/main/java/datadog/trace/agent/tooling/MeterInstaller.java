@@ -40,23 +40,40 @@ public class MeterInstaller {
     if (!config.isHealthMetricsEnabled()) {
       return StatsDClient.NO_OP;
     }
-    String host = config.getHealthMetricsStatsdHost();
-    if (host == null) {
-      host = config.getJmxFetchStatsdHost();
-    }
-    Integer port = config.getHealthMetricsStatsdPort();
-    if (port == null) {
-      port = config.getJmxFetchStatsdPort();
-    }
-
     return statsDClientManager()
         .statsDClient(
-            host,
-            port,
+            healthMetricsStatsdHost(config),
+            healthMetricsStatsdPort(config),
             config.getDogStatsDNamedPipe(),
             // use replace to stop string being changed to 'ddtrot.dd.tracer' in dd-trace-ot
             "datadog:tracer".replace(':', '.'),
             generateConstantTags(config));
+  }
+
+  @VisibleForTesting
+  static String healthMetricsStatsdHost(final Config config) {
+    String host = config.getHealthMetricsStatsdHost();
+    if (host != null) {
+      return host;
+    }
+    host = config.getJmxFetchStatsdHost();
+    // Only a socket endpoint conflicts with a health metrics port override.
+    return config.getHealthMetricsStatsdPort() != null && host != null && host.startsWith("unix://")
+        ? config.getStatsdHostWithoutDogStatsDUrl()
+        : host;
+  }
+
+  @VisibleForTesting
+  static Integer healthMetricsStatsdPort(final Config config) {
+    Integer port = config.getHealthMetricsStatsdPort();
+    if (port == null) {
+      port = config.getJmxFetchStatsdPort();
+      // Keep the legacy port when a health host override replaces a URL socket.
+      if (port == null && config.getHealthMetricsStatsdHost() != null) {
+        port = config.getStatsdPortWithoutDogStatsDUrl();
+      }
+    }
+    return port;
   }
 
   @VisibleForTesting

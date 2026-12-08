@@ -70,17 +70,27 @@ open class MuzzleDirective : Serializable {
    * @param defaults the default repositories
    * @return a list of the default repositories followed by any additional repositories
    */
-  internal fun getRepositories(defaults: List<RemoteRepository>): List<RemoteRepository> {
-    return if (additionalRepositories.isEmpty()) {
-      defaults
-    } else {
-      ArrayList<RemoteRepository>(defaults.size + additionalRepositories.size).apply {
-        addAll(defaults)
-        addAll(additionalRepositories.map { (id, type, url) ->
+  internal fun getRepositories(defaults: List<RemoteRepository>): List<RemoteRepository> = if (additionalRepositories.isEmpty()) {
+    defaults
+  } else {
+    ArrayList<RemoteRepository>(defaults.size + additionalRepositories.size).apply {
+      addAll(defaults)
+      addAll(
+        additionalRepositories.map { (id, type, url) ->
           RemoteRepository.Builder(id, type, url).build()
-        })
-      }
+        }
+      )
     }
+  }
+
+  internal fun inverse(version: String): MuzzleDirective = MuzzleDirective().apply {
+    name = this@MuzzleDirective.name
+    group = this@MuzzleDirective.group
+    module = this@MuzzleDirective.module
+    versions = version
+    assertPass = !this@MuzzleDirective.assertPass
+    excludedDependencies = this@MuzzleDirective.excludedDependencies
+    includeSnapshots = this@MuzzleDirective.includeSnapshots
   }
 
   /**
