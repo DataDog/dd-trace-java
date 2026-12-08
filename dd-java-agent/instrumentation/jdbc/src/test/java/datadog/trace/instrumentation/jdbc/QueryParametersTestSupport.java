@@ -66,6 +66,22 @@ abstract class QueryParametersTestSupport extends AbstractInstrumentationTest {
         .collect(Collectors.toList());
   }
 
+  /** The number of context store fields of the statement that hold a {@link QueryParameters}. */
+  static int queryParametersHeldBy(Object statement) throws IllegalAccessException {
+    int count = 0;
+    for (Class<?> type = statement.getClass(); type != null; type = type.getSuperclass()) {
+      for (Field field : type.getDeclaredFields()) {
+        if (field.getName().startsWith("__datadogContext$")) {
+          field.setAccessible(true);
+          if (field.get(statement) instanceof QueryParameters) {
+            count++;
+          }
+        }
+      }
+    }
+    return count;
+  }
+
   /** The tags added by the parameter capture, sorted by name. */
   static Map<String, Object> parameterTags(DDSpan span) {
     Map<String, Object> tags = new TreeMap<>();
