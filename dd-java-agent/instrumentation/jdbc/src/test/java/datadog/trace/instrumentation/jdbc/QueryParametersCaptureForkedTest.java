@@ -32,17 +32,52 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.postgresql.util.PGobject;
 
 @WithConfig(key = JDBC_CAPTURE_QUERY_PARAMETERS, value = "true")
 class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
 
+  private Connection derby;
+
+  @AfterEach
+  void closeDerby() throws SQLException {
+    if (null != derby) {
+      derby.close();
+    }
+  }
+
+  /**
+   * H2 declares {@code close} and {@code executeBatch} on its prepared statement class, Derby only
+   * on its {@code Statement} class, like most drivers.
+   */
+  private Connection ordersDatabase(String driver) throws SQLException {
+    if ("h2".equals(driver)) {
+      return h2;
+    }
+    derby = DriverManager.getConnection("jdbc:derby:memory:qparams_orders;create=true");
+    try (Statement statement = derby.createStatement()) {
+      try {
+        statement.execute("DROP TABLE orders");
+      } catch (SQLException noTable) {
+        // first test using Derby
+      }
+      statement.execute("CREATE TABLE orders (id BIGINT)");
+    }
+    writer.clear();
+    return derby;
+  }
+
   /** Statements can stay reachable long after they are closed, for example in a statement cache. */
-  @Test
-  void closedStatementsDropTheirValues() throws Exception {
-    PreparedStatement statement = h2.prepareStatement("SELECT ?");
-    statement.setString(1, "SHIPPED");
+  @ParameterizedTest
+  @ValueSource(strings = {"h2", "derby"})
+  void closedStatementsDropTheirValues(String driver) throws Exception {
+    PreparedStatement statement =
+        ordersDatabase(driver).prepareStatement("SELECT id FROM orders WHERE id = ?");
+    statement.setLong(1, 1L);
     statement.executeQuery().close();
     assertEquals(1, queryParametersHeldBy(statement));
 
@@ -326,9 +361,11 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
     assertEquals("NEW", tags.get("db.query.parameter.3"));
   }
 
-  @Test
-  void valuesBoundBeforeABatchAreLeftOutAfterIt() throws SQLException {
-    try (PreparedStatement statement = h2.prepareStatement("INSERT INTO orders (id) VALUES (?)")) {
+  @ParameterizedTest
+  @ValueSource(strings = {"h2", "derby"})
+  void valuesBoundBeforeABatchAreLeftOutAfterIt(String driver) throws SQLException {
+    try (PreparedStatement statement =
+        ordersDatabase(driver).prepareStatement("INSERT INTO orders (id) VALUES (?)")) {
       statement.setLong(1, 1L);
       statement.addBatch();
       statement.setLong(1, 2L);
@@ -342,9 +379,10 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
       statement.executeUpdate();
     }
 
-    List<DDSpan> spans = preparedStatementSpans(4);
-    assertEquals(new TreeMap<>(), parameterTags(spans.get(0)));
-    assertEquals(tags(TRUNCATED_TAG, true), parameterTags(spans.get(1)));
+    // Derby's executeBatch, declared on its Statement class, has no prepared statement span
+    List<DDSpan> spans = preparedStatementSpans("h2".equals(driver) ? 4 : 3);
+    List<DDSpan> updates = spans.subList(spans.size() - 3, spans.size());
+    assertEquals(tags(TRUNCATED_TAG, true), parameterTags(updates.get(0)));
     assertEquals(
         tags(
             "db.query.parameter.0",
@@ -353,10 +391,10 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
             "BIGINT",
             TRUNCATED_TAG,
             true),
-        parameterTags(spans.get(2)));
+        parameterTags(updates.get(1)));
     assertEquals(
         tags("db.query.parameter.0", "4", "_dd.dbm.query.parameter_type.0", "BIGINT"),
-        parameterTags(spans.get(3)));
+        parameterTags(updates.get(2)));
   }
 
   @Test

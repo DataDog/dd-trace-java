@@ -16,13 +16,15 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class QueryParametersHelpersTest {
 
-  static Stream<InstrumenterModule> preparedStatementInstrumentations() {
+  static Stream<InstrumenterModule> captureInstrumentations() {
     return Stream.of(
-        new PreparedStatementInstrumentation(), new DB2PreparedStatementInstrumentation());
+        new PreparedStatementInstrumentation(),
+        new DB2PreparedStatementInstrumentation(),
+        new StatementInstrumentation());
   }
 
   @ParameterizedTest
-  @MethodSource("preparedStatementInstrumentations")
+  @MethodSource("captureInstrumentations")
   void captureClassesAreInjected(InstrumenterModule module) {
     List<String> helpers = asList(module.helperClassNames());
     assertTrue(helpers.contains(QueryParameters.class.getName()), () -> "helpers: " + helpers);
