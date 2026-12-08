@@ -25,7 +25,7 @@ include:
   # Manual, allowed-to-fail Speedlab macrobenchmarks measuring this pipeline's build.
   - project: 'DataDog/apm-reliability/speedlab'
     file: '.gitlab/ci-sdk-java-load-petclinic.yml'
-    ref: &speedlab_ref 'fayssal/sdk-ci-dd-trace-java'
+    ref: &speedlab_ref 'a66a5d18ef5669bbd6ec100dfac7a0d2a583734b'
     inputs: &speedlab_inputs
       stage: benchmarks
       speedlab_ref: *speedlab_ref
