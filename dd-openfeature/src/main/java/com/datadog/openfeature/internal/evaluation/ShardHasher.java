@@ -11,12 +11,13 @@ import java.util.Arrays;
  * allocations share it.
  *
  * <p>An instance belongs to one evaluation. The digest and the encoding buffer are reused per
- * thread; both are JDK types, so a thread does not keep the application's class loader. After each
- * hash the buffer is zeroed and the digest is reset, which clears the input block it keeps, so a
- * thread does not keep a targeting key either.
+ * thread. The buffer is a JDK type, and so is the digest unless the application registers its own
+ * MD5 provider ahead of the JDK's, so a thread does not normally keep the application's class
+ * loader. After each hash the buffer is zeroed and the digest is reset, which clears the input
+ * block it keeps, so a thread does not keep a targeting key either.
  */
 final class ShardHasher {
-  /** Encoding buffers larger than this are used for one hash and not kept by the thread. */
+  /** Encoding buffers larger than this are kept by the evaluation, not by the thread. */
   private static final int MAX_RETAINED_BYTES = 8 * 1024;
 
   private static final int INITIAL_CAPACITY = 8;
@@ -42,6 +43,9 @@ final class ShardHasher {
   private String[] salts;
   private int[] hashes;
   private int size;
+
+  // A buffer too large for the thread to keep, reused for the rest of this evaluation.
+  private byte[] largeBuffer;
 
   /** The number of digests this instance computed, for tests. */
   int digests;
@@ -93,9 +97,14 @@ final class ShardHasher {
     final long capacity = (salt.length() + 1L + targetingKey.length()) * 3;
     byte[] buffer = BUFFER.get();
     if (buffer.length < capacity) {
-      buffer = new byte[Math.toIntExact(capacity)];
-      if (buffer.length <= MAX_RETAINED_BYTES) {
+      if (capacity <= MAX_RETAINED_BYTES) {
+        buffer = new byte[(int) capacity];
         BUFFER.set(buffer);
+      } else {
+        if (largeBuffer == null || largeBuffer.length < capacity) {
+          largeBuffer = new byte[Math.toIntExact(capacity)];
+        }
+        buffer = largeBuffer;
       }
     }
     int length = 0;

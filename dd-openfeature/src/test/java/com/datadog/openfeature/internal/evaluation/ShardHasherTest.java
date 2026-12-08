@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,7 +14,9 @@ import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Random;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.tabletest.junit.TableTest;
 
 class ShardHasherTest {
@@ -104,6 +107,7 @@ class ShardHasherTest {
   }
 
   @Test
+  @Timeout(value = 10, unit = TimeUnit.SECONDS)
   void hashesEachSaltOncePerEvaluation() {
     final ShardHasher hasher = new ShardHasher("alice");
     final long traffic = hasher.shard("experiment-traffic", 10_000);
@@ -127,6 +131,7 @@ class ShardHasherTest {
   }
 
   @Test
+  @Timeout(value = 10, unit = TimeUnit.SECONDS)
   void keepsEachEvaluationApart() throws Exception {
     final ShardHasher alice = new ShardHasher("alice");
     final ShardHasher bob = new ShardHasher("bob");
@@ -169,6 +174,21 @@ class ShardHasherTest {
       new ShardHasher(String.join("", Collections.nCopies(4000, "日"))).shard("s", 100);
       assertTrue(threadBuffer().length <= 8 * 1024);
     });
+  }
+
+  @Test
+  void reusesTheLargeBufferForEachSaltOfAnEvaluation() throws Exception {
+    final String key = String.join("", Collections.nCopies(3000, "k"));
+    final ShardHasher hasher = new ShardHasher(key);
+    final Field largeBuffer = ShardHasher.class.getDeclaredField("largeBuffer");
+    largeBuffer.setAccessible(true);
+    assertEquals(referenceShard("salt-0", key, 997), hasher.shard("salt-0", 997));
+    final Object buffer = largeBuffer.get(hasher);
+    assertNotNull(buffer);
+    for (int salt = 1; salt < 10; salt++) {
+      assertEquals(referenceShard("salt-" + salt, key, 997), hasher.shard("salt-" + salt, 997));
+    }
+    assertSame(buffer, largeBuffer.get(hasher));
   }
 
   @Test
