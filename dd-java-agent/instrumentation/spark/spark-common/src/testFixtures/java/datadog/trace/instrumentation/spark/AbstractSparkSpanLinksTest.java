@@ -3,7 +3,7 @@ package datadog.trace.instrumentation.spark;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_OPENLINEAGE_ENABLED;
-import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
@@ -85,42 +85,42 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   }
 
   @Test
-  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "false")
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "false")
   @WithConfig(key = DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, value = "false")
   void bothFlagsDisabledKeepLegacyOpenLineageTopology() throws Exception {
     assertOpenLineageMode(false);
   }
 
   @Test
-  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
   @WithConfig(key = DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, value = "false")
   void dedicatedFlagCreatesIndependentApplicationTrace() throws Exception {
     assertOpenLineageMode(true);
   }
 
   @Test
-  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "false")
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "false")
   @WithConfig(key = DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, value = "true")
   void experimentalFlagCreatesIndependentApplicationTrace() throws Exception {
     assertOpenLineageMode(true);
   }
 
   @Test
-  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
   @WithConfig(key = DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, value = "true")
   void bothFlagsCreateOneIndependentApplicationTraceAndLink() throws Exception {
     assertOpenLineageMode(true);
   }
 
   @Test
-  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
   @WithConfig(key = DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, value = "false")
   void listenerKeepsItsConstructionTimeMode() throws Exception {
     SparkSession spark = newSession("fixed-listener-mode", false, true);
     OpenlineageParentContext external =
         OpenlineageParentContext.from(spark.sparkContext().getConf())
             .orElseThrow(AssertionError::new);
-    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS, "false");
+    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, "false");
     injectSysConfig(DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, "false");
 
     TestSparkComputation.generateTestSparkComputation(spark);
@@ -137,7 +137,7 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   }
 
   @Test
-  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
   void keepsSqlJobsInsideTheApplicationTrace() throws Exception {
     SparkSession spark = newSession("sql-topology", false, false);
     spark.range(0, 10).coalesce(1).count();
@@ -157,7 +157,7 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   }
 
   @Test
-  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
   void ignoresAmbientActiveSpan() throws Exception {
     AgentSpan ambient = startSpan("test", "ambient");
     DDTraceId reservedTraceId;
@@ -184,7 +184,7 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   @CsvSource({"true, false, true", "true, false, false", "false, true, true", "false, true, false"})
   void forwardsReservedTraceIdBeforeBatchWork(
       boolean dedicated, boolean experimental, boolean openLineage) throws Exception {
-    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS, Boolean.toString(dedicated));
+    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, Boolean.toString(dedicated));
     injectSysConfig(DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, Boolean.toString(experimental));
     RecordingSparkListener openLineageListener = new RecordingSparkListener();
     SparkConf forwardedConf = new SparkConf(false);
@@ -235,7 +235,7 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   }
 
   @Test
-  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
   @WithConfig(key = DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, value = "true")
   void databricksKeepsLegacyTopologyWhenSpanLinksAreEnabled() throws Exception {
     SparkSession spark = newSession("databricks-legacy-topology", true, true);
@@ -259,7 +259,7 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   }
 
   @Test
-  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
   void applicationEndPreservesCallbackDrivenJobFinalization() throws Exception {
     SparkSession spark = newSession("callback-driven-finalization", false, false);
     AbstractDatadogSparkListener listener = AbstractDatadogSparkListener.listener;

@@ -91,7 +91,7 @@ abstract class AbstractSparkSpanLinksSmokeTest {
       }
     }
     if (dedicated != null) {
-      builder.jvmArgs("-Ddd.data.jobs.spark.span-links=" + dedicated);
+      builder.jvmArgs("-Ddd.data.jobs.spark_span_links.enabled=" + dedicated);
     }
     if (experimental != null) {
       builder.jvmArgs("-Ddd.data.jobs.experimental_features.enabled=" + experimental);

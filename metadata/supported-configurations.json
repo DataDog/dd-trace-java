@@ -1156,7 +1156,7 @@
         "aliases": []
       }
     ],
-    "DD_DATA_JOBS_SPARK_SPAN_LINKS": [
+    "DD_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED": [
       {
         "version": "A",
         "type": "boolean",

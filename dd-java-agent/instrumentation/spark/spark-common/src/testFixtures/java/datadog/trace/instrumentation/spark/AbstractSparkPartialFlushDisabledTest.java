@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.spark;
 
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
-import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
 import static datadog.trace.api.config.TracerConfig.PARTIAL_FLUSH_ENABLED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
  */
 @WithConfig(key = DATA_JOBS_ENABLED, value = "true")
 @WithConfig(key = "integration.spark.enabled", value = "true")
-@WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS, value = "true")
+@WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
 @WithConfig(key = PARTIAL_FLUSH_ENABLED, value = "false")
 public abstract class AbstractSparkPartialFlushDisabledTest extends AbstractInstrumentationTest {
   @Test

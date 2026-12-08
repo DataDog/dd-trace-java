@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.spark
 
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED
-import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpanLink.SAMPLED_FLAG
 
 import datadog.environment.JavaVirtualMachine
@@ -84,7 +84,7 @@ class AbstractSparkStructuredStreamingTest extends InstrumentationSpecification 
 
   def "streaming shutdown preserves microbatches: dedicated=#dedicated experimental=#experimental parent=#openLineage batch=#batchWork"() {
     setup:
-    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS, dedicated.toString())
+    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, dedicated.toString())
     injectSysConfig(DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, experimental.toString())
     def sparkSession = createSparkSession("Sample Streaming Application", openLineage)
     def externalContext = batchWork ? OpenlineageParentContext.from(sparkSession.sparkContext().getConf()).get() : null

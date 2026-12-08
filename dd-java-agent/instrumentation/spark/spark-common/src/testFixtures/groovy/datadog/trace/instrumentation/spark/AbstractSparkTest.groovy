@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.spark
 
 import static datadog.trace.api.DDTags.SPAN_LINKS
-import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED
 
 import datadog.environment.JavaVirtualMachine
 import datadog.trace.agent.test.InstrumentationSpecification
@@ -466,7 +466,7 @@ abstract class AbstractSparkTest extends InstrumentationSpecification {
 
   def "span links mode keeps the legacy Databricks topology"() {
     setup:
-    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS, "true")
+    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, "true")
     def sparkSession = SparkSession.builder()
       .config("spark.master", "local")
       .config("spark.default.parallelism", "2")

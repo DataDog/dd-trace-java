@@ -1,7 +1,7 @@
 # Spark application Span Links
 
 Independent non-streaming Spark application traces are opt-in. They are enabled when either
-`DD_DATA_JOBS_SPARK_SPAN_LINKS` (`dd.data.jobs.spark.span-links`) or
+`DD_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED` (`dd.data.jobs.spark_span_links.enabled`) or
 `DD_DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED` is `true`; both default to `false`. Spark/Data Jobs
 instrumentation must still be enabled separately. The effective mode is captured when the driver
 listener is constructed, so rollback requires disabling both flags and restarting the driver.
