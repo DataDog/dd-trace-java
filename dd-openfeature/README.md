@@ -224,7 +224,8 @@ boolean enabled = api.getClient().getBooleanValue("new-checkout", false,
 ```
 
 In immediate mode, a valid timestamp string excludes the subject from allocations with `doLog=true`.
-This includes completed-experiment winners that still log exposures; omitted, null, and false `doLog` retain Java's ordinary-allocation behavior.
+This includes completed-experiment winners that still log exposures; allocations with `doLog=false` keep the ordinary-allocation behavior.
+Every allocation must set `doLog` to a boolean. If it is omitted, null or another type, the provider rejects that flag and returns the application's default with `PARSE_ERROR`.
 Evaluation continues through ordinary feature allocations. If none match, the provider returns the application's default.
 A future timestamp also takes effect immediately. It does not schedule exclusion.
 

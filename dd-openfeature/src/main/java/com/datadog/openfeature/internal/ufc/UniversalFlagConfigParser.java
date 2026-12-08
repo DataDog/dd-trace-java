@@ -243,7 +243,7 @@ public final class UniversalFlagConfigParser {
         toInstant(json.get("startAt")),
         toInstant(json.get("endAt")),
         toList(json.get("splits"), "splits", UniversalFlagConfigParser::toSplit),
-        lenientBoolean(json.get("doLog")),
+        requiredBoolean(json, "doLog"),
         parsedActivation,
         activation != null && parsedActivation == null);
   }
@@ -410,6 +410,15 @@ public final class UniversalFlagConfigParser {
     if (!json.containsKey(name)) {
       return false;
     }
+    final Object value = json.get(name);
+    if (value instanceof Boolean) {
+      return (Boolean) value;
+    }
+    throw new IllegalArgumentException(name + " is not a boolean");
+  }
+
+  /** Reads a boolean field that must be present: absent, {@code null} and other types reject. */
+  private static boolean requiredBoolean(final Map<?, ?> json, final String name) {
     final Object value = json.get(name);
     if (value instanceof Boolean) {
       return (Boolean) value;

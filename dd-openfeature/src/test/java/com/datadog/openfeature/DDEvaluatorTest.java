@@ -362,7 +362,7 @@ public class DDEvaluatorTest {
             "time window with several unsharded splits",
             new Allocation(
                 "a", null, WINDOW_START, WINDOW_END, asList(split("on"), split("off")), false),
-            "STATIC",
+            "DEFAULT",
             "on"),
         Arguments.of(
             "rules with time window and sharded split",
