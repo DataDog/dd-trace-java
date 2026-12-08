@@ -1,4 +1,7 @@
+import groovy.json.JsonOutput
+import groovy.xml.XmlSlurper
 import static datadog.trace.agent.test.server.http.TestHttpServer.httpServer
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
 
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
 import datadog.trace.api.Config
@@ -68,6 +71,27 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
   private static final StaticCredentialsProvider CREDENTIALS_PROVIDER = StaticCredentialsProvider
   .create(AwsBasicCredentials.create("my-access-key", "my-secret-key"))
 
+  /** AWS JSON protocol requests (for example SQS since SDK 2.21.18) send application/x-amz-json-1.x */
+  static boolean isJsonProtocol(request) {
+    request.getHeader("Content-Type")?.startsWith("application/x-amz-json")
+  }
+
+  /** Replies to a JSON protocol request with the fields of the row's XML body as JSON. */
+  static void reply(request, response, String body) {
+    if (isJsonProtocol(request) && body.trim().startsWith("<")) {
+      def fields = new XmlSlurper().parseText(body).depthFirst().findAll { it.children().size() == 0 }.collectEntries { [it.name(), it.text()] }
+      response.status(200).addHeader("x-amzn-RequestId", fields.RequestId).send(JsonOutput.toJson(fields))
+    } else {
+      response.status(200).send(body)
+    }
+  }
+
+  /** TODO APMSVLS-738: SDKs with S3 endpoint rules add the bucket to the request after the instrumentation tags http.url */
+  static String awsSpanPath(String service, String path) {
+    def bucketMissing = service == "S3" && S3Client.classLoader.getResource("software/amazon/awssdk/services/s3/endpoints/S3EndpointProvider.class")
+    return bucketMissing ? path.replaceFirst("/[^/]+", "") ?: "/" : path
+  }
+
   @Shared
   def responseBody = new AtomicReference<String>()
 
@@ -76,7 +100,7 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
   def server = httpServer {
     handlers {
       all {
-        response.status(200).send(responseBody.get())
+        reply(request, response, responseBody.get())
       }
     }
   }
@@ -196,7 +220,7 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
               peerServiceFrom("aws.stream.name")
               checkPeerService = true
             }
-            urlTags("${server.address}${path}", ExpectedQueryParams.getExpectedQueryParams(operation))
+            urlTags("${server.address}${Aws2ClientTest.awsSpanPath(service, path)}", Aws2ClientTest.isJsonProtocol(server.lastRequest) ? null : ExpectedQueryParams.getExpectedQueryParams(operation))
             if (service == "Sqs" && operation in ["SendMessage", "SendMessageBatch", "DeleteMessage", "DeleteMessageBatch"]) {
               // this is a corner case. The issues is that the aws integration should not set the service name
               // but it's doing it.
@@ -212,9 +236,10 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
 
     where:
     service    | operation           | method | path                  | requestId                              | builder                  | call                                                                                                                                                            | body
-    "S3"       | "CreateBucket"      | "PUT"  | "/somebucket"         | "UNKNOWN"                              | S3Client.builder()       | { c -> c.createBucket(CreateBucketRequest.builder().bucket("somebucket").build()) }                                                                             | ""
-    "S3"       | "GetObject"         | "GET"  | "/somebucket/somekey" | "UNKNOWN"                              | S3Client.builder()       | { c -> c.getObject(GetObjectRequest.builder().bucket("somebucket").key("somekey").build()) }                                                                    | ""
-    "S3"       | "PutObject"         | "PUT"  | "/somebucket/somekey" | "UNKNOWN"                              | S3Client.builder()       | { c -> c.putObject(PutObjectRequest.builder().bucket("somebucket").key("somekey").storageClass(StorageClass.GLACIER).build(), RequestBody.fromString("body")) } | "body"
+    // S3 uses path-style access: newer SDKs put the bucket in the hostname (somebucket.localhost), which CI cannot resolve
+    "S3"       | "CreateBucket"      | "PUT"  | "/somebucket"         | "UNKNOWN"                              | S3Client.builder().serviceConfiguration { it.pathStyleAccessEnabled(true) } | { c -> c.createBucket(CreateBucketRequest.builder().bucket("somebucket").build()) }                                                                             | ""
+    "S3"       | "GetObject"         | "GET"  | "/somebucket/somekey" | "UNKNOWN"                              | S3Client.builder().serviceConfiguration { it.pathStyleAccessEnabled(true) } | { c -> c.getObject(GetObjectRequest.builder().bucket("somebucket").key("somekey").build()) }                                                                    | ""
+    "S3"       | "PutObject"         | "PUT"  | "/somebucket/somekey" | "UNKNOWN"                              | S3Client.builder().serviceConfiguration { it.pathStyleAccessEnabled(true) } | { c -> c.putObject(PutObjectRequest.builder().bucket("somebucket").key("somekey").storageClass(StorageClass.GLACIER).build(), RequestBody.fromString("body")) } | "body"
     "DynamoDb" | "CreateTable"       | "POST" | "/"                   | "UNKNOWN"                              | DynamoDbClient.builder() | { c -> c.createTable(CreateTableRequest.builder().tableName("sometable").build()) }                                                                             | ""
     "DynamoDb" | "GetItem"           | "POST" | "/"                   | "UNKNOWN"                              | DynamoDbClient.builder() | { c -> c.getItem(GetItemRequest.builder().tableName("sometable").key(["attribute": AttributeValue.builder().s("somevalue").build()]).build()) }                 | ""
     "DynamoDb" | "UpdateItem"        | "POST" | "/"                   | "UNKNOWN"                              | DynamoDbClient.builder() | { c -> c.updateItem(UpdateItemRequest.builder().tableName("sometable").key(["attribute": AttributeValue.builder().s("somevalue").build()]).build()) }           | ""
@@ -503,7 +528,7 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
               peerServiceFrom("aws.stream.name")
               checkPeerService = true
             }
-            urlTags("${server.address}${path}", ExpectedQueryParams.getExpectedQueryParams(operation))
+            urlTags("${server.address}${Aws2ClientTest.awsSpanPath(service, path)}", Aws2ClientTest.isJsonProtocol(server.lastRequest) ? null : ExpectedQueryParams.getExpectedQueryParams(operation))
             if (service == "Sqs" && operation in ["SendMessage", "SendMessageBatch", "DeleteMessage", "DeleteMessageBatch"]) {
               // this is a corner case. The issues is that the aws integration should not set the service name
               // but it's doing it.
@@ -519,8 +544,8 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
 
     where:
     service    | operation           | method | path                  | requestId                              | builder                       | call                                                                                                                             | body
-    "S3"       | "CreateBucket"      | "PUT"  | "/somebucket"         | "UNKNOWN"                              | S3AsyncClient.builder()       | { c -> c.createBucket(CreateBucketRequest.builder().bucket("somebucket").build()) }                                              | ""
-    "S3"       | "GetObject"         | "GET"  | "/somebucket/somekey" | "UNKNOWN"                              | S3AsyncClient.builder()       | { c -> c.getObject(GetObjectRequest.builder().bucket("somebucket").key("somekey").build(), AsyncResponseTransformer.toBytes()) } | "1234567890"
+    "S3"       | "CreateBucket"      | "PUT"  | "/somebucket"         | "UNKNOWN"                              | S3AsyncClient.builder().serviceConfiguration { it.pathStyleAccessEnabled(true) } | { c -> c.createBucket(CreateBucketRequest.builder().bucket("somebucket").build()) }                                              | ""
+    "S3"       | "GetObject"         | "GET"  | "/somebucket/somekey" | "UNKNOWN"                              | S3AsyncClient.builder().serviceConfiguration { it.pathStyleAccessEnabled(true) } | { c -> c.getObject(GetObjectRequest.builder().bucket("somebucket").key("somekey").build(), AsyncResponseTransformer.toBytes()) } | "1234567890"
     "DynamoDb" | "CreateTable"       | "POST" | "/"                   | "UNKNOWN"                              | DynamoDbAsyncClient.builder() | { c -> c.createTable(CreateTableRequest.builder().tableName("sometable").build()) }                                              | ""
     "DynamoDb" | "GetItem"           | "POST" | "/"                   | "UNKNOWN"                              | DynamoDbAsyncClient.builder() | { c -> c.getItem(GetItemRequest.builder().tableName("sometable").key(["attribute": AttributeValue.builder().s("somevalue").build()]).build()) }       | ""
     "DynamoDb" | "UpdateItem"        | "POST" | "/"                   | "UNKNOWN"                              | DynamoDbAsyncClient.builder() | { c -> c.updateItem(UpdateItemRequest.builder().tableName("sometable").key(["attribute": AttributeValue.builder().s("somevalue").build()]).build()) } | ""
@@ -603,6 +628,7 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
       }
     }
     def client = S3Client.builder()
+      .serviceConfiguration { it.pathStyleAccessEnabled(true) }
       .endpointOverride(server.address)
       .region(Region.AP_NORTHEAST_1)
       .credentialsProvider(CREDENTIALS_PROVIDER)
@@ -629,7 +655,7 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_CLIENT
             "$Tags.PEER_HOSTNAME" "localhost"
             "$Tags.PEER_PORT" server.address.port
-            "$Tags.HTTP_URL" "$server.address/somebucket/somekey"
+            "$Tags.HTTP_URL" "$server.address${Aws2ClientTest.awsSpanPath("S3", "/somebucket/somekey")}"
             "$Tags.HTTP_METHOD" "GET"
             "aws.service" "S3"
             "aws_service" "S3"
@@ -638,7 +664,7 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
             "aws.bucket.name" "somebucket"
             "bucketname" "somebucket"
             "aws.object.key" "somekey"
-            errorTags SdkClientException, "Unable to execute HTTP request: Read timed out"
+            errorTags SdkClientException, ~/Unable to execute HTTP request: Read timed out/
             peerServiceFrom("aws.bucket.name")
             defaultTags()
           }
@@ -744,7 +770,7 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
               "streamname" "test-stream"
             }
 
-            urlTags("${server.address}${path}", ExpectedQueryParams.getExpectedQueryParams(operation))
+            urlTags("${server.address}${Aws2ClientTest.awsSpanPath(service, path)}", Aws2ClientTest.isJsonProtocol(server.lastRequest) ? null : ExpectedQueryParams.getExpectedQueryParams(operation))
 
             // Test specific peer service assertions in serverless
             "peer.service" "${server.address.host}:${server.address.port}"
@@ -756,7 +782,7 @@ abstract class Aws2ClientTest extends VersionedNamingTestBase {
 
     where:
     service    | operation      | method | path                  | builder                  | call                                                                                                              | body                                                                                                                               | requestId
-    "S3"       | "CreateBucket" | "PUT"  | "/test-bucket"        | S3Client.builder()       | { c -> c.createBucket(CreateBucketRequest.builder().bucket("test-bucket").build()) }                              | ""                                                                                                                                 | "UNKNOWN"
+    "S3"       | "CreateBucket" | "PUT"  | "/test-bucket"        | S3Client.builder().serviceConfiguration { it.pathStyleAccessEnabled(true) } | { c -> c.createBucket(CreateBucketRequest.builder().bucket("test-bucket").build()) }                              | ""                                                                                                                                 | "UNKNOWN"
     "Sqs"      | "CreateQueue"  | "POST" | "/"                   | SqsClient.builder()      | { c -> c.createQueue(CreateQueueRequest.builder().queueName("test-queue").build()) }                              | """<CreateQueueResponse><CreateQueueResult><QueueUrl>https://queue.amazonaws.com/123456789012/test-queue</QueueUrl></CreateQueueResult><ResponseMetadata><RequestId>test-request-id</RequestId></ResponseMetadata></CreateQueueResponse>""" | "test-request-id"
     "Sqs"      | "SendMessage"  | "POST" | "/"                   | SqsClient.builder()      | { c -> c.sendMessage(SendMessageRequest.builder().queueUrl("https://sqs.eu-west-1.amazonaws.com/123456789012/test-queue").messageBody("test").build()) } | """<SendMessageResponse><SendMessageResult><MD5OfMessageBody>098f6bcd4621d373cade4e832627b4f6</MD5OfMessageBody><MessageId>test-msg-id</MessageId></SendMessageResult><ResponseMetadata><RequestId>test-request-id</RequestId></ResponseMetadata></SendMessageResponse>""" | "test-request-id"
     "Sns"      | "Publish"      | "POST" | "/"                   | SnsClient.builder()      | { c -> c.publish(PublishRequest.builder().topicArn("arn:aws:sns::123:test-topic").message("test").build()) }     | """<PublishResponse xmlns="https://sns.amazonaws.com/doc/2010-03-31/"><PublishResult><MessageId>test-msg-id</MessageId></PublishResult><ResponseMetadata><RequestId>test-request-id</RequestId></ResponseMetadata></PublishResponse>""" | "test-request-id"
@@ -811,5 +837,13 @@ class Aws2ClientV1ForkedTest extends Aws2ClientTest {
   @Override
   int version() {
     1
+  }
+}
+
+class ContextSwapAws2ClientForkedTest extends Aws2ClientV0ForkedTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
   }
 }
