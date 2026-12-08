@@ -68,6 +68,18 @@ class QueryParametersSpanTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void cutsLongMutableTexts() {
+    StringBuilder text = new StringBuilder(repeat('a', 1100));
+    QueryParameters queryParameters = new QueryParameters();
+    queryParameters.bind(1, "setObject", text);
+
+    Map<String, Object> tags = applied(queryParameters);
+
+    assertEquals(repeat('a', 1024), tags.get(VALUE + 0));
+    assertEquals(true, tags.get(TRUNCATED));
+  }
+
+  @Test
   void reportsTheValueAsBoundWhenItChangesBeforeTheExecution() {
     Timestamp created = Timestamp.valueOf("2026-01-02 03:04:05.0");
     String bound = created.toString();

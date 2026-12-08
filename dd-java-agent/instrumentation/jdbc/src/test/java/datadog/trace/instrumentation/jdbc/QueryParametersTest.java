@@ -35,6 +35,47 @@ class QueryParametersTest {
     }
   }
 
+  /** A long text that counts how much of it is read. */
+  static final class CountingText implements CharSequence {
+    final int length = 100_000;
+    int conversions;
+    int charsRead;
+
+    @Override
+    public int length() {
+      return length;
+    }
+
+    @Override
+    public char charAt(int index) {
+      charsRead++;
+      return 'x';
+    }
+
+    @Override
+    public CharSequence subSequence(int start, int end) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public String toString() {
+      conversions++;
+      return new String(new char[length]);
+    }
+  }
+
+  // Copying a whole mutable text costs far more than the part that can be reported.
+  @Test
+  void mutableTextsAreReadOnlyUpToTheLimit() {
+    QueryParameters queryParameters = new QueryParameters();
+    CountingText text = new CountingText();
+
+    queryParameters.bind(1, "setObject", text);
+
+    assertEquals(0, text.conversions);
+    assertTrue(text.charsRead <= QueryParameters.MAX_VALUE_LENGTH + 1);
+  }
+
   // Writing out the digits of a huge number costs far more than the part that can be reported.
   @Test
   void numbersTooLongToReportAreNotConverted() {

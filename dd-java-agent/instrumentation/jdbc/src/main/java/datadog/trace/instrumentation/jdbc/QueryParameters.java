@@ -320,6 +320,10 @@ public final class QueryParameters {
     if (value instanceof String) {
       return cut((String) value);
     }
+    if (value instanceof CharSequence) {
+      // A mutable text, like a StringBuilder: copy only the part that can be reported
+      return prefix((CharSequence) value);
+    }
     if (isLongNumber(value)) {
       // Writing out the digits of a huge number costs much more than the part that can be reported
       return UNREAD;
@@ -335,6 +339,16 @@ public final class QueryParameters {
       return UNREAD;
     }
     return cut(string);
+  }
+
+  /** The first characters of text, just after the length limit, or UNREAD if they can't be read. */
+  private static Object prefix(CharSequence text) {
+    try {
+      int length = Math.min(text.length(), MAX_VALUE_LENGTH + 1);
+      return new StringBuilder(length).append(text, 0, length).toString();
+    } catch (Throwable ignored) {
+      return UNREAD;
+    }
   }
 
   private static String cut(String string) {
