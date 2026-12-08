@@ -27,33 +27,20 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
   public String[] knownMatchingTypes() {
     return new String[] {
       "java.util.concurrent.ScheduledThreadPoolExecutor",
-      "org.springframework.cglib.core.internal.LoadingCache",
       "org.jvnet.hk2.internal.ServiceLocatorImpl",
       "net.sf.ehcache.store.disk.DiskStorageFactory",
-      "org.springframework.jms.listener.DefaultMessageListenerContainer",
       "org.apache.activemq.broker.TransactionBroker",
       "com.linecorp.armeria.client.HttpClientFactory",
-      "com.linecorp.armeria.client.HttpChannelPool",
-      "org.jboss.as.ejb3.timerservice.TimerServiceImpl"
+      "com.linecorp.armeria.client.HttpChannelPool"
     };
   }
 
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     String advice = SuppressAsyncPropagationAdvice.class.getName();
-    // EJB calendar timers recur through one-shot Timer.schedule calls. Each timeout must run
-    // independently instead of passing the request context to every subsequent timeout.
-    transformer.applyAdvice(
-        named("scheduleTimeout")
-            .and(isDeclaredBy(named("org.jboss.as.ejb3.timerservice.TimerServiceImpl"))),
-        advice);
     transformer.applyAdvice(
         namedOneOf("scheduleAtFixedRate", "scheduleWithFixedDelay")
             .and(isDeclaredBy(named("java.util.concurrent.ScheduledThreadPoolExecutor"))),
-        advice);
-    transformer.applyAdvice(
-        named("createEntry")
-            .and(isDeclaredBy(named("org.springframework.cglib.core.internal.LoadingCache"))),
         advice);
     transformer.applyAdvice(
         namedOneOf("getInjecteeDescriptor", "getService")
@@ -61,12 +48,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
         advice);
     transformer.applyAdvice(
         named("schedule").and(isDeclaredBy(named("net.sf.ehcache.store.disk.DiskStorageFactory"))),
-        advice);
-    transformer.applyAdvice(
-        named("doRescheduleTask")
-            .and(
-                isDeclaredBy(
-                    named("org.springframework.jms.listener.DefaultMessageListenerContainer"))),
         advice);
     transformer.applyAdvice(
         named("beginTransaction")
