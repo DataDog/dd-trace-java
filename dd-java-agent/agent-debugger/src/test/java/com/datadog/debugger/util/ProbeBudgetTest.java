@@ -20,6 +20,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -402,6 +403,23 @@ class ProbeBudgetTest {
   void rejectsUnknownUnit() {
     assertThrows(
         IllegalArgumentException.class, () -> ProbeBudget.fromDefinition(10L, "WEEK", null));
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = Unit.class,
+      names = {"HOUR", "DAY"})
+  void maxLimitDoesNotOverflowRingSizing(Unit unit) {
+    ProbeBudget b = ProbeBudget.create(Long.MAX_VALUE, unit, null);
+    assertTrue(b.tryAcquire());
+    assertEquals(1, b.usedUpperBound());
+    assertTrue(b.toString().contains("slots=1024"), b.toString());
+  }
+
+  @Test
+  void strideIsExactBelowRingCapacity() {
+    assertEquals(0, ProbeBudget.create(1023, Unit.HOUR, null).toleranceEvents());
+    assertEquals(1, ProbeBudget.create(1024, Unit.HOUR, null).toleranceEvents());
   }
 
   @Test

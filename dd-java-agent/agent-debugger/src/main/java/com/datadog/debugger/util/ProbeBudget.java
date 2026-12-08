@@ -391,8 +391,9 @@ public abstract class ProbeBudget {
       super(limit, unit, listener);
       this.clock = clock;
       this.windowMs = (int) unit.windowMs;
+      // ceil(limit / (maxSlots - 1)) without overflow for limits close to Long.MAX_VALUE.
       // Exact (k == 1) whenever the ring can hold one checkpoint per event.
-      this.k = limit <= maxSlots - 1 ? 1 : (limit + (maxSlots - 1) - 1) / (maxSlots - 1);
+      this.k = 1 + (limit - 1) / (maxSlots - 1);
       long needed = limit / k + 1; // live checkpoints can never exceed floor(limit/k)
       this.slots = (int) (((needed + CHUNK - 1) / CHUNK) * CHUNK);
       this.chunks = new int[slots / CHUNK][];
