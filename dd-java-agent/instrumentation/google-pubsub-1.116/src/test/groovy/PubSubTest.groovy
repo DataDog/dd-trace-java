@@ -40,6 +40,7 @@ import org.testcontainers.containers.PubSubEmulatorContainer
 import org.testcontainers.utility.DockerImageName
 import spock.lang.IgnoreIf
 import spock.lang.Shared
+import spock.util.concurrent.PollingConditions
 
 @IgnoreIf(reason = "Requires a Docker environment capable of running Linux Testcontainers", inherited = true, value = {
   OperatingSystem.isWindows()
@@ -50,6 +51,11 @@ abstract class PubSubTest extends VersionedNamingTestBase {
   private static final String TOPIC_ID = "test-topic"
 
   private static final String SUBSCRIPTION_ID = "my-subscription"
+
+  // a subscription in another project, named unlike its topic
+  private static final String OTHER_PROJECT_ID = "dd-trace-java-other"
+
+  private static final String CROSS_PROJECT_SUBSCRIPTION_ID = "warehouse-orders"
 
   @Shared
   PubSubEmulatorContainer emulator
@@ -123,14 +129,29 @@ abstract class PubSubTest extends VersionedNamingTestBase {
   }
 
   def createSubscription(String subscriptionId, String topicId) throws IOException {
+    createSubscription(PROJECT_ID, subscriptionId, topicId)
+  }
+
+  def createSubscription(String projectId, String subscriptionId, String topicId) throws IOException {
     SubscriptionAdminSettings subscriptionAdminSettings = SubscriptionAdminSettings
     .newBuilder()
     .setTransportChannelProvider(transportChannelProvider)
     .setCredentialsProvider(noCredentialsProvider)
     .build()
     try (final SubscriptionAdminClient subscriptionAdminClient = SubscriptionAdminClient.create(subscriptionAdminSettings)) {
-      SubscriptionName subscriptionName = SubscriptionName.of(PROJECT_ID, subscriptionId)
+      SubscriptionName subscriptionName = SubscriptionName.of(projectId, subscriptionId)
       subscriptionAdminClient.createSubscription(subscriptionName, TopicName.of(PROJECT_ID, topicId), PushConfig.getDefaultInstance(), 100)
+    }
+  }
+
+  def deleteSubscription(String projectId, String subscriptionId) throws IOException {
+    SubscriptionAdminSettings subscriptionAdminSettings = SubscriptionAdminSettings
+    .newBuilder()
+    .setTransportChannelProvider(transportChannelProvider)
+    .setCredentialsProvider(noCredentialsProvider)
+    .build()
+    try (final SubscriptionAdminClient subscriptionAdminClient = SubscriptionAdminClient.create(subscriptionAdminSettings)) {
+      subscriptionAdminClient.deleteSubscription(SubscriptionName.of(projectId, subscriptionId))
     }
   }
 
@@ -194,8 +215,9 @@ abstract class PubSubTest extends VersionedNamingTestBase {
           tags {
             "$Tags.COMPONENT" "java-google-pubsub"
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_PRODUCER
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            "$InstrumentationTags.GCP_PUBSUB_TOPIC_NAME" "projects/$PROJECT_ID/topics/$TOPIC_ID"
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             if (expectsServiceNameSource) {
               serviceNameSource "java-google-pubsub"
@@ -229,8 +251,10 @@ abstract class PubSubTest extends VersionedNamingTestBase {
           tags {
             "$Tags.COMPONENT" "java-google-pubsub"
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_CONSUMER
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            // the received message does not name its topic, so only the subscription is known
+            "$InstrumentationTags.GCP_PUBSUB_SUBSCRIPTION_NAME" "projects/$PROJECT_ID/subscriptions/$SUBSCRIPTION_ID"
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             if (expectsServiceNameSource) {
               serviceNameSource "java-google-pubsub"
@@ -264,6 +288,48 @@ abstract class PubSubTest extends VersionedNamingTestBase {
   }
 
 
+  def "topic and subscription paths keep their own projects"() {
+    setup:
+    def publisher = Publisher
+    .newBuilder(TopicName.of(PROJECT_ID, TOPIC_ID))
+    .setChannelProvider(transportChannelProvider)
+    .setCredentialsProvider(noCredentialsProvider)
+    .build()
+    // created here, not in setupSpec, so it holds no messages published by other tests
+    createSubscription(OTHER_PROJECT_ID, CROSS_PROJECT_SUBSCRIPTION_ID, TOPIC_ID)
+    def crossProjectSubscription = SubscriptionName.of(OTHER_PROJECT_ID, CROSS_PROJECT_SUBSCRIPTION_ID).toString()
+    def latch = new CountDownLatch(1)
+    def subscriber = Subscriber.newBuilder(crossProjectSubscription, createMessageReceiver(latch))
+    .setChannelProvider(transportChannelProvider)
+    .setCredentialsProvider(noCredentialsProvider)
+    .build()
+    subscriber.startAsync().awaitRunning()
+    TEST_WRITER.clear()
+
+    when:
+    publisher.publish(PubsubMessage.newBuilder().setData(ByteString.copyFrom('cross', StandardCharsets.UTF_8)).build()).get()
+    latch.await()
+
+    then:
+    new PollingConditions(timeout: 10).eventually {
+      def spans = TEST_WRITER.flatten()
+      def produceSpan = spans.find { it.getTag(Tags.SPAN_KIND) == Tags.SPAN_KIND_PRODUCER }
+      def consumeSpan = spans.find { it.getTag(Tags.SPAN_KIND) == Tags.SPAN_KIND_CONSUMER }
+      assert produceSpan != null
+      assert consumeSpan != null
+      assert produceSpan.getTag(InstrumentationTags.GCP_PUBSUB_TOPIC_NAME) == "projects/$PROJECT_ID/topics/$TOPIC_ID".toString()
+      assert produceSpan.getTag(InstrumentationTags.GCP_PUBSUB_SUBSCRIPTION_NAME) == null
+      assert consumeSpan.getTag(InstrumentationTags.GCP_PUBSUB_SUBSCRIPTION_NAME) == crossProjectSubscription
+      // the topic is unknown on the consumer and not derived from the subscription
+      assert consumeSpan.getTag(InstrumentationTags.GCP_PUBSUB_TOPIC_NAME) == null
+    }
+
+    cleanup:
+    publisher.shutdown()
+    subscriber.stopAsync().awaitTerminated()
+    deleteSubscription(OTHER_PROJECT_ID, CROSS_PROJECT_SUBSCRIPTION_ID)
+  }
+
   def grpcSpans(TraceAssert traceAssert, String service = service(), boolean traceRoot = false) {
     traceAssert.span {
       serviceName service
@@ -286,8 +352,8 @@ abstract class PubSubTest extends VersionedNamingTestBase {
         "status.code" { String }
         "grpc.status.code" { String }
         "$InstrumentationTags.GRPC_STATUS_CODE" { Integer }
-        if ({ isDataStreamsEnabled() }) {
-          "$DDTags.PATHWAY_HASH" { String }
+        if (this.isDataStreamsEnabled()) {
+          "$DDTags.PATHWAY_HASH" String
         }
         "$Tags.PEER_HOSTNAME" emulator.getHost()
         "$Tags.PEER_HOST_IPV4" "127.0.0.1"

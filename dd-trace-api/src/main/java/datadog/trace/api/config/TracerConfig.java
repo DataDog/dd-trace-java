@@ -140,6 +140,10 @@ public final class TracerConfig {
    */
   public static final String TRACE_X_DATADOG_TAGS_MAX_LENGTH = "trace.x-datadog-tags.max.length";
 
+  /** Controls resource-specific service names for AWS services. */
+  public static final String TRACE_AWS_SERVICE_REPRESENTATION_ENABLED =
+      "trace.aws.service.representation.enabled";
+
   public static final String CLOCK_SYNC_PERIOD = "trace.clock.sync.period";
 
   /**
@@ -189,6 +193,12 @@ public final class TracerConfig {
   public static final String TRACE_ORG_GUARD_ENABLED = "trace.org.guard.enabled";
   public static final String TRACE_ORG_GUARD_STRICT = "trace.org.guard.strict";
   public static final String TRACE_ORG_GUARD_TRUSTED_OPMS = "trace.org.guard.trusted.opms";
+
+  /**
+   * Stores known tags that have a dense-store slot in TagMap's dense store (no per-tag entry)
+   * instead of its hash buckets. Experimental, off by default.
+   */
+  public static final String TRACE_DENSE_TAGS_ENABLED = "trace.experimental.dense.tags.enabled";
 
   private TracerConfig() {}
 }

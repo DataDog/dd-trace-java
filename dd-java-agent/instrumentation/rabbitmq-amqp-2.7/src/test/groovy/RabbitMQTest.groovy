@@ -187,7 +187,7 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
 
       StatsGroup second = TEST_DATA_STREAMS_WRITER.groups.find { it.parentHash == first.hash }
       verifyAll(second) {
-        tags.hasAllTags("direction:in", "topic:" + queueName, "type:rabbitmq")
+        tags.hasAllTags("direction:in", "topic:amq.gen-*", "type:rabbitmq")
       }
     }
 
@@ -234,14 +234,50 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
     if (isDataStreamsEnabled()) {
       StatsGroup first = TEST_DATA_STREAMS_WRITER.groups.find { it.parentHash == 0 }
       verifyAll(first) {
-        tags.hasAllTags("direction:out", "topic:" + queueName, "type:rabbitmq")
+        tags.hasAllTags("direction:out", "topic:amq.gen-*", "type:rabbitmq")
       }
 
       StatsGroup second = TEST_DATA_STREAMS_WRITER.groups.find { it.parentHash == first.hash }
       verifyAll(second) {
-        tags.hasAllTags("direction:in", "topic:" + queueName, "type:rabbitmq")
+        tags.hasAllTags("direction:in", "topic:amq.gen-*", "type:rabbitmq")
       }
     }
+  }
+
+  def "test rabbit per-instance names are normalized in DSM tags (#scenario)"() {
+    setup:
+    channel.queueDeclare(queueName, false, true, true, null)
+    if (!exchangeName.isEmpty()) {
+      channel.exchangeDeclare(exchangeName, "direct", false, true, null)
+      channel.queueBind(queueName, exchangeName, queueName)
+    }
+    channel.basicPublish(exchangeName, queueName, null, "Hello, world!".getBytes())
+    GetResponse response = channel.basicGet(queueName, true)
+    if (isDataStreamsEnabled()) {
+      TEST_DATA_STREAMS_WRITER.waitForGroups(2)
+    }
+
+    expect:
+    new String(response.getBody()) == "Hello, world!"
+
+    and:
+    if (isDataStreamsEnabled()) {
+      StatsGroup first = TEST_DATA_STREAMS_WRITER.groups.find { it.parentHash == 0 }
+      verifyAll(first) {
+        tags.hasAllTags((["direction:out", "type:rabbitmq"] + expectedOutTags) as String[])
+      }
+
+      StatsGroup second = TEST_DATA_STREAMS_WRITER.groups.find { it.parentHash == first.hash }
+      verifyAll(second) {
+        tags.hasAllTags("direction:in", "topic:" + expectedInTopic, "type:rabbitmq")
+      }
+    }
+
+    where:
+    scenario           | queueName                             | exchangeName                                               | expectedOutTags                               | expectedInTopic
+    "default exchange" | "callback-" + UUID.randomUUID()       | ""                                                         | ["topic:callback-*"]                          | "callback-*"
+    "named exchange"   | "callback-" + UUID.randomUUID()       | "events-" + UUID.randomUUID().toString().replace("-", "") | ["exchange:events-*", "has_routing_key:true"] | "callback-*"
+    "bare uuid queue"  | UUID.randomUUID().toString()          | ""                                                         | ["topic:*"]                                   | "*"
   }
 
   def "test rabbit consume #messageCount messages"() {
@@ -335,7 +371,7 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
 
       StatsGroup consumerPoint = TEST_DATA_STREAMS_WRITER.groups.find { it.parentHash == producerPoints.get(0).hash }
       verifyAll(consumerPoint) {
-        tags.hasAllTags("direction:in", "topic:" + queueName, "type:rabbitmq")
+        tags.hasAllTags("direction:in", "topic:" + (messageCount % 2 == 0 ? "amq.gen-*" : "some-queue"), "type:rabbitmq")
       }
     }
 
@@ -424,7 +460,7 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
 
       StatsGroup second = TEST_DATA_STREAMS_WRITER.groups.find { it.parentHash == first.hash }
       verifyAll(second) {
-        tags.hasAllTags("direction:in", "topic:" + queueName, "type:rabbitmq")
+        tags.hasAllTags("direction:in", "topic:amq.gen-*", "type:rabbitmq")
       }
     }
 
@@ -443,7 +479,7 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
 
     assertTraces(1, SORT_TRACES_BY_ID) {
       trace(1) {
-        rabbitSpan(it, command, false, null, exptectedOperation, throwable, errorMsg)
+        rabbitSpan(it, command, false, null, exptectedOperation, throwable, errorMsg, false, false)
       }
     }
 
@@ -554,7 +590,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
       trace(5) {
         publishSpan = span(1)
         basicSpan(it, "parent")
-        rabbitSpan(it, "basic.publish $exchangeName -> $routingKey", false, span(0), operationForProducer())
+        rabbitSpan(it, "basic.publish $exchangeName -> $routingKey", false, span(0), operationForProducer(),
+          null, null, false, !noParent)
         rabbitSpan(it, "queue.bind", false, span(0))
         rabbitSpan(it, "exchange.declare", false, span(0))
         rabbitSpan(it, "queue.declare", false, span(0))
@@ -572,7 +609,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
       } else {
         trace(1) {
           if (noParent) {
-            rabbitSpan(it, "basic.$type $queueName", false, null, operationForConsumer())
+            rabbitSpan(it, "basic.$type $queueName", false, null, operationForConsumer(),
+              null, null, false, false)
           } else {
             rabbitSpan(it, "basic.$type $queueName", true, publishSpan, operationForConsumer())
           }
@@ -664,7 +702,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
       } else {
         trace(1) {
           if (noParent) {
-            rabbitSpan(it, "basic.$type $queueName", false, null, operationForConsumer())
+            rabbitSpan(it, "basic.$type $queueName", false, null, operationForConsumer(),
+              null, null, false, false)
           } else {
             rabbitSpan(it, "basic.$type $queueName", true, publishSpan, operationForConsumer())
           }
@@ -730,10 +769,12 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
       }
       trace(2) {
         basicSpan(it, "parent")
-        rabbitSpan(it, "basic.publish <default> -> <generated>", false, span(0), operationForProducer())
+        rabbitSpan(it, "basic.publish <default> -> <generated>", false, span(0), operationForProducer(),
+          null, null, false, false)
       }
       trace(1) {
-        rabbitSpan(it, "basic.get <generated>", false, null, operationForConsumer())
+        rabbitSpan(it, "basic.get <generated>", false, null, operationForConsumer(),
+          null, null, false, false)
       }
     }
 
@@ -749,7 +790,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
     String operation = operation(),
     Throwable exception = null,
     String errorMsg = null,
-    Boolean expectTimestamp = false
+    Boolean expectTimestamp = false,
+    boolean expectPathwayHash = true
   ) {
     internalRabbitSpan(
       trace,
@@ -760,7 +802,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
       parentSpan,
       exception,
       errorMsg,
-      expectTimestamp
+      expectTimestamp,
+      expectPathwayHash
       )
   }
 
@@ -782,7 +825,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
       parentSpan,
       exception,
       errorMsg,
-      expectTimestamp
+      expectTimestamp,
+      false
       )
   }
 
@@ -795,7 +839,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
     DDSpan parentSpan,
     Throwable exception,
     String errorMsg,
-    Boolean expectTimestamp
+    Boolean expectTimestamp,
+    boolean expectPathwayHash
   ) {
     trace.span {
       serviceName service
@@ -842,7 +887,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
         // `it` should never be null
         "$InstrumentationTags.RECORD_END_TO_END_DURATION_MS" { it == null || it >= 0 }
 
-        switch (tag("amqp.command")) {
+        def command = tag("amqp.command")
+        switch (command) {
           case "basic.publish":
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_PRODUCER
             "amqp.command" "basic.publish"
@@ -881,8 +927,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
         if (exception) {
           errorTags(exception.class, errorMsg)
         }
-        if ({ isDataStreamsEnabled() }) {
-          "$DDTags.PATHWAY_HASH" { String }
+        if (this.isDataStreamsEnabled() && expectPathwayHash && command in ["basic.publish", "basic.get", "basic.deliver"]) {
+          "$DDTags.PATHWAY_HASH" String
         }
         if (distributedRootSpan && isSplitByDestination) {
           serviceNameSource MESSAGE_BROKER_SPLIT_BY_DESTINATION
