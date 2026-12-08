@@ -3,11 +3,14 @@ package datadog.trace.util;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
+import java.io.UnsupportedEncodingException;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.NoSuchElementException;
 import java.util.concurrent.ThreadLocalRandom;
 import javax.annotation.Nullable;
@@ -17,6 +20,29 @@ public final class Strings {
   private static final byte[] HEX_DIGITS = {
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'
   };
+
+  /** Formats text with {@link Locale#ROOT}. */
+  public static String format(String format, Object... args) {
+    // Keep formatted digits, separators and case independent of the application's default locale.
+    return String.format(Locale.ROOT, format, args);
+  }
+
+  /**
+   * Decodes percent-encoded UTF-8, preserving literal {@code +} characters (as required for
+   * baggage, OTLP headers, and gRPC messages). Returns the original input if any percent escape is
+   * malformed.
+   */
+  public static String percentDecode(String value) {
+    if (value.indexOf('%') == -1) {
+      return value;
+    }
+    try {
+      // URLDecoder uses form encoding, where '+' means space.
+      return URLDecoder.decode(replaceAll(value, "+", "%2B"), "UTF-8");
+    } catch (UnsupportedEncodingException | IllegalArgumentException ignored) {
+      return value;
+    }
+  }
 
   /** com.foo.Bar -> com/foo/Bar.class */
   public static String getResourceName(final String className) {
