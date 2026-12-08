@@ -83,6 +83,7 @@ import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -96,6 +97,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 public class LogProbeTest {
+  private static final long HOUR_MS = 3_600_000L;
+
   private static final String LANGUAGE = "java";
   private static final ProbeId PROBE_ID = new ProbeId("beae1807-f3b0-4ea8-a74f-826790c5e6f8", 0);
   private static final String DEBUG_SESSION_ID = "TestSession";
@@ -934,6 +937,36 @@ public class LogProbeTest {
     } finally {
       ProbeRateLimiter.setSamplerSupplier(null);
     }
+  }
+
+  @Test
+  public void budgetSkippedEvaluationIsNotCommittedInActiveSession() {
+    TracerAPI tracer = registerTracer();
+    BudgetSink sink = spy(new BudgetSink(getConfig(), mock(ProbeStatusSink.class)));
+    DebuggerAgentHelper.injectSink(sink);
+    AtomicLong now = new AtomicLong();
+    LogProbe logProbe = sessionLogProbe("12345").evaluateAt(MethodLocation.ENTRY).build();
+    logProbe.probeBudget = ProbeBudget.create(1, ProbeBudget.Unit.HOUR, null, now::get, 1024, 0L);
+    assertTrue(logProbe.probeBudget.tryAcquire());
+    Assertions.assertFalse(logProbe.probeBudget.tryAcquire());
+    AgentSpan span = tracer.startSpan("budget testing", "test span");
+    span.setTag(Tags.PROPAGATED_DEBUG, "12345:1");
+    try (ContextScope scope = tracer.activateSpan(span)) {
+      // multi-probe evaluation: entry is skipped because the budget is exhausted
+      CapturedContext entryContext = capturedContext(span, logProbe, MethodLocation.ENTRY);
+      LogStatus entryStatus =
+          (LogStatus) entryContext.getStatus(logProbe.getProbeId().getEncodedId());
+      assertTrue(entryStatus.getDebugSessionStatus().isActive());
+      assertTrue(entryStatus.isBudgetSkipped());
+      // capacity returns before the method exits
+      now.set(HOUR_MS);
+      CapturedContext exitContext = capturedContext(span, logProbe, MethodLocation.EXIT);
+      logProbe.commit(entryContext, exitContext, emptyList());
+    }
+    // the active session must not send the unevaluated entry
+    assertEquals(0, sink.captures);
+    assertEquals(0, logProbe.probeBudget.usedUpperBound());
+    verify(sink, times(1)).skipSnapshot(logProbe.getProbeId().getId(), BUDGET_EXCEEDED);
   }
 
   @Test

@@ -107,6 +107,18 @@ class ProbeStatusSinkTest {
   }
 
   @Test
+  void installedThenEmitting() {
+    probeStatusSink.addInstalled(PROBE_ID);
+    probeStatusSink.addEmitting(PROBE_ID);
+    // repeated events do not build the message again
+    probeStatusSink.addEmitting(PROBE_ID);
+    assertEquals(
+        Arrays.asList(
+            builder.installedMessage(PROBE_ID), builder.emittingMessage(PROBE_ID.getEncodedId())),
+        probeStatusSink.getDiagnostics());
+  }
+
+  @Test
   void addBudgetExceeded() {
     probeStatusSink.addBudgetExceeded(PROBE_ID, hourBudget(100));
     assertEquals(

@@ -664,10 +664,11 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
   private void skipExhaustedBudget(LogStatus logStatus, MethodLocation methodLocation) {
     logStatus.setSampled(false);
     logStatus.setCondition(false);
-    // record the skip once per hit; in an active debug session the status is sent regardless of
-    // sampling, so the skip is recorded by the budget check at commit instead
-    if (MethodLocation.isSame(methodLocation, evaluateAt)
-        && !logStatus.getDebugSessionStatus().isActive()) {
+    // vetoes the commit of this hit even if capacity returns before the method exits, including
+    // in an active debug session which otherwise sends regardless of sampling
+    logStatus.setBudgetSkipped(true);
+    // record the skip once per hit
+    if (MethodLocation.isSame(methodLocation, evaluateAt)) {
       DebuggerAgent.getSink().skipSnapshot(id, BUDGET_EXCEEDED);
     }
   }
@@ -1111,6 +1112,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     private boolean hasConditionErrors;
     private boolean sampled = true;
     private boolean forceSampling;
+    private boolean budgetSkipped;
     private String message;
 
     public LogStatus(ProbeImplementation probeImplementation) {
@@ -1134,6 +1136,10 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     }
 
     public boolean shouldSend() {
+      if (budgetSkipped) {
+        // evaluation was skipped because the probe budget was exhausted
+        return false;
+      }
       DebugSessionStatus status = getDebugSessionStatus();
       // an ACTIVE status overrides the sampling as the sampling decision was made by the trigger
       // probe
@@ -1142,7 +1148,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     }
 
     public boolean shouldReportError() {
-      return sampled && (hasConditionErrors || hasLogTemplateErrors);
+      return !budgetSkipped && sampled && (hasConditionErrors || hasLogTemplateErrors);
     }
 
     public boolean getCondition() {
@@ -1203,6 +1209,14 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
 
     public boolean isSampled() {
       return sampled;
+    }
+
+    public boolean isBudgetSkipped() {
+      return budgetSkipped;
+    }
+
+    public void setBudgetSkipped(boolean budgetSkipped) {
+      this.budgetSkipped = budgetSkipped;
     }
 
     public boolean isForceSampling() {

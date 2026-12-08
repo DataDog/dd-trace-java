@@ -92,20 +92,38 @@ public class ProbeStatusSink {
   }
 
   public void addEmitting(String encodedProbeId) {
-    TimedMessage timedMessage = probeStatuses.get(encodedProbeId);
-    if (timedMessage != null) {
-      Status status = timedMessage.getMessage().getDiagnostics().getStatus();
-      if (status == Status.EMITTING) {
-        // if we already have a message for this probe, don't build the message again
-        return;
-      }
-      if (status == Status.BUDGET_EXCEEDED) {
-        // only the probe budget can report that the probe is emitting again (see
-        // addBudgetEmitting), otherwise each event let through by the rolling window would flip it
-        return;
-      }
+    // lock-free fast path: called for every emitted snapshot, the status rarely changes
+    if (keepsStatusOnEmitting(probeStatuses.get(encodedProbeId))) {
+      return;
     }
-    addDiagnostics(messageBuilder.emittingMessage(encodedProbeId));
+    if (isInstrumentTheWorld) {
+      // drop diagnostic messages in Instrument-The-World mode
+      return;
+    }
+    // check and replace atomically: a concurrent BUDGET_EXCEEDED must not be overwritten
+    probeStatuses.compute(
+        encodedProbeId,
+        (key, current) -> {
+          if (keepsStatusOnEmitting(current)) {
+            return current;
+          }
+          TimedMessage next = new TimedMessage(messageBuilder.emittingMessage(key));
+          enqueueTimedMessage(next, Instant.now(Clock.systemUTC()));
+          return next;
+        });
+  }
+
+  /**
+   * An EMITTING status is not built again, and a BUDGET_EXCEEDED status is only replaced by the
+   * probe budget (see {@link #addBudgetEmitting}): otherwise each event let through by the rolling
+   * window would flip it.
+   */
+  private static boolean keepsStatusOnEmitting(TimedMessage timedMessage) {
+    if (timedMessage == null) {
+      return false;
+    }
+    Status status = timedMessage.getMessage().getDiagnostics().getStatus();
+    return status == Status.EMITTING || status == Status.BUDGET_EXCEEDED;
   }
 
   /** Reports that the budget of the probe is exhausted and events are dropped. */
