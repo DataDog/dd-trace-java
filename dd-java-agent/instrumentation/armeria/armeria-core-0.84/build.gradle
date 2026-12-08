@@ -1,0 +1,13 @@
+plugins {
+  id 'dd-trace-java.module.instrumentation'
+}
+
+muzzle {
+  pass {
+    name = 'async-propagation-suppression'
+    skipFromReport = true
+    group = 'com.linecorp.armeria'
+    module = 'armeria'
+    versions = '0.84.0'
+  }
+}
