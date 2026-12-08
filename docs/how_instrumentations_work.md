@@ -766,9 +766,18 @@ see [Choosing how to store and propagate state](../ARCHITECTURE.md#choosing-how-
 Context stores pass information between instrumented methods, using library objects that both methods have access to.
 They can be used to attach data to a request when the request is received, and read that data where the request is
 deserialized.
-Context stores work internally by dynamically adding a field to the “carrier” object by manipulating the bytecode.
-Since they manipulate bytecode, context stores can only be created within Advice classes.
-For example:
+Context stores work internally by dynamically adding a field to the “carrier” object where possible, with a weak-map
+fallback when no field is injected.
+
+`InstrumentationContext.get()` must be called directly from advice with the key and value types supplied as class
+literals or string constants, so bytecode transformation can rewrite the call. The returned `ContextStore` can be
+passed to helpers or decorators and used there.
+
+Other product code can use `datadog.instrument.fieldinject.ObjectStore.of(keyType, valueType)` from `dd-instrument-java`.
+The two APIs use separate store registries; `ObjectStore.of()` does not look up the `ContextStore` registered for
+advice. To share data stored through advice, pass its `ContextStore` to the code that needs it.
+
+For example, obtain a store in advice:
 
 ```java
 ContextStore<X> store = InstrumentationContext.get(
@@ -793,8 +802,8 @@ and/or
 String stored = store.get(response); // "my string"
 ```
 
-Context stores also need to be pre-declared in the Advice by overriding the `contextStore()` method otherwise, using
-them throws exceptions.
+Stores accessed through `InstrumentationContext.get()` must be pre-declared by overriding `contextStore()` on the
+instrumentation module (`InstrumenterModule`).
 
 ```java
 @Override

@@ -41,7 +41,7 @@ Choose the mechanism that matches the scope and lifetime of your product's state
 | Intent | Mechanism |
 |---|---|
 | Propagate product state with execution inside the JVM, including across threads | [`Context`](components/context/src/main/java/datadog/context/Context.java) |
-| Associate product data with a specific Java object and its lifetime | [`InstrumentationContext`](dd-java-agent/agent-bootstrap/src/main/java/datadog/trace/bootstrap/InstrumentationContext.java) |
+| Associate product data with a specific Java object and its lifetime | `ContextStore` via [`InstrumentationContext`](dd-java-agent/agent-bootstrap/src/main/java/datadog/trace/bootstrap/InstrumentationContext.java) in instrumentation; `ObjectStore` elsewhere |
 | Share global instances across classloaders, such as between injected helper classes | [`InstanceStore`](dd-java-agent/agent-bootstrap/src/main/java/datadog/trace/bootstrap/InstanceStore.java) |
 | Associate product data with a specific classloader | `datadog.instrument.utils.ClassLoaderValue` |
 | Keep state local to a thread | JDK `ThreadLocal` |
@@ -57,10 +57,13 @@ Mutations affect that shared object and require appropriate synchronization acro
 Use scopes to attach context during execution and continuations to capture and resume it for asynchronous work.
 A `ThreadLocal` alone does not propagate state across threads.
 
-Use `InstrumentationContext` when the data belongs to an object, such as a connection or request. `Context` can also
-be attached to carrier objects, but its purpose is to carry execution context. See
-[Context Stores](docs/how_instrumentations_work.md#context-stores) for declaring and accessing object associations
-from advice.
+For object associations, instrumentation uses `ContextStore`; other product code uses `ObjectStore`.
+`Context` can also be attached to carrier objects, but its purpose is to carry execution context. See
+[Context Stores](docs/how_instrumentations_work.md#context-stores) for obtaining stores, passing them to helpers,
+and the separation between the two APIs.
+
+`ContextStore` and `ObjectStore` values must not strongly reference their keys, directly or indirectly: the
+weak-map fallback holds values strongly, so such references keep keys alive.
 
 `InstanceStore.of(type)` shares a store only among callers using the same `Class` object, typically a type loaded
 by a common parent classloader. Separate copies of a type loaded by different classloaders get separate stores.
