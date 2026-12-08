@@ -39,40 +39,6 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
     super(instrumentationName, additionalNames);
   }
 
-  /**
-   * The JDBC setters whose second argument is the bound value, except {@code setNull} and {@code
-   * setObject}, whose arguments vary.
-   */
-  private static final String[] VALUE_SETTERS = {
-    "setArray",
-    "setAsciiStream",
-    "setBigDecimal",
-    "setBinaryStream",
-    "setBlob",
-    "setBoolean",
-    "setByte",
-    "setBytes",
-    "setCharacterStream",
-    "setClob",
-    "setDate",
-    "setDouble",
-    "setFloat",
-    "setInt",
-    "setLong",
-    "setNCharacterStream",
-    "setNClob",
-    "setNString",
-    "setRef",
-    "setRowId",
-    "setShort",
-    "setSQLXML",
-    "setString",
-    "setTime",
-    "setTimestamp",
-    "setUnicodeStream",
-    "setURL"
-  };
-
   @Override
   public Map<String, String> contextStore() {
     Map<String, String> contextStore = new HashMap<>(4);
@@ -106,7 +72,35 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
         isPublic().and(takesArgument(0, int.class).or(takesArgument(0, String.class)));
     transformer.applyAdvice(
         parameterSetter.and(
-            namedOneOf(VALUE_SETTERS)
+            // the setters whose second argument is the bound value
+            namedOneOf(
+                    "setArray",
+                    "setAsciiStream",
+                    "setBigDecimal",
+                    "setBinaryStream",
+                    "setBlob",
+                    "setBoolean",
+                    "setByte",
+                    "setBytes",
+                    "setCharacterStream",
+                    "setClob",
+                    "setDate",
+                    "setDouble",
+                    "setFloat",
+                    "setInt",
+                    "setLong",
+                    "setNCharacterStream",
+                    "setNClob",
+                    "setNString",
+                    "setRef",
+                    "setRowId",
+                    "setShort",
+                    "setSQLXML",
+                    "setString",
+                    "setTime",
+                    "setTimestamp",
+                    "setUnicodeStream",
+                    "setURL")
                 .and(takesArguments(2).or(takesArguments(3)))
                 .or(named("setObject").and(takesArguments(2)))),
         AbstractPreparedStatementInstrumentation.class.getName() + "$SetParameterAdvice");
