@@ -66,7 +66,6 @@ public abstract class InstrumenterModule implements Instrumenter {
 
   private final List<String> instrumentationNames;
   private final String instrumentationPrimaryName;
-  private final boolean enabled;
 
   protected final String packageName = Strings.getPackageName(getClass().getName());
 
@@ -75,8 +74,6 @@ public abstract class InstrumenterModule implements Instrumenter {
     instrumentationNames.add(instrumentationName);
     addAll(instrumentationNames, additionalNames);
     instrumentationPrimaryName = instrumentationName;
-
-    enabled = InstrumenterConfig.get().isIntegrationEnabled(instrumentationNames, defaultEnabled());
   }
 
   public String name() {
@@ -203,12 +200,23 @@ public abstract class InstrumenterModule implements Instrumenter {
     return emptyMap();
   }
 
+  /**
+   * Tells whether the module is enabled when no toggle of its {@linkplain #names() names} is set.
+   *
+   * @return {@code true} if the module is enabled by default
+   */
   protected boolean defaultEnabled() {
     return InstrumenterConfig.get().isIntegrationsEnabled();
   }
 
+  /**
+   * Tells whether the conditions of the module itself allow it. The installer applies the module
+   * only if its integration toggles enable it too.
+   *
+   * @return {@code true} if the module conditions allow it
+   */
   public boolean isEnabled() {
-    return enabled;
+    return true;
   }
 
   /**
