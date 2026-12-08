@@ -17,6 +17,14 @@ muzzle {
     assertInverse = true
     skipVersions = ["7.11.0", "7.17.8", "8.8.0", "9.3.0"]
   }
+  pass {
+    name = "async-propagation-suppression"
+    skipFromReport = true
+    group = "org.elasticsearch.client"
+    module = "transport"
+    versions = "7.3.0"
+    skipVersions = ["7.11.0", "7.17.8"]
+  }
 }
 
 dependencies {
