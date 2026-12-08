@@ -9,6 +9,13 @@ muzzle {
     versions = "[3.0,)"
     assertInverse = true
   }
+  pass {
+    name = 'async-propagation-suppression'
+    skipFromReport = true
+    group = "com.squareup.okhttp3"
+    module = "okhttp"
+    versions = "3.0.0"
+  }
 }
 
 addTestSuiteForDir('latestDepTest', 'test')
