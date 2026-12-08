@@ -14,7 +14,7 @@ import com.datadog.debugger.sink.ProbeStatusSink;
 import com.datadog.debugger.sink.SnapshotSink;
 import com.datadog.debugger.sink.SymbolSink;
 import com.datadog.debugger.symbol.AvroFilter;
-import com.datadog.debugger.symbol.JythonFilter;
+import com.datadog.debugger.symbol.GeneratedClassFilter;
 import com.datadog.debugger.symbol.ProtoFilter;
 import com.datadog.debugger.symbol.ScopeFilter;
 import com.datadog.debugger.symbol.SymDBEnablement;
@@ -185,7 +185,9 @@ public class DebuggerAgent {
       Path probeFilePath = Paths.get(probeFileLocation);
       Configuration configuration =
           ConfigurationFileLoader.from(
-              probeFilePath, config.getDynamicInstrumentationMaxPayloadSize());
+              probeFilePath,
+              config.getDynamicInstrumentationMaxPayloadSize(),
+              (probeId, ex) -> sink.getProbeStatusSink().addError(probeId, ex));
       if (configuration != null) {
         LOGGER.debug("Probe definitions loaded from file {}", probeFilePath);
         configurationUpdater.accept(
@@ -234,7 +236,8 @@ public class DebuggerAgent {
     }
     initClassNameFilter();
     List<ScopeFilter> scopeFilters =
-        Arrays.asList(new AvroFilter(), new ProtoFilter(), new WireFilter(), new JythonFilter());
+        Arrays.asList(
+            new AvroFilter(), new ProtoFilter(), new WireFilter(), new GeneratedClassFilter());
     SymbolAggregator symbolAggregator =
         new SymbolAggregator(
             classNameFilter,

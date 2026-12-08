@@ -87,11 +87,6 @@ public final class OtlpLogsProtoCollector extends OtlpLogsCollector
   }
 
   @Override
-  public int getLogRecordCount() {
-    return logRecordCount;
-  }
-
-  @Override
   public OtlpScopedLogsVisitor visitScopedLogs(OtelInstrumentationScope scope) {
     if (currentScope != null) {
       completeScope();
@@ -128,7 +123,7 @@ public final class OtlpLogsProtoCollector extends OtlpLogsCollector
 
     // finally prepend the total length of all collected chunks
     protobuf.recordMessage(buf, 1, payloadBytes);
-    return protobuf.toPayload();
+    return protobuf.toPayload(logRecordCount);
   }
 
   // called once we've processed all logs in a specific scope

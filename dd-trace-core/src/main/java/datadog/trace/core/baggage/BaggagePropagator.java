@@ -1,5 +1,7 @@
 package datadog.trace.core.baggage;
 
+import static datadog.trace.util.Strings.percentDecode;
+
 import datadog.context.Context;
 import datadog.context.propagation.CarrierSetter;
 import datadog.context.propagation.CarrierVisitor;
@@ -12,8 +14,6 @@ import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import datadog.trace.bootstrap.instrumentation.api.TagContext;
 import datadog.trace.core.util.PercentEscaper;
 import datadog.trace.core.util.PercentEscaper.Escaped;
-import java.io.UnsupportedEncodingException;
-import java.net.URLDecoder;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BiConsumer;
@@ -143,17 +143,6 @@ public class BaggagePropagator implements Propagator {
     private static final char PAIR_SEPARATOR = ',';
     @Nullable private Baggage extracted;
 
-    /** URL decode value */
-    private String decode(final String value) {
-      String decoded = value;
-      try {
-        decoded = URLDecoder.decode(value, "UTF-8");
-      } catch (final UnsupportedEncodingException | IllegalArgumentException e) {
-        LOG.debug("Failed to decode {}", value);
-      }
-      return decoded;
-    }
-
     private Baggage parseBaggageHeaders(String input) {
       Map<String, String> baggage = new HashMap<>();
       int start = 0;
@@ -184,8 +173,8 @@ public class BaggagePropagator implements Propagator {
           BAGGAGE_METRICS.onBaggageMalformed();
           return null;
         }
-        String key = decode(input.substring(start, kvSeparatorInd).trim());
-        String value = decode(input.substring(kvSeparatorInd + 1, end).trim());
+        String key = percentDecode(input.substring(start, kvSeparatorInd).trim());
+        String value = percentDecode(input.substring(kvSeparatorInd + 1, end).trim());
         if (key.isEmpty() || value.isEmpty()) {
           LOG.debug("Dropping baggage headers due to empty k/v {}:{}", key, value);
           BAGGAGE_METRICS.onBaggageMalformed();

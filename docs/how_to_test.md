@@ -59,6 +59,21 @@ This mechanism exists to make sure either java agent state or static data are re
 > Forked tests are not run as part of the gradle `test` task.
 > In order to run them, you need to use the `forkedTest` task instead.
 
+Gradle can run up to four test JVMs per forked task by default. Give each fork its own writable
+files and directories. For example, the Liberty tests copy the server template into a temporary
+directory before changing `server.xml` so concurrent forks cannot overwrite each other's settings.
+
+For a serial comparison when debugging, set `-Pforked.test.max.parallel.forks=1`. Modules that apply
+the Testcontainers convention use `-Ptestcontainers.max.parallel.forks=1` to override the general
+limit. Set both properties to run one JVM at a time within each forked task across both kinds of
+modules. Use `--rerun` to execute the selected task again even if its previous results are up to date
+or available from the build cache.
+
+```shell
+./gradlew :path:to:module:forkedTest --rerun \
+  -Pforked.test.max.parallel.forks=1 -Ptestcontainers.max.parallel.forks=1
+```
+
 ### Flaky Tests
 
 Mark unreliable test methods or classes with `@Flaky` in both JUnit and Spock.
@@ -214,6 +229,11 @@ that reproduced the failure and normal JIT execution.
 
 ## Tests that use containers
 
+Apply `dd-trace-java.testcontainers` to projects running container-backed tests.
+
+This plugin auto-detect the current docker context and propagates it to test tasks
+so Testcontainers can pick it up.
+
 > [!IMPORTANT]
 > Don't use image name in Test Container constructors like `new CassandraContainer("cassandra:4")`,
 > or `new GenericContainer("icr.io/appcafe/websphere-traditional:latest")`. Image tags can change.
@@ -361,6 +381,29 @@ texts in the commit message:
 * `[ci: ARM64, NON_DEFAULT_JVMS]` to run them on all eligible JVMs.
 * `[ci: ARM64, JAVA11]` to add Java 11 to the default arm64 JVMs.
 * `[ci: ARM64, NON_DEFAULT_JVMS, JAVA11]` to also include Java 11 vendor JVMs (Zulu and Semeru).
+
+### Rerunning Tests on CI
+
+On master, CI runs every eligible test task in each shard, even when its inputs match a
+previous run. By default, pull requests select test tasks affected by the diff and reuse
+up-to-date and cached test results. To use master's test selection and execution within
+each scheduled shard, include the case-sensitive `[ci: RERUN_TESTS]` option in the commit
+message, or set the GitLab CI variable `RERUN_TESTS=true` when starting a pipeline.
+Combine it with other CI options as needed, for example `[ci: ARM64, RERUN_TESTS]`.
+
+The option skips affected-project filtering for test preparation, test execution, and
+Gradle check jobs such as `check_base` and `check_inst`. Those check jobs still use
+`-PskipTests`.
+
+The job matrix, shard assignments, and per-task skip rules still apply. Test tasks run
+without result reuse, while compilation and other tasks can use the build cache.
+Successful test results are still stored in it. Use this to compare test durations or
+collect flaky-test signals. To also bypass cache reuse for compilation and other tasks, use
+[`SKIP_BUILD_CACHE`](how_to_work_with_gradle.md#forcing-fresh-ci-task-execution).
+
+Locally, omit `-PgitBaseRef` for full-shard selection and pass `-Prerun.tests` to run the
+selected tests fresh. Use `-Prerun.tests.<project-name>` to force fresh test execution for
+one project.
 
 ### Running System Tests
 
