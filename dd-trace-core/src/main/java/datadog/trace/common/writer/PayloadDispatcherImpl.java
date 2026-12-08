@@ -7,7 +7,9 @@ import datadog.communication.serialization.msgpack.MsgPackWriter;
 import datadog.metrics.api.Monitoring;
 import datadog.metrics.api.Recording;
 import datadog.trace.core.CoreSpan;
+import datadog.trace.core.monitor.ExportRecorder;
 import datadog.trace.core.monitor.HealthMetrics;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.ByteBuffer;
 import java.util.Collection;
 import java.util.Collections;
@@ -23,23 +25,54 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
   private final RemoteApi api;
   private final RemoteMapperDiscovery mapperDiscovery;
   private final HealthMetrics healthMetrics;
+  private final ExportRecorder exportRecorder;
   private final Monitoring monitoring;
 
   private Recording batchTimer;
   private RemoteMapper mapper;
   private WritableFormatter packer;
 
+  /**
+   * Whether the buffer holds traces not yet handed over. The mapper is only re-selected between
+   * payloads; if discovery moves mid-payload, the API sends that payload by its own protocol.
+   */
+  @SuppressFBWarnings(
+      value = "AT_STALE_THREAD_WRITE_OF_PRIMITIVE",
+      justification = "confined to the one thread that encodes traces, which also runs the flushes")
+  private boolean payloadStarted;
+
+  /** The number of spans the buffer holds, which the next send exports. */
+  @SuppressFBWarnings(
+      value = "AT_NONATOMIC_64BIT_PRIMITIVE",
+      justification = "confined to the one thread that encodes traces, which also runs the flushes")
+  private long pendingSpanCount;
+
   private final LongAdder droppedSpanCount = new LongAdder();
   private final LongAdder droppedTraceCount = new LongAdder();
 
+  /** A dispatcher that reports no span exporter metrics. */
   public PayloadDispatcherImpl(
       RemoteMapperDiscovery mapperDiscovery,
       RemoteApi api,
       HealthMetrics healthMetrics,
       Monitoring monitoring) {
+    this(mapperDiscovery, api, healthMetrics, monitoring, ExportRecorder.NO_OP);
+  }
+
+  /**
+   * @param exportRecorder reports each send as a span export, or {@link ExportRecorder#NO_OP} when
+   *     what this dispatcher sends aren't spans
+   */
+  public PayloadDispatcherImpl(
+      RemoteMapperDiscovery mapperDiscovery,
+      RemoteApi api,
+      HealthMetrics healthMetrics,
+      Monitoring monitoring,
+      ExportRecorder exportRecorder) {
     this.mapperDiscovery = mapperDiscovery;
     this.api = api;
     this.healthMetrics = healthMetrics;
+    this.exportRecorder = exportRecorder;
     this.monitoring = monitoring;
   }
 
@@ -64,17 +97,48 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
   @Override
   public void addTrace(List<? extends CoreSpan<?>> trace) {
     selectMapper();
-    // the call below is blocking and will trigger IO if a flush is necessary
+    // the calls below are blocking and will trigger IO if a flush is necessary
     // there are alternative approaches to avoid blocking here, such as
     // introducing an unbound queue and another thread to do the IO
     // however, we can't block the application threads from here.
-    if (null == mapper || !packer.format(trace, mapper)) {
+    boolean written;
+    if (mapper == null) {
+      written = false;
+    } else if (!payloadStarted) {
+      // an empty buffer: nothing to send on overflow, so the writer rejects a trace too large for
+      // it
+      written = packer.format(trace, mapper);
+    } else {
+      written = packer.formatIfRoom(trace, mapper);
+      if (!written) {
+        // The buffer is full: send it, then pick the mapper for the next payload before retrying
+        // the
+        // trace, so a protocol change takes effect even when no flush lands between traces.
+        packer.flush();
+        selectMapper();
+        written = mapper != null && packer.formatAsRetry(trace, mapper);
+      }
+    }
+    if (!written) {
       healthMetrics.onFailedPublish(
           trace.isEmpty() ? 0 : trace.get(0).samplingPriority(), trace.size());
+    } else {
+      payloadStarted = true;
+      // counted only once written: a flush while it was being written sent only earlier traces
+      pendingSpanCount += mapper.mappedSpanCount(trace);
     }
   }
 
   private void selectMapper() {
+    if (mapper != null && !payloadStarted && mapperDiscovery.isOutdated()) {
+      // The destination now takes another protocol: encode the next payload with a newly discovered
+      // mapper. This happens between payloads, never inside the buffer's flush, so no trace is
+      // stranded in the old mapper's buffer; the flush is normally a no-op.
+      packer.flush();
+      mapper = null;
+      packer = null;
+      mapperDiscovery.discover();
+    }
     if (null == mapper) {
       if (mapperDiscovery.getMapper() == null) {
         mapperDiscovery.discover();
@@ -102,11 +166,22 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
     // the packer calls this when the buffer is full,
     // or when the packer is flushed at a heartbeat
     if (messageCount > 0) {
+      payloadStarted = false;
+      long spanCount = pendingSpanCount;
+      pendingSpanCount = 0;
       batchTimer.reset();
       Payload payload = newPayload(messageCount, chunks);
       final int sizeInBytes = payload.sizeInBytes();
       healthMetrics.onSerialize(sizeInBytes);
-      RemoteApi.Response response = api.sendSerializedTraces(payload);
+      ExportRecorder.Export export = exportRecorder.start(spanCount);
+      RemoteApi.Response response;
+      try {
+        response = api.sendSerializedTraces(payload);
+      } catch (Throwable e) {
+        export.failure(e);
+        throw e;
+      }
+      export.finish(response);
       mapper.reset();
       if (response.success()) {
         if (log.isDebugEnabled()) {
