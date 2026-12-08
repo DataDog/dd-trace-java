@@ -1,6 +1,7 @@
 package datadog.trace.bootstrap.instrumentation.java.concurrent;
 
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.shouldCapture;
+import static datadog.trace.bootstrap.instrumentation.java.concurrent.ContinuationClaim.CANCELLED;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.ContinuationClaim.CLAIMED;
 
 import datadog.context.Context;
@@ -90,8 +91,12 @@ public final class ConcurrentState {
 
   private boolean captureAndSetContinuation(final Context context) {
     if (CONTINUATION.compareAndSet(this, null, CLAIMED)) {
-      // lazy write is guaranteed to be seen by getAndSet
-      CONTINUATION.lazySet(this, context.capture().hold());
+      final ContextContinuation captured = context.capture().hold();
+      if (!CONTINUATION.compareAndSet(this, CLAIMED, captured)) {
+        // cancelled while capturing: nobody else will release it
+        captured.release();
+        return false;
+      }
       return true;
     }
     return false;
@@ -99,7 +104,7 @@ public final class ConcurrentState {
 
   private ContextScope activateAndContinueContinuation() {
     final ContextContinuation continuation = CONTINUATION.get(this);
-    if (continuation != null && continuation != CLAIMED) {
+    if (isReal(continuation)) {
       return continuation.resume();
     }
     return null;
@@ -107,17 +112,27 @@ public final class ConcurrentState {
 
   private void cancelContinuation() {
     final ContextContinuation continuation = CONTINUATION.get(this);
-    if (continuation != null && continuation != CLAIMED) {
+    if (isReal(continuation)) {
       continuation.release();
     }
   }
 
   private void cancelAndClearContinuation() {
-    final ContextContinuation continuation = CONTINUATION.get(this);
-    if (continuation != null && continuation != CLAIMED) {
-      // We should never be able to reuse this state
-      CONTINUATION.compareAndSet(this, continuation, CLAIMED);
-      continuation.release();
-    }
+    ContextContinuation continuation;
+    do {
+      continuation = CONTINUATION.get(this);
+      if (isReal(continuation)) {
+        // We should never be able to reuse this state
+        CONTINUATION.compareAndSet(this, continuation, CLAIMED);
+        continuation.release();
+        return;
+      }
+      // a capture is in flight: make it release its continuation instead of storing it; if it
+      // stored first, retry to release the stored one
+    } while (continuation == CLAIMED && !CONTINUATION.compareAndSet(this, CLAIMED, CANCELLED));
+  }
+
+  private static boolean isReal(final ContextContinuation continuation) {
+    return continuation != null && continuation != CLAIMED && continuation != CANCELLED;
   }
 }
