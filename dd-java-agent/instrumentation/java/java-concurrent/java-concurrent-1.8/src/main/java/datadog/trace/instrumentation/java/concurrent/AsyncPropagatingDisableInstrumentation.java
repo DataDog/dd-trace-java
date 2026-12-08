@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.java.concurrent;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
-import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameEndsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
@@ -29,11 +28,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
     super(EXECUTOR_INSTRUMENTATION_NAME);
   }
 
-  private static final ElementMatcher.Junction<TypeDescription> GRPC_MANAGED_CHANNEL =
-      nameEndsWith("io.grpc.internal.ManagedChannelImpl");
-
-  private static final ElementMatcher<TypeDescription> JAVA_HTTP_CLIENT =
-      extendsClass(named("java.net.http.HttpClient"));
   private static final String LETTUCE_HANDSHAKE_HANDLER =
       "io.lettuce.core.protocol.RedisHandshakeHandler";
   private static final ElementMatcher<TypeDescription> PEKKO_HTTP_STREAM_STAGE =
@@ -50,7 +44,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
     return new String[] {
       "com.amazonaws.http.timers.request.HttpRequestTimer",
       "java.util.concurrent.ScheduledThreadPoolExecutor",
-      "io.grpc.internal.ServerImpl$ServerTransportListenerImpl",
       "okhttp3.ConnectionPool",
       "okhttp3.internal.connection.RealConnectionPool",
       "com.squareup.okhttp.ConnectionPool",
@@ -64,7 +57,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
       "org.springframework.jms.listener.DefaultMessageListenerContainer",
       "org.apache.activemq.broker.TransactionBroker",
       "com.mongodb.internal.connection.DefaultConnectionPool$AsyncWorkManager",
-      "jdk.internal.net.http.HttpClientImpl",
       LETTUCE_HANDSHAKE_HANDLER,
       "com.linecorp.armeria.client.HttpClientFactory",
       "com.linecorp.armeria.client.HttpChannelPool",
@@ -80,7 +72,7 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
 
   @Override
   public ElementMatcher<TypeDescription> hierarchyMatcher() {
-    return GRPC_MANAGED_CHANNEL.or(JAVA_HTTP_CLIENT).or(PEKKO_HTTP_STREAM_STAGE);
+    return PEKKO_HTTP_STREAM_STAGE;
   }
 
   @Override
@@ -101,15 +93,9 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
                     named("akka.http.impl.engine.server.HttpServerBluePrint$TimeoutAccessImpl"))),
         advice);
     transformer.applyAdvice(
-        named("init")
-            .and(isDeclaredBy(named("io.grpc.internal.ServerImpl$ServerTransportListenerImpl"))),
-        advice);
-    transformer.applyAdvice(
         named("startTimer")
             .and(isDeclaredBy(named("com.amazonaws.http.timers.request.HttpRequestTimer"))),
         advice);
-    transformer.applyAdvice(
-        named("rescheduleIdleTimer").and(isDeclaredBy(GRPC_MANAGED_CHANNEL)), advice);
     transformer.applyAdvice(
         namedOneOf("scheduleAtFixedRate", "scheduleWithFixedDelay")
             .and(isDeclaredBy(named("java.util.concurrent.ScheduledThreadPoolExecutor"))),
@@ -169,7 +155,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
                     named(
                         "com.mongodb.internal.connection.DefaultConnectionPool$AsyncWorkManager"))),
         advice);
-    transformer.applyAdvice(namedOneOf("sendAsync").and(isDeclaredBy(JAVA_HTTP_CLIENT)), advice);
     transformer.applyAdvice(
         named("channelRegistered").and(isDeclaredBy(named(LETTUCE_HANDSHAKE_HANDLER))), advice);
     transformer.applyAdvice(
