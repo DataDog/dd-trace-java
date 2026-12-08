@@ -44,6 +44,7 @@ import java.util.Map;
  */
 public final class QueryParameters {
   static final int MAX_PARAMETERS = 64;
+  private static final int INITIAL_POSITIONS = 8;
   static final int MAX_VALUE_LENGTH = 1024;
 
   /** About 1000 decimal digits (2^3300 has 994): smaller numbers always fit when reported. */
@@ -71,10 +72,13 @@ public final class QueryParameters {
 
   private static final char[] HEX_DIGITS = "0123456789ABCDEF".toCharArray();
 
-  /** Values by 0-based position, so JDBC index 1 is at 0. */
-  private final Object[] positionalValues = new Object[MAX_PARAMETERS];
+  /**
+   * Values by 0-based position, so JDBC index 1 is at 0. Allocated when a position is first bound,
+   * then grown up to {@link #MAX_PARAMETERS} to fit the highest bound position.
+   */
+  private Object[] positionalValues;
 
-  private final String[] positionalTypes = new String[MAX_PARAMETERS];
+  private String[] positionalTypes;
 
   /** Bit {@code i} is set when the position {@code i} is bound. */
   private long boundPositions;
@@ -160,11 +164,39 @@ public final class QueryParameters {
   }
 
   private void forgetValues() {
-    Arrays.fill(positionalValues, null);
-    Arrays.fill(positionalTypes, null);
-    boundPositions = 0;
+    forgetPositions();
     if (namedParameters != null) {
       namedParameters.clear();
+    }
+  }
+
+  /** Clears only the bound slots, so that forgetting costs nothing for unbound positions. */
+  private void forgetPositions() {
+    long positions = boundPositions;
+    while (positions != 0) {
+      int position = Long.numberOfTrailingZeros(positions);
+      positions &= positions - 1;
+      positionalValues[position] = null;
+      positionalTypes[position] = null;
+    }
+    boundPositions = 0;
+  }
+
+  private void ensurePosition(int position) {
+    int length = null == positionalValues ? 0 : positionalValues.length;
+    if (position < length) {
+      return;
+    }
+    int capacity = Math.max(INITIAL_POSITIONS, length);
+    while (capacity <= position) {
+      capacity <<= 1; // stays within MAX_PARAMETERS, a power of two above any position
+    }
+    if (0 == length) {
+      positionalValues = new Object[capacity];
+      positionalTypes = new String[capacity];
+    } else {
+      positionalValues = Arrays.copyOf(positionalValues, capacity);
+      positionalTypes = Arrays.copyOf(positionalTypes, capacity);
     }
   }
 
@@ -231,14 +263,13 @@ public final class QueryParameters {
         incomplete = true;
         return;
       }
+      ensurePosition(position);
       positionalValues[position] = snapshot(value);
       positionalTypes[position] = type;
       boundPositions |= 1L << position;
     } else if (key instanceof String) {
       if (boundPositions != 0) {
-        Arrays.fill(positionalValues, null);
-        Arrays.fill(positionalTypes, null);
-        boundPositions = 0;
+        forgetPositions();
         incomplete = true;
       }
       if (namedParameters == null) {

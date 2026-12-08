@@ -118,6 +118,21 @@ class QueryParametersSpanTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void reportsValuesBoundAtAnyPositionInAnyOrder() {
+    QueryParameters queryParameters = new QueryParameters();
+    queryParameters.bind(10, "setInt", 10);
+    queryParameters.bind(1, "setInt", 1);
+    queryParameters.bind(QueryParameters.MAX_PARAMETERS, "setInt", 64);
+
+    Map<String, Object> tags = applied(queryParameters);
+
+    assertEquals("10", tags.get(VALUE + 9));
+    assertEquals("1", tags.get(VALUE + 0));
+    assertEquals("64", tags.get(VALUE + 63));
+    assertEquals(null, tags.get(TRUNCATED));
+  }
+
+  @Test
   void namedParametersUseTheirName() {
     QueryParameters queryParameters = new QueryParameters();
     queryParameters.bind("order_id", "setLong", 48213L);
