@@ -56,8 +56,10 @@ import org.openjdk.jmh.infra.Blackhole;
  * arms also run in two other settings: {@link Cold}, one pass per fresh JVM, which takes in the
  * interpreter, C1 and the switch to compiled code the way startup does; and {@link Interpreted},
  * under {@code -Xint}, which isolates interpreted cost. This class measures steady-state compiled
- * code. Allocation also differs by tier: C2's escape analysis can remove short-lived objects that
- * the interpreter and C1 allocate, so compare allocation within one setting.
+ * code. {@link TypeOutlinePremainBenchmark} runs the same arms inside an agent's {@code premain};
+ * on JDK 8 the JIT compiles nothing there, so it runs fully interpreted. Allocation also differs by
+ * tier: C2's escape analysis can remove short-lived objects that the interpreter and C1 allocate,
+ * so compare allocation within one setting.
  *
  * <p>Setup registers no annotations of interest, so the annotation lists are empty and {@code
  * withMembers} measures field and method adaptation only.
