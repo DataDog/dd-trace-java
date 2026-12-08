@@ -62,10 +62,12 @@ public final class PreparedStatementInstrumentation extends AbstractPreparedStat
     "org.mariadb.jdbc.MySQLPreparedStatement",
     "org.mariadb.jdbc.MySQLCallableStatement",
     "org.mariadb.jdbc.MySQLServerSidePreparedStatement",
-    // MariaDB Connector/J v2.x
+    // MariaDB Connector/J v2.x, which declares the setters on BasePrepareStatement
+    "org.mariadb.jdbc.BasePrepareStatement",
     "org.mariadb.jdbc.ServerSidePreparedStatement",
     "org.mariadb.jdbc.ClientSidePreparedStatement",
-    // MariaDB Connector/J v3.x
+    // MariaDB Connector/J v3.x, which declares the setters and batches on BasePreparedStatement
+    "org.mariadb.jdbc.BasePreparedStatement",
     "org.mariadb.jdbc.ServerPreparedStatement",
     "org.mariadb.jdbc.ClientPreparedStatement",
     // should completely cover postgresql
