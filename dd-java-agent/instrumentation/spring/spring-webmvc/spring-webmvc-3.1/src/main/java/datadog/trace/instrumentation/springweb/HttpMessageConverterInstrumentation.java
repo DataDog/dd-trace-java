@@ -20,6 +20,7 @@ import datadog.trace.api.gateway.CallbackProvider;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
+import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.lang.reflect.Type;
 import java.util.Map;
@@ -27,6 +28,7 @@ import java.util.function.BiFunction;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.matcher.ElementMatcher;
+import org.springframework.http.converter.HttpMessageConverter;
 
 @AutoService(InstrumenterModule.class)
 public class HttpMessageConverterInstrumentation extends InstrumenterModule.AppSec
@@ -128,11 +130,24 @@ public class HttpMessageConverterInstrumentation extends InstrumenterModule.AppS
   @RequiresRequestContext(RequestContextSlot.APPSEC)
   public static class HttpMessageConverterReadAdvice {
 
+    // Only the outermost read publishes the body: a read overload can delegate to another advised
+    // one (Spring 7's AbstractSmartHttpMessageConverter.readInternal(Class, HttpInputMessage)
+    // calls read(ResolvableType, HttpInputMessage, Map)), which would run the WAF twice.
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static int before() {
+      return CallDepthThreadLocalMap.incrementCallDepth(HttpMessageConverter.class);
+    }
+
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void after(
+        @Advice.Enter final int depth,
         @Advice.Return final Object obj,
         @ActiveRequestContext RequestContext reqCtx,
         @Advice.Thrown(readOnly = false) Throwable t) {
+      if (depth > 0) {
+        return;
+      }
+      CallDepthThreadLocalMap.reset(HttpMessageConverter.class);
       if (obj == null || t != null) {
         return;
       }

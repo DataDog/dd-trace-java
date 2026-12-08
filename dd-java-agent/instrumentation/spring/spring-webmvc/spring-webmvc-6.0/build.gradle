@@ -92,6 +92,7 @@ dependencies {
   spring7TestImplementation group: 'org.springframework', name: 'spring-web', version: '7.0.7'
   spring7TestImplementation group: 'org.springframework', name: 'spring-test', version: '7.0.7'
   spring7TestImplementation group: 'tools.jackson.core', name: 'jackson-databind', version: '3.1.2'
+  spring7TestImplementation group: 'org.jetbrains.kotlinx', name: 'kotlinx-serialization-json', version: '1.9.0'
   spring7TestImplementation group: 'jakarta.servlet', name: 'jakarta.servlet-api', version: '6.1.0'
 }
 

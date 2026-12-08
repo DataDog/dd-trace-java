@@ -5,6 +5,7 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import datadog.appsec.api.blocking.BlockingContentType;
@@ -29,7 +30,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Checks that bodies handled by Spring 7 {@code SmartHttpMessageConverter}s (Jackson 3 {@code
- * JacksonJsonHttpMessageConverter}) reach the AppSec gateway callbacks.
+ * JacksonJsonHttpMessageConverter}, Kotlin serialization {@code
+ * KotlinSerializationJsonHttpMessageConverter}) reach the AppSec gateway callbacks once.
  *
  * <p>Spring calls live in {@link Spring7ConverterCalls}, and gateway state in {@link
  * GatewayFixture}, so that this class neither loads Spring classes before the agent is installed
@@ -58,6 +60,34 @@ class AppSecSmartHttpMessageConverterTest extends AbstractInstrumentationTest {
     assertEquals(EXPECTED, Spring7ConverterCalls.classRead(JSON));
     assertEquals(1, gateway.requestBodies.size(), "requestBodyProcessed publications");
     assertEquals(EXPECTED, gateway.requestBodies.get(0));
+  }
+
+  /**
+   * {@code read(Class, HttpInputMessage)} reaching the advised Smart {@code read} through {@code
+   * AbstractSmartHttpMessageConverter.readInternal} publishes the body once, not once per overload.
+   */
+  @Test
+  void nestedClassReadPublishesRequestBodyOnce() throws Exception {
+    Object body = Spring7ConverterCalls.kotlinClassRead(JSON);
+    assertEquals(1, gateway.requestBodies.size(), "requestBodyProcessed publications");
+    assertSame(body, gateway.requestBodies.get(0));
+  }
+
+  @Test
+  void nestedClassReadBlocks() {
+    gateway.blockWithSuccessfulCommit();
+
+    assertThrows(BlockingException.class, () -> Spring7ConverterCalls.kotlinClassRead(JSON));
+    assertEquals(1, gateway.requestBodies.size(), "requestBodyProcessed publications");
+  }
+
+  /** The nesting guard must not swallow later, separate reads on the same thread. */
+  @Test
+  void consecutiveReadsEachPublishRequestBody() throws Exception {
+    Spring7ConverterCalls.kotlinClassRead(JSON);
+    Spring7ConverterCalls.classRead(JSON);
+    Spring7ConverterCalls.smartRead(JSON);
+    assertEquals(3, gateway.requestBodies.size(), "requestBodyProcessed publications");
   }
 
   @Test

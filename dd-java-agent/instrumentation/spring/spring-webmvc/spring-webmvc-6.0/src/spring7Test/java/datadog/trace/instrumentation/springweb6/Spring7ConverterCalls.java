@@ -5,9 +5,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import kotlinx.serialization.json.JsonElement;
 import org.springframework.core.ResolvableType;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.http.converter.json.KotlinSerializationJsonHttpMessageConverter;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.http.MockHttpOutputMessage;
 import org.springframework.test.web.servlet.MockMvc;
@@ -30,6 +32,16 @@ final class Spring7ConverterCalls {
   /** Legacy {@code read(Class, HttpInputMessage)} on the Jackson 3 converter. */
   static Object classRead(String json) throws Exception {
     return new JacksonJsonHttpMessageConverter().read(Map.class, jsonInput(json));
+  }
+
+  /**
+   * Legacy {@code read(Class, HttpInputMessage)} on the Kotlin serialization converter, whose
+   * inherited {@code AbstractSmartHttpMessageConverter.readInternal} calls the Smart {@code
+   * read(ResolvableType, HttpInputMessage, Map)}: both overloads are advised.
+   */
+  static Object kotlinClassRead(String json) throws Exception {
+    return new KotlinSerializationJsonHttpMessageConverter()
+        .read(JsonElement.class, jsonInput(json));
   }
 
   /** Smart {@code read(ResolvableType, HttpInputMessage, Map)} on the Jackson 3 converter. */
