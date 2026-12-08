@@ -178,6 +178,7 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AGENT_PORT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AGENT_PROTOCOL_VERSION;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ANALYTICS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AWS_SERVICE_REPRESENTATION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_BAGGAGE_MAX_BYTES;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_BAGGAGE_MAX_ITEMS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_BAGGAGE_TAG_KEYS;
@@ -703,6 +704,7 @@ import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PORT;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PROTOCOL_VERSION;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_URL;
 import static datadog.trace.api.config.TracerConfig.TRACE_ANALYTICS_ENABLED;
+import static datadog.trace.api.config.TracerConfig.TRACE_AWS_SERVICE_REPRESENTATION_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_BYTES;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_ITEMS;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_TAG_KEYS;
@@ -766,6 +768,7 @@ import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.TRACE_
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableList;
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableSet;
 import static datadog.trace.util.ConfigStrings.propertyNameToEnvironmentVariableName;
+import static datadog.trace.util.Strings.percentDecode;
 import static datadog.trace.util.json.JsonPathParser.parseJsonPaths;
 
 import datadog.environment.JavaVirtualMachine;
@@ -807,13 +810,11 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.UnsupportedEncodingException;
 import java.net.InetAddress;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
-import java.net.URLDecoder;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
@@ -1405,6 +1406,7 @@ public class Config {
   private final boolean secureRandom;
 
   private final boolean lambdaSnapStartClockResyncEnabled;
+  private final boolean awsServiceRepresentationEnabled;
 
   private final boolean trace128bitTraceIdGenerationEnabled;
   private final boolean logs128bitTraceIdEnabled;
@@ -1640,6 +1642,10 @@ public class Config {
     } else {
       secureRandom = configProvider.getBoolean(SECURE_RANDOM, DEFAULT_SECURE_RANDOM);
     }
+    awsServiceRepresentationEnabled =
+        configProvider.getBoolean(
+            TRACE_AWS_SERVICE_REPRESENTATION_ENABLED,
+            DEFAULT_TRACE_AWS_SERVICE_REPRESENTATION_ENABLED);
     lambdaSnapStartClockResyncEnabled =
         configProvider.getBoolean(
             TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED,
@@ -3604,20 +3610,8 @@ public class Config {
 
   /** Decodes resolved OTLP header values after parsing and precedence resolution. */
   private static Map<String, String> decodeOtlpHeaders(Map<String, String> headers) {
-    headers.replaceAll((name, value) -> decodeOtlpHeaderValue(value));
+    headers.replaceAll((name, value) -> percentDecode(value));
     return headers;
-  }
-
-  private static String decodeOtlpHeaderValue(String value) {
-    if (value.indexOf('%') == -1) {
-      return value;
-    }
-    try {
-      // Baggage-style percent encoding preserves literal '+', unlike form encoding.
-      return URLDecoder.decode(value.replace("+", "%2B"), "UTF-8");
-    } catch (UnsupportedEncodingException | IllegalArgumentException ignored) {
-      return value;
-    }
   }
 
   private static int nonNegativeBaggageLimit(String setting, int value) {
@@ -5528,6 +5522,10 @@ public class Config {
     return awsServerless;
   }
 
+  public boolean isAwsServiceRepresentationEnabled() {
+    return awsServiceRepresentationEnabled;
+  }
+
   public boolean isLambdaSnapStartClockResyncEnabled() {
     return lambdaSnapStartClockResyncEnabled;
   }
@@ -7017,7 +7015,9 @@ public class Config {
   @Override
   public String toString() {
     return "Config{"
-        + "instrumenterConfig="
+        + "awsServiceRepresentationEnabled="
+        + awsServiceRepresentationEnabled
+        + ", instrumenterConfig="
         + instrumenterConfig
         + ", runtimeId='"
         + getRuntimeId()
