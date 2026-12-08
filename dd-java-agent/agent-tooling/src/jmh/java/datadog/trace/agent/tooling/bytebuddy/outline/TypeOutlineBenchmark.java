@@ -1,5 +1,6 @@
 package datadog.trace.agent.tooling.bytebuddy.outline;
 
+import static java.util.concurrent.TimeUnit.MICROSECONDS;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 
 import datadog.instrument.classmatch.ClassFile;
@@ -50,6 +51,13 @@ import org.openjdk.jmh.infra.Blackhole;
  *       OutlineMembers}, which visits members that haven't been adapted with one flyweight per
  *       kind.
  * </ul>
+ *
+ * <p>Outlines are built mostly during agent startup, before the JIT has compiled this code, so the
+ * arms also run in two other settings: {@link Cold}, one pass per fresh JVM, which takes in the
+ * interpreter, C1 and the switch to compiled code the way startup does; and {@link Interpreted},
+ * under {@code -Xint}, which isolates interpreted cost. This class measures steady-state compiled
+ * code. Allocation also differs by tier: C2's escape analysis can remove short-lived objects that
+ * the interpreter and C1 allocate, so compare allocation within one setting.
  *
  * <p>Setup registers no annotations of interest, so the annotation lists are empty and {@code
  * withMembers} measures field and method adaptation only.
@@ -173,4 +181,22 @@ public class TypeOutlineBenchmark {
     }
     return out.toByteArray();
   }
+
+  /**
+   * The arms on a cold JVM: a single pass per fork, with no warmup, as at agent startup. Single
+   * shots are noisy, so it takes many forks.
+   */
+  @BenchmarkMode(Mode.SingleShotTime)
+  @OutputTimeUnit(MICROSECONDS)
+  @Warmup(iterations = 0)
+  @Measurement(iterations = 1)
+  @Fork(25)
+  public static class Cold extends TypeOutlineBenchmark {}
+
+  /** The arms with the JIT off, isolating the interpreted cost. */
+  @Fork(value = 3, jvmArgsAppend = "-Xint")
+  @OutputTimeUnit(MICROSECONDS)
+  @Warmup(iterations = 2, time = 2)
+  @Measurement(iterations = 5, time = 2)
+  public static class Interpreted extends TypeOutlineBenchmark {}
 }
