@@ -34,6 +34,15 @@ muzzle {
     extraDependency 'org.apache.pekko:pekko-stream_2.13:1.0.1'
     extraDependency 'org.scala-lang.modules:scala-java8-compat_2.13:1.0.2'
   }
+  pass {
+    name = 'async-propagation-suppression'
+    group = 'org.apache.pekko'
+    module = 'pekko-http_2.12'
+    versions = "1.0.0"
+    skipFromReport = true
+
+    extraDependency 'org.apache.pekko:pekko-stream_2.12:1.0.1'
+  }
 }
 
 configurations {
@@ -64,6 +73,7 @@ dependencies {
   testImplementation project(':dd-java-agent:instrumentation:scala:scala-concurrent-2.8')
   testImplementation project(':dd-java-agent:instrumentation:scala:scala-promise:scala-promise-2.10')
   testImplementation project(':dd-java-agent:instrumentation:scala:scala-promise:scala-promise-2.13')
+  testRuntimeOnly project(':dd-java-agent:instrumentation:okhttp:okhttp-3.0')
 
   baseTestImplementation libs.scala212
   baseTestImplementation group: 'org.apache.pekko', name: 'pekko-http_2.12', version: '1.0.0'
