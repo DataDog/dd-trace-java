@@ -29,9 +29,7 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
       "java.util.concurrent.ScheduledThreadPoolExecutor",
       "org.jvnet.hk2.internal.ServiceLocatorImpl",
       "net.sf.ehcache.store.disk.DiskStorageFactory",
-      "org.apache.activemq.broker.TransactionBroker",
-      "com.linecorp.armeria.client.HttpClientFactory",
-      "com.linecorp.armeria.client.HttpChannelPool"
+      "org.apache.activemq.broker.TransactionBroker"
     };
   }
 
@@ -52,14 +50,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
     transformer.applyAdvice(
         named("beginTransaction")
             .and(isDeclaredBy(named("org.apache.activemq.broker.TransactionBroker"))),
-        advice);
-    // armeria runs its own codec/pipeline, so the active request span captured during connection
-    // pool creation and channel connect will have no consumers.
-    transformer.applyAdvice(
-        named("pool").and(isDeclaredBy(named("com.linecorp.armeria.client.HttpClientFactory"))),
-        advice);
-    transformer.applyAdvice(
-        named("connect").and(isDeclaredBy(named("com.linecorp.armeria.client.HttpChannelPool"))),
         advice);
   }
 }
