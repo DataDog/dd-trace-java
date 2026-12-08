@@ -135,6 +135,9 @@ public abstract class RemoteWriter implements Writer {
                   trace.size());
             }
             handleDroppedTrace(trace);
+            // the budget bounds the processor's queue in spans, so to the span processor's
+            // metrics this is a full queue
+            healthMetrics.onProcessorSpans(trace.size(), ProcessorDropReason.QUEUE_FULL);
             break;
           case DROPPED_SPAN_BUDGET_SAMPLED_OUT:
             // Only sampled-out traces were lost, so this is not worth alarming the user over.
