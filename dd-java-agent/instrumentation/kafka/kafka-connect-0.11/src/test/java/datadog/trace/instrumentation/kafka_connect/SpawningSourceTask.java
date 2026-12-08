@@ -22,7 +22,9 @@ import org.apache.kafka.connect.source.SourceTask;
  *   <li>{@code pool}: a pool every task shares, which the first task to use it creates;
  *   <li>{@code prestarted}: {@link #prestartedPool}, whose threads started before any task ran;
  *   <li>{@code callback}: a send from the callback of a send on {@link #sharedProducer}, which runs
- *       on that producer's network thread.
+ *       on that producer's network thread;
+ *   <li>{@code thread-callback}: the same, from a thread the task starts, whose name comes from its
+ *       thread rather than its context.
  * </ul>
  *
  * <p>The pool and callback modes send with {@link #sharedProducer} and {@link #callbackProducer},
@@ -59,15 +61,23 @@ public class SpawningSourceTask extends SourceTask {
         prestartedPool.execute(() -> sharedProducer.send(new ProducerRecord<>(topic, "key", mode)));
         break;
       case "callback":
-        sharedProducer.send(
-            new ProducerRecord<>(props.get(TRIGGER_TOPIC), "key", "trigger"),
-            (metadata, error) -> callbackProducer.send(new ProducerRecord<>(topic, "key", mode)));
+        sendFromCallback(props.get(TRIGGER_TOPIC), topic, mode);
+        break;
+      case "thread-callback":
+        new Thread(() -> sendFromCallback(props.get(TRIGGER_TOPIC), topic, mode), "spawned-sender")
+            .start();
         break;
       default:
         String bootstrapServers = props.get(BOOTSTRAP_SERVERS);
         new Thread(() -> sendWithOwnProducer(bootstrapServers, topic), "spawned-coordinator")
             .start();
     }
+  }
+
+  private static void sendFromCallback(String triggerTopic, String topic, String mode) {
+    sharedProducer.send(
+        new ProducerRecord<>(triggerTopic, "key", "trigger"),
+        (metadata, error) -> callbackProducer.send(new ProducerRecord<>(topic, "key", mode)));
   }
 
   private static synchronized ExecutorService sharedPool() {

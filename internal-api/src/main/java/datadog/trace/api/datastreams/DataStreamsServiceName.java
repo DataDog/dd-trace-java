@@ -25,10 +25,15 @@ public final class DataStreamsServiceName {
    * Close the scope to restore the previous context.
    */
   public static ContextScope attach(String serviceName) {
+    return with(Context.current(), serviceName).attach();
+  }
+
+  /** The given context with this service name, or with {@link #NO_NAME} when it is null. */
+  public static Context with(Context context, String serviceName) {
     if (!attached) {
       attached = true;
     }
-    return Context.current().with(KEY, serviceName != null ? serviceName : NO_NAME).attach();
+    return context.with(KEY, serviceName != null ? serviceName : NO_NAME);
   }
 
   /**

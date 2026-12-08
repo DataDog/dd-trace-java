@@ -34,12 +34,14 @@ public class KafkaProducerCallback implements Callback {
       @Nullable final String clusterId,
       @Nullable final MetadataState metadataState) {
     this.callback = callback;
-    this.parent = parent;
     this.span = span;
     this.serviceName =
         traceConfig().isDataStreamsEnabled()
             ? AgentTracer.get().getDataStreamsMonitoring().getThreadServiceName()
             : null;
+    // The callback runs under the sender's context. Add the sender's name, which may come from
+    // its thread rather than its context, so nested sends in the callback report under it too.
+    this.parent = serviceName != null ? DataStreamsServiceName.with(parent, serviceName) : parent;
     this.clusterId = clusterId;
     this.metadataState = metadataState;
   }

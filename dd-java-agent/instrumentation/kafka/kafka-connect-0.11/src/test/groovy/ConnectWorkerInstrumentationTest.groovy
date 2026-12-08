@@ -57,7 +57,8 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     [connector: 'pool-a-connector', mode: 'pool', topic: 'handoff-pool-a-topic'],
     [connector: 'pool-b-connector', mode: 'pool', topic: 'handoff-pool-b-topic'],
     [connector: 'prestarted-connector', mode: 'prestarted', topic: 'handoff-prestarted-topic'],
-    [connector: 'callback-connector', mode: 'callback', topic: 'handoff-callback-topic']
+    [connector: 'callback-connector', mode: 'callback', topic: 'handoff-callback-topic'],
+    [connector: 'thread-callback-connector', mode: 'thread-callback', topic: 'handoff-thread-callback-topic']
   ]
   // The callback case's first send, from the task thread, whose callback sends to its topic
   private static final String HANDOFF_TRIGGER_TOPIC = 'handoff-trigger-topic'
@@ -239,8 +240,10 @@ class ConnectWorkerInstrumentationTest extends InstrumentationSpecification {
     ThreadPoolExecutor prestarted = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<Runnable>())
     prestarted.prestartAllCoreThreads()
     SpawningSourceTask.prestartedPool = prestarted
-    // The callback case sends from a network thread, which must not wait for metadata
-    SpawningSourceTask.callbackProducer.partitionsFor(HANDOFF_CASES.find { it.mode == 'callback' }.topic)
+    // The callback cases send from a network thread, which must not wait for metadata
+    HANDOFF_CASES.findAll { it.mode.endsWith('callback') }.each {
+      SpawningSourceTask.callbackProducer.partitionsFor(it.topic)
+    }
     def (Worker worker, Herder herder) = startStandaloneWorker(standaloneWorkerProps(bootstrapServers, offsetFile), clusterId)
 
     when:

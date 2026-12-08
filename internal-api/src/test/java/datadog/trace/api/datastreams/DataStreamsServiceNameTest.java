@@ -3,6 +3,7 @@ package datadog.trace.api.datastreams;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import org.junit.jupiter.api.Test;
 
@@ -22,6 +23,14 @@ class DataStreamsServiceNameTest {
       assertEquals(DataStreamsServiceName.NO_NAME, DataStreamsServiceName.current());
     }
     assertNull(DataStreamsServiceName.current());
+  }
+
+  @Test
+  void withAddsTheNameToTheGivenContext() {
+    Context named = DataStreamsServiceName.with(Context.root(), "connector");
+    try (ContextScope ignored = named.attach()) {
+      assertEquals("connector", DataStreamsServiceName.current());
+    }
   }
 
   @Test
