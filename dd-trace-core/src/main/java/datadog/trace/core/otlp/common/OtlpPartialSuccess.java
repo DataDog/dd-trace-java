@@ -39,18 +39,36 @@ final class OtlpPartialSuccess {
   private static final RatelimitedLogger RATELIMITED_LOGGER =
       new RatelimitedLogger(LOGGER, 5, TimeUnit.MINUTES);
 
-  /** The most {@code error_message} characters logged. */
+  /** The most {@code error_message} characters logged, {@link #TRUNCATED} included. */
   static final int MAX_MESSAGE_CHARS = 256;
+
+  /** Ends a message cut to {@link #MAX_MESSAGE_CHARS}. */
+  static final String TRUNCATED = "...";
 
   /** The most body bytes read, after any decompression; a larger body is ignored. */
   static final int MAX_BODY_BYTES = 64 * 1024;
 
   private static final int GRPC_HEADER_BYTES = 5;
 
+  /** A protobuf tag is the field number shifted left by 3, then the 3-bit wire type. */
+  private static final int TAG_TYPE_BITS = 3;
+
+  private static final int WIRE_TYPE_MASK = (1 << TAG_TYPE_BITS) - 1;
+  private static final int MAX_FIELD_NUMBER = (1 << 29) - 1;
+
   private static final int WIRE_VARINT = 0;
   private static final int WIRE_FIXED64 = 1;
   private static final int WIRE_LENGTH_DELIMITED = 2;
   private static final int WIRE_FIXED32 = 5;
+
+  /** {@code Export*ServiceResponse.partial_success}. */
+  private static final int PARTIAL_SUCCESS_TAG = tag(1, WIRE_LENGTH_DELIMITED);
+
+  /** {@code rejected_spans}, {@code rejected_data_points} or {@code rejected_log_records}. */
+  private static final int REJECTED_TAG = tag(1, WIRE_VARINT);
+
+  /** {@code error_message}. */
+  private static final int ERROR_MESSAGE_TAG = tag(2, WIRE_LENGTH_DELIMITED);
 
   /** How an export response body is encoded. */
   enum Format {
@@ -114,27 +132,46 @@ final class OtlpPartialSuccess {
   }
 
   /**
-   * Null for a missing or empty message. Otherwise at most {@link #MAX_MESSAGE_CHARS}, with control
-   * characters as spaces: the receiver chooses this text, and it must stay one short log line.
+   * Null for a missing or empty message. Otherwise at most {@link #MAX_MESSAGE_CHARS}, ending in
+   * {@link #TRUNCATED} when cut, with characters {@linkplain #isUnsafeToLog unsafe to log} as
+   * spaces: the receiver chooses this text, and it must stay one short log line.
    */
   @Nullable
   static String loggable(@Nullable String message) {
     if (message == null || message.isEmpty()) {
       return null;
     }
-    int length = Math.min(message.length(), MAX_MESSAGE_CHARS);
-    if (length < message.length() && Character.isHighSurrogate(message.charAt(length - 1))) {
-      length--; // don't split a surrogate pair
+    boolean truncated = message.length() > MAX_MESSAGE_CHARS;
+    int length = message.length();
+    if (truncated) {
+      length = MAX_MESSAGE_CHARS - TRUNCATED.length(); // leave room for the suffix
+      if (Character.isHighSurrogate(message.charAt(length - 1))) {
+        length--; // don't split a surrogate pair
+      }
     }
-    StringBuilder loggable = new StringBuilder(length + 3);
+    StringBuilder loggable = new StringBuilder(MAX_MESSAGE_CHARS);
     for (int i = 0; i < length; i++) {
       char c = message.charAt(i);
-      loggable.append(Character.isISOControl(c) ? ' ' : c);
+      loggable.append(isUnsafeToLog(c) ? ' ' : c);
     }
-    if (length < message.length()) {
-      loggable.append("...");
+    if (truncated) {
+      loggable.append(TRUNCATED);
     }
     return loggable.toString();
+  }
+
+  /**
+   * Control characters, line and paragraph separators, and format characters such as bidi
+   * overrides: some log viewers break lines or reorder text on them.
+   */
+  private static boolean isUnsafeToLog(char c) {
+    if (Character.isISOControl(c)) {
+      return true;
+    }
+    int type = Character.getType(c);
+    return type == Character.LINE_SEPARATOR
+        || type == Character.PARAGRAPH_SEPARATOR
+        || type == Character.FORMAT;
   }
 
   /**
@@ -158,7 +195,12 @@ final class OtlpPartialSuccess {
           return decodeProtobuf(body);
       }
     } catch (IOException | RuntimeException e) {
-      LOGGER.debug("Ignoring unreadable OTLP export response from {}", loggableUrl(response), e);
+      // not the throwable: Moshi's messages quote the receiver's values, so they get loggable() too
+      LOGGER.debug(
+          "Ignoring unreadable OTLP export response from {}: {}: {}",
+          loggableUrl(response),
+          e.getClass().getName(),
+          loggable(e.getMessage()));
       return null;
     }
   }
@@ -233,8 +275,8 @@ final class OtlpPartialSuccess {
     String errorMessage = null;
     while (response.hasMore()) {
       int tag = response.readTag();
-      if (tag >>> 3 != 1 || (tag & 7) != WIRE_LENGTH_DELIMITED) {
-        response.skip(tag & 7);
+      if (tag != PARTIAL_SUCCESS_TAG) {
+        response.skip(wireType(tag));
         continue;
       }
       // repeated occurrences of a message field merge, and the last scalar value wins
@@ -243,14 +285,14 @@ final class OtlpPartialSuccess {
       response.pos += length;
       while (partialSuccess.hasMore()) {
         int field = partialSuccess.readTag();
-        if (field == (1 << 3 | WIRE_VARINT)) {
+        if (field == REJECTED_TAG) {
           rejected = partialSuccess.readVarint();
-        } else if (field == (2 << 3 | WIRE_LENGTH_DELIMITED)) {
+        } else if (field == ERROR_MESSAGE_TAG) {
           int messageLength = partialSuccess.readLength();
           errorMessage = new String(bytes, partialSuccess.pos, messageLength, UTF_8);
           partialSuccess.pos += messageLength;
         } else {
-          partialSuccess.skip(field & 7);
+          partialSuccess.skip(wireType(field));
         }
       }
     }
@@ -293,6 +335,14 @@ final class OtlpPartialSuccess {
     }
   }
 
+  private static int tag(int fieldNumber, int wireType) {
+    return fieldNumber << TAG_TYPE_BITS | wireType;
+  }
+
+  private static int wireType(int tag) {
+    return tag & WIRE_TYPE_MASK;
+  }
+
   /** OTLP/JSON uses lowerCamelCase keys only, so the proto field names aren't accepted. */
   private static boolean isRejectedCount(String name) {
     return "rejectedSpans".equals(name)
@@ -318,7 +368,8 @@ final class OtlpPartialSuccess {
 
     int readTag() throws IOException {
       long tag = readVarint();
-      if (tag >>> 3 == 0 || tag >>> 3 > 0x1FFFFFFF) {
+      long fieldNumber = tag >>> TAG_TYPE_BITS;
+      if (fieldNumber == 0 || fieldNumber > MAX_FIELD_NUMBER) {
         throw new IOException("Invalid protobuf tag " + tag);
       }
       return (int) tag;

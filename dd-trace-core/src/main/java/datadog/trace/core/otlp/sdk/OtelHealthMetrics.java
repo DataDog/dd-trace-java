@@ -296,7 +296,8 @@ final class OtelHealthMetrics extends HealthMetrics {
     if (acceptedItems > 0 || errorType == null) {
       instruments.exported.recordLong(acceptedItems, base);
     }
-    if (errorType != null) {
+    // a failure counts even with no items, as before; a rejection of nothing counted isn't a series
+    if (errorType != null && (errorItems > 0 || !ErrorTypes.REJECTED.equals(errorType))) {
       instruments.exported.recordLong(errorItems, outcome);
     }
     if (exporter.grpc() && grpcStatus != null) {

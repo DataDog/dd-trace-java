@@ -55,11 +55,18 @@ class OtlpPartialSuccessTest {
     assertNull(loggable(null));
     assertNull(loggable(""));
     assertEquals("a b c", loggable("a\0b\tc"));
+    // a line separator, a paragraph separator, then two format characters: a bidi override and a
+    // zero-width space
+    assertEquals("a b c d e", loggable("a\u2028b\u2029c\u202Ed\u200Be"));
     assertEquals(xs(MAX_MESSAGE_CHARS), loggable(xs(MAX_MESSAGE_CHARS)));
-    assertEquals(xs(MAX_MESSAGE_CHARS) + "...", loggable(xs(MAX_MESSAGE_CHARS + 1)));
-    // a surrogate pair across the limit is dropped whole
+    // a cut message keeps room for the suffix, so it's never longer than the limit
+    String cut = xs(MAX_MESSAGE_CHARS - 3) + "...";
+    assertEquals(cut, loggable(xs(MAX_MESSAGE_CHARS + 1)));
+    assertEquals(MAX_MESSAGE_CHARS, cut.length());
+    // a surrogate pair across the cut is dropped whole
     assertEquals(
-        xs(MAX_MESSAGE_CHARS - 1) + "...", loggable(xs(MAX_MESSAGE_CHARS - 1) + "\uD83D\uDE00"));
+        xs(MAX_MESSAGE_CHARS - 4) + "...",
+        loggable(xs(MAX_MESSAGE_CHARS - 4) + "\uD83D\uDE00" + xs(4)));
   }
 
   @Test

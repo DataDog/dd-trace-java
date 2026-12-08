@@ -30,6 +30,7 @@ import okio.Buffer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.tabletest.junit.TableTest;
 
 class OtlpHttpSenderTest {
 
@@ -113,8 +114,7 @@ class OtlpHttpSenderTest {
   @Test
   void protobufPartialSuccessCarriesTheRejectedCount() {
     RemoteApi.Response result =
-        sendWithBody(
-            OtlpPartialSuccessTest.protoResponse(5, "spans too old"), PROTOBUF_CONTENT_TYPE);
+        send(OtlpPartialSuccessTest.protoResponse(5, "spans too old"), PROTOBUF_CONTENT_TYPE);
 
     assertTrue(result.success());
     assertEquals(200, result.status().getAsInt());
@@ -124,7 +124,7 @@ class OtlpHttpSenderTest {
   @Test
   void jsonPartialSuccessCarriesTheRejectedCount() {
     RemoteApi.Response result =
-        sendWithBody(
+        send(
             "{\"partialSuccess\":{\"rejectedSpans\":\"9\",\"errorMessage\":\"bad\"}}"
                 .getBytes(UTF_8),
             JSON_CONTENT_TYPE);
@@ -136,11 +136,41 @@ class OtlpHttpSenderTest {
   @Test
   void bodyIsDecodedByContentType() {
     RemoteApi.Response result =
-        sendWithBody(
-            "{\"partialSuccess\":{\"rejectedSpans\":1}}".getBytes(UTF_8), PROTOBUF_CONTENT_TYPE);
+        send("{\"partialSuccess\":{\"rejectedSpans\":1}}".getBytes(UTF_8), PROTOBUF_CONTENT_TYPE);
 
     assertTrue(result.success());
     assertEquals(0, result.rejected());
+  }
+
+  @TableTest({
+    "scenario             | requestType            | responseType                      | rejected",
+    "same type            | application/x-protobuf | application/x-protobuf            | 3       ",
+    "same type, parameter | application/json       | 'application/json; charset=utf-8' | 3       ",
+    "no type              | application/x-protobuf |                                   | 3       ",
+    "proxy page           | application/x-protobuf | text/html                         | 0       ",
+    "other OTLP type      | application/json       | application/x-protobuf            | 0       "
+  })
+  void responseOfAnotherContentTypeIsNotDecoded(
+      String requestType, String responseType, long rejected) {
+    byte[] body =
+        JSON_CONTENT_TYPE.equals(requestType)
+            ? "{\"partialSuccess\":{\"rejectedSpans\":\"3\"}}".getBytes(UTF_8)
+            : OtlpPartialSuccessTest.protoResponse(3, null);
+
+    RemoteApi.Response result =
+        send(
+            request -> {
+              Response.Builder response =
+                  responseBuilder(request, 200).body(ResponseBody.create(null, body));
+              if (responseType != null) {
+                response.header("Content-Type", responseType);
+              }
+              return response.build();
+            },
+            requestType);
+
+    assertTrue(result.success());
+    assertEquals(rejected, result.rejected());
   }
 
   @Test
@@ -180,24 +210,27 @@ class OtlpHttpSenderTest {
     }
   }
 
-  private RemoteApi.Response sendWithBody(byte[] body, String contentType) {
-    try (MockedStatic<OkHttpUtils> okHttpUtils = mockStatic(OkHttpUtils.class)) {
-      okHttpUtils
-          .when(() -> OkHttpUtils.sendWithRetries(any(), any(), any()))
-          .thenAnswer(invocation ->
-              responseBuilder(invocation.getArgument(2), 200)
-                  .body(ResponseBody.create(MediaType.get(contentType), body))
-                  .build());
-      return sender.send(payload(contentType));
-    }
+  /** Sends a payload of the given content type, answering it with a 200 of that type and body. */
+  private RemoteApi.Response send(byte[] body, String contentType) {
+    return send(
+        request ->
+            responseBuilder(request, 200)
+                .header("Content-Type", contentType) // as a compliant collector answers
+                .body(ResponseBody.create(MediaType.get(contentType), body))
+                .build(),
+        contentType);
   }
 
   private RemoteApi.Response send(Function<Request, Response> responder) {
+    return send(responder, PROTOBUF_CONTENT_TYPE);
+  }
+
+  private RemoteApi.Response send(Function<Request, Response> responder, String contentType) {
     try (MockedStatic<OkHttpUtils> okHttpUtils = mockStatic(OkHttpUtils.class)) {
       okHttpUtils
           .when(() -> OkHttpUtils.sendWithRetries(any(), any(), any()))
           .thenAnswer(invocation -> responder.apply(invocation.getArgument(2)));
-      return sender.send(payload());
+      return sender.send(payload(contentType));
     }
   }
 

@@ -19,7 +19,6 @@ import datadog.trace.common.writer.RemoteApi;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import okhttp3.HttpUrl;
-import okhttp3.MediaType;
 import okhttp3.Protocol;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -169,7 +168,7 @@ class OtlpGrpcSenderTest {
         OtlpPartialSuccessTest.grpcFrame(
             0, OtlpPartialSuccessTest.protoResponse(4, "log records too large"));
 
-    RemoteApi.Response result = sendWithBody(body);
+    RemoteApi.Response result = send(200, null, null, "application/grpc", body);
 
     assertTrue(result.success());
     assertEquals(200, result.status().getAsInt());
@@ -194,32 +193,22 @@ class OtlpGrpcSenderTest {
     assertEquals(2, response.rejected());
   }
 
-  /** Sends a payload, answering it with a gRPC OK response with the given body. */
-  private static RemoteApi.Response sendWithBody(byte[] body) {
-    OtlpGrpcSender sender = sender("http://localhost:4317");
-    try (MockedStatic<OkHttpUtils> okHttpUtils = mockStatic(OkHttpUtils.class)) {
-      okHttpUtils
-          .when(() -> OkHttpUtils.sendWithRetries(any(), any(), any()))
-          .thenAnswer(invocation ->
-              grpcResponse(invocation.getArgument(2), 200, null, null, "application/grpc")
-                  .newBuilder()
-                  .body(ResponseBody.create(MediaType.get("application/grpc"), body))
-                  .build());
-      return sender.send(payload());
-    } finally {
-      sender.shutdown();
-    }
+  /** Sends a payload, answering it with the given (mocked) response and an empty body. */
+  private static RemoteApi.Response send(
+      int code, String grpcStatus, String grpcMessage, String contentType) {
+    return send(code, grpcStatus, grpcMessage, contentType, new byte[0]);
   }
 
   /** Sends a payload, answering it with the given (mocked) response. */
   private static RemoteApi.Response send(
-      int code, String grpcStatus, String grpcMessage, String contentType) {
+      int code, String grpcStatus, String grpcMessage, String contentType, byte[] body) {
     OtlpGrpcSender sender = sender("http://localhost:4317");
     try (MockedStatic<OkHttpUtils> okHttpUtils = mockStatic(OkHttpUtils.class)) {
       okHttpUtils
           .when(() -> OkHttpUtils.sendWithRetries(any(), any(), any()))
           .thenAnswer(invocation ->
-              grpcResponse(invocation.getArgument(2), code, grpcStatus, grpcMessage, contentType));
+              grpcResponse(
+                  invocation.getArgument(2), code, grpcStatus, grpcMessage, contentType, body));
       return sender.send(payload());
     } finally {
       sender.shutdown();
@@ -250,14 +239,19 @@ class OtlpGrpcSenderTest {
   }
 
   private static Response grpcResponse(
-      Request request, int code, String grpcStatus, String grpcMessage, String contentType) {
+      Request request,
+      int code,
+      String grpcStatus,
+      String grpcMessage,
+      String contentType,
+      byte[] body) {
     Response.Builder builder =
         new Response.Builder()
             .request(request)
             .protocol(Protocol.H2_PRIOR_KNOWLEDGE)
             .code(code)
             .message(code == 200 ? "OK" : "Server Error")
-            .body(ResponseBody.create(MediaType.get("text/plain"), ""));
+            .body(ResponseBody.create(null, body));
     if (contentType != null) {
       builder.header("Content-Type", contentType);
     }

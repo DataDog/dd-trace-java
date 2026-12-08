@@ -4,6 +4,7 @@ import static datadog.communication.http.OkHttpUtils.buildHttpClient;
 import static datadog.communication.http.OkHttpUtils.isPlainHttp;
 import static datadog.communication.http.OkHttpUtils.sendWithRetries;
 import static datadog.trace.common.writer.RemoteApi.Response.failed;
+import static datadog.trace.common.writer.RemoteApi.Response.success;
 import static datadog.trace.core.otlp.common.OtlpPayload.JSON_CONTENT_TYPE;
 
 import datadog.communication.http.HttpRetryPolicy;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.Nullable;
 import okhttp3.HttpUrl;
+import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import org.slf4j.Logger;
@@ -72,6 +74,9 @@ public final class OtlpHttpSender implements OtlpSender {
     Request request = makeRequest(payload);
     try (okhttp3.Response response = sendWithRetries(client, retryPolicy, request)) {
       if (response.isSuccessful()) {
+        if (!declaresSameContentType(response, payload.getContentType())) {
+          return success(response.code()); // not an OTLP body, e.g. a proxy's HTML page
+        }
         Format format =
             JSON_CONTENT_TYPE.equals(payload.getContentType()) ? Format.JSON : Format.PROTOBUF;
         return OtlpPartialSuccess.successResponse(response, format);
@@ -87,6 +92,23 @@ public final class OtlpHttpSender implements OtlpSender {
           "OTLP export to {} failed with exception: {}", request.url(), e.toString());
       return failed(e);
     }
+  }
+
+  /**
+   * Whether the response's {@code Content-Type}, when it has one, is the request's, as OTLP
+   * requires. Parameters such as {@code charset} don't count.
+   */
+  private static boolean declaresSameContentType(okhttp3.Response response, String requestType) {
+    String header = response.header("Content-Type");
+    if (header == null) {
+      return true;
+    }
+    MediaType declared = MediaType.parse(header);
+    MediaType expected = MediaType.parse(requestType);
+    return declared != null
+        && expected != null
+        && declared.type().equalsIgnoreCase(expected.type())
+        && declared.subtype().equalsIgnoreCase(expected.subtype());
   }
 
   @Override

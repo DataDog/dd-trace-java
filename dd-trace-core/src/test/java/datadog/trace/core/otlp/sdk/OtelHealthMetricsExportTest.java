@@ -199,7 +199,8 @@ class OtelHealthMetricsExportTest {
     assertEquals(0L, sum(collector, "otel.sdk.exporter.metric_data_point.inflight", id));
     Map<String, Long> exported =
         valuesByErrorType(points(collector, "otel.sdk.exporter.metric_data_point.exported", id));
-    assertEquals(rejectedExported, (long) exported.get("rejected"));
+    assertEquals(rejectedExported, (long) exported.getOrDefault("rejected", 0L));
+    assertEquals(rejectedExported > 0, exported.containsKey("rejected")); // no zero-valued series
     assertEquals(accepted, (long) exported.getOrDefault(null, 0L));
     assertEquals("rejected", points(collector, DURATION, id).get(0).attrs.get("error.type"));
   }
