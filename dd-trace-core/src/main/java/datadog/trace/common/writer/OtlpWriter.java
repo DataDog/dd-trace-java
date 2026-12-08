@@ -4,12 +4,15 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_GRPC_TRACES_ENDPOINT
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_HTTP_PORT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_HTTP_TRACES_ENDPOINT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_TRACES_TIMEOUT;
+import static datadog.trace.core.monitor.OtelExporterId.Signal.SPAN;
 
 import datadog.communication.ddagent.DroppingPolicy;
 import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.common.sampling.SingleSpanSampler;
 import datadog.trace.common.writer.ddagent.Prioritization;
+import datadog.trace.core.monitor.ExportRecorder;
 import datadog.trace.core.monitor.HealthMetrics;
+import datadog.trace.core.monitor.OtelExporterId;
 import datadog.trace.core.otlp.common.OtlpGrpcSender;
 import datadog.trace.core.otlp.common.OtlpHttpSender;
 import datadog.trace.core.otlp.common.OtlpSender;
@@ -38,10 +41,11 @@ public class OtlpWriter extends RemoteWriter {
       TraceProcessingWorker worker,
       PayloadDispatcher dispatcher,
       OtlpSender sender,
+      HealthMetrics healthMetrics,
       int flushTimeout,
       TimeUnit flushTimeoutUnit,
       boolean alwaysFlush) {
-    super(worker, dispatcher, HealthMetrics.NO_OP, flushTimeout, flushTimeoutUnit, alwaysFlush);
+    super(worker, dispatcher, healthMetrics, flushTimeout, flushTimeoutUnit, alwaysFlush);
     this.sender = sender;
   }
 
@@ -68,6 +72,7 @@ public class OtlpWriter extends RemoteWriter {
     private TimeUnit flushTimeoutUnit = TimeUnit.SECONDS;
     private boolean alwaysFlush = false;
     private SingleSpanSampler singleSpanSampler;
+    private HealthMetrics healthMetrics = HealthMetrics.NO_OP;
     private OtlpSender sender;
 
     public OtlpWriterBuilder endpoint(String endpoint) {
@@ -121,6 +126,11 @@ public class OtlpWriter extends RemoteWriter {
       return this;
     }
 
+    public OtlpWriterBuilder healthMetrics(HealthMetrics healthMetrics) {
+      this.healthMetrics = healthMetrics;
+      return this;
+    }
+
     OtlpWriterBuilder sender(OtlpSender sender) {
       this.sender = sender;
       return this;
@@ -140,11 +150,18 @@ public class OtlpWriter extends RemoteWriter {
           protocol == OtlpConfig.Protocol.HTTP_JSON
               ? new OtlpTraceJsonCollector()
               : new OtlpTraceProtoCollector();
-      final OtlpPayloadDispatcher dispatcher = new OtlpPayloadDispatcher(sender, collector);
+      // skip building the exporter identity when the sink won't record exports
+      final ExportRecorder exportRecorder =
+          healthMetrics.recordsExports()
+              ? ExportRecorder.create(
+                  healthMetrics, OtelExporterId.otlp(SPAN, protocol, sender.destination()))
+              : ExportRecorder.NO_OP;
+      final OtlpPayloadDispatcher dispatcher =
+          new OtlpPayloadDispatcher(sender, collector, exportRecorder);
       final TraceProcessingWorker worker =
           new TraceProcessingWorker(
               traceBufferSize,
-              HealthMetrics.NO_OP,
+              healthMetrics,
               dispatcher,
               DroppingPolicy.DISABLED,
               Prioritization.FAST_LANE,
@@ -153,7 +170,7 @@ public class OtlpWriter extends RemoteWriter {
               singleSpanSampler);
 
       return new OtlpWriter(
-          worker, dispatcher, sender, flushTimeout, flushTimeoutUnit, alwaysFlush);
+          worker, dispatcher, sender, healthMetrics, flushTimeout, flushTimeoutUnit, alwaysFlush);
     }
   }
 }

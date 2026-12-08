@@ -13,7 +13,6 @@ import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.WEBSOC
 import datadog.trace.agent.test.asserts.TraceAssert
 import datadog.trace.agent.test.base.HttpServer
 import datadog.trace.agent.test.base.HttpServerTest
-import datadog.trace.api.DDTags
 import datadog.trace.instrumentation.servlet3.TestServlet3
 import datadog.trace.instrumentation.tomcat.TomcatDecorator
 import okhttp3.Interceptor
@@ -107,9 +106,7 @@ abstract class TomcatWebsocketTest extends HttpServerTest<Tomcat> {
           childOfPrevious()
           tags {
             "component" "java-web-servlet-response"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
-            }
+            // The HTTP server span carries the pathway hash for the redirect.
             defaultTags()
           }
         }

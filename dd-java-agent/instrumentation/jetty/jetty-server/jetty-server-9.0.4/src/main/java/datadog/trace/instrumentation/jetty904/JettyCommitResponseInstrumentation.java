@@ -70,6 +70,7 @@ public final class JettyCommitResponseInstrumentation extends InstrumenterModule
       pkg9 + ".RequestURIDataAdapter",
       "datadog.trace.instrumentation.jetty.JettyBlockResponseFunction",
       "datadog.trace.instrumentation.jetty.JettyBlockingHelper",
+      "datadog.trace.instrumentation.jetty.JettyRequestCompletion",
       packageName + ".JettyCommitResponseHelper",
       packageName + ".JettyOnCommitBlockingHelper",
       packageName + ".JettyOnCommitBlockingHelper$CloseCallback",

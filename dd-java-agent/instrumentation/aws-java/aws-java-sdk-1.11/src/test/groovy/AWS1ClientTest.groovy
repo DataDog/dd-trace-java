@@ -1,5 +1,6 @@
 import static datadog.trace.agent.test.server.http.TestHttpServer.httpServer
 import static datadog.trace.agent.test.utils.PortUtils.UNUSABLE_PORT
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 
 import com.amazonaws.AmazonClientException
@@ -260,6 +261,35 @@ abstract class AWS1ClientTest extends VersionedNamingTestBase {
       """    | null | null
   }
 
+
+  def "DynamoDB table ARN is tagged only for #scenario"() {
+    setup:
+    def client = AmazonDynamoDBClientBuilder.standard()
+      .withEndpointConfiguration(endpoint)
+      .withCredentials(credentialsProvider)
+      .build()
+    responseBody.set("")
+    jsonPointer.set(null)
+
+    when:
+    client.getItem(new GetItemRequest(tableName, ["attribute": new AttributeValue("somevalue")]))
+    TEST_WRITER.waitForTraces(1)
+
+    then:
+    def spans = TEST_WRITER.get(0)
+    spans.size() == 1
+    // the table name tag keeps the request value
+    spans[0].getTag("aws.table.name") == tableName
+    spans[0].getTag("aws.table.arn") == expectedArn
+
+    cleanup:
+    client.shutdown()
+
+    where:
+    scenario         | tableName                                                   | expectedArn
+    "a table ARN"    | "arn:aws:dynamodb:us-east-1:123456789012:table/sometable"   | "arn:aws:dynamodb:us-east-1:123456789012:table/sometable"
+    "a name"         | "sometable"                                                 | null
+  }
 
   def "Lambda resource tags normalize #scenario"() {
     setup:
@@ -543,7 +573,7 @@ abstract class AWS1ClientTest extends VersionedNamingTestBase {
   }
 }
 
-class AWS1ClientV0Test extends AWS1ClientTest {
+class AWS1ClientV0ForkedTest extends AWS1ClientTest {
 
   @Override
   String expectedOperation(String awsService, String awsOperation) {
@@ -591,3 +621,10 @@ class AWS1ClientV1ForkedTest extends AWS1ClientTest {
   }
 }
 
+class ContextSwapAWS1ClientForkedTest extends AWS1ClientV0ForkedTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
+  }
+}
