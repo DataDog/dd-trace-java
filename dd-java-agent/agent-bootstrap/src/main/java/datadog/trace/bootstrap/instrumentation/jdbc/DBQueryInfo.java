@@ -8,7 +8,7 @@ import datadog.trace.util.FNV64Hash;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 
-public final class DBQueryInfo {
+public class DBQueryInfo {
 
   private static final int COMBINED_SQL_LIMIT = 2 * 1024 * 1024; // characters
 
@@ -37,12 +37,13 @@ public final class DBQueryInfo {
   }
 
   private DBQueryInfo withStatementHash(String rawSql) {
-    DBQueryInfo hashed = this.hashed;
+    // no volatile: Hashed only has final fields, so any thread that reads it sees it fully built
+    Hashed hashed = this.hashed;
     if (null == hashed) {
       synchronized (this) {
         hashed = this.hashed;
         if (null == hashed) {
-          hashed = new DBQueryInfo(this, statementHash(rawSql));
+          hashed = new Hashed(this, statementHash(rawSql));
           this.hashed = hashed;
         }
       }
@@ -66,22 +67,21 @@ public final class DBQueryInfo {
 
   private final UTF8BytesString operation;
   private final UTF8BytesString sql;
-  private final String statementHash;
 
-  /** The same info with the statement hash: this instance when it has one. */
-  private volatile DBQueryInfo hashed;
+  /**
+   * The same info with the statement hash, created on first use. A subclass, so that the instances
+   * without a hash, created for every plain statement execution, don't hold a hash field.
+   */
+  private Hashed hashed;
 
   public DBQueryInfo(String sql) {
     this.sql = SQLNormalizer.normalize(sql);
     this.operation = UTF8BytesString.create(extractOperation(this.sql));
-    this.statementHash = null;
   }
 
-  private DBQueryInfo(DBQueryInfo info, String statementHash) {
+  DBQueryInfo(DBQueryInfo info) {
     this.sql = info.sql;
     this.operation = info.operation;
-    this.statementHash = statementHash;
-    this.hashed = this;
   }
 
   public UTF8BytesString getOperation() {
@@ -97,7 +97,7 @@ public final class DBQueryInfo {
    *     #ofPreparedStatementWithHash}, {@code null} for the others
    */
   public String getStatementHash() {
-    return statementHash;
+    return null;
   }
 
   int weight() {
@@ -150,5 +150,20 @@ public final class DBQueryInfo {
       return sql.subSequence(start, firstWhitespace);
     }
     return null;
+  }
+
+  /** An info returned by {@link #ofPreparedStatementWithHash}. */
+  private static final class Hashed extends DBQueryInfo {
+    private final String statementHash;
+
+    Hashed(DBQueryInfo info, String statementHash) {
+      super(info);
+      this.statementHash = statementHash;
+    }
+
+    @Override
+    public String getStatementHash() {
+      return statementHash;
+    }
   }
 }
