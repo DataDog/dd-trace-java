@@ -34,8 +34,9 @@ import org.openjdk.jmh.infra.Blackhole;
  * parsed once in setup, so only the outline adaptation is measured. Each operation is one pass over
  * the whole corpus; setup prints the number of classes.
  *
- * <p>The two arms are isolated access patterns, the two ends of what an outline can be asked for,
- * not a model of the agent's mix. In PetClinic most outlined types have all their members adapted.
+ * <p>The arms are isolated access patterns, not a model of the agent's mix: {@code nameOnly} and
+ * {@code withMembers} are the two ends of what an outline can be asked for. In PetClinic most
+ * outlined types have all their members adapted.
  *
  * <ul>
  *   <li>{@code nameOnly}: name and modifiers only, as for a type rejected before its members are
