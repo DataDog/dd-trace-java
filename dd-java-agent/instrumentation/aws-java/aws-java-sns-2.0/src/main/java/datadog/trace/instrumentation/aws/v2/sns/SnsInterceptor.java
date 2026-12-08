@@ -7,6 +7,7 @@ import datadog.context.Context;
 import datadog.trace.api.Config;
 import datadog.trace.api.datastreams.DataStreamsContext;
 import datadog.trace.api.datastreams.DataStreamsTags;
+import datadog.trace.api.datastreams.SnsTopicNames;
 import datadog.trace.bootstrap.InstanceStore;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -33,15 +34,19 @@ public class SnsInterceptor implements ExecutionInterceptor {
           .getOrCreate("DatadogContext", () -> new ExecutionAttribute<>("DatadogContext"));
 
   private SdkBytes getMessageAttributeValueToInject(
-      ExecutionAttributes executionAttributes, String snsTopicName) {
+      ExecutionAttributes executionAttributes, String snsTopicArn) {
     Context context = executionAttributes.getAttribute(CONTEXT_ATTRIBUTE);
     StringBuilder jsonBuilder = new StringBuilder();
     jsonBuilder.append('{');
     if (traceConfig().isDataStreamsEnabled()) {
-      DataStreamsTags tags =
-          DataStreamsTags.create("sns", DataStreamsTags.Direction.OUTBOUND, snsTopicName);
-      DataStreamsContext dsmContext = DataStreamsContext.fromTags(tags);
-      context = context.with(dsmContext);
+      // No DSM context without a topic name, but the trace context is still injected
+      String snsTopicName = SnsTopicNames.fromArn(snsTopicArn);
+      if (snsTopicName != null) {
+        DataStreamsTags tags =
+            DataStreamsTags.create("sns", DataStreamsTags.Direction.OUTBOUND, snsTopicName);
+        DataStreamsContext dsmContext = DataStreamsContext.fromTags(tags);
+        context = context.with(dsmContext);
+      }
     }
     defaultPropagator().inject(context, jsonBuilder, TextMapInjectAdapter.SETTER);
     jsonBuilder.setLength(jsonBuilder.length() - 1); // Remove the last comma
@@ -69,21 +74,18 @@ public class SnsInterceptor implements ExecutionInterceptor {
           }
         }
 
-        String snsTopicName = snsTopicArn.substring(snsTopicArn.lastIndexOf(':') + 1);
         Map<String, MessageAttributeValue> messageAttributes =
             withDatadogAttribute(
                 request.messageAttributes(),
-                this.getMessageAttributeValueToInject(executionAttributes, snsTopicName));
+                this.getMessageAttributeValueToInject(executionAttributes, snsTopicArn));
         return request.toBuilder().messageAttributes(messageAttributes).build();
       }
       return request;
     } else if (context.request() instanceof PublishBatchRequest) {
       PublishBatchRequest request = (PublishBatchRequest) context.request();
-      // Get topic name for DSM
-      String snsTopicArn = request.topicArn();
-      String snsTopicName = snsTopicArn.substring(snsTopicArn.lastIndexOf(':') + 1);
       ArrayList<PublishBatchRequestEntry> entries = new ArrayList<>();
-      SdkBytes value = this.getMessageAttributeValueToInject(executionAttributes, snsTopicName);
+      SdkBytes value =
+          this.getMessageAttributeValueToInject(executionAttributes, request.topicArn());
       for (PublishBatchRequestEntry entry : request.publishBatchRequestEntries()) {
         if (entry.messageAttributes().size() < MAX_MESSAGE_ATTRIBUTES) {
           Map<String, MessageAttributeValue> messageAttributes =

@@ -4,6 +4,7 @@ import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecora
 
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
+import datadog.context.ContextKey;
 import datadog.trace.api.GenericClassValue;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.websocket.HandlerContext;
@@ -22,11 +23,19 @@ public final class AttributeKeys {
   public static final AttributeKey<AgentSpan> CLIENT_PARENT_ATTRIBUTE_KEY =
       attributeKey("datadog.client.parent.span");
 
+  /** Identifies the unfinished client span whose callbacks are running under its parent. */
+  public static final ContextKey<AgentSpan> CLIENT_CALLBACK_SPAN_KEY =
+      ContextKey.named("netty-client-callback-span");
+
   public static final AttributeKey<ContextContinuation> CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY =
       attributeKey("datadog.connect.parent.continuation");
 
   public static final AttributeKey<Boolean> HTTP2_CONNECTION_CODEC_ATTRIBUTE_KEY =
       attributeKey("datadog.http2.connection.codec");
+
+  /** Retains WebSocket or tunnel context until the next HTTP request or channel close. */
+  public static final AttributeKey<Boolean> HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY =
+      attributeKey("datadog.http.client.upgraded");
 
   public static final AttributeKey<Context> PARENT_CONTEXT_ATTRIBUTE_KEY =
       attributeKey("datadog.server.parent-context");
