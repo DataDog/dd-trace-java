@@ -148,10 +148,8 @@ import org.slf4j.LoggerFactory;
  * reporting, and propagating traces
  */
 public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
-  private static final Logger log = LoggerFactory.getLogger(CoreTracer.class);
 
-  /** Temporary development gate; remove together with the legacy Lambda path. */
-  private static final boolean NATIVE_LAMBDA_TRACING_ENABLED = false;
+  private static final Logger log = LoggerFactory.getLogger(CoreTracer.class);
 
   public static CoreTracerBuilder builder() {
     return new CoreTracerBuilder();
@@ -1008,7 +1006,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   private void maybeStartLogsExport(Config config) {
     if (config.isLogsOtlpExporterEnabled()) {
-      OtlpLogsService.INSTANCE.start();
+      OtlpLogsService.INSTANCE.start(this.healthMetrics);
     }
   }
 
@@ -1292,12 +1290,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
-  public ContextScope activateNext(AgentSpan span) {
+  public ContextScope activateNext(Context context) {
     if (!InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
       throw new IllegalStateException(
           "activateNext must not be called when context swap based logic is enabled");
     }
-    return scopeManager.activateNext(span);
+    return scopeManager.activateNext(context);
   }
 
   public TagInterceptor getTagInterceptor() {
@@ -1340,16 +1338,14 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
-  public boolean isNativeLambdaTracingEnabled() {
-    return NATIVE_LAMBDA_TRACING_ENABLED;
+  public AgentSpanContext notifyLambdaRequestStart(Object event) {
+    maybeResyncClockForLambdaInvocation();
+    return LambdaAppSecHandler.processRequestStart(event);
   }
 
   @Override
   public AgentSpanContext notifyLambdaStart(Object event, String lambdaRequestId) {
-    maybeResyncClockForLambdaInvocation();
-
-    // Get context from AppSec
-    AgentSpanContext appSecContext = LambdaAppSecHandler.processRequestStart(event);
+    AgentSpanContext appSecContext = notifyLambdaRequestStart(event);
 
     // Get context from extension
     AgentSpanContext extensionContext = LambdaHandler.notifyStartInvocation(event, lambdaRequestId);
