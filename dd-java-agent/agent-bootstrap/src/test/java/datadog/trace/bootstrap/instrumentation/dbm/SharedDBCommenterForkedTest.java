@@ -10,7 +10,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import org.junit.jupiter.api.AfterEach;
@@ -58,6 +61,16 @@ class SharedDBCommenterForkedTest {
     assertTrue(comment.contains("ddps='test-service'"));
     assertTrue(comment.contains("dddbs='my-db-service'"));
     assertTrue(comment.contains("traceparent='" + traceParent + "'"));
+  }
+
+  @Test
+  void buildCommentUsesTheExplicitDatabaseSpanForPeerService() {
+    AgentSpan databaseSpan = mock(AgentSpan.class);
+    when(databaseSpan.getTag("peer.service")).thenReturn("mongo-backend");
+
+    String comment = buildComment("mongo", "mongodb", "host", "db", null, databaseSpan);
+
+    assertTrue(comment.contains("ddprs='mongo-backend'"));
   }
 
   @TableTest({

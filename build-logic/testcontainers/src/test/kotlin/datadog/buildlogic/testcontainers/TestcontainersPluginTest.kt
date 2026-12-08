@@ -4,6 +4,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -16,6 +18,128 @@ class TestcontainersPluginTest {
   @RegisterExtension
   @JvmField
   val registry = RegistryExtension()
+
+  @Test
+  @EnabledOnOs(OS.LINUX, OS.MAC)
+  fun `test projects share one context lookup and preserve an explicit Docker host`() {
+    val image = "cassandra@sha256:${"a".repeat(64)}"
+    fixture(image)
+    directory.resolve("settings.gradle.kts").toFile().appendText("\ninclude(\"other\")\n")
+    val other = Files.createDirectory(directory.resolve("other"))
+    other.resolve("build.gradle.kts").toFile().writeText(
+      """
+      plugins {
+        java
+        id("dd-trace-java.testcontainers")
+      }
+
+      sourceSets.test { java.srcDir("../src/test/java") }
+      dependencies { testImplementation(files(${junitClasspath()})) }
+      tasks.test { useJUnitPlatform() }
+      """.trimIndent(),
+    )
+    val home = Files.createDirectory(directory.resolve("home"))
+    listOf(directory, other).forEach {
+      it.resolve("build.gradle.kts").toFile().appendText(
+        "\ntasks.withType<Test>().configureEach { systemProperty(\"user.home\", \"$home\") }\n",
+      )
+    }
+    writeDockerHostTest()
+    val log = directory.resolve("inspections").toFile()
+    val endpoint = directory.resolve("endpoint").toFile()
+    val fakeDockerCli = directory.resolve("fixture-docker").toFile()
+    fakeDockerCli.writeText(
+      """
+      #!/bin/sh
+      printf '%s %s\n' "${'$'}DOCKER_CONTEXT" "$*" >> "$log"
+      cat "$endpoint"
+      """.trimIndent(),
+    )
+    assertThat(fakeDockerCli.setExecutable(true)).isTrue()
+    endpoint.writeText("unix:///tmp/first.sock\n")
+    val environment = System.getenv().filterKeys { it != "DOCKER_HOST" } +
+      mapOf(
+        "DOCKER_CONTEXT" to "fixture-context",
+        "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE" to "/tmp/user-supplied.sock",
+      )
+    val executable = "-Ptestcontainers.docker.executable=$fakeDockerCli"
+    val tasks = arrayOf(":test", ":other:test", "--parallel", "--rerun-tasks", executable)
+    val inspection = "fixture-context context inspect --format {{.Endpoints.docker.Host}}"
+    val otherReport = other.resolve("build/test-results/test/TEST-ImageTest.xml").toFile()
+
+    runner("help", executable).withEnvironment(environment).build()
+    assertThat(log).doesNotExist()
+
+    runner(*tasks).withEnvironment(environment).build()
+    assertThat(log).content().isEqualTo("$inspection\n")
+    assertThat(testReport()).content().contains("Docker host: unix:///tmp/first.sock")
+    assertThat(testReport()).content().contains("Docker socket override: /tmp/user-supplied.sock")
+    assertThat(otherReport).content().contains("Docker host: unix:///tmp/first.sock")
+
+    endpoint.writeText("unix:///tmp/second.sock\n")
+    val reused = runner(*tasks).withEnvironment(environment).build()
+    assertThat(reused.output).contains("Reusing configuration cache")
+    assertThat(log).content().isEqualTo("$inspection\n$inspection\n")
+    assertThat(testReport()).content().contains("Docker host: unix:///tmp/second.sock")
+    assertThat(otherReport).content().contains("Docker host: unix:///tmp/second.sock")
+
+    runner(*tasks).withEnvironment(environment + ("DOCKER_HOST" to "tcp://docker:2375")).build()
+    assertThat(log).content().isEqualTo("$inspection\n$inspection\n")
+    assertThat(testReport()).content().contains("Docker host: tcp://docker:2375")
+    assertThat(otherReport).content().contains("Docker host: tcp://docker:2375")
+  }
+
+  @Test
+  @EnabledOnOs(OS.LINUX)
+  fun `Docker Desktop on Linux uses the VM socket for Ryuk`() {
+    fixture("cassandra@sha256:${"a".repeat(64)}")
+    writeDockerHostTest()
+    val home = Files.createDirectory(directory.resolve("home"))
+    directory.resolve("build.gradle.kts").toFile().appendText(
+      "\ntasks.test { systemProperty(\"user.home\", \"$home\") }\n",
+    )
+    val endpoint = directory.resolve("endpoint").toFile()
+    val fakeDockerCli = directory.resolve("fixture-docker").toFile()
+    fakeDockerCli.writeText("#!/bin/sh\ncat \"$endpoint\"\n")
+    assertThat(fakeDockerCli.setExecutable(true)).isTrue()
+    val environment = System.getenv().filterKeys {
+      it != "DOCKER_HOST" && it != "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE"
+    }
+    val tasks = arrayOf(":test", "--rerun-tasks", "-Ptestcontainers.docker.executable=$fakeDockerCli")
+
+    val desktopHost = "unix://$home/.docker/desktop/docker.sock"
+    endpoint.writeText("$desktopHost\n")
+    runner(*tasks).withEnvironment(environment).build()
+    assertThat(testReport()).content().contains(
+      "Docker host: $desktopHost",
+      "Docker socket override: /var/run/docker.sock",
+    )
+
+    runner(*tasks)
+      .withEnvironment(environment + ("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE" to "/tmp/user-supplied.sock"))
+      .build()
+    assertThat(testReport()).content().contains("Docker socket override: /tmp/user-supplied.sock")
+
+    val rootlessHost = "unix:///run/user/1000/docker.sock"
+    endpoint.writeText("$rootlessHost\n")
+    runner(*tasks).withEnvironment(environment).build()
+    assertThat(testReport()).content().contains("Docker host: $rootlessHost", "Docker socket override: null")
+  }
+
+  private fun writeDockerHostTest() {
+    directory.resolve("src/test/java/ImageTest.java").toFile().writeText(
+      """
+      import org.junit.jupiter.api.Test;
+
+      public class ImageTest {
+        @Test public void reportDockerHost() {
+          System.out.println("Docker host: " + System.getenv("DOCKER_HOST"));
+          System.out.println("Docker socket override: " + System.getenv("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE"));
+        }
+      }
+      """.trimIndent(),
+    )
+  }
 
   @Test
   fun `moving images are refreshed before cache lookup including configuration cache reuse`() {

@@ -1,3 +1,5 @@
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
+
 import datadog.trace.agent.test.base.HttpServer
 import datadog.trace.agent.test.base.HttpServerTest
 import datadog.trace.agent.test.base.WithHttpServer
@@ -273,7 +275,7 @@ class PekkoHttpRouteOtelSemanticsContextSwapForkedTest extends PekkoHttpRouteOte
   @Override
   void configurePreAgent() {
     super.configurePreAgent()
-    injectSysConfig(TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED, "false")
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
   }
 }
 
@@ -306,7 +308,7 @@ class PekkoHttpServerInstrumentationBindAndHandleContextSwapForkedTest extends P
   @Override
   void configurePreAgent() {
     super.configurePreAgent()
-    injectSysConfig(TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED, "false")
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
   }
 }
 
@@ -331,12 +333,6 @@ class PekkoHttpServerInstrumentationAsyncHttp2Test extends PekkoHttpServerInstru
 
 
 abstract class PekkoHttpRouteConfigurationTest extends WithHttpServer<PekkoHttpTestWebServer> implements TestingGenericHttpNamingConventions.ServerV0 {
-  @Override
-  void configurePreAgent() {
-    super.configurePreAgent()
-    injectSysConfig(TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED, "true")
-  }
-
   @Override
   HttpServer server() {
     new PekkoHttpTestWebServer(PekkoHttpTestWebServer.BindAndHandle())
