@@ -503,6 +503,110 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     }
   }
 
+  def "parents EMR Serverless application while preserving an existing OpenLineage parent"() {
+    setup:
+    injectEnvConfig("SERVERLESS_EMR_CUSTOMER_ACCOUNT_ID", "149007321863", false)
+    injectEnvConfig("AWS_REGION", "us-east-1", false)
+    injectEnvConfig("SERVERLESS_EMR_VIRTUAL_CLUSTER_ID", "00gaq94g4eo5rc09", false)
+    injectEnvConfig("SERVERLESS_EMR_JOB_ID", "00gaq97sidsnb00b", false)
+    injectEnvConfig("SERVERLESS_EMR_ATTEMPT_ID", "1", false)
+
+    def conf = new SparkConf()
+    conf.set("spark.master", "custom:emr-serverless")
+    conf.set("spark.app.id", "00gaq97sidsnb00b")
+    if (hasOlParent) {
+      conf.set("spark.openlineage.parentRunId", "ad3b6baa-8d88-3b38-8dbe-f06232249a84")
+      conf.set("spark.openlineage.parentJobNamespace", "default")
+      conf.set("spark.openlineage.parentJobName", "dag-push-to-s3-spark.upload_to_s3")
+      conf.set("spark.openlineage.rootParentRunId", "01964820-5280-7674-b04e-82fbed085f39")
+      conf.set("spark.openlineage.rootParentJobNamespace", "default")
+      conf.set("spark.openlineage.rootParentJobName", "dag-push-to-s3-spark")
+    }
+    def listener = getTestDatadogSparkListener(conf)
+    listener.openLineageSparkListener = Mock(SparkListenerInterface)
+    listener.openLineageSparkConf = new SparkConf()
+
+    when:
+    listener.onApplicationStart(applicationStartEvent(1000L))
+    def olTags = listener.openLineageSparkConf.get("spark.openlineage.run.tags").split(";")
+    listener.onApplicationEnd(applicationEndEvent(2000L))
+
+    then:
+    assertTraces(1) {
+      trace(1) {
+        span {
+          operationName "spark.application"
+          spanType "spark"
+          if (hasOlParent) {
+            assert span.context.traceId.toString() == "13959090542865903119"
+            assert span.parentId == 2903780135964948649L
+            links({
+              link(DDTraceId.from("17919456064514562730"), Long.parseUnsignedLong("11179190246913320213"))
+            })
+          } else {
+            assert span.context.traceId.toString() == "17919456064514562730"
+            assert span.parentId == Long.parseUnsignedLong("11179190246913320213")
+            assert span.links.empty
+          }
+          assert olTags.contains("_dd.trace_id:" + span.context.traceId.toString())
+          assert span.tags["emr_serverless.account_id"] == "149007321863"
+          assert span.tags["emr_serverless.region"] == "us-east-1"
+          assert span.tags["emr_serverless.application_id"] == "00gaq94g4eo5rc09"
+          assert span.tags["emr_serverless.job_run_id"] == "00gaq97sidsnb00b"
+          assert span.tags["emr_serverless.attempt"] == "1"
+        }
+      }
+    }
+
+    where:
+    hasOlParent << [false, true]
+  }
+
+  def "retains ordinary Spark context when EMR Serverless identity is unavailable"() {
+    setup:
+    injectEnvConfig("SERVERLESS_EMR_CUSTOMER_ACCOUNT_ID", "149007321863", false)
+    injectEnvConfig("AWS_REGION", "us-east-1", false)
+    injectEnvConfig("SERVERLESS_EMR_VIRTUAL_CLUSTER_ID", "00gaq94g4eo5rc09", false)
+    injectEnvConfig("SERVERLESS_EMR_JOB_ID", "00gaq97sidsnb00b", false)
+    if (attempt == null) {
+      removeEnvConfig("SERVERLESS_EMR_ATTEMPT_ID", false)
+    } else {
+      injectEnvConfig("SERVERLESS_EMR_ATTEMPT_ID", attempt, false)
+    }
+    def conf = new SparkConf()
+    conf.set("spark.master", master)
+    conf.set("spark.app.id", "00gaq97sidsnb00b")
+    def listener = getTestDatadogSparkListener(conf)
+    listener.openLineageSparkListener = Mock(SparkListenerInterface)
+    listener.openLineageSparkConf = new SparkConf()
+
+    when:
+    listener.onApplicationStart(applicationStartEvent(1000L))
+    def olTags = listener.openLineageSparkConf.get("spark.openlineage.run.tags").split(";")
+    listener.onApplicationEnd(applicationEndEvent(2000L))
+
+    then:
+    assertTraces(1) {
+      trace(1) {
+        span {
+          operationName "spark.application"
+          spanType "spark"
+          parent()
+          assert span.context.traceId.toString() != "17919456064514562730"
+          assert span.links.empty
+          assert !span.tags.containsKey("emr_serverless.job_run_id")
+          assert olTags.contains("_dd.trace_id:" + span.context.traceId.toString())
+        }
+      }
+    }
+
+    where:
+    master                  | attempt
+    "custom:emr-serverless" | null
+    "custom:emr-serverless" | "01"
+    "yarn"                  | "1"
+  }
+
   def "test lastJobFailed is not set when job is cancelled"() {
     setup:
     def listener = getTestDatadogSparkListener()
