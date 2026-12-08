@@ -1,19 +1,16 @@
 package datadog.trace.instrumentation.jdbc;
 
 import static datadog.trace.api.config.TraceInstrumentationConfig.JDBC_CAPTURE_QUERY_PARAMETERS;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.io.ByteArrayInputStream;
 import java.io.StringReader;
-import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.CallableStatement;
@@ -86,21 +83,6 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
     assertEquals(0, queryParametersHeldBy(statement));
   }
 
-  private static int queryParametersHeldBy(Object statement) throws IllegalAccessException {
-    int count = 0;
-    for (Class<?> type = statement.getClass(); type != null; type = type.getSuperclass()) {
-      for (Field field : type.getDeclaredFields()) {
-        if (field.getName().startsWith("__datadogContext$")) {
-          field.setAccessible(true);
-          if (field.get(statement) instanceof QueryParameters) {
-            count++;
-          }
-        }
-      }
-    }
-    return count;
-  }
-
   @Test
   void positionalParametersUseZeroBasedKeys() throws SQLException {
     try (PreparedStatement statement =
@@ -116,6 +98,21 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
             "_dd.dbm.query.parameter_type.0", "BIGINT",
             "db.query.parameter.1", "SHIPPED",
             "_dd.dbm.query.parameter_type.1", "VARCHAR"),
+        parameterTags(preparedStatementSpans(1).get(0)));
+  }
+
+  /** A rejected value isn't recorded, and doesn't stop the capture of the next ones. */
+  @Test
+  void valuesRejectedByTheDriverAreNotRecorded() throws SQLException {
+    try (PreparedStatement statement = h2.prepareStatement("SELECT * FROM orders WHERE id = ?")) {
+      // the statement has only one parameter
+      assertThrows(SQLException.class, () -> statement.setLong(2, 1L));
+      statement.setLong(1, 48213L);
+      statement.executeQuery().close();
+    }
+
+    assertEquals(
+        tags("db.query.parameter.0", "48213", "_dd.dbm.query.parameter_type.0", "BIGINT"),
         parameterTags(preparedStatementSpans(1).get(0)));
   }
 
@@ -170,16 +167,19 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
   }
 
   @Test
-  void sqlTypeObjectsGiveTheirName() {
+  void sqlTypeObjectsGiveTheirName() throws SQLException {
     // not every driver implements setObject with a SQLType
-    QueryParameters queryParameters = new QueryParameters();
-    queryParameters.bindWithSqlType(1, "x", JDBCType.NVARCHAR);
-    AgentSpan span = startSpan("test", "query");
-    queryParameters.applyTo(span);
-    span.finish();
+    assumeTrue(
+        h2.getMetaData().getDriverMajorVersion() >= 2,
+        "H2 implements setObject with a SQLType from 2.0, run by latestDepForkedTest");
+    try (PreparedStatement statement = h2.prepareStatement("SELECT ?")) {
+      statement.setObject(1, "x", JDBCType.NVARCHAR);
+      statement.executeQuery().close();
+    }
 
-    assertEquals("x", span.getTag("db.query.parameter.0"));
-    assertEquals("NVARCHAR", span.getTag("_dd.dbm.query.parameter_type.0"));
+    assertEquals(
+        tags("db.query.parameter.0", "x", "_dd.dbm.query.parameter_type.0", "NVARCHAR"),
+        parameterTags(preparedStatementSpans(1).get(0)));
   }
 
   @Test
