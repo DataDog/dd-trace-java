@@ -423,10 +423,12 @@ public class LocalFSGitInfoExtractor implements GitInfoExtractor {
     }
 
     final byte[] content = Files.readAllBytes(filepath);
-    if (content.length > 0 && content[content.length - 1] == '\n') {
-      return Arrays.copyOf(content, content.length - 1);
+    // Git metadata can end with either LF or CRLF, regardless of the host platform.
+    int end = content.length;
+    while (end > 0 && (content[end - 1] == '\r' || content[end - 1] == '\n')) {
+      end--;
     }
-    return content.substring(0, end);
+    return end == content.length ? content : Arrays.copyOf(content, end);
   }
 
   private static VersionedPackGitInfoExtractor lookupExtractor(final short packVersion) {

@@ -1,8 +1,8 @@
 package datadog.gradle.plugin
 
-import java.io.File
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import java.io.File
 
 class HostPlatformTest {
   private val repositoryDirectory = File("repository")

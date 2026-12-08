@@ -9,8 +9,7 @@ object HostPlatform {
 
   /** Returns the complete command needed to run the repository Maven wrapper on this host. */
   @JvmStatic
-  fun mavenWrapperCommand(directory: File, arguments: List<String>): List<String> =
-    mavenWrapperCommand(directory, arguments, System.getProperty("os.name", ""))
+  fun mavenWrapperCommand(directory: File, arguments: List<String>): List<String> = mavenWrapperCommand(directory, arguments, System.getProperty("os.name", ""))
 
   @JvmStatic
   fun isLinux(): Boolean = isExpectedOs("linux")
