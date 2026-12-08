@@ -1,6 +1,6 @@
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static java.nio.charset.StandardCharsets.UTF_8
-import datadog.trace.api.config.TraceInstrumentationConfig
 
 import com.amazon.sqs.javamessaging.ProviderConfiguration
 import com.amazon.sqs.javamessaging.SQSConnectionFactory
@@ -134,8 +134,8 @@ abstract class SqsClientTest extends VersionedNamingTestBase {
             "aws.operation" "SendMessageRequest"
             "aws.agent" "java-aws-sdk"
             "aws.queue.url" "http://localhost:${address.port}/000000000000/somequeue"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             serviceNameSource("java-aws-sdk")
             defaultTags()
@@ -160,8 +160,8 @@ abstract class SqsClientTest extends VersionedNamingTestBase {
             "aws.operation" "ReceiveMessageRequest"
             "aws.agent" "java-aws-sdk"
             "aws.queue.url" "http://localhost:${address.port}/000000000000/somequeue"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags(true)
           }
@@ -312,8 +312,8 @@ abstract class SqsClientTest extends VersionedNamingTestBase {
             "aws.operation" "SendMessageRequest"
             "aws.agent" "java-aws-sdk"
             "aws.queue.url" "http://localhost:${address.port}/000000000000/somequeue"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             serviceNameSource("java-aws-sdk")
             defaultTags()
@@ -338,8 +338,8 @@ abstract class SqsClientTest extends VersionedNamingTestBase {
             "aws.operation" "ReceiveMessageRequest"
             "aws.agent" "java-aws-sdk"
             "aws.queue.url" "http://localhost:${address.port}/000000000000/somequeue"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags(true)
           }
@@ -825,6 +825,6 @@ class SqsClientV0ContextSwapForkedTest extends SqsClientV0Test {
   @Override
   protected void configurePreAgent() {
     super.configurePreAgent()
-    injectSysConfig(TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED, "false")
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
   }
 }

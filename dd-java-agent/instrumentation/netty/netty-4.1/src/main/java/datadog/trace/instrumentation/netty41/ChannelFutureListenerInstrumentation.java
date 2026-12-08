@@ -17,6 +17,7 @@ import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.instrumentation.netty41.server.NettyHttpServerDecorator;
+import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.type.TypeDescription;
@@ -75,14 +76,21 @@ public class ChannelFutureListenerInstrumentation extends InstrumenterModule.Tra
       /*
       Idea here is:
        - To return scope only if we have captured it.
-       - To capture scope only in case of error.
+       - To capture scope only in case of error on a non-null channel.
        */
+      if (future == null) {
+        return null;
+      }
       final Throwable cause = future.cause();
       if (cause == null) {
         return null;
       }
+      final Channel channel = future.channel();
+      if (channel == null || !channel.hasAttr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)) {
+        return null;
+      }
       final ContextContinuation continuation =
-          future.channel().attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
+          channel.attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
       if (continuation == null) {
         return null;
       }
