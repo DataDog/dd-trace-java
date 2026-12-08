@@ -79,6 +79,7 @@ import datadog.trace.bootstrap.instrumentation.api.SpanLink;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.bootstrap.instrumentation.api.TagContext;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
+import datadog.trace.bootstrap.otel.logs.data.OtelLogRecordProcessor;
 import datadog.trace.civisibility.interceptor.CiVisibilityApmProtocolInterceptor;
 import datadog.trace.civisibility.interceptor.CiVisibilityTelemetryInterceptor;
 import datadog.trace.civisibility.interceptor.CiVisibilityTraceInterceptor;
@@ -1290,12 +1291,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
-  public ContextScope activateNext(AgentSpan span) {
+  public ContextScope activateNext(Context context) {
     if (!InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
       throw new IllegalStateException(
           "activateNext must not be called when context swap based logic is enabled");
     }
-    return scopeManager.activateNext(span);
+    return scopeManager.activateNext(context);
   }
 
   public TagInterceptor getTagInterceptor() {
@@ -1598,6 +1599,8 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       OtlpMetricsService.INSTANCE.shutdown();
     }
     if (initialConfig.isLogsOtlpExporterEnabled()) {
+      // reject new records first, so they count as already_shutdown rather than silently queued
+      OtelLogRecordProcessor.INSTANCE.shutdown();
       OtlpLogsService.INSTANCE.shutdown();
     }
     dataStreamsMonitoring.close();

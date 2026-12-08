@@ -1051,12 +1051,20 @@ public final class Hashtable {
   @Nonnull
   static Hashtable.Entry[] growIfNeeded(
       @Nonnull SizeManager sizeManager, @Nonnull Hashtable.Entry[] buckets) {
-    int length = buckets.length;
-    if (length < sizeManager.maxBuckets
-        && sizeManager.estimateSize() >= (length >> 1) + (length >> 2)) {
+    if (needsGrowth(sizeManager.estimateSize(), buckets.length, sizeManager.maxBuckets)) {
       return resize(sizeManager, buckets);
     }
     return buckets;
+  }
+
+  /**
+   * {@code true} when an array of {@code length} buckets holding {@code size} entries should double
+   * before the next insert: one more entry would take it past 3/4 full, and it is still shorter
+   * than {@code maxBuckets}. The growth rule shared by every table that grows through {@link
+   * #resize(Hashtable.Entry[])}.
+   */
+  static boolean needsGrowth(int size, int length, int maxBuckets) {
+    return length < maxBuckets && size >= (length >> 1) + (length >> 2);
   }
 
   /**
@@ -1067,8 +1075,8 @@ public final class Hashtable {
    * SizeManager} tracks the array, use {@link #resize(SizeManager, Hashtable.Entry[])}.
    *
    * <p>Entries are relinked by their stored {@link Entry#keyHash}. So an array can only be resized
-   * if its entries were inserted and are looked up by that same hash, as {@link D1} and {@link D2}
-   * do. An array whose caller routes entries by some other hash (through {@link
+   * if its entries were inserted and are looked up by that same hash, as {@link D1}, {@link D2} and
+   * {@link LruTable} do. An array whose caller routes entries by some other hash (through {@link
    * #insertHeadEntryFor} or {@link #bucketFor}) must not be resized: after the resize, lookups by
    * that hash would miss the entries that moved.
    *

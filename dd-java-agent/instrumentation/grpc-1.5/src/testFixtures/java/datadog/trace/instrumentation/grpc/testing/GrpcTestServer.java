@@ -1,9 +1,9 @@
 package datadog.trace.instrumentation.grpc.testing;
 
-import io.grpc.ManagedChannel;
+import io.grpc.Channel;
 
 public interface GrpcTestServer extends AutoCloseable {
-  ManagedChannel getChannel();
+  Channel getChannel();
 
   int getPort();
 

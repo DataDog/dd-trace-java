@@ -185,7 +185,9 @@ public class DebuggerAgent {
       Path probeFilePath = Paths.get(probeFileLocation);
       Configuration configuration =
           ConfigurationFileLoader.from(
-              probeFilePath, config.getDynamicInstrumentationMaxPayloadSize());
+              probeFilePath,
+              config.getDynamicInstrumentationMaxPayloadSize(),
+              (probeId, ex) -> sink.getProbeStatusSink().addError(probeId, ex));
       if (configuration != null) {
         LOGGER.debug("Probe definitions loaded from file {}", probeFilePath);
         configurationUpdater.accept(
