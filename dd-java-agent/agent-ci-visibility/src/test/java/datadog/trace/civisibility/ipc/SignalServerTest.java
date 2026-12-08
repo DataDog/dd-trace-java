@@ -27,8 +27,7 @@ class SignalServerTest {
     // given
     AtomicBoolean signalProcessed = new AtomicBoolean(false);
     ModuleExecutionResult signal =
-        new ModuleExecutionResult(
-            DDTraceId.from(123), 456, true, true, false, false, false, true, 1, JUNIT_4);
+        moduleExecutionResult(123, 456, true, true, false, false, false, true, 1);
     SignalServer server = new SignalServer();
     List<Signal> received = new ArrayList<>();
 
@@ -63,11 +62,9 @@ class SignalServerTest {
   void multipleMessagesSendAndReceive() throws IOException {
     // given
     ModuleExecutionResult signalA =
-        new ModuleExecutionResult(
-            DDTraceId.from(123), 456, false, false, false, false, false, false, 0, JUNIT_4);
+        moduleExecutionResult(123, 456, false, false, false, false, false, false, 0);
     ModuleExecutionResult signalB =
-        new ModuleExecutionResult(
-            DDTraceId.from(234), 567, true, true, false, false, true, false, 1, JUNIT_4);
+        moduleExecutionResult(234, 567, true, true, false, false, true, false, 1);
     SignalServer server = new SignalServer();
     List<Signal> received = new ArrayList<>();
 
@@ -101,11 +98,9 @@ class SignalServerTest {
   void multipleClientsSendAndReceive() throws IOException {
     // given
     ModuleExecutionResult signalA =
-        new ModuleExecutionResult(
-            DDTraceId.from(123), 456, true, false, true, false, true, false, 1, JUNIT_4);
+        moduleExecutionResult(123, 456, true, false, true, false, true, false, 1);
     ModuleExecutionResult signalB =
-        new ModuleExecutionResult(
-            DDTraceId.from(234), 567, false, true, false, true, false, false, 0, JUNIT_4);
+        moduleExecutionResult(234, 567, false, true, false, true, false, false, 0);
     SignalServer server = new SignalServer();
     List<Signal> received = new ArrayList<>();
 
@@ -143,8 +138,7 @@ class SignalServerTest {
     // given
     int clientTimeoutMillis = 500;
     ModuleExecutionResult signal =
-        new ModuleExecutionResult(
-            DDTraceId.from(123), 456, false, false, false, false, false, false, 0, JUNIT_4);
+        moduleExecutionResult(123, 456, false, false, false, false, false, false, 0);
     SignalServer server = new SignalServer();
 
     server.registerSignalHandler(
@@ -181,8 +175,7 @@ class SignalServerTest {
   void errorResponseReceipt() {
     // given
     ModuleExecutionResult signal =
-        new ModuleExecutionResult(
-            DDTraceId.from(123), 456, true, true, false, false, true, false, 1, JUNIT_4);
+        moduleExecutionResult(123, 456, true, true, false, false, true, false, 1);
     SignalServer server = new SignalServer();
 
     ErrorResponse errorResponse =
@@ -209,5 +202,28 @@ class SignalServerTest {
       // cleanup
       server.stop();
     }
+  }
+
+  private static ModuleExecutionResult moduleExecutionResult(
+      long sessionId,
+      long moduleId,
+      boolean coverageEnabled,
+      boolean testSkippingEnabled,
+      boolean earlyFlakeDetectionEnabled,
+      boolean earlyFlakeDetectionFaulty,
+      boolean testManagementEnabled,
+      boolean hasFailedTestReplayTests,
+      long testsSkippedTotal) {
+    return new ModuleExecutionResult(
+        DDTraceId.from(sessionId),
+        moduleId,
+        coverageEnabled,
+        testSkippingEnabled,
+        earlyFlakeDetectionEnabled,
+        earlyFlakeDetectionFaulty,
+        testManagementEnabled,
+        hasFailedTestReplayTests,
+        testsSkippedTotal,
+        JUNIT_4);
   }
 }
