@@ -1,7 +1,11 @@
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
+import static datadog.trace.agent.test.assertions.TagsMatcher.defaultTags;
+import static datadog.trace.agent.test.assertions.TagsMatcher.tag;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
 import static datadog.trace.api.gateway.Events.EVENTS;
+import static datadog.trace.test.junit.utils.assertions.Matchers.is;
 import static net.bytebuddy.matcher.ElementMatchers.named;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -9,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.amazonaws.services.lambda.runtime.Context;
+import com.amazonaws.services.lambda.runtime.RequestStreamHandler;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.server.http.JavaTestHttpServer;
@@ -25,6 +30,9 @@ import datadog.trace.lambda.LambdaHandler;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.bytebuddy.ByteBuddy;
@@ -222,6 +230,50 @@ class LambdaNativeHandlerForkedTest extends AbstractInstrumentationTest {
       ActiveSubsystems.APPSEC_ACTIVE = previousAppSec;
       LambdaHandler.setExtensionBaseUrl("http://127.0.0.1:8124");
       extension.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {200, 404, 500, 503, 599, 600})
+  void nativeHandlerRecordsGenericResponseStatusWithoutAppSec(int status) throws Exception {
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    StatusHandler handler = new StatusHandler(status);
+    handler.handleRequest(
+        new ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8)), output, context());
+    assertArrayEquals(handler.response, output.toByteArray());
+    assertNull(AgentTracer.activeSpan());
+    assertTrue(InstrumentationErrors.noErrors());
+    assertTraces(
+        trace(
+            span()
+                .operationName("aws.lambda")
+                .resourceName("MyFunction")
+                .type(DDSpanTypes.SERVERLESS)
+                .error(status >= 500 && status <= 599)
+                .tags(
+                    defaultTags(),
+                    tag("http.status_code", is(status)),
+                    tag("request_id", is("native-request")),
+                    tag("functionname", is("myfunction")),
+                    tag("resource_names", is("MyFunction")),
+                    tag("executedversion", is("1")),
+                    tag("span.kind", is("server")),
+                    tag("_dd.svc_src", is("aws-lambda")))));
+  }
+
+  public static class StatusHandler implements RequestStreamHandler {
+    final byte[] response;
+
+    StatusHandler(int status) {
+      response =
+          ("{\"statusCode\":" + status + ",\"body\":\"caf\u00e9\"}")
+              .getBytes(StandardCharsets.UTF_8);
+    }
+
+    @Override
+    public void handleRequest(InputStream in, OutputStream out, Context context)
+        throws IOException {
+      out.write(response);
     }
   }
 

@@ -1,10 +1,12 @@
 package datadog.trace.instrumentation.aws.v1.lambda;
 
+import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_STATUS;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_SERVER;
 
 import datadog.context.Context;
 import datadog.context.ContextScope;
+import datadog.json.JsonMapper;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDSpanTypes;
 import datadog.trace.api.DDTags;
@@ -17,7 +19,10 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.ResourceNamePriorities;
 import datadog.trace.bootstrap.instrumentation.api.TagContext;
 import datadog.trace.config.inversion.ConfigHelper;
+import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -160,8 +165,38 @@ public final class LambdaInvocationHelper {
       try {
         tracer.notifyAppSecEnd(invocation, error == null ? result : null);
       } finally {
-        invocation.setResourceName(functionName, ResourceNamePriorities.TAG_INTERCEPTOR);
+        try {
+          if (error == null) {
+            recordResponseStatus(result);
+          }
+        } finally {
+          invocation.setResourceName(functionName, ResourceNamePriorities.TAG_INTERCEPTOR);
+        }
       }
+    }
+  }
+
+  /** Records generic response status independently of the trigger and AppSec activation. */
+  private void recordResponseStatus(Object result) {
+    if (!(result instanceof ByteArrayOutputStream)) {
+      return;
+    }
+    final long status;
+    try {
+      String response = ((ByteArrayOutputStream) result).toString(StandardCharsets.UTF_8.name());
+      Object value = JsonMapper.fromJsonToMap(response).get("statusCode");
+      // Bottlecap accepts signed integer JSON values, not strings or floating-point numbers.
+      if (!(value instanceof Integer) && !(value instanceof Long)) {
+        return;
+      }
+      status = ((Number) value).longValue();
+    } catch (IOException | RuntimeException ignored) {
+      // A response we cannot inspect must not affect the application or invocation cleanup.
+      return;
+    }
+    invocation.setTag(HTTP_STATUS, Long.toString(status));
+    if (status >= 500 && status <= 599) {
+      invocation.setError(true);
     }
   }
 
