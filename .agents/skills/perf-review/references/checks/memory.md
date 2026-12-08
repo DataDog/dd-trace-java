@@ -1,6 +1,6 @@
 # Memory and retention
 
-Checks #3, J5, J6, J13. Unbounded memory is SEV-1 — flag aggressively.
+Checks #3, J5, J6, J13, J15. Unbounded memory is SEV-1 — flag aggressively.
 
 A collection that grows without a bound can kill the customer's container. The tracer shares the
 application heap — there is no isolation. A false positive here is cheap insurance against a
@@ -38,6 +38,18 @@ container kill. Flag aggressively.
   SEV-3**. Fix: `ChunkedBuffer` / `ChunkedStreamingBuffer` (APMLP-2114); off-heap isn't a fix, it
   only moves the bytes to native memory. Trap: a power-of-two 512 KiB size is humongous because of
   its 16-byte header, and `GrowableBuffer` rounds up to a power of two.
+- **J15 — JVM-wide interning of parsed input** *(refines #3)*. `String.intern()`, or Jackson's
+  `JsonFactory.Feature.INTERN_FIELD_NAMES` (on by default), applied to text read from input: a
+  configuration, a payload, a header, a parsed document. This is not a leak: HotSpot's string table
+  holds its entries weakly, so an interned string is collected once nothing else references it.
+  The cost is the shared table: every intern is a lookup in one JVM-wide table, high-cardinality
+  input grows and churns it, and the GC has to clear its dead entries. Literals and a small closed
+  set of names are fine; the JVM interns literals anyway.
+  **flag-as-measure** for input-derived interning ("may add string-table and GC work that grows
+  with the input's cardinality; verify with a parse benchmark under `-prof gc`") — SEV-3, or SEV-2
+  with measured CPU or GC cost on a request or payload path. Remedy: share strings per parse, with a
+  canonicalizing table dropped when the parse returns, and turn `INTERN_FIELD_NAMES` off on the
+  `JsonFactory`.
 
 ## Patterns
 
