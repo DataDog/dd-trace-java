@@ -140,6 +140,10 @@ public final class TracerConfig {
    */
   public static final String TRACE_X_DATADOG_TAGS_MAX_LENGTH = "trace.x-datadog-tags.max.length";
 
+  /** Controls resource-specific service names for AWS services. */
+  public static final String TRACE_AWS_SERVICE_REPRESENTATION_ENABLED =
+      "trace.aws.service.representation.enabled";
+
   public static final String CLOCK_SYNC_PERIOD = "trace.clock.sync.period";
 
   /**

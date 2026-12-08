@@ -2,10 +2,12 @@ package datadog.trace.instrumentation.netty41.client;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_PARENT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
+import static datadog.trace.instrumentation.netty41.AttributeKeys.HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator.DECORATE_SECURE;
 import static datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator.NETTY_CLIENT;
@@ -53,10 +55,22 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
       return;
     }
 
+    // A new HTTP request can follow CONNECT or a rejected WebSocket handshake.
+    if (ctx.channel().hasAttr(HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY)) {
+      ctx.channel().attr(HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY).remove();
+    }
+
     ContextScope parentScope = null;
     final ContextContinuation continuation = takeConnectParentContinuation(ctx);
     if (continuation != null) {
-      parentScope = continuation.resume();
+      // Root and a bare noop span carry no caller data, so use the connection context.
+      // Otherwise, keep the current context and release the unused continuation.
+      final Context current = Context.current();
+      if (current == Context.root() || current == noopSpan()) {
+        parentScope = continuation.resume();
+      } else {
+        continuation.release();
+      }
     }
 
     final HttpRequest request = (HttpRequest) msg;
@@ -114,9 +128,13 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
   private static ContextContinuation takeConnectParentContinuation(
       final ChannelHandlerContext ctx) {
     final Channel channel = ctx.channel();
-    ContextContinuation continuation =
-        channel.attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
-    if (continuation == null && channel.parent() != null) {
+    ContextContinuation continuation = null;
+    if (channel.hasAttr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)) {
+      continuation = channel.attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
+    }
+    if (continuation == null
+        && channel.parent() != null
+        && channel.parent().hasAttr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)) {
       continuation =
           channel.parent().attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
     }

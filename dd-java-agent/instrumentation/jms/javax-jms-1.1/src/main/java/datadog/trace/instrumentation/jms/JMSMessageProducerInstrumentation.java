@@ -8,6 +8,7 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jms.JMSDecorator.JMS_PRODUCE;
 import static datadog.trace.instrumentation.jms.JMSDecorator.PRODUCER_DECORATE;
@@ -102,7 +103,7 @@ public final class JMSMessageProducerInstrumentation
       PRODUCER_DECORATE.afterStart(span);
       PRODUCER_DECORATE.onProduce(span, resourceName);
 
-      if (Config.get().isDataStreamsEnabled()) {
+      if (traceConfig().isDataStreamsEnabled()) {
         JMSDecorator.setOutboundCheckpoint(
             span,
             message,
@@ -170,7 +171,7 @@ public final class JMSMessageProducerInstrumentation
       PRODUCER_DECORATE.afterStart(span);
       PRODUCER_DECORATE.onProduce(span, resourceName);
 
-      if (Config.get().isDataStreamsEnabled()) {
+      if (traceConfig().isDataStreamsEnabled()) {
         JMSDecorator.setOutboundCheckpoint(
             span,
             message,
