@@ -6,7 +6,7 @@ import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_SERVER;
 
 import datadog.context.Context;
 import datadog.context.ContextScope;
-import datadog.json.JsonMapper;
+import datadog.json.JsonReader;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDSpanTypes;
 import datadog.trace.api.DDTags;
@@ -24,12 +24,16 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Owns the real invocation span in the native Lambda lifecycle. */
 public final class LambdaInvocationHelper {
   /** Temporary development gate; remove together with the legacy Lambda path. */
   private static final boolean NATIVE_LAMBDA_TRACING_ENABLED = false;
+
+  /** serde_json's default 128-slot budget rejects the container that consumes its last slot. */
+  private static final int MAX_RESPONSE_DEPTH = 127;
 
   private final AgentTracer.TracerAPI tracer;
   private final AgentSpan invocation;
@@ -187,12 +191,15 @@ public final class LambdaInvocationHelper {
       if (!StripInjectedContext.isJsonObject(response)) {
         return;
       }
-      Object value = JsonMapper.fromJsonToMap(response).get("statusCode");
-      // Bottlecap accepts signed integer JSON values, not strings or floating-point numbers.
-      if (!(value instanceof Integer) && !(value instanceof Long)) {
-        return;
+      try (JsonReader reader = new JsonReader(response, MAX_RESPONSE_DEPTH)) {
+        Map<?, ?> payload = (Map<?, ?>) reader.nextValue();
+        Object value = payload.get("statusCode");
+        // Bottlecap accepts signed integer JSON values, not strings or floating-point numbers.
+        if (!(value instanceof Integer) && !(value instanceof Long)) {
+          return;
+        }
+        status = ((Number) value).longValue();
       }
-      status = ((Number) value).longValue();
     } catch (IOException | RuntimeException ignored) {
       // A response we cannot inspect must not affect the application or invocation cleanup.
       return;
