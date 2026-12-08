@@ -1,5 +1,6 @@
 package datadog.trace.agent.tooling;
 
+import static datadog.trace.api.instrumentation.InstrumentationConfig.INSTRUMENTATION_CONFIG_DESC;
 import static datadog.trace.util.CollectionUtils.appendToArray;
 import static datadog.trace.util.CollectionUtils.arrayContains;
 import static net.bytebuddy.matcher.ElementMatchers.none;
@@ -7,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.config.test.TestConfigs;
 import datadog.trace.agent.tooling.bytebuddy.SharedTypePools;
 import datadog.trace.agent.tooling.bytebuddy.memoize.MemoizedMatchers;
 import datadog.trace.agent.tooling.bytebuddy.outline.TypePoolFacade;
@@ -92,6 +94,7 @@ class StructuralChangeRetransformationForkedTest {
                 .with(AgentBuilder.RedefinitionStrategy.RETRANSFORMATION)
                 .ignore(none()),
             instrumenterIndex,
+            TestConfigs.create(INSTRUMENTATION_CONFIG_DESC),
             EnumSet.of(InstrumenterModule.TargetSystem.TRACING),
             false);
     transformerBuilder.applyInstrumentation(structuralChange);
