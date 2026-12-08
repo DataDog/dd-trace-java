@@ -954,8 +954,8 @@ abstract class KafkaClientTestBase extends VersionedNamingTestBase {
         if (tombstone) {
           "$InstrumentationTags.TOMBSTONE" true
         }
-        if ({ isDataStreamsEnabled() }) {
-          "$DDTags.PATHWAY_HASH" { String }
+        if (this.isDataStreamsEnabled()) {
+          "$DDTags.PATHWAY_HASH" String
         }
         peerServiceFrom(InstrumentationTags.KAFKA_BOOTSTRAP_SERVERS)
         if (isV0) {
@@ -1028,8 +1028,8 @@ abstract class KafkaClientTestBase extends VersionedNamingTestBase {
         if (tombstone) {
           "$InstrumentationTags.TOMBSTONE" true
         }
-        if ({ isDataStreamsEnabled() }) {
-          "$DDTags.PATHWAY_HASH" { String }
+        if (this.isDataStreamsEnabled()) {
+          "$DDTags.PATHWAY_HASH" String
         }
         if (isV0) {
           serviceNameSource "java-kafka"
