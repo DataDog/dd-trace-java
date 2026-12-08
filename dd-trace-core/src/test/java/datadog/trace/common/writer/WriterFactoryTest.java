@@ -503,8 +503,8 @@ class WriterFactoryTest extends DDJavaSpecification {
 
   @Test
   void testOtlpWriterHasAReportedSpanBudgetWhenTheConfiguredPrioritizationDoesNotUseOne() {
-    // OTLP always uses FAST_LANE, so ENSURE_TRACE in the config must not take its budget away; the
-    // OTLP writer has no health metrics of its own, so the factory reports its budget
+    // OTLP always uses FAST_LANE, so ENSURE_TRACE in the config must not take its budget away, and
+    // the factory reports the budget the OTLP writer actually uses
     Config config = otlpConfig();
     stubPrioritization(config, Prioritization.ENSURE_TRACE);
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
