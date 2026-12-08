@@ -1,11 +1,11 @@
 package datadog.trace.instrumentation.kafka_clients;
 
+import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.api.KnownTags.TOMBSTONE;
 import static datadog.trace.api.datastreams.DataStreamsContext.create;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.INBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.DSM_CONCERN;
-import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.extractContextAndGetSpanContext;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.BROKER_DECORATE;
@@ -98,13 +98,15 @@ public class TracingIterator implements Iterator<ConsumerRecord<?, ?>> {
         }
       }
       AgentSpan span, queueSpan = null;
+      Context context = Context.root();
       if (val != null) {
         if (!Config.get().isKafkaClientPropagationDisabledForTopic(val.topic())) {
           // A record without headers has no context to extract
-          final AgentSpanContext spanContext =
-              hasHeaders(val.headers())
-                  ? extractContextAndGetSpanContext(val.headers(), GETTER)
-                  : null;
+          if (hasHeaders(val.headers())) {
+            context = defaultPropagator().extract(context, val.headers(), GETTER);
+          }
+          AgentSpan extractedSpan = AgentSpan.fromContext(context);
+          AgentSpanContext spanContext = extractedSpan == null ? null : extractedSpan.spanContext();
           // Check the flag first, as finding the produce time scans the record's headers
           long timeInQueueStart =
               TIME_IN_QUEUE_ENABLED ? GETTER.extractTimeInQueueStart(val.headers()) : 0;
@@ -155,10 +157,11 @@ public class TracingIterator implements Iterator<ConsumerRecord<?, ?>> {
         }
         decorator.afterStart(span);
         decorator.onConsume(span, val, group, clusterId, bootstrapServers);
+        context = context.with(span);
         if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
-          AgentTracer.get().activateNext(span);
+          AgentTracer.get().activateNext(context);
         } else {
-          final AgentSpan previousSpan = AgentSpan.fromContext(span.swap());
+          final AgentSpan previousSpan = AgentSpan.fromContext(context.swap());
           if (previousSpan != null) {
             previousSpan.finishWithEndToEnd();
           }

@@ -3,11 +3,11 @@ package datadog.trace.instrumentation.kafka_clients38;
 import static datadog.trace.api.KnownTags.MESSAGING_KAFKA_CLUSTER_ID;
 import static datadog.trace.api.KnownTags.OFFSET;
 import static datadog.trace.api.KnownTags.PARTITION;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.PRODUCER_DECORATE;
 import static datadog.trace.instrumentation.kafka_common.ConnectInternalTopics.isInternal;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.datastreams.DataStreamsServiceName;
 import datadog.trace.api.datastreams.DataStreamsTags;
@@ -19,7 +19,7 @@ import org.apache.kafka.clients.producer.RecordMetadata;
 
 public class KafkaProducerCallback implements Callback {
   private final Callback callback;
-  private final AgentSpan parent;
+  private final Context parent;
   private final AgentSpan span;
   // The sender's Data Streams service name: the callback runs on the producer's network thread
   private final String serviceName;
@@ -28,7 +28,7 @@ public class KafkaProducerCallback implements Callback {
 
   public KafkaProducerCallback(
       final Callback callback,
-      final AgentSpan parent,
+      final Context parent,
       final AgentSpan span,
       final String clusterId,
       final MetadataState metadataState) {
@@ -69,12 +69,13 @@ public class KafkaProducerCallback implements Callback {
 
   private void completeAfterSpan(final RecordMetadata metadata, final Exception exception) {
     if (callback != null) {
-      if (parent != null) {
-        try (final ContextScope scope = activateSpan(parent)) {
+      // Avoid allocating a legacy scope just to reattach an already-current root context.
+      if (parent == Context.root() && Context.current() == parent) {
+        callback.onCompletion(metadata, exception);
+      } else {
+        try (final ContextScope scope = parent.attach()) {
           callback.onCompletion(metadata, exception);
         }
-      } else {
-        callback.onCompletion(metadata, exception);
       }
     }
     // trackBacklog is a no-op with DSM off, so skip building its tags.
