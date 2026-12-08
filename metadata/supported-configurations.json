@@ -11788,6 +11788,14 @@
         "aliases": ["DD_TRACE_INTEGRATION_VERTX_ENABLED", "DD_INTEGRATION_VERTX_ENABLED"]
       }
     ],
+    "DD_TRACE_VERTX_GRPCIO_CLIENT_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_VERTX_GRPCIO_CLIENT_ENABLED", "DD_INTEGRATION_VERTX_GRPCIO_CLIENT_ENABLED"]
+      }
+    ],
     "DD_TRACE_VERTX_GRPCIO_SERVER_ENABLED": [
       {
         "version": "A",
