@@ -21,7 +21,6 @@ import com.google.auto.service.AutoService;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
-import datadog.trace.api.Config;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.instrumentation.kafka_common.ClusterIdHolder;
@@ -69,12 +68,12 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
         "org.apache.kafka.clients.Metadata",
         "datadog.trace.instrumentation.kafka_common.MetadataState");
     contextStores.put(
-        "org.apache.kafka.clients.consumer.ConsumerRecords", KafkaConsumerInfo.class.getName());
+        "org.apache.kafka.clients.consumer.ConsumerRecords", packageName + ".KafkaConsumerInfo");
     contextStores.put(
         "org.apache.kafka.clients.consumer.internals.ConsumerCoordinator",
-        KafkaConsumerInfo.class.getName());
+        packageName + ".KafkaConsumerInfo");
     contextStores.put(
-        "org.apache.kafka.clients.consumer.KafkaConsumer", KafkaConsumerInfo.class.getName());
+        "org.apache.kafka.clients.consumer.KafkaConsumer", packageName + ".KafkaConsumerInfo");
     return contextStores;
   }
 
@@ -88,9 +87,11 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
     return new String[] {
       packageName + ".KafkaDecorator",
       packageName + ".KafkaConsumerInfo",
+      packageName + ".KafkaConsumerInstrumentationHelper",
       "datadog.trace.instrumentation.kafka_common.ClusterIdHolder",
       "datadog.trace.instrumentation.kafka_common.KafkaConfigHelper",
       "datadog.trace.instrumentation.kafka_common.PendingConfig",
+      "datadog.trace.instrumentation.kafka_common.PendingConsumerGroupMember",
       "datadog.trace.instrumentation.kafka_common.MetadataState",
     };
   }
@@ -141,16 +142,14 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
         bootstrapServers = String.join(",", bootstrapServersList);
       }
 
-      KafkaConsumerInfo kafkaConsumerInfo;
-      if (Config.get().isDataStreamsEnabled()) {
-        kafkaConsumerInfo =
-            new KafkaConsumerInfo(normalizedConsumerGroup, metadata, bootstrapServers);
-      } else {
-        kafkaConsumerInfo = new KafkaConsumerInfo(normalizedConsumerGroup, bootstrapServers);
-      }
+      // Keep the metadata even without Data Streams: MetadataInstrumentation records the cluster ID
+      // on it, which consumer spans are tagged with.
+      KafkaConsumerInfo kafkaConsumerInfo =
+          new KafkaConsumerInfo(normalizedConsumerGroup, metadata, bootstrapServers);
 
       if (kafkaConsumerInfo.getConsumerGroup() != null
-          || kafkaConsumerInfo.getClientMetadata() != null) {
+          || kafkaConsumerInfo.getClientMetadata() != null
+          || kafkaConsumerInfo.getBootstrapServers() != null) {
         InstrumentationContext.get(KafkaConsumer.class, KafkaConsumerInfo.class)
             .put(consumer, kafkaConsumerInfo);
         if (coordinator != null) {
@@ -159,15 +158,11 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
         }
       }
 
-      if (Config.get().isDataStreamsEnabled()) {
-        MetadataState state =
-            InstrumentationContext.get(Metadata.class, MetadataState.class)
-                .getOrCreate(metadata, MetadataState::new);
-        KafkaConfigHelper.storePendingConsumerConfig(
-            state,
-            normalizedConsumerGroup,
-            KafkaConfigHelper.extractConsumerConfig(consumerConfig));
-      }
+      // Captured even with DSM off; only reported while DSM is enabled
+      MetadataState state =
+          InstrumentationContext.get(Metadata.class, MetadataState.class)
+              .getOrCreate(metadata, MetadataState::new);
+      KafkaConfigHelper.storePendingConsumerConfig(state, normalizedConsumerGroup, consumerConfig);
     }
 
     public static void muzzleCheck(ConsumerRecord record) {
@@ -184,26 +179,28 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
         @Advice.FieldValue("metadata") Metadata metadata,
         @Advice.FieldValue("coordinator") ConsumerCoordinator coordinator,
         @Advice.Argument(0) Map<String, Object> consumerConfig) {
+      if (InstrumentationContext.get(KafkaConsumer.class, KafkaConsumerInfo.class).get(consumer)
+          != null) {
+        // This constructor delegated to the ConsumerConfig one, whose advice already captured the
+        // parsed config.
+        return;
+      }
       Object groupID = consumerConfig.get(ConsumerConfig.GROUP_ID_CONFIG);
       String consumerGroup = groupID instanceof String ? (String) groupID : null;
       String normalizedConsumerGroup =
           consumerGroup != null && !consumerGroup.isEmpty() ? consumerGroup : null;
 
-      String bootstrapServers = null;
-      Object bootstrapServersObj = consumerConfig.get(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG);
-      if (bootstrapServersObj instanceof String) {
-        bootstrapServers = (String) bootstrapServersObj;
-      }
-      KafkaConsumerInfo kafkaConsumerInfo;
-      if (Config.get().isDataStreamsEnabled()) {
-        kafkaConsumerInfo =
-            new KafkaConsumerInfo(normalizedConsumerGroup, metadata, bootstrapServers);
-      } else {
-        kafkaConsumerInfo = new KafkaConsumerInfo(normalizedConsumerGroup, bootstrapServers);
-      }
+      String bootstrapServers =
+          KafkaConsumerInstrumentationHelper.bootstrapServers(
+              consumerConfig.get(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG));
+      // Keep the metadata even without Data Streams: MetadataInstrumentation records the cluster ID
+      // on it, which consumer spans are tagged with.
+      KafkaConsumerInfo kafkaConsumerInfo =
+          new KafkaConsumerInfo(normalizedConsumerGroup, metadata, bootstrapServers);
 
       if (kafkaConsumerInfo.getConsumerGroup() != null
-          || kafkaConsumerInfo.getClientMetadata() != null) {
+          || kafkaConsumerInfo.getClientMetadata() != null
+          || kafkaConsumerInfo.getBootstrapServers() != null) {
         InstrumentationContext.get(KafkaConsumer.class, KafkaConsumerInfo.class)
             .put(consumer, kafkaConsumerInfo);
         if (coordinator != null) {
@@ -212,15 +209,13 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
         }
       }
 
-      if (Config.get().isDataStreamsEnabled()) {
-        MetadataState state =
-            InstrumentationContext.get(Metadata.class, MetadataState.class)
-                .getOrCreate(metadata, MetadataState::new);
-        KafkaConfigHelper.storePendingConsumerConfig(
-            state,
-            normalizedConsumerGroup,
-            KafkaConfigHelper.extractConsumerConfigFromMap(consumerConfig));
-      }
+      // Captured even with DSM off; only reported while DSM is enabled. Only Kafka 2.7.x, which
+      // lacks the ConsumerConfig constructor, gets here: it stores a copy of the raw map
+      MetadataState state =
+          InstrumentationContext.get(Metadata.class, MetadataState.class)
+              .getOrCreate(metadata, MetadataState::new);
+      KafkaConfigHelper.storePendingConsumerConfigIfAbsent(
+          state, normalizedConsumerGroup, consumerConfig);
     }
 
     public static void muzzleCheck(ConsumerRecord record) {
@@ -238,10 +233,11 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
   public static class RecordsAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(@Advice.This KafkaConsumer consumer) {
+      boolean dataStreamsEnabled = traceConfig().isDataStreamsEnabled();
       // Set cluster ID in ClusterIdHolder for Schema Registry instrumentation
       KafkaConsumerInfo kafkaConsumerInfo =
           InstrumentationContext.get(KafkaConsumer.class, KafkaConsumerInfo.class).get(consumer);
-      if (kafkaConsumerInfo != null && Config.get().isDataStreamsEnabled()) {
+      if (kafkaConsumerInfo != null && dataStreamsEnabled) {
         Metadata consumerMetadata = kafkaConsumerInfo.getClientMetadata();
         if (consumerMetadata != null) {
           MetadataState metadataState =
@@ -253,7 +249,7 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
         }
       }
 
-      if (traceConfig().isDataStreamsEnabled()) {
+      if (dataStreamsEnabled) {
         final AgentSpan span = startSpan(JAVA_KAFKA.toString(), KAFKA_POLL);
         return activateSpan(span);
       }
