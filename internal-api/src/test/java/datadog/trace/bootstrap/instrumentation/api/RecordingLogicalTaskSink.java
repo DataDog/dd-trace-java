@@ -13,6 +13,10 @@ final class RecordingLogicalTaskSink implements LogicalTaskSink {
   final List<String> taskThreads = new ArrayList<>();
   final List<long[]> edges = new ArrayList<>();
   final List<Integer> taskIds = new ArrayList<>();
+  // the tick of each edge sent with one, in the order of edges; -1 for an edge sent without
+  final List<Long> edgeTicks = new ArrayList<>();
+  // whether this sink keeps the tick of an edge sent late
+  boolean keepsEdgeTicks;
   // "suspend" / "resume" per wait hook call
   final List<String> waits = new ArrayList<>();
 
@@ -58,5 +62,18 @@ final class RecordingLogicalTaskSink implements LogicalTaskSink {
   public synchronized void recordLogicalEdge(
       long localRootSpanId, int fromTaskId, int toTaskId, byte kind) {
     edges.add(new long[] {localRootSpanId, fromTaskId, toTaskId, kind});
+    edgeTicks.add(-1L);
+  }
+
+  @Override
+  public synchronized void recordLogicalEdge(
+      long localRootSpanId, int fromTaskId, int toTaskId, byte kind, long ticks) {
+    edges.add(new long[] {localRootSpanId, fromTaskId, toTaskId, kind});
+    edgeTicks.add(ticks);
+  }
+
+  @Override
+  public boolean supportsEdgeTicks() {
+    return keepsEdgeTicks;
   }
 }
