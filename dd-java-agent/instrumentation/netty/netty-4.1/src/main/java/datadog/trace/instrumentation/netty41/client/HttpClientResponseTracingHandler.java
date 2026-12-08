@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.netty41.client;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_METHOD;
-import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_CALLBACK_SPAN_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_PARENT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY;
@@ -26,6 +25,13 @@ import io.netty.util.Attribute;
 public class HttpClientResponseTracingHandler extends ChannelInboundHandlerAdapter {
   public static final HttpClientResponseTracingHandler INSTANCE =
       new HttpClientResponseTracingHandler();
+
+  private static final ThreadLocal<AgentSpan> CALLBACK_SPAN = new ThreadLocal<>();
+
+  /** Returns whether the span's informational response is being delivered on this thread. */
+  public static boolean isCallbackSpan(AgentSpan span) {
+    return CALLBACK_SPAN.get() == span;
+  }
 
   @Override
   public void channelRead(final ChannelHandlerContext ctx, final Object msg) {
@@ -69,11 +75,12 @@ public class HttpClientResponseTracingHandler extends ChannelInboundHandlerAdapt
 
     // Informational responses retain the client span for completion, but fire-method advice must
     // leave their callbacks under the parent, including when downstream handlers forward again.
-    final Context deliveryContext =
-        hasClientSpan && !finishSpan
-            ? callbackContext.with(CLIENT_CALLBACK_SPAN_KEY, span)
-            : callbackContext;
-    try (final ContextScope scope = deliveryContext.attach()) {
+    final boolean informational = hasClientSpan && !finishSpan;
+    final AgentSpan previousCallback = informational ? CALLBACK_SPAN.get() : null;
+    if (informational) {
+      CALLBACK_SPAN.set(span);
+    }
+    try (final ContextScope scope = callbackContext.attach()) {
       // Clear completed HTTP exchanges before callbacks can start the next request.
       // The attached scope keeps this response's context active during delivery.
       if (msg instanceof LastHttpContent
@@ -83,6 +90,14 @@ public class HttpClientResponseTracingHandler extends ChannelInboundHandlerAdapt
         parentAttr.set(null);
       }
       ctx.fireChannelRead(msg);
+    } finally {
+      if (informational) {
+        if (previousCallback == null) {
+          CALLBACK_SPAN.remove();
+        } else {
+          CALLBACK_SPAN.set(previousCallback);
+        }
+      }
     }
   }
 
