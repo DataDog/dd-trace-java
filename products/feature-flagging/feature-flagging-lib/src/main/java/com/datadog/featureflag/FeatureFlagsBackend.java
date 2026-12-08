@@ -4,6 +4,10 @@ import static datadog.trace.api.FeatureFlaggingSource.AGENTLESS;
 import static datadog.trace.api.FeatureFlaggingSource.REMOTE_CONFIG;
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_CONFIGURATION_SOURCE;
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_ENABLED;
+import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED;
+import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_EXPERIMENTATION_OPT_OUT_MODE;
+import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_EXPOSURES_DATADOG_LOGGING_ENABLED;
+import static datadog.trace.api.config.GeneralConfig.TRACE_DEBUG;
 import static java.util.Locale.ROOT;
 
 import datadog.communication.BackendApiFactory;
@@ -11,6 +15,7 @@ import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.remoteconfig.ConfigurationPoller;
 import datadog.trace.api.Config;
 import datadog.trace.api.TagMap;
+import datadog.trace.api.featureflag.FeatureFlaggingConfig;
 import datadog.trace.api.featureflag.FeatureFlaggingGateway;
 import datadog.trace.api.telemetry.CoreMetricCollector;
 import java.io.IOException;
@@ -31,11 +36,21 @@ public final class FeatureFlagsBackend implements FeatureFlaggingGateway.Backend
   private static final String SERVICE = "service";
   private static final String VERSION = "version";
   private static final String SERVICE_TAG = "service";
+  private static final String AGENTLESS_BASE_URL =
+      "feature.flags.configuration.source.agentless.base.url";
+  private static final String AGENTLESS_POLL_INTERVAL_SECONDS =
+      "feature.flags.configuration.source.agentless.poll.interval.seconds";
+  private static final String AGENTLESS_REQUEST_TIMEOUT_SECONDS =
+      "feature.flags.configuration.source.agentless.request.timeout.seconds";
+  private static final String SPAN_ENRICHMENT_ENABLED =
+      "experimental.flagging.provider.span.enrichment.enabled";
+  private static final String EVALUATION_COUNTS_ENABLED = "flagging.evaluation.counts.enabled";
   // The name of RuleFlags.Feature.SERVICE_NAME in dd-trace-core.
   private static final String SERVICE_NAME_RULE = "ServiceNameTagInterceptor";
 
   private final SharedCommunicationObjects sco;
   private final Config config;
+  private final FeatureFlaggingConfig featureFlagging;
   private final EventProxy eventProxy;
   private final SpanEnrichmentWriter spanEnrichmentWriter;
   private final CoreMetricCollector metrics;
@@ -47,16 +62,19 @@ public final class FeatureFlagsBackend implements FeatureFlaggingGateway.Backend
   /**
    * @param sco the shared communication objects.
    * @param config the agent configuration.
+   * @param featureFlagging the Feature Flags settings.
    * @param onFirstShutdownSubscription the action to run when the SDK first subscribes to the
    *     shutdown, or {@code null} for none.
    */
   public FeatureFlagsBackend(
       final SharedCommunicationObjects sco,
       final Config config,
+      final FeatureFlaggingConfig featureFlagging,
       @Nullable final Runnable onFirstShutdownSubscription) {
     this(
         sco,
         config,
+        featureFlagging,
         new EventProxy(
             new BackendApiFactory(config, sco, EventProxy.IDENTITY_HEADERS, true),
             config.getFeatureFlaggingConfigurationSource() == AGENTLESS,
@@ -71,12 +89,14 @@ public final class FeatureFlagsBackend implements FeatureFlaggingGateway.Backend
   FeatureFlagsBackend(
       final SharedCommunicationObjects sco,
       final Config config,
+      final FeatureFlaggingConfig featureFlagging,
       final EventProxy eventProxy,
       final SpanEnrichmentWriter spanEnrichmentWriter,
       final CoreMetricCollector metrics,
       @Nullable final Runnable onFirstShutdownSubscription) {
     this.sco = sco;
     this.config = config;
+    this.featureFlagging = featureFlagging;
     this.eventProxy = eventProxy;
     this.spanEnrichmentWriter = spanEnrichmentWriter;
     this.metrics = metrics;
@@ -110,8 +130,27 @@ public final class FeatureFlagsBackend implements FeatureFlaggingGateway.Backend
         return spanService();
       case VERSION:
         return this.config.getVersion();
+      case TRACE_DEBUG:
+        return Boolean.toString(this.config.isDebugEnabled());
+      case AGENTLESS_BASE_URL:
+        return this.featureFlagging.agentlessBaseUrl();
+      case AGENTLESS_POLL_INTERVAL_SECONDS:
+        return Integer.toString(this.featureFlagging.agentlessPollIntervalSeconds());
+      case AGENTLESS_REQUEST_TIMEOUT_SECONDS:
+        return Integer.toString(this.featureFlagging.agentlessRequestTimeoutSeconds());
+      case FEATURE_FLAGS_EXPOSURES_DATADOG_LOGGING_ENABLED:
+        return Boolean.toString(this.featureFlagging.exposuresDatadogLoggingEnabled());
+      case FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED:
+        return Boolean.toString(this.featureFlagging.evaluationTelemetryPerSubjectOptOutEnabled());
+      case FEATURE_FLAGS_EXPERIMENTATION_OPT_OUT_MODE:
+        return this.featureFlagging.experimentationOptOutMode();
+      case SPAN_ENRICHMENT_ENABLED:
+        return Boolean.toString(this.featureFlagging.spanEnrichmentEnabled());
+      case EVALUATION_COUNTS_ENABLED:
+        return Boolean.toString(this.featureFlagging.evaluationCountsEnabled());
       default:
-        return this.config.configProvider().getString(key);
+        // The SDK reads the settings the agent does not know from its own sources.
+        return null;
     }
   }
 

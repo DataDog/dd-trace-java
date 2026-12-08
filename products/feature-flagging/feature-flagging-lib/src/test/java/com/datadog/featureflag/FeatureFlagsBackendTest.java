@@ -2,10 +2,12 @@ package com.datadog.featureflag;
 
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_CONFIGURATION_SOURCE;
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_ENABLED;
+import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -18,18 +20,18 @@ import static org.mockito.Mockito.when;
 
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.SharedCommunicationObjects;
+import datadog.config.test.TestConfigs;
 import datadog.remoteconfig.ConfigurationPoller;
 import datadog.remoteconfig.Product;
 import datadog.trace.api.Config;
 import datadog.trace.api.FeatureFlaggingSource;
+import datadog.trace.api.featureflag.FeatureFlaggingConfig;
 import datadog.trace.api.telemetry.CoreMetricCollector;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import java.util.List;
-import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,8 @@ import org.tabletest.junit.TableTest;
 class FeatureFlagsBackendTest {
   private final SharedCommunicationObjects sco = mock(SharedCommunicationObjects.class);
   private final Config config = mock(Config.class);
+  private final FeatureFlaggingConfig featureFlagging =
+      TestConfigs.create(FEATURE_FLAGGING_CONFIG_DESC);
   private final EventProxy eventProxy = mock(EventProxy.class);
   private final AgentSpan root = rootSpan();
   // SpanEnrichmentWriter is final, so the test drives a real one bound to a mocked root span.
@@ -48,7 +52,13 @@ class FeatureFlagsBackendTest {
   private final CoreMetricCollector metrics = mock(CoreMetricCollector.class);
   private final FeatureFlagsBackend backend =
       new FeatureFlagsBackend(
-          this.sco, this.config, this.eventProxy, this.spanEnrichmentWriter, this.metrics, null);
+          this.sco,
+          this.config,
+          this.featureFlagging,
+          this.eventProxy,
+          this.spanEnrichmentWriter,
+          this.metrics,
+          null);
 
   private static AgentSpan rootSpan() {
     final AgentSpan root = mock(AgentSpan.class);
@@ -66,10 +76,7 @@ class FeatureFlagsBackendTest {
     when(this.config.isFeatureFlaggingProviderEnabled()).thenReturn(true);
     when(this.config.getFeatureFlaggingConfigurationSource())
         .thenReturn(FeatureFlaggingSource.AGENTLESS);
-    final Properties properties = new Properties();
-    properties.setProperty("flagging.evaluation.counts.enabled", "false");
-    when(this.config.configProvider())
-        .thenReturn(ConfigProvider.withPropertiesOverride(properties));
+    when(this.config.isDebugEnabled()).thenReturn(true);
 
     assertEquals("key", this.backend.setting("api-key"));
     assertEquals("datadoghq.eu", this.backend.setting("site"));
@@ -78,7 +85,40 @@ class FeatureFlagsBackendTest {
     assertEquals("1.0", this.backend.setting("version"));
     assertEquals("true", this.backend.setting(FEATURE_FLAGS_ENABLED));
     assertEquals("agentless", this.backend.setting(FEATURE_FLAGS_CONFIGURATION_SOURCE));
-    assertEquals("false", this.backend.setting("flagging.evaluation.counts.enabled"));
+    assertEquals("true", this.backend.setting("trace.debug"));
+  }
+
+  @TableTest({
+    "Scenario                | Key                                                                     | Setting                                                              | Value               | Default ",
+    "agentless base URL      | DD_FEATURE_FLAGS_CONFIGURATION_SOURCE_AGENTLESS_BASE_URL                | feature.flags.configuration.source.agentless.base.url                | https://cdn.example |         ",
+    "agentless poll interval | DD_FEATURE_FLAGS_CONFIGURATION_SOURCE_AGENTLESS_POLL_INTERVAL_SECONDS   | feature.flags.configuration.source.agentless.poll.interval.seconds   | 60                  | 30      ",
+    "agentless timeout       | DD_FEATURE_FLAGS_CONFIGURATION_SOURCE_AGENTLESS_REQUEST_TIMEOUT_SECONDS | feature.flags.configuration.source.agentless.request.timeout.seconds | 2                   | 5       ",
+    "exposures logging       | DD_FEATURE_FLAGS_EXPOSURES_DATADOG_LOGGING_ENABLED                      | feature.flags.exposures.datadog.logging.enabled                      | false               | true    ",
+    "per-subject opt-out     | DD_FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED       | feature.flags.evaluation.telemetry.per.subject.opt.out.enabled       | true                | false   ",
+    "experimentation opt-out | DD_FEATURE_FLAGS_EXPERIMENTATION_OPT_OUT_MODE                           | feature.flags.experimentation.opt.out.mode                           | immediate           | disabled",
+    "span enrichment         | DD_EXPERIMENTAL_FLAGGING_PROVIDER_SPAN_ENRICHMENT_ENABLED               | experimental.flagging.provider.span.enrichment.enabled               | true                | false   ",
+    "evaluation counts       | DD_FLAGGING_EVALUATION_COUNTS_ENABLED                                   | flagging.evaluation.counts.enabled                                   | false               | true    "
+  })
+  void forwardsTheFeatureFlagsSettings(
+      final String key, final String setting, final String value, final String defaultValue) {
+    final FeatureFlagsBackend backend =
+        new FeatureFlagsBackend(
+            this.sco,
+            this.config,
+            TestConfigs.create(FEATURE_FLAGGING_CONFIG_DESC, key, value),
+            this.eventProxy,
+            this.spanEnrichmentWriter,
+            this.metrics,
+            null);
+
+    assertEquals(value, backend.setting(setting));
+    assertEquals(
+        defaultValue, this.backend.setting(setting), "an unset setting reads as its default");
+  }
+
+  @Test
+  void leavesUnknownSettingsToTheSdk() {
+    assertNull(this.backend.setting("feature.flags.unknown"));
   }
 
   @TableTest({
@@ -119,7 +159,13 @@ class FeatureFlagsBackendTest {
     }
     final FeatureFlagsBackend backend =
         new FeatureFlagsBackend(
-            this.sco, Config.get(), this.eventProxy, this.spanEnrichmentWriter, this.metrics, null);
+            this.sco,
+            Config.get(),
+            this.featureFlagging,
+            this.eventProxy,
+            this.spanEnrichmentWriter,
+            this.metrics,
+            null);
 
     assertEquals(expected, backend.setting("service"));
     // A tracer with the same configuration gives its spans the same service.
@@ -151,7 +197,6 @@ class FeatureFlagsBackendTest {
         .thenReturn(config.getFeatureFlaggingConfigurationSource());
     when(this.config.isFeatureFlaggingProviderEnabled())
         .thenReturn(config.isFeatureFlaggingProviderEnabled());
-    when(this.config.configProvider()).thenReturn(config.configProvider());
 
     assertEquals(expected, this.backend.setting(FEATURE_FLAGS_CONFIGURATION_SOURCE));
     assertEquals("true", this.backend.setting(FEATURE_FLAGS_ENABLED));
@@ -186,7 +231,8 @@ class FeatureFlagsBackendTest {
     when(this.config.getFeatureFlaggingConfigurationSource()).thenReturn(source);
     when(this.config.getApiKey()).thenReturn(apiKey);
 
-    final FeatureFlagsBackend created = new FeatureFlagsBackend(this.sco, this.config, null);
+    final FeatureFlagsBackend created =
+        new FeatureFlagsBackend(this.sco, this.config, this.featureFlagging, null);
 
     assertEquals(apiKey, created.setting("api-key"));
   }
@@ -198,7 +244,8 @@ class FeatureFlagsBackendTest {
     when(this.config.getApiKey()).thenReturn(" \t ");
     when(this.sco.featuresDiscovery(this.config)).thenReturn(mock(DDAgentFeaturesDiscovery.class));
 
-    final FeatureFlagsBackend created = new FeatureFlagsBackend(this.sco, this.config, null);
+    final FeatureFlagsBackend created =
+        new FeatureFlagsBackend(this.sco, this.config, this.featureFlagging, null);
 
     assertTrue(
         created.isEventProxyAvailable(),
@@ -212,6 +259,7 @@ class FeatureFlagsBackendTest {
         new FeatureFlagsBackend(
             this.sco,
             this.config,
+            this.featureFlagging,
             this.eventProxy,
             this.spanEnrichmentWriter,
             this.metrics,

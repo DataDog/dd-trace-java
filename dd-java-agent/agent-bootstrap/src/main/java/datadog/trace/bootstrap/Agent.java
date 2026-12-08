@@ -9,6 +9,7 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_STARTUP_LOGS_ENABLED;
 import static datadog.trace.api.aiguard.AIGuardConfig.AI_GUARD_CONFIG_DESC;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_COMMAND_PATTERN;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
+import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.bootstrap.Library.WILDFLY;
 import static datadog.trace.bootstrap.Library.detectLibraries;
@@ -1304,8 +1305,10 @@ public class Agent {
       try {
         final Class<?> ffSysClass =
             AGENT_CLASSLOADER.loadClass("com.datadog.featureflag.FeatureFlaggingSystem");
-        final Method ffSysMethod = ffSysClass.getMethod("start", scoClass);
-        ffSysMethod.invoke(null, sco);
+        final Method ffSysMethod =
+            ffSysClass.getMethod(
+                "start", scoClass, datadog.trace.api.featureflag.FeatureFlaggingConfig.class);
+        ffSysMethod.invoke(null, sco, GlobalConfig.load(FEATURE_FLAGGING_CONFIG_DESC));
       } catch (final Throwable e) {
         log.warn("Not starting Feature Flagging subsystem", e);
       }

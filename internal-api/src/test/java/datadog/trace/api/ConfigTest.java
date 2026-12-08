@@ -4143,7 +4143,7 @@ class ConfigTest {
       properties.setProperty(FEATURE_FLAGS_CONFIGURATION_SOURCE, value);
     }
 
-    Config config = newConfig(withPropertiesOverride(properties));
+    Config config = newConfig(properties);
 
     assertEquals(expected, config.getFeatureFlaggingConfigurationSource());
   }
@@ -4180,7 +4180,7 @@ class ConfigTest {
           EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED, legacyProviderEnabled.toString());
     }
 
-    Config config = newConfig(withPropertiesOverride(properties));
+    Config config = newConfig(properties);
 
     assertEquals(expectedEnabled, config.isFeatureFlaggingProviderEnabled());
     assertEquals(expectedSource, config.getFeatureFlaggingConfigurationSource());

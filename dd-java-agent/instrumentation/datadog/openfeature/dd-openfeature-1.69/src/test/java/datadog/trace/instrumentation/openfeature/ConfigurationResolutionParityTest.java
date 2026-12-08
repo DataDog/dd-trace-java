@@ -26,29 +26,26 @@ import org.tabletest.junit.TableTest;
 @ExtendWith(WithConfigExtension.class)
 class ConfigurationResolutionParityTest {
   @TableTest({
-    "Scenario                         | Enabled  | Source        | Legacy   | Expected     ",
-    "defaults                         |          |               |          | agentless    ",
-    "enabled                          | true     |               |          | agentless    ",
-    "enabled as number                | 1        |               |          | agentless    ",
-    "disabled                         | false    |               |          |              ",
-    "disabled as number               | 0        |               |          |              ",
-    "disabled wins over source        | false    | remote_config |          |              ",
-    "remote config source             |          | remote_config |          | remote_config",
-    "agentless source                 |          | agentless     |          | agentless    ",
-    "source is case insensitive       |          | Remote_Config |          | remote_config",
-    "padded source is unsupported     |          | ' agentless ' |          |              ",
-    "unsupported source               |          | offline       |          |              ",
-    "legacy enabled                   |          |               | true     | remote_config",
-    "legacy disabled                  |          |               | false    |              ",
-    "source wins over legacy          |          | agentless     | true     | agentless    ",
-    "source wins over legacy disabled |          | remote_config | false    | remote_config",
-    "enabled with legacy disabled     | true     |               | false    |              ",
-    "uppercase boolean                | TRUE     |               | TRUE     | remote_config",
-    "invalid boolean reads as false   | maybe    |               |          |              ",
-    "invalid legacy reads as false    |          |               | maybe    |              ",
-    "padded enabled reads as false    | ' true ' |               |          |              ",
-    "padded number reads as false     | ' 1 '    |               |          |              ",
-    "padded legacy reads as false     |          |               | ' true ' |              "
+    "Scenario                         | Enabled | Source        | Legacy   | Expected     ",
+    "defaults                         |         |               |          | agentless    ",
+    "enabled                          | true    |               |          | agentless    ",
+    "enabled as number                | 1       |               |          | agentless    ",
+    "disabled                         | false   |               |          |              ",
+    "disabled as number               | 0       |               |          |              ",
+    "disabled wins over source        | false   | remote_config |          |              ",
+    "remote config source             |         | remote_config |          | remote_config",
+    "agentless source                 |         | agentless     |          | agentless    ",
+    "source is case insensitive       |         | Remote_Config |          | remote_config",
+    "padded source is unsupported     |         | ' agentless ' |          |              ",
+    "unsupported source               |         | offline       |          |              ",
+    "legacy enabled                   |         |               | true     | remote_config",
+    "legacy disabled                  |         |               | false    |              ",
+    "source wins over legacy          |         | agentless     | true     | agentless    ",
+    "source wins over legacy disabled |         | remote_config | false    | remote_config",
+    "enabled with legacy disabled     | true    |               | false    |              ",
+    "uppercase boolean                | TRUE    |               | TRUE     | remote_config",
+    "invalid legacy reads as false    |         |               | maybe    |              ",
+    "padded legacy reads as false     |         |               | ' true ' |              "
   })
   void agentAndSdkResolveTheSameConfiguration(
       final String enabled, final String source, final String legacy, final String expected) {
@@ -59,6 +56,26 @@ class ConfigurationResolutionParityTest {
 
     assertEquals(expected, agentSource(settings), "agent resolution");
     assertEquals(expected, sdkSource(settings), "SDK resolution");
+  }
+
+  /**
+   * The agent skips an invalid product switch, as it does any invalid value, and applies the
+   * default, while the SDK alone reads it as {@code false}. With the agent, the SDK takes the
+   * switch and the source from the agent.
+   */
+  @TableTest({
+    "Scenario       | Enabled  | Agent     | SDK",
+    "invalid switch | maybe    | agentless |    ",
+    "padded switch  | ' true ' | agentless |    ",
+    "padded number  | ' 1 '    | agentless |    "
+  })
+  void agentSkipsAnInvalidProductSwitch(
+      final String enabled, final String agent, final String sdk) {
+    final Map<String, String> settings = new HashMap<>();
+    settings.put(FEATURE_FLAGS_ENABLED, enabled);
+
+    assertEquals(agent, agentSource(settings), "agent resolution");
+    assertEquals(sdk, sdkSource(settings), "SDK resolution");
   }
 
   /** Resolves the source like the agent, through {@link InstrumenterConfig}. */
