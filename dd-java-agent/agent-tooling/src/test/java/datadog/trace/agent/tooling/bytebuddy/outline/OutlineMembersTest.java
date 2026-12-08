@@ -83,11 +83,9 @@ class OutlineMembersTest {
     outline.getDeclaredAnnotations();
 
     List<Object> fields = new ArrayList<>();
-    OutlineMembers.visitFields(
-        outline, new BitSet(), new BitSet(), (ids, f, memo) -> fields.add(f));
+    OutlineMembers.visitFields(outline, new BitSet(), (f, memo) -> fields.add(f));
     List<Object> methods = new ArrayList<>();
-    OutlineMembers.visitMethods(
-        outline, new BitSet(), new BitSet(), (ids, m, memo) -> methods.add(m));
+    OutlineMembers.visitMethods(outline, new BitSet(), (m, memo) -> methods.add(m));
 
     assertTrue(fields.size() > 1 && methods.size() > 1, "Sample needs several of each");
     for (Object field : fields) {
