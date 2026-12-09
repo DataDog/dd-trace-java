@@ -65,11 +65,12 @@ aggressively: a false positive costs a reviewer a minute, a missed one costs an 
 
 ## J13 Large retained `byte[]`
 
-- **Flag:** a retained buffer (writer buffer, field, static) larger than 512 KiB.
-  Flag-as-measure for 256–512 KiB, or for a large buffer allocated on every flush.
+- **Flag:** a retained buffer (writer buffer, field, static) holding 512 KiB or more of data.
+  Flag-as-measure from 256 KiB up to 512 KiB, or for a large buffer allocated on every flush.
 - **Not when:** the buffer is short-lived and below 256 KiB.
-- **Confidence / level:** over 512 KiB, flag-with-confidence, P2, raised if it is allocated while
-  its product is off. 256–512 KiB or per flush: flag-as-measure, P3.
+- **Confidence / level:** 512 KiB or more of data, flag-with-confidence, P2, raised if it is
+  allocated while its product is off. From 256 KiB up to 512 KiB, or per flush: flag-as-measure,
+  P3.
 - **Fix:** `ChunkedBuffer` / `ChunkedStreamingBuffer`. Moving the bytes off-heap is not a fix; it
   only moves them to native memory.
 - **Why:** with G1's 1 MB regions, an array over half a region is "humongous" and stays in the

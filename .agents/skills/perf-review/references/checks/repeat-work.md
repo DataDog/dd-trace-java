@@ -15,21 +15,19 @@ repeated work that allocates, not on pure CPU work like an extra `.equals()`.
   - `Config.get()` / `InstrumenterConfig.get()`, which walks the config-resolution chain and is
     not a free read;
   - Java Streams (`stream()`, `parallelStream()`), which always allocate a `Spliterator` and
-    pipeline objects;
-  - a buffer sized much larger than its typical result (for example `new StringBuilder(1024)` per
-    query for a ~200-character result).
+    pipeline objects.
 - **Not when:**
   - the only fix proposed is memoization and the input has open cardinality, so a cache would
     rarely hit (see "Not when" on #3 in `memory.md`). Fixes that cache nothing (direct
-    concatenation, a loop instead of a stream, an accurately sized buffer) still apply;
+    concatenation, a loop instead of a stream) still apply;
+  - the cost is a buffer sized larger than its typical result: that is flagged once, by the
+    pre-sizing line of "Heavier collection than needed" in `collections.md`;
   - the code is cold: startup, a one-time init, or a rare error path;
   - for Streams: the stream is inside a cache-miss body or a length-guarded error path.
 - **Confidence / level:** flag-with-confidence. P3, raised for the per-span core.
 - **Fix:** memoize (with a bound; see #3 in `memory.md`) or compute once: `static final Pattern`,
   hoist `Config.get()` to a `static final` field or the constructor, use direct concatenation
-  instead of `String.format`, a plain `for` loop instead of a stream, and size buffers for the
-  typical result. Under-sizing reallocates and over-sizing wastes memory: aim for accurate, not
-  generous.
+  instead of `String.format`, and a plain `for` loop instead of a stream.
 - **Why:** on JDK 17 (M1, 8 threads), plain loops allocate about 0 B/op, `stream()` allocates
   56–88 B/op, and `parallelStream()` 128–5,200 B/op depending on list size.
 - **Example:** a per-trace path with a regex compiled on every call and a `String.format`. The

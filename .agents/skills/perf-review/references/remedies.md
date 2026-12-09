@@ -49,7 +49,7 @@ above and route to it.
 - **Confidence / level:** transient slice: flag-as-measure (it depends on escape analysis), P3.
   Retained view: flag-with-confidence, P3.
 - **Fix:** a `SubSequence` (offset and length) for the transient case. For a retained view, make
-  a `String` from it or call `compact()`. `SubSequence` carries `@NoEscape`; see #8 in
+  a `String` from it with `toString()`. `SubSequence` carries `@NoEscape`; see #8 in
   `checks/contracts.md`.
 
 ## J9 `Objects.hash(...)` → `HashingUtils`
@@ -63,9 +63,11 @@ above and route to it.
   also 31-based, so flagging these would replace correct code.
 - **Confidence / level:** flag-with-confidence. P3, raised for the per-span core.
 - **Fix:** `datadog.trace.util.HashingUtils`: primitive `hash(long / int / boolean / char …)`
-  overloads (no boxing), and `hash(Object, Object)` and `hash(int, int)` combiners (no array). For
-  more than two fields, fold pairwise through `hash(int, int)`; there is no varargs form, by
-  design.
+  overloads (no boxing), and `hash(Object, …)` and `hash(int, …)` combiners for two to five values
+  (no array), so `Objects.hash(a, b, c)` becomes `hash(a, b, c)`. For more than five fields, fold
+  the rest into the result with `addToHash(int, …)`, which has primitive and `Object` overloads.
+  There is no varargs form, by design; `hash(int[])` and `hash(Object[])` are for an array you
+  already have.
 
 ## J10 `String.format` and string munging → `Strings`
 
