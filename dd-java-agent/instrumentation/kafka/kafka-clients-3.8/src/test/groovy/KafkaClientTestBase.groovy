@@ -1072,7 +1072,7 @@ abstract class KafkaClientTestBase extends VersionedNamingTestBase {
     if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
       // Tests set a one-second iteration timeout. An outer scope prevents expiry while
       // each listener installs its code-origin probes.
-      def listenerExecutor = new SimpleAsyncTaskExecutor()
+      def listenerExecutor = new SimpleAsyncTaskExecutor("kafka-test-listener-")
       listenerExecutor.setTaskDecorator { task ->
         return {
           activateSpan(noopSpan()).withCloseable {
