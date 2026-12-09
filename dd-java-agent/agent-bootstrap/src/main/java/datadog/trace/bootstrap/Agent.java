@@ -1177,9 +1177,13 @@ public class Agent {
   static boolean shouldStartAppSec(boolean remoteConfigEnabled) {
     Config config = Config.get();
     ProductActivation activation = config.getAppSecActivation();
-    // Inactive AppSec relies on Remote Configuration for activation. The bootstrap flag controls
-    // whether the agent starts the poller. The resolved setting includes the config file and
-    // controls whether SharedCommunicationObjects creates the poller.
+    // Both checks concern DD_REMOTE_CONFIGURATION_ENABLED (legacy: DD_REMOTE_CONFIG_ENABLED).
+    // remoteConfigEnabled is Agent's bootstrap decision: it ignores DD_TRACE_CONFIG and
+    // controls poller startup in maybeStartRemoteConfig().
+    // config.isRemoteConfigEnabled() is the effective setting, including DD_TRACE_CONFIG,
+    // and controls poller creation in SharedCommunicationObjects.configurationPoller().
+    // Inactive AppSec needs both creation and startup to be allowed. A config file can
+    // disable polling even when remoteConfigEnabled is true, so both checks are required.
     return activation == ProductActivation.FULLY_ENABLED
         || (activation == ProductActivation.ENABLED_INACTIVE
             && remoteConfigEnabled
