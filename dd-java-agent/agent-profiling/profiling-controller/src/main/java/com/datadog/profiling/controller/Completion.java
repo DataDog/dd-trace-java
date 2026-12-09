@@ -62,13 +62,18 @@ final class Completion {
   /**
    * Isolates a failing callback, like {@code CompletableFuture} does: it must neither skip the
    * other callbacks nor fail the thread that completes this, e.g. one stopping a recording. Logged
-   * at warn, since a lost callback can be a restart that never happens.
+   * at warn, since a lost callback can be a restart that never happens, and a failure to log it is
+   * ignored.
    */
   private static void runCallback(final Runnable callback) {
     try {
       callback.run();
     } catch (final Throwable t) {
-      log.warn("Profiling completion callback failed", t);
+      try {
+        log.warn("Profiling completion callback failed", t);
+      } catch (final Throwable ignored) {
+        // logging can fail too, e.g. under heap pressure: keep it from skipping the other callbacks
+      }
     }
   }
 
