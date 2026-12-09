@@ -40,7 +40,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -49,22 +48,24 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
   private Vertx vertx;
   private HttpServer server;
 
-  @BeforeEach
-  void startServer() throws Exception {
-    Buffer keystore;
-    try (InputStream input = JavaTestHttpServer.class.getResourceAsStream("datadog.jks")) {
-      keystore = Buffer.buffer(input.readAllBytes());
+  private void startServer(boolean ssl) throws Exception {
+    HttpServerOptions options = new HttpServerOptions();
+    if (ssl) {
+      try (InputStream input = JavaTestHttpServer.class.getResourceAsStream("datadog.jks")) {
+        options
+            .setSsl(true)
+            .setUseAlpn(true)
+            .setKeyCertOptions(
+                new JksOptions()
+                    .setValue(Buffer.buffer(input.readAllBytes()))
+                    .setPassword("datadog"));
+      }
     }
     vertx = Vertx.vertx();
     server =
         await(
             vertx
-                .createHttpServer(
-                    new HttpServerOptions()
-                        .setSsl(true)
-                        .setUseAlpn(true)
-                        .setKeyCertOptions(
-                            new JksOptions().setValue(keystore).setPassword("datadog")))
+                .createHttpServer(options)
                 .requestHandler(request -> {
                   if ("/reset".equals(request.path())) {
                     request.response().reset(Http2Error.CANCEL.code());
@@ -92,11 +93,34 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
       value = HttpVersion.class,
       names = {"HTTP_1_1", "HTTP_2"})
   void tracesRequestAndRestoresParentInResponseCallbacks(HttpVersion protocol) throws Exception {
+    startServer(true);
     assertTracedRequest(protocol, client(protocol)::request);
   }
 
   @Test
+  void reportsFirstH2cRequestWhileTheConnectionIsOpen() throws Exception {
+    startServer(false);
+    HttpClient client =
+        vertx.createHttpClient(
+            new HttpClientOptions()
+                .setProtocolVersion(HttpVersion.HTTP_2)
+                .setHttp2ClearTextUpgrade(true)
+                .setHttp2ClearTextUpgradeWithPreflightRequest(false)
+                .setHttp2KeepAliveTimeout(0));
+    assertTracedRequest(
+        HttpVersion.HTTP_2,
+        options ->
+            client
+                .request(options)
+                .map(request -> {
+                  assertEquals(HttpVersion.HTTP_1_1, request.version(), "Upgrade request protocol");
+                  return request;
+                }));
+  }
+
+  @Test
   void releasesConnectContextAndTracesRequestsOnExplicitHttp2Connection() throws Exception {
+    startServer(true);
     HttpClientAgent client = client(HttpVersion.HTTP_2);
     AgentSpan connectSpan = startSpan("test", "connect");
     HttpClientConnection connection;
@@ -120,8 +144,9 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
 
   @Test
   void finishesResetRequestWithErrorAndRestoresParent() throws Exception {
+    startServer(true);
     HttpClient client = client(HttpVersion.HTTP_2);
-    AgentSpan parent = startSpan("test", "outbound");
+    DDSpan parent = (DDSpan) startSpan("test", "outbound");
     CompletableFuture<AgentSpan> callbackSpan = new CompletableFuture<>();
     try {
       Future<HttpClientResponse> response;
@@ -137,7 +162,7 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
     } finally {
       parent.finish();
     }
-    DDSpan span = clientSpan(parent.getSpanId());
+    DDSpan span = clientSpan(parent);
     assertTrue(span.isError());
     assertEquals(0, span.getHttpStatusCode());
   }
@@ -155,16 +180,17 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
 
   private RequestOptions requestOptions(String path) {
     return new RequestOptions()
-        .setAbsoluteURI("https://localhost:" + server.actualPort() + path)
+        .setHost("localhost")
+        .setPort(server.actualPort())
+        .setURI(path)
         .setMethod(HttpMethod.GET);
   }
 
   private void assertTracedRequest(
       HttpVersion protocol, Function<RequestOptions, Future<HttpClientRequest>> acquireRequest)
       throws Exception {
-    AgentSpan parent = startSpan("test", "outbound");
+    DDSpan parent = (DDSpan) startSpan("test", "outbound");
     Object expectedCallbackSpan = parent;
-    long parentSpanId = parent.getSpanId();
     String parentTraceId = parent.getTraceId().toString();
     AtomicReference<AgentSpan> headersCallbackSpan = new AtomicReference<>();
     AtomicReference<AgentSpan> bodyCallbackSpan = new AtomicReference<>();
@@ -202,11 +228,12 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
             assertTrue(
                 receivedHeaders.startsWith(parentTraceId + "/"),
                 "Wire headers: " + receivedHeaders),
-        () -> assertClientSpan(parentSpanId, parentTraceId, receivedHeaders));
+        () -> assertClientSpan(parent, receivedHeaders));
   }
 
-  private void assertClientSpan(long parentSpanId, String parentTraceId, String receivedHeaders) {
-    DDSpan clientSpan = clientSpan(parentSpanId);
+  private void assertClientSpan(DDSpan parent, String receivedHeaders) throws Exception {
+    DDSpan clientSpan = clientSpan(parent);
+    String parentTraceId = parent.getTraceId().toString();
     assertEquals(parentTraceId, clientSpan.getTraceId().toString());
     assertEquals("GET /traced", clientSpan.getResourceName().toString());
     assertEquals(200, clientSpan.getHttpStatusCode());
@@ -216,9 +243,8 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
         "Trace headers received by the server");
   }
 
-  private DDSpan clientSpan(long parentSpanId) {
-    blockUntilTracesMatch(traces ->
-        traces.stream().flatMap(List::stream).anyMatch(span -> span.getSpanId() == parentSpanId));
+  private DDSpan clientSpan(DDSpan parent) throws Exception {
+    writer.waitUntilReported(parent, 5, TimeUnit.SECONDS);
     List<DDSpan> clientSpans =
         writer.stream()
             .flatMap(List::stream)
@@ -226,7 +252,7 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
             .collect(Collectors.toList());
     assertEquals(1, clientSpans.size(), "HTTP client span count");
     DDSpan clientSpan = clientSpans.get(0);
-    assertEquals(parentSpanId, clientSpan.getParentId());
+    assertEquals(parent.getSpanId(), clientSpan.getParentId());
     return clientSpan;
   }
 
