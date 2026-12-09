@@ -52,6 +52,7 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_EXPERIMENTAL_FE
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_OPENLINEAGE_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_OPENLINEAGE_TIMEOUT_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_PARSE_SPARK_PLAN_ENABLED;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_STREAMS_BUCKET_DURATION;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_STREAMS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DB_CLIENT_HOST_SPLIT_BY_HOST;
@@ -178,6 +179,7 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AGENT_PORT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AGENT_PROTOCOL_VERSION;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ANALYTICS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AWS_SERVICE_REPRESENTATION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_BAGGAGE_MAX_BYTES;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_BAGGAGE_MAX_ITEMS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_BAGGAGE_TAG_KEYS;
@@ -396,6 +398,7 @@ import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEAT
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_OPENLINEAGE_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_OPENLINEAGE_TIMEOUT_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_PARSE_SPARK_PLAN_ENABLED;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_BUCKET_DURATION_SECONDS;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_TRANSACTION_EXTRACTORS;
@@ -703,6 +706,7 @@ import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PORT;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PROTOCOL_VERSION;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_URL;
 import static datadog.trace.api.config.TracerConfig.TRACE_ANALYTICS_ENABLED;
+import static datadog.trace.api.config.TracerConfig.TRACE_AWS_SERVICE_REPRESENTATION_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_BYTES;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_ITEMS;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_TAG_KEYS;
@@ -1404,6 +1408,7 @@ public class Config {
   private final boolean secureRandom;
 
   private final boolean lambdaSnapStartClockResyncEnabled;
+  private final boolean awsServiceRepresentationEnabled;
 
   private final boolean trace128bitTraceIdGenerationEnabled;
   private final boolean logs128bitTraceIdEnabled;
@@ -1421,6 +1426,7 @@ public class Config {
   private final boolean dataJobsOpenLineageTimeoutEnabled;
   private final boolean dataJobsParseSparkPlanEnabled;
   private final boolean dataJobsExperimentalFeaturesEnabled;
+  private final boolean dataJobsSparkSpanLinksEnabled;
 
   private final boolean dataStreamsEnabled;
   private final float dataStreamsBucketDurationSeconds;
@@ -1639,6 +1645,10 @@ public class Config {
     } else {
       secureRandom = configProvider.getBoolean(SECURE_RANDOM, DEFAULT_SECURE_RANDOM);
     }
+    awsServiceRepresentationEnabled =
+        configProvider.getBoolean(
+            TRACE_AWS_SERVICE_REPRESENTATION_ENABLED,
+            DEFAULT_TRACE_AWS_SERVICE_REPRESENTATION_ENABLED);
     lambdaSnapStartClockResyncEnabled =
         configProvider.getBoolean(
             TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED,
@@ -3343,6 +3353,9 @@ public class Config {
         configProvider.getBoolean(
             DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED,
             DEFAULT_DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED);
+    dataJobsSparkSpanLinksEnabled =
+        configProvider.getBoolean(
+            DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, DEFAULT_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED);
 
     dataStreamsEnabled =
         configProvider.getBoolean(DATA_STREAMS_ENABLED, DEFAULT_DATA_STREAMS_ENABLED);
@@ -5515,6 +5528,10 @@ public class Config {
     return awsServerless;
   }
 
+  public boolean isAwsServiceRepresentationEnabled() {
+    return awsServiceRepresentationEnabled;
+  }
+
   public boolean isLambdaSnapStartClockResyncEnabled() {
     return lambdaSnapStartClockResyncEnabled;
   }
@@ -5663,6 +5680,10 @@ public class Config {
 
   public boolean isDataJobsExperimentalFeaturesEnabled() {
     return dataJobsExperimentalFeaturesEnabled;
+  }
+
+  public boolean isDataJobsSparkSpanLinksEnabled() {
+    return dataJobsSparkSpanLinksEnabled;
   }
 
   public boolean isApmTracingEnabled() {
@@ -7004,7 +7025,9 @@ public class Config {
   @Override
   public String toString() {
     return "Config{"
-        + "instrumenterConfig="
+        + "awsServiceRepresentationEnabled="
+        + awsServiceRepresentationEnabled
+        + ", instrumenterConfig="
         + instrumenterConfig
         + ", runtimeId='"
         + getRuntimeId()
@@ -7486,6 +7509,8 @@ public class Config {
         + dataJobsParseSparkPlanEnabled
         + ", dataJobsExperimentalFeaturesEnabled="
         + dataJobsExperimentalFeaturesEnabled
+        + ", dataJobsSparkSpanLinksEnabled="
+        + dataJobsSparkSpanLinksEnabled
         + ", apmTracingEnabled="
         + apmTracingEnabled
         + ", jdkSocketEnabled="

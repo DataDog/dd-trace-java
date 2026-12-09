@@ -603,8 +603,8 @@ class SpringBootBasedTest extends HttpServerTest<ConfigurableApplicationContext>
             "$NORMALIZED_ROUTE_TAG" "/boot-context/success"
             "servlet.context" "/boot-context"
             "servlet.path" "/success"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags()
           }
