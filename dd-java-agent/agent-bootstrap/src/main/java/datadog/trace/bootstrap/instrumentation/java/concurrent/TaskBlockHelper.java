@@ -48,11 +48,46 @@ public final class TaskBlockHelper {
       return;
     }
     try {
-      if (!profiling.endTaskBlock(token, 0L, 0L)) {
+      if (!profiling.endTaskBlock(token, 0L, 0L) && token != EXIT_CALIBRATION_TOKEN) {
         DROPPED_COMPLETIONS.increment();
       }
     } catch (Throwable ignored) {
       DROPPED_COMPLETIONS.increment();
+    }
+  }
+
+  /**
+   * Token that makes ddprof calibrate instead of ending an interval; ddprof's {@code JavaProfiler}
+   * has it.
+   */
+  static final long EXIT_CALIBRATION_TOKEN = 1L;
+
+  /** Argument that makes each sleep variant report a calibration probe instead of sleeping. */
+  static final long EXIT_CALIBRATION_TIME = Long.MIN_VALUE;
+
+  private static final Object EXIT_CALIBRATION_DURATION = new Object();
+
+  /** The thread running the probes; user calls with the sentinel argument keep their semantics. */
+  private static volatile Thread calibratingThread;
+
+  private static boolean isCalibrationProbe(long time) {
+    return time == EXIT_CALIBRATION_TIME && calibratingThread == Thread.currentThread();
+  }
+
+  /**
+   * Stands for the application call site of a rewritten sleep: ddprof starts the stacks of paired
+   * exits at this frame. Each variant is probed through its public entry, as the application calls
+   * it.
+   */
+  public static void ddprofExitStackMarker() throws InterruptedException {
+    calibratingThread = Thread.currentThread();
+    try {
+      sleep(EXIT_CALIBRATION_TIME);
+      sleep(EXIT_CALIBRATION_TIME, 0);
+      sleep(TimeUnit.NANOSECONDS, EXIT_CALIBRATION_TIME);
+      sleepDuration(EXIT_CALIBRATION_DURATION);
+    } finally {
+      calibratingThread = null;
     }
   }
 
@@ -64,6 +99,10 @@ public final class TaskBlockHelper {
   static void sleep(ProfilingContextIntegration profiling, long millis)
       throws InterruptedException {
     if (millis <= 0) {
+      if (isCalibrationProbe(millis)) {
+        finish(profiling, EXIT_CALIBRATION_TOKEN);
+        return;
+      }
       Thread.sleep(millis);
       return;
     }
@@ -83,6 +122,10 @@ public final class TaskBlockHelper {
   static void sleep(ProfilingContextIntegration profiling, long millis, int nanos)
       throws InterruptedException {
     if (millis <= 0 && nanos <= 0) {
+      if (isCalibrationProbe(millis)) {
+        finish(profiling, EXIT_CALIBRATION_TOKEN);
+        return;
+      }
       Thread.sleep(millis, nanos);
       return;
     }
@@ -102,6 +145,10 @@ public final class TaskBlockHelper {
   static void sleep(ProfilingContextIntegration profiling, TimeUnit unit, long timeout)
       throws InterruptedException {
     if (timeout <= 0) {
+      if (isCalibrationProbe(timeout)) {
+        finish(profiling, EXIT_CALIBRATION_TOKEN);
+        return;
+      }
       unit.sleep(timeout);
       return;
     }
@@ -118,7 +165,15 @@ public final class TaskBlockHelper {
    * overload is unavailable.
    */
   public static void sleepDuration(Object duration) throws InterruptedException {
-    ProfilingContextIntegration profiling = profiling();
+    sleepDuration(profiling(), duration);
+  }
+
+  static void sleepDuration(ProfilingContextIntegration profiling, Object duration)
+      throws InterruptedException {
+    if (duration == EXIT_CALIBRATION_DURATION) {
+      finish(profiling, EXIT_CALIBRATION_TOKEN);
+      return;
+    }
     long token = begin(profiling);
     try {
       invokeDurationSleep(duration);

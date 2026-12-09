@@ -16,6 +16,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -81,6 +86,13 @@ final class LockSupportTaskBlockProfilingTest {
     assertTrue(stats.spanlessWithBlocker > 0, "Expected blocker identity on park TaskBlocks");
     assertTrue(
         stats.spanlessWithUnblockingSpan > 0, "Expected best-effort unpark span attribution");
+    assertEquals(
+        Collections.emptyList(),
+        stats.instrumentationTopFrames,
+        "Park TaskBlock stacks must not start in the profiler or its instrumentation");
+    assertTrue(
+        stats.lockSupportTopFrames > 0,
+        "Park exit TaskBlocks must start at LockSupport.park*; top frames=" + stats.topFrames);
     assertFalse(stats.spanlessMissingThread, "TaskBlock events must resolve Event Thread");
     assertFalse(
         TaskBlockProfilingTestSupport.logContainsAny(
@@ -112,6 +124,9 @@ final class LockSupportTaskBlockProfilingTest {
     private long spanlessWithUnblockingSpan;
     private boolean spanlessHasContext;
     private boolean spanlessMissingThread;
+    private long lockSupportTopFrames;
+    private final List<String> instrumentationTopFrames = new ArrayList<>();
+    private final Set<String> topFrames = new HashSet<>();
 
     private Stats(long spanlessBlocker, long activeBlocker, long virtualBlocker) {
       this.spanlessBlocker = spanlessBlocker;
@@ -148,6 +163,14 @@ final class LockSupportTaskBlockProfilingTest {
                 spanAccessor.getMember(item).longValue() != 0L
                     || rootAccessor.getMember(item).longValue() != 0L;
             spanlessWithBlocker++;
+            String top = TaskBlockProfilingTestSupport.topFrame(items, item);
+            topFrames.add(top);
+            if (TaskBlockProfilingTestSupport.isInstrumentationFrame(top)) {
+              instrumentationTopFrames.add(top);
+            } else if (top != null
+                && top.startsWith("java.util.concurrent.locks.LockSupport.park")) {
+              lockSupportTopFrames++;
+            }
             spanlessWithUnblockingSpan +=
                 unblockingAccessor.getMember(item).longValue() == 0L ? 0 : 1;
           } else if (blocker == activeBlocker

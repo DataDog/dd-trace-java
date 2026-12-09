@@ -51,6 +51,7 @@ import datadog.trace.api.git.EmbeddedGitInfoBuilder;
 import datadog.trace.api.git.GitInfoProvider;
 import datadog.trace.api.intake.Intake;
 import datadog.trace.api.profiling.ProfilingEnablement;
+import datadog.trace.api.profiling.TaskBlockInstrumentationConfig;
 import datadog.trace.api.scopemanager.ScopeListener;
 import datadog.trace.bootstrap.benchmark.StaticEventLogger;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
@@ -59,6 +60,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.bootstrap.instrumentation.api.WriterConstants;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.ExitStackCalibration;
 import datadog.trace.bootstrap.instrumentation.jfr.InstrumentationBasedProfiling;
 import datadog.trace.util.AgentTaskScheduler;
 import datadog.trace.util.AgentThreadFactory.AgentThread;
@@ -1504,6 +1506,9 @@ public class Agent {
         // the process context as it always has.
         ProfilingContextIntegration integration = loadDdprofContextIntegration(AGENT_CLASSLOADER);
         if (integration != null) {
+          if (TaskBlockInstrumentationConfig.isEnabled(config, ConfigProvider.getInstance())) {
+            ExitStackCalibration.calibratePark(integration);
+          }
           return integration;
         }
       } else if (!config.isProfilingEnabled() && config.isOtelThreadContextEnabled()) {
@@ -1627,7 +1632,11 @@ public class Agent {
     log.debug("Scheduling profiler context initialization");
     WithGlobalTracer.registerOrExecute(tracer -> {
       log.debug("Initializing profiler context integration");
-      tracer.getProfilingContext().onStart();
+      ProfilingContextIntegration profiling = tracer.getProfilingContext();
+      profiling.onStart();
+      if (TaskBlockInstrumentationConfig.isEnabled(Config.get(), ConfigProvider.getInstance())) {
+        ExitStackCalibration.calibrate(profiling);
+      }
     });
   }
 
