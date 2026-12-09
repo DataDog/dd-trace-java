@@ -5,6 +5,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.mockito.Mockito.mock;
 
 import datadog.communication.BackendApi;
@@ -18,7 +19,7 @@ import datadog.trace.test.util.MultipartRequestParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import okhttp3.HttpUrl;
@@ -68,11 +69,10 @@ class GitDataApiTest {
 
     // when
     GitDataApi gitDataApi = new GitDataApi(evpProxy, metricCollector);
-    List<String> commits =
-        new ArrayList<>(gitDataApi.searchCommits(REPOSITORY_URL, asList("sha1", "sha2")));
+    Collection<String> commits = gitDataApi.searchCommits(REPOSITORY_URL, asList("sha1", "sha2"));
 
     // then
-    assertEquals(singletonList("sha2"), commits);
+    assertIterableEquals(singletonList("sha2"), commits);
   }
 
   @Test

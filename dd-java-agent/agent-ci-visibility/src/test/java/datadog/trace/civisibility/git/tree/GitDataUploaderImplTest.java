@@ -2,6 +2,7 @@ package datadog.trace.civisibility.git.tree;
 
 import static datadog.trace.civisibility.TestUtils.resourcePath;
 import static datadog.trace.civisibility.git.tree.GitTestRepository.HEAD_SHA;
+import static datadog.trace.civisibility.git.tree.GitTestRepository.OLD_COMMIT_SHA;
 import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -54,15 +55,9 @@ class GitDataUploaderImplTest {
         .thenReturn(new GitInfo(repoUrl, null, null, new CommitInfo(HEAD_SHA)));
 
     List<String> latestCommits =
-        asList(
-            HEAD_SHA,
-            "98cd7c8e9cf71e02dc28bd9b13928bee0f85b74c",
-            "31ca182c0474f6265e660498c4fbcf775e23bba0");
+        asList(HEAD_SHA, OLD_COMMIT_SHA, "31ca182c0474f6265e660498c4fbcf775e23bba0");
     when(api.searchCommits(repoUrl, latestCommits))
-        .thenReturn(
-            asList(
-                "98cd7c8e9cf71e02dc28bd9b13928bee0f85b74c",
-                "31ca182c0474f6265e660498c4fbcf775e23bba0"));
+        .thenReturn(asList(OLD_COMMIT_SHA, "31ca182c0474f6265e660498c4fbcf775e23bba0"));
     // the pack file is deleted once uploaded, so its contents are captured during the call
     List<byte[]> uploadedPackFiles = new ArrayList<>();
     doAnswer(
@@ -104,7 +99,6 @@ class GitDataUploaderImplTest {
   private void givenGitRepo() throws URISyntaxException, IOException {
     Path gitFolder = resourcePath("ci/git/with_pack/git");
     Path tempGitFolder = tempDir.resolve(".git");
-    Files.createDirectories(tempGitFolder);
     IOUtils.copyFolder(gitFolder, tempGitFolder);
   }
 }

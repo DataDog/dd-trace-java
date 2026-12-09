@@ -9,9 +9,6 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.net.URISyntaxException;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.converter.ArgumentConversionException;
-import org.junit.jupiter.params.converter.ConvertWith;
-import org.junit.jupiter.params.converter.TypedArgumentConverter;
 import org.tabletest.junit.TableTest;
 
 class GitPackUtilsTest {
@@ -43,20 +40,16 @@ class GitPackUtilsTest {
     assertEquals(expectedPackFilename, packFile.getName());
   }
 
-  @TableTest({
-    "scenario  | filePath                         | expectedBytes",
-    "v2 header | ci/git/pack/utils/version/v2.idx | HEADER       "
-  })
-  void testReadBytesCorrectly(
-      String filePath, @ConvertWith(ExpectedBytesConverter.class) byte[] expectedBytes)
-      throws URISyntaxException, IOException {
+  @Test
+  void testReadBytesCorrectly() throws URISyntaxException, IOException {
     // setup
-    try (RandomAccessFile randomAccessFile = new RandomAccessFile(file(filePath), "r")) {
+    File index = file("ci/git/pack/utils/version/v2.idx");
+    try (RandomAccessFile randomAccessFile = new RandomAccessFile(index, "r")) {
       // when
       byte[] bytes = GitPackUtils.readBytes(randomAccessFile, 4);
 
       // then
-      assertArrayEquals(expectedBytes, bytes);
+      assertArrayEquals(GitPackUtils.HEADER, bytes);
     }
   }
 
@@ -70,20 +63,5 @@ class GitPackUtilsTest {
 
     // then
     assertArrayEquals(expectedBytes, bytes);
-  }
-
-  /** Resolves expected bytes from a {@link GitPackUtils} constant. */
-  static class ExpectedBytesConverter extends TypedArgumentConverter<String, byte[]> {
-    ExpectedBytesConverter() {
-      super(String.class, byte[].class);
-    }
-
-    @Override
-    protected byte[] convert(String source) {
-      if ("HEADER".equals(source)) {
-        return GitPackUtils.HEADER;
-      }
-      throw new ArgumentConversionException("Unknown expected bytes: " + source);
-    }
   }
 }

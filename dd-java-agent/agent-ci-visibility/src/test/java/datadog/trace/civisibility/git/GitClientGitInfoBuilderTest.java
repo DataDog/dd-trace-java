@@ -2,6 +2,7 @@ package datadog.trace.civisibility.git;
 
 import static datadog.trace.civisibility.TestUtils.readResource;
 import static datadog.trace.civisibility.TestUtils.resourcePath;
+import static datadog.trace.civisibility.git.tree.GitTestRepository.GIT_COMMAND_TIMEOUT_MILLIS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
@@ -15,14 +16,11 @@ import datadog.trace.civisibility.git.tree.ShellGitClient;
 import datadog.trace.civisibility.telemetry.CiVisibilityMetricCollectorImpl;
 import java.io.IOException;
 import java.net.URISyntaxException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class GitClientGitInfoBuilderTest {
-
-  private static final long GIT_COMMAND_TIMEOUT_MILLIS = 10_000;
 
   private static final String GIT_FOLDER = ".git";
 
@@ -66,7 +64,6 @@ class GitClientGitInfoBuilderTest {
   private void givenGitRepo(String resourceName) throws URISyntaxException, IOException {
     Path gitFolder = resourcePath(resourceName);
     Path tempGitFolder = tempDir.resolve(GIT_FOLDER);
-    Files.createDirectories(tempGitFolder);
     IOUtils.copyFolder(gitFolder, tempGitFolder);
   }
 }

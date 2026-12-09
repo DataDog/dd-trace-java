@@ -10,13 +10,13 @@ import java.net.URISyntaxException;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
-public class GitPackTestHelper {
+class GitPackTestHelper {
 
-  public static String content_5b6f3a6dab5972d73a56dff737bd08d995255c08() throws IOException {
+  static String content_5b6f3a6dab5972d73a56dff737bd08d995255c08() throws IOException {
     return readResource("ci/git/pack/content_5b6f3a6dab5972d73a56dff737bd08d995255c08.txt");
   }
 
-  public static String inflate(byte[] deflated) throws IOException, DataFormatException {
+  static String inflate(byte[] deflated) throws IOException, DataFormatException {
     if (deflated == null) {
       return null;
     }
@@ -36,7 +36,7 @@ public class GitPackTestHelper {
     }
   }
 
-  public static File file(String filepath) throws URISyntaxException {
+  static File file(String filepath) throws URISyntaxException {
     return resourcePath(filepath).toFile();
   }
 }

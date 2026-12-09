@@ -1,9 +1,12 @@
 package datadog.trace.civisibility.git.tree;
 
+import static datadog.communication.util.IOUtils.copyFolder;
 import static datadog.trace.civisibility.TestUtils.lines;
 import static datadog.trace.civisibility.TestUtils.resourcePath;
 import static datadog.trace.civisibility.git.tree.GitClient.HEAD;
+import static datadog.trace.civisibility.git.tree.GitTestRepository.GIT_COMMAND_TIMEOUT_MILLIS;
 import static datadog.trace.civisibility.git.tree.GitTestRepository.HEAD_SHA;
+import static datadog.trace.civisibility.git.tree.GitTestRepository.OLD_COMMIT_SHA;
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
 import static java.util.Collections.singletonMap;
@@ -13,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
-import datadog.communication.util.IOUtils;
 import datadog.trace.api.git.CommitInfo;
 import datadog.trace.civisibility.diff.LineDiff;
 import datadog.trace.civisibility.git.GitObject;
@@ -34,8 +36,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.tabletest.junit.TableTest;
 
 class GitClientTest {
-
-  private static final int GIT_COMMAND_TIMEOUT_MILLIS = 10_000;
 
   private static final String GIT_FOLDER = ".git";
 
@@ -283,7 +283,7 @@ class GitClientTest {
     assertEquals(
         asList(
             HEAD_SHA,
-            "98cd7c8e9cf71e02dc28bd9b13928bee0f85b74c",
+            OLD_COMMIT_SHA,
             "31ca182c0474f6265e660498c4fbcf775e23bba0",
             "1bd740dd476c38d4b4d706d3ad7cb59cd0b84f7d",
             "2b788c66fc4b58ce6ca7b94fbaf1b94a3ea3a93e",
@@ -303,8 +303,7 @@ class GitClientTest {
     // when
     ShellGitClient gitClient = givenGitClient();
     List<String> objects =
-        gitClient.getObjects(
-            singletonList("98cd7c8e9cf71e02dc28bd9b13928bee0f85b74c"), singletonList(HEAD_SHA));
+        gitClient.getObjects(singletonList(OLD_COMMIT_SHA), singletonList(HEAD_SHA));
 
     // then
     assertEquals(headCommitObjects(), objects);
@@ -557,11 +556,6 @@ class GitClientTest {
         copyFolder(resource, destFolder);
       }
     }
-  }
-
-  private static void copyFolder(Path src, Path dest) throws IOException {
-    Files.createDirectories(dest);
-    IOUtils.copyFolder(src, dest);
   }
 
   private ShellGitClient givenGitClient(String tempRelPath) {
