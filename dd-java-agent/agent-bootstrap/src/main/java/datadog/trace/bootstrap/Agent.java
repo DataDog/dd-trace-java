@@ -1177,6 +1177,9 @@ public class Agent {
   static boolean shouldStartAppSec(boolean remoteConfigEnabled) {
     Config config = Config.get();
     ProductActivation activation = config.getAppSecActivation();
+    // Inactive AppSec relies on Remote Configuration for activation. The bootstrap flag controls
+    // whether the agent starts the poller. The resolved setting includes the config file and
+    // controls whether SharedCommunicationObjects creates the poller.
     return activation == ProductActivation.FULLY_ENABLED
         || (activation == ProductActivation.ENABLED_INACTIVE
             && remoteConfigEnabled
