@@ -36,6 +36,7 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
   private static final CarrierSetter<MultiMap> SETTER = MultiMap::set;
   private static final boolean AWS_LEGACY_TRACING = Config.get().isAwsLegacyTracingEnabled();
 
+  private final Object lock = new Object();
   private volatile Context parent;
   private boolean started;
   private BlockingException blocked;
@@ -87,39 +88,41 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
     return store.getOrCompute(request, ignored -> new VertxHttp2ClientRequestState(root()));
   }
 
-  public synchronized boolean start(HttpClientRequestBase request) {
-    if (blocked != null) {
-      throw blocked;
-    }
-    Context requestParent = parent;
-    if (started || requestParent == null || request.response().isComplete()) {
-      return false;
-    }
-    started = true;
-    Context active = current();
-    if (active != root() && active != noopSpan()) {
-      requestParent = parent = active;
-    }
-    releaseConnectContinuation(request.connection(), false);
-    boolean awsRequest = request.headers().contains("amz-sdk-invocation-id");
-    if (DECORATE.isAgentRequest(request) || (awsRequest && !AWS_LEGACY_TRACING)) {
-      return false;
-    }
-    try (ContextScope ignored = requestParent.attach()) {
-      span = startSpan("vertx", OPERATION_NAME);
-      DECORATE.afterStart(span);
-      DECORATE.onRequest(span, request);
-      if (!awsRequest) {
-        DECORATE.injectContext(requestParent.with(span), request.headers(), SETTER);
+  public boolean start(HttpClientRequestBase request) {
+    synchronized (lock) {
+      if (blocked != null) {
+        throw blocked;
       }
-      return true;
-    } catch (Throwable error) {
-      if (error instanceof BlockingException) {
-        blocked = (BlockingException) error;
-        parent = null;
+      Context requestParent = parent;
+      if (started || requestParent == null || request.response().isComplete()) {
+        return false;
       }
-      finish(null, error);
-      throw error;
+      started = true;
+      Context active = current();
+      if (active != root() && active != noopSpan()) {
+        requestParent = parent = active;
+      }
+      releaseConnectContinuation(request.connection(), false);
+      boolean awsRequest = request.headers().contains("amz-sdk-invocation-id");
+      if (DECORATE.isAgentRequest(request) || (awsRequest && !AWS_LEGACY_TRACING)) {
+        return false;
+      }
+      try (ContextScope ignored = requestParent.attach()) {
+        span = startSpan("vertx", OPERATION_NAME);
+        DECORATE.afterStart(span);
+        DECORATE.onRequest(span, request);
+        if (!awsRequest) {
+          DECORATE.injectContext(requestParent.with(span), request.headers(), SETTER);
+        }
+        return true;
+      } catch (Throwable error) {
+        if (error instanceof BlockingException) {
+          blocked = (BlockingException) error;
+          parent = null;
+        }
+        finish(null, error);
+        throw error;
+      }
     }
   }
 
@@ -143,7 +146,7 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
     Context context = parent;
     if (terminal) {
       // Keep the parent active for delivery without retaining it on the completed response.
-      synchronized (this) {
+      synchronized (lock) {
         context = parent;
         parent = null;
       }
@@ -158,7 +161,7 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
 
   private void finish(HttpClientResponse response, Throwable error) {
     AgentSpan completed;
-    synchronized (this) {
+    synchronized (lock) {
       completed = span;
       span = null;
     }
