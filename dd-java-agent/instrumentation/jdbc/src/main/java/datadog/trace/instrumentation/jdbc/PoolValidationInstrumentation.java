@@ -112,16 +112,19 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
 
   /**
    * c3p0 runs an application-supplied {@code ConnectionTester} here too; that stays traced. Only
-   * c3p0's own testers are muted: its {@code connectionTesterIsDefault} flag is an {@code
-   * instanceof}, so it's also true for an application subclass of the default tester.
+   * c3p0's own checks are muted: its own testers, and, on 0.10+ where no tester is set by default,
+   * its built-in check. Its {@code connectionTesterIsDefault} flag is an {@code instanceof}, so
+   * it's also true for an application subclass of the default tester; the class name is checked
+   * instead.
    */
   public static final class C3p0ValidationAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(
         // typed as Object so the advice carries no reference to c3p0's types
         @Advice.FieldValue("val$connectionTester") final Object tester) {
-      if (tester == null
-          || !tester.getClass().getName().startsWith("com.mchange.v2.c3p0.")
+      // no tester (c3p0 0.10+'s default) means c3p0's built-in check: a Connection.isValid call or
+      // its preferredTestQuery
+      if ((tester != null && !tester.getClass().getName().startsWith("com.mchange.v2.c3p0."))
           || activeSpan() instanceof BlackHoleSpan) {
         return null;
       }
