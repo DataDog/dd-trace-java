@@ -37,12 +37,11 @@ import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.util.AgentTaskScheduler;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
@@ -123,7 +122,7 @@ public final class ProfilingSystem {
    * previous recording to be stopped, which holds the lock, ends right away, see {@link
    * #awaitPendingRecordingStop()}.
    */
-  private final CompletableFuture<Void> closing = new CompletableFuture<>();
+  private final Completion closing = new Completion();
 
   /**
    * Guards the lifecycle: init, start, stop, reconfigure and shutdown. A lock rather than a
@@ -159,7 +158,7 @@ public final class ProfilingSystem {
    * e.g. one that was being created or snapshot, so that a restart waits for it: the profiler(s)
    * can't be reconfigured, nor start a new recording, while it runs.
    */
-  private volatile CompletableFuture<Void> pendingRecordingStop;
+  private volatile Completion pendingRecordingStop;
 
   /**
    * When the budget of the stop that left {@link #pendingRecordingStop} is over, in {@link
@@ -167,10 +166,83 @@ public final class ProfilingSystem {
    */
   private volatile long pendingRecordingStopDeadline;
 
+  /**
+   * A one-shot signal that is completed once, and awaited with a deadline. Used instead of {@link
+   * java.util.concurrent.CompletableFuture}, whose class initialization starts the common {@code
+   * ForkJoinPool}, which is costly in {@code premain} and triggers the fork/join instrumentation.
+   */
+  private static final class Completion {
+    private volatile boolean done;
+    private List<Runnable> callbacks; // guarded by this
+
+    boolean isDone() {
+      return done;
+    }
+
+    void complete() {
+      final List<Runnable> toRun;
+      synchronized (this) {
+        if (done) {
+          return;
+        }
+        done = true;
+        toRun = callbacks;
+        callbacks = null;
+        notifyAll();
+      }
+      if (toRun != null) {
+        for (final Runnable callback : toRun) {
+          callback.run();
+        }
+      }
+    }
+
+    /** Runs the callback on the thread that completes this, or on this one if already complete. */
+    void whenComplete(final Runnable callback) {
+      synchronized (this) {
+        if (!done) {
+          if (callbacks == null) {
+            callbacks = new ArrayList<>(1);
+          }
+          callbacks.add(callback);
+          return;
+        }
+      }
+      callback.run();
+    }
+
+    /** Wakes the waiters so that they check their {@code ends} again, see {@link #await}. */
+    synchronized void wake() {
+      notifyAll();
+    }
+
+    /**
+     * Waits until this is complete, the deadline (in {@link System#nanoTime()}) is over, or {@code
+     * ends} is complete, in which case the caller must {@link #wake} this after completing it. The
+     * latter is checked under the monitor that {@link #wake} takes, so that a wake can't be missed.
+     *
+     * @return whether this completed
+     */
+    synchronized boolean await(final long deadline, final Completion ends) {
+      try {
+        while (!done && (ends == null || !ends.isDone())) {
+          final long remaining = deadline - System.nanoTime();
+          if (remaining <= 0) {
+            break;
+          }
+          TimeUnit.NANOSECONDS.timedWait(this, remaining);
+        }
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      return done;
+    }
+  }
+
   /** A recording left to another thread to stop, see {@link #abandonedRecording}. */
   private static final class AbandonedRecording {
     final OngoingRecording recording;
-    final CompletableFuture<Void> stopped = new CompletableFuture<>();
+    final Completion stopped = new Completion();
 
     AbandonedRecording(OngoingRecording recording) {
       this.recording = recording;
@@ -188,7 +260,7 @@ public final class ProfilingSystem {
    * system was stopped meanwhile, stopped, so that a stop can wait for the latter without holding
    * {@link #recordingLock}. Guarded by {@link #recordingLock}.
    */
-  private CompletableFuture<Void> recordingCreation;
+  private Completion recordingCreation;
 
   /**
    * Constructor.
@@ -360,7 +432,7 @@ public final class ProfilingSystem {
    * that thread.
    */
   private void startProfilingRecording(final AgentTaskScheduler scheduler) {
-    final CompletableFuture<Void> creation = new CompletableFuture<>();
+    final Completion creation = new Completion();
     synchronized (recordingLock) {
       if (scheduler.isShutdown()) {
         // stopped before the recording was created
@@ -438,7 +510,7 @@ public final class ProfilingSystem {
         }
       }
     } finally {
-      creation.complete(null);
+      creation.complete();
     }
   }
 
@@ -497,7 +569,11 @@ public final class ProfilingSystem {
     // set before taking the lock, so that a start racing with the in-progress stop is refused
     closed = true;
     // and a restart waiting for the previous recording to be stopped stops waiting
-    closing.complete(null);
+    closing.complete();
+    final Completion pending = pendingRecordingStop;
+    if (pending != null) {
+      pending.wake();
+    }
     if (snapshot) {
       // waits for a stop in progress, and is waited for by a shutdown without snapshot
       countedStop(true, false);
@@ -535,7 +611,7 @@ public final class ProfilingSystem {
     // the scheduler is shut down, so after this the scheduler thread can't publish a recording,
     // even if it didn't terminate in time
     final SnapshotRecording snapshotRecording;
-    final CompletableFuture<Void> creation;
+    final Completion creation;
     synchronized (recordingLock) {
       snapshotRecording = this.snapshotRecording;
       this.snapshotRecording = null;
@@ -610,7 +686,7 @@ public final class ProfilingSystem {
           try {
             stopRecording(abandoned.recording);
           } finally {
-            abandoned.stopped.complete(null);
+            abandoned.stopped.complete();
           }
         }
       } finally {
@@ -645,8 +721,7 @@ public final class ProfilingSystem {
   /**
    * @return whether the recording being created, if any, is published or stopped
    */
-  private boolean awaitRecordingCreation(
-      final CompletableFuture<Void> creation, final long deadline) {
+  private boolean awaitRecordingCreation(final Completion creation, final long deadline) {
     if (creation == null) {
       return true;
     }
@@ -660,24 +735,12 @@ public final class ProfilingSystem {
   }
 
   /**
-   * Waits for the future to complete, until the deadline at most, see {@link
-   * #terminationTimeoutMillis}.
+   * Waits for the completion, until the deadline at most, see {@link #terminationTimeoutMillis}.
    *
    * @return whether it completed
    */
-  private boolean await(final CompletableFuture<?> future, final long deadline) {
-    try {
-      future.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
-      return true;
-    } catch (TimeoutException e) {
-      return false;
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      return false;
-    } catch (ExecutionException e) {
-      // only completed normally, see where it is completed
-      return true;
-    }
+  private static boolean await(final Completion completion, final long deadline) {
+    return completion.await(deadline, null);
   }
 
   /**
@@ -687,7 +750,7 @@ public final class ProfilingSystem {
    * @return whether no such recording is still running
    */
   private boolean awaitPendingRecordingStop() {
-    final CompletableFuture<Void> pending = pendingRecordingStop;
+    final Completion pending = pendingRecordingStop;
     if (pending == null) {
       return true;
     }
@@ -697,7 +760,7 @@ public final class ProfilingSystem {
     try {
       // a shutdown that began before this was counted can't tell that it waits, so it ends it.
       // Only what is left of the budget of the stop: the restart is deferred after that
-      await(CompletableFuture.anyOf(pending, closing), pendingRecordingStopDeadline);
+      pending.await(pendingRecordingStopDeadline, closing);
     } finally {
       pendingStops.decrementAndGet();
     }
@@ -717,11 +780,11 @@ public final class ProfilingSystem {
    * @return whether there is such a recording, and so whether the action will run
    */
   public boolean whenPreviousRecordingStopped(final Runnable action) {
-    final CompletableFuture<Void> pending = pendingRecordingStop;
+    final Completion pending = pendingRecordingStop;
     if (pending == null) {
       return false;
     }
-    pending.whenComplete((ignored, failure) -> newAgentThread(PROFILER_STARTUP, action).start());
+    pending.whenComplete(() -> newAgentThread(PROFILER_STARTUP, action).start());
     return true;
   }
 
