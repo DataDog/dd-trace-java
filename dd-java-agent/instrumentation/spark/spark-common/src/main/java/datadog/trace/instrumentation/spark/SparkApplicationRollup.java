@@ -37,7 +37,7 @@ final class SparkApplicationRollup {
    */
   void jobEnded(boolean failed, String errorMessage, String errorStackTrace) {
     if (failed) {
-      if (errorMessage != null && !errorMessage.toLowerCase(Locale.ROOT).contains("cancelled")) {
+      if (isReportableFailure(errorMessage)) {
         jobFailed = true;
         jobFailedMessage = errorMessage;
         jobFailedStackTrace = errorStackTrace;
@@ -53,6 +53,20 @@ final class SparkApplicationRollup {
     sqlFailed = true;
     sqlFailedMessage = message;
     sqlFailedStackTrace = stackTrace;
+  }
+
+  /**
+   * Records a failed SQL execution end. Like a job failure, it is kept only when its message is
+   * non-null and not a cancellation.
+   */
+  void sqlExecutionFailed(String message, String stackTrace) {
+    if (isReportableFailure(message)) {
+      sqlFailed(message, stackTrace);
+    }
+  }
+
+  private static boolean isReportableFailure(String message) {
+    return message != null && !message.toLowerCase(Locale.ROOT).contains("cancelled");
   }
 
   /** Raises the maximum executor count to {@code currentExecutorCount} if it is higher. */

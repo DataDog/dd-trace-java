@@ -78,6 +78,7 @@ import org.apache.spark.sql.streaming.StreamingQueryProgress;
 import org.apache.spark.util.AccumulatorV2;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import scala.Option;
 import scala.Tuple2;
 import scala.collection.JavaConverters;
 
@@ -1251,9 +1252,33 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     if (databricksTaskRunsEnabled) {
       if (run != null) {
         run.touch(sqlEnd.time());
+        // A driver-side failure after the jobs succeeded (e.g. a commit conflict) is only here
+        String error = sqlExecutionErrorMessage(sqlEnd);
+        if (error != null) {
+          run.rollup.sqlExecutionFailed(getErrorMessageWithoutStackTrace(error), error);
+        }
       }
       maybeSweep();
     }
+  }
+
+  /**
+   * Returns the SQL execution's {@code errorMessage}, or null. The field exists from Spark 3.4 as
+   * case-class element 2, and spark-common compiles against Spark 2.4, so it is read by position.
+   * Spark sets it to {@code Some("")} when the execution succeeds.
+   */
+  private static String sqlExecutionErrorMessage(SparkListenerSQLExecutionEnd sqlEnd) {
+    if (sqlEnd.productArity() < 3) {
+      return null;
+    }
+    Object element = sqlEnd.productElement(2);
+    if (element instanceof Option && ((Option<?>) element).isDefined()) {
+      Object error = ((Option<?>) element).get();
+      if (error instanceof String && !((String) error).isEmpty()) {
+        return (String) error;
+      }
+    }
+    return null;
   }
 
   private synchronized void onStreamingQueryStartedEvent(
