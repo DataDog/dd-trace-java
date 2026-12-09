@@ -12,11 +12,11 @@ import datadog.context.Context;
 import datadog.context.ContextKey;
 import datadog.trace.api.EndpointTracker;
 import datadog.trace.api.Stateful;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.ProfilingContextAttribute;
 import datadog.trace.api.profiling.ProfilingScope;
 import datadog.trace.api.profiling.Timer.TimerType;
 import datadog.trace.api.profiling.Timing;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.ProfilerContext;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
@@ -227,7 +227,7 @@ class DeferredProfilingContextIntegrationTest {
     static final AtomicInteger registrations = new AtomicInteger();
     static volatile CountDownLatch registered = new CountDownLatch(1);
 
-    public static void register(final ConfigProvider configProvider) {
+    public static void register(final ProfilingConfig profiling) {
       registrations.incrementAndGet();
       registered.countDown();
     }

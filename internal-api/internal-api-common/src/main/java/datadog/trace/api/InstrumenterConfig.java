@@ -190,6 +190,8 @@ public class InstrumenterConfig {
   private final String akkaForkJoinPoolName;
 
   private final boolean directAllocationProfilingEnabled;
+  private final boolean profilingQueueingTimeEnabled;
+  private final boolean profilingUltraMinimal;
   private final boolean datadogProfilerWallClockEnabled;
 
   private final String instrumentationConfigId;
@@ -364,6 +366,8 @@ public class InstrumenterConfig {
     akkaForkJoinPoolName = configProvider.getString(AKKA_FORK_JOIN_POOL_NAME, "");
 
     directAllocationProfilingEnabled = profiling.directAllocationEnabled();
+    profilingQueueingTimeEnabled = profiling.queueingTimeEnabled();
+    profilingUltraMinimal = profiling.ultraMinimal();
     datadogProfilerWallClockEnabled =
         !Boolean.FALSE.equals(load(DATADOG_PROFILER_CONFIG_DESC).configuredWallEnabled());
 
@@ -628,6 +632,24 @@ public class InstrumenterConfig {
 
   public boolean isDirectAllocationProfilingEnabled() {
     return directAllocationProfilingEnabled;
+  }
+
+  /**
+   * Tells whether the profiler records queueing time, for the executor instrumentations it needs.
+   *
+   * @return whether queueing time profiling is enabled
+   */
+  public boolean isProfilingQueueingTimeEnabled() {
+    return profilingQueueingTimeEnabled;
+  }
+
+  /**
+   * Tells whether the profiler runs in ultra minimal mode, which disables its instrumentations.
+   *
+   * @return whether the ultra minimal mode is enabled
+   */
+  public boolean isProfilingUltraMinimal() {
+    return profilingUltraMinimal;
   }
 
   /**

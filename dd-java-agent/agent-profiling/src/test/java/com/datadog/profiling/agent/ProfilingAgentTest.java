@@ -1,12 +1,14 @@
 package com.datadog.profiling.agent;
 
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import com.datadog.profiling.remoteconfig.ProfilingConfigPoller;
 import datadog.config.test.TestConfigs;
-import datadog.trace.api.Config;
+import datadog.trace.api.GlobalConfig;
+import datadog.trace.api.profiling.ProfilingConfig;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +20,8 @@ class ProfilingAgentTest {
    */
   @Test
   void startRemoteConfigDoesNotWaitForTheProfilerInitializationUnlessArmed() {
-    assumeFalse(ProfilingConfigPoller.isEnabled(Config.get()), "profiling is armed");
+    ProfilingConfig profiling = GlobalConfig.load(PROFILING_CONFIG_DESC);
+    assumeFalse(ProfilingConfigPoller.isEnabled(profiling), "profiling is armed");
 
     // as if the profiler were being initialized
     synchronized (ProfilingAgent.class) {
@@ -26,7 +29,7 @@ class ProfilingAgentTest {
           Duration.ofSeconds(5),
           () ->
               ProfilingAgent.startRemoteConfig(
-                  null, TestConfigs.create(DATADOG_PROFILER_CONFIG_DESC)));
+                  null, profiling, TestConfigs.create(DATADOG_PROFILER_CONFIG_DESC)));
     }
   }
 }

@@ -21,6 +21,7 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_HEAP_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_ULTRA_MINIMAL;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ENABLED;
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static java.lang.Boolean.TRUE;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
@@ -47,11 +48,13 @@ import com.datadog.profiling.ddprof.DatadogProfiler;
 import com.datadog.profiling.remoteconfig.RemoteConfiguration;
 import com.datadog.profiling.remoteconfig.RemoteConfigurationStack;
 import com.datadog.profiling.utils.ProfilingMode;
+import datadog.config.ConfigGroupKey;
 import datadog.config.ConfigOrigin;
 import datadog.config.test.TestConfigs;
 import datadog.trace.api.ConfigCollector;
 import datadog.trace.api.ConfigSetting;
 import datadog.trace.api.profiling.DatadogProfilerConfig;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.ProfilingSnapshot;
 import datadog.trace.api.profiling.RecordingDataListener;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
@@ -82,6 +85,7 @@ class ProfilingRemoteConfigHandlerTest {
           + "\"allocations\":false";
 
   private final ConfigProvider localConfig = ConfigProvider.getInstance();
+  private final ProfilingConfig profiling = TestConfigs.create(PROFILING_CONFIG_DESC);
   private final DatadogProfilerConfig ddprof = TestConfigs.create(DATADOG_PROFILER_CONFIG_DESC);
   private final Controller controller = mock(Controller.class);
   private final OngoingRecording recording = mock(OngoingRecording.class);
@@ -119,9 +123,11 @@ class ProfilingRemoteConfigHandlerTest {
   private ProfilingRemoteConfigHandler handlerWithRealFeatureCheck() {
     return new ProfilingRemoteConfigHandler(
         profilingSystem,
+        profiling,
         ddprof,
         localConfig,
-        (config, overrides) -> DatadogProfiler.isAnyProfilingModeEnabled(ddprof, config, overrides),
+        (config, overrides) ->
+            DatadogProfiler.isAnyProfilingModeEnabled(profiling, ddprof, config, overrides),
         true);
   }
 
@@ -138,6 +144,7 @@ class ProfilingRemoteConfigHandlerTest {
   private ProfilingRemoteConfigHandler handler(ProfilingSystem system, boolean startImmediately) {
     return new ProfilingRemoteConfigHandler(
         system,
+        profiling,
         ddprof,
         localConfig,
         (config, overrides) -> {
@@ -264,7 +271,7 @@ class ProfilingRemoteConfigHandlerTest {
   /** A handler for which the local configuration keeps something enabled, e.g. native memory. */
   private ProfilingRemoteConfigHandler handlerWhereTheLocalConfigEnablesProfiling() {
     return new ProfilingRemoteConfigHandler(
-        profilingSystem, ddprof, localConfig, (config, overrides) -> true, true);
+        profilingSystem, profiling, ddprof, localConfig, (config, overrides) -> true, true);
   }
 
   @Test
@@ -321,6 +328,7 @@ class ProfilingRemoteConfigHandlerTest {
     Map<ProfilingMode, Boolean> overrides =
         ProfilingRemoteConfigHandler.modeOverrides(
             config("\"cpuTime\":true,\"wallTime\":false,\"heapObjects\":false,\"heapSize\":false"),
+            profiling,
             localConfig());
 
     Map<ProfilingMode, Boolean> expected = new EnumMap<>(ProfilingMode.class);
@@ -335,7 +343,8 @@ class ProfilingRemoteConfigHandlerTest {
   void featuresNotSetDoNotOverrideTheirModes() {
     assertEquals(
         singletonMap(CPU, true),
-        ProfilingRemoteConfigHandler.modeOverrides(config("\"cpuTime\":true"), localConfig()));
+        ProfilingRemoteConfigHandler.modeOverrides(
+            config("\"cpuTime\":true"), profiling, localConfig()));
   }
 
   @Test
@@ -343,6 +352,7 @@ class ProfilingRemoteConfigHandlerTest {
     Map<ProfilingMode, Boolean> overrides =
         ProfilingRemoteConfigHandler.modeOverrides(
             config("\"cpuTime\":true,\"allocations\":true,\"heapObjects\":true,\"heapSize\":true"),
+            profiling,
             localConfig());
 
     // the local configuration decides where it isn't safe
@@ -357,6 +367,7 @@ class ProfilingRemoteConfigHandlerTest {
     Map<ProfilingMode, Boolean> overrides =
         ProfilingRemoteConfigHandler.modeOverrides(
             config("\"allocations\":false,\"heapObjects\":false,\"heapSize\":false"),
+            profiling,
             localConfig());
 
     assertEquals(false, overrides.get(ALLOCATION));
@@ -379,12 +390,13 @@ class ProfilingRemoteConfigHandlerTest {
     Properties properties = new Properties();
     properties.put(PROFILING_ULTRA_MINIMAL, ultraMinimal);
     properties.put(TRACE_ENABLED, tracing);
+    ProfilingConfig profiling = profiling(properties);
     ConfigProvider local = ConfigProvider.withPropertiesOverride(properties);
 
     Map<ProfilingMode, Boolean> enabled =
-        ProfilingRemoteConfigHandler.modeOverrides(config("\"wallTime\":true"), local);
+        ProfilingRemoteConfigHandler.modeOverrides(config("\"wallTime\":true"), profiling, local);
     Map<ProfilingMode, Boolean> disabled =
-        ProfilingRemoteConfigHandler.modeOverrides(config("\"wallTime\":false"), local);
+        ProfilingRemoteConfigHandler.modeOverrides(config("\"wallTime\":false"), profiling, local);
 
     // wall clock profiling is also only enabled by an opt-in on J9
     assertEquals(kept && !isJ9(), enabled.containsKey(WALL), String.valueOf(enabled));
@@ -413,9 +425,8 @@ class ProfilingRemoteConfigHandlerTest {
     assertEquals(false, reported.get(DDPROF_LIVEHEAP_TRACK_SIZE_ENABLED).value);
     // the settings it doesn't override are reported with their local value
     assertEquals(
-        getAllocationProfilingSetting(localConfig),
-        reported.get(PROFILING_ALLOCATION_ENABLED).value);
-    assertEquals(getHeapProfilingSetting(localConfig), reported.get(PROFILING_HEAP_ENABLED).value);
+        getAllocationProfilingSetting(profiling), reported.get(PROFILING_ALLOCATION_ENABLED).value);
+    assertEquals(getHeapProfilingSetting(profiling), reported.get(PROFILING_HEAP_ENABLED).value);
     assertEquals(5, reported.size(), String.valueOf(reported));
   }
 
@@ -429,7 +440,8 @@ class ProfilingRemoteConfigHandlerTest {
     ConfigCollector.get().collect();
     handler.onConfigsChanged(
         stackOf(
-            "\"cpuTime\":true,\"wallTime\":" + !isWallClockProfilerEnabled(ddprof, localConfig)));
+            "\"cpuTime\":true,\"wallTime\":"
+                + !isWallClockProfilerEnabled(profiling, ddprof, localConfig)));
     ConfigCollector.get().collect();
 
     // the wall clock override is removed
@@ -438,7 +450,8 @@ class ProfilingRemoteConfigHandlerTest {
     Map<String, ConfigSetting> reported = ConfigCollector.get().collect().get(ConfigOrigin.REMOTE);
     assertEquals(true, reported.get(DDPROF_CPU_ENABLED).value);
     assertEquals(
-        isWallClockProfilerEnabled(ddprof, localConfig), reported.get(DDPROF_WALL_ENABLED).value);
+        isWallClockProfilerEnabled(profiling, ddprof, localConfig),
+        reported.get(DDPROF_WALL_ENABLED).value);
   }
 
   @Test
@@ -452,7 +465,7 @@ class ProfilingRemoteConfigHandlerTest {
 
     Map<String, ConfigSetting> reported = ConfigCollector.get().collect().get(ConfigOrigin.REMOTE);
     assertEquals(
-        ProfilingRemoteConfigHandler.telemetryValues(emptyMap(), ddprof, localConfig),
+        ProfilingRemoteConfigHandler.telemetryValues(emptyMap(), profiling, ddprof, localConfig),
         valuesOf(reported));
   }
 
@@ -462,13 +475,15 @@ class ProfilingRemoteConfigHandlerTest {
     overrides.put(CPU, !isCpuProfilerEnabled(ddprof));
 
     Map<String, Object> values =
-        ProfilingRemoteConfigHandler.telemetryValues(overrides, ddprof, localConfig);
+        ProfilingRemoteConfigHandler.telemetryValues(overrides, profiling, ddprof, localConfig);
 
     assertEquals(!isCpuProfilerEnabled(ddprof), values.get(DDPROF_CPU_ENABLED));
-    assertEquals(isWallClockProfilerEnabled(ddprof, localConfig), values.get(DDPROF_WALL_ENABLED));
     assertEquals(
-        getAllocationProfilingSetting(localConfig), values.get(PROFILING_ALLOCATION_ENABLED));
-    assertEquals(getHeapProfilingSetting(localConfig), values.get(PROFILING_HEAP_ENABLED));
+        isWallClockProfilerEnabled(profiling, ddprof, localConfig),
+        values.get(DDPROF_WALL_ENABLED));
+    assertEquals(
+        getAllocationProfilingSetting(profiling), values.get(PROFILING_ALLOCATION_ENABLED));
+    assertEquals(getHeapProfilingSetting(profiling), values.get(PROFILING_HEAP_ENABLED));
     assertEquals(
         isLiveHeapSizeTrackingEnabled(ddprof), values.get(DDPROF_LIVEHEAP_TRACK_SIZE_ENABLED));
     assertEquals(5, values.size(), String.valueOf(values));
@@ -487,7 +502,10 @@ class ProfilingRemoteConfigHandlerTest {
 
     Map<String, Object> values =
         ProfilingRemoteConfigHandler.telemetryValues(
-            emptyMap(), ddprof(properties), ConfigProvider.withPropertiesOverride(properties));
+            emptyMap(),
+            profiling(properties),
+            ddprof(properties),
+            ConfigProvider.withPropertiesOverride(properties));
 
     assertEquals(true, values.get(PROFILING_HEAP_ENABLED));
   }
@@ -975,6 +993,7 @@ class ProfilingRemoteConfigHandlerTest {
         expected && !isJ9(),
         ProfilingRemoteConfigHandler.wallClockCantSample(
             config(remoteProfilers),
+            profiling(properties),
             ddprof(properties),
             ConfigProvider.withPropertiesOverride(properties)));
   }
@@ -1056,14 +1075,22 @@ class ProfilingRemoteConfigHandlerTest {
   private static final String DDPROF_LIVEHEAP_TRACK_SIZE_ENABLED =
       "DD_PROFILING_DDPROF_LIVEHEAP_TRACK_SIZE_ENABLED";
 
+  private static ProfilingConfig profiling(Properties props) {
+    return load(props, PROFILING_CONFIG_DESC);
+  }
+
   private static DatadogProfilerConfig ddprof(Properties props) {
+    return load(props, DATADOG_PROFILER_CONFIG_DESC);
+  }
+
+  private static <G> G load(Properties props, ConfigGroupKey<G> key) {
     TestConfigs.Builder builder = TestConfigs.builder();
     for (String name : props.stringPropertyNames()) {
       builder.set(
           "DD_" + name.replace('.', '_').replace('-', '_').toUpperCase(Locale.ROOT),
           props.getProperty(name));
     }
-    return builder.build().load(DATADOG_PROFILER_CONFIG_DESC);
+    return builder.build().load(key);
   }
 
   private static ConfigProvider localConfig() {

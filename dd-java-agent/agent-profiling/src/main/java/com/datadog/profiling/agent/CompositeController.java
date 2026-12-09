@@ -17,11 +17,12 @@ import datadog.environment.OperatingSystem;
 import datadog.environment.SystemProperties;
 import datadog.trace.api.Config;
 import datadog.trace.api.Platform;
-import datadog.trace.api.config.ProfilingConfig;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.api.profiling.DatadogProfilerEnvironment;
+import datadog.trace.api.profiling.JfrProfilerConfig;
 import datadog.trace.api.profiling.ProfilerFlareLogger;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.ProfilingSnapshot;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.api.profiling.RecordingInputStream;
@@ -205,22 +206,23 @@ public class CompositeController implements Controller {
    *
    * @param profiling the profiler settings
    * @param ddprof the Datadog profiler settings
+   * @param jfr the JFR profiler settings
    * @param provider the provider of the settings that are not in config groups yet
    * @param context the context shared by the controllers
    * @return a controller
    */
   @SuppressForbidden
   public static Controller build(
-      datadog.trace.api.profiling.ProfilingConfig profiling,
+      ProfilingConfig profiling,
       DatadogProfilerConfig ddprof,
+      JfrProfilerConfig jfr,
       ConfigProvider provider,
       ControllerContext context)
       throws UnsupportedEnvironmentException {
     List<Controller> controllers = new ArrayList<>();
     boolean isOracleJDK8 = JavaVirtualMachine.isOracleJDK8();
     boolean isDatadogProfilerEnabled = Config.get().isDatadogProfilerEnabled();
-    boolean isJfrEnabled =
-        !provider.getBoolean(ProfilingConfig.PROFILING_DEBUG_JFR_DISABLED, false);
+    boolean isJfrEnabled = !jfr.disabled();
     if (!isJfrEnabled) {
       log.warn(SEND_TELEMETRY, "JFR is disabled by configuration");
     } else {
@@ -235,7 +237,7 @@ public class CompositeController implements Controller {
       if (!isOracleJDK8) {
         try {
           if (Platform.hasJfr()) {
-            controllers.add(OpenJdkController.instance(profiling, ddprof, provider));
+            controllers.add(OpenJdkController.instance(profiling, ddprof, jfr, provider));
           } else {
             ProfilerFlareLogger.getInstance()
                 .log(

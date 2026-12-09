@@ -48,6 +48,9 @@ class DatadogProfilerConfigTest {
     assertTrue(config.lineNumbers());
     assertEquals("NONE", config.logLevel());
     assertFalse(config.jmethodIdOptimEnabled());
+    assertFalse(config.configuredAllocationEnabled());
+    assertNull(config.configuredStackDepth());
+    assertFalse(config.trackGenerations());
   }
 
   @Test
@@ -81,6 +84,9 @@ class DatadogProfilerConfigTest {
             .set("DD_PROFILING_DDPROF_LINENUMBERS", "false")
             .set("DD_PROFILING_DDPROF_LOGLEVEL", "DEBUG")
             .set("DD_PROFILING_EXPERIMENTAL_DDPROF_JMETHODID_OPTIM_ENABLED", "true")
+            .set("DD_PROFILING_DDPROF_ALLOC_ENABLED", "true")
+            .set("DD_PROFILING_DDPROF_STACKDEPTH", "1024")
+            .set("DD_PROFILING_HEAP_TRACK_GENERATIONS", "true")
             .build()
             .load(DATADOG_PROFILER_CONFIG_DESC);
 
@@ -112,6 +118,9 @@ class DatadogProfilerConfigTest {
     assertFalse(config.lineNumbers());
     assertEquals("DEBUG", config.logLevel());
     assertTrue(config.jmethodIdOptimEnabled());
+    assertTrue(config.configuredAllocationEnabled());
+    assertEquals("1024", config.configuredStackDepth());
+    assertTrue(config.trackGenerations());
   }
 
   @Test

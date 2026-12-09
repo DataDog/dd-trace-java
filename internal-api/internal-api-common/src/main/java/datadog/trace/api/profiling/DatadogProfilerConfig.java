@@ -291,6 +291,33 @@ public abstract class DatadogProfilerConfig {
   abstract Boolean asyncJmethodIdOptimEnabled();
 
   /**
+   * Tells whether allocation profiling is enabled by its Datadog profiler name, as set. {@code
+   * DD_PROFILING_ALLOCATION_ENABLED} reads it as an alias.
+   *
+   * @return whether Datadog profiler allocation profiling is enabled
+   */
+  @ConfigKey("DD_PROFILING_DDPROF_ALLOC_ENABLED")
+  public abstract boolean configuredAllocationEnabled();
+
+  /**
+   * Returns the stack depth of the Datadog profiler, as set. {@code DD_PROFILING_STACKDEPTH} reads
+   * it as an alias.
+   *
+   * @return the stack depth, or {@code null} if it is not set
+   */
+  @ConfigKey("DD_PROFILING_DDPROF_STACKDEPTH")
+  @Nullable
+  public abstract String configuredStackDepth();
+
+  /**
+   * Tells whether the live heap profiler tracks the generations of the objects.
+   *
+   * @return whether generation tracking is enabled
+   */
+  @ConfigKey("DD_PROFILING_HEAP_TRACK_GENERATIONS")
+  public abstract boolean trackGenerations();
+
+  /**
    * Tells whether CPU profiling is enabled.
    *
    * @return whether CPU profiling is enabled
