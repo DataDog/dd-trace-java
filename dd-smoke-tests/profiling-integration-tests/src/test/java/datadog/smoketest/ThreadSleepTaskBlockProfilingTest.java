@@ -7,7 +7,9 @@ import static datadog.smoketest.TaskBlockProfilingTestSupport.SPAN_ID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.openjdk.jmc.common.item.Attribute.attr;
+import static org.openjdk.jmc.common.unit.UnitLookup.FLAG;
 import static org.openjdk.jmc.common.unit.UnitLookup.NANOSECOND;
 import static org.openjdk.jmc.common.unit.UnitLookup.TIMESPAN;
 
@@ -44,6 +46,8 @@ import org.openjdk.jmc.flightrecorder.jdk.JdkAttributes;
 final class ThreadSleepTaskBlockProfilingTest {
   private static final IAttribute<IQuantity> DURATION =
       attr("duration", "duration", "duration", TIMESPAN);
+  private static final IAttribute<Boolean> CONTINUED =
+      attr("continued", "continued", "continued", FLAG);
   private Path logFilePath;
   private Path dumpDir;
 
@@ -62,20 +66,8 @@ final class ThreadSleepTaskBlockProfilingTest {
 
   @Test
   void onlySpanlessPlatformSleepsEmitTaskBlocks() throws Exception {
-    Process targetProcess =
-        TaskBlockProfilingTestSupport.createTaskBlockProcessBuilder(
-                "smoke-test-threadsleep-taskblock",
-                ThreadSleepTaskBlockForkedApp.class.getName(),
-                dumpDir,
-                logFilePath)
-            .start();
+    Stats stats = runApp();
 
-    checkProcessSuccessfullyEnd(targetProcess, logFilePath);
-
-    Stats stats = new Stats();
-    for (IItemCollection events : TaskBlockProfilingTestSupport.loadDumpedEvents(dumpDir)) {
-      stats.add(events);
-    }
     assertTrue(
         stats.spanlessPlatformCount > 0,
         "Expected spanless platform sleep TaskBlocks; observed threads=" + stats.observedThreads);
@@ -99,7 +91,52 @@ final class ThreadSleepTaskBlockProfilingTest {
         stats.callSiteTopFrames > 0,
         "Sleep exit TaskBlocks must start at the sleeping call site; top frames="
             + stats.topFrames);
+    assertCrossRotationDuration(stats);
+  }
+
+  /**
+   * Needs ddprof to emit continued segments of an open interval at each dump, which only builds
+   * that add the {@code continued} field of {@code datadog.TaskBlock} do; older builds record the
+   * sleep once, at its exit.
+   */
+  @Test
+  void sleepCrossingUploadsIsSegmented() throws Exception {
+    Stats stats = runApp();
+
+    assumeTrue(
+        stats.continuedFieldPresent,
+        "ddprof does not report continued TaskBlock segments (no 'continued' field)");
     assertTrue(stats.crossRotationCount >= 2, "A sleep crossing uploads must be segmented");
+    assertCrossRotationDuration(stats);
+  }
+
+  private Stats runApp() throws Exception {
+    Process targetProcess =
+        TaskBlockProfilingTestSupport.createTaskBlockProcessBuilder(
+                "smoke-test-threadsleep-taskblock",
+                ThreadSleepTaskBlockForkedApp.class.getName(),
+                dumpDir,
+                logFilePath)
+            .start();
+
+    checkProcessSuccessfullyEnd(targetProcess, logFilePath);
+
+    Stats stats = new Stats();
+    for (IItemCollection events : TaskBlockProfilingTestSupport.loadDumpedEvents(dumpDir)) {
+      stats.add(events);
+    }
+    assertFalse(
+        TaskBlockProfilingTestSupport.logContainsAny(
+            logFilePath,
+            "Failed to handle exception in instrumentation for "
+                + ThreadSleepTaskBlockForkedApp.class.getName(),
+            "Unexpected checked exception from ddprof TaskBlock hook"),
+        "Thread.sleep TaskBlock instrumentation failed");
+    return stats;
+  }
+
+  private static void assertCrossRotationDuration(Stats stats) {
+    assertTrue(stats.crossRotationCount >= 1, "Expected the sleep that crosses uploads");
     double expectedCrossRotationNanos =
         ThreadSleepTaskBlockForkedApp.CROSS_ROTATION_SLEEP_MILLIS * 1_000_000.0;
     assertTrue(
@@ -108,13 +145,6 @@ final class ThreadSleepTaskBlockProfilingTest {
     assertTrue(
         stats.crossRotationDurationNanos <= expectedCrossRotationNanos * 1.25,
         "Rotation duplicated sleep duration: " + stats.crossRotationDurationNanos);
-    assertFalse(
-        TaskBlockProfilingTestSupport.logContainsAny(
-            logFilePath,
-            "Failed to handle exception in instrumentation for "
-                + ThreadSleepTaskBlockForkedApp.class.getName(),
-            "Unexpected checked exception from ddprof TaskBlock hook"),
-        "Thread.sleep TaskBlock instrumentation failed");
   }
 
   private static final class Stats {
@@ -129,6 +159,7 @@ final class ThreadSleepTaskBlockProfilingTest {
     private long callSiteTopFrames;
     private final List<String> instrumentationTopFrames = new ArrayList<>();
     private final Set<String> topFrames = new HashSet<>();
+    private boolean continuedFieldPresent;
     private long crossRotationCount;
     private double crossRotationDurationNanos;
     private final Set<String> observedThreads = new HashSet<>();
@@ -148,6 +179,7 @@ final class ThreadSleepTaskBlockProfilingTest {
     private void add(IItemCollection events) {
       for (IItemIterable items : events.apply(ItemFilters.type("datadog.TaskBlock"))) {
         TaskBlockProfilingTestSupport.assertFinalTaskBlockSchema(items);
+        continuedFieldPresent |= CONTINUED.getAccessor(items.getType()) != null;
         IMemberAccessor<String, IItem> threadAccessor =
             JdkAttributes.EVENT_THREAD_NAME.getAccessor(items.getType());
         IMemberAccessor<IQuantity, IItem> spanAccessor = SPAN_ID.getAccessor(items.getType());
