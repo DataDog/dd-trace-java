@@ -1,11 +1,14 @@
 include:
+  - project: 'ddoghq/llm-validation-platform'
+    ref: '745818b5d65805d5852b07cbdf4d09c29b3da6c9' # v0.1.6; keep in sync with LLMVAL_PLATFORM_REF
+    file: '/ci/llm-validation.gitlab-ci.yml'
   - local: ".gitlab/one-pipeline.locked.yml"
   - local: ".gitlab/benchmarks.yml"
   - local: ".gitlab/exploration-tests.yml"
   - local: ".gitlab/ci-visibility-tests.yml"
   - project: 'DataDog/apm-reliability/apm-sdks-benchmarks'
     file: '.gitlab/ci-java-spring-petclinic-parallel.yml'
-    ref: &apm_sdks_benchmarks_sha 'c2459c94ed11668579caf91dc634813856e7f72a' # pinned by .github/workflows/update-apm-sdks-benchmarks-reference.yaml
+    ref: &apm_sdks_benchmarks_sha '4fd199d59dd30d9e2b1e710e44d8fceee33bdb0e' # pinned by .github/workflows/update-apm-sdks-benchmarks-reference.yaml
   - project: 'DataDog/apm-reliability/apm-sdks-benchmarks'
     file: '.gitlab/ci-java-load-parallel.yml'
     ref: *apm_sdks_benchmarks_sha
@@ -23,6 +26,15 @@ include:
 stages:
   - build
   - publish
+  - shared-pipeline-build
+  - shared-pipeline-test
+  - publish-release-artifacts
+  - shared-pipeline-publish
+  - benchmarks
+  - tests
+  - tests-arm64
+  - test-summary
+  # Java benchmarks use explicit needs, so they can run before the test summary finishes.
   - java-spring-petclinic-parallel
   - java-spring-petclinic-parallel-slo
   - java-startup-parallel
@@ -32,14 +44,6 @@ stages:
   - java-dacapo-parallel
   - java-dacapo-parallel-slo
   - java-post-pr-comment
-  - shared-pipeline-build
-  - shared-pipeline-test
-  - publish-release-artifacts
-  - shared-pipeline-publish
-  - benchmarks
-  - tests
-  - tests-arm64
-  - test-summary
   - exploration-tests
   - ci-visibility-tests
   - generate-signing-key
@@ -79,6 +83,9 @@ variables:
   SKIP_BUILD_CACHE:
     description: "Run Gradle tasks without build-cache or up-to-date reuse"
     value: "false"
+  RERUN_TESTS:
+    description: "Run full Gradle test shards without test result reuse, as on master"
+    value: "false"
 
   # One pipeline injection package size ratchet
   OCI_PACKAGE_MAX_SIZE_BYTES: 40_000_000
@@ -89,9 +96,6 @@ workflow:
   auto_cancel:
     on_new_commit: interruptible
   rules:
-    # skip gitlab pipeline for github merge queue - we are currently using the datadog merge queue
-    - if: '$CI_COMMIT_BRANCH =~ /^gh-readonly-queue\//'
-      when: never
     - if: '$CI_COMMIT_BRANCH == "master"'
       variables:
         SYSTEM_TESTS_RUN_ALL_VMS: "true"
@@ -109,6 +113,7 @@ workflow:
       - "17"
       - "21"
       - "25"
+      - "28" # TODO(JDK-28-EA): remove after GA (tip will move to 28)
       - "oracle8"
       - "zulu8"
       - "semeru8"
@@ -190,7 +195,7 @@ default:
 
 .tier_l:
   variables: &tier_l_variables
-    GRADLE_WORKERS: 6
+    GRADLE_WORKERS: 8
     GRADLE_MEMORY_MIN: 1G
     GRADLE_MEMORY_MAX: 6G
     KUBERNETES_CPU_REQUEST: 10
@@ -205,11 +210,15 @@ default:
 
 .gitlab_base_ref_params: &gitlab_base_ref_params
   - |
-    export GIT_BASE_REF=$(.gitlab/find-gh-base-ref.sh)
-    if [[ -n "$GIT_BASE_REF" ]]; then
-      export GRADLE_PARAMS="$GRADLE_PARAMS -PgitBaseRef=origin/$GIT_BASE_REF"
+    if [ "$RERUN_TESTS" = "true" ]; then
+      echo "RERUN_TESTS enabled for full Gradle test shards"
     else
-      echo "Failed to find base ref for PR" >&2
+      export GIT_BASE_REF=$(.gitlab/find-gh-base-ref.sh)
+      if [[ -n "$GIT_BASE_REF" ]]; then
+        export GRADLE_PARAMS="$GRADLE_PARAMS -PgitBaseRef=origin/$GIT_BASE_REF"
+      else
+        echo "Failed to find base ref for PR" >&2
+      fi
     fi
 
 .gradle_build: &gradle_build
@@ -241,6 +250,7 @@ default:
         - 'dependency-lib'
   before_script:
     - source .gitlab/gitlab-utils.sh
+    - source .gitlab/gradle-utils.sh
     - *container_info
     # Akka token added to SSM from https://account.akka.io/token
     - export ORG_GRADLE_PROJECT_akkaRepositoryToken=$(aws ssm get-parameter --region us-east-1 --name ci.dd-trace-java.akka_repo_token --with-decryption --query "Parameter.Value" --out text)
@@ -285,6 +295,13 @@ default:
       }; then
         export GRADLE_ARGS="$GRADLE_ARGS --no-build-cache --rerun-tasks"
       fi
+    # Match master's test selection and execution for RERUN_TESTS=true or [ci: RERUN_TESTS].
+    - |
+      if [ "$RERUN_TESTS" = "true" ] ||
+        printf '%s\n' "${CI_COMMIT_MESSAGE:-}" | grep -E '\[ci:[^]]*\bRERUN_TESTS\b[^]]*\]' > /dev/null; then
+        export RERUN_TESTS=true
+        export GRADLE_ARGS="$GRADLE_ARGS -Prerun.tests"
+      fi
     - *normalize_node_index
     # GitLab's cache helper restores .gradle as root, but we run as non-root-user (uid 1001),
     # and Gradle does `chmod 700 .gradle` on startup which requires user ownership.
@@ -292,6 +309,10 @@ default:
   after_script:
     - *cgroup_info
     - *container_info
+  artifacts:
+    when: on_failure
+    paths:
+      - &gradle_daemon_logs '.gradle/daemon/*/*.out.log'
 
 # Check and fail early if maven central credentials are incorrect. When a new token is generated
 # on the central publisher portal, it invalidates the old one. This check prevents going further.
@@ -358,9 +379,9 @@ build:
     CACHE_TYPE: "lib"
     DEPENDENCY_CACHE_POLICY: pull
   script:
-    - if [ $CI_PIPELINE_SOURCE == "schedule" ] ; then ./gradlew resolveAndLockAll --write-locks $GRADLE_ARGS; fi
+    - if [ $CI_PIPELINE_SOURCE == "schedule" ] ; then run_gradle resolveAndLockAll --write-locks $GRADLE_ARGS; fi
     - ./gradlew --version
-    - ./gradlew clean :dd-java-agent:shadowJar :dd-java-agent:check :dd-trace-api:jar :dd-trace-ot:shadowJar :dd-openfeature:jar -PskipTests -x spotlessCheck $GRADLE_ARGS
+    - run_gradle clean :dd-java-agent:shadowJar :dd-java-agent:check :dd-trace-api:jar :dd-trace-ot:shadowJar :dd-openfeature:jar -PskipTests -x spotlessCheck $GRADLE_ARGS
     - echo UPSTREAM_TRACER_VERSION=$(java -jar workspace/dd-java-agent/build/libs/*.jar) >> upstream.env
     - echo "BUILD_JOB_NAME=$CI_JOB_NAME" >> build.env
     - echo "BUILD_JOB_ID=$CI_JOB_ID" >> build.env
@@ -372,12 +393,13 @@ build:
       - 'workspace/dd-trace-ot/build/libs/*.jar'
       - 'workspace/dd-openfeature/build/libs/*.jar'
       - 'upstream.env'
-      - '.gradle/daemon/*/*.out.log'
+      - *gradle_daemon_logs
     reports:
       dotenv: build.env
 
 build_tests:
   extends: .gradle_build
+  needs: []
   variables:
     <<: *tier_xl_variables
     DEPENDENCY_CACHE_POLICY: pull
@@ -397,7 +419,7 @@ build_tests:
   script:
     - *gitlab_base_ref_params
     - ./gradlew --version
-    - ./gradlew clean $GRADLE_TARGET $GRADLE_PARAMS -PskipTests $GRADLE_ARGS
+    - run_gradle clean $GRADLE_TARGET $GRADLE_PARAMS -PskipTests $GRADLE_ARGS
 
 populate_plugin_cache:
   extends: .gradle_build
@@ -418,7 +440,7 @@ populate_plugin_cache:
     - export GRADLE_USER_HOME=$(pwd)/.gradle-plugin-cache
     - |
       gradle_status=0
-      ./gradlew help -PskipTests $GRADLE_ARGS || gradle_status=$?
+      run_gradle help -PskipTests $GRADLE_ARGS || gradle_status=$?
       if ! find .gradle-plugin-cache/caches/modules-2/files-2.1 -type f -print -quit 2>/dev/null | grep -q .; then
         echo "WARNING: No plugin artifacts were cached; skipping the cache upload."
         rm -rf .gradle-plugin-cache/caches/modules-2
@@ -426,6 +448,9 @@ populate_plugin_cache:
       exit "$gradle_status"
   # This cache warmer is an optimization; population jobs can continue with a cold plugin cache.
   allow_failure: true
+  artifacts:
+    paths:
+      - '.gradle-plugin-cache/daemon/*/*.out.log'
 
 populate_dep_cache:
   extends: build_tests
@@ -529,8 +554,8 @@ spotless:
   script:
     - ./gradlew --version
     # test-published-dependencies's build file needs main version file
-    - ./gradlew spotlessCheck writeMainVersionFile $GRADLE_ARGS
-    - cd test-published-dependencies && ./gradlew spotlessCheck $GRADLE_ARGS
+    - run_gradle spotlessCheck writeMainVersionFile $GRADLE_ARGS
+    - cd test-published-dependencies && run_gradle spotlessCheck $GRADLE_ARGS
 
 check-instrumentation-naming:
   extends: .gradle_build
@@ -538,7 +563,7 @@ check-instrumentation-naming:
   needs: [ ]
   script:
     - ./gradlew --version
-    - ./gradlew checkInstrumentationNaming $GRADLE_ARGS
+    - run_gradle checkInstrumentationNaming $GRADLE_ARGS
 
 check-codeowners:
   # The Java builder base includes Python 3 and Git; the generic GBI image does not include Python.
@@ -555,7 +580,7 @@ config-inversion-linter:
   needs: []
   script:
     - ./gradlew --version
-    - ./gradlew checkConfigurations $GRADLE_ARGS
+    - run_gradle checkConfigurations $GRADLE_ARGS
 
 test_published_artifacts:
   extends: .gradle_build
@@ -570,13 +595,13 @@ test_published_artifacts:
     - export GPG_PRIVATE_KEY=$(aws ssm get-parameter --region us-east-1 --name ci.dd-trace-java.signing.gpg_private_key --with-decryption --query "Parameter.Value" --out text)
     - export GPG_PASSWORD=$(aws ssm get-parameter --region us-east-1 --name ci.dd-trace-java.signing.gpg_passphrase --with-decryption --query "Parameter.Value" --out text)
     - export GRADLE_OPTS="-Dorg.gradle.jvmargs='-Xms2G -Xmx2G -XX:ErrorFile=/tmp/hs_err_pid%p.log -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp'"
-    - ./gradlew publishToMavenLocal $GRADLE_ARGS
+    - run_gradle publishToMavenLocal $GRADLE_ARGS
     - unset GPG_PRIVATE_KEY GPG_PASSWORD
     - cd test-published-dependencies
     - printf '\norg.gradle.console=colored\n' >> gradle.properties
     - export GRADLE_OPTS="-Dorg.gradle.jvmargs='-Xms1G -Xmx1G -XX:ErrorFile=/tmp/hs_err_pid%p.log -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp'"
     - ./gradlew --version
-    - ./gradlew check --info $GRADLE_ARGS
+    - run_gradle check --info $GRADLE_ARGS
   after_script:
     - *cgroup_info
     - source .gitlab/gitlab-utils.sh
@@ -587,6 +612,7 @@ test_published_artifacts:
     when: always
     paths:
       - ./check_reports
+      - *gradle_daemon_logs
 
 validate_build:
   extends: .gradle_build
@@ -609,11 +635,11 @@ validate_build:
     - cp workspace/dd-openfeature/build/libs/*.jar reference-artifacts/
     # Scheduled builds refresh dependency locks before creating the reference artifacts.
     # Refresh them here as well so the candidate uses the same dependency resolution.
-    - if [ $CI_PIPELINE_SOURCE == "schedule" ] ; then ./gradlew resolveAndLockAll --write-locks $GRADLE_ARGS; fi
+    - if [ $CI_PIPELINE_SOURCE == "schedule" ] ; then run_gradle resolveAndLockAll --write-locks $GRADLE_ARGS; fi
     - ./gradlew --version
     # Keep both JAR sets for direct inspection when the comparison fails.
     - |
-      if ! ./gradlew clean compareToReferenceJar -PjardiffReferenceDir="$CI_PROJECT_DIR/reference-artifacts" -PskipTests $GRADLE_ARGS; then
+      if ! run_gradle clean compareToReferenceJar -PjardiffReferenceDir="$CI_PROJECT_DIR/reference-artifacts" -PskipTests $GRADLE_ARGS; then
         mkdir -p check_reports/jar-comparison-artifacts/reference check_reports/jar-comparison-artifacts/candidate
         cp reference-artifacts/*.jar check_reports/jar-comparison-artifacts/reference/
         cp workspace/dd-java-agent/build/libs/*.jar check_reports/jar-comparison-artifacts/candidate/
@@ -631,7 +657,7 @@ validate_build:
     when: always
     paths:
       - ./check_reports
-      - '.gradle/daemon/*/*.out.log'
+      - *gradle_daemon_logs
 
 .check_job:
   extends: .gradle_build
@@ -642,7 +668,7 @@ validate_build:
   script:
     - *gitlab_base_ref_params
     - ./gradlew --version
-    - ./gradlew $GRADLE_TARGET -x spotlessCheck $GRADLE_PARAMS -PskipTests -PrunBuildSrcTests -Pslot=$CI_NODE_INDEX/$CI_NODE_TOTAL $GRADLE_ARGS
+    - run_gradle $GRADLE_TARGET -x spotlessCheck $GRADLE_PARAMS -PskipTests -PrunBuildSrcTests -Pslot=$CI_NODE_INDEX/$CI_NODE_TOTAL $GRADLE_ARGS
   after_script:
     - *container_info
     - *cgroup_info
@@ -656,7 +682,7 @@ validate_build:
     paths:
       - ./check_reports
       - ./results
-      - '.gradle/daemon/*/*.out.log'
+      - *gradle_daemon_logs
     reports:
       junit: results/*.xml
   retry:
@@ -717,10 +743,6 @@ muzzle:
             CACHE_TYPE: "inst"
   stage: tests
   rules:
-    - if: '$CI_COMMIT_BRANCH =~ /^mq-working-branch-/'
-      when: never
-    - if: '$CI_COMMIT_BRANCH =~ /^gh-readonly-queue/'
-      when: never
     - when: on_success
   parallel:
     matrix:
@@ -730,7 +752,7 @@ muzzle:
   script:
     - export SKIP_BUILDSCAN="true"
     - ./gradlew --version
-    - ./gradlew :runMuzzle -Pslot=$CI_NODE_INDEX/$CI_NODE_TOTAL $GRADLE_ARGS
+    - run_gradle :runMuzzle -Pslot=$CI_NODE_INDEX/$CI_NODE_TOTAL $GRADLE_ARGS
   after_script:
     - *container_info
     - *cgroup_info
@@ -746,7 +768,7 @@ muzzle:
     paths:
       - ./reports
       - ./results
-      - '.gradle/daemon/*/*.out.log'
+      - *gradle_daemon_logs
     reports:
       junit: results/*.xml
 
@@ -755,17 +777,13 @@ muzzle-dep-report:
   needs: *needs_build_tests_inst
   stage: tests
   rules:
-    - if: '$CI_COMMIT_BRANCH =~ /^mq-working-branch-/'
-      when: never
-    - if: '$CI_COMMIT_BRANCH =~ /^gh-readonly-queue/'
-      when: never
     - when: on_success
   variables:
     CACHE_TYPE: "inst"
   script:
     - export SKIP_BUILDSCAN="true"
     - ./gradlew --version
-    - ./gradlew :dd-java-agent:instrumentation:aggregateMuzzleReports $GRADLE_ARGS
+    - run_gradle :dd-java-agent:instrumentation:aggregateMuzzleReports $GRADLE_ARGS
   after_script:
     - *container_info
     - *cgroup_info
@@ -774,7 +792,7 @@ muzzle-dep-report:
     when: always
     paths:
       - ./reports
-      - '.gradle/daemon/*/*.out.log'
+      - *gradle_daemon_logs
 
 # In Gitlab, DD_* variables are set because the build runner is instrumented with Datadog telemetry
 # To have a pristine environment for the tests, these variables are saved before the test run and restored afterwards
@@ -801,7 +819,8 @@ muzzle-dep-report:
     CONTINUE_ON_FAILURE: "false"
     TEST_JVM_ARGS: ""
     TESTCONTAINERS_CHECKS_DISABLE: "true"
-    TESTCONTAINERS_RYUK_DISABLED: "true"
+    # Set the disable flag to false so Ryuk handles cleanup without competing Docker prune requests.
+    TESTCONTAINERS_RYUK_DISABLED: "false"
     TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: "registry.ddbuild.io/images/mirror/"
     # CI pull policy: allow slow image fetching without overriding local file-based settings.
     TESTCONTAINERS_PULL_TIMEOUT: "240"
@@ -815,9 +834,9 @@ muzzle-dep-report:
       export PROFILER_COMMAND="-XX:StartFlightRecording=settings=profile,filename=/tmp/${CI_JOB_NAME_SLUG}.jfr,dumponexit=true";
       fi
     - *prepare_test_env
-    - export GRADLE_OPTS="-Dorg.gradle.jvmargs='$TEST_JVM_ARGS -Xms$GRADLE_MEMORY_MIN -Xmx$GRADLE_MEMORY_MAX $PROFILER_COMMAND -XX:ErrorFile=/tmp/hs_err_pid%p.log -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp -Djava.util.prefs.userRoot=/tmp/.java/.userPrefs-${CI_JOB_ID}' -Ddatadog.forkedMinHeapSize=128M -Ddatadog.forkedMaxHeapSize=1024M"
+    - export GRADLE_OPTS="-Dorg.gradle.jvmargs='$TEST_JVM_ARGS -Xms$GRADLE_MEMORY_MIN -Xmx$GRADLE_MEMORY_MAX $PROFILER_COMMAND -XX:ErrorFile=/tmp/hs_err_pid%p.log -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp -Djava.util.prefs.userRoot=/tmp/.java/.userPrefs-${CI_JOB_ID}' -Ddatadog.forkedMinHeapSize=128M -Ddatadog.forkedMaxHeapSize=768M"
     - ./gradlew --version
-    - ./gradlew $GRADLE_TARGET $GRADLE_PARAMS -PtestJvm=$testJvm -Pslot=$CI_NODE_INDEX/$CI_NODE_TOTAL $GRADLE_ARGS --continue
+    - run_gradle $GRADLE_TARGET $GRADLE_PARAMS -PtestJvm=$testJvm -Pslot=$CI_NODE_INDEX/$CI_NODE_TOTAL $GRADLE_ARGS --continue
   after_script:
     - *restore_pretest_env
     - *set_datadog_api_keys
@@ -827,10 +846,14 @@ muzzle-dep-report:
     - gitlab_section_start "collect-reports" "Collecting reports"
     - .gitlab/collect_reports.sh
     - if [ "$PROFILE_TESTS" == "true" ]; then .gitlab/collect_profiles.sh; fi
-    - .gitlab/collect_results.sh
+    - |
+      count_status=0
+      .gitlab/collect_results.sh --counts "$GRADLE_TARGET" "$testJvm" "./results" "./test_counts_${CI_JOB_ID}.json" || count_status=$?
+      # Exit status 2 means XML export succeeded and only count generation failed.
+      if [ "$count_status" -ne 0 ] && [ "$count_status" -ne 2 ]; then exit "$count_status"; fi
     - .gitlab/upload_ciapp.sh $CACHE_TYPE $testJvm
     - gitlab_section_end "collect-reports"
-    - .gitlab/count_tests.sh "$GRADLE_TARGET" "$testJvm" "./results" "./test_counts_${CI_JOB_ID}.json"
+    - if [ "$count_status" -ne 0 ]; then exit "$count_status"; fi
     - export TEST_COUNTS_S3_PREFIX="test-counts/${CI_PIPELINE_ID}"
     - export TEST_COUNTS_FILE="./test_counts_${CI_JOB_ID}.json"
     # Use logical job identity in S3 so retried jobs overwrite stale attempts.
@@ -847,7 +870,7 @@ muzzle-dep-report:
       - ./profiles.tar
       - ./results
       - './test_counts_*.json'
-      - '.gradle/daemon/*/*.out.log'
+      - *gradle_daemon_logs
     reports:
       junit: results/*.xml
   retry:
@@ -866,12 +889,8 @@ muzzle-dep-report:
   needs: [ build_tests ]
   stage: tests
   rules:
-    # Protected branches (master/mq/gh-readonly): all JVMs run unconditionally
+    # Run all JVMs on master.
     - if: '$CI_COMMIT_BRANCH == "master"'
-      when: on_success
-    - if: '$CI_COMMIT_BRANCH =~ /^mq-working-branch-/'
-      when: on_success
-    - if: '$CI_COMMIT_BRANCH =~ /^gh-readonly-queue/'
       when: on_success
     # Enable for default test JVMs or for NON_DEFAULT_JVMS
     - if: '$NON_DEFAULT_JVMS == "true"'
@@ -905,13 +924,7 @@ muzzle-dep-report:
       allow_failure: true
     - if: '$testJvm =~ /11$/ && $CI_COMMIT_MESSAGE !~ /\[ci:[^\]]*\bJAVA11\b[^\]]*\]/'
       when: never
-    # arm64 tests are newly introduced to the merge queue and master. Keep them
-    # non-blocking (allow_failure) for now so we can collect stability stats and
-    # fix flaky/failing jobs without blocking the whole team. Remove allow_failure
-    # once the arm64 suite is proven stable.
-    - if: '$CI_COMMIT_BRANCH =~ /^mq-working-branch-/'
-      when: on_success
-      allow_failure: true
+    # Keep arm64 tests non-blocking on master until the suite is stable.
     - if: '$CI_COMMIT_BRANCH == "master"'
       when: on_success
       allow_failure: true
@@ -1034,6 +1047,7 @@ test_inst:
   needs: *needs_build_tests_inst
   variables:
     <<: *tier_l_variables
+    DOCKER_LOOPBACK_SIZE: "40G"
     GRADLE_TARGET: ":instrumentationTest"
     CACHE_TYPE: "inst"
   parallel:
@@ -1063,11 +1077,12 @@ test_inst_latest:
             CACHE_TYPE: "latestdep"
   variables:
     <<: *tier_l_variables
+    DOCKER_LOOPBACK_SIZE: "40G"
     GRADLE_TARGET: ":instrumentationLatestDepTest"
     CACHE_TYPE: "latestdep"
   parallel:
     matrix:
-      - testJvm: ["8", "17", "21", "25", "tip"]
+      - testJvm: ["8", "17", "21", "25", "28", "tip"] # TODO(JDK-28-EA): remove 28 after GA (tip will move to 28)
         # Gitlab doesn't support "parallel" and "parallel:matrix" at the same time
         # This emulates "parallel" by including it in the matrix
         CI_SPLIT: [ "1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]
@@ -1080,7 +1095,7 @@ test_inst_latest_arm64:
     CACHE_TYPE: "latestdep"
   parallel:
     matrix:
-      - testJvm: ["17", "21", "25", "tip"]
+      - testJvm: ["17", "21", "25", "28", "tip"] # TODO(JDK-28-EA): remove 28 after GA (tip will move to 28)
         # Gitlab doesn't support "parallel" and "parallel:matrix" at the same time
         # This emulates "parallel" by including it in the matrix
         CI_SPLIT: [ "1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]
@@ -1209,10 +1224,6 @@ test_ssi_smoke:
   rules:
     - if: $CI_COMMIT_BRANCH == "master"
       when: on_success
-    - if: '$CI_COMMIT_BRANCH =~ /^mq-working-branch-/'
-      when: on_success
-    - if: '$CI_COMMIT_BRANCH =~ /^gh-readonly-queue/'
-      when: on_success
   variables:
     <<: *tier_l_variables
     GRADLE_TARGET: "stageMainDist :smokeTest"
@@ -1238,7 +1249,7 @@ test_smoke_graalvm:
   needs: *needs_build_tests_smoke
   tags: [ "arch:amd64" ]
   variables:
-    <<: *tier_l_variables
+    <<: *tier_xl_variables
     GRADLE_TARGET: "stageMainDist :dd-smoke-test:spring-boot-3.0-native:test :dd-smoke-test:quarkus-native:test :dd-smoke-tests:native-image-jmx:test"
     CACHE_TYPE: "smoke"
     CI_NO_SPLIT: "true"
@@ -1251,12 +1262,12 @@ test_smoke_graalvm_arm64:
   extends: .test_job_arm64
   tags: [ "arch:arm64" ]
   variables:
-    <<: *tier_l_variables
+    <<: *tier_xl_variables
     GRADLE_TARGET: "stageMainDist :dd-smoke-test:spring-boot-3.0-native:test :dd-smoke-test:quarkus-native:test :dd-smoke-tests:native-image-jmx:test"
     CACHE_TYPE: "smoke"
     CI_NO_SPLIT: "true"
-    # Treat the GraalVM JVMs as this job's defaults, so it follows the arm64 rules like the other arm64 jobs:
-    # automatic on master and the merge queue, manual on PRs unless the commit message contains [ci: ARM64].
+    # With GraalVM as the default, the arm64 rules run these tests automatically on master
+    # and make them manual on PRs unless the commit message contains [ci: ARM64].
     DEFAULT_TEST_JVMS: /^graalvm(17|21|25)$/
   parallel:
     matrix:
@@ -1281,10 +1292,6 @@ aggregate_test_counts:
     - if: '$POPULATE_CACHE'
       when: never
     - if: '$CI_COMMIT_BRANCH == "master"'
-      when: on_success
-    - if: '$CI_COMMIT_BRANCH =~ /^mq-working-branch-/'
-      when: on_success
-    - if: '$CI_COMMIT_BRANCH =~ /^gh-readonly-queue/'
       when: on_success
     - if: '$CI_COMMIT_BRANCH'
       when: on_success
@@ -1380,9 +1387,13 @@ deploy_to_maven_central:
     - export MAVEN_CENTRAL_PASSWORD=$(aws ssm get-parameter --region us-east-1 --name ci.dd-trace-java.central_password --with-decryption --query "Parameter.Value" --out text)
     - export GPG_PRIVATE_KEY=$(aws ssm get-parameter --region us-east-1 --name ci.dd-trace-java.signing.gpg_private_key --with-decryption --query "Parameter.Value" --out text)
     - export GPG_PASSWORD=$(aws ssm get-parameter --region us-east-1 --name ci.dd-trace-java.signing.gpg_passphrase --with-decryption --query "Parameter.Value" --out text)
-    - ./gradlew publishToSonatype closeSonatypeStagingRepository -PskipTests $GRADLE_ARGS
+    - run_gradle publishToSonatype closeSonatypeStagingRepository -PskipTests $GRADLE_ARGS
+    - touch maven-central-published
   artifacts:
+    when: always
     paths:
+      - *gradle_daemon_logs
+      - maven-central-published
       - 'workspace/dd-java-agent/build/libs/*.jar'
       - 'workspace/dd-trace-api/build/libs/*.jar'
       - 'workspace/dd-trace-ot/build/libs/*.jar'
@@ -1409,9 +1420,11 @@ deploy_snapshot_with_ddprof_snapshot:
     - export GPG_PRIVATE_KEY=$(aws ssm get-parameter --region us-east-1 --name ci.dd-trace-java.signing.gpg_private_key --with-decryption --query "Parameter.Value" --out text)
     - export GPG_PASSWORD=$(aws ssm get-parameter --region us-east-1 --name ci.dd-trace-java.signing.gpg_passphrase --with-decryption --query "Parameter.Value" --out text)
     - echo "Publishing dd-trace-java snapshot with ddprof snapshot dependency"
-    - ./gradlew -PbuildInfo.build.number=$CI_JOB_ID -PddprofUseSnapshot publishToSonatype -PskipTests $GRADLE_ARGS
+    - run_gradle -PbuildInfo.build.number=$CI_JOB_ID -PddprofUseSnapshot publishToSonatype -PskipTests $GRADLE_ARGS
   artifacts:
+    when: always
     paths:
+      - *gradle_daemon_logs
       - 'workspace/dd-java-agent/build/libs/*.jar'
       - 'workspace/dd-trace-api/build/libs/*.jar'
       - 'workspace/dd-trace-ot/build/libs/*.jar'
@@ -1440,6 +1453,8 @@ deploy_artifacts_to_github:
     - dd-octo-sts debug --scope DataDog/dd-trace-java --policy self.gitlab.release
     - dd-octo-sts token --scope DataDog/dd-trace-java --policy self.gitlab.release > github-token.txt
   script:
+    # Failed Maven Central jobs also upload an archive.
+    - test -f maven-central-published
     - gh auth login --with-token < github-token.txt
     - gh auth status
     - export VERSION=${CI_COMMIT_TAG##v} # remove "v" from front of tag to get version
@@ -1560,6 +1575,8 @@ create_key:
 
 validate_supported_configurations_v2_local_file:
   extends: .validate_supported_configurations_v2_local_file
+  # Validation requires no build jobs because it reads metadata from the checkout.
+  needs: []
   variables:
     LOCAL_JSON_PATH: "metadata/supported-configurations.json"
     BACKFILLED: "false"
@@ -1572,3 +1589,52 @@ update_central_configurations_version_range_v2:
     LANGUAGE_NAME: "java"
     MULTIPLE_RELEASE_LINES: "false"
     SEND_ALIASES: "true"
+
+# Regular instruction-change validation.
+"llm validation":
+  # Advisory during calibration: retain job failures without failing the pipeline.
+  allow_failure: true
+  variables:
+    LLMVAL_PLATFORM_PROJECT: "ddoghq/llm-validation-platform"
+    LLMVAL_PLATFORM_REF: "745818b5d65805d5852b07cbdf4d09c29b3da6c9" # v0.1.6; keep in sync with include ref
+    LLMVAL_GITHUB_REPO: "DataDog/dd-trace-java"
+    LLMVAL_BASE_REF: "master"
+    LLMVAL_CLAUDE_VERSION: "2.1.301"
+    GIT_DEPTH: "0"
+
+  # Report context growth even when unchanged instructions skip evaluation.
+  before_script:
+    - bash .llm-validation/tests/test_context_growth.sh
+    - git fetch --no-tags origin "$LLMVAL_BASE_REF"
+    - instruction_base=$(git merge-base HEAD "origin/$LLMVAL_BASE_REF")
+    - bash .llm-validation/context_growth.sh --base-ref "$instruction_base" --report build/llm-validation/context-growth.md
+  artifacts:
+    # Include shared artifacts because GitLab replaces arrays.
+    paths:
+      - results.json
+      - report.md
+      - report-main.md
+      - details.json
+      - telemetry.json
+      - infrastructure.jsonl
+      - results-partial.json
+      - report-partial.md
+      - build/llm-validation/context-growth.md
+
+# Schedule this job every two weeks with LLMVAL_SETUP_PRESET=setup-full and
+# LLMVAL_SETUP_ENABLED=true.
+# Other pipelines can opt in with the same enable flag.
+"llm validation (setup smoke)":
+  allow_failure: true
+  before_script: []
+  variables:
+    LLMVAL_SETUP_PRESET: "setup-calibration"
+  rules:
+    - if: '$POPULATE_CACHE'
+      when: never
+    - if: '$LLMVAL_SETUP_ENABLED == "true"'
+      when: on_success
+    - when: never
+  artifacts:
+    # Retain the shared setup artifact paths.
+    expire_in: 13 mos

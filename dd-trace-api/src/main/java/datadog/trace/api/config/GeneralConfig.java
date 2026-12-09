@@ -49,6 +49,7 @@ public final class GeneralConfig {
   public static final String DOGSTATSD_HOST = "dogstatsd.host";
   public static final String DOGSTATSD_PORT = "dogstatsd.port";
   public static final String DOGSTATSD_PATH = "dogstatsd.path";
+  public static final String DOGSTATSD_URL = "dogstatsd.url";
   public static final String DOGSTATSD_ARGS = "dogstatsd.args";
   public static final String DOGSTATSD_NAMED_PIPE = "dogstatsd.pipe.name";
 
@@ -101,6 +102,8 @@ public final class GeneralConfig {
       "data.jobs.parse_spark_plan.enabled";
   public static final String DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED =
       "data.jobs.experimental_features.enabled";
+  public static final String DATA_JOBS_SPARK_SPAN_LINKS_ENABLED =
+      "data.jobs.spark_span_links.enabled";
 
   public static final String DATA_STREAMS_ENABLED = "data.streams.enabled";
   public static final String DATA_STREAMS_BUCKET_DURATION_SECONDS =
@@ -139,6 +142,9 @@ public final class GeneralConfig {
   public static final String SSI_INJECTION_FORCE = "inject.force";
   public static final String INSTRUMENTATION_SOURCE = "instrumentation.source";
   public static final String APP_LOGS_COLLECTION_ENABLED = "app.logs.collection.enabled";
+
+  public static final String TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED =
+      "trace.aws.lambda.strip.context.enabled";
 
   private GeneralConfig() {}
 }

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockStatic;
@@ -17,7 +18,7 @@ import datadog.trace.api.config.OtlpConfig.Compression;
 import datadog.trace.common.writer.RemoteApi;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import okhttp3.MediaType;
+import okhttp3.HttpUrl;
 import okhttp3.Protocol;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -25,6 +26,7 @@ import okhttp3.ResponseBody;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
+import okio.Buffer;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.tabletest.junit.TableTest;
@@ -33,6 +35,31 @@ class OtlpGrpcSenderTest {
 
   private static final String SIGNAL_PATH =
       "/opentelemetry.proto.collector.trace.v1.TraceService/Export";
+
+  @Test
+  void destinationIsTheConfiguredEndpoint() {
+    OtlpGrpcSender sender = sender("http://otel-collector:4317");
+    try {
+      HttpUrl destination = sender.destination();
+
+      assertNotNull(destination);
+      assertEquals("otel-collector", destination.host());
+      assertEquals(4317, destination.port());
+      assertEquals(SIGNAL_PATH, destination.encodedPath());
+    } finally {
+      sender.shutdown();
+    }
+  }
+
+  @Test
+  void destinationIsNullOverUnixDomainSocket() {
+    OtlpGrpcSender sender = sender("unix:///var/run/otel-collector.sock");
+    try {
+      assertNull(sender.destination());
+    } finally {
+      sender.shutdown();
+    }
+  }
 
   @TableTest({
     "scenario                 | grpcStatus | contentType                      ",
@@ -65,7 +92,9 @@ class OtlpGrpcSenderTest {
 
     assertFalse(result.success());
     assertFalse(result.status().isPresent());
-    IOException error = assertInstanceOf(IOException.class, result.exception().orElse(null));
+    OtlpGrpcStatusException error =
+        assertInstanceOf(OtlpGrpcStatusException.class, result.exception().orElse(null));
+    assertEquals(expectedCode, error.statusCode());
     assertTrue(error.getMessage().startsWith("gRPC status " + expectedCode));
     if (grpcMessage != null) {
       assertTrue(error.getMessage().endsWith(": " + grpcMessage));
@@ -133,15 +162,53 @@ class OtlpGrpcSenderTest {
     assertEquals("gRPC status 16: bad api key", error.getMessage());
   }
 
-  /** Sends a payload, answering it with the given (mocked) response. */
+  @Test
+  void partialSuccessCarriesTheRejectedCount() {
+    byte[] body =
+        OtlpPartialSuccessTest.grpcFrame(
+            0, OtlpPartialSuccessTest.protoResponse(4, "log records too large"));
+
+    RemoteApi.Response result = send(200, null, null, "application/grpc", body);
+
+    assertTrue(result.success());
+    assertEquals(200, result.status().getAsInt());
+    assertEquals(4, result.rejected());
+  }
+
+  @Test
+  void partialSuccessIsReadOverHttp2() throws Exception {
+    MockResponse partial =
+        new MockResponse()
+            .setResponseCode(200)
+            .addHeader("content-type", "application/grpc")
+            .setBody(
+                new Buffer()
+                    .write(
+                        OtlpPartialSuccessTest.grpcFrame(
+                            0, OtlpPartialSuccessTest.protoResponse(2, "spans rejected"))));
+
+    RemoteApi.Response response = sendOverHttp2(partial);
+
+    assertTrue(response.success());
+    assertEquals(2, response.rejected());
+  }
+
+  /** Sends a payload, answering it with the given (mocked) response and an empty body. */
   private static RemoteApi.Response send(
       int code, String grpcStatus, String grpcMessage, String contentType) {
+    return send(code, grpcStatus, grpcMessage, contentType, new byte[0]);
+  }
+
+  /** Sends a payload, answering it with the given (mocked) response. */
+  private static RemoteApi.Response send(
+      int code, String grpcStatus, String grpcMessage, String contentType, byte[] body) {
     OtlpGrpcSender sender = sender("http://localhost:4317");
     try (MockedStatic<OkHttpUtils> okHttpUtils = mockStatic(OkHttpUtils.class)) {
       okHttpUtils
           .when(() -> OkHttpUtils.sendWithRetries(any(), any(), any()))
           .thenAnswer(invocation ->
-              grpcResponse(invocation.getArgument(2), code, grpcStatus, grpcMessage, contentType));
+              grpcResponse(
+                  invocation.getArgument(2), code, grpcStatus, grpcMessage, contentType, body));
       return sender.send(payload());
     } finally {
       sender.shutdown();
@@ -163,6 +230,7 @@ class OtlpGrpcSenderTest {
         RecordedRequest request = server.takeRequest(5, SECONDS);
         assertNotNull(request);
         assertEquals(SIGNAL_PATH, request.getPath());
+        assertEquals("identity", request.getHeader("Accept-Encoding"));
         assertEquals(1, server.getRequestCount());
         return response;
       } finally {
@@ -172,14 +240,19 @@ class OtlpGrpcSenderTest {
   }
 
   private static Response grpcResponse(
-      Request request, int code, String grpcStatus, String grpcMessage, String contentType) {
+      Request request,
+      int code,
+      String grpcStatus,
+      String grpcMessage,
+      String contentType,
+      byte[] body) {
     Response.Builder builder =
         new Response.Builder()
             .request(request)
             .protocol(Protocol.H2_PRIOR_KNOWLEDGE)
             .code(code)
             .message(code == 200 ? "OK" : "Server Error")
-            .body(ResponseBody.create(MediaType.get("text/plain"), ""));
+            .body(ResponseBody.create(null, body));
     if (contentType != null) {
       builder.header("Content-Type", contentType);
     }

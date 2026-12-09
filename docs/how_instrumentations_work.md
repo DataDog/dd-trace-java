@@ -760,12 +760,24 @@ by errors in user code. This has created confusion in the past.
 
 ## Context Stores
 
+For guidance on choosing between execution context, object associations, shared instances, and classloader state,
+see [Choosing how to store and propagate state](../ARCHITECTURE.md#choosing-how-to-store-and-propagate-state).
+
 Context stores pass information between instrumented methods, using library objects that both methods have access to.
 They can be used to attach data to a request when the request is received, and read that data where the request is
 deserialized.
-Context stores work internally by dynamically adding a field to the “carrier” object by manipulating the bytecode.
-Since they manipulate bytecode, context stores can only be created within Advice classes.
-For example:
+Context stores work internally by dynamically adding a field to the “carrier” object where possible, with a weak-map
+fallback when no field is injected.
+
+`InstrumentationContext.get()` must be called directly from advice with the key and value types supplied as class
+literals or string constants, so bytecode transformation can rewrite the call. The returned `ContextStore` can be
+passed to helpers or decorators and used there.
+
+Other product code can use `datadog.instrument.fieldinject.ObjectStore.of(keyType, valueType)` from `dd-instrument-java`.
+The two APIs use separate store registries; `ObjectStore.of()` does not look up the `ContextStore` registered for
+advice. To share data stored through advice, pass its `ContextStore` to the code that needs it.
+
+For example, obtain a store in advice:
 
 ```java
 ContextStore<X> store = InstrumentationContext.get(
@@ -790,8 +802,8 @@ and/or
 String stored = store.get(response); // "my string"
 ```
 
-Context stores also need to be pre-declared in the Advice by overriding the `contextStore()` method otherwise, using
-them throws exceptions.
+Stores accessed through `InstrumentationContext.get()` must be pre-declared by overriding `contextStore()` on the
+instrumentation module (`InstrumenterModule`).
 
 ```java
 @Override
@@ -842,6 +854,9 @@ The basic span lifecycle in an Advice class looks like:
 
 Step 5 must complete before step 6: `beforeFinish` fires IAST/AppSec request-end callbacks that resolve the current span via `AgentTracer.activeSpan()`, and async callback frameworks (e.g. `CompletableFuture`) capture the active span at registration time — both break if the scope is closed first.
 
+Agent-owned `CompletableFuture` callbacks that do not need the registration context can opt out of
+continuation capture; see [CompletableFuture callback exclusions](instrumentation_design_guidelines.md#4-completablefuture-callback-exclusions).
+
 ```java
 @Advice.OnMethodEnter(suppress = Throwable.class)
 public static ContextScope begin() {
@@ -882,6 +897,44 @@ Notice
 in [`HttpClientRequestTracingHandler`](https://github.com/DataDog/dd-trace-java/blob/3fe1b2d6010e50f61518fa25af3bdeb03ae7712b/dd-java-agent/instrumentation/netty-4.1/src/main/java/datadog/trace/instrumentation/netty41/client/HttpClientRequestTracingHandler.java#L56)
 how the Continuation is used to obtain the `parentScope` which is
 finally [closed](https://github.com/DataDog/dd-trace-java/blob/3fe1b2d6010e50f61518fa25af3bdeb03ae7712b/dd-java-agent/instrumentation/netty-4.1/src/main/java/datadog/trace/instrumentation/netty41/client/HttpClientRequestTracingHandler.java#L111).
+
+### Capture controls and context switches
+
+To propagate context to asynchronous work and keep its trace open, use `Context.capture()` to create a
+continuation. The continuation adds a pending reference to the trace, delaying normal completion until
+it is resolved. Resume it when the work runs and close the returned scope, or release it if the work
+never runs. If multiple tasks share a continuation, call `hold()` immediately after capture so the
+first task to finish does not release it before the others resume it. Release the hold explicitly
+once all tasks have resumed or completed.
+
+The capture flag belongs to the current execution unit and is enabled by default.
+Temporarily suppress capture when scheduling work that should not keep the caller's trace open,
+such as shared background tasks. Use `Context.isCaptureEnabled()` to read the current setting
+and `Context.setCaptureEnabled(boolean)` to disable or restore capture.
+When capture is disabled, `capture()` returns a no-op continuation.
+
+> In advice, use `isContextCaptureEnabled()` and `setContextCaptureEnabled(boolean)` from
+> [`Java8BytecodeBridge`](instrumentation_design_guidelines.md#3-static-interface-methods-in-advice).
+
+`attach()` and `swap()` still work when capture is disabled. Attaching a different context resets the
+execution unit's flags and enables capture. Closing its scope restores the previous flags. Attaching
+the current context leaves flags unchanged, and closing its scope does not restore them. To disable
+capture temporarily outside an attached scope, save the previous setting and restore it in `finally`.
+
+Use `swap()` to switch contexts. To preserve context and capture settings across coroutine or fiber
+suspension, get a checkpoint with `Context.current().checkpoint()`. This returns a handle for a later
+swap without changing the current context or flags. Swapping to a different context restores the
+handle's saved flags, or resets the flags if none were saved. Swapping to the same context preserves
+the current flags, even when the handle contains saved flags. Keep the handle returned by `swap()`
+and swap it back when returning to the caller.
+
+Attaching, swapping, and checkpointing do not keep a trace open. Capture a continuation from the
+original context when asynchronous work also needs to keep the trace open after the parent span
+has finished.
+
+See the [Context API](../components/context/src/main/java/datadog/context/Context.java) for details.
+
+Swapping contexts does not finish spans.
 
 ### Continuation effects
 

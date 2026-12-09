@@ -156,8 +156,10 @@ def generalShadowJarConfig(ShadowJar shadowJarTask) {
 
     // Minimize JNA, removing native libraries for unsupported environments
     exclude '**/com/sun/jna/aix-*/**'
+    exclude '**/com/sun/jna/dragonflybsd-*/**'
     exclude '**/com/sun/jna/freebsd-*/**'
     exclude '**/com/sun/jna/linux-armel/**'
+    exclude '**/com/sun/jna/linux-loongarch64/**'
     exclude '**/com/sun/jna/linux-mips64el/**'
     exclude '**/com/sun/jna/linux-ppc/**'
     exclude '**/com/sun/jna/linux-ppc64le/**'
@@ -166,7 +168,7 @@ def generalShadowJarConfig(ShadowJar shadowJarTask) {
     exclude '**/com/sun/jna/openbsd-*/**'
     exclude '**/com/sun/jna/sunos-*/**'
 
-    // Minimize JFFI, removing native libraries for unsupported environments
+    // Minimize JNR/JFFI for unsupported environments
     exclude '**/jni/*-AIX/**'
     exclude '**/jni/*-DragonFlyBSD/**'
     exclude '**/jni/*-FreeBSD/**'
@@ -178,6 +180,26 @@ def generalShadowJarConfig(ShadowJar shadowJarTask) {
     exclude '**/jni/sparcv9-Linux/**'
     exclude '**/jni/*-OpenBSD/**'
     exclude '**/jni/*-SunOS/**'
+    exclude '**/jnr/constants/platform/aix/**'
+    exclude '**/jnr/constants/platform/dragonflybsd/**'
+    exclude '**/jnr/constants/platform/freebsd/**'
+    exclude '**/jnr/constants/platform/linux/loongarch64/**'
+    exclude '**/jnr/constants/platform/linux/mips64el/**'
+    exclude '**/jnr/constants/platform/linux/powerpc64/**'
+    exclude '**/jnr/constants/platform/linux/s390x/**'
+    exclude '**/jnr/constants/platform/openbsd/**'
+    exclude '**/jnr/constants/platform/solaris/**'
+    exclude '**/jnr/ffi/provider/jffi/platform/*/aix/**'
+    exclude '**/jnr/ffi/provider/jffi/platform/*/dragonfly/**'
+    exclude '**/jnr/ffi/provider/jffi/platform/*/freebsd/**'
+    exclude '**/jnr/ffi/provider/jffi/platform/*/ibmi/**'
+    exclude '**/jnr/ffi/provider/jffi/platform/*/openbsd/**'
+    exclude '**/jnr/ffi/provider/jffi/platform/*/solaris/**'
+    exclude '**/jnr/ffi/provider/jffi/platform/loongarch64/**'
+    exclude '**/jnr/ffi/provider/jffi/platform/mips*/**'
+    exclude '**/jnr/ffi/provider/jffi/platform/ppc*/**'
+    exclude '**/jnr/ffi/provider/jffi/platform/s390*/**'
+    exclude '**/jnr/ffi/provider/jffi/platform/sparc*/**'
 
     final String projectName = "${project.name}"
 
@@ -289,6 +311,9 @@ def sharedShadowJar = tasks.register('sharedShadowJar', ShadowJar) {
     exclude(project(':dd-trace-api'))
     exclude(project(':internal-api'))
     exclude(project(':components:context'))
+    exclude(project(':components:collections'))
+    exclude(project(':components:function'))
+    exclude(project(':components:strings'))
     exclude(project(':utils:config-utils'))
     exclude(project(':utils:logging-utils'))
     exclude(project(':utils:time-utils'))
@@ -518,12 +543,14 @@ tasks.register('verifyAgentJarContents') {
   description = 'Verify the agent jar contains required entries and meets structural invariants'
 
   def jarProvider = tasks.named('shadowJar', ShadowJar).flatMap { it.archiveFile }
+  def productPrefixesProvider = includedProductPrefixes
   inputs.file(jarProvider)
   inputs.file(agentJarChecksProps)
-  inputs.property('productPrefixes', includedProductPrefixes)
+  inputs.property('productPrefixes', productPrefixesProvider)
   outputs.file(project.layout.buildDirectory.file("tmp/${it.name}/.verified"))
 
   doLast {
+    def productPrefixes = productPrefixesProvider.get()
     def props = new Properties()
     agentJarChecksProps.withInputStream { props.load(it) }
 
@@ -583,7 +610,7 @@ tasks.register('verifyAgentJarContents') {
       .findAll { it.endsWith('.classdata') }
       .collect { it.split('/')[0] }
       .toSet()
-    includedProductPrefixes.get().each { dir ->
+    productPrefixes.each { dir ->
       if (!classdataPrefixes.contains(dir)) {
         failures.add("Product '${dir}' has no .classdata entries in the assembled jar")
       }
@@ -596,7 +623,6 @@ tasks.register('verifyAgentJarContents') {
 
     // Packages that must not appear anywhere in the jar after relocation.
     // NOTE: Hardcoded to catch accidental removal of relocate() calls in generalShadowJarConfig or in a nested shadow jar.
-    def productPrefixes = includedProductPrefixes.get()
     ['org/slf4j/', 'org/jctools/', 'net/jpountz/', 'org/objectweb/asm/', 'io/airlift/'].each { pkg ->
       def leaked = entries.keySet().findAll { entry ->
         entry.startsWith(pkg) || productPrefixes.any { prefix -> entry.startsWith("${prefix}/${pkg}") }
@@ -640,13 +666,13 @@ tasks.register('verifyAgentJarIntegrations', JavaExec) {
 
   // Capture both stdout and stderr: InstrumenterIndex.buildModule() logs ERROR and returns null when a module
   // fails to load, while the process exits with status 0.
-  def capturedOutput = new ByteArrayOutputStream()
-  def capturedError  = new ByteArrayOutputStream()
-  standardOutput = capturedOutput
-  errorOutput = capturedError
+  doFirst {
+    standardOutput = new ByteArrayOutputStream()
+    errorOutput = new ByteArrayOutputStream()
+  }
 
   doLast {
-    def stderr = capturedError.toString()
+    def stderr = errorOutput.toString()
     if (!stderr.isBlank()) {
       throw new GradleException(
       "--list-integrations produced unexpected stderr output " +
@@ -655,7 +681,7 @@ tasks.register('verifyAgentJarIntegrations', JavaExec) {
 
     def props = new Properties()
     agentJarChecksProps.withInputStream { props.load(it) }
-    def actual   = capturedOutput.toString().readLines().findAll { !it.isBlank() }.toSorted()
+    def actual   = standardOutput.toString().readLines().findAll { !it.isBlank() }.toSorted()
     def expected = props.getProperty('expected.integrations').split(',').collect { it.trim() }.toSorted()
     def added    = actual - expected
     def removed  = expected - actual
@@ -687,11 +713,12 @@ tasks.register('updateAgentJarIntegrationsGoldenFile', JavaExec) {
   classpath = objects.fileCollection().from(jarProvider)
   args = ['--list-integrations']
 
-  def capturedOutput = new ByteArrayOutputStream()
-  standardOutput = capturedOutput
+  doFirst {
+    standardOutput = new ByteArrayOutputStream()
+  }
 
   doLast {
-    def integrations = capturedOutput.toString().readLines().findAll { !it.isBlank() }.toSorted()
+    def integrations = standardOutput.toString().readLines().findAll { !it.isBlank() }.toSorted()
 
     def entryLines = integrations.withIndex().collect { name, i ->
       def prefix = (i == 0) ? 'expected.integrations = ' : '  '

@@ -1,7 +1,10 @@
 package datadog.trace.common.writer;
 
+import static datadog.trace.common.writer.ddagent.PrioritizationStrategy.PublishResult.DROPPED_BUFFER_OVERFLOW;
 import static datadog.trace.common.writer.ddagent.PrioritizationStrategy.PublishResult.ENQUEUED_FOR_SERIALIZATION;
 import static datadog.trace.common.writer.ddagent.PrioritizationStrategy.PublishResult.ENQUEUED_FOR_SINGLE_SPAN_SAMPLING;
+import static datadog.trace.core.monitor.HealthMetrics.ProcessorDropReason.ALREADY_SHUTDOWN;
+import static datadog.trace.core.monitor.HealthMetrics.ProcessorDropReason.QUEUE_FULL;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -167,6 +170,9 @@ class DDIntakeWriterTest extends DDCoreJavaSpecification {
     // monitor is notified of unsuccessful publication
     verify(worker).publish(any(), anyInt(), eq(trace));
     verify(healthMetrics).onFailedPublish(anyInt(), eq(1));
+    if (publishResult == DROPPED_BUFFER_OVERFLOW) {
+      verify(healthMetrics).onProcessorSpans(1, QUEUE_FULL);
+    }
     verifyNoMoreInteractions(healthMetrics);
   }
 
@@ -193,6 +199,7 @@ class DDIntakeWriterTest extends DDCoreJavaSpecification {
     writer.write(trace);
 
     verify(healthMetrics).onFailedPublish(anyInt(), eq(1));
+    verify(healthMetrics).onProcessorSpans(1, ALREADY_SHUTDOWN);
     verifyNoMoreInteractions(healthMetrics);
   }
 

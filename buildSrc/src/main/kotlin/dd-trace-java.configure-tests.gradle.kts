@@ -39,8 +39,13 @@ val skipTestsProvider = rootProject.providers.gradleProperty("skipTests")
 val skipForkedTestsProvider = rootProject.providers.gradleProperty("skipForkedTests")
 val skipFlakyTestsProvider = rootProject.providers.gradleProperty("skipFlakyTests")
 val runFlakyTestsProvider = rootProject.providers.gradleProperty("runFlakyTests")
+val rerunAllTestsProvider = rootProject.providers.gradleProperty("rerun.tests")
 val rerunTestsProperty = "rerun.tests.${project.name}"
 val rerunTestsProvider = rootProject.providers.gradleProperty(rerunTestsProperty)
+val forkedTestMaxParallelForks = providers.gradleProperty("forked.test.max.parallel.forks")
+  .map(String::toInt)
+val testcontainersMaxParallelForks = providers.gradleProperty("testcontainers.max.parallel.forks")
+  .map(String::toInt)
 val isMasterBranch = providers.environmentVariable("CI_COMMIT_BRANCH")
   .map { it == "master" }
   .orElse(false)
@@ -55,18 +60,22 @@ tasks.withType<Test>().configureEach {
   useJUnitPlatform()
 
   // Disable all tests if skipTests property was specified
-  onlyIf("skipTests are undefined or false") { !skipTestsProvider.isPresent }
+  val skipTests = skipTestsProvider.isPresent
+  onlyIf("skipTests are undefined or false") { !skipTests }
 
   // Keep running tests on master even with the S3 build cache to keep
   // steady flaky-tests signals. Successful results still populate the cache.
-  outputs.upToDateWhen { task ->
-    val reason = when {
-      isMasterBranch.get() -> "CI_COMMIT_BRANCH=master"
-      rerunTestsProvider.isPresent -> "$rerunTestsProperty is set"
-      else -> return@upToDateWhen true
+  val rerunReason = when {
+    isMasterBranch.get() -> "CI_COMMIT_BRANCH=master"
+    rerunAllTestsProvider.isPresent -> "rerun.tests is set"
+    rerunTestsProvider.isPresent -> "$rerunTestsProperty is set"
+    else -> null
+  }
+  if (rerunReason != null) {
+    outputs.upToDateWhen { task ->
+      task.logger.info("Disabling output reuse for {}: {}", task.path, rerunReason)
+      false
     }
-    task.logger.info("Disabling output reuse for {}: {}", task.path, reason)
-    false
   }
 
   // Trick to avoid on CI: "Couldn't flush user prefs: java.util.prefs.BackingStoreException: Couldn't get file lock."
@@ -82,9 +91,14 @@ tasks.withType<Test>().configureEach {
     exclude(GeneratedGroovyClosureSpec())
     setIncludes(listOf("**/*ForkedTest*"))
     forkEvery = 1
+    forkedTestMaxParallelForks.orNull?.let { maxParallelForks = it }
+    pluginManager.withPlugin("dd-trace-java.testcontainers") {
+      testcontainersMaxParallelForks.orNull?.let { maxParallelForks = it }
+    }
     // Limit the number of concurrent forked tests
     usesService(forkedTestLimit)
-    onlyIf("skipForkedTests are undefined or false") { !skipForkedTestsProvider.isPresent }
+    val skipForkedTests = skipForkedTestsProvider.isPresent
+    onlyIf("skipForkedTests are undefined or false") { !skipForkedTests }
   } else {
     exclude("**/*ForkedTest*")
     // Gradle fails a test task that discovers no tests, which catches misconfigured tasks.
