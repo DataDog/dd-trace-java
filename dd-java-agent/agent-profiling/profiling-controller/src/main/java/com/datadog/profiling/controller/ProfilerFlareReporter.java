@@ -4,6 +4,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.config.ProfilingConfig;
 import datadog.trace.api.flare.TracerFlare;
 import datadog.trace.api.profiling.DatadogProfilerConfig;
+import datadog.trace.api.profiling.JfrProfilerConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +18,7 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
   private static final ProfilerFlareReporter INSTANCE = new ProfilerFlareReporter();
   private volatile datadog.trace.api.profiling.ProfilingConfig profiling;
   private volatile DatadogProfilerConfig ddprof;
+  private volatile JfrProfilerConfig jfr;
   private volatile Exception profilerInitializationException;
 
   /**
@@ -24,11 +26,15 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
    *
    * @param profiling the profiler settings to report
    * @param ddprof the Datadog profiler settings to report
+   * @param jfr the JFR profiler settings to report
    */
   public static void register(
-      datadog.trace.api.profiling.ProfilingConfig profiling, DatadogProfilerConfig ddprof) {
+      datadog.trace.api.profiling.ProfilingConfig profiling,
+      DatadogProfilerConfig ddprof,
+      JfrProfilerConfig jfr) {
     INSTANCE.profiling = profiling;
     INSTANCE.ddprof = ddprof;
+    INSTANCE.jfr = jfr;
     TracerFlare.addReporter(INSTANCE);
   }
 
@@ -62,10 +68,10 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     sb.append("Profiler Configuration\n");
     sb.append("======================\n\n");
 
-    ConfigProvider configProvider = ConfigProvider.getInstance();
     Config config = Config.get();
     datadog.trace.api.profiling.ProfilingConfig profiling = this.profiling;
     DatadogProfilerConfig ddprof = this.ddprof;
+    JfrProfilerConfig jfr = this.jfr;
 
     sb.append("=== Profiler Initialization Status ===\n");
     if (profilerInitializationException == null) {
@@ -95,17 +101,11 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
         "Start Force First",
         profiling.startForceFirst(),
         ProfilingConfig.PROFILING_START_FORCE_FIRST_DEFAULT);
-    appendConfig(
-        sb,
-        "Ultra Minimal",
-        configProvider.getString(ProfilingConfig.PROFILING_ULTRA_MINIMAL),
-        null);
+    appendConfig(sb, "Ultra Minimal", profiling.ultraMinimal(), false);
     appendConfig(
         sb,
         "Detailed Debug Logging",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_DETAILED_DEBUG_LOGGING,
-            ProfilingConfig.PROFILING_DETAILED_DEBUG_LOGGING_DEFAULT),
+        profiling.detailedDebugLogging(),
         ProfilingConfig.PROFILING_DETAILED_DEBUG_LOGGING_DEFAULT);
 
     sb.append("\n=== Upload Settings ===\n");
@@ -144,8 +144,7 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
 
     sb.append("\n=== Allocation Profiling ===\n");
     boolean allocDefault = ProfilingSupport.isObjectAllocationSampleAvailable();
-    boolean allocEnabled =
-        configProvider.getBoolean(ProfilingConfig.PROFILING_ALLOCATION_ENABLED, allocDefault);
+    boolean allocEnabled = profiling.allocationEnabled(allocDefault);
     sb.append("Allocation Profiling Enabled: ")
         .append(allocEnabled)
         .append(" (default: dynamic based on JVM)\n");
@@ -162,34 +161,24 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
 
     sb.append("\n=== Heap Profiling ===\n");
     boolean heapDefault = ProfilingSupport.isLiveHeapProfilingSafe();
-    appendConfig(
-        sb,
-        "Heap Profiling Enabled",
-        configProvider.getBoolean(ProfilingConfig.PROFILING_HEAP_ENABLED, heapDefault),
-        heapDefault);
+    appendConfig(sb, "Heap Profiling Enabled", profiling.heapEnabled(heapDefault), heapDefault);
     appendConfig(sb, "DDProf Live Heap Enabled", ddprof.liveHeapEnabled(false), null);
     appendConfig(
         sb, "JFR OldObjectSample Available", ProfilingSupport.isOldObjectSampleAvailable(), false);
     appendConfig(
         sb,
         "Heap Histogram Enabled",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_HEAP_HISTOGRAM_ENABLED,
-            ProfilingConfig.PROFILING_HEAP_HISTOGRAM_ENABLED_DEFAULT),
+        jfr.heapHistogramEnabled(),
         ProfilingConfig.PROFILING_HEAP_HISTOGRAM_ENABLED_DEFAULT);
     appendConfig(
         sb,
         "Heap Histogram Mode",
-        configProvider.getString(
-            ProfilingConfig.PROFILING_HEAP_HISTOGRAM_MODE,
-            ProfilingConfig.PROFILING_HEAP_HISTOGRAM_MODE_DEFAULT),
+        jfr.heapHistogramMode(),
         ProfilingConfig.PROFILING_HEAP_HISTOGRAM_MODE_DEFAULT);
     appendConfig(
         sb,
         "Heap Track Generations",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_HEAP_TRACK_GENERATIONS,
-            ProfilingConfig.PROFILING_HEAP_TRACK_GENERATIONS_DEFAULT),
+        ddprof.trackGenerations(),
         ProfilingConfig.PROFILING_HEAP_TRACK_GENERATIONS_DEFAULT);
 
     sb.append("\n=== Exception Profiling ===\n");
@@ -231,33 +220,17 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     appendConfig(
         sb,
         "JFR Repository Base",
-        configProvider.getString(
-            ProfilingConfig.PROFILING_JFR_REPOSITORY_BASE,
-            ProfilingConfig.PROFILING_JFR_REPOSITORY_BASE_DEFAULT),
+        jfr.repositoryBase(),
         ProfilingConfig.PROFILING_JFR_REPOSITORY_BASE_DEFAULT);
     appendConfig(
         sb,
         "JFR Repository Max Size",
-        configProvider.getInteger(
-            ProfilingConfig.PROFILING_JFR_REPOSITORY_MAXSIZE,
-            ProfilingConfig.PROFILING_JFR_REPOSITORY_MAXSIZE_DEFAULT),
+        jfr.repositoryMaxSize(),
         ProfilingConfig.PROFILING_JFR_REPOSITORY_MAXSIZE_DEFAULT,
         " bytes");
-    appendConfig(
-        sb,
-        "Debug JFR Disabled",
-        configProvider.getString(ProfilingConfig.PROFILING_DEBUG_JFR_DISABLED),
-        null);
-    appendConfig(
-        sb,
-        "Disabled Events",
-        configProvider.getString(ProfilingConfig.PROFILING_DISABLED_EVENTS),
-        null);
-    appendConfig(
-        sb,
-        "Enabled Events",
-        configProvider.getString(ProfilingConfig.PROFILING_ENABLED_EVENTS),
-        null);
+    appendConfig(sb, "Debug JFR Disabled", jfr.disabled(), false);
+    appendConfig(sb, "Disabled Events", jfr.disabledEvents(), null);
+    appendConfig(sb, "Enabled Events", jfr.enabledEvents(), null);
 
     sb.append("\n=== DDProf Settings ===\n");
     appendConfig(sb, "DDProf Enabled", config.isDatadogProfilerEnabled(), false);
@@ -278,11 +251,7 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
         "DDProf Line Numbers",
         ddprof.lineNumbers(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_LINE_NUMBERS_DEFAULT);
-    appendConfig(
-        sb,
-        "DDProf Stack Depth",
-        configProvider.getString(ProfilingConfig.PROFILING_DATADOG_PROFILER_STACKDEPTH),
-        null);
+    appendConfig(sb, "DDProf Stack Depth", ddprof.configuredStackDepth(), null);
     appendConfig(
         sb,
         "DDProf C-Stack",
@@ -330,11 +299,7 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
         ddprof.jmethodIdOptimEnabled(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED_DEFAULT);
     sb.append("\n=== DDProf Allocation Profiling ===\n");
-    appendConfig(
-        sb,
-        "DDProf Alloc Enabled",
-        configProvider.getBoolean(ProfilingConfig.PROFILING_DATADOG_PROFILER_ALLOC_ENABLED, false),
-        false);
+    appendConfig(sb, "DDProf Alloc Enabled", ddprof.configuredAllocationEnabled(), false);
     appendConfig(
         sb,
         "DDProf Alloc Interval",
@@ -371,22 +336,17 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     appendConfig(sb, "DDProf Scheduling Event Interval", ddprof.schedulingEventInterval(), null);
 
     sb.append("\n=== Context & Timeline Settings ===\n");
-    appendConfig(
-        sb,
-        "Context Attributes",
-        configProvider.getString(ProfilingConfig.PROFILING_CONTEXT_ATTRIBUTES),
-        null);
+    appendConfig(sb, "Context Attributes", profiling.contextAttributes(), null);
     appendConfig(
         sb,
         "Context Attributes Span Name Enabled",
-        configProvider.getString(ProfilingConfig.PROFILING_CONTEXT_ATTRIBUTES_SPAN_NAME_ENABLED),
-        null);
+        profiling.spanNameContextAttributeEnabled(),
+        true);
     appendConfig(
         sb,
         "Context Attributes Resource Name Enabled",
-        configProvider.getString(
-            ProfilingConfig.PROFILING_CONTEXT_ATTRIBUTES_RESOURCE_NAME_ENABLED),
-        null);
+        profiling.resourceNameContextAttributeEnabled(),
+        false);
     appendConfig(
         sb,
         "Timeline Events Enabled",
@@ -397,16 +357,12 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     appendConfig(
         sb,
         "Queueing Time Enabled",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_QUEUEING_TIME_ENABLED,
-            ProfilingConfig.PROFILING_QUEUEING_TIME_ENABLED_DEFAULT),
+        profiling.queueingTimeEnabled(),
         ProfilingConfig.PROFILING_QUEUEING_TIME_ENABLED_DEFAULT);
     appendConfig(
         sb,
         "Queueing Time Threshold",
-        configProvider.getLong(
-            ProfilingConfig.PROFILING_QUEUEING_TIME_THRESHOLD_MILLIS,
-            ProfilingConfig.PROFILING_QUEUEING_TIME_THRESHOLD_MILLIS_DEFAULT),
+        profiling.queueingTimeThresholdMillis(),
         ProfilingConfig.PROFILING_QUEUEING_TIME_THRESHOLD_MILLIS_DEFAULT,
         " ms");
 
@@ -414,56 +370,35 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     appendConfig(
         sb,
         "SMAP Collection Enabled",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_SMAP_COLLECTION_ENABLED,
-            ProfilingConfig.PROFILING_SMAP_COLLECTION_ENABLED_DEFAULT),
+        jfr.smapCollectionEnabled(),
         ProfilingConfig.PROFILING_SMAP_COLLECTION_ENABLED_DEFAULT);
     appendConfig(
         sb,
         "SMAP Aggregation Enabled",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_SMAP_AGGREGATION_ENABLED,
-            ProfilingConfig.PROFILING_SMAP_AGGREGATION_ENABLED_DEFAULT),
+        jfr.smapAggregationEnabled(),
         ProfilingConfig.PROFILING_SMAP_AGGREGATION_ENABLED_DEFAULT);
 
     sb.append("\n=== Miscellaneous Settings ===\n");
     appendConfig(
         sb,
         "Stack Depth",
-        configProvider.getInteger(
-            ProfilingConfig.PROFILING_STACKDEPTH, ProfilingConfig.PROFILING_STACKDEPTH_DEFAULT),
+        ProfilerSettingsSupport.getRequestedStackDepth(ConfigProvider.getInstance()),
         ProfilingConfig.PROFILING_STACKDEPTH_DEFAULT);
     appendConfig(
         sb,
         "Auxiliary Profiler",
-        configProvider.getString(
-            ProfilingConfig.PROFILING_AUXILIARY_TYPE,
-            ProfilingConfig.PROFILING_AUXILIARY_TYPE_DEFAULT),
+        profiling.auxiliaryType(ProfilingConfig.PROFILING_AUXILIARY_TYPE_DEFAULT),
         ProfilingConfig.PROFILING_AUXILIARY_TYPE_DEFAULT);
     appendConfig(sb, "Exclude Agent Threads", profiling.excludeAgentThreads(), false);
-    appendConfig(
-        sb,
-        "Hotspots Enabled",
-        configProvider.getBoolean(ProfilingConfig.PROFILING_HOTSPOTS_ENABLED, false),
-        false);
+    appendConfig(sb, "Hotspots Enabled", profiling.hotspotsEnabled(), false);
     appendConfig(
         sb,
         "Endpoint Collection Enabled",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_ENDPOINT_COLLECTION_ENABLED,
-            ProfilingConfig.PROFILING_ENDPOINT_COLLECTION_ENABLED_DEFAULT),
+        profiling.endpointCollectionEnabled(),
         ProfilingConfig.PROFILING_ENDPOINT_COLLECTION_ENABLED_DEFAULT);
     appendConfig(
-        sb,
-        "Temp Directory",
-        configProvider.getString(
-            ProfilingConfig.PROFILING_TEMP_DIR, ProfilingConfig.PROFILING_TEMP_DIR_DEFAULT),
-        ProfilingConfig.PROFILING_TEMP_DIR_DEFAULT);
-    appendConfig(
-        sb,
-        "Debug Dump Path",
-        configProvider.getString(ProfilingConfig.PROFILING_DEBUG_DUMP_PATH),
-        null);
+        sb, "Temp Directory", profiling.tempDir(), ProfilingConfig.PROFILING_TEMP_DIR_DEFAULT);
+    appendConfig(sb, "Debug Dump Path", profiling.debugDumpPath(), null);
 
     sb.append("Profiling Tags: ");
     Map<String, String> tags = config.getMergedProfilingTags();

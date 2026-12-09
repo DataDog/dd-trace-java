@@ -3,6 +3,7 @@ package com.datadog.profiling.remoteconfig;
 import static com.datadog.profiling.remoteconfig.RemoteConfiguration.Feature.CPU_TIME;
 import static com.datadog.profiling.remoteconfig.RemoteConfiguration.Feature.WALL_TIME;
 import static com.datadog.profiling.remoteconfig.TestConfigKey.configKey;
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -22,13 +23,14 @@ import static org.mockito.Mockito.when;
 
 import com.datadog.profiling.remoteconfig.RemoteConfigurationStack.Entry;
 import datadog.communication.ddagent.SharedCommunicationObjects;
+import datadog.config.test.TestConfigs;
 import datadog.remoteconfig.ConfigurationPoller;
 import datadog.remoteconfig.PollingRateHinter;
 import datadog.remoteconfig.Product;
 import datadog.remoteconfig.state.ConfigKey;
 import datadog.remoteconfig.state.ProductListener;
 import datadog.trace.api.Config;
-import datadog.trace.api.profiling.ProfilingEnablement;
+import datadog.trace.api.profiling.ProfilingConfig;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -62,17 +64,17 @@ class ProfilingConfigPollerTest {
   }
 
   @TableTest({
-    "Scenario | Enablement | Expected",
-    "armed    | ARMED      | true    ",
-    "auto     | AUTO       | false   ",
-    "enabled  | ENABLED    | false   ",
-    "injected | INJECTED   | false   ",
-    "disabled | DISABLED   | false   "
+    "Scenario | Enabled | Expected",
+    "armed    | armed   | true    ",
+    "auto     | auto    | false   ",
+    "enabled  | true    | false   ",
+    "disabled | false   | false   "
   })
-  void enabledOnlyForArmedEnablement(ProfilingEnablement enablement, boolean expected) {
-    when(config.getProfilingEnablement()).thenReturn(enablement);
+  void enabledOnlyForArmedEnablement(String enabled, boolean expected) {
+    ProfilingConfig profiling =
+        TestConfigs.create(PROFILING_CONFIG_DESC, "DD_PROFILING_ENABLED", enabled);
 
-    assertEquals(expected, ProfilingConfigPoller.isEnabled(config));
+    assertEquals(expected, ProfilingConfigPoller.isEnabled(profiling));
   }
 
   @Test

@@ -1,6 +1,7 @@
 package com.datadog.profiling.ddprof;
 
 import static com.datadog.profiling.ddprof.DdprofTestConfigs.ddprof;
+import static com.datadog.profiling.ddprof.DdprofTestConfigs.profiling;
 import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -54,7 +55,8 @@ class DatadogProfilerTest {
     assertDoesNotThrow(
         () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
     DatadogProfiler profiler =
-        DatadogProfiler.newInstance(ddprof(new Properties()), ConfigProvider.getInstance());
+        DatadogProfiler.newInstance(
+            profiling(new Properties()), ddprof(new Properties()), ConfigProvider.getInstance());
     assertFalse(profiler.enabledModes().isEmpty());
 
     if (profiler.isActive()) {
@@ -218,7 +220,8 @@ class DatadogProfilerTest {
         () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
 
     DatadogProfiler profiler =
-        DatadogProfiler.newInstance(ddprof(new Properties()), ConfigProvider.getInstance());
+        DatadogProfiler.newInstance(
+            profiling(new Properties()), ddprof(new Properties()), ConfigProvider.getInstance());
     assertFalse(profiler.enabledModes().contains(ProfilingMode.NATIVEMEM));
 
     assertFalse(startCmd(profiler).contains(",nativemem="));
@@ -244,7 +247,8 @@ class DatadogProfilerTest {
         () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
 
     DatadogProfiler profiler =
-        DatadogProfiler.newInstance(ddprof(new Properties()), ConfigProvider.getInstance());
+        DatadogProfiler.newInstance(
+            profiling(new Properties()), ddprof(new Properties()), ConfigProvider.getInstance());
     assertFalse(profiler.enabledModes().contains(ProfilingMode.NATIVESOCKET));
 
     assertFalse(startCmd(profiler).contains(",natsock"));
@@ -746,11 +750,13 @@ class DatadogProfilerTest {
   }
 
   private static DatadogProfiler newProfiler(Properties props) {
-    return DatadogProfiler.newInstance(ddprof(props), ConfigProvider.withPropertiesOverride(props));
+    return DatadogProfiler.newInstance(
+        profiling(props), ddprof(props), ConfigProvider.withPropertiesOverride(props));
   }
 
   private static void reconfigure(DatadogProfiler profiler, Properties props) {
-    profiler.reconfigure(ddprof(props), ConfigProvider.withPropertiesOverride(props), emptyMap());
+    profiler.reconfigure(
+        profiling(props), ddprof(props), ConfigProvider.withPropertiesOverride(props), emptyMap());
   }
 
   private static Properties props(boolean cpu, boolean wall, boolean alloc, boolean memleak) {

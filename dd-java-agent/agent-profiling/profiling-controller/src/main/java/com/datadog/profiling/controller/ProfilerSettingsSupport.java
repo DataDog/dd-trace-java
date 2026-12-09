@@ -127,41 +127,44 @@ public abstract class ProfilerSettingsSupport {
     uploadTimeout = profiling.uploadTimeout();
     uploadCompression = profiling.uploadCompression();
     allocationProfilingEnabled =
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_ALLOCATION_ENABLED,
-            ProfilingSupport.isObjectAllocationSampleAvailable());
-    heapProfilingEnabled =
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_HEAP_ENABLED, ProfilingSupport.isLiveHeapProfilingSafe());
+        profiling.allocationEnabled(ProfilingSupport.isObjectAllocationSampleAvailable());
+    heapProfilingEnabled = profiling.heapEnabled(ProfilingSupport.isLiveHeapProfilingSafe());
     startForceFirst = profiling.configuredStartForceFirst();
     templateOverride = profiling.templateOverrideFile();
     exceptionSampleLimit = profiling.exceptionSampleLimit();
     exceptionHistogramTopItems = profiling.exceptionHistogramTopItems();
     exceptionHistogramMaxSize = profiling.exceptionHistogramMaxCollectionSize();
-    hotspotsEnabled = configProvider.getBoolean(ProfilingConfig.PROFILING_HOTSPOTS_ENABLED, false);
-    endpointsEnabled =
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_ENDPOINT_COLLECTION_ENABLED,
-            ProfilingConfig.PROFILING_ENDPOINT_COLLECTION_ENABLED_DEFAULT);
-    auxiliaryProfiler =
-        configProvider.getString(
-            ProfilingConfig.PROFILING_AUXILIARY_TYPE, getDefaultAuxiliaryProfiler());
+    hotspotsEnabled = profiling.hotspotsEnabled();
+    endpointsEnabled = profiling.endpointCollectionEnabled();
+    auxiliaryProfiler = profiling.auxiliaryType(getDefaultAuxiliaryProfiler());
     perfEventsParanoid = readPerfEventsParanoidSetting();
     hasNativeStacks = !"no".equalsIgnoreCase(ddprof.cstack());
-    requestedStackDepth =
-        configProvider.getInteger(
-            ProfilingConfig.PROFILING_STACKDEPTH, ProfilingConfig.PROFILING_STACKDEPTH_DEFAULT);
+    requestedStackDepth = getRequestedStackDepth(configProvider);
     jfrStackDepth = getStackDepth();
 
     seLinuxStatus = getSELinuxStatus();
     this.ddprofUnavailableReason = ddprofUnavailableReason;
     this.hasJfrStackDepthApplied = hasJfrStackDepthApplied;
 
+    // TODO(CFG-23) Read the injection settings from a config group once they have one
     serviceInjection = getServiceInjection(configProvider);
     serviceInstrumentationType =
         // usually set via DD_INSTRUMENTATION_INSTALL_TYPE env var
         configProvider.getString("instrumentation.install.type");
     this.profilerActivationSetting = getProfilerActivation(profiling, configProvider);
+  }
+
+  /**
+   * Returns the stack depth requested for the JFR profiler.
+   *
+   * @param configProvider the provider of the settings that are not in config groups yet
+   * @return the stack depth
+   */
+  // TODO(CFG-5) Read the stack depth from ProfilingConfig once the registry declares
+  // DD_PROFILING_STACKDEPTH as an int rather than a boolean
+  public static int getRequestedStackDepth(ConfigProvider configProvider) {
+    return configProvider.getInteger(
+        ProfilingConfig.PROFILING_STACKDEPTH, ProfilingConfig.PROFILING_STACKDEPTH_DEFAULT);
   }
 
   private static int getStackDepth() {

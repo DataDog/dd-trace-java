@@ -12,4 +12,5 @@ dependencies {
   testImplementation libs.bundles.junit5
   testImplementation libs.bundles.mockito
   testImplementation libs.tabletest
+  testImplementation testFixtures(project(':components:config'))
 }

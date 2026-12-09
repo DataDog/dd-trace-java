@@ -18,6 +18,7 @@ package com.datadog.profiling.uploader;
 import static com.datadog.profiling.uploader.ProfileUploader.SERVELESS_TAG;
 import static com.datadog.profiling.uploader.ProfileUploader.V4_PROFILE_END_PARAM;
 import static com.datadog.profiling.uploader.ProfileUploader.V4_PROFILE_START_PARAM;
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -40,16 +41,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.io.ByteStreams;
 import datadog.common.version.VersionInfo;
+import datadog.config.test.TestConfigs;
 import datadog.environment.JavaVirtualMachine;
 import datadog.logging.IOLogger;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTags;
 import datadog.trace.api.ProcessTags;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.ProfilingSnapshot;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.api.profiling.RecordingInputStream;
 import datadog.trace.api.profiling.RecordingType;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.test.util.ControllableEnvironmentVariables;
 import datadog.trace.util.PidHelper;
 import delight.fileupload.FileUpload;
@@ -149,11 +151,12 @@ public class ProfileUploaderTest {
   private final Duration FOREVER_REQUEST_TIMEOUT = Duration.ofSeconds(1000);
 
   @Mock private Config config;
-  @Mock private ConfigProvider configProvider;
   @Mock private IOLogger ioLogger;
 
   private final MockWebServer server = new MockWebServer();
   private HttpUrl url;
+
+  private final Map<String, String> profilingSettings = new HashMap<>();
 
   private ProfileUploader uploader;
 
@@ -167,14 +170,20 @@ public class ProfileUploaderTest {
     url = server.url(URL_PATH);
 
     when(config.getFinalProfilingUrl()).thenReturn(server.url(URL_PATH).toString());
-    when(config.isProfilingAgentless()).thenReturn(false);
+    this.profilingSettings.put("DD_PROFILING_AGENTLESS", "false");
     when(config.getMergedProfilingTags()).thenReturn(TAGS);
-    when(config.getProfilingUploadTimeout()).thenReturn((int) REQUEST_TIMEOUT.getSeconds());
-    when(config.isProfilingUploadSummaryOn413Enabled()).thenReturn(true);
+    this.profilingSettings.put(
+        "DD_PROFILING_UPLOAD_TIMEOUT", String.valueOf((int) REQUEST_TIMEOUT.getSeconds()));
+    this.profilingSettings.put("DD_PROFILING_UPLOAD_SUMMARY_ON_413", "true");
 
     uploader =
-        new ProfileUploader(
-            config, configProvider, ioLogger, (int) TERMINATION_TIMEOUT.getSeconds());
+        new ProfileUploader(config, profiling(), ioLogger, (int) TERMINATION_TIMEOUT.getSeconds());
+  }
+
+  private ProfilingConfig profiling() {
+    TestConfigs.Builder builder = TestConfigs.builder();
+    this.profilingSettings.forEach(builder::set);
+    return builder.build().load(PROFILING_CONFIG_DESC);
   }
 
   @AfterEach
@@ -191,10 +200,10 @@ public class ProfileUploaderTest {
   @EnumSource(ProfilingSnapshot.Kind.class)
   public void testHappyPath(ProfilingSnapshot.Kind kind) throws Exception {
     // Given
-    when(config.getProfilingUploadTimeout()).thenReturn(500000);
+    this.profilingSettings.put("DD_PROFILING_UPLOAD_TIMEOUT", String.valueOf(500000));
 
     // When
-    uploader = new ProfileUploader(config, configProvider);
+    uploader = new ProfileUploader(config, profiling());
     server.enqueue(new MockResponse().setResponseCode(200));
     uploadAndWait(RECORDING_TYPE, mockRecordingData(true, kind));
     final RecordedRequest recordedRequest = server.takeRequest(5, TimeUnit.SECONDS);
@@ -243,10 +252,10 @@ public class ProfileUploaderTest {
   @EnumSource(ProfilingSnapshot.Kind.class)
   public void testHappyPathSync(ProfilingSnapshot.Kind kind) throws Exception {
     // Given
-    when(config.getProfilingUploadTimeout()).thenReturn(500000);
+    this.profilingSettings.put("DD_PROFILING_UPLOAD_TIMEOUT", String.valueOf(500000));
 
     // When
-    uploader = new ProfileUploader(config, configProvider);
+    uploader = new ProfileUploader(config, profiling());
     server.enqueue(new MockResponse().setResponseCode(200));
     // upload synchronously
     uploader.upload(RECORDING_TYPE, mockRecordingData(true, kind), true);
@@ -295,9 +304,9 @@ public class ProfileUploaderTest {
   @Test
   public void testZippedInput() throws Exception {
     when(config.getApiKey()).thenReturn(null);
-    when(config.getProfilingUploadCompression()).thenReturn("on");
-    when(config.getProfilingUploadTimeout()).thenReturn(500000);
-    uploader = new ProfileUploader(config, configProvider);
+    this.profilingSettings.put("DD_PROFILING_DEBUG_UPLOAD_COMPRESSION", "on");
+    this.profilingSettings.put("DD_PROFILING_UPLOAD_TIMEOUT", String.valueOf(500000));
+    uploader = new ProfileUploader(config, profiling());
 
     server.enqueue(new MockResponse().setResponseCode(200));
 
@@ -331,9 +340,10 @@ public class ProfileUploaderTest {
   @ValueSource(strings = {"on", "lz4", "gzip", "zstd", "off", "invalid"})
   public void testCompression(final String compression) throws Exception {
     when(config.getApiKey()).thenReturn(null);
-    when(config.getProfilingUploadCompression()).thenReturn(compression);
-    when(config.getProfilingUploadTimeout()).thenReturn(500000);
-    uploader = new ProfileUploader(config, configProvider);
+    this.profilingSettings.put(
+        "DD_PROFILING_DEBUG_UPLOAD_COMPRESSION", String.valueOf(compression));
+    this.profilingSettings.put("DD_PROFILING_UPLOAD_TIMEOUT", String.valueOf(500000));
+    uploader = new ProfileUploader(config, profiling());
 
     server.enqueue(new MockResponse().setResponseCode(200));
 
@@ -376,8 +386,7 @@ public class ProfileUploaderTest {
   @Test
   public void testRequestWithContainerId() throws Exception {
     uploader =
-        new ProfileUploader(
-            config, configProvider, ioLogger, (int) TERMINATION_TIMEOUT.getSeconds());
+        new ProfileUploader(config, profiling(), ioLogger, (int) TERMINATION_TIMEOUT.getSeconds());
 
     server.enqueue(new MockResponse().setResponseCode(200));
     uploadAndWait(RECORDING_TYPE, mockRecordingData());
@@ -390,7 +399,7 @@ public class ProfileUploaderTest {
   public void testAgentRequestWithApiKey() throws Exception {
     when(config.getApiKey()).thenReturn(API_KEY_VALUE);
 
-    uploader = new ProfileUploader(config, configProvider);
+    uploader = new ProfileUploader(config, profiling());
     server.enqueue(new MockResponse().setResponseCode(200));
     uploadAndWait(RECORDING_TYPE, mockRecordingData());
 
@@ -402,9 +411,9 @@ public class ProfileUploaderTest {
   @Test
   public void testAgentlessRequest() throws Exception {
     when(config.getApiKey()).thenReturn(API_KEY_VALUE);
-    when(config.isProfilingAgentless()).thenReturn(true);
+    this.profilingSettings.put("DD_PROFILING_AGENTLESS", "true");
 
-    uploader = new ProfileUploader(config, configProvider);
+    uploader = new ProfileUploader(config, profiling());
     server.enqueue(new MockResponse().setResponseCode(200));
     uploadAndWait(RECORDING_TYPE, mockRecordingData());
 
@@ -418,7 +427,7 @@ public class ProfileUploaderTest {
     // test added to get the coverage checks to pass since we log conditionally in this case
     when(config.getApiKey()).thenReturn(null);
 
-    uploader = new ProfileUploader(config, configProvider);
+    uploader = new ProfileUploader(config, profiling());
     server.enqueue(new MockResponse().setResponseCode(404));
     uploadAndWait(RECORDING_TYPE, mockRecordingData());
 
@@ -432,9 +441,9 @@ public class ProfileUploaderTest {
   public void test404Agentless() throws Exception {
     // test added to get the coverage checks to pass since we log conditionally in this case
     when(config.getApiKey()).thenReturn(API_KEY_VALUE);
-    when(config.isProfilingAgentless()).thenReturn(true);
+    this.profilingSettings.put("DD_PROFILING_AGENTLESS", "true");
 
-    uploader = new ProfileUploader(config, configProvider);
+    uploader = new ProfileUploader(config, profiling());
     server.enqueue(new MockResponse().setResponseCode(404));
     uploadAndWait(RECORDING_TYPE, mockRecordingData());
 
@@ -449,12 +458,12 @@ public class ProfileUploaderTest {
     final String backendUrl = "http://intake.profiling.datadoghq.com:1234" + URL_PATH;
     when(config.getFinalProfilingUrl())
         .thenReturn("http://intake.profiling.datadoghq.com:1234" + URL_PATH);
-    when(config.getProfilingProxyHost()).thenReturn(server.url("").host());
-    when(config.getProfilingProxyPort()).thenReturn(server.url("").port());
-    when(config.getProfilingProxyUsername()).thenReturn("username");
-    when(config.getProfilingProxyPassword()).thenReturn("password");
+    this.profilingSettings.put("DD_PROFILING_PROXY_HOST", String.valueOf(server.url("").host()));
+    this.profilingSettings.put("DD_PROFILING_PROXY_PORT", String.valueOf(server.url("").port()));
+    this.profilingSettings.put("DD_PROFILING_PROXY_USERNAME", "username");
+    this.profilingSettings.put("DD_PROFILING_PROXY_PASSWORD", "password");
 
-    uploader = new ProfileUploader(config, configProvider);
+    uploader = new ProfileUploader(config, profiling());
 
     server.enqueue(new MockResponse().setResponseCode(407).addHeader("Proxy-Authenticate: Basic"));
     server.enqueue(new MockResponse().setResponseCode(200));
@@ -483,11 +492,11 @@ public class ProfileUploaderTest {
     final String backendUrl = "http://intake.profiling.datadoghq.com:1234" + URL_PATH;
     when(config.getFinalProfilingUrl())
         .thenReturn("http://intake.profiling.datadoghq.com:1234" + URL_PATH);
-    when(config.getProfilingProxyHost()).thenReturn(server.url("").host());
-    when(config.getProfilingProxyPort()).thenReturn(server.url("").port());
-    when(config.getProfilingProxyUsername()).thenReturn("username");
+    this.profilingSettings.put("DD_PROFILING_PROXY_HOST", String.valueOf(server.url("").host()));
+    this.profilingSettings.put("DD_PROFILING_PROXY_PORT", String.valueOf(server.url("").port()));
+    this.profilingSettings.put("DD_PROFILING_PROXY_USERNAME", "username");
 
-    uploader = new ProfileUploader(config, configProvider);
+    uploader = new ProfileUploader(config, profiling());
 
     server.enqueue(new MockResponse().setResponseCode(407).addHeader("Proxy-Authenticate: Basic"));
     server.enqueue(new MockResponse().setResponseCode(200));
@@ -504,7 +513,7 @@ public class ProfileUploaderTest {
   void testOkHttpClientForcesCleartextConnspecWhenNotUsingTLS() {
     when(config.getFinalProfilingUrl()).thenReturn("http://example.com");
 
-    uploader = new ProfileUploader(config, configProvider);
+    uploader = new ProfileUploader(config, profiling());
 
     final List<ConnectionSpec> connectionSpecs = uploader.getClient().connectionSpecs();
     assertEquals(connectionSpecs.size(), 1);
@@ -515,7 +524,7 @@ public class ProfileUploaderTest {
   void testOkHttpClientUsesDefaultConnspecsOverTLS() {
     when(config.getFinalProfilingUrl()).thenReturn("https://example.com");
 
-    uploader = new ProfileUploader(config, configProvider);
+    uploader = new ProfileUploader(config, profiling());
 
     final List<ConnectionSpec> connectionSpecs = uploader.getClient().connectionSpecs();
     assertEquals(connectionSpecs.size(), 2);
@@ -765,8 +774,9 @@ public class ProfileUploaderTest {
   public void testTooManyRequests() throws Exception {
     // We need to make sure that initial requests that fill up the queue hang to the duration of the
     // test. So we specify insanely large timeout here.
-    when(config.getProfilingUploadTimeout()).thenReturn((int) FOREVER_REQUEST_TIMEOUT.getSeconds());
-    uploader = new ProfileUploader(config, configProvider);
+    this.profilingSettings.put(
+        "DD_PROFILING_UPLOAD_TIMEOUT", String.valueOf((int) FOREVER_REQUEST_TIMEOUT.getSeconds()));
+    uploader = new ProfileUploader(config, profiling());
 
     // We have to block all parallel requests to make sure queue is kept full
     for (int i = 0; i < ProfileUploader.MAX_RUNNING_REQUESTS; i++) {
@@ -833,8 +843,7 @@ public class ProfileUploaderTest {
     }
     ProcessTags.reset(config);
     uploader =
-        new ProfileUploader(
-            config, configProvider, ioLogger, (int) TERMINATION_TIMEOUT.getSeconds());
+        new ProfileUploader(config, profiling(), ioLogger, (int) TERMINATION_TIMEOUT.getSeconds());
 
     server.enqueue(new MockResponse().setResponseCode(200));
     uploadAndWait(RECORDING_TYPE, mockRecordingData());

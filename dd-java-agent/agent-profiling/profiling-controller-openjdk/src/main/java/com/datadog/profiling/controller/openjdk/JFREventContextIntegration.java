@@ -7,9 +7,7 @@ import com.datadog.profiling.utils.ExcludedVersions;
 import datadog.trace.api.EndpointTracker;
 import datadog.trace.api.Platform;
 import datadog.trace.api.Stateful;
-import datadog.trace.api.config.ProfilingConfig;
 import datadog.trace.api.profiling.Timing;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.ProfilerContext;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
@@ -27,17 +25,9 @@ public class JFREventContextIntegration implements ProfilingContextIntegration {
     // Note: Loading CheckpointEvent when JFRCheckpointer is loaded is important because it also
     // loads JFR classes - which may not be present on some JVMs
     EventType.getEventType(EndpointEvent.class);
-    isEndpointCollectionEnabled =
-        ConfigProvider.getInstance()
-            .getBoolean(
-                ProfilingConfig.PROFILING_ENDPOINT_COLLECTION_ENABLED,
-                ProfilingConfig.PROFILING_ENDPOINT_COLLECTION_ENABLED_DEFAULT);
+    isEndpointCollectionEnabled = profiling.endpointCollectionEnabled();
     isTimelineEventsEnabled = profiling.timelineEventsEnabled();
-    isQueueTimeEnabled =
-        ConfigProvider.getInstance()
-            .getBoolean(
-                ProfilingConfig.PROFILING_QUEUEING_TIME_ENABLED,
-                ProfilingConfig.PROFILING_QUEUEING_TIME_ENABLED_DEFAULT);
+    isQueueTimeEnabled = profiling.queueingTimeEnabled();
   }
 
   // native image process will enable context integration immediately - the value will get

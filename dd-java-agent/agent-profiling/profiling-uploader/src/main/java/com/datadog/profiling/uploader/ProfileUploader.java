@@ -32,9 +32,9 @@ import datadog.trace.api.ProcessTags;
 import datadog.trace.api.git.GitInfo;
 import datadog.trace.api.git.GitInfoProvider;
 import datadog.trace.api.internal.VisibleForTesting;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.api.profiling.RecordingType;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.util.AgentThreadFactory;
 import datadog.trace.util.PidHelper;
@@ -116,7 +116,6 @@ public final class ProfileUploader {
   static final String SERVELESS_TAG = "functionname";
 
   private final Config config;
-  private final ConfigProvider configProvider;
 
   private final ExecutorService okHttpExecutorService;
   private final OkHttpClient client;
@@ -131,24 +130,29 @@ public final class ProfileUploader {
 
   private final Duration uploadTimeout;
 
-  public ProfileUploader(final Config config, final ConfigProvider configProvider) {
-    this(config, configProvider, new IOLogger(log), TERMINATION_TIMEOUT_SEC);
+  /**
+   * Creates an uploader.
+   *
+   * @param config the tracer settings, for the intake URL and the tags
+   * @param profiling the profiler settings
+   */
+  public ProfileUploader(final Config config, final ProfilingConfig profiling) {
+    this(config, profiling, new IOLogger(log), TERMINATION_TIMEOUT_SEC);
   }
 
   @VisibleForTesting
   ProfileUploader(
       final Config config,
-      final ConfigProvider configProvider,
+      final ProfilingConfig profiling,
       final IOLogger ioLogger,
       final int terminationTimeout) {
     this.config = config;
-    this.configProvider = configProvider;
     this.ioLogger = ioLogger;
     this.terminationTimeout = terminationTimeout;
 
     url = HttpUrl.get(config.getFinalProfilingUrl());
-    agentless = config.isProfilingAgentless();
-    summaryOn413 = config.isProfilingUploadSummaryOn413Enabled();
+    agentless = profiling.agentless();
+    summaryOn413 = profiling.uploadSummaryOn413Enabled();
 
     log.debug("Started ProfileUploader with target url {}", url);
     /*
@@ -184,7 +188,7 @@ public final class ProfileUploader {
     jsonAdapter =
         new RecordingDataAdapter(
             quotes.matcher(String.join(",", tagsToList(tagsMap))).replaceAll(""));
-    uploadTimeout = Duration.ofSeconds(config.getProfilingUploadTimeout());
+    uploadTimeout = Duration.ofSeconds(profiling.uploadTimeout());
 
     // This is the same thing OkHttp Dispatcher is doing except thread naming and daemonization
     okHttpExecutorService =
@@ -203,13 +207,13 @@ public final class ProfileUploader {
             url,
             true,
             MAX_RUNNING_REQUESTS,
-            config.getProfilingProxyHost(),
-            config.getProfilingProxyPort(),
-            config.getProfilingProxyUsername(),
-            config.getProfilingProxyPassword(),
+            profiling.proxyHost(),
+            profiling.proxyPort(),
+            profiling.proxyUsername(),
+            profiling.proxyPassword(),
             uploadTimeout.toMillis());
 
-    compressionType = CompressionType.of(config.getProfilingUploadCompression());
+    compressionType = CompressionType.of(profiling.uploadCompression());
   }
 
   /**

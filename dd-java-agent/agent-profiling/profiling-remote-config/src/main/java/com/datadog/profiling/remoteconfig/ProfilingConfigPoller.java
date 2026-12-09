@@ -10,6 +10,7 @@ import datadog.remoteconfig.Product;
 import datadog.remoteconfig.state.ConfigKey;
 import datadog.remoteconfig.state.ProductListener;
 import datadog.trace.api.Config;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.ProfilingEnablement;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -32,9 +33,14 @@ public final class ProfilingConfigPoller {
     this.handler = handler;
   }
 
-  /** Profiling remote config is only active when profiling is enabled with {@code armed}. */
-  public static boolean isEnabled(Config config) {
-    return config.getProfilingEnablement() == ProfilingEnablement.ARMED;
+  /**
+   * Profiling remote config is only active when profiling is enabled with {@code armed}.
+   *
+   * @param profiling the profiler settings
+   * @return whether profiling remote config is active
+   */
+  public static boolean isEnabled(ProfilingConfig profiling) {
+    return profiling.enablement() == ProfilingEnablement.ARMED;
   }
 
   /**

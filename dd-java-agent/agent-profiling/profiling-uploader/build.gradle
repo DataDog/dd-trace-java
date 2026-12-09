@@ -62,4 +62,5 @@ dependencies {
   testImplementation libs.bundles.mockito
   testImplementation libs.jackson.databind
   testImplementation libs.okhttp3.mockwebserver
+  testImplementation testFixtures(project(':components:config'))
 }
