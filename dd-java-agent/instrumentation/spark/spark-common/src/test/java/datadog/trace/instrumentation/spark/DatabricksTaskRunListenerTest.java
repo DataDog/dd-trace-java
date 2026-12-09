@@ -33,7 +33,6 @@ import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.apache.spark.Resubmitted$;
 import org.apache.spark.SparkConf;
 import org.apache.spark.SparkContext;
 import org.apache.spark.Success$;
@@ -161,7 +160,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Case 3: idle boundary, heartbeat throttle, bus lag
+  // Case 3: idle boundary, heartbeat throttle
   // ---------------------------------------------------------------------------------------------
 
   @Test
@@ -209,53 +208,6 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     assertEquals(MILLISECONDS.toNanos(1_000), app.getDurationNano());
 
     listener.finishApplication(200_000, null, 0, null);
-  }
-
-  @Test
-  void busLagDelaysTheIdleClose() throws Exception {
-    TestListener listener = databricksListener(clock);
-    Properties props = taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID);
-    at(100_000);
-    listener.onJobStart(jobStart(1, 100_000, props));
-    // The job end event is delivered 40s after it happened.
-    at(141_000);
-    listener.onJobEnd(jobSucceeded(1, 101_000));
-    writer.waitForTraces(1);
-
-    // Without lag compensation the run would look 40s idle here.
-    listener.sweepIdleDatabricksTaskRuns(141_000);
-    listener.sweepIdleDatabricksTaskRuns(141_000 + TIMEOUT_MS - 1);
-    assertEquals(1, writer.size());
-    assertTrue(spans(allReportedSpans(), "spark.application").isEmpty());
-
-    listener.sweepIdleDatabricksTaskRuns(141_000 + TIMEOUT_MS);
-    writer.waitForTraces(2);
-    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
-    assertEquals("idle", app.getTag("_dd.spark.run_close_reason"));
-    assertEquals(MILLISECONDS.toNanos(100_000), app.getStartTime());
-    assertEquals(MILLISECONDS.toNanos(1_000), app.getDurationNano());
-
-    listener.finishApplication(300_000, null, 0, null);
-  }
-
-  @Test
-  void resubmittedTaskEndDoesNotDelayTheIdleClose() throws Exception {
-    TestListener listener = databricksListener(clock);
-    runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
-    writer.waitForTraces(1);
-    // After an executor loss, Spark resubmits a finished task with its original finish time
-    at(101_000 + TIMEOUT_MS);
-    TaskInfo info =
-        new TaskInfo(0L, 0, 0, 100_000, "exec-1", "host", TaskLocality.PROCESS_LOCAL(), false);
-    info.markFinished(TaskState.FINISHED(), 100_500);
-    listener.onTaskEnd(
-        new SparkListenerTaskEnd(
-            10, 0, "ResultTask", Resubmitted$.MODULE$, info, new TaskMetrics()));
-
-    DDSpan app = closeAndGetApplication(listener, 101_000, 1);
-    assertEquals("idle", app.getTag("_dd.spark.run_close_reason"));
-
-    listener.finishApplication(300_000, null, 0, null);
   }
 
   // ---------------------------------------------------------------------------------------------

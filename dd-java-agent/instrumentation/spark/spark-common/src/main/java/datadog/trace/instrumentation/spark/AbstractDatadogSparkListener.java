@@ -103,7 +103,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   private final String RUNTIME_TAGS_PREFIX = "spark.datadog.tags.";
   private static final String AGENT_OL_ENDPOINT = "openlineage/api/v1/lineage";
   private static final int OL_CIRCUIT_BREAKER_TIMEOUT_IN_SECONDS = 60;
-  private static final long BUS_LAG_MAX_AGE_MS = 60_000L;
   private static final long MIN_STALE_RUN_MS = 3_600_000L;
 
   /** Local properties that the Databricks ID getters and the streaming check read. */
@@ -193,10 +192,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   // Listener-bus thread only
   private long lastSweepMs;
-
-  // Written by the unsynchronized onTaskEnd and read by the synchronized sweep
-  private volatile long busLagMs;
-  private volatile long lastTimedEventWallMs;
 
   private volatile boolean applicationEnded = false;
 
@@ -691,7 +686,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     DatabricksTaskRun run = null;
     boolean lateToTaskRun = false;
     if (databricksTaskRunsEnabled) {
-      sampleBusLag(jobStart.time());
       if (batchKey == null) {
         DatabricksTaskRunKey key = resolveDatabricksTaskRunKey(props);
         if (key != null) {
@@ -773,7 +767,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   public synchronized void onJobEnd(SparkListenerJobEnd jobEnd) {
     DatabricksTaskRun run = jobToDatabricksTaskRun.remove(jobEnd.jobId());
     if (databricksTaskRunsEnabled) {
-      sampleBusLag(jobEnd.time());
       if (run != null) {
         run.touch(jobEnd.time());
       }
@@ -903,9 +896,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     }
 
     if (databricksTaskRunsEnabled) {
-      if (stageCompleted.stageInfo().completionTime().isDefined()) {
-        sampleBusLag(completionTimeMs);
-      }
       DatabricksTaskRun run = jobToDatabricksTaskRun.get(jobId);
       if (run != null) {
         run.touch(completionTimeMs);
@@ -960,11 +950,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   @Override
   public void onTaskEnd(SparkListenerTaskEnd taskEnd) {
-    // Failed task ends give no lag sample: a Resubmitted end reuses the original finish time
-    if (databricksTaskRunsEnabled && !(taskEnd.reason() instanceof TaskFailedReason)) {
-      sampleBusLag(taskEnd.taskInfo().finishTime());
-    }
-
     int stageId = taskEnd.stageId();
     int stageAttemptId = taskEnd.stageAttemptId();
     long stageSpanKey = stageSpanKey(stageId, stageAttemptId);
@@ -1132,13 +1117,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     return Math.min(10_000L, databricksTaskIdleTimeoutMs / 4);
   }
 
-  /** Records how far the listener bus runs behind wall time (bus thread only). */
-  private void sampleBusLag(long eventTimeMs) {
-    long now = timeSource.getCurrentTimeMillis();
-    busLagMs = Math.max(0, now - eventTimeMs);
-    lastTimedEventWallMs = now;
-  }
-
   /** Sweeps idle task runs at most once per sweep interval (bus thread only). */
   private void maybeSweep() {
     long now = timeSource.getCurrentTimeMillis();
@@ -1155,8 +1133,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     if (applicationEnded || databricksTaskRuns.isEmpty()) {
       return;
     }
-    long lag = wallNowMs - lastTimedEventWallMs <= BUS_LAG_MAX_AGE_MS ? busLagMs : 0;
-    long effectiveNow = wallNowMs - lag;
     long timeout = databricksTaskIdleTimeoutMs;
     long pendingSqlHoldMs = 4 * timeout;
     long staleAfter = Math.max(4 * timeout, MIN_STALE_RUN_MS);
@@ -1184,7 +1160,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     List<DatabricksTaskRun> idle = new ArrayList<>();
     List<DatabricksTaskRun> stale = new ArrayList<>();
     for (DatabricksTaskRun run : databricksTaskRuns.values()) {
-      long idleForMs = effectiveNow - run.lastActivityMs();
+      long idleForMs = wallNowMs - run.lastActivityMs();
       if (busy.contains(run)) {
         if (!withOpenStage.contains(run) && idleForMs >= staleAfter) {
           stale.add(run);
@@ -1335,7 +1311,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     }
 
     if (databricksTaskRunsEnabled) {
-      sampleBusLag(sqlEnd.time());
       if (run != null) {
         run.touch(sqlEnd.time());
       }
