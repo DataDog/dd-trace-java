@@ -1,10 +1,18 @@
+import static datadog.trace.agent.test.assertions.SpanMatcher.span;
+import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
+import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
+import static datadog.trace.api.DDSpanTypes.RPC;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.GRPC_STATUS_CODE;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.DDSpan;
 import example.GreeterGrpc;
@@ -29,6 +37,7 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -36,6 +45,45 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 class VertxGrpcClientLifecycleTest extends AbstractInstrumentationTest {
   private static final int TIMEOUT_SECONDS = 10;
+
+  @Test
+  void tracesGrpcCallWithoutAnHttpSpan() throws Exception {
+    GreeterGrpc.GreeterImplBase service =
+        new GreeterGrpc.GreeterImplBase() {
+          @Override
+          public void sayHello(
+              Helloworld.Request request, StreamObserver<Helloworld.Response> observer) {
+            observer.onNext(Helloworld.Response.getDefaultInstance());
+            observer.onCompleted();
+          }
+        };
+
+    try (VertxGrpcClientTestServer server = new VertxGrpcClientTestServer(service, Runnable::run)) {
+      AgentSpan parent = startSpan("test", "parent");
+      try (ContextScope ignored = activateSpan(parent)) {
+        ClientCall<Helloworld.Request, Helloworld.Response> call = newCall(server.getChannel());
+        assertEquals(
+            Status.Code.OK, sendUnaryRequest(call).get(TIMEOUT_SECONDS, SECONDS).getCode());
+      } finally {
+        parent.finish();
+      }
+
+      DDSpan client = assertClientSpan(Status.Code.OK, 2);
+      assertTraces(
+          trace(
+              SORT_BY_START_TIME,
+              span().root().operationName("parent"),
+              span().childOfPrevious().id(client.getSpanId()).type(RPC)),
+          trace(
+              SORT_BY_START_TIME,
+              span()
+                  .childOf(client.getSpanId())
+                  .traceId(client.getTraceId())
+                  .operationName(Pattern.compile("grpc\\.server"))
+                  .type(RPC),
+              span().childOfPrevious().operationName(Pattern.compile("grpc\\.message")).type(RPC)));
+    }
+  }
 
   @ParameterizedTest
   @EnumSource(
