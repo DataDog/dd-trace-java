@@ -19,11 +19,11 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 /**
- * The port concepts ({@code KnownTags.SERVER_PORT}, {@code PEER_SERVER_PORT}, {@code
- * PEER_CLIENT_PORT}): one id per meaning, each with fixed names, two of them sharing the Datadog
- * name {@code peer.port}. Instrumentation writes the id, which is never ambiguous. A write by the
- * shared name resolves with the span's kind, and before the kind is known stays a plain tag that
- * never duplicates a concept's name.
+ * The port concepts ({@code KnownTags.SERVER_PORT}, {@code NETWORK_DESTINATION_PORT}, {@code
+ * CLIENT_PORT}): one id per meaning, each with fixed names, two of them sharing the Datadog name
+ * {@code peer.port}. Instrumentation writes the id, which is never ambiguous. A write by the shared
+ * name resolves with the span's kind, and before the kind is known stays a plain tag that never
+ * duplicates a concept's name.
  */
 class DDSpanConceptTagTest extends DDCoreJavaSpecification {
   private CoreTracer tracer;
@@ -40,12 +40,12 @@ class DDSpanConceptTagTest extends DDCoreJavaSpecification {
 
   /** An id's name never depends on the span. */
   @TableTest({
-    "scenario                | kind     | concept          | name       ",
-    "remote server on client | client   | peer.server.port | peer.port  ",
-    "remote server, consumer | consumer | peer.server.port | peer.port  ",
-    "remote server, no kind  |          | peer.server.port | peer.port  ",
-    "own port on server      | server   | server.port      | server.port",
-    "remote client on server | server   | peer.client.port | peer.port  "
+    "scenario                | kind     | concept                  | name       ",
+    "remote server on client | client   | network.destination.port | peer.port  ",
+    "remote server, consumer | consumer | network.destination.port | peer.port  ",
+    "remote server, no kind  |          | network.destination.port | peer.port  ",
+    "own port on server      | server   | server.port              | server.port",
+    "remote client on server | server   | client.port              | peer.port  "
   })
   void aConceptWrittenByIdKeepsItsName(String kind, String concept, String name) {
     DDSpan span = start(kind);
@@ -60,11 +60,11 @@ class DDSpanConceptTagTest extends DDCoreJavaSpecification {
   }
 
   @TableTest({
-    "scenario      | kind     | concept         ",
-    "on a server   | server   | peer.client.port",
-    "on a client   | client   | peer.server.port",
-    "on a producer | producer | peer.server.port",
-    "on a consumer | consumer | peer.server.port"
+    "scenario      | kind     | concept                 ",
+    "on a server   | server   | client.port             ",
+    "on a client   | client   | network.destination.port",
+    "on a producer | producer | network.destination.port",
+    "on a consumer | consumer | network.destination.port"
   })
   void aWriteBySharedNameResolvesFromTheSpansKind(String kind, String concept) {
     DDSpan span = start(kind);
@@ -93,7 +93,7 @@ class DDSpanConceptTagTest extends DDCoreJavaSpecification {
     DDSpan span = start(null);
 
     span.setTag(Tags.PEER_PORT, 1);
-    span.setTag(KnownTags.PEER_SERVER_PORT, 2);
+    span.setTag(KnownTags.NETWORK_DESTINATION_PORT, 2);
 
     assertEquals(singletonList(Tags.PEER_PORT), portNames(span));
     assertEquals(2, span.getTag(Tags.PEER_PORT));
@@ -105,7 +105,7 @@ class DDSpanConceptTagTest extends DDCoreJavaSpecification {
   void anUnresolvedNameWrittenAfterAConceptLosesToIt() {
     DDSpan span = start(null);
 
-    span.setTag(KnownTags.PEER_SERVER_PORT, 2);
+    span.setTag(KnownTags.NETWORK_DESTINATION_PORT, 2);
     span.setTag(Tags.PEER_PORT, 1);
 
     assertEquals(singletonList(Tags.PEER_PORT), portNames(span));
@@ -116,7 +116,7 @@ class DDSpanConceptTagTest extends DDCoreJavaSpecification {
   @Test
   void removingASharedNameRemovesTheConcept() {
     DDSpan span = start(Tags.SPAN_KIND_CLIENT);
-    span.setTag(KnownTags.PEER_SERVER_PORT, 443);
+    span.setTag(KnownTags.NETWORK_DESTINATION_PORT, 443);
 
     span.setTag(Tags.PEER_PORT, (Object) null);
 
@@ -125,11 +125,11 @@ class DDSpanConceptTagTest extends DDCoreJavaSpecification {
   }
 
   @TableTest({
-    "scenario           | kindFirst | kind   | concept         ",
-    "kind before tag    | true      | server | peer.client.port",
-    "kind after tag     | false     | server | peer.client.port",
-    "client kind before | true      | client | peer.server.port",
-    "client kind after  | false     | client | peer.server.port"
+    "scenario           | kindFirst | kind   | concept                 ",
+    "kind before tag    | true      | server | client.port             ",
+    "kind after tag     | false     | server | client.port             ",
+    "client kind before | true      | client | network.destination.port",
+    "client kind after  | false     | client | network.destination.port"
   })
   void aBuilderResolvesASharedNameWithTheKindKnownAtBuildTime(
       boolean kindFirst, String kind, String concept) {
@@ -173,7 +173,7 @@ class DDSpanConceptTagTest extends DDCoreJavaSpecification {
       DDSpan span = (DDSpan) splitting.buildSpan("datadog", "op").start();
       span.setTag(Tags.SPAN_KIND, Tags.SPAN_KIND_CLIENT);
 
-      span.setTag(KnownTags.PEER_SERVER_PORT, 5432);
+      span.setTag(KnownTags.NETWORK_DESTINATION_PORT, 5432);
 
       assertEquals("5432", span.getServiceName());
       span.finish();
@@ -186,10 +186,10 @@ class DDSpanConceptTagTest extends DDCoreJavaSpecification {
     switch (concept) {
       case "server.port":
         return KnownTags.SERVER_PORT;
-      case "peer.server.port":
-        return KnownTags.PEER_SERVER_PORT;
+      case "network.destination.port":
+        return KnownTags.NETWORK_DESTINATION_PORT;
       default:
-        return KnownTags.PEER_CLIENT_PORT;
+        return KnownTags.CLIENT_PORT;
     }
   }
 

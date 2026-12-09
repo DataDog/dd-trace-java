@@ -79,7 +79,7 @@ public class CouchbaseNetworkInstrumentation extends InstrumenterModule.Tracing
           final int splitIndex = remoteSocket.lastIndexOf(":");
           if (splitIndex != -1) {
             span.setTag(
-                KnownTags.PEER_SERVER_PORT,
+                KnownTags.NETWORK_DESTINATION_PORT,
                 Integer.parseInt(remoteSocket.substring(splitIndex + 1)));
           }
         }
