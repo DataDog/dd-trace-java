@@ -57,7 +57,6 @@ public class SubSequenceTest {
       String subStr = str.substring(i, endIndex);
       CharSequence subCharSeq = str.subSequence(i, endIndex);
       SubSequence subSeq = SubSequence.of(str, i, endIndex);
-      SubSequence altSubSeq = Strings.subSequence(str, i, endIndex);
 
       assertTrue(subSeq.equals(subStr));
       assertEquals(subStr, subSeq.toString());
@@ -65,8 +64,6 @@ public class SubSequenceTest {
 
       assertTrue(subSeq.equals(subCharSeq));
       assertEquals(subCharSeq.toString(), subSeq.toString());
-
-      assertEquals(subSeq, altSubSeq);
 
       assertSame(subSeq.toString(), subSeq.toString());
     }
@@ -80,13 +77,10 @@ public class SubSequenceTest {
     for (int i = 0; i < str.length(); i += 100) {
       String subStr = str.substring(i);
       SubSequence subSeq = SubSequence.of(str, i);
-      SubSequence altSubSeq = Strings.subSequence(str, i);
 
       assertTrue(subSeq.equals(subStr));
       assertEquals(subStr, subSeq.toString());
       assertEquals(subStr.hashCode(), subSeq.hashCode());
-
-      assertEquals(subSeq, altSubSeq);
 
       assertSame(subSeq.toString(), subSeq.toString());
     }
