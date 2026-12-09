@@ -403,10 +403,10 @@ mixins:
     applies: [ messaging ]
     tags:
       # source: tracing/contrib/ext.rb:52, sidekiq/server_tracer.rb:42, kafka/event.rb:35, sneakers/tracer.rb:26
-      - { dd-name: messaging.system,      type: string, required: recommended }
+      - { ref: messaging.system, required: recommended }
       # source: tracing/contrib/ext.rb:53, karafka/patcher.rb:57, karafka/monitor.rb:48, waterdrop/producer.rb:43
       # (Karafka and WaterDrop only; WaterDrop joins several topics with ",")
-      - { dd-name: messaging.destination, type: string, required: optional }
+      - { ref: messaging.destination.name, required: optional }  # emitted as messaging.destination (see legacy-names)
 
   # ruby_kafka_tags — Ruby's kafka.* spellings (ruby-kafka, racecar, karafka, waterdrop). kafka.group is the
   # shared tag already.
@@ -414,7 +414,7 @@ mixins:
     applies: [ messaging.producer, messaging.consumer ]
     tags:
       # source: tracing/contrib/kafka/ext.rb:37, kafka/events/consumer/process_message.rb:25, racecar/event.rb:52
-      - { dd-name: kafka.topic,         type: string, required: recommended }
+      - { ref: messaging.destination.name, required: recommended }  # emitted as kafka.topic (see legacy-names)
       # source: tracing/contrib/kafka/ext.rb:33, kafka/events/consumer/process_message.rb:27, karafka/monitor.rb:45
       - { ref: kafka.partition, required: optional }  # declared in tag-conventions.yaml
       # source: tracing/contrib/kafka/ext.rb:31, kafka/events/consumer/process_message.rb:28, karafka/patcher.rb:56
@@ -471,6 +471,12 @@ intercepted:
 # keys for one concept, depending on the integration (or several keys on the same span); the first is
 # the most common. Status per class: the sweep's conflict notes "Update (2026-11-06)".
 legacy-names:
+  # --- messaging, keyed by canonical name ---
+  # Unlike the entries below, these are keyed by the shared file's canonical names, not semantic-core
+  # class names, because semantic-core has no messaging classes. A list means the tracer uses more
+  # than one spelling for the concept, depending on the integration.
+  messaging.destination.name: [ messaging.destination, kafka.topic ]
+
   # --- base ---
   service_instance_id: runtime-id          # source: core/runtime/ext.rb:8, trace_formatter.rb:169-176 (root span)
   process_pid: process_id                  # source: core/runtime/ext.rb:10, trace_formatter.rb:145-149 (root span, metric)

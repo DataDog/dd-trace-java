@@ -233,7 +233,7 @@ mixins:
   py_messaging:
     applies: [ messaging ]
     tags:
-      - { dd-name: messaging.system,      type: string, required: recommended }  # "kafka", "pubsub", ...  # source: _trace/subscribers/kafka.py:37; _trace/trace_handlers.py:1076
+      - { ref: messaging.system, required: recommended }  # "kafka", "pubsub", ...  # source: _trace/subscribers/kafka.py:37; _trace/trace_handlers.py:1076
       - { dd-name: messaging.operation,   type: string, required: optional }     # "send" | "receive" | ...  # source: _trace/trace_handlers.py:1075
       - { dd-name: messaging.message_id,  type: string, required: optional }     # source: _trace/trace_handlers.py:1085
       - { dd-name: messaging.batch_count, type: int,    required: optional }     # source: _trace/trace_handlers.py:1082
@@ -243,12 +243,12 @@ mixins:
   py_kafka:
     applies: [ messaging.producer, messaging.consumer ]
     tags:
-      - { dd-name: kafka.topic,            type: string, required: recommended }  # shared: messaging.destination.name  # source: _trace/subscribers/kafka.py:40
+      - { ref: messaging.destination.name, required: recommended }  # emitted as kafka.topic (see legacy-names); # source: _trace/subscribers/kafka.py:40
       - { ref: kafka.partition, required: optional }  # declared in tag-conventions.yaml; Java's legacy name: partition  # source: _trace/subscribers/kafka.py:60
-      - { dd-name: kafka.message_offset,   type: long,   required: optional }     # Java's legacy name: offset  # source: _trace/subscribers/kafka.py:66
-      - { dd-name: kafka.group_id,         type: string, required: optional }     # shared: kafka.group  # source: _trace/subscribers/kafka.py:69
+      - { ref: kafka.offset, required: optional }  # emitted as kafka.message_offset (see legacy-names); # source: _trace/subscribers/kafka.py:66
+      - { ref: kafka.group, required: optional }  # emitted as kafka.group_id (see legacy-names); # source: _trace/subscribers/kafka.py:69
       - { ref: kafka.tombstone, required: optional }  # declared in tag-conventions.yaml; emitted as string; the shared type is boolean; "True"/"False"; Java's legacy name: tombstone  # source: _trace/subscribers/kafka.py:63
-      - { dd-name: kafka.cluster_id,       type: string, required: optional }     # shared: messaging.kafka.cluster.id  # source: _trace/subscribers/kafka.py:54
+      - { ref: messaging.kafka.cluster.id, required: optional }  # emitted as kafka.cluster_id (see legacy-names); # source: _trace/subscribers/kafka.py:54
       - { dd-name: kafka.message_key,      type: string, required: optional }     # source: _trace/subscribers/kafka.py:57
       - { dd-name: kafka.received_message, type: string, required: optional }     # consumers; "True"/"False"  # source: _trace/subscribers/kafka.py:72
       # kafka.partitions.<topic> is a name pattern (batch consumers), not registered.  # source: _trace/subscribers/kafka.py:48
@@ -334,6 +334,15 @@ intercepted:
 # emit, or a Python key with no semantic-core class, is listed as a comment. See the sweep's conflict notes,
 # Update (2026-11-06).
 legacy-names:
+  # --- messaging, keyed by canonical name ---
+  # Unlike the entries below, these are keyed by the shared file's canonical names, not semantic-core
+  # class names, because semantic-core has no messaging classes. A list means the tracer uses more
+  # than one spelling for the concept, depending on the integration.
+  messaging.destination.name: kafka.topic
+  kafka.offset: kafka.message_offset
+  kafka.group: kafka.group_id
+  messaging.kafka.cluster.id: kafka.cluster_id
+
   # base
   span_kind:              span.kind              # SC class holds DD `type`; dd.attribute.span.kind is unmapped  # source: ext/__init__.py:25
   service_instance_id:    runtime-id             # local root  # source: _trace/tracer.py:722
