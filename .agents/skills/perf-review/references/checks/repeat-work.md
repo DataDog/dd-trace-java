@@ -35,7 +35,6 @@ repeated work that allocates, not on pure CPU work like an extra `.equals()`.
 - **Example:** a per-trace path with a regex compiled on every call and a `String.format`. The
   format was also locale-dependent and put a comma decimal on the wire, which is a correctness bug
   for the correctness lens.
-
 - **Locales and charsets:** overloads that use an implicit locale or charset are forbidden. Use
   `Strings.format(...)` for machine-readable formatting where `internal-api` is available,
   `Locale.ROOT` for case conversion and direct JDK formatting, and the protocol's charset (usually
