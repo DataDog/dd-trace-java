@@ -17,25 +17,23 @@ public final class OutlineMembers {
 
   /** Receives each member along with the caller's context. */
   public interface Visitor {
-    void visit(BitSet matcherIds, Object member, BitSet memo);
+    void visit(Object member, BitSet memo);
   }
 
-  public static void visitFields(
-      TypeDescription type, BitSet matcherIds, BitSet memo, Visitor visitor) {
+  public static void visitFields(TypeDescription type, BitSet memo, Visitor visitor) {
     TypeOutline outline = outlineOf(type);
-    if (outline == null || !outline.visitPendingFields(matcherIds, memo, visitor)) {
+    if (outline == null || !outline.visitPendingFields(memo, visitor)) {
       for (FieldDescription.InDefinedShape field : type.getDeclaredFields()) {
-        visitor.visit(matcherIds, field, memo);
+        visitor.visit(field, memo);
       }
     }
   }
 
-  public static void visitMethods(
-      TypeDescription type, BitSet matcherIds, BitSet memo, Visitor visitor) {
+  public static void visitMethods(TypeDescription type, BitSet memo, Visitor visitor) {
     TypeOutline outline = outlineOf(type);
-    if (outline == null || !outline.visitPendingMethods(matcherIds, memo, visitor)) {
+    if (outline == null || !outline.visitPendingMethods(memo, visitor)) {
       for (MethodDescription.InDefinedShape method : type.getDeclaredMethods()) {
-        visitor.visit(matcherIds, method, memo);
+        visitor.visit(method, memo);
       }
     }
   }

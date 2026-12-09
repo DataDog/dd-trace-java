@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.junit4;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresMethod;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.method;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
@@ -44,7 +45,7 @@ public class JUnit4SuiteEventsInstrumentation extends InstrumenterModule.CiVisib
                 takesArgument(
                     0,
                     named("org.junit.runner.notification.RunNotifier")
-                        .and(not(declaresMethod(named("fireTestSuiteStarted")))))),
+                        .and(not(declaresMethod(method("fireTestSuiteStarted")))))),
         JUnit4SuiteEventsInstrumentation.class.getName() + "$JUnit4SuiteEventsAdvice");
   }
 

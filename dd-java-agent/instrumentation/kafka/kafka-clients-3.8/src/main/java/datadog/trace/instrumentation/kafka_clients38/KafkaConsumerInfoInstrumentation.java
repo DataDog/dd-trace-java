@@ -3,6 +3,7 @@ package datadog.trace.instrumentation.kafka_clients38;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.hasClassNamed;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresField;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.field;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -69,7 +70,7 @@ public final class KafkaConsumerInfoInstrumentation extends InstrumenterModule.T
 
   @Override
   public ElementMatcher<TypeDescription> structureMatcher() {
-    return declaresField(named("offsetCommitCallbackInvoker"));
+    return declaresField(field("offsetCommitCallbackInvoker"));
   }
 
   @Override

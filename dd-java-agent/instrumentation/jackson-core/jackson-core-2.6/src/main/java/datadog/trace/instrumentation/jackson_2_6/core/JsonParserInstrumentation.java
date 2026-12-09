@@ -3,6 +3,7 @@ package datadog.trace.instrumentation.jackson_2_6.core;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.hasClassNamed;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresMethod;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.methodNamed;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedNoneOf;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
@@ -59,7 +60,7 @@ public class JsonParserInstrumentation extends InstrumenterModule.Iast
 
   @Override
   public ElementMatcher<TypeDescription> hierarchyMatcher() {
-    return declaresMethod(namedOneOf("getCurrentName", "nextFieldName"))
+    return declaresMethod(methodNamed("getCurrentName", "nextFieldName"))
         .and(
             extendsClass(named(hierarchyMarkerType()))
                 .and(namedNoneOf("com.fasterxml.jackson.core.base.ParserMinimalBase")));
