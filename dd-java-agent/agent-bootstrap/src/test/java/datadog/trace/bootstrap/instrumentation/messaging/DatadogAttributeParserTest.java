@@ -105,4 +105,24 @@ class DatadogAttributeParserTest {
         parse("{\"x-datadog-tags\":\"_dd.p.llmobs_sid=sess-1\"}").size(),
         "tags should not be read without a trace id");
   }
+
+  @Test
+  void forwardsOnlyStringValuesFromAMap() {
+    Map<String, Object> properties = new LinkedHashMap<>();
+    properties.put("x-datadog-trace-id", "1234567890");
+    properties.put("x-datadog-parent-id", 9.876543210123457E18);
+    properties.put("x-datadog-sampling-priority", 1);
+    Map<String, String> collected = new LinkedHashMap<>();
+    DatadogAttributeParser.forEachProperty(
+        (key, value) -> {
+          collected.put(key, value);
+          return true;
+        },
+        properties);
+
+    assertEquals("1234567890", collected.get("x-datadog-trace-id"));
+    assertFalse(collected.containsKey("x-datadog-parent-id"), () -> "forwarded " + collected);
+    assertFalse(
+        collected.containsKey("x-datadog-sampling-priority"), () -> "forwarded " + collected);
+  }
 }

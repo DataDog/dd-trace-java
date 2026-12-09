@@ -141,7 +141,7 @@ public final class DatadogAttributeParser {
   private static boolean acceptMapProperty(
       AgentPropagation.KeyClassifier classifier, Map<String, ?> properties, String key) {
     Object value = properties.get(key);
-    return null != value && classifier.accept(key, value.toString());
+    return value instanceof String && classifier.accept(key, (String) value);
   }
 
   // Simple parser that assumes values are JSON strings that don't contain escaped quotes

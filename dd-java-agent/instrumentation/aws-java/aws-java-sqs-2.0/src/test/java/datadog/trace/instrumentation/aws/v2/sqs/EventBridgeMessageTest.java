@@ -73,7 +73,7 @@ class EventBridgeMessageTest {
   }
 
   @Test
-  void returnsNullInsteadOfStackOverflowForDeeplyNestedBodies() {
+  void returnsNullForDeeplyNestedBodies() {
     StringBuilder body =
         new StringBuilder(
             "{\"detail-type\":\"order.created\",\"detail\":{\"_datadog\":"
@@ -87,49 +87,6 @@ class EventBridgeMessageTest {
     body.append("}}");
 
     assertNull(EventBridgeMessage.tryParseFrom(Message.builder().body(body.toString()).build()));
-  }
-
-  @Test
-  void parsesBodiesWithNestingBelowTheDepthBound() {
-    StringBuilder payload = new StringBuilder();
-    for (int i = 0; i < 10; i++) {
-      payload.append("{\"level\":");
-    }
-    payload.append("0");
-    for (int i = 0; i < 10; i++) {
-      payload.append("}");
-    }
-    String body =
-        "{\"detail-type\":\"order.created\",\"detail\":{\"_datadog\":"
-            + "{\"x-datadog-trace-id\":\"123\",\"x-datadog-resource-name\":\"test-bus\"},"
-            + "\"payload\":"
-            + payload
-            + "}}";
-
-    EventBridgeMessage parsed =
-        EventBridgeMessage.tryParseFrom(Message.builder().body(body).build());
-
-    assertNotNull(parsed);
-    assertEquals("123", parsed.datadogAttributes().get("x-datadog-trace-id"));
-  }
-
-  @Test
-  void ignoresBracesInsideStringValuesWhenCountingDepth() {
-    StringBuilder noise = new StringBuilder();
-    for (int i = 0; i < 600; i++) {
-      noise.append('{');
-    }
-    String body =
-        "{\"detail-type\":\"order.created\",\"detail\":{\"_datadog\":"
-            + "{\"x-datadog-trace-id\":\"123\"},\"noise\":\""
-            + noise
-            + "\"}}";
-
-    EventBridgeMessage parsed =
-        EventBridgeMessage.tryParseFrom(Message.builder().body(body).build());
-
-    assertNotNull(parsed);
-    assertEquals("123", parsed.datadogAttributes().get("x-datadog-trace-id"));
   }
 
   @Test

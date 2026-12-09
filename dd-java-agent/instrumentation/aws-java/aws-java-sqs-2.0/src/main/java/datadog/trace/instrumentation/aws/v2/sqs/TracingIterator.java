@@ -90,13 +90,12 @@ public class TracingIterator<L extends Iterator<Message>> implements Iterator<Me
         EventBridgeMessage eventBridgeMessage = null;
         boolean dataStreamsEnabled = traceConfig().isDataStreamsEnabled();
         boolean sqsPropagationEnabled = Config.get().isSqsPropagationEnabled();
-        if (dataStreamsEnabled || (batchContext == null && sqsPropagationEnabled)) {
+        if (sqsPropagationEnabled) {
           eventBridgeMessage = EventBridgeMessage.tryParseFrom(message);
         }
         AgentSpanContext spanContext = batchContext;
         boolean firstInBatch = spanContext == null;
-        boolean needsOwnContext =
-            eventBridgeMessage != null || (dataStreamsEnabled && batchContextFromEventBridge);
+        boolean needsOwnContext = eventBridgeMessage != null || batchContextFromEventBridge;
         if (firstInBatch || (needsOwnContext && sqsPropagationEnabled)) {
           spanContext =
               sqsPropagationEnabled ? extractMessageContext(message, eventBridgeMessage) : null;
@@ -118,7 +117,7 @@ public class TracingIterator<L extends Iterator<Message>> implements Iterator<Me
 
         // Only build the DSM tags and context when DSM is on: with it off the checkpoint is a
         // no-op, but the arguments were still built for every message.
-        if (traceConfig().isDataStreamsEnabled()) {
+        if (dataStreamsEnabled) {
           if (pathwayContext != null) {
             // The batch context carries no pathway context, so the span starts with an empty one
             // and the merge replaces it with this message's own.

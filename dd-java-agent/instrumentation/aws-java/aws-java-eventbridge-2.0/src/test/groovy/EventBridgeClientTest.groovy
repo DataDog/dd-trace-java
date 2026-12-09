@@ -17,6 +17,7 @@ import software.amazon.awssdk.services.eventbridge.model.PutEventsResponse
 import software.amazon.awssdk.services.eventbridge.model.Target
 import software.amazon.awssdk.services.sns.SnsClient
 import software.amazon.awssdk.services.sqs.SqsClient
+import software.amazon.awssdk.services.sqs.model.Message
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName
 import spock.lang.Shared
 import spock.util.concurrent.PollingConditions
@@ -544,6 +545,7 @@ class EventBridgeClientTest extends InstrumentationSpecification {
     }
 
     def messages = sqsClient.receiveMessage { it.queueUrl(testQueueURL).waitTimeSeconds(3) }.messages()
+    // iterating drives TracingIterator.next(), which sets the consume checkpoints
     messages.each { }
 
     then:
@@ -586,9 +588,8 @@ class EventBridgeClientTest extends InstrumentationSpecification {
         )
     }
 
-    def messages = sqsClient.receiveMessage {
-      it.queueUrl(testQueueURL).waitTimeSeconds(5).maxNumberOfMessages(10)
-    }.messages()
+    def messages = receiveBatchOf(2)
+    // iterating drives TracingIterator.next(), which sets the consume checkpoints
     messages.each { }
 
     then:
@@ -610,5 +611,16 @@ class EventBridgeClientTest extends InstrumentationSpecification {
         consumers.each { assert it.parentHash == producerHash }
       }
     }
+  }
+
+  List<Message> receiveBatchOf(int count) {
+    long deadline = System.currentTimeMillis() + 10_000
+    List<Message> messages = []
+    while (messages.size() < count && System.currentTimeMillis() < deadline) {
+      messages = sqsClient.receiveMessage {
+        it.queueUrl(testQueueURL).waitTimeSeconds(1).maxNumberOfMessages(10).visibilityTimeout(0)
+      }.messages()
+    }
+    return messages
   }
 }

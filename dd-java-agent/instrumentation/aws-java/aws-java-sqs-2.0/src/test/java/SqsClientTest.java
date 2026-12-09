@@ -275,8 +275,6 @@ abstract class SqsClientTestBase extends AbstractInstrumentationTest {
 
   @Test
   void eventBridgeMessagesUseTheirOwnPathwaysWithinABatch() throws Exception {
-    assumeTrue(isDataStreamsEnabled());
-
     writer.clear();
     List<Message> messages =
         new TracingList(
@@ -302,6 +300,9 @@ abstract class SqsClientTestBase extends AbstractInstrumentationTest {
     assertNotNull(second);
     assertEquals(6746998015037429512L, first.getParentId());
     assertEquals(5555666677778888L, second.getParentId());
+    if (!isDataStreamsEnabled()) {
+      return;
+    }
     Object firstPathwayHash = first.getTag(DDTags.PATHWAY_HASH);
     Object secondPathwayHash = second.getTag(DDTags.PATHWAY_HASH);
     assertNotNull(firstPathwayHash);
@@ -311,8 +312,6 @@ abstract class SqsClientTestBase extends AbstractInstrumentationTest {
 
   @Test
   void plainSqsMessageAfterEventBridgeMessageUsesItsOwnContext() throws Exception {
-    assumeTrue(isDataStreamsEnabled());
-
     writer.clear();
     Message plainSqsMessage =
         Message.builder()
@@ -525,6 +524,28 @@ abstract class SqsClientTestBase extends AbstractInstrumentationTest {
       assertEquals(hashes(produced), parentHashes(consumed), () -> "Consume groups: " + consumed);
       assertEquals(1, hashes(consumed).size(), () -> "Consume groups: " + consumed);
       assertEquals(1, hashes(forwarded).size(), () -> "Forward groups: " + forwarded);
+    }
+  }
+
+  @Test
+  @WithConfig(key = "sqs.propagation.enabled", value = "false")
+  @WithConfig(key = "sqs.inject.datadog.attribute.enabled", value = "false")
+  void eventBridgeMessageKeepsSqsCheckpointWhenPropagationIsDisabled() {
+    assumeTrue(isDataStreamsEnabled());
+    try (SqsClient client = newClient()) {
+      String queueUrl = createQueue(client);
+      sendDirectly(
+          client,
+          queueUrl,
+          "{\"detail-type\":\"order.created\",\"detail\":{\"_datadog\":"
+              + "{\"x-datadog-resource-name\":\"test-bus\"}}}");
+
+      List<Message> messages = receiveBatch(client, queueUrl);
+      messages.forEach(message -> {});
+
+      assertEquals(1, messages.size());
+      List<StatsGroup> consumed = waitForGroups("direction:in", topicTag(queueUrl), 1);
+      assertEquals("type:sqs", consumed.get(0).getTags().getType());
     }
   }
 
