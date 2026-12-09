@@ -77,7 +77,7 @@ public final class JettyCommitResponseInstrumentation extends InstrumenterModule
       packageName + ".ExtractAdapter",
       packageName + ".ExtractAdapter$Request",
       packageName + ".ExtractAdapter$Response",
-      packageName + ".JettyDecorator",
+      packageName + ".JettySharedDecorator",
       "datadog.trace.instrumentation.jetty9.RequestURIDataAdapter",
       packageName + ".JettyCommitResponseHelper",
       packageName + ".JettyOnCommitBlockingHelper",

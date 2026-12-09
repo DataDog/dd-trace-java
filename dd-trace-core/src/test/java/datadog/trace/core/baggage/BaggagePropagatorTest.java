@@ -62,6 +62,7 @@ class BaggagePropagatorTest extends DDJavaSpecification {
     "single entry                  | [key1: val1]                       | 'key1=val1'                                                       ",
     "two entries                   | [key1: val1, key2: val2]           | 'key1=val1,key2=val2'                                             ",
     "space is encoded              | [serverNode: 'DF 28']              | 'serverNode=DF%2028'                                              ",
+    "plus signs stay literal       | ['a+b': 'c+d']                     | 'a+b=c+d'                                                         ",
     "non ASCII value               | [userId: Amélie]                   | 'userId=Am%C3%A9lie'                                              ",
     "parenthesis in key            | ['user!d(me)': false]              | 'user!d%28me%29=false'                                            ",
     "non ASCII heart symbol        | [abcdefg: 'hijklmnopq♥']          | 'abcdefg=hijklmnopq%E2%99%A5'                                     "
