@@ -62,6 +62,10 @@ class TagRegistry private constructor(
      * gives the concept a legacy name, which is then what this tracer emits. Not resolved by name.
      */
     val canonicalName: String = datadogName,
+    /** What the key is: a stored tag, a span field or a directive; see [TagConventions.Tag.role]. */
+    val role: TagConventions.Role = TagConventions.Role.TAG,
+    /** The value crosses process boundaries with the trace context; see [TagConventions.Tag.propagated]. */
+    val propagated: Boolean = false,
   ) {
 
     /** The tag as reports and generated constant names show it. */
@@ -121,6 +125,8 @@ class TagRegistry private constructor(
             datadogName = first.emittedName,
             resolvesOn = conceptKinds[first.identity].orEmpty(),
             canonicalName = conv.canonicalNames[first.ddName] ?: first.emittedName,
+            role = first.role,
+            propagated = first.propagated,
           )
         }
 

@@ -238,7 +238,7 @@ mixins:
       - { dd-name: php.compilation.total_time_ms,    type: double, required: optional }  # DD_TRACE_MEASURE_COMPILE_TIME; source: tracer/serializer.c:1924
       - { dd-name: php.memory.peak_usage_bytes,      type: long,   required: optional }  # DD_TRACE_MEASURE_PEAK_MEMORY_USAGE; source: tracer/serializer.c:1927
       - { dd-name: php.memory.peak_real_usage_bytes, type: long,   required: optional }  # source: tracer/serializer.c:1928
-      - { dd-name: _dd.hostname,                     type: string, required: optional }  # DD_TRACE_REPORT_HOSTNAME; source: tracer/serializer.c:842
+      # _dd.hostname: declared in tag-conventions.yaml. DD_TRACE_REPORT_HOSTNAME; source: tracer/serializer.c:842
 
   # php_local_root — sampling and chunk bookkeeping PHP writes on every local root span (custom roots
   # included), and the stats-computation markers. Not modelled as trace_level because the overlay format
@@ -246,19 +246,19 @@ mixins:
   php_local_root:
     applies: all
     tags:
-      - { dd-name: _dd.p.dm,                         type: string, required: conditional }  # source: tracer/priority_sampling/priority_sampling.c:61
-      - { dd-name: _dd.p.tid,                        type: string, required: conditional }  # 128-bit high word; source: tracer/serializer.c:1856
-      - { dd-name: _dd.p.ksr,                        type: string, required: optional }     # source: tracer/priority_sampling/priority_sampling.c:93
+      # _dd.p.dm: declared in tag-conventions.yaml. source: tracer/priority_sampling/priority_sampling.c:61
+      # _dd.p.tid: declared in tag-conventions.yaml. 128-bit high word; source: tracer/serializer.c:1856
+      # _dd.p.ksr: declared in tag-conventions.yaml. source: tracer/priority_sampling/priority_sampling.c:93
       - { dd-name: _dd.p.usr.id,                     type: string, required: optional }     # set_user(propagate); source: tracer/functions.c:951
       - { dd-name: usr.id,                           type: string, required: optional }     # set_user; source: tracer/functions.c:945
-      - { dd-name: _dd.rule_psr,                     type: double, required: optional }     # source: tracer/priority_sampling/priority_sampling.c:369
-      - { dd-name: _dd.limit_psr,                    type: double, required: optional }     # source: tracer/priority_sampling/priority_sampling.c:390
+      # _dd.rule_psr: declared in tag-conventions.yaml. source: tracer/priority_sampling/priority_sampling.c:369
+      # _dd.limit_psr: declared in tag-conventions.yaml. source: tracer/priority_sampling/priority_sampling.c:390
       - { dd-name: _dd.propagation_error,            type: string, required: optional }     # source: tracer/tracer_tag_propagation/tracer_tag_propagation.c:30
-      - { dd-name: _dd.top_level,                    type: int,    required: optional }     # any span, stats computation on; source: tracer/serializer.c:1918
-      - { dd-name: _dd.span_sampling.mechanism,      type: int,    required: optional }     # any span; source: tracer/serializer.c:1718
-      - { dd-name: _dd.span_sampling.rule_rate,      type: double, required: optional }     # any span; source: tracer/serializer.c:1719
-      - { dd-name: _dd.span_sampling.max_per_second, type: double, required: optional }     # any span; source: tracer/serializer.c:1721
-      - { dd-name: _dd.tags.process,                 type: string, required: optional }     # first span of each chunk; source: tracer/serializer.c:1660
+      # _dd.top_level: declared in tag-conventions.yaml. any span, stats computation on; source: tracer/serializer.c:1918
+      # _dd.span_sampling.mechanism: declared in tag-conventions.yaml. any span; source: tracer/serializer.c:1718
+      # _dd.span_sampling.rule_rate: declared in tag-conventions.yaml. any span; source: tracer/serializer.c:1719
+      # _dd.span_sampling.max_per_second: declared in tag-conventions.yaml. any span; source: tracer/serializer.c:1721
+      - { dd-name: _dd.tags.process, type: string, required: optional }  # first span of each chunk; source: tracer/serializer.c:1660
       - { dd-name: _dd.sdk.otlp_export,              type: string, required: required }     # "false", first span of each chunk; source: tracer/serializer.c:1629
 
   # php_exception_replay — the exception-replay extras beside the shared error.debug_info_captured.
@@ -341,27 +341,29 @@ mixins:
       - { dd-name: http.upgraded, type: string, required: optional }  # "1"; source: src/DDTrace/Integrations/Ratchet/RatchetIntegration.php:95
 
 tags:
-  # Routed to span fields at serialization (ddtrace_precompute_span), then deleted from meta.
-  - { dd-name: service.name,   type: string }   # -> span service, then DD_SERVICE_MAPPING; source: tracer/span_stats.c:146, tracer/serializer.c:1692
   - { dd-name: operation.name, type: string }   # -> span name, LOWERCASED; source: tracer/span_stats.c:167, tracer/serializer.c:1677
-  - { dd-name: resource.name,  type: string }   # -> resource; source: tracer/span_stats.c:182, tracer/serializer.c:1685
-  - { dd-name: span.type,      type: string }   # -> span type; source: tracer/span_stats.c:200, tracer/serializer.c:1701
-  - { dd-name: analytics.event, type: boolean } # -> metric _dd1.sr.eausr (Go ParseBool), then deleted; source: tracer/serializer.c:1704-1714
   # Error control, read at serialization.
   - { dd-name: error.ignored,  type: boolean }  # truthy => span not an error, no error.* from the exception; deleted from output; source: tracer/span_stats.c:266, tracer/serializer.c:1975
   - { dd-name: track_error,    type: boolean }  # false on any ancestor => descendants' exception not tracked; emitted as "false"; source: tracer/serializer.c:1278, tracer/serializer.c:1846
-  # Sampling, read when the decision is made (by PRESENCE: any value, even false, keeps/drops); LEFT in meta.
-  - { dd-name: manual.keep,    type: boolean }  # source: tracer/priority_sampling/priority_sampling.c:163
-  - { dd-name: manual.drop,    type: boolean }  # source: tracer/priority_sampling/priority_sampling.c:171
   - { dd-name: _dd.p.ts,       type: string }   # hex-encoded trace source; ASM bit lifts the APM-disabled priority cap; source: tracer/trace_source.c:47, tracer/trace_source.c:74, tracer/serializer.c:1893
-  # Stats / analytics, read from METRICS; left in place.
-  - { dd-name: _dd.measured,   type: boolean }  # metric; stats eligibility; source: tracer/span_stats.c:272
-  - { dd-name: _dd1.sr.eausr,  type: double }   # metric; legacy setTag routes it to metrics; source: src/DDTrace/Span.php:195, tracer/serializer.c:931
   # Not declared (the shared otel-name of http.status_code): a NUMERIC http.response.status_code (or
   # http.status_code) in metrics is moved to meta http.status_code at serialization (serializer.c:1388-1408).
   # Not declared (pattern): an OTel attribute _dd.p.<k> becomes a propagated trace tag (OpenTelemetry/Span.php:311).
 
 intercepted:
+  # special keys, declared in tag-conventions.yaml
+  # Routed to span fields at serialization (ddtrace_precompute_span), then deleted from meta.
+  - service  # routes service.name, the OTel name of the shared service tag; -> span service, then DD_SERVICE_MAPPING; source: tracer/span_stats.c:146, tracer/serializer.c:1692
+  - resource.name  # -> resource; source: tracer/span_stats.c:182, tracer/serializer.c:1685
+  - span.type  # -> span type; source: tracer/span_stats.c:200, tracer/serializer.c:1701
+  - analytics.event  # -> metric _dd1.sr.eausr (Go ParseBool), then deleted; source: tracer/serializer.c:1704-1714
+  # Sampling, read when the decision is made (by PRESENCE: any value, even false, keeps/drops); LEFT in meta.
+  - manual.keep  # source: tracer/priority_sampling/priority_sampling.c:163
+  - manual.drop  # source: tracer/priority_sampling/priority_sampling.c:171
+  # Stats / analytics, read from METRICS; left in place.
+  - _dd.measured  # metric; stats eligibility; source: tracer/span_stats.c:272
+  - _dd1.sr.eausr  # metric; legacy setTag routes it to metrics; source: src/DDTrace/Span.php:195, tracer/serializer.c:931
+  # other shared tags this tracer routes
   - service           # SpanData::$service write: _dd.svc_src=m, clears version (tracer/functions.c:511-531, :591); meta "service" itself is NOT routed
   - env               # deprecated meta override of the span field at serialization (tracer/span_stats.c:211); skipped from DD_TAGS (tracer/serializer.c:464)
   - version           # same as env (tracer/span_stats.c:237); legacy setTag service.version also sets it (src/DDTrace/Span.php:190)

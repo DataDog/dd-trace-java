@@ -93,6 +93,14 @@ trace_level:
     - { dd-name: process_id,             type: long,    required: required }
     - { dd-name: _dd.agent_psr,          type: double,  required: optional }     # the agent-provided sampling rate the sampler applied
     - { dd-name: ai_guard.event,         type: boolean, required: optional }     # when the trace holds an AI Guard evaluation span
+    # Datadog payload tags every tracer writes on the local root or the first span of each chunk.
+    - { dd-name: _dd.rule_psr,           type: double,  required: optional }     # the sampling rule's rate, when a rule matched
+    - { dd-name: _dd.limit_psr,          type: double,  required: optional }     # the rate limiter's effective rate
+    - { dd-name: _dd.hostname,           type: string,  required: optional }     # only when hostname reporting is on
+    # Propagated with the trace context (x-datadog-tags, and tracestate as t.<key>).
+    - { dd-name: _dd.p.dm,               type: string,  required: optional,    propagated: true }  # the sampling decision maker
+    - { dd-name: _dd.p.tid,              type: string,  required: optional,    propagated: true }  # the high 64 bits of a 128-bit trace id
+    - { dd-name: _dd.p.ksr,              type: string,  required: optional,    propagated: true }  # the keep rate of the sampling decision
 
 # ---------------------------------------------------------------------------
 # CONCEPTS — ids whose Datadog name is shared with other ids. Each has fixed names (id to name never
@@ -116,7 +124,7 @@ span_types:
     abstract: true
     tags:
       - { dd-name: _dd.parent_id,   type: string, required: required }
-      - { dd-name: service,         type: string, required: required,    otel-name: service.name }
+      - { dd-name: service,         type: string, required: required,    otel-name: service.name, role: field }
       - { dd-name: component,       type: string, required: required }
       - { dd-name: span.kind,       type: string, required: required }     # OTel span kind is a first-class field, not an attribute
       - { dd-name: _dd.integration, type: string, required: recommended }
@@ -522,6 +530,34 @@ span_types:
     extends: base
     span-kind: internal
 
+  # GraphQL: request execution and its phases, and one span per field resolver. The OTel GraphQL
+  # conventions say the span kind should be SERVER, but Datadog tracers nest these spans inside the
+  # HTTP server span, so the kind is left open here. Not modelled yet: the field tags (Node uses
+  # graphql.field.*, Java graphql.coordinates and graphql.type), which await a concept decision;
+  # graphql.variables.<name>, a name pattern that can carry user data; and error details, which OTel
+  # records as span events.
+  graphql:
+    abstract: true
+    extends: base
+    tags:
+      # The GraphQL document. OTel makes graphql.document opt-in and asks for sensitive data to be redacted.
+      - { dd-name: graphql.source,         type: string, required: optional, otel-name: graphql.document }
+
+  graphql.execute:
+    extends: graphql
+    tags:
+      - { dd-name: graphql.operation.name, type: string, required: recommended }  # same name in OTel
+      - { dd-name: graphql.operation.type, type: string, required: recommended }  # query, mutation or subscription; same name in OTel
+
+  graphql.resolve:
+    extends: graphql
+
+  graphql.parse:
+    extends: graphql
+
+  graphql.validate:
+    extends: graphql
+
   # Websocket spans: one per message received or sent, and one per close. Receive spans and inbound
   # close spans start their own trace, linked to the handshake. TODO: they also copy network.destination.name
   # from the handshake, which outbound_peer declares for client spans only.
@@ -551,6 +587,32 @@ span_types:
       - { dd-name: websocket.close.reason, type: string, required: recommended }
 
 mixins:
+  # special_keys: keys every tracer accepts through setTag that aren't stored tags. A field is a
+  # property of the span itself; a directive is an instruction about how the trace is handled. They
+  # belong to no span type. `service` is also a field, declared on base. How a tracer handles each one
+  # (Java intercepts them on the set path) is in that tracer's overlay.
+  special_keys:
+    tags:
+      - { dd-name: resource.name,     type: string,  role: field }
+      - { dd-name: span.type,         type: string,  role: field }
+      - { dd-name: error,             type: boolean, role: field }
+      - { dd-name: manual.keep,       type: boolean, role: directive }
+      - { dd-name: manual.drop,       type: boolean, role: directive }
+      - { dd-name: sampling.priority, type: int,     role: directive }
+      - { dd-name: _dd.origin,        type: string,  role: directive }
+      - { dd-name: _dd.measured,      type: boolean, role: directive }
+      - { dd-name: _dd1.sr.eausr,     type: double,  role: directive }  # the analytics sample rate
+      - { dd-name: analytics.event,   type: boolean, role: directive }  # sets _dd1.sr.eausr to 1 or 0
+
+  # span_payload: per-span Datadog payload tags that tracers or their writers set. They belong to no
+  # modelled span type.
+  span_payload:
+    tags:
+      - { dd-name: _dd.top_level,                    type: int,    required: optional }  # 1 on service-entry spans, for stats
+      - { dd-name: _dd.span_sampling.mechanism,      type: int,    required: optional }  # on spans kept by span sampling
+      - { dd-name: _dd.span_sampling.rule_rate,      type: double, required: optional }
+      - { dd-name: _dd.span_sampling.max_per_second, type: double, required: optional }
+
   # peer — the downstream service a client span calls, PULLED via `include` by client span types.
   peer:
     tags:

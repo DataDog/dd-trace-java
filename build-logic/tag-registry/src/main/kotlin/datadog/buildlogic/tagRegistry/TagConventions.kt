@@ -78,6 +78,16 @@ class TagConventions private constructor(
     val concept: Boolean = false,
     /** A concept's Datadog name, when it differs from its id's name; null otherwise. */
     val datadogName: String? = null,
+    /**
+     * What the key is, from `role`; see [Role]. Recorded and reported only; it doesn't change generated
+     * code. How a tracer handles fields and directives is that tracer's concern (Java intercepts them).
+     */
+    val role: Role = Role.TAG,
+    /**
+     * The value crosses process boundaries with the trace context, from `propagated: true`, as the
+     * `_dd.p.*` tags do. Only trace-level tags can be propagated. Recorded and reported only.
+     */
+    val propagated: Boolean = false,
   ) {
     /** The identity's label, as reports show it; see [TagIdentity.label]. */
     val name: String
@@ -90,6 +100,17 @@ class TagConventions private constructor(
     /** The Datadog name the tag is emitted under: a concept's Datadog name, or the tag's own name. */
     val emittedName: String
       get() = datadogName ?: ddName
+  }
+
+  /**
+   * What a key is. A [TAG] is a value stored with the span (the default). A [FIELD] is a property of the
+   * span itself, such as its resource. A [DIRECTIVE] is an instruction about how the trace is handled,
+   * such as `manual.keep`.
+   */
+  enum class Role(val yamlKey: String) {
+    TAG("tag"),
+    FIELD("field"),
+    DIRECTIVE("directive"),
   }
 
   /**
@@ -628,7 +649,7 @@ class TagConventions private constructor(
       // Trace-level tags pass through under their Datadog name for now; their OTel mapping (resource
       // attributes) is a follow-on. TODO(otel follow-on).
       val traceLevelRaw = (root["trace_level"] as? Map<String, Any?>)?.get("tags")
-      val traceLevel = tagList(traceLevelRaw)
+      val traceLevel = tagList(traceLevelRaw, allowPropagated = true)
       require(refList(traceLevelRaw).isEmpty()) { "trace_level tags must be declarations, not refs" }
 
       validateInheritedDirections(parsedSpanTypes)
@@ -782,8 +803,9 @@ class TagConventions private constructor(
         Ref(TagIdentity(name), m["required"] as? String, concept)
       } ?: emptyList()
 
+    /** Parses tag declarations; refs are skipped. Only trace-level declarations may set `propagated`. */
     @Suppress("UNCHECKED_CAST")
-    private fun tagList(tags: Any?): List<Tag> {
+    private fun tagList(tags: Any?, allowPropagated: Boolean = false): List<Tag> {
       require(tags == null || tags is List<*>) { "tags must be a list of tag declarations" }
       return (tags as? List<*>)?.mapNotNull { entry ->
         require(entry is Map<*, *>) { "tag declaration must be a mapping" }
@@ -801,6 +823,8 @@ class TagConventions private constructor(
           required = (m["required"] as? String) ?: "optional",
           otelName = parseOtelName(m),
           spanKindNeutral = parseSpanKindNeutral(m),
+          role = parseRole(name, m),
+          propagated = parsePropagated(name, m, allowPropagated),
         )
       } ?: emptyList()
     }
@@ -862,6 +886,22 @@ class TagConventions private constructor(
       val raw = m["dd-name"]
       require(raw is String && raw.isNotBlank()) { "tag declaration has no valid dd-name: $m" }
       return raw
+    }
+
+    private fun parseRole(name: String, m: Map<String, Any?>): Role {
+      val raw = m["role"] ?: return Role.TAG
+      return requireNotNull(Role.entries.firstOrNull { it.yamlKey == raw }) {
+        "tag '$name' has role '$raw', which must be one of ${Role.entries.map { it.yamlKey }}"
+      }
+    }
+
+    private fun parsePropagated(name: String, m: Map<String, Any?>, allowed: Boolean): Boolean {
+      val propagated = m["propagated"] ?: return false
+      require(propagated is Boolean) { "tag '$name' propagated must be true or false, not '$propagated'" }
+      require(!propagated || allowed) {
+        "tag '$name' is propagated, but only trace_level tags cross process boundaries with the trace"
+      }
+      return propagated
     }
 
     private fun parseSpanKindNeutral(m: Map<String, Any?>): Boolean {

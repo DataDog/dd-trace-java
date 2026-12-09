@@ -167,13 +167,13 @@ mixins:
     applies: all
     tags:
       # source: ddtrace/tracer/span.go:1475, tracer.go:1160 (metric 1 on local roots, incl. service-entry children)
-      - { dd-name: _dd.top_level,       type: int,    required: conditional }
+      # _dd.top_level: declared in tag-conventions.yaml.
       # source: ddtrace/tracer/span.go:1469, tracer.go:1208 (only with DD_TRACE_REPORT_HOSTNAME)
-      - { dd-name: _dd.hostname,        type: string, required: optional }
+      # _dd.hostname: declared in tag-conventions.yaml.
       # source: ddtrace/tracer/span.go:1491, spancontext.go:984 (first span of each chunk, 128-bit ids)
-      - { dd-name: _dd.p.tid,           type: string, required: conditional }
+      # _dd.p.tid: declared in tag-conventions.yaml.
       # source: ddtrace/tracer/span.go:1501, spancontext.go:987 (first span of each chunk)
-      - { dd-name: _dd.tags.process,    type: string, required: optional }
+      - { dd-name: _dd.tags.process, type: string, required: optional }
       # source: ddtrace/tracer/span.go:1505, spancontext.go:992 (first span of each chunk, "false" unless OTLP export)
       - { dd-name: _dd.sdk.otlp_export, type: string, required: recommended }
       # source: internal/gitmetadata.go:39,135-139, ddtrace/tracer/spancontext.go:998-1007 (first span of each chunk)
@@ -186,17 +186,17 @@ mixins:
     applies: all
     tags:
       # source: ddtrace/tracer/span.go:1464, propagating_tags.go:114-193 (propagating tag; first span of each chunk)
-      - { dd-name: _dd.p.dm,                         type: string, required: conditional }
+      # _dd.p.dm: declared in tag-conventions.yaml.
       # source: ddtrace/tracer/span.go:311,1470
-      - { dd-name: _dd.rule_psr,                     type: double, required: optional }
+      # _dd.rule_psr: declared in tag-conventions.yaml.
       # source: ddtrace/tracer/span.go:313,1508
-      - { dd-name: _dd.p.ksr,                        type: string, required: optional }
+      # _dd.p.ksr: declared in tag-conventions.yaml.
       # source: ddtrace/tracer/span.go:344,1471
-      - { dd-name: _dd.limit_psr,                    type: double, required: optional }
+      # _dd.limit_psr: declared in tag-conventions.yaml.
       # source: ddtrace/tracer/span.go:357-360,1479-1484 (single-span sampling)
-      - { dd-name: _dd.span_sampling.mechanism,      type: int,    required: optional }
-      - { dd-name: _dd.span_sampling.rule_rate,      type: double, required: optional }
-      - { dd-name: _dd.span_sampling.max_per_second, type: double, required: optional }
+      # _dd.span_sampling.mechanism: declared in tag-conventions.yaml.
+      # _dd.span_sampling.rule_rate: declared in tag-conventions.yaml.
+      # _dd.span_sampling.max_per_second: declared in tag-conventions.yaml.
 
   # go_error — the Go tracer's extra error detail, on any span given an `error` value.
   go_error:
@@ -263,29 +263,10 @@ mixins:
       - { dd-name: messaging.kafka.cluster_id, type: string, required: optional }
 
 tags:
-  # source: ddtrace/ext/tags.go:82, ddtrace/tracer/span.go:503-507,766-801
-  # bool sets/clears the error flag; an `error` value also writes error.message/type/stack/handling_stack;
-  # nil clears it; any other value sets it. Never stored.
-  - { dd-name: error,                     type: boolean }
   # source: ddtrace/ext/tags.go:101, ddtrace/tracer/span.go:508-512 -- as `error`, but no handling stack
   - { dd-name: error.no_stack_trace,      type: boolean }
   # source: ddtrace/ext/tags.go:67, ddtrace/tracer/span.go:843-844 -- the operation name
   - { dd-name: span.name,                 type: string }
-  # source: ddtrace/ext/tags.go:73, ddtrace/tracer/span.go:845-850 -- the span service (source "m").
-  # NB: the shared `service` tag's otel-name; the bare key "service" is NOT routed in Go.
-  - { dd-name: service.name,              type: string }
-  # source: ddtrace/ext/tags.go:79, ddtrace/tracer/span.go:533-549,851-852 -- also relabels the pprof endpoint
-  - { dd-name: resource.name,             type: string }
-  # source: ddtrace/ext/tags.go:70, ddtrace/tracer/span.go:853-854
-  - { dd-name: span.type,                 type: string }
-  # source: ddtrace/ext/tags.go:116, ddtrace/tracer/span.go:900-903,945-951
-  # bool true forces USER_KEEP; the numeric value 5 (samplernames.AppSec) forces an AppSec keep (Go's
-  # asm.keep). Never stored; other numerics are silently dropped, and a string is stored as a plain tag.
-  - { dd-name: manual.keep,               type: boolean }
-  # source: ddtrace/ext/tags.go:120, ddtrace/tracer/span.go:896-899 -- bool only
-  - { dd-name: manual.drop,               type: boolean }
-  # source: ddtrace/ext/tags.go:112, ddtrace/tracer/span.go:890-895 -- bool only; becomes _dd1.sr.eausr 1/0
-  - { dd-name: analytics.event,           type: boolean }
   # source: ddtrace/tracer/span.go:952-954 -- numeric; sets the sampling priority (v1 shim compatibility)
   - { dd-name: _sampling_priority_v1shim, type: int }
   # source: ddtrace/tracer/span.go:594-597,862-883 -- any non-scalar value goes to meta_struct, merged
@@ -296,6 +277,27 @@ tags:
   - { dd-name: _dd.p.ts,                  type: string }
 
 intercepted:
+  # special keys, declared in tag-conventions.yaml
+  # source: ddtrace/ext/tags.go:82, ddtrace/tracer/span.go:503-507,766-801
+  # bool sets/clears the error flag; an `error` value also writes error.message/type/stack/handling_stack;
+  # nil clears it; any other value sets it. Never stored.
+  - error
+  # source: ddtrace/ext/tags.go:73, ddtrace/tracer/span.go:845-850 -- the span service (source "m").
+  # NB: the shared `service` tag's otel-name; the bare key "service" is NOT routed in Go.
+  - service  # routes service.name, the OTel name of the shared service tag
+  # source: ddtrace/ext/tags.go:79, ddtrace/tracer/span.go:533-549,851-852 -- also relabels the pprof endpoint
+  - resource.name
+  # source: ddtrace/ext/tags.go:70, ddtrace/tracer/span.go:853-854
+  - span.type
+  # source: ddtrace/ext/tags.go:116, ddtrace/tracer/span.go:900-903,945-951
+  # bool true forces USER_KEEP; the numeric value 5 (samplernames.AppSec) forces an AppSec keep (Go's
+  # asm.keep). Never stored; other numerics are silently dropped, and a string is stored as a plain tag.
+  - manual.keep
+  # source: ddtrace/ext/tags.go:120, ddtrace/tracer/span.go:896-899 -- bool only
+  - manual.drop
+  # source: ddtrace/ext/tags.go:112, ddtrace/tracer/span.go:890-895 -- bool only; becomes _dd1.sr.eausr 1/0
+  - analytics.event
+  # other shared tags this tracer routes
   - component     # span.go:513-517 -- also copied to the span's integration field (telemetry), then stored
   - _dd.svc_src   # span.go:518-526 -- an internal.ServiceOverride value sets service + source and is not stored
   - peer.service  # span.go:833-835, spancontext.go:389-414 -- mirrored into the SpanContext snapshot

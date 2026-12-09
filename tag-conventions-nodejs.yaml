@@ -67,26 +67,22 @@ span_types:
       - { dd-name: apiid,             type: string, required: optional }  # source: packages/dd-trace/src/plugins/util/inferred_proxy.js:80
       - { dd-name: aws_user,          type: string, required: optional }  # source: packages/dd-trace/src/plugins/util/inferred_proxy.js:81
 
-  # GraphQL execute (and request) spans. span.kind is `server` at runtime even though the span is nested
-  # in the HTTP server span (see the sweep's conflict notes), so they are modelled on web.handler.
-  # Variables are tagged as graphql.variables.<name>, a name pattern the registry does not model.
-  # source: packages/datadog-plugin-graphql/src/execute.js:142
-  graphql.execute:
-    extends: web.handler
-    tags:
-      - { dd-name: graphql.operation.type, type: string, required: recommended }  # source: packages/datadog-plugin-graphql/src/execute.js:291
-      - { dd-name: graphql.operation.name, type: string, required: optional }  # source: packages/datadog-plugin-graphql/src/execute.js:292
-      - { dd-name: graphql.source,         type: string, required: optional }  # when source tagging is on; source: packages/datadog-plugin-graphql/src/execute.js:293
+  # GraphQL execute (and request) spans use the shared graphql.execute type, whose tags Node.js sets in
+  # packages/datadog-plugin-graphql/src/execute.js:291-293 (graphql.source only when source tagging is on).
+  # span.kind is `server` at runtime, which matches the OTel GraphQL conventions; the shared types leave
+  # the kind open. Variables are tagged as graphql.variables.<name>, a name pattern the registry does not
+  # model. source: packages/datadog-plugin-graphql/src/execute.js:142
 
-  # GraphQL field resolvers (span.kind unset).
-  graphql.resolve:
-    extends: web.handler
+  # GraphQL field resolvers (span.kind unset), with Node.js's field tags. They stay here until the shared
+  # graphql conventions pick a concept for field tags (Java uses graphql.coordinates and graphql.type).
+  graphql.node.resolve:
+    extends: graphql.resolve
     tags:
       - { dd-name: graphql.field.coordinates, type: string, required: recommended }  # source: packages/datadog-plugin-graphql/src/execute.js:423
       - { dd-name: graphql.field.name,        type: string, required: recommended }  # source: packages/datadog-plugin-graphql/src/execute.js:424
       - { dd-name: graphql.field.path,        type: string, required: optional }  # source: packages/datadog-plugin-graphql/src/execute.js:425
       - { dd-name: graphql.field.type,        type: string, required: optional }  # source: packages/datadog-plugin-graphql/src/execute.js:426
-      - { ref: graphql.source }  # source: packages/datadog-plugin-graphql/src/execute.js:427
+      # graphql.source comes from the shared graphql type. source: packages/datadog-plugin-graphql/src/execute.js:427
 
   # PostgreSQL (pg): the backend process id, streams, and the pool wait.
   pg.query:
@@ -229,22 +225,24 @@ mixins:
       - { dd-name: grpc.status.code,    type: int,    required: conditional }  # 0 at start, the code on close; source: packages/datadog-plugin-grpc/src/client.js:41, :111
 
 tags:
+
+intercepted:
+  # special keys, declared in tag-conventions.yaml
   # Routed at format time (span_format.js extractTags) unless noted. Not routed in dd-trace-js, unlike Java:
   # asm.keep and ai_guard.keep (products call PrioritySampler.keepTrace instead, priority_sampler.js:503),
   # _dd.p.ts and _dd.p.debug (written straight to the trace's tags, standalone/tracesource.js:17),
   # _dd.origin (stored as a plain tag; format then overwrites it from the trace's origin, span_format.js:295),
   # and _dd1.sr.eausr (stored as a plain number; analytics.event below is the routed spelling).
-  - { dd-name: resource.name,     type: string }   # to the span's resource field; source: packages/dd-trace/src/span_format.js:215
-  - { dd-name: span.type,         type: string }   # to the span's type field; source: packages/dd-trace/src/span_format.js:208
-  - { dd-name: error,             type: boolean }  # any truthy value (an Error adds error.message/type/stack); skipped on fs.operation; source: packages/dd-trace/src/span_format.js:241, :360
-  - { dd-name: manual.keep,       type: boolean }  # on set, to the priority sampler; still stored, so emitted as metric 1; source: packages/dd-trace/src/opentracing/span.js:216, packages/dd-trace/src/priority_sampler.js:272
-  - { dd-name: manual.drop,       type: boolean }  # as manual.keep; source: packages/dd-trace/src/priority_sampler.js:274
-  - { dd-name: sampling.priority, type: int }      # as manual.keep; accepts number or numeric string; source: packages/dd-trace/src/priority_sampler.js:276
-  - { dd-name: analytics.event,   type: boolean }  # to the _dd1.sr.eausr metric; source: packages/dd-trace/src/span_format.js:232
-  - { dd-name: _dd.measured,      type: boolean }  # coerced to metric 1/0, unset counts as 1; source: packages/dd-trace/src/span_format.js:236
-  - { dd-name: _dd.hostname,      type: string }   # coerced to a 1/0 metric, then meta is rewritten from the span's hostname; source: packages/dd-trace/src/span_format.js:235, :300
-
-intercepted:
+  - resource.name  # to the span's resource field; source: packages/dd-trace/src/span_format.js:215
+  - span.type  # to the span's type field; source: packages/dd-trace/src/span_format.js:208
+  - error  # any truthy value (an Error adds error.message/type/stack); skipped on fs.operation; source: packages/dd-trace/src/span_format.js:241, :360
+  - manual.keep  # on set, to the priority sampler; still stored, so emitted as metric 1; source: packages/dd-trace/src/opentracing/span.js:216, packages/dd-trace/src/priority_sampler.js:272
+  - manual.drop  # as manual.keep; source: packages/dd-trace/src/priority_sampler.js:274
+  - sampling.priority  # as manual.keep; accepts number or numeric string; source: packages/dd-trace/src/priority_sampler.js:276
+  - analytics.event  # to the _dd1.sr.eausr metric; source: packages/dd-trace/src/span_format.js:232
+  - _dd.measured  # coerced to metric 1/0, unset counts as 1; source: packages/dd-trace/src/span_format.js:236
+  - _dd.hostname  # coerced to a 1/0 metric, then meta is rewritten from the span's hostname; source: packages/dd-trace/src/span_format.js:235, :300
+  # other shared tags this tracer routes
   - service           # literal key service.name: to the span's service field, and _dd.base_service when it differs from the tracer's (format); literal key service: only in tracer.startSpan options; source: packages/dd-trace/src/span_format.js:187, :201, packages/dd-trace/src/opentracing/tracer.js:93
   - version           # on start: dropped when options.tags.service differs from the tracer's service; source: packages/dd-trace/src/opentracing/tracer.js:94
   - span.kind         # any value but internal sets _dd.measured=1 (format); source: packages/dd-trace/src/span_format.js:181

@@ -151,5 +151,16 @@ object TagRegistryGenerator {
       val concept = if (t.concept) t.name else t.canonicalName
       appendLine("  %-26s %-26s %s".format(Locale.ROOT, concept, t.canonicalName, t.datadogName))
     }
+    appendLine(
+      """
+
+      # ROLES AND PROPAGATION. Keys that aren't stored tags (fields of the span, directives about the
+      # trace), and trace-level tags carried across processes. Recorded only; ids don't encode them.
+      #   name                       role       propagated
+      """.trimIndent()
+    )
+    for (t in reg.tags.filter { it.role != TagConventions.Role.TAG || it.propagated }) {
+      appendLine("  %-26s %-10s %s".format(Locale.ROOT, t.name, t.role.yamlKey, if (t.propagated) "yes" else "-"))
+    }
   }
 }
