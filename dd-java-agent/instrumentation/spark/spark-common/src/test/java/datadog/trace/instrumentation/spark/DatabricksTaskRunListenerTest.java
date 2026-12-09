@@ -657,6 +657,23 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     markApplicationEnded(listener);
   }
 
+  @Test
+  void jobOverTheJobSpanCapOpensNoRun() throws Exception {
+    TestListener listener = databricksListener(clock);
+    at(100_000);
+    // Jobs are left open so jobSpans exceeds its cap of 5000.
+    for (int i = 0; i <= 5000; i++) {
+      listener.onJobStart(jobStart(i, 100_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID)));
+    }
+    listener.onJobStart(jobStart(5001, 101_000, taskProps(JOB_ID, JOB_RUN_ID, "over-cap")));
+
+    listener.finishApplication(105_000, null, 0, null);
+    writer.waitForTraces(1);
+
+    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
+    assertEquals(TASK_RUN_ID, app.getTag("databricks_task_run_id"));
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Case 13: streaming keeps the legacy batch root
   // ---------------------------------------------------------------------------------------------

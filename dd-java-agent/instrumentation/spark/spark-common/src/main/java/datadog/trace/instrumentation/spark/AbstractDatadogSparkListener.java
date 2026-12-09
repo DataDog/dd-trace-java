@@ -638,6 +638,9 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   @Override
   public synchronized void onJobStart(SparkListenerJobStart jobStart) {
     jobCount++;
+    if (jobSpans.size() > MAX_COLLECTION_SIZE) {
+      return;
+    }
     Properties props = jobStart.properties();
     String batchKey = getStreamingBatchKey(props);
     DatabricksTaskRun run = null;
@@ -658,9 +661,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
           }
         }
       }
-    }
-    if (jobSpans.size() > MAX_COLLECTION_SIZE) {
-      return;
     }
 
     AgentTracer.SpanBuilder jobSpanBuilder =
