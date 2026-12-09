@@ -5,7 +5,8 @@ interface JsonStructure {
   /**
    * Begins an object.
    *
-   * @throws IllegalStateException if the object can not be started at this position.
+   * @throws IllegalStateException if the object can not be started at this position, or would be
+   *     nested too deeply.
    */
   void beginObject();
 
@@ -23,7 +24,12 @@ interface JsonStructure {
    */
   void endObject();
 
-  /** Begins an array. */
+  /**
+   * Begins an array.
+   *
+   * @throws IllegalStateException if the array can not be started at this position, or would be
+   *     nested too deeply.
+   */
   void beginArray();
 
   /**

@@ -1,5 +1,6 @@
 package datadog.trace.common.writer;
 
+import static datadog.trace.core.monitor.HealthMetrics.ProcessorDropReason.QUEUE_FULL;
 import static datadog.trace.util.AgentThreadFactory.AgentThread.SPAN_SAMPLING_PROCESSOR;
 import static datadog.trace.util.AgentThreadFactory.THREAD_JOIN_TIMOUT_MS;
 import static datadog.trace.util.AgentThreadFactory.newAgentThread;
@@ -147,6 +148,8 @@ public interface SpanSamplingWorker extends AutoCloseable {
           if (sampledSpans.size() > 0 && !primaryQueue.offer(sampledSpans)) {
             // couldn't send sampled spans because the queue is full, count entire trace as dropped
             healthMetrics.onFailedPublish(samplingPriority, trace.size());
+            // the span processor only lost the sampled spans: the rest were sampling drops
+            healthMetrics.onProcessorSpans(sampledSpans.size(), QUEUE_FULL);
             log.debug(
                 "Sampled spans written to overfilled buffer after single span sampling. Counted but dropping trace: {}",
                 trace);
