@@ -6,22 +6,6 @@ include:
   - local: ".gitlab/benchmarks.yml"
   - local: ".gitlab/exploration-tests.yml"
   - local: ".gitlab/ci-visibility-tests.yml"
-  - project: 'DataDog/apm-reliability/apm-sdks-benchmarks'
-    file: '.gitlab/ci-java-spring-petclinic-parallel.yml'
-    ref: &apm_sdks_benchmarks_sha '4fd199d59dd30d9e2b1e710e44d8fceee33bdb0e' # pinned by .github/workflows/update-apm-sdks-benchmarks-reference.yaml
-  - project: 'DataDog/apm-reliability/apm-sdks-benchmarks'
-    file: '.gitlab/ci-java-load-parallel.yml'
-    ref: *apm_sdks_benchmarks_sha
-  - project: 'DataDog/apm-reliability/apm-sdks-benchmarks'
-    file: '.gitlab/ci-java-startup-parallel.yml'
-    ref: *apm_sdks_benchmarks_sha
-  - project: 'DataDog/apm-reliability/apm-sdks-benchmarks'
-    file: '.gitlab/ci-java-dacapo-parallel.yml'
-    ref: *apm_sdks_benchmarks_sha
-  - project: 'DataDog/apm-reliability/apm-sdks-benchmarks'
-    file: '.gitlab/ci-java-post-pr-comment.yml'
-    ref: *apm_sdks_benchmarks_sha
-  - local: ".gitlab/java-benchmark-configs.yml"
   # Speedlab macrobenchmarks measuring this pipeline's build; allowed to fail, started per
   # the workflow:rules below.
   # See .gitlab/BENCHMARKS.md.
@@ -87,22 +71,11 @@ stages:
   - tests
   - tests-arm64
   - test-summary
-  # Java benchmarks use explicit needs, so they can run before the test summary finishes.
-  - java-spring-petclinic-parallel
-  - java-spring-petclinic-parallel-slo
-  - java-startup-parallel
-  - java-startup-parallel-slo
-  - java-load-parallel
-  - java-load-parallel-slo
-  - java-dacapo-parallel
-  - java-dacapo-parallel-slo
-  - java-post-pr-comment
   - exploration-tests
   - ci-visibility-tests
   - generate-signing-key
 
 variables:
-  APM_SDKS_BENCHMARKS_SHA: *apm_sdks_benchmarks_sha
   # Test the OpenTelemetry Operator-compatible Java image jobs from one-pipeline.
   CI_OTEL_OPERATOR_IMAGES_ENABLED: "true"
   CI_OTEL_OPERATOR_LANGUAGE: java
