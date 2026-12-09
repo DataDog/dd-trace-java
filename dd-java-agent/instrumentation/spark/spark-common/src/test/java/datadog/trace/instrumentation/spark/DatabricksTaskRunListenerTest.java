@@ -714,6 +714,53 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     assertEquals(TASK_RUN_ID, app.getTag("databricks_task_run_id"));
   }
 
+  @Test
+  void sqlExecutionsWithLostEndsAreBoundedOldestFirst() throws Exception {
+    TestListener listener = databricksListener(clock);
+    int lost = 5100;
+    // Each execution's job ends but its SQLExecutionEnd is never delivered; the run stays active.
+    for (int i = 0; i < lost; i++) {
+      long t = 100_000 + i;
+      sqlStart(listener, i, t);
+      runJob(listener, i, t, t, withSql(taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID), i));
+    }
+
+    for (String name : SQL_EXECUTION_MAPS) {
+      Map<Long, ?> map = sqlExecutionMap(listener, name);
+      assertEquals(5000, map.size(), name);
+      assertFalse(map.containsKey((long) lost - 5000 - 1), name + " keeps an evicted execution");
+      assertTrue(map.containsKey((long) lost - 1), name + " lost the newest execution");
+    }
+
+    // A live execution started last still finishes its span and reaches its run
+    long live = lost;
+    long liveStart = 100_000 + lost;
+    sqlStart(listener, live, liveStart);
+    runJob(
+        listener,
+        lost,
+        liveStart,
+        liveStart,
+        withSql(taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID), live));
+    DDSpan sqlSpan = (DDSpan) sqlExecutionMap(listener, "sqlSpans").get(live);
+    DatabricksTaskRun run =
+        (DatabricksTaskRun) sqlExecutionMap(listener, "sqlToDatabricksTaskRun").get(live);
+    assertFalse(sqlSpan.isFinished());
+
+    sqlEnd(listener, live, liveStart + 500);
+
+    assertTrue(sqlSpan.isFinished());
+    assertEquals(
+        MILLISECONDS.toNanos(liveStart + 500), sqlSpan.getStartTime() + sqlSpan.getDurationNano());
+    assertEquals(liveStart + 500, run.lastActivityMs());
+    for (String name : SQL_EXECUTION_MAPS) {
+      assertFalse(sqlExecutionMap(listener, name).containsKey(live), name);
+    }
+
+    // Finishing would close the run with its unfinished orphaned spans; end without emitting.
+    markApplicationEnded(listener);
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Case 13: streaming keeps the legacy batch root
   // ---------------------------------------------------------------------------------------------
