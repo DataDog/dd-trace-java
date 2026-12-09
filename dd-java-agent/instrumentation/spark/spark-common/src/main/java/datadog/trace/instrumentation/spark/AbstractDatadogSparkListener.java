@@ -166,6 +166,9 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   /** Open Spark job ID to its task run. */
   private final HashMap<Integer, DatabricksTaskRun> jobToDatabricksTaskRun = new HashMap<>();
 
+  /** The run that owns each open stage attempt, recorded when its span is parented. */
+  private final HashMap<Long, DatabricksTaskRun> stageToDatabricksTaskRun = new HashMap<>();
+
   /** Open SQL execution ID to its task run, from the execution's first job. */
   private final HashMap<Long, DatabricksTaskRun> sqlToDatabricksTaskRun = new HashMap<>();
 
@@ -814,7 +817,13 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     setDataJobsSamplingPriority(stageSpan);
     stageSpan.setMeasured(true);
 
-    stageSpans.put(stageSpanKey(stageId, stageAttemptId), stageSpan);
+    stageSpans.put(stageSpanKey, stageSpan);
+    if (databricksTaskRunsEnabled) {
+      DatabricksTaskRun run = jobToDatabricksTaskRun.get(jobId);
+      if (run != null) {
+        stageToDatabricksTaskRun.put(stageSpanKey, run);
+      }
+    }
   }
 
   @Override
@@ -830,6 +839,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
     long stageSpanKey = stageSpanKey(stageId, stageAttemptId);
     AgentSpan span = stageSpans.remove(stageSpanKey);
+    DatabricksTaskRun run = stageToDatabricksTaskRun.remove(stageSpanKey);
     if (span == null) {
       return;
     }
@@ -849,11 +859,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       completionTimeMs = System.currentTimeMillis();
     }
 
-    if (databricksTaskRunsEnabled) {
-      DatabricksTaskRun run = jobToDatabricksTaskRun.get(jobId);
-      if (run != null) {
-        run.touch(completionTimeMs);
-      }
+    if (run != null) {
+      run.touch(completionTimeMs);
     }
 
     long currentAvailableExecutorTime = computeCurrentAvailableExecutorTime(completionTimeMs);
@@ -873,7 +880,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     if (stageMetric != null) {
       stageMetric.computeSkew();
       stageMetric.setSpanMetrics(span);
-      rollupForJob(jobId).stageCompleted(stageMetric);
+      (run != null ? run.rollup : applicationRollup).stageCompleted(stageMetric);
 
       jobMetrics
           .computeIfAbsent(jobId, k -> new SparkAggregatedTaskMetrics())
@@ -1034,11 +1041,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     }
   }
 
-  private SparkApplicationRollup rollupForJob(Integer jobId) {
-    DatabricksTaskRun run = jobToDatabricksTaskRun.get(jobId);
-    return run != null ? run.rollup : applicationRollup;
-  }
-
   /** Returns the key's open task run, opening it (and evicting the oldest at the cap) if needed. */
   private DatabricksTaskRun getOrOpenDatabricksTaskRun(
       DatabricksTaskRunKey key, Properties properties, long firstActivityMs) {
@@ -1088,14 +1090,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     // DatabricksTaskRun does not override equals, so these sets compare by identity
     Set<DatabricksTaskRun> busy = new HashSet<>(jobToDatabricksTaskRun.values());
     busy.addAll(sqlToDatabricksTaskRun.values());
-    Set<DatabricksTaskRun> withOpenStage = new HashSet<>();
-    for (Long stageKey : stageSpans.keySet()) {
-      Integer jobId = stageToJob.get((int) (stageKey >> 32));
-      DatabricksTaskRun run = jobId == null ? null : jobToDatabricksTaskRun.get(jobId);
-      if (run != null) {
-        withOpenStage.add(run);
-      }
-    }
+    Set<DatabricksTaskRun> withOpenStage = new HashSet<>(stageToDatabricksTaskRun.values());
 
     List<DatabricksTaskRun> idle = new ArrayList<>();
     List<DatabricksTaskRun> stale = new ArrayList<>();
@@ -1144,6 +1139,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     databricksTaskRuns.remove(run.key);
     jobToDatabricksTaskRun.values().removeIf(r -> r == run);
     sqlToDatabricksTaskRun.values().removeIf(r -> r == run);
+    stageToDatabricksTaskRun.values().removeIf(r -> r == run);
   }
 
   @Override

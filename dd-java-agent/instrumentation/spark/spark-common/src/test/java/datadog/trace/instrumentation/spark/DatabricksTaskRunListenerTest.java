@@ -458,6 +458,39 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     listener.finishApplication(300_000, null, 0, null);
   }
 
+  @Test
+  void sharedStageMetricsFollowTheRunThatParentedItsSpan() throws Exception {
+    TestListener listener = databricksListener(clock);
+    Properties propsA = taskProps(JOB_ID, JOB_RUN_ID, "9012");
+    Properties propsB = taskProps(JOB_ID, JOB_RUN_ID, "9013");
+    at(100_000);
+    listener.onJobStart(jobStart(1, 100_000, propsA, 1));
+    at(100_100);
+    listener.onStageSubmitted(stageSubmitted(1, 100_100, propsA));
+    at(100_200);
+    // job 2 of the other run also lists stage 1, overwriting its job mapping
+    listener.onJobStart(jobStart(2, 100_200, propsB, 1));
+    at(100_900);
+    listener.onTaskEnd(taskEnd(1, 100_300, 100_900, 1_234));
+    at(101_000);
+    listener.onStageCompleted(stageCompleted(1, 101_000));
+    listener.onJobEnd(jobSucceeded(1, 101_000));
+    listener.onJobEnd(jobSucceeded(2, 101_000));
+    listener.sweepIdleDatabricksTaskRuns(101_000 + TIMEOUT_MS);
+    writer.waitForTraces(4);
+
+    List<DDSpan> apps = spans(allReportedSpans(), "spark.application");
+    assertEquals(2, apps.size());
+    DDSpan a = appForTaskRun(apps, "9012");
+    DDSpan b = appForTaskRun(apps, "9013");
+    assertEquals(1_234L, metric(a, "spark.executor_run_time"));
+    assertEquals(1L, metric(a, "spark.task_completed_count"));
+    Object bRunTime = b.getTag("spark.executor_run_time");
+    assertTrue(bRunTime == null || ((Number) bRunTime).longValue() == 0L, "B got " + bRunTime);
+
+    listener.finishApplication(300_000, null, 0, null);
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Case 10: shutdown
   // ---------------------------------------------------------------------------------------------
