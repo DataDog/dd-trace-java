@@ -26,6 +26,9 @@
 #               Java keeps emitting, resolving and naming constants by these names; the canonical
 #               spellings are not resolved by name (setting one by name is a custom tag). intercepted
 #               and java_names above use these names too.
+# materialize — how Java writes each tracer-produced tag (role transport): stored, the default, keeps
+#               it on the span like any tag; serializer writes it only in the serializer, so it gets no
+#               id. KnownTags.SerializerOnly names the serializer-only tags.
 # ---------------------------------------------------------------------------
 
 span_types:
@@ -36,6 +39,14 @@ span_types:
       - { dd-name: servlet.path,    type: string, required: optional }
       - { dd-name: user.principal,  type: string, required: optional }  # the authenticated principal's name
       - { dd-name: timeout,         type: long,   required: optional }  # Servlet 3 async timeout, when it fires
+
+  # graphql-java field fetches: the field's coordinates and return type. Java-only until the shared
+  # graphql conventions pick a concept for field tags (Node.js uses graphql.field.*).
+  graphql.java.field:
+    extends: graphql.resolve
+    tags:
+      - { dd-name: graphql.coordinates, type: string, required: recommended }  # InstrumentedDataFetcher
+      - { dd-name: graphql.type,        type: string, required: recommended }  # InstrumentedDataFetcher
 
   # Spring Web MVC view rendering: the rendered view's class.
   spring.view.render:
@@ -389,22 +400,27 @@ mixins:
     tags:
       - { dd-name: servlet.context, type: string, required: optional }
 
+# The special keys every tracer has (resource.name, manual.keep, ...) are declared in
+# tag-conventions.yaml's special_keys mixin, and listed under intercepted below. What stays here is
+# what only Java routes.
 tags:
-  - { dd-name: resource.name,     type: string }
-  - { dd-name: span.type,         type: string }
-  - { dd-name: error,             type: boolean }
-  - { dd-name: manual.keep,       type: boolean }
-  - { dd-name: manual.drop,       type: boolean }
   - { dd-name: asm.keep,          type: boolean }
   - { dd-name: ai_guard.keep,     type: boolean }
-  - { dd-name: sampling.priority, type: int }
   - { dd-name: _dd.p.ts,          type: int }
   - { dd-name: _dd.p.debug,       type: string }
-  - { dd-name: _dd.origin,        type: string }
-  - { dd-name: _dd.measured,      type: boolean }
-  - { dd-name: _dd1.sr.eausr,     type: double }
 
 intercepted:
+  # special keys, declared in tag-conventions.yaml
+  - resource.name
+  - span.type
+  - error
+  - manual.keep
+  - manual.drop
+  - sampling.priority
+  - _dd.origin
+  - _dd.measured
+  - _dd1.sr.eausr
+  # other shared tags Java routes
   - service
   - peer.service
   - span.kind
@@ -427,3 +443,9 @@ legacy-names:
   kafka.partition:          partition      # ruled canonical
   kafka.offset:             offset         # ruled canonical
   kafka.tombstone:          tombstone      # ruled canonical
+
+materialize:
+  # Java's trace writers add these when they serialize a chunk; they're never stored on a span.
+  _sampling_priority_v1: serializer  # from the trace's sampling priority (DDSpanContext.PRIORITY_SAMPLING_KEY)
+  _dd.tags.process:      serializer
+  _dd.sdk.otlp_export:   serializer

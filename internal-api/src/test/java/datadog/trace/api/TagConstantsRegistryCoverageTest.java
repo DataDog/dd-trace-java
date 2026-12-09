@@ -61,10 +61,6 @@ class TagConstantsRegistryCoverageTest {
         "an instance of a name pattern (_dd.code_origin.frames.N.*), not modeled yet");
     NEVER_REGISTERED.put("DDTags.DD_CODE_ORIGIN_PREFIX", "a name prefix");
     NEVER_REGISTERED.put("DDTags.LANGUAGE_TAG_VALUE", "a value of language");
-    NEVER_REGISTERED.put(
-        "DDTags.PROCESS_TAGS", "written by the serializers, never stored as a span tag");
-    NEVER_REGISTERED.put(
-        "DDTags.SDK_OTLP_EXPORT", "written by the serializers, never stored as a span tag");
     NEVER_REGISTERED.put("InstrumentationTags.SERVLET_DISPATCH", "an operation name, not a tag");
     NEVER_REGISTERED.put("Tags.LLMOBS_*_SPAN_KIND", "values of an LLM Observability span kind");
     NEVER_REGISTERED.put(
@@ -190,6 +186,10 @@ class TagConstantsRegistryCoverageTest {
     if (KnownTagCodec.idOf(tag) != 0) {
       return true;
     }
+    // Declared in the conventions, but written only by Java's serializers, so it has no id.
+    if (SERIALIZER_ONLY.contains(tag)) {
+      return true;
+    }
     // A projected concept's Datadog name (peer.port) resolves only with a span kind.
     for (int kind = KnownTagCodec.KIND_UNSET; kind <= KnownTagCodec.KIND_CUSTOM; kind++) {
       if (KnownTagCodec.datadogIdOf(tag, kind) != 0) {
@@ -199,21 +199,37 @@ class TagConstantsRegistryCoverageTest {
     return false;
   }
 
+  /**
+   * The tags the Java overlay materializes only in the serializer: KnownTags.SerializerOnly's
+   * names.
+   */
+  private static final Set<String> SERIALIZER_ONLY =
+      new HashSet<>(stringConstants(KnownTags.SerializerOnly.class).values());
+
   /** Every public static final String constant of the tag classes, keyed {@code Class.FIELD}. */
   private static Map<String, String> tagConstants() {
     Map<String, String> constants = new TreeMap<>();
     for (Class<?> cls : TAG_CONSTANT_CLASSES) {
-      for (Field field : cls.getDeclaredFields()) {
-        int mods = field.getModifiers();
-        if (field.getType() == String.class
-            && Modifier.isPublic(mods)
-            && Modifier.isStatic(mods)
-            && Modifier.isFinal(mods)) {
-          try {
-            constants.put(cls.getSimpleName() + "." + field.getName(), (String) field.get(null));
-          } catch (IllegalAccessException e) {
-            throw new AssertionError(e);
-          }
+      for (Map.Entry<String, String> constant : stringConstants(cls).entrySet()) {
+        constants.put(cls.getSimpleName() + "." + constant.getKey(), constant.getValue());
+      }
+    }
+    return constants;
+  }
+
+  /** Every public static final String constant {@code cls} declares, keyed by field name. */
+  private static Map<String, String> stringConstants(Class<?> cls) {
+    Map<String, String> constants = new TreeMap<>();
+    for (Field field : cls.getDeclaredFields()) {
+      int mods = field.getModifiers();
+      if (field.getType() == String.class
+          && Modifier.isPublic(mods)
+          && Modifier.isStatic(mods)
+          && Modifier.isFinal(mods)) {
+        try {
+          constants.put(field.getName(), (String) field.get(null));
+        } catch (IllegalAccessException e) {
+          throw new AssertionError(e);
         }
       }
     }

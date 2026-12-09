@@ -328,34 +328,27 @@ mixins:
       # source: tracing/metadata/ext.rb:15 -- set by integrations on 90 call sites (the integration's verb)
       - { dd-name: operation,              type: string, required: recommended }
       # source: tracing/metadata/ext.rb:28, tracing/span.rb:104 (metric 1.0 on service-entry spans)
-      - { dd-name: _dd.top_level,          type: int,    required: conditional }
+      # _dd.top_level: declared in tag-conventions.yaml.
       # source: tracing/metadata/ext.rb:182, tracing/transport/trace_formatter.rb:108-115 (root span, opt-in)
-      - { dd-name: _dd.hostname,           type: string, required: optional }
+      # _dd.hostname: declared in tag-conventions.yaml.
       # source: tracing/metadata/ext.rb:93, trace_formatter.rb:202-206 (root span, 128-bit ids)
-      - { dd-name: _dd.p.tid,              type: string, required: conditional }
+      # _dd.p.tid: declared in tag-conventions.yaml.
       # source: core/environment/ext.rb:41, trace_formatter.rb:234-241 (first span of each chunk, opt-in)
-      - { dd-name: _dd.tags.process,       type: string, required: optional }
+      # _dd.tags.process: declared on the shared span_payload mixin, with role transport
       # source: tracing/metadata/ext.rb:37, trace_formatter.rb:246-248 (first span of each chunk, always "false")
-      - { dd-name: _dd.sdk.otlp_export,    type: string, required: recommended }
+      # _dd.sdk.otlp_export: declared on the shared span_payload mixin, with role transport
       # source: trace_formatter.rb:73 (root span, full flushes only)
       - { dd-name: _dd.tracing.transport,  type: string, required: optional }
 
   # ruby_sampling — sampler bookkeeping the Ruby tracer writes on the root span (trace_formatter.rb:50-62).
+  # The rest of it is shared: _dd.p.dm, _dd.p.ksr, _dd.rule_psr and _dd.limit_psr at trace level, and
+  # _sampling_priority_v1 as a transport tag (see materialize below). Ruby's sources: tracing/metadata/ext.rb:71,77,84,195,199,
+  # trace_formatter.rb:117-125 (ksr as a trimmed decimal string), 151-167, 187-200.
   ruby_sampling:
     applies: all
     tags:
-      # source: tracing/metadata/ext.rb:71, trace_formatter.rb:187-191
-      - { dd-name: _dd.p.dm,              type: string, required: conditional }
-      # source: tracing/metadata/ext.rb:84, trace_formatter.rb:117-125 (rate as a trimmed decimal string)
-      - { dd-name: _dd.p.ksr,             type: string, required: optional }
-      # source: tracing/metadata/ext.rb:195, trace_formatter.rb:160-167
-      - { dd-name: _dd.rule_psr,          type: double, required: optional }
-      # source: tracing/metadata/ext.rb:199, trace_formatter.rb:151-158
-      - { dd-name: _dd.limit_psr,         type: double, required: optional }
       # source: tracing/metadata/ext.rb:201, trace_formatter.rb:178-185
       - { dd-name: _sample_rate,          type: double, required: optional }
-      # source: tracing/metadata/ext.rb:77, trace_formatter.rb:193-200 (metric; Ruby's wire form of sampling.priority)
-      - { dd-name: _sampling_priority_v1, type: int,    required: conditional }
 
   # legacy_target — the out.host / out.port spelling. out.host in 19 integrations (every HTTP client, every
   # SQL driver, ActiveRecord, redis, mongo, dalli, elasticsearch, opensearch, presto); out.port in 17.
@@ -436,22 +429,28 @@ tags:
   # source: tracing/metadata/ext.rb:53, tracing/metadata/analytics.rb:13-16 -- true sets _dd1.sr.eausr 1.0, anything
   # else 0.0. Never stored.
   - { dd-name: analytics.enabled, type: boolean }
-  # source: tracing/metadata/ext.rb:55, tracing/metadata/analytics.rb:17-18, tracing/analytics.rb:32-36 -- stored as a
-  # metric only if Numeric; a non-numeric value is silently dropped.
-  - { dd-name: _dd1.sr.eausr,     type: double }
-  # source: tracing/metadata/ext.rb:76, tracing/metadata/tagging.rb:20-25,41 -- not routed, but forced to a meta string
-  - { dd-name: _dd.origin,        type: string }
   # Routed by the OpenTelemetry SDK bridge only (opentelemetry/sdk/trace/span.rb:158-176,
   # opentelemetry/sdk/span_processor.rb:124-149). Span#set_tag stores these keys as plain tags.
   - { dd-name: operation.name,    type: string }  # -> span name
-  - { dd-name: resource.name,     type: string }  # -> resource
-  - { dd-name: service.name,      type: string }  # -> service (removing it resets to the default service)
-  - { dd-name: span.type,         type: string }  # -> span type
-  - { dd-name: analytics.event,   type: string }  # "true" (case-insensitive) -> _dd1.sr.eausr 1, else 0
   # NB: not routed anywhere in Ruby, so absent here though Java routes them: resource.name, span.type, error,
   # manual.keep, manual.drop, asm.keep, sampling.priority, _dd.measured, service (Span#set_tag path).
 
 intercepted:
+  # special keys, declared in tag-conventions.yaml
+  # Not routed here, so set_tag stores them as plain tags (from the sweep; needs the tracer team to confirm):
+  #   resource.name, span.type, service, error, manual.keep, manual.drop, sampling.priority and
+  #   _dd.measured. Span#set_tag routes only analytics.event, analytics.enabled and the analytics
+  #   sample rate (tracing/metadata/analytics.rb:11-25).
+  # source: tracing/metadata/ext.rb:55, tracing/metadata/analytics.rb:17-18, tracing/analytics.rb:32-36 -- stored as a
+  # metric only if Numeric; a non-numeric value is silently dropped.
+  - _dd1.sr.eausr
+  # source: tracing/metadata/ext.rb:76, tracing/metadata/tagging.rb:20-25,41 -- not routed, but forced to a meta string
+  - _dd.origin
+  # resource.name, span.type and service are not routed by Span#set_tag, which stores them as plain
+  # tags (tracing/metadata/tagging.rb:36-56). Only the OpenTelemetry SDK bridge routes them, to the
+  # span's resource, type and service (opentelemetry/sdk/trace/span.rb:158-176).
+  - analytics.event  # "true" (case-insensitive) -> _dd1.sr.eausr 1, else 0
+  # other shared tags this tracer routes
   - http.status_code  # tracing/metadata/tagging.rb:23,41 -- forced to a meta string (ENSURE_AGENT_TAGS), any caller
   - version           # tracing/metadata/tagging.rb:22,41 (forced to string); tracer.rb:545-547 dropped from a
                       #   span's initial tags when the span's service is not the default service
@@ -534,3 +533,10 @@ legacy-names:
   # error.stack (tracing/metadata/ext.rb:99-101, tracing/metadata/errors.rb:24-27); apm-tag-registry rules
   # error.msg canonical. error.type is a Ruby class name (often not an exception: Net::HTTPNotFound,
   # Mongo::Monitoring::Event::CommandFailed).
+
+materialize:
+  # Ruby's trace formatter sets these on the root span before encoding (trace_formatter.rb), so
+  # they are tags like any other. stored is the default; listed to say so.
+  _sampling_priority_v1: stored
+  _dd.tags.process: stored
+  _dd.sdk.otlp_export: stored

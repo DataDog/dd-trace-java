@@ -140,14 +140,10 @@ span_types:
       # aerospike.setname: declared on the shared db.aerospike type. source: Tagging/AerospikeTags.cs:25
       # aerospike.userkey: declared on the shared db.aerospike type. source: Tagging/AerospikeTags.cs:28
 
-  # GraphQL.NET validate/execute spans. NOTE: .NET sets span.kind=server on them
-  # (ClrProfiler/AutoInstrumentation/GraphQL/GraphQLTags.cs:22-23).
-  graphql.execute:
-    extends: web.handler
-    tags:
-      - { dd-name: graphql.source,         type: string, required: optional }     # source: ClrProfiler/AutoInstrumentation/GraphQL/GraphQLTags.cs:28
-      - { dd-name: graphql.operation.name, type: string, required: recommended }  # source: ClrProfiler/AutoInstrumentation/GraphQL/GraphQLTags.cs:31
-      - { dd-name: graphql.operation.type, type: string, required: recommended }  # source: ClrProfiler/AutoInstrumentation/GraphQL/GraphQLTags.cs:34
+  # GraphQL.NET validate and execute spans use the shared graphql.validate and graphql.execute types,
+  # whose tags (graphql.source, graphql.operation.name, graphql.operation.type) .NET sets in
+  # ClrProfiler/AutoInstrumentation/GraphQL/GraphQLTags.cs:28-34. .NET sets span.kind=server on them
+  # (GraphQLTags.cs:22-23), which matches the OTel GraphQL conventions; the shared types leave the kind open.
 
   # Hangfire job executions (span.kind internal).
   hangfire.job:
@@ -243,13 +239,6 @@ mixins:
   # mixin leaves unmodelled.
 
 tags:
-  # Span.SetTag (core set-path)
-  - { dd-name: sampling.priority, type: int }      # int or SamplingPriority enum name -> TraceContext.SetSamplingPriority(Manual); also a GetTag pseudo-key; source: Span.cs:277, Span.cs:490
-  - { dd-name: manual.keep,       type: boolean }  # -> UserKeep; source: Span.cs:296
-  - { dd-name: manual.drop,       type: boolean }  # -> UserReject; source: Span.cs:310
-  - { dd-name: _dd1.sr.eausr,     type: double }   # bool or rate -> metric; also an InstrumentationTags [Metric]; source: Span.cs:324, Tagging/InstrumentationTags.cs:15
-  - { dd-name: _dd.measured,      type: boolean }  # -> metric 1/0; source: Span.cs:361
-  - { dd-name: _dd.origin,        type: string }   # -> TraceContext.Origin; also a GetTag pseudo-key; source: Span.cs:253, Span.cs:493
   # Azure App Service keys: reserved, the value is dropped with a warning (the serializer writes them).
   - { dd-name: aas.site.name,                     type: string }  # source: Span.cs:263
   - { dd-name: aas.site.kind,                     type: string }  # source: Span.cs:264
@@ -262,15 +251,24 @@ tags:
   - { dd-name: aas.environment.os,                type: string }  # source: Span.cs:271
   - { dd-name: aas.environment.runtime,           type: string }  # source: Span.cs:272
   - { dd-name: aas.environment.extension_version, type: string }  # source: Span.cs:273
-  # Bridge only: core Span.SetTag stores these as plain tags.
-  - { dd-name: resource.name,   type: string }   # -> Span.ResourceName; OpenTracing + Activity bridges; source: tracer/src/Datadog.Trace.OpenTracing/OpenTracingSpan.cs:95, Activity/OtlpHelpers.cs:521
-  - { dd-name: span.type,       type: string }   # -> Span.Type; OpenTracing + Activity bridges; source: tracer/src/Datadog.Trace.OpenTracing/OpenTracingSpan.cs:98, Activity/OtlpHelpers.cs:528
-  - { dd-name: error,           type: boolean }  # -> Span.Error (value == "True"); OpenTracing bridge; source: tracer/src/Datadog.Trace.OpenTracing/OpenTracingSpan.cs:109
   - { dd-name: operation.name,  type: string }   # -> Span.OperationName (lower-cased); Activity bridge; source: Activity/OtlpHelpers.cs:507
   - { dd-name: service.version, type: string }   # also sets `version`, then stored; OpenTracing bridge; source: tracer/src/Datadog.Trace.OpenTracing/OpenTracingSpan.cs:104
-  - { dd-name: analytics.event, type: boolean }  # -> _dd1.sr.eausr metric 1/0 (Go ParseBool); Activity bridge; source: Activity/OtlpHelpers.cs:535
 
 intercepted:
+  # special keys, declared in tag-conventions.yaml
+  # Span.SetTag (core set-path)
+  - sampling.priority  # int or SamplingPriority enum name -> TraceContext.SetSamplingPriority(Manual); also a GetTag pseudo-key; source: Span.cs:277, Span.cs:490
+  - manual.keep  # -> UserKeep; source: Span.cs:296
+  - manual.drop  # -> UserReject; source: Span.cs:310
+  - _dd1.sr.eausr  # bool or rate -> metric; also an InstrumentationTags [Metric]; source: Span.cs:324, Tagging/InstrumentationTags.cs:15
+  - _dd.measured  # -> metric 1/0; source: Span.cs:361
+  - _dd.origin  # -> TraceContext.Origin; also a GetTag pseudo-key; source: Span.cs:253, Span.cs:493
+  # Bridge only: core Span.SetTag stores these as plain tags.
+  - resource.name  # -> Span.ResourceName; OpenTracing + Activity bridges; source: tracer/src/Datadog.Trace.OpenTracing/OpenTracingSpan.cs:95, Activity/OtlpHelpers.cs:521
+  - span.type  # -> Span.Type; OpenTracing + Activity bridges; source: tracer/src/Datadog.Trace.OpenTracing/OpenTracingSpan.cs:98, Activity/OtlpHelpers.cs:528
+  - error  # -> Span.Error (value == "True"); OpenTracing bridge; source: tracer/src/Datadog.Trace.OpenTracing/OpenTracingSpan.cs:109
+  - analytics.event  # -> _dd1.sr.eausr metric 1/0 (Go ParseBool); Activity bridge; source: Activity/OtlpHelpers.cs:535
+  # other shared tags this tracer routes
   - service                  # bridge only, under its OTel name service.name -> Span.ServiceName (OpenTracingSpan.cs:101, Activity/OtlpHelpers.cs:514); core Span.SetTag("service") stores a plain tag
   - env                      # -> TraceContext.Environment; source: Span.cs:235
   - version                  # -> TraceContext.ServiceVersion; source: Span.cs:244
