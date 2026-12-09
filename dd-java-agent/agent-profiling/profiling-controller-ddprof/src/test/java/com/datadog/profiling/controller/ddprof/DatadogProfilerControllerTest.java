@@ -1,6 +1,7 @@
 package com.datadog.profiling.controller.ddprof;
 
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_AUXILIARY_TYPE;
+import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -28,7 +29,10 @@ public class DatadogProfilerControllerTest {
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
     DatadogProfilerController controller =
-        new DatadogProfilerController(TestConfigs.create(PROFILING_CONFIG_DESC), configProvider);
+        new DatadogProfilerController(
+            TestConfigs.create(PROFILING_CONFIG_DESC),
+            TestConfigs.create(DATADOG_PROFILER_CONFIG_DESC),
+            configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
     assertEquals("ddprof", data.getName());

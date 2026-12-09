@@ -1,11 +1,16 @@
 package com.datadog.profiling.ddprof;
 
+import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
+
 import datadog.context.Context;
 import datadog.trace.api.EndpointTracker;
+import datadog.trace.api.GlobalConfig;
 import datadog.trace.api.Stateful;
+import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.api.profiling.ProfilingContextAttribute;
 import datadog.trace.api.profiling.ProfilingScope;
 import datadog.trace.api.profiling.Timing;
+import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.ProfilerContext;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
@@ -16,18 +21,22 @@ import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
  */
 public class DatadogProfilingIntegration implements ProfilingContextIntegration {
 
-  private static final DatadogProfiler DDPROF = DatadogProfiler.newInstance();
+  private static final DatadogProfilerConfig DDPROF_CONFIG =
+      GlobalConfig.load(DATADOG_PROFILER_CONFIG_DESC);
+  private static final DatadogProfiler DDPROF =
+      DatadogProfiler.newInstance(DDPROF_CONFIG, ConfigProvider.getInstance());
   private static final int SPAN_NAME_INDEX = DDPROF.operationNameOffset();
   private static final int RESOURCE_NAME_INDEX = DDPROF.resourceNameOffset();
   private static final boolean WALLCLOCK_ENABLED =
-      DatadogProfilerConfig.isWallClockProfilerEnabled();
+      com.datadog.profiling.ddprof.DatadogProfilerConfig.isWallClockProfilerEnabled(
+          DDPROF_CONFIG, ConfigProvider.getInstance());
 
   private static final boolean IS_ENDPOINT_COLLECTION_ENABLED =
-      DatadogProfilerConfig.isEndpointTrackingEnabled();
+      com.datadog.profiling.ddprof.DatadogProfilerConfig.isEndpointTrackingEnabled();
 
   // don't use Config because it may use ThreadPoolExecutor to initialize itself
   private static final boolean IS_PROFILING_QUEUEING_TIME_ENABLED =
-      DatadogProfilerConfig.isQueueTimeEnabled();
+      com.datadog.profiling.ddprof.DatadogProfilerConfig.isQueueTimeEnabled();
 
   private final Stateful contextManager =
       new Stateful() {

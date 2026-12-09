@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import datadog.trace.api.profiling.DatadogProfilerEnvironment;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,7 @@ class ConfigOtelContextExposureTest {
    */
   private static void assumeDatadogProfilerNotVetoed() {
     assumeTrue(
-        !Config.isDatadogProfilerEnablementOverridden(),
+        !DatadogProfilerEnvironment.isEnablementOverridden(),
         "Datadog profiler is unavailable on this platform/JVM version");
   }
 

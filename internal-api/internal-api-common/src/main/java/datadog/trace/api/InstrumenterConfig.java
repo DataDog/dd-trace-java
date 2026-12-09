@@ -76,6 +76,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.VISITOR_CLASS_
 import static datadog.trace.api.config.UsmConfig.USM_ENABLED;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static datadog.trace.api.instrumentation.InstrumentationConfig.INSTRUMENTATION_CONFIG_DESC;
+import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableList;
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableSet;
@@ -189,6 +190,7 @@ public class InstrumenterConfig {
   private final String akkaForkJoinPoolName;
 
   private final boolean directAllocationProfilingEnabled;
+  private final boolean datadogProfilerWallClockEnabled;
 
   private final String instrumentationConfigId;
 
@@ -362,6 +364,8 @@ public class InstrumenterConfig {
     akkaForkJoinPoolName = configProvider.getString(AKKA_FORK_JOIN_POOL_NAME, "");
 
     directAllocationProfilingEnabled = profiling.directAllocationEnabled();
+    datadogProfilerWallClockEnabled =
+        !Boolean.FALSE.equals(load(DATADOG_PROFILER_CONFIG_DESC).configuredWallEnabled());
 
     excludedClasses = instrumentation.excludedClasses();
     excludedClassesFile = instrumentation.excludedClassesFile();
@@ -624,6 +628,16 @@ public class InstrumenterConfig {
 
   public boolean isDirectAllocationProfilingEnabled() {
     return directAllocationProfilingEnabled;
+  }
+
+  /**
+   * Tells whether the Datadog profiler wall clock profiling is not disabled by configuration, for
+   * the instrumentations it needs.
+   *
+   * @return whether wall clock profiling is not configured off
+   */
+  public boolean isDatadogProfilerWallClockEnabled() {
+    return datadogProfilerWallClockEnabled;
   }
 
   /**

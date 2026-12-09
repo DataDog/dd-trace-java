@@ -22,6 +22,7 @@ import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.trace.api.Config;
 import datadog.trace.api.Platform;
 import datadog.trace.api.config.ProfilingConfig;
+import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.api.profiling.ProfilerFlareLogger;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.api.profiling.RecordingDataListener;
@@ -102,7 +103,8 @@ public class ProfilingAgent {
   public static synchronized boolean run(
       final boolean earlyStart,
       Instrumentation inst,
-      datadog.trace.api.profiling.ProfilingConfig profiling)
+      datadog.trace.api.profiling.ProfilingConfig profiling,
+      DatadogProfilerConfig ddprof)
       throws IllegalArgumentException, IOException {
     if (profiler == null) {
       final Config config = Config.get();
@@ -110,7 +112,7 @@ public class ProfilingAgent {
 
       // Register the profiler flare before we start the profiling system, but early during the
       // profiler lifecycle
-      ProfilerFlareReporter.register(profiling);
+      ProfilerFlareReporter.register(profiling, ddprof);
       ProcessContext.register(configProvider);
 
       boolean startForceFirst = Platform.isNativeImage() || profiling.configuredStartForceFirst();
@@ -177,7 +179,7 @@ public class ProfilingAgent {
         final ProfilingSystem system =
             new ProfilingSystem(
                 configProvider,
-                context -> CompositeController.build(profiling, configProvider, context),
+                context -> CompositeController.build(profiling, ddprof, configProvider, context),
                 listener,
                 startupDelay,
                 startupDelayRandomRange,
@@ -226,19 +228,23 @@ public class ProfilingAgent {
    * datadog.trace.bootstrap.Agent} once the shared communication objects exist. This subscribes
    * immediately so that APM_PROFILING is included in the first remote config poll request; configs
    * received before the profiler is initialized are kept, and applied once it is.
+   *
+   * @param sco the shared communication objects
+   * @param ddprof the Datadog profiler settings, which remote config overrides
    */
-  public static void startRemoteConfig(SharedCommunicationObjects sco) {
+  public static void startRemoteConfig(
+      SharedCommunicationObjects sco, DatadogProfilerConfig ddprof) {
     Config config = Config.get();
     // checked before taking the lock, which the profiler initialization holds
     if (!ProfilingConfigPoller.isEnabled(config)) {
       log.debug("Profiling remote config is only enabled with profiling enablement 'armed'");
       return;
     }
-    subscribeToRemoteConfig(config, sco);
+    subscribeToRemoteConfig(config, sco, ddprof);
   }
 
   private static synchronized void subscribeToRemoteConfig(
-      Config config, SharedCommunicationObjects sco) {
+      Config config, SharedCommunicationObjects sco, DatadogProfilerConfig ddprof) {
     if (remoteConfigHandler != null) {
       return; // already subscribed
     }
@@ -248,7 +254,8 @@ public class ProfilingAgent {
     // which can be in premain: it only starts once the startup delay is over, unless forced to
     // start first.
     ProfilingRemoteConfigHandler handler =
-        new ProfilingRemoteConfigHandler(ConfigProvider.getInstance(), isStartForceFirstSafe());
+        new ProfilingRemoteConfigHandler(
+            ddprof, ConfigProvider.getInstance(), isStartForceFirstSafe());
     ProfilingConfigPoller poller = new ProfilingConfigPoller(handler);
     if (!poller.start(config, sco)) {
       // nothing will ever ask the profiler to start

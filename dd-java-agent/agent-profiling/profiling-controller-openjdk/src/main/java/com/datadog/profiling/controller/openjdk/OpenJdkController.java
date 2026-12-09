@@ -42,6 +42,7 @@ import com.datadog.profiling.controller.openjdk.events.AvailableProcessorCoresEv
 import datadog.environment.JavaVirtualMachine;
 import datadog.environment.OperatingSystem;
 import datadog.trace.api.config.ProfilingConfig;
+import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.jfr.backpressure.BackpressureProfiling;
 import datadog.trace.bootstrap.instrumentation.jfr.exceptions.ExceptionProfiling;
@@ -73,14 +74,17 @@ public final class OpenJdkController implements Controller {
   static final Duration RECORDING_MAX_AGE = Duration.ofMinutes(5);
 
   private final datadog.trace.api.profiling.ProfilingConfig profiling;
+  private final DatadogProfilerConfig ddprof;
   private final ConfigProvider configProvider;
   private final Map<String, String> recordingSettings;
   private final boolean jfrStackDepthApplied;
 
   public static Controller instance(
-      datadog.trace.api.profiling.ProfilingConfig profiling, ConfigProvider configProvider)
+      datadog.trace.api.profiling.ProfilingConfig profiling,
+      DatadogProfilerConfig ddprof,
+      ConfigProvider configProvider)
       throws ConfigurationException, ClassNotFoundException {
-    return new OpenJdkController(profiling, configProvider);
+    return new OpenJdkController(profiling, ddprof, configProvider);
   }
 
   /**
@@ -91,6 +95,7 @@ public final class OpenJdkController implements Controller {
   @SuppressForbidden
   public OpenJdkController(
       final datadog.trace.api.profiling.ProfilingConfig profiling,
+      final DatadogProfilerConfig ddprof,
       final ConfigProvider configProvider)
       throws ConfigurationException, ClassNotFoundException {
     // configure the JFR stackdepth before we try to load any JFR classes
@@ -104,6 +109,7 @@ public final class OpenJdkController implements Controller {
     Class.forName("jdk.jfr.FlightRecorder");
 
     this.profiling = profiling;
+    this.ddprof = ddprof;
     this.configProvider = configProvider;
 
     boolean ultraMinimal = configProvider.getBoolean(PROFILING_ULTRA_MINIMAL, false);
@@ -214,10 +220,8 @@ public final class OpenJdkController implements Controller {
       // MEMLEAK mode by default on versions where jmethodID is safe.
       boolean ddprofLikelyActive =
           isJavaVersionAtLeast(11)
-              && configProvider.getBoolean(
-                  ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_ENABLED, isJmethodIDSafe())
-              && configProvider.getBoolean(
-                  ProfilingConfig.PROFILING_DATADOG_PROFILER_ENABLED, true);
+              && ddprof.liveHeapEnabled(isJmethodIDSafe())
+              && ddprof.configuredEnabled();
       if (ddprofLikelyActive) {
         disableEvent(
             recordingSettings,
@@ -345,6 +349,7 @@ public final class OpenJdkController implements Controller {
         getMaxSize(),
         RECORDING_MAX_AGE,
         this.profiling,
+        this.ddprof,
         this.configProvider,
         context,
         jfrStackDepthApplied);

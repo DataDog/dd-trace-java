@@ -1,5 +1,6 @@
 package com.datadog.profiling.controller.openjdk;
 
+import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -49,6 +50,7 @@ public class OpenJdkOngoingRecordingTest {
         new OpenJdkOngoingRecording(
             recording,
             TestConfigs.create(PROFILING_CONFIG_DESC),
+            TestConfigs.create(DATADOG_PROFILER_CONFIG_DESC),
             new ControllerContext().snapshot(),
             true);
   }

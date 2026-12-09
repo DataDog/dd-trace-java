@@ -1,5 +1,6 @@
 package datadog.trace.agent.tooling.nativeimage;
 
+import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 
 import com.datadog.profiling.controller.openjdk.JFREventContextIntegration;
@@ -28,7 +29,9 @@ public final class TracerActivation {
       MeterInstaller.installMeter();
       // Initialize tracer
       ProfilingConfig profiling = GlobalConfig.load(PROFILING_CONFIG_DESC);
-      boolean withProfiler = ProfilerInstaller.installProfiler(profiling);
+      boolean withProfiler =
+          ProfilerInstaller.installProfiler(
+              profiling, GlobalConfig.load(DATADOG_PROFILER_CONFIG_DESC));
       TracerInstaller.installGlobalTracer(
           new SharedCommunicationObjects(),
           withProfiler

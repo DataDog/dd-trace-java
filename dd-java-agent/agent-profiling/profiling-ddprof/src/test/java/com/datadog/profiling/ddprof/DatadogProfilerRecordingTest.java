@@ -1,5 +1,6 @@
 package com.datadog.profiling.ddprof;
 
+import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -7,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import datadog.config.test.TestConfigs;
 import datadog.environment.OperatingSystem;
 import datadog.libs.ddprof.DdprofLibraryLoader;
 import datadog.trace.api.profiling.RecordingData;
@@ -29,7 +31,9 @@ class DatadogProfilerRecordingTest {
     assumeTrue(OperatingSystem.isLinux());
     assertDoesNotThrow(
         () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
-    profiler = DatadogProfiler.newInstance(ConfigProvider.getInstance());
+    profiler =
+        DatadogProfiler.newInstance(
+            TestConfigs.create(DATADOG_PROFILER_CONFIG_DESC), ConfigProvider.getInstance());
     Assumptions.assumeFalse(profiler.isActive());
     recording = (DatadogProfilerRecording) profiler.start();
     assumeTrue(recording != null);
