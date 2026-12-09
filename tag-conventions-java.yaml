@@ -417,8 +417,8 @@ java_names:
 
 legacy-names:
   # peer.port is one Java name for two concepts; the span's kind picks which one a by-name write means.
-  peer.server.port:         peer.port      # canonical network.destination.port (ruled)
-  peer.client.port:         peer.port      # canonical network.client.port (no ruling yet)
+  network.destination.port: peer.port      # ruled canonical
+  client.port:              peer.port      # no ruling yet; the canonical name is the OTel name
   network.destination.name: peer.hostname  # ruled canonical; peer.hostname recorded as an exception spelling
   error.msg:                error.message  # ruled canonical; most tracers also emit error.message
   kafka.partition:          partition      # ruled canonical

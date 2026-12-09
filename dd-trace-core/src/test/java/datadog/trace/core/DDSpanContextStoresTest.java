@@ -105,7 +105,7 @@ class DDSpanContextStoresTest extends DDCoreJavaSpecification {
   void knownTagsSetByIdAsPrimitivesWithoutInterception() {
     DDSpan span = start();
     try {
-      span.spanContext().setTag(KnownTags.PEER_SERVER_PORT, 5432L);
+      span.spanContext().setTag(KnownTags.NETWORK_DESTINATION_PORT, 5432L);
       span.spanContext().setTag(KnownTags.DB_INSTANCE, 1.5f);
       span.spanContext().setTag(KnownTags.DB_POOL_NAME, 2.5d);
       assertEquals(5432L, span.getTag("peer.port"));
