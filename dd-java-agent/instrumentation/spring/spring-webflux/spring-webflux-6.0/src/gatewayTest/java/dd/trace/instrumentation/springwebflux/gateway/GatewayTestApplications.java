@@ -29,7 +29,8 @@ final class GatewayTestApplications {
 
   /**
    * The gateway. Its routes are set by the test through {@code spring.cloud.gateway.routes}. It
-   * also serves an annotated controller, which does not go through Gateway at all.
+   * also serves an annotated controller, which does not go through Gateway at all, and a catch-all
+   * functional route that a {@code forward:} route can target.
    */
   @Configuration
   @EnableAutoConfiguration
@@ -37,6 +38,17 @@ final class GatewayTestApplications {
     @Bean
     LocalController localController() {
       return new LocalController();
+    }
+
+    /**
+     * A functional route whose pattern is the catch-all {@code /**}, which is not used as a route.
+     * Functional routes are ordered before Gateway, so it only matches the forwarded path.
+     */
+    @Bean
+    RouterFunction<ServerResponse> catchAll() {
+      return route(
+          GET("/**").and(request -> request.path().equals("/forwarded-target")),
+          request -> ServerResponse.ok().bodyValue("catch-all"));
     }
   }
 

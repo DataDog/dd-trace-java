@@ -48,6 +48,15 @@ class GatewayHttpRouteEnabledForkedTest extends AbstractGatewayRouteTest {
   }
 
   @Test
+  void catchAllPatternFallsBackToTheGatewayPath() throws Exception {
+    // the forwarded request is handled by a GET /** functional route, whose pattern is not a route
+    DDSpan span = gatewayServerSpan("/fwd/anything");
+
+    assertEquals("/fwd/**", String.valueOf(span.getTag(HTTP_ROUTE)));
+    assertEquals("GET /fwd/**", span.getResourceName().toString());
+  }
+
+  @Test
   void annotatedControllerKeepsPrecedence() throws Exception {
     DDSpan span = gatewayServerSpan("/local/42");
 

@@ -33,6 +33,8 @@ import org.springframework.context.ConfigurableApplicationContext;
  *   <li>{@code api-service}: {@code Path=/api/**}, {@code StripPrefix=1}
  *   <li>{@code tenant-a}: {@code Path=/tenant/**} and {@code Header=X-Tenant,a}
  *   <li>{@code tenant-b}: {@code Header=X-Tenant,b}, no path predicate
+ *   <li>{@code forwarded}: {@code Path=/fwd/**}, forwards to the gateway's own catch-all {@code
+ *       /**} handler
  * </ol>
  *
  * Sending {@code /tenant/x} with {@code X-Tenant: b} makes {@code tenant-a} write its matched path
@@ -65,6 +67,9 @@ abstract class AbstractGatewayRouteTest extends AbstractInstrumentationTest {
     routes.put("spring.cloud.gateway.routes[2].id", "tenant-b");
     routes.put("spring.cloud.gateway.routes[2].uri", backendUri);
     routes.put("spring.cloud.gateway.routes[2].predicates[0]", "Header=X-Tenant,b");
+    routes.put("spring.cloud.gateway.routes[3].id", "forwarded");
+    routes.put("spring.cloud.gateway.routes[3].uri", "forward:/forwarded-target");
+    routes.put("spring.cloud.gateway.routes[3].predicates[0]", "Path=/fwd/**");
     gateway = run(GatewayTestApplications.Gateway.class, routes);
   }
 
