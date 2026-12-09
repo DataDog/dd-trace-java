@@ -7,6 +7,7 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.vertx_5_0.client.VertxHttp2ClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.vertx_5_0.client.VertxHttp2ClientDecorator.OPERATION_NAME;
+import static io.vertx.core.http.HttpHeaders.CONTENT_TYPE;
 
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.context.Context;
@@ -103,7 +104,13 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
         requestParent = parent = active;
       }
       releaseConnectContinuation(request.connection(), false);
-      boolean awsRequest = request.headers().contains("amz-sdk-invocation-id");
+      MultiMap headers = request.headers();
+      String contentType = headers.get(CONTENT_TYPE);
+      if (contentType != null && contentType.startsWith("application/grpc")) {
+        // gRPC owns the client span and propagation. Retain the parent for response callbacks.
+        return false;
+      }
+      boolean awsRequest = headers.contains("amz-sdk-invocation-id");
       if (DECORATE.isAgentRequest(request) || (awsRequest && !AWS_LEGACY_TRACING)) {
         return false;
       }
@@ -112,7 +119,7 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
         DECORATE.afterStart(span);
         DECORATE.onRequest(span, request);
         if (!awsRequest) {
-          DECORATE.injectContext(requestParent.with(span), request.headers(), SETTER);
+          DECORATE.injectContext(requestParent.with(span), headers, SETTER);
         }
         return true;
       } catch (Throwable error) {

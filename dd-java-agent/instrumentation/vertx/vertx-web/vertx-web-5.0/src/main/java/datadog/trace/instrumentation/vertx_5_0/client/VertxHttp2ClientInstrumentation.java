@@ -14,7 +14,10 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.agent.tooling.muzzle.Reference;
 import datadog.trace.bootstrap.ContextStore;
+import datadog.trace.instrumentation.netty41.Http2ConnectContinuationListener;
 import datadog.trace.instrumentation.vertx_5_0.server.VertxVersionMatcher;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.handler.codec.http2.Http2ConnectionHandler;
 import io.vertx.core.Future;
 import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpClientResponse;
@@ -42,7 +45,15 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
 
   @Override
   public String[] knownMatchingTypes() {
-    return new String[] {CLIENT, UNPOOLED_CONNECTION, REQUEST, REQUEST_BASE, RESPONSE};
+    return new String[] {
+      CLIENT,
+      UNPOOLED_CONNECTION,
+      REQUEST,
+      REQUEST_BASE,
+      RESPONSE,
+      "io.vertx.core.http.impl.VertxHttp2ConnectionHandler",
+      "io.vertx.core.http.impl.http2.codec.VertxHttp2ConnectionHandler"
+    };
   }
 
   @Override
@@ -73,6 +84,11 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
     transformer.applyAdvice(
         isDeclaredBy(named(UNPOOLED_CONNECTION)).and(named("init")).and(takesArguments(0)),
         advice + "UnpooledConnection");
+    transformer.applyAdvice(
+        named("channelInactive")
+            .and(takesArguments(1))
+            .and(takesArgument(0, named("io.netty.channel.ChannelHandlerContext"))),
+        advice + "Http2ConnectionClosed");
     transformer.applyAdvice(
         isDeclaredBy(named(REQUEST)).and(named("doWrite")).and(takesArguments(3)),
         advice + "WriteRequest");
@@ -126,6 +142,18 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
     @Advice.OnMethodExit(suppress = Throwable.class)
     public static void exit(@Advice.FieldValue("actual") HttpConnection connection) {
       VertxHttp2ClientRequestState.releaseConnectContinuation(connection, true);
+    }
+  }
+
+  public static class Http2ConnectionClosed {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static void enter(
+        @Advice.This Http2ConnectionHandler handler,
+        @Advice.Argument(0) ChannelHandlerContext ctx) {
+      if (!handler.connection().isServer()) {
+        // The connection can close before Vert.x hands a request back to the caller.
+        Http2ConnectContinuationListener.cancel(ctx.channel());
+      }
     }
   }
 
