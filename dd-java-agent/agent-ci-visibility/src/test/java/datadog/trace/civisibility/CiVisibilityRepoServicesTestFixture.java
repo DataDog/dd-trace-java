@@ -6,6 +6,7 @@ import datadog.communication.BackendApi;
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
 import datadog.trace.api.git.GitInfoProvider;
+import datadog.trace.civisibility.ci.CIProviderInfo;
 import datadog.trace.civisibility.ci.CIProviderInfoFactory;
 import datadog.trace.civisibility.ci.PullRequestInfo;
 import datadog.trace.civisibility.ci.env.CiEnvironment;
@@ -14,7 +15,7 @@ import datadog.trace.civisibility.git.tree.GitClient;
 import datadog.trace.civisibility.source.index.RepoIndexProvider;
 import java.lang.reflect.Field;
 
-final class CiVisibilityRepoServicesTestFixture {
+public final class CiVisibilityRepoServicesTestFixture {
   private CiVisibilityRepoServicesTestFixture() {}
 
   /** Creates the shared repository-service test wiring. */
@@ -38,6 +39,17 @@ final class CiVisibilityRepoServicesTestFixture {
     setServiceField(services, "backendApi", mock(BackendApi.class));
     setServiceField(services, "metricCollector", mock(CiVisibilityMetricCollector.class));
     return services;
+  }
+
+  /** Exposes the package-private PR metadata resolution to tests in other packages. */
+  public static PullRequestInfo buildPullRequestInfo(
+      Config config,
+      CiEnvironment environment,
+      CIProviderInfo ciProviderInfo,
+      GitClient gitClient,
+      boolean useCiInfo) {
+    return CiVisibilityRepoServices.buildPullRequestInfo(
+        config, environment, ciProviderInfo, gitClient, useCiInfo);
   }
 
   /** Reads the PR metadata supplied to execution settings. */

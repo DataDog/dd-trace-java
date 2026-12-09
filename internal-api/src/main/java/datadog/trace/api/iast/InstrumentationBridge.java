@@ -154,7 +154,6 @@ public abstract class InstrumentationBridge {
     }
     final Map<Class<? extends IastModule>, Field> result = new HashMap<>(fields.size());
     for (final Field field : fields) {
-      field.setAccessible(true);
       result.put((Class<? extends IastModule>) field.getType(), field);
     }
     return result;

@@ -33,7 +33,7 @@ public final class ConsumerCoordinatorInstrumentation extends InstrumenterModule
         "datadog.trace.instrumentation.kafka_common.MetadataState");
     contextStores.put(
         "org.apache.kafka.clients.consumer.internals.ConsumerCoordinator",
-        KafkaConsumerInfo.class.getName());
+        packageName + ".KafkaConsumerInfo");
     return contextStores;
   }
 
@@ -49,6 +49,7 @@ public final class ConsumerCoordinatorInstrumentation extends InstrumenterModule
       packageName + ".OffsetCommitBacklogListener",
       "datadog.trace.instrumentation.kafka_common.KafkaConfigHelper",
       "datadog.trace.instrumentation.kafka_common.PendingConfig",
+      "datadog.trace.instrumentation.kafka_common.PendingConsumerGroupMember",
       "datadog.trace.instrumentation.kafka_common.MetadataState",
     };
   }

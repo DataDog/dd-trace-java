@@ -87,6 +87,14 @@ public abstract class HealthMetrics implements AutoCloseable {
       final int traceCount, final int sizeInBytes, final RemoteApi.Response response) {}
 
   /**
+   * Whether this sink reports the export hooks below. When it doesn't, {@link
+   * ExportRecorder#create} returns {@link ExportRecorder#NO_OP} so sends skip the timing work.
+   */
+  public boolean recordsExports() {
+    return false;
+  }
+
+  /**
    * Reports that {@code exporter} started sending {@code itemCount} items. Called through {@link
    * ExportRecorder}, which pairs it with exactly one {@link #onExportEnd}.
    */
@@ -105,6 +113,40 @@ public abstract class HealthMetrics implements AutoCloseable {
       final long durationNanos,
       @Nullable final RemoteApi.Response response,
       @Nullable final Throwable error) {}
+
+  /**
+   * Reports that metric reader {@code reader} finished one collection after {@code durationNanos}.
+   *
+   * @param error the exception the collection threw, or null when it succeeded
+   */
+  public void onMetricCollection(
+      final OtelComponentId reader, final long durationNanos, @Nullable final Throwable error) {}
+
+  /**
+   * Reports that a writer's span processor started: its primary queue holds up to {@code
+   * queueCapacity} trace chunks.
+   */
+  public void onProcessorQueueStart(final int queueCapacity) {}
+
+  /** Reports that the writer's span processor has closed. */
+  public void onProcessorQueueStop() {}
+
+  /**
+   * Reports that the span processor finished with {@code spanCount} spans: taken off its queue for
+   * the dispatcher when {@code dropReason} is null (counted even if serializing them then fails),
+   * otherwise dropped for that reason. Sampling drops are not reported here; {@link
+   * #onFailedPublish} still reports every drop.
+   */
+  public void onProcessorSpans(
+      final int spanCount, @Nullable final ProcessorDropReason dropReason) {}
+
+  /** Why the span processor dropped spans that it would otherwise have handed on. */
+  public enum ProcessorDropReason {
+    /** The primary queue was full. */
+    QUEUE_FULL,
+    /** The writer was already closed. */
+    ALREADY_SHUTDOWN
+  }
 
   public void onLongRunningUpdate(final int dropped, final int write, final int expired) {}
 
@@ -125,6 +167,9 @@ public abstract class HealthMetrics implements AutoCloseable {
   public void onClientStatErrorReceived() {}
 
   public void onClientStatDowngraded() {}
+
+  /** A stats payload was larger than the writer's cap, so it was dropped instead of sent. */
+  public void onClientStatPayloadDropped() {}
 
   public void onStatsAggregateDropped() {}
 

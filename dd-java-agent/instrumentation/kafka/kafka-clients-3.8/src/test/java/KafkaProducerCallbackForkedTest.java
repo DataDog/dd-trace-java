@@ -1,7 +1,19 @@
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
+import datadog.context.Context;
+import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.datastreams.MockFeaturesDiscovery;
 import datadog.trace.agent.test.datastreams.RecordingDatastreamsPayloadWriter;
@@ -11,6 +23,7 @@ import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.api.time.SystemTimeSource;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import datadog.trace.bootstrap.instrumentation.api.InstrumentationTags;
 import datadog.trace.common.metrics.EventListener;
 import datadog.trace.common.metrics.Sink;
@@ -18,6 +31,7 @@ import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.datastreams.DefaultDataStreamsMonitoring;
 import datadog.trace.core.datastreams.StatsBucket;
+import datadog.trace.core.monitor.HealthMetrics;
 import datadog.trace.instrumentation.kafka_clients38.KafkaProducerCallback;
 import datadog.trace.instrumentation.kafka_common.MetadataState;
 import datadog.trace.test.junit.utils.config.WithConfig;
@@ -27,17 +41,18 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.TopicPartition;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * A send that starts before the producer's first metadata update has no cluster ID; the callback
- * reads it from the metadata state when the send completes.
- */
+/** Tests callback context restoration and delayed cluster metadata. */
 @WithConfig(key = "data.streams.enabled", value = "true")
 class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
+  private static final HealthMetrics healthMetrics = mock(HealthMetrics.class);
   private static final RecordingDatastreamsPayloadWriter dataStreamsWriter =
       new RecordingDatastreamsPayloadWriter();
 
@@ -56,6 +71,7 @@ class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
     CoreTracer coreTracer =
         CoreTracer.builder()
             .writer(writer)
+            .healthMetrics(healthMetrics)
             .idGenerationStrategy(IdGenerationStrategy.fromName("SEQUENTIAL"))
             .strictTraceWrites(true)
             .dataStreamsMonitoring(dataStreamsMonitoring)
@@ -69,8 +85,10 @@ class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
     MetadataState metadataState = new MetadataState();
     AgentSpan span = startSpan("kafka", "kafka.produce");
     // the send started before the first metadata update, so it has no cluster ID
+    AtomicBoolean invoked = new AtomicBoolean();
     KafkaProducerCallback callback =
-        new KafkaProducerCallback(null, null, span, null, metadataState);
+        new KafkaProducerCallback(
+            (metadata, error) -> invoked.set(true), Context.root(), span, null, metadataState);
     assertNull(span.getTag(InstrumentationTags.KAFKA_CLUSTER_ID));
 
     // the metadata update the send waited for records the cluster ID
@@ -78,6 +96,7 @@ class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
     callback.onCompletion(
         new RecordMetadata(new TopicPartition("test-topic", 0), 100L, 0, 0L, 0, 0), null);
 
+    assertTrue(invoked.get());
     writer.waitForTraces(1);
     List<DDSpan> trace = writer.firstTrace();
     assertEquals(1, trace.size());
@@ -86,6 +105,85 @@ class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
         Collections.singletonList(
             "topic:test-topic partition:0 kafka_cluster_id:test-cluster-id offset:100"),
         awaitProduceBacklogs());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void rootParentClearsAndRestoresCallbackThreadContext(boolean throwFromCallback) {
+    AgentSpan producerSpan = startSpan("kafka", "kafka.produce");
+    AtomicBoolean invoked = new AtomicBoolean();
+    AgentSpan callbackThreadSpan = startSpan("test", "callback.thread");
+    Baggage callbackThreadBaggage = Baggage.create(singletonMap("user.id", "callback-thread"));
+    Context callbackThreadContext =
+        Context.root().with(callbackThreadSpan).with(callbackThreadBaggage);
+    IllegalStateException failure = new IllegalStateException("callback failed");
+    KafkaProducerCallback callback =
+        new KafkaProducerCallback(
+            (metadata, error) -> {
+              assertSame(Context.root(), Context.current());
+              assertNull(activeSpan());
+              assertNull(Baggage.fromContext(Context.current()));
+              invoked.set(true);
+              if (throwFromCallback) {
+                throw failure;
+              }
+            },
+            Context.root(),
+            producerSpan,
+            null,
+            null);
+
+    try (ContextScope ignored = callbackThreadContext.attach()) {
+      if (throwFromCallback) {
+        assertSame(
+            failure,
+            assertThrows(IllegalStateException.class, () -> callback.onCompletion(null, null)));
+      } else {
+        callback.onCompletion(null, null);
+      }
+      assertTrue(invoked.get());
+      assertSame(callbackThreadContext, Context.current());
+      assertSame(callbackThreadSpan, activeSpan());
+      assertSame(callbackThreadBaggage, Baggage.fromContext(Context.current()));
+    } finally {
+      callbackThreadSpan.finish();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void rootParentDoesNotActivateScopeWhenThreadIsAlreadyRoot(boolean throwFromCallback) {
+    AgentSpan producerSpan = startSpan("kafka", "kafka.produce");
+    AtomicBoolean invoked = new AtomicBoolean();
+    IllegalStateException failure = new IllegalStateException("callback failed");
+    KafkaProducerCallback callback =
+        new KafkaProducerCallback(
+            (metadata, error) -> {
+              assertSame(Context.root(), Context.current());
+              invoked.set(true);
+              if (throwFromCallback) {
+                throw failure;
+              }
+            },
+            Context.root(),
+            producerSpan,
+            null,
+            null);
+    assertSame(Context.root(), Context.current());
+    clearInvocations(healthMetrics);
+
+    if (throwFromCallback) {
+      assertSame(
+          failure,
+          assertThrows(IllegalStateException.class, () -> callback.onCompletion(null, null)));
+    } else {
+      callback.onCompletion(null, null);
+    }
+
+    assertTrue(invoked.get());
+    assertSame(Context.root(), Context.current());
+    verify(healthMetrics, never()).onActivateScope();
+    verify(healthMetrics, never()).onCloseScope();
   }
 
   private static List<String> awaitProduceBacklogs() throws InterruptedException {
@@ -123,9 +221,12 @@ class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
 
   private static final class NoopSink implements Sink {
     @Override
-    public void accept(int messageCount, ByteBuffer buffer) {}
+    public void accept(int messageCount, List<ByteBuffer> chunks) {}
 
     @Override
     public void register(EventListener listener) {}
   }
 }
+
+@WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
+class KafkaProducerCallbackSwapForkedTest extends KafkaProducerCallbackForkedTest {}
