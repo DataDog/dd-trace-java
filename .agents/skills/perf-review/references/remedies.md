@@ -7,14 +7,17 @@ see `../SKILL.md`) is unchanged.**
 
 ## Toolkit availability — cite only what exists
 
-Available today: `Strings`, `SubSequence`, `HashingUtils`, `Hashtable`, `ChunkedBuffer`
-(+ `ChunkedStreamingBuffer` in `datadog.communication.serialization`),
+Available today: `Strings`, `SubSequence`, `StringCanonicalizer` (per-parse string sharing),
+`HashingUtils`, `Hashtable`, `FlatHashtable`, `ConcurrentHashtable`, `StringIndex` (immutable string
+set/map), `LruTable` (allocation-free bounded LRU, optionally growable), `ChunkedBuffer` (+
+`ChunkedStreamingBuffer` in `datadog.communication.serialization`),
 `BenchmarkUtils.warmUpHashDispatch(Blackhole)` for JMH setup (all `datadog.trace.util` unless
-noted), `RE2J` (`com.google.re2j`).
+noted), `RE2J` (`com.google.re2j`). The `datadog.trace.util` primitives, except `Strings`, live in
+`components/collections` and `components/strings`, which have no third-party dependencies, so
+standalone SDKs can shade them.
 
-Coming (name as "coming", don't imply it's present): `ConcurrentHashtable`, `StringIndex`
-(immutable string set/map), `UTF8BytesString.Cache` (recurring-string interner), wider
-`IntegerCache` (http-status/port boxing), `DDCache` inlining.
+Coming (name as "coming", don't imply it's present): `UTF8BytesString.Cache` (recurring-string
+interner), wider `IntegerCache` (http-status/port boxing), `DDCache` inlining.
 
 ## Routes
 
@@ -38,7 +41,7 @@ Coming (name as "coming", don't imply it's present): `ConcurrentHashtable`, `Str
   Fix: `datadog.trace.util.HashingUtils` — primitive `hash(long/int/boolean/char/…)` overloads (no
   boxing), `hash(Object,Object)` and `hash(int,int)` combiners (no array); for >2 fields fold
   pairwise through `hash(int,int)` (there is no varargs form, by design). flag-with-confidence for
-  the varargs/boxing form — SEV-2/3. **Do NOT flag allocation-free combines** — a hand-rolled
+  the varargs/boxing form — P3. **Do NOT flag allocation-free combines** — a hand-rolled
   `31*h + Long.hashCode(x)` / `31*h + intField`, or `Arrays.hashCode` over an *existing primitive
   array*, allocates nothing (`HashingUtils` is itself 31-based); flagging them would recommend
   replacing already-correct code.
@@ -49,11 +52,11 @@ Coming (name as "coming", don't imply it's present): `ConcurrentHashtable`, `Str
   allocation-aware `replace`/`truncate(CharSequence)`/`isBlank`/`getResourceName`/`getClassName`/…;
   for **transient substring compares** prefer a `SubSequence` view (J7); for plain assembly,
   direct concatenation beats `format`. flag-with-confidence for `String.format` on a hot path;
-  flag-as-measure for borderline munging — SEV-2/3.
+  flag-as-measure for borderline munging — P3.
 - **J11 — composite / multi-dimensional key maps on a hot path → `Hashtable` /
   `ConcurrentHashtable`** *(refines #1, #3)*. `Map<A, Map<B,V>>` nesting, or a `HashMap` keyed by
   a composite key (client-side stats, per-`(service, operation, …)` aggregation), allocates nested
   maps + `Entry` objects + boxes keys on the hot aggregation path. Fix:
   `datadog.trace.util.Hashtable` (single-threaded, composite-key D1/D2 tables — landed) or
   `datadog.trace.util.ConcurrentHashtable` (lock-free concurrent, **coming**) — positional
-  composite keys, fewer allocations. flag-as-measure — SEV-2/3.
+  composite keys, fewer allocations. flag-as-measure — P3.
