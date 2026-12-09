@@ -22,7 +22,9 @@ include:
     file: '.gitlab/ci-java-post-pr-comment.yml'
     ref: *apm_sdks_benchmarks_sha
   - local: ".gitlab/java-benchmark-configs.yml"
-  # Manual, allowed-to-fail Speedlab macrobenchmarks measuring this pipeline's build.
+  # Speedlab macrobenchmarks measuring this pipeline's build; allowed to fail, started per
+  # the workflow:rules below.
+  # See .gitlab/BENCHMARKS.md.
   - project: 'DataDog/apm-reliability/speedlab'
     file: '.gitlab/ci-sdk-java-load-petclinic.yml'
     ref: &speedlab_ref 'a66a5d18ef5669bbd6ec100dfac7a0d2a583734b'
@@ -143,18 +145,40 @@ variables:
   LIB_INJECTION_IMAGE_MAX_SIZE_BYTES: 40_000_000
 
 # trigger new commit cancel
+# Every pipeline is still created: the SPEEDLAB_* variables below only set the
+# Speedlab macrobenchmark cadence:
+# - master daily cache schedule (POPULATE_CACHE) and release/v* branches: all
+#   benchmark jobs start.
+# - other master pipelines: the startup and dacapo tracing jobs start; the rest
+#   stay manual.
+# - anything else (PRs, tags): manual.
+# Pipeline variables override these: a pipeline run with SPEEDLAB_RUN=true
+# starts the jobs on any branch. On master it still gets the SPEEDLAB_RUN_JOBS
+# subset below unless SPEEDLAB_RUN_JOBS is also set (e.g. /.*/).
+# See .gitlab/BENCHMARKS.md.
 workflow:
   auto_cancel:
     on_new_commit: interruptible
   rules:
+    - if: '$CI_COMMIT_BRANCH == "master" && $CI_PIPELINE_SOURCE == "schedule" && $POPULATE_CACHE'
+      variables:
+        SYSTEM_TESTS_RUN_ALL_VMS: "true"
+        SPEEDLAB_RUN: "true"
+      auto_cancel:
+        on_new_commit: none
     - if: '$CI_COMMIT_BRANCH == "master"'
       variables:
         SYSTEM_TESTS_RUN_ALL_VMS: "true"
+        SPEEDLAB_RUN: "true"
+        SPEEDLAB_RUN_JOBS: /^speedlab-java-(startup-(petclinic|insecure-bank)|dacapo-(tomcat|biojava)-tracing)$/
       auto_cancel:
         on_new_commit: none
     - if: '$CI_COMMIT_BRANCH =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
       auto_cancel:
         on_new_commit: none
+    - if: '$CI_COMMIT_BRANCH =~ /^release\/v/'
+      variables:
+        SPEEDLAB_RUN: "true"
     - when: always
 
 .test_matrix: &test_matrix
