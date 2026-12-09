@@ -208,7 +208,7 @@ public class TraceShapeBenchmark {
     server.setTag(Tags.HTTP_HOSTNAME, HOSTNAME);
     server.setResourceName(SERVER_RESOURCE); // HttpResourceDecorator.withServerPath
     server.setTag(Tags.PEER_HOST_IPV4, CLIENT_IP);
-    server.setTag(Tags.PEER_PORT, CLIENT_PORT); // setPeerPort
+    server.setTag(KnownTags.PEER_CLIENT_PORT, CLIENT_PORT); // ServerDecorator's setPeerPort
     server.setTag(Tags.HTTP_ROUTE, ROUTE); // the framework, once routing resolves
     try (ContextScope scope = tracer.activateSpan(server)) {
       for (int i = 0; i < children; ++i) {
@@ -249,7 +249,7 @@ public class TraceShapeBenchmark {
     server.setTag(KnownTags.HTTP_HOSTNAME, HOSTNAME);
     server.setResourceName(SERVER_RESOURCE);
     server.setTag(KnownTags.PEER_IPV4, CLIENT_IP);
-    server.setTag(KnownTags.PEER_PORT, CLIENT_PORT);
+    server.setTag(KnownTags.PEER_CLIENT_PORT, CLIENT_PORT);
     server.setTag(KnownTags.HTTP_ROUTE, ROUTE);
     try (ContextScope scope = tracer.activateSpan(server)) {
       for (int i = 0; i < children; ++i) {
