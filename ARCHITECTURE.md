@@ -34,6 +34,47 @@ to send collected telemetry.
 4. **Product subsystems start** — Each enabled product is started via its own `*System.start()` method,
    receiving shared communication objects.
 
+## Choosing how to store and propagate state
+
+Choose the mechanism that matches the scope and lifetime of your product's state:
+
+| Intent | Mechanism |
+|---|---|
+| Propagate product state with execution inside the JVM, including across threads | [`Context`](components/context/src/main/java/datadog/context/Context.java) |
+| Associate product data with a specific Java object and its lifetime | `ContextStore` via [`InstrumentationContext`](dd-java-agent/agent-bootstrap/src/main/java/datadog/trace/bootstrap/InstrumentationContext.java) in instrumentation; `ObjectStore` elsewhere |
+| Share global instances across classloaders, such as between injected helper classes | [`InstanceStore`](dd-java-agent/agent-bootstrap/src/main/java/datadog/trace/bootstrap/InstanceStore.java) |
+| Associate product data with a specific classloader | `datadog.instrument.utils.ClassLoaderValue` |
+| Keep state local to a thread | JDK `ThreadLocal` |
+| Associate data with a specific `Class` | JDK `ClassValue` |
+
+Use one shared `ContextKey` per product, holding a mutable state object for that product. Keep the product's
+individual fields in that object rather than creating a context key for each field. Create the key once and reuse
+it: keys are compared by identity, and creating additional keys increases the storage needed by contexts.
+The state type can implement `ImplicitContextKeyed` to encapsulate the product's single shared key.
+`Context` itself is immutable. Capturing a context shares the product state object; it does not copy it.
+Mutations affect that shared object and require appropriate synchronization across threads.
+
+Use scopes to attach context during execution and continuations to capture and resume it for asynchronous work.
+A `ThreadLocal` alone does not propagate state across threads.
+
+For object associations, instrumentation uses `ContextStore`; other product code uses `ObjectStore`.
+`Context` can also be attached to carrier objects, but its purpose is to carry execution context. See
+[Context Stores](docs/how_instrumentations_work.md#context-stores) for obtaining stores, passing them to helpers,
+and the separation between the two APIs.
+
+`ContextStore` and `ObjectStore` values must not strongly reference their keys, directly or indirectly: the
+weak-map fallback holds values strongly, so such references keep keys alive.
+
+`InstanceStore.of(type)` shares a store only among callers using the same `Class` object, typically a type loaded
+by a common parent classloader. Separate copies of a type loaded by different classloaders get separate stores.
+Use constant string keys to identify the shared instances. Entries are held strongly until explicitly removed or
+the associated class becomes collectible. A store associated with a long-lived parent class must avoid retaining
+application classloaders or their classes, directly or indirectly.
+
+`ClassLoaderValue` is provided by `dd-instrument-java`. Its values must not strongly reference their associated
+classloader, directly or indirectly, because that would prevent unloading. The agent periodically cleans up
+entries for collected classloaders.
+
 ## Codemap
 
 ### `dd-java-agent/`
