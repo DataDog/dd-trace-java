@@ -123,16 +123,10 @@ span_types:
       - { dd-name: drupal.template.template,     type: string, required: optional }  # source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:363
       - { dd-name: drupal.template.theme,        type: string, required: optional }  # source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:378
 
-  # An inferred proxy span (API Gateway), synthesized from x-dd-proxy-* request headers as the parent
-  # of the entrypoint root span. Its http.url is domain + path, with no scheme.
-  inferred.proxy:
-    extends: http.server
-    tags:
-      - { dd-name: stage,             type: string, required: optional }  # source: tracer/span.c:245
-      - { dd-name: _dd.inferred_span, type: int,    required: required }  # metric 1; source: tracer/span.c:248
+  # Inferred proxy spans (API Gateway, from x-dd-proxy-* request headers) are the shared inferred.proxy
+  # type. PHP sets only stage and _dd.inferred_span (a metric, 1), and its http.url is domain + path,
+  # with no scheme. source: tracer/span.c:245-248
 
-  # curl_exec / curl_multi_exec requests. Every other curl_getinfo() field lands in the family
-  # curl.<info> (durations converted to ns) (CurlIntegration.php:341-350).
   curl.request:
     extends: http.client
     tags:
@@ -143,7 +137,7 @@ span_types:
       # concept, which is the remote client's port on a server span. OTel's name for a local port is
       # network.local.port. source: src/DDTrace/Integrations/Curl/CurlIntegration.php:333
       - { dd-name: network.destination.ip,   type: string, required: optional }  # source: src/DDTrace/Integrations/Curl/CurlIntegration.php:335
-      - { concept-ref: network.destination.port, required: optional }  # declared in tag-conventions.yaml; emitted as string; the shared type is int; source: src/DDTrace/Integrations/Curl/CurlIntegration.php:336
+      # network.destination.port: from the shared outbound_peer mixin. emitted as string; the shared type is int; source: src/DDTrace/Integrations/Curl/CurlIntegration.php:336
       - { dd-name: network.bytes_read,       type: string, required: optional }  # source: src/DDTrace/Integrations/Curl/CurlIntegration.php:338
       - { dd-name: network.bytes_written,    type: string, required: optional }  # source: src/DDTrace/Integrations/Curl/CurlIntegration.php:339
 
@@ -269,10 +263,10 @@ mixins:
   # php_http_client_peer — the remote host on HTTP client spans (curl, Guzzle, PSR-18, Ratchet,
   # php.stream). PHP never sets peer.hostname; this is its first peer.service source.
   # source: src/DDTrace/Integrations/HttpClientIntegrationHelper.php:9-12
-  php_http_client_peer:
-    applies: [ http.client ]
-    tags:
-      - { ref: network.destination.name, required: recommended }  # declared in tag-conventions.yaml; host (php.stream: host:port); source: src/DDTrace/Integrations/Curl/CurlIntegration.php:306, tracer/handlers_httpstreams.c:107
+  # php_http_client_peer: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: [ http.client ]
+    # tags:
+      # network.destination.name: from the shared outbound_peer mixin. host (php.stream: host:port); source: src/DDTrace/Integrations/Curl/CurlIntegration.php:306, tracer/handlers_httpstreams.c:107
 
   # php_db — database tags every PHP db integration uses in place of the shared names.
   # source: src/DDTrace/Integrations/DatabaseIntegrationHelper.php:10-22 (peer.service sources)
@@ -289,9 +283,9 @@ mixins:
   php_messaging:
     applies: [ messaging.producer, messaging.consumer, messaging.client ]
     tags:
-      - { ref: messaging.system, required: required }  # rabbitmq | kafka | laravel | symfony; source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:563
+      # messaging.system: declared on the shared messaging base. rabbitmq | kafka | laravel | symfony; source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:563
       - { dd-name: messaging.operation,                  type: string, required: recommended }  # send | receive | process; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:371
-      - { ref: messaging.destination.name, required: recommended }  # emitted as messaging.destination (see legacy-names); queue or topic; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:64
+      # messaging.destination.name: declared on the shared messaging base. emitted as messaging.destination (see legacy-names); queue or topic; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:64
       - { dd-name: messaging.destination_kind,           type: string, required: optional }     # always "queue"; source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:564
       - { dd-name: messaging.message_id,                 type: string, required: optional }     # source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:579
       - { dd-name: messaging.message_payload_size_bytes, type: long,   required: optional }     # meta in AMQP (:101), metric in Kafka (:117); source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:117
@@ -313,11 +307,11 @@ mixins:
     applies: [ messaging.producer, messaging.consumer ]
     tags:
       - { dd-name: messaging.kafka.client_id,      type: string,  required: optional }  # source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:31
-      - { ref: kafka.group, required: optional }  # emitted as messaging.kafka.group_id (see legacy-names); source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:30
+      # kafka.group: from the shared kafka mixin. emitted as messaging.kafka.group_id (see legacy-names); source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:30
       - { dd-name: messaging.kafka.message_key,    type: string,  required: optional }  # source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:119
-      - { ref: kafka.partition, required: optional }  # emitted as messaging.kafka.partition (see legacy-names); metric; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:116
-      - { ref: kafka.offset, required: optional }  # emitted as messaging.kafka.message_offset (see legacy-names); metric; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:179
-      - { ref: kafka.tombstone, required: optional }  # emitted as messaging.kafka.tombstone (see legacy-names); source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:186
+      # kafka.partition: from the shared kafka mixin. emitted as messaging.kafka.partition (see legacy-names); metric; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:116
+      # kafka.offset: from the shared kafka mixin. emitted as messaging.kafka.message_offset (see legacy-names); metric; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:179
+      # kafka.tombstone: from the shared kafka mixin. emitted as messaging.kafka.tombstone (see legacy-names); source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:186
 
   # symfony_messenger — Symfony Messenger dispatch/handle spans. Stamps are the metric family
   # messaging.symfony.stamps.<StampClass> (SymfonyMessengerIntegration.php:296).
@@ -383,10 +377,11 @@ intercepted:
 # CAUTION: semantic-core's server.address and server.port classes mix inbound and outbound keys (no
 # span-kind `when`). PHP only emits the outbound side, so the mappings below are outbound only.
 legacy-names:
-  # --- messaging, keyed by canonical name ---
+  # --- keyed by canonical name: messaging and rpc ---
   # Unlike the entries below, these are keyed by the shared file's canonical names, not semantic-core
-  # class names, because semantic-core has no messaging classes. A list means the tracer uses more
-  # than one spelling for the concept, depending on the integration.
+  # class names. Semantic-core has no messaging classes, and its rpc.method class means the full
+  # method, unlike OTel's rpc.method. A list means the tracer uses more than one name for the
+  # concept, depending on the integration.
   messaging.destination.name: messaging.destination
   kafka.group: messaging.kafka.group_id
   kafka.partition: messaging.kafka.partition

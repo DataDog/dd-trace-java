@@ -33,7 +33,6 @@ span_types:
   servlet.request:
     extends: http.server
     tags:
-      - { dd-name: servlet.context, type: string, required: optional }
       - { dd-name: servlet.path,    type: string, required: optional }
       - { dd-name: user.principal,  type: string, required: optional }  # the authenticated principal's name
       - { dd-name: timeout,         type: long,   required: optional }  # Servlet 3 async timeout, when it fires
@@ -136,14 +135,12 @@ span_types:
   jsp.compile:
     extends: internal
     tags:
-      - { ref: servlet.context }
       - { dd-name: jsp.compiler,  type: string, required: optional }
       - { dd-name: jsp.classFQCN, type: string, required: recommended }
 
   jsp.render:
     extends: view.render
     tags:
-      - { ref: servlet.context }
       - { dd-name: jsp.forwardOrigin, type: string, required: optional }
       - { dd-name: jsp.requestURL,    type: string, required: optional }
 
@@ -285,7 +282,6 @@ span_types:
       - { dd-name: query_id,    type: long,   required: recommended }
       - { dd-name: description, type: string, required: optional }
       - { dd-name: details,     type: string, required: optional }
-      - { ref: config.spark_version }  # top-level on Databricks
 
   spark.job:
     extends: spark.aggregate
@@ -293,7 +289,6 @@ span_types:
       - { dd-name: job_id,      type: int, required: recommended }
       - { dd-name: stage_count, type: int, required: optional }
       - { ref: config.spark_serializer }
-      - { ref: config.spark_version }  # top-level on Databricks
 
   spark.stage:
     extends: spark.aggregate
@@ -323,7 +318,6 @@ span_types:
       - { dd-name: streaming_query.run_id,   type: string, required: recommended }
       - { dd-name: streaming_query.batch_id, type: long,   required: recommended }
       - { dd-name: streaming_query.name,     type: string, required: optional }
-      - { ref: config.spark_version }
       - { dd-name: spark.num_input_rows,             type: long,   required: optional }
       - { dd-name: spark.input_rows_per_second,      type: double, required: optional }
       - { dd-name: spark.processed_rows_per_second,  type: double, required: optional }
@@ -386,13 +380,22 @@ span_types:
 
 mixins:
   # Databricks job and task ids, on the top-level span when Spark runs on Databricks, which has no
-  # application span: a SQL execution, a job or a streaming batch.
+  # application span: a SQL execution, a job or a streaming batch. That span also carries the Spark
+  # version the application span would have.
   databricks:
     applies: [ spark.sql, spark.job, spark.streaming_batch ]
     tags:
       - { dd-name: databricks_job_id,      type: string, required: optional }
       - { dd-name: databricks_job_run_id,  type: string, required: optional }
       - { dd-name: databricks_task_run_id, type: string, required: optional }
+      - { ref: config.spark_version }
+
+  # servlet_context — the servlet context path: on servlet requests, and on the JSP compile and render
+  # spans inside them.
+  servlet_context:
+    applies: [ servlet.request, jsp.compile, jsp.render ]
+    tags:
+      - { dd-name: servlet.context, type: string, required: optional }
 
 # The special keys every tracer has (resource.name, manual.keep, ...) are declared in
 # tag-conventions.yaml's special_keys mixin, and listed under intercepted below. What stays here is
