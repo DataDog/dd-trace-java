@@ -21,6 +21,7 @@ import com.datadog.profiling.controller.OngoingRecording;
 import com.datadog.profiling.controller.UnsupportedEnvironmentException;
 import com.datadog.profiling.ddprof.DatadogProfiler;
 import com.datadog.profiling.utils.ProfilingMode;
+import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.util.EnumSet;
@@ -31,19 +32,24 @@ import javax.annotation.Nonnull;
 public final class DatadogProfilerController implements Controller {
 
   private final ProfilingConfig profiling;
+  private final DatadogProfilerConfig ddprof;
   private final DatadogProfiler datadogProfiler;
 
-  public static Controller instance(ProfilingConfig profiling, ConfigProvider configProvider)
+  public static Controller instance(
+      ProfilingConfig profiling, DatadogProfilerConfig ddprof, ConfigProvider configProvider)
       throws Throwable {
-    return new DatadogProfilerController(profiling, configProvider);
+    return new DatadogProfilerController(profiling, ddprof, configProvider);
   }
 
-  public DatadogProfilerController(ProfilingConfig profiling, ConfigProvider configProvider) {
-    this(profiling, DatadogProfiler.newInstance(configProvider));
+  public DatadogProfilerController(
+      ProfilingConfig profiling, DatadogProfilerConfig ddprof, ConfigProvider configProvider) {
+    this(profiling, ddprof, DatadogProfiler.newInstance(ddprof, configProvider));
   }
 
-  DatadogProfilerController(ProfilingConfig profiling, DatadogProfiler datadogProfiler) {
+  DatadogProfilerController(
+      ProfilingConfig profiling, DatadogProfilerConfig ddprof, DatadogProfiler datadogProfiler) {
     this.profiling = profiling;
+    this.ddprof = ddprof;
     this.datadogProfiler = datadogProfiler;
   }
 
@@ -52,13 +58,14 @@ public final class DatadogProfilerController implements Controller {
   public OngoingRecording createRecording(
       @Nonnull String recordingName, ControllerContext.Snapshot context)
       throws UnsupportedEnvironmentException {
-    return new DatadogProfilerOngoingRecording(this.profiling, this.datadogProfiler, recordingName);
+    return new DatadogProfilerOngoingRecording(
+        this.profiling, this.ddprof, this.datadogProfiler, recordingName);
   }
 
   @Override
   public void reconfigure(
       ConfigProvider configProvider, Map<ProfilingMode, Boolean> modeOverrides) {
-    datadogProfiler.reconfigure(configProvider, modeOverrides);
+    datadogProfiler.reconfigure(this.ddprof, configProvider, modeOverrides);
   }
 
   @Override

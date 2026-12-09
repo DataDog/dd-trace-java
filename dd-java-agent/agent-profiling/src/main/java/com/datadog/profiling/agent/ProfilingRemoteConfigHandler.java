@@ -19,9 +19,6 @@ import static com.datadog.profiling.utils.ProfilingMode.LIVEHEAP_SIZE;
 import static com.datadog.profiling.utils.ProfilingMode.MEMLEAK;
 import static com.datadog.profiling.utils.ProfilingMode.WALL;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_ALLOCATION_ENABLED;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_CPU_ENABLED;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_TRACK_HEAPSIZE;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_HEAP_ENABLED;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static java.util.Collections.emptyMap;
@@ -35,6 +32,7 @@ import com.datadog.profiling.remoteconfig.RemoteConfiguration;
 import com.datadog.profiling.remoteconfig.RemoteConfigurationStack;
 import com.datadog.profiling.utils.ProfilingMode;
 import datadog.trace.api.ConfigCollector;
+import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -126,6 +124,7 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
   /** Set once, never reset to null. */
   private volatile ProfilingSystem profilingSystem;
 
+  private final DatadogProfilerConfig ddprof;
   private final ConfigProvider localConfig;
   private final BiPredicate<ConfigProvider, Map<ProfilingMode, Boolean>> anyProfilingEnabled;
   private final boolean startImmediately;
@@ -185,8 +184,14 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
    *     over, rather than from the scheduler thread; not on a JVM where starting before {@code
    *     main} has started can crash it
    */
-  ProfilingRemoteConfigHandler(ConfigProvider localConfig, boolean startImmediately) {
-    this(null, localConfig, DatadogProfiler::isAnyProfilingModeEnabled, startImmediately);
+  ProfilingRemoteConfigHandler(
+      DatadogProfilerConfig ddprof, ConfigProvider localConfig, boolean startImmediately) {
+    this(
+        null,
+        ddprof,
+        localConfig,
+        (config, overrides) -> DatadogProfiler.isAnyProfilingModeEnabled(ddprof, config, overrides),
+        startImmediately);
   }
 
   /**
@@ -195,10 +200,12 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
    */
   ProfilingRemoteConfigHandler(
       ProfilingSystem profilingSystem,
+      DatadogProfilerConfig ddprof,
       ConfigProvider localConfig,
       BiPredicate<ConfigProvider, Map<ProfilingMode, Boolean>> anyProfilingEnabled,
       boolean startImmediately) {
     this.profilingSystem = profilingSystem;
+    this.ddprof = ddprof;
     this.localConfig = localConfig;
     this.anyProfilingEnabled = anyProfilingEnabled;
     this.startImmediately = startImmediately;
@@ -373,11 +380,11 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
 
   private static Map<ProfilingMode, String> overriddenSettings() {
     Map<ProfilingMode, String> settings = new EnumMap<>(ProfilingMode.class);
-    settings.put(CPU, PROFILING_DATADOG_PROFILER_CPU_ENABLED);
-    settings.put(WALL, PROFILING_DATADOG_PROFILER_WALL_ENABLED);
+    settings.put(CPU, "DD_PROFILING_DDPROF_CPU_ENABLED");
+    settings.put(WALL, "DD_PROFILING_DDPROF_WALL_ENABLED");
     settings.put(ALLOCATION, PROFILING_ALLOCATION_ENABLED);
     settings.put(MEMLEAK, PROFILING_HEAP_ENABLED);
-    settings.put(LIVEHEAP_SIZE, PROFILING_DATADOG_PROFILER_LIVEHEAP_TRACK_HEAPSIZE);
+    settings.put(LIVEHEAP_SIZE, "DD_PROFILING_DDPROF_LIVEHEAP_TRACK_SIZE_ENABLED");
     return unmodifiableMap(settings);
   }
 
@@ -440,7 +447,7 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
     if (overrides.isEmpty() && !reportedToTelemetry) {
       return;
     }
-    ConfigCollector.get().putRemote(telemetryValues(overrides, localConfig));
+    ConfigCollector.get().putRemote(telemetryValues(overrides, this.ddprof, localConfig));
     reportedToTelemetry = true;
   }
 
@@ -449,13 +456,15 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
    *     otherwise, by the name of the setting
    */
   static Map<String, Object> telemetryValues(
-      Map<ProfilingMode, Boolean> overrides, ConfigProvider localConfig) {
+      Map<ProfilingMode, Boolean> overrides,
+      DatadogProfilerConfig ddprof,
+      ConfigProvider localConfig) {
     Map<String, Object> values = new HashMap<>();
     for (Map.Entry<ProfilingMode, String> setting : OVERRIDDEN_SETTINGS.entrySet()) {
       Boolean override = overrides.get(setting.getKey());
       values.put(
           setting.getValue(),
-          override != null ? override : localValue(setting.getKey(), localConfig));
+          override != null ? override : localValue(setting.getKey(), ddprof, localConfig));
     }
     return values;
   }
@@ -464,18 +473,19 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
    * The value of the local setting that the mode overrides, as configured: not whether the Datadog
    * profiler does it, which also depends on the JVM, and checking which logs warnings.
    */
-  private static boolean localValue(ProfilingMode mode, ConfigProvider localConfig) {
+  private static boolean localValue(
+      ProfilingMode mode, DatadogProfilerConfig ddprof, ConfigProvider localConfig) {
     switch (mode) {
       case CPU:
-        return isCpuProfilerEnabled(localConfig);
+        return isCpuProfilerEnabled(ddprof);
       case WALL:
-        return isWallClockProfilerEnabled(localConfig);
+        return isWallClockProfilerEnabled(ddprof, localConfig);
       case ALLOCATION:
         return getAllocationProfilingSetting(localConfig);
       case MEMLEAK:
         return getHeapProfilingSetting(localConfig);
       case LIVEHEAP_SIZE:
-        return isLiveHeapSizeTrackingEnabled(localConfig);
+        return isLiveHeapSizeTrackingEnabled(ddprof);
       default:
         throw new IllegalArgumentException("Not an overridden mode: " + mode);
     }
@@ -486,7 +496,7 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
    * startup, see {@link #wallClockCantSample}.
    */
   private void warnIfWallClockCantSample(RemoteConfiguration remote) {
-    if (wallClockCantSample(remote, localConfig)) {
+    if (wallClockCantSample(remote, this.ddprof, localConfig)) {
       log.warn(
           "Remote config enables wall clock profiling, which was disabled at startup: no thread is"
               + " registered for it, so the wall clock profile will be empty until the application"
@@ -500,12 +510,13 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
    * registered when it is enabled locally at startup. Without the filter, which the Datadog
    * profiler turns off when tracing is disabled, it samples every thread.
    */
-  static boolean wallClockCantSample(RemoteConfiguration remote, ConfigProvider localConfig) {
+  static boolean wallClockCantSample(
+      RemoteConfiguration remote, DatadogProfilerConfig ddprof, ConfigProvider localConfig) {
     return Boolean.TRUE.equals(remote.get(WALL_TIME))
         // where it is disabled unless opted in, the remote enablement is ignored, see modeOverrides
         && isWallClockProfilerEnabledByDefault(localConfig)
-        && !isWallClockProfilerEnabled(localConfig)
-        && getWallContextFilter(localConfig);
+        && !isWallClockProfilerEnabled(ddprof, localConfig)
+        && getWallContextFilter(ddprof, localConfig);
   }
 
   /**

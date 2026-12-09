@@ -11,6 +11,7 @@ import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_COMMAND_PATTERN;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
+import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.bootstrap.Library.WILDFLY;
@@ -57,6 +58,7 @@ import datadog.trace.api.gateway.SubscriptionService;
 import datadog.trace.api.git.EmbeddedGitInfoBuilder;
 import datadog.trace.api.git.GitInfoProvider;
 import datadog.trace.api.intake.Intake;
+import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.api.profiling.ProfilingEnablement;
 import datadog.trace.api.scopemanager.ScopeListener;
 import datadog.trace.bootstrap.benchmark.StaticEventLogger;
@@ -1612,11 +1614,16 @@ public class Agent {
                 "run",
                 Boolean.TYPE,
                 Instrumentation.class,
-                datadog.trace.api.profiling.ProfilingConfig.class);
+                datadog.trace.api.profiling.ProfilingConfig.class,
+                DatadogProfilerConfig.class);
         requestRetry =
             (boolean)
                 profilingInstallerMethod.invoke(
-                    null, earlyStart, inst, GlobalConfig.load(PROFILING_CONFIG_DESC));
+                    null,
+                    earlyStart,
+                    inst,
+                    GlobalConfig.load(PROFILING_CONFIG_DESC),
+                    GlobalConfig.load(DATADOG_PROFILER_CONFIG_DESC));
       } catch (final Throwable ex) {
         log.error(SEND_TELEMETRY, "Throwable thrown while starting profiling agent", ex);
       } finally {
@@ -1661,8 +1668,8 @@ public class Agent {
       final Class<?> profilingAgentClass =
           AGENT_CLASSLOADER.loadClass("com.datadog.profiling.agent.ProfilingAgent");
       final Method startRemoteConfigMethod =
-          profilingAgentClass.getMethod("startRemoteConfig", scoClass);
-      startRemoteConfigMethod.invoke(null, sco);
+          profilingAgentClass.getMethod("startRemoteConfig", scoClass, DatadogProfilerConfig.class);
+      startRemoteConfigMethod.invoke(null, sco, GlobalConfig.load(DATADOG_PROFILER_CONFIG_DESC));
     } catch (final Throwable e) {
       log.warn("Not starting profiling remote config", e);
     }

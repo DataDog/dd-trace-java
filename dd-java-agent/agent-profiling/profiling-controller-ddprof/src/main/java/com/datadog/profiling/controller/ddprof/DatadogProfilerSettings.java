@@ -3,6 +3,7 @@ package com.datadog.profiling.controller.ddprof;
 import com.datadog.profiling.controller.ProfilerSettingsSupport;
 import com.datadog.profiling.ddprof.DatadogProfiler;
 import datadog.common.version.VersionInfo;
+import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.util.Locale;
@@ -11,8 +12,9 @@ public class DatadogProfilerSettings extends ProfilerSettingsSupport {
 
   private final DatadogProfiler datadogProfiler;
 
-  public DatadogProfilerSettings(ProfilingConfig profiling, DatadogProfiler datadogProfiler) {
-    super(profiling, ConfigProvider.getInstance(), null, false);
+  public DatadogProfilerSettings(
+      ProfilingConfig profiling, DatadogProfilerConfig ddprof, DatadogProfiler datadogProfiler) {
+    super(profiling, ddprof, ConfigProvider.getInstance(), null, false);
     this.datadogProfiler = datadogProfiler;
   }
 

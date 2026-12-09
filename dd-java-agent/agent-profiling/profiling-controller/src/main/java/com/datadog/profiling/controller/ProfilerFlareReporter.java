@@ -3,6 +3,7 @@ package com.datadog.profiling.controller;
 import datadog.trace.api.Config;
 import datadog.trace.api.config.ProfilingConfig;
 import datadog.trace.api.flare.TracerFlare;
+import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -15,15 +16,19 @@ import java.util.zip.ZipOutputStream;
 public final class ProfilerFlareReporter implements TracerFlare.Reporter {
   private static final ProfilerFlareReporter INSTANCE = new ProfilerFlareReporter();
   private volatile datadog.trace.api.profiling.ProfilingConfig profiling;
+  private volatile DatadogProfilerConfig ddprof;
   private volatile Exception profilerInitializationException;
 
   /**
    * Adds the profiler report to the tracer flares.
    *
    * @param profiling the profiler settings to report
+   * @param ddprof the Datadog profiler settings to report
    */
-  public static void register(datadog.trace.api.profiling.ProfilingConfig profiling) {
+  public static void register(
+      datadog.trace.api.profiling.ProfilingConfig profiling, DatadogProfilerConfig ddprof) {
     INSTANCE.profiling = profiling;
+    INSTANCE.ddprof = ddprof;
     TracerFlare.addReporter(INSTANCE);
   }
 
@@ -60,6 +65,7 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     ConfigProvider configProvider = ConfigProvider.getInstance();
     Config config = Config.get();
     datadog.trace.api.profiling.ProfilingConfig profiling = this.profiling;
+    DatadogProfilerConfig ddprof = this.ddprof;
 
     sb.append("=== Profiler Initialization Status ===\n");
     if (profilerInitializationException == null) {
@@ -161,11 +167,7 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
         "Heap Profiling Enabled",
         configProvider.getBoolean(ProfilingConfig.PROFILING_HEAP_ENABLED, heapDefault),
         heapDefault);
-    appendConfig(
-        sb,
-        "DDProf Live Heap Enabled",
-        configProvider.getString(ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_ENABLED),
-        null);
+    appendConfig(sb, "DDProf Live Heap Enabled", ddprof.liveHeapEnabled(false), null);
     appendConfig(
         sb, "JFR OldObjectSample Available", ProfilingSupport.isOldObjectSampleAvailable(), false);
     appendConfig(
@@ -259,36 +261,22 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
 
     sb.append("\n=== DDProf Settings ===\n");
     appendConfig(sb, "DDProf Enabled", config.isDatadogProfilerEnabled(), false);
-    appendConfig(
-        sb,
-        "DDProf Scratch",
-        configProvider.getString(ProfilingConfig.PROFILING_DATADOG_PROFILER_SCRATCH),
-        null);
-    appendConfig(
-        sb,
-        "DDProf Lib Path",
-        configProvider.getString(ProfilingConfig.PROFILING_DATADOG_PROFILER_LIBPATH),
-        null);
+    appendConfig(sb, "DDProf Scratch", ddprof.scratch(), null);
+    appendConfig(sb, "DDProf Lib Path", ddprof.libPath(), null);
     appendConfig(
         sb,
         "DDProf Log Level",
-        configProvider.getString(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_LOG_LEVEL,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_LOG_LEVEL_DEFAULT),
+        ddprof.logLevel(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_LOG_LEVEL_DEFAULT);
     appendConfig(
         sb,
         "DDProf Safe Mode",
-        configProvider.getInteger(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_SAFEMODE,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_SAFEMODE_DEFAULT),
+        ddprof.safeMode(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_SAFEMODE_DEFAULT);
     appendConfig(
         sb,
         "DDProf Line Numbers",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_LINE_NUMBERS,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_LINE_NUMBERS_DEFAULT),
+        ddprof.lineNumbers(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_LINE_NUMBERS_DEFAULT);
     appendConfig(
         sb,
@@ -298,25 +286,19 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     appendConfig(
         sb,
         "DDProf C-Stack",
-        configProvider.getString(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_CSTACK,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_CSTACK_DEFAULT),
+        ddprof.cstack(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_CSTACK_DEFAULT);
 
     sb.append("\n=== DDProf CPU Profiling ===\n");
     appendConfig(
         sb,
         "DDProf CPU Enabled",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_CPU_ENABLED,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_CPU_ENABLED_DEFAULT),
+        ddprof.cpuEnabled(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_CPU_ENABLED_DEFAULT);
     appendConfig(
         sb,
         "DDProf CPU Interval",
-        configProvider.getInteger(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_CPU_INTERVAL,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_CPU_INTERVAL_DEFAULT),
+        ddprof.cpuInterval(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_CPU_INTERVAL_DEFAULT,
         " ms");
 
@@ -324,38 +306,28 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     appendConfig(
         sb,
         "DDProf Wall Enabled",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_ENABLED,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_ENABLED_DEFAULT),
+        ddprof.wallEnabled(ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_ENABLED_DEFAULT),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_ENABLED_DEFAULT);
     appendConfig(
         sb,
         "DDProf Wall Interval",
-        configProvider.getInteger(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_INTERVAL,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_INTERVAL_DEFAULT),
+        ddprof.wallInterval(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_INTERVAL_DEFAULT,
         " ms");
     appendConfig(
         sb,
         "DDProf Wall Collapsing",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_COLLAPSING,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_COLLAPSING_DEFAULT),
+        ddprof.wallCollapsing(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_COLLAPSING_DEFAULT);
     appendConfig(
         sb,
         "DDProf Wall Context Filter",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_CONTEXT_FILTER,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_CONTEXT_FILTER_DEFAULT),
+        ddprof.wallContextFilter(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_CONTEXT_FILTER_DEFAULT);
     appendConfig(
         sb,
         "DDProf Force Preload jmethodIDs",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED_DEFAULT),
+        ddprof.jmethodIdOptimEnabled(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED_DEFAULT);
     sb.append("\n=== DDProf Allocation Profiling ===\n");
     appendConfig(
@@ -366,9 +338,7 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     appendConfig(
         sb,
         "DDProf Alloc Interval",
-        configProvider.getInteger(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_ALLOC_INTERVAL,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_ALLOC_INTERVAL_DEFAULT),
+        ddprof.allocationInterval(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_ALLOC_INTERVAL_DEFAULT,
         " bytes");
 
@@ -376,50 +346,29 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     appendConfig(
         sb,
         "DDProf Live Heap Enabled",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_ENABLED,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_ENABLED_DEFAULT),
+        ddprof.liveHeapEnabled(ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_ENABLED_DEFAULT),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_ENABLED_DEFAULT);
-    appendConfig(
-        sb,
-        "DDProf Live Heap Interval",
-        configProvider.getString(ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_INTERVAL),
-        null);
+    appendConfig(sb, "DDProf Live Heap Interval", ddprof.configuredLiveHeapInterval(), null);
     appendConfig(
         sb,
         "DDProf Live Heap Capacity",
-        configProvider.getInteger(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_CAPACITY,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_CAPACITY_DEFAULT),
+        ddprof.liveHeapCapacity(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_CAPACITY_DEFAULT);
     appendConfig(
         sb,
         "DDProf Live Heap Track Size",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_TRACK_HEAPSIZE,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_TRACK_HEAPSIZE_DEFAFULT),
+        ddprof.liveHeapTrackSizeEnabled(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_TRACK_HEAPSIZE_DEFAFULT);
     appendConfig(
         sb,
         "DDProf Live Heap Sample Percent",
-        configProvider.getInteger(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_SAMPLE_PERCENT,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_SAMPLE_PERCENT_DEFAULT),
+        ddprof.liveHeapSamplePercent(),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_SAMPLE_PERCENT_DEFAULT,
         "%");
 
     sb.append("\n=== DDProf Scheduling ===\n");
-    appendConfig(
-        sb,
-        "DDProf Scheduling Event",
-        configProvider.getString(ProfilingConfig.PROFILING_DATADOG_PROFILER_SCHEDULING_EVENT),
-        null);
-    appendConfig(
-        sb,
-        "DDProf Scheduling Event Interval",
-        configProvider.getString(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_SCHEDULING_EVENT_INTERVAL),
-        null);
+    appendConfig(sb, "DDProf Scheduling Event", ddprof.schedulingEvent(), null);
+    appendConfig(sb, "DDProf Scheduling Event Interval", ddprof.schedulingEventInterval(), null);
 
     sb.append("\n=== Context & Timeline Settings ===\n");
     appendConfig(

@@ -1,9 +1,11 @@
 package com.datadog.profiling.agent;
 
+import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import com.datadog.profiling.remoteconfig.ProfilingConfigPoller;
+import datadog.config.test.TestConfigs;
 import datadog.trace.api.Config;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
@@ -21,7 +23,10 @@ class ProfilingAgentTest {
     // as if the profiler were being initialized
     synchronized (ProfilingAgent.class) {
       assertTimeoutPreemptively(
-          Duration.ofSeconds(5), () -> ProfilingAgent.startRemoteConfig(null));
+          Duration.ofSeconds(5),
+          () ->
+              ProfilingAgent.startRemoteConfig(
+                  null, TestConfigs.create(DATADOG_PROFILER_CONFIG_DESC)));
     }
   }
 }

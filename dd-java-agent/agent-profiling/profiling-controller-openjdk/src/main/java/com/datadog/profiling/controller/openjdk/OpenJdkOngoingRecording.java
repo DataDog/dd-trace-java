@@ -4,6 +4,7 @@ import com.datadog.profiling.controller.ControllerContext;
 import com.datadog.profiling.controller.OngoingRecording;
 import com.datadog.profiling.utils.ProfilingMode;
 import datadog.trace.api.internal.VisibleForTesting;
+import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.ProfilingSnapshot;
 import datadog.trace.api.profiling.RecordingData;
@@ -31,6 +32,7 @@ public class OpenJdkOngoingRecording implements OngoingRecording {
       int maxSize,
       Duration maxAge,
       ProfilingConfig profiling,
+      DatadogProfilerConfig ddprof,
       ConfigProvider configProvider,
       ControllerContext.Snapshot context,
       boolean jfrStackDepthSettingApplied) {
@@ -46,12 +48,14 @@ public class OpenJdkOngoingRecording implements OngoingRecording {
     recording.start();
     log.debug("Recording {} started", recordingName);
     this.configMemento =
-        new JfrProfilerSettings(profiling, configProvider, context, jfrStackDepthSettingApplied);
+        new JfrProfilerSettings(
+            profiling, ddprof, configProvider, context, jfrStackDepthSettingApplied);
   }
 
   OpenJdkOngoingRecording(
       Recording recording,
       ProfilingConfig profiling,
+      DatadogProfilerConfig ddprof,
       ControllerContext.Snapshot context,
       boolean jfrStackDepthSettingApplied) {
     this.recording = recording;
@@ -62,7 +66,7 @@ public class OpenJdkOngoingRecording implements OngoingRecording {
     log.debug("Recording {} started", recording.getName());
     this.configMemento =
         new JfrProfilerSettings(
-            profiling, ConfigProvider.getInstance(), context, jfrStackDepthSettingApplied);
+            profiling, ddprof, ConfigProvider.getInstance(), context, jfrStackDepthSettingApplied);
   }
 
   private void disableOverriddenEvents(ControllerContext.Snapshot context) {

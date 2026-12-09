@@ -1,6 +1,7 @@
 package com.datadog.profiling.ddprof;
 
 import static com.datadog.profiling.controller.ProfilingSupport.isOldObjectSampleAvailable;
+import static com.datadog.profiling.ddprof.DdprofTestConfigs.ddprof;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -51,9 +52,7 @@ class DatadogProfilerConfigTest {
 
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_CSTACK, configuredStackwalker);
-    ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
-
-    String result = DatadogProfilerConfig.getCStack(configProvider);
+    String result = DatadogProfilerConfig.getCStack(ddprof(props));
 
     assertEquals(
         expectedStackwalker,
@@ -72,9 +71,7 @@ class DatadogProfilerConfigTest {
 
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_CSTACK, configuredStackwalker);
-    ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
-
-    String result = DatadogProfilerConfig.getCStack(configProvider);
+    String result = DatadogProfilerConfig.getCStack(ddprof(props));
 
     assertEquals(
         expectedStackwalker,
@@ -93,9 +90,7 @@ class DatadogProfilerConfigTest {
 
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_CSTACK, configuredStackwalker);
-    ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
-
-    String result = DatadogProfilerConfig.getCStack(configProvider);
+    String result = DatadogProfilerConfig.getCStack(ddprof(props));
 
     assertEquals(
         expectedStackwalker,
@@ -112,16 +107,12 @@ class DatadogProfilerConfigTest {
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_OPTIONS, "cpu=10m");
 
-    assertEquals(
-        "cpu=10m",
-        DatadogProfilerConfig.getProfilerOptions(ConfigProvider.withPropertiesOverride(props)));
+    assertEquals("cpu=10m", DatadogProfilerConfig.getProfilerOptions(ddprof(props)));
   }
 
   @Test
   void profilerOptionsAreNullWhenUnset() {
-    assertNull(
-        DatadogProfilerConfig.getProfilerOptions(
-            ConfigProvider.withPropertiesOverride(new Properties())));
+    assertNull(DatadogProfilerConfig.getProfilerOptions(ddprof(new Properties())));
   }
 
   @ParameterizedTest
@@ -304,7 +295,8 @@ class DatadogProfilerConfigTest {
     // ddprof live heap requires Java 11+ (JVMTI Allocation Sampler) AND jmethodID safety
     boolean expectedDefault =
         JavaVirtualMachine.isJavaVersionAtLeast(11) && DatadogProfilerConfig.isJmethodIDSafe();
-    assertEquals(expectedDefault, DatadogProfilerConfig.isMemoryLeakProfilingEnabled(config));
+    assertEquals(
+        expectedDefault, DatadogProfilerConfig.isMemoryLeakProfilingEnabled(ddprof(props), config));
   }
 
   @Test
@@ -313,7 +305,7 @@ class DatadogProfilerConfigTest {
     props.put(ProfilingConfig.PROFILING_HEAP_ENABLED, "false");
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_ENABLED, "true");
     ConfigProvider config = ConfigProvider.withPropertiesOverride(props);
-    assertFalse(DatadogProfilerConfig.isMemoryLeakProfilingEnabled(config));
+    assertFalse(DatadogProfilerConfig.isMemoryLeakProfilingEnabled(ddprof(props), config));
   }
 
   @Test
@@ -322,7 +314,7 @@ class DatadogProfilerConfigTest {
     props.put(ProfilingConfig.PROFILING_HEAP_ENABLED, "true");
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_ENABLED, "false");
     ConfigProvider config = ConfigProvider.withPropertiesOverride(props);
-    assertFalse(DatadogProfilerConfig.isMemoryLeakProfilingEnabled(config));
+    assertFalse(DatadogProfilerConfig.isMemoryLeakProfilingEnabled(ddprof(props), config));
   }
 
   @Test
@@ -331,7 +323,7 @@ class DatadogProfilerConfigTest {
     props.put(ProfilingConfig.PROFILING_HEAP_ENABLED, "true");
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_ENABLED, "true");
     ConfigProvider config = ConfigProvider.withPropertiesOverride(props);
-    assertTrue(DatadogProfilerConfig.isMemoryLeakProfilingEnabled(config));
+    assertTrue(DatadogProfilerConfig.isMemoryLeakProfilingEnabled(ddprof(props), config));
   }
 
   @Test
@@ -340,7 +332,7 @@ class DatadogProfilerConfigTest {
     props.put(ProfilingConfig.PROFILING_HEAP_ENABLED, "true");
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_MEMLEAK_ENABLED, "true");
     ConfigProvider config = ConfigProvider.withPropertiesOverride(props);
-    assertTrue(DatadogProfilerConfig.isMemoryLeakProfilingEnabled(config));
+    assertTrue(DatadogProfilerConfig.isMemoryLeakProfilingEnabled(ddprof(props), config));
   }
 
   @Test
@@ -353,6 +345,7 @@ class DatadogProfilerConfigTest {
     // result = isMemoryLeakProfilingSafe() && (Java 11+ && isJmethodIDSafe())
     boolean expectedDefault =
         JavaVirtualMachine.isJavaVersionAtLeast(11) && DatadogProfilerConfig.isJmethodIDSafe();
-    assertEquals(expectedDefault, DatadogProfilerConfig.isMemoryLeakProfilingEnabled(config));
+    assertEquals(
+        expectedDefault, DatadogProfilerConfig.isMemoryLeakProfilingEnabled(ddprof(props), config));
   }
 }
