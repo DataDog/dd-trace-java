@@ -201,9 +201,9 @@ mixins:
     applies: [ http.client, db.client, messaging, rpc.client ]
     tags:
       - { dd-name: out.host,                 type: string, required: recommended }  # source: ext/net.py:6; contrib/internal/trace_utils.py:536
-      - { dd-name: network.destination.port, type: int,    required: recommended }  # set_tag coerces to int; see intercepted  # source: ext/net.py:7
+      - { concept-ref: peer.server.port, required: recommended }  # canonical name network.destination.port, declared in tag-conventions.yaml; set_tag coerces to int; see intercepted  # source: ext/net.py:7
       - { dd-name: network.destination.ip,   type: string, required: optional }     # gRPC, when the target is an IP  # source: contrib/internal/grpc/utils.py:54
-      - { dd-name: network.destination.name, type: string, required: optional }     # Azure Service Bus / Event Hubs  # source: _trace/trace_handlers.py:1079
+      - { ref: network.destination.name, required: optional }  # declared in tag-conventions.yaml; Azure Service Bus / Event Hubs  # source: _trace/trace_handlers.py:1079
 
   # py_http — HTTP tags the shared trace_utils.set_http_meta adds on every HTTP integration.
   py_http:
@@ -244,10 +244,10 @@ mixins:
     applies: [ messaging.producer, messaging.consumer ]
     tags:
       - { dd-name: kafka.topic,            type: string, required: recommended }  # shared: messaging.destination.name  # source: _trace/subscribers/kafka.py:40
-      - { dd-name: kafka.partition,        type: int,    required: optional }     # shared: partition  # source: _trace/subscribers/kafka.py:60
-      - { dd-name: kafka.message_offset,   type: long,   required: optional }     # shared: offset  # source: _trace/subscribers/kafka.py:66
+      - { ref: kafka.partition, required: optional }  # declared in tag-conventions.yaml; Java's legacy name: partition  # source: _trace/subscribers/kafka.py:60
+      - { dd-name: kafka.message_offset,   type: long,   required: optional }     # Java's legacy name: offset  # source: _trace/subscribers/kafka.py:66
       - { dd-name: kafka.group_id,         type: string, required: optional }     # shared: kafka.group  # source: _trace/subscribers/kafka.py:69
-      - { dd-name: kafka.tombstone,        type: string, required: optional }     # "True"/"False"; shared: tombstone (boolean)  # source: _trace/subscribers/kafka.py:63
+      - { ref: kafka.tombstone, required: optional }  # declared in tag-conventions.yaml; emitted as string; the shared type is boolean; "True"/"False"; Java's legacy name: tombstone  # source: _trace/subscribers/kafka.py:63
       - { dd-name: kafka.cluster_id,       type: string, required: optional }     # shared: messaging.kafka.cluster.id  # source: _trace/subscribers/kafka.py:54
       - { dd-name: kafka.message_key,      type: string, required: optional }     # source: _trace/subscribers/kafka.py:57
       - { dd-name: kafka.received_message, type: string, required: optional }     # consumers; "True"/"False"  # source: _trace/subscribers/kafka.py:72

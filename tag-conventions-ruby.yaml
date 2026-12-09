@@ -304,7 +304,7 @@ span_types:
     extends: aws.client
     tags:
       # source: tracing/contrib/aws/ext.rb:25-26, aws/instrumentation.rb:80-81 (same value twice)
-      - { dd-name: aws.region,       type: string, required: recommended }
+      - { ref: aws.region, required: recommended }  # declared in tag-conventions.yaml
       - { dd-name: region,           type: string, required: recommended }
       # source: tracing/contrib/aws/ext.rb:21, aws/instrumentation.rb:83 -- the AWS ENDPOINT host, under the bare key `host`
       - { dd-name: host,             type: string, required: recommended }
@@ -372,9 +372,9 @@ mixins:
     applies: [ db.sql ]
     tags:
       # source: tracing/metadata/ext.rb:185, tracing/contrib/pg/instrumentation.rb:176, sequel/utils.rb:69
-      - { dd-name: network.destination.name, type: string, required: optional }
+      - { ref: network.destination.name, required: optional }  # declared in tag-conventions.yaml
       # source: tracing/metadata/ext.rb:186, tracing/contrib/pg/instrumentation.rb:177 (pg only)
-      - { dd-name: network.destination.port, type: int,    required: optional }
+      - { concept-ref: peer.server.port, required: optional }  # canonical name network.destination.port, declared in tag-conventions.yaml
 
   # ruby_db — Ruby's DB tags under the names Ruby emits.
   ruby_db:
@@ -416,9 +416,9 @@ mixins:
       # source: tracing/contrib/kafka/ext.rb:37, kafka/events/consumer/process_message.rb:25, racecar/event.rb:52
       - { dd-name: kafka.topic,         type: string, required: recommended }
       # source: tracing/contrib/kafka/ext.rb:33, kafka/events/consumer/process_message.rb:27, karafka/monitor.rb:45
-      - { dd-name: kafka.partition,     type: int,    required: optional }
+      - { ref: kafka.partition, required: optional }  # declared in tag-conventions.yaml
       # source: tracing/contrib/kafka/ext.rb:31, kafka/events/consumer/process_message.rb:28, karafka/patcher.rb:56
-      - { dd-name: kafka.offset,        type: long,   required: optional }
+      - { ref: kafka.offset, required: optional }  # declared in tag-conventions.yaml
       # source: tracing/contrib/kafka/ext.rb:29, kafka/events/consumer/process_message.rb:26
       - { dd-name: kafka.message_key,   type: string, required: optional }
       # source: tracing/contrib/kafka/ext.rb:28, kafka/events/consumer/process_batch.rb:26, waterdrop/producer.rb:40

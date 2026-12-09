@@ -160,7 +160,7 @@ mixins:
   dotnet_error:
     applies: all
     tags:
-      - { dd-name: error.msg, type: string, required: recommended }  # source: Tags.cs:99; set in Span.cs:464, ExtensionMethods/SpanExtensions.cs:185
+      - { ref: error.msg, required: recommended }  # declared in tag-conventions.yaml; source: Tags.cs:99; set in Span.cs:464, ExtensionMethods/SpanExtensions.cs:185
 
   # dotnet_outbound_host — the remote host and port as .NET names them on client and messaging spans
   # (out.host is renamed to server.address only on HttpTags). Not directional: RabbitMQ and MSMQ
@@ -202,9 +202,9 @@ mixins:
     applies: [ messaging.producer, messaging.consumer ]
     tags:
       - { dd-name: messaging.kafka.cluster_id, type: string, required: optional }  # shared: messaging.kafka.cluster.id; source: Tagging/KafkaTags.cs:39
-      - { dd-name: kafka.partition,            type: string, required: optional }  # shared: partition (int); source: Tagging/KafkaTags.cs:45
-      - { dd-name: kafka.offset,               type: string, required: optional }  # consumers; shared: offset (long); source: Tagging/KafkaTags.cs:48
-      - { dd-name: kafka.tombstone,            type: string, required: optional }  # "true"; shared: tombstone (boolean); source: Tagging/KafkaTags.cs:51
+      - { ref: kafka.partition, required: optional }  # declared in tag-conventions.yaml; emitted as string; the shared type is int; Java's legacy name: partition; source: Tagging/KafkaTags.cs:45
+      - { ref: kafka.offset, required: optional }  # declared in tag-conventions.yaml; emitted as string; the shared type is long; consumers; Java's legacy name: offset; source: Tagging/KafkaTags.cs:48
+      - { ref: kafka.tombstone, required: optional }  # declared in tag-conventions.yaml; emitted as string; the shared type is boolean; "true"; Java's legacy name: tombstone; source: Tagging/KafkaTags.cs:51
 
   # msmq — System.Messaging spans: send (producer), receive/peek (consumer), purge and other queue
   # commands (client).
