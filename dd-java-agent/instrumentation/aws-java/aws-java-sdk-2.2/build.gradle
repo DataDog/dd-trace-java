@@ -13,8 +13,8 @@ muzzle {
   }
 }
 
-// TODO APMLP-2196: no latestDepForkedTest until the tests handle S3 moving the bucket name to the hostname (somebucket.localhost)
-addTestSuiteForDir('latestDepTest', 'test', false)
+addTestSuiteForDir('latestDepTest', 'test')
+sourceSets.latestDepTest.java.srcDir('src/latestDepTest/java')
 
 addTestSuite('dsmTest')
 addTestSuiteForDir('latestDsmTest', 'dsmTest')
@@ -25,8 +25,6 @@ addTestSuiteForDir('latestPayloadTaggingTest', 'payloadTaggingTest')
 configurations.named('latestPayloadTaggingTestContainerImage') {
   extendsFrom(configurations.named('payloadTaggingTestContainerImage').get())
 }
-
-def fixedSdkVersion = '2.20.33' // 2.20.34 is missing and breaks IDEA import
 
 dependencies {
   compileOnly group: 'software.amazon.awssdk', name: 'aws-core', version: '2.2.0'
@@ -51,6 +49,7 @@ dependencies {
   testImplementation group: 'org.eclipse.jetty.http2', name: 'http2-server', version: '9.4.56.v20240826'
 
   testImplementation libs.testcontainers.localstack
+  testImplementation libs.groovy.xml
 
   // First version where dsm traced operations have required StreamARN parameter for kinesis
   // and publishBatch is available for SNS
@@ -79,19 +78,19 @@ dependencies {
   latestDepTestImplementation project(':dd-java-agent:instrumentation:apache-httpclient:apache-httpclient-4.0')
   latestDepTestImplementation project(':dd-java-agent:instrumentation:netty:netty-4.1')
 
-  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'apache-client', version: fixedSdkVersion
-  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'netty-nio-client', version: fixedSdkVersion
-  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'apigateway', version: fixedSdkVersion
-  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'eventbridge', version: fixedSdkVersion
-  latestDepTestImplementation group: 'software.amazon.awssdk', name: 's3', version: fixedSdkVersion
-  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'rds', version: fixedSdkVersion
-  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'ec2', version: fixedSdkVersion
-  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'sqs', version: fixedSdkVersion
-  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'sns', version: fixedSdkVersion
-  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'dynamodb', version: fixedSdkVersion
-  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'kinesis', version: fixedSdkVersion
-  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'sfn', version: fixedSdkVersion
-  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'lambda', version: fixedSdkVersion
+  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'apache-client', version: '+'
+  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'netty-nio-client', version: '+'
+  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'apigateway', version: '+'
+  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'eventbridge', version: '+'
+  latestDepTestImplementation group: 'software.amazon.awssdk', name: 's3', version: '+'
+  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'rds', version: '+'
+  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'ec2', version: '+'
+  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'sqs', version: '+'
+  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'sns', version: '+'
+  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'dynamodb', version: '+'
+  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'kinesis', version: '+'
+  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'sfn', version: '+'
+  latestDepTestImplementation group: 'software.amazon.awssdk', name: 'lambda', version: '+'
 }
 
 tasks.withType(Test).configureEach {

@@ -102,6 +102,8 @@ public final class ConfigDefaults {
 
   static final int DEFAULT_CLOCK_SYNC_PERIOD = 30; // seconds
 
+  static final boolean DEFAULT_TRACE_AWS_SERVICE_REPRESENTATION_ENABLED = true;
+
   static final boolean DEFAULT_TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED = false;
 
   static final TracePropagationBehaviorExtract DEFAULT_TRACE_PROPAGATION_BEHAVIOR_EXTRACT =
@@ -285,6 +287,7 @@ public final class ConfigDefaults {
   static final boolean DEFAULT_DATA_JOBS_OPENLINEAGE_TIMEOUT_ENABLED = true;
   static final boolean DEFAULT_DATA_JOBS_PARSE_SPARK_PLAN_ENABLED = true;
   static final boolean DEFAULT_DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED = false;
+  static final boolean DEFAULT_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED = false;
 
   static final boolean DEFAULT_DATA_STREAMS_ENABLED = false;
   static final int DEFAULT_DATA_STREAMS_BUCKET_DURATION = 10; // seconds
@@ -346,6 +349,8 @@ public final class ConfigDefaults {
   static final boolean DEFAULT_WEBSOCKET_MESSAGES_INHERIT_SAMPLING = true;
   static final boolean DEFAULT_WEBSOCKET_MESSAGES_SEPARATE_TRACES = true;
   static final boolean DEFAULT_WEBSOCKET_TAG_SESSION_ID = false;
+
+  static final boolean DEFAULT_TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED = false;
 
   static final Set<String> DEFAULT_TRACE_CLOUD_PAYLOAD_TAGGING_SERVICES =
       new HashSet<>(

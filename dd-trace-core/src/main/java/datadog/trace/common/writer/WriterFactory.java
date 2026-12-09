@@ -78,6 +78,7 @@ public class WriterFactory {
           .compression(config.getOtlpTracesCompression())
           .timeoutMillis(config.getOtlpTracesTimeout())
           .spanSamplingRules(singleSpanSampler)
+          .healthMetrics(healthMetrics)
           .flushIntervalMilliseconds(flushIntervalMilliseconds)
           .build();
     }

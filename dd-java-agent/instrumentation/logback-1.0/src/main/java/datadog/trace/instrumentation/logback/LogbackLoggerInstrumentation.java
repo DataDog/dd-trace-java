@@ -66,7 +66,7 @@ public class LogbackLoggerInstrumentation extends InstrumenterModule.ContextTrac
     return Config.get().isLogPatternInject()
             && !isLogsIntakeEnabled()
         ? new String[0]
-        : new String[] {LogsIntakeHelper.class.getName()};
+        : new String[] {packageName + ".LogsIntakeHelper"};
   }
 
   private static boolean isLogsIntakeEnabled() {

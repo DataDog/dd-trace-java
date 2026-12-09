@@ -31,6 +31,7 @@ import datadog.trace.api.ProductActivation;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter;
+import datadog.trace.instrumentation.jetty.JettyRequestCompletion;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -80,6 +81,7 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
       packageName + ".RequestURIDataAdapter",
       "datadog.trace.instrumentation.jetty.JettyBlockResponseFunction",
       "datadog.trace.instrumentation.jetty.JettyBlockingHelper",
+      "datadog.trace.instrumentation.jetty.JettyRequestCompletion",
     };
   }
 
@@ -105,6 +107,12 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
         // name changed to recycle in 9.3.0
         namedOneOf("reset", "recycle").and(takesNoArguments()),
         JettyServerInstrumentation.class.getName() + "$ResetAdvice");
+    transformer.applyAdvice(
+        named("onCompleted").and(takesNoArguments()),
+        JettyServerInstrumentation.class.getName() + "$CompletionFailureAdvice");
+    transformer.applyAdvice(
+        named("abort").and(takesArguments(1)).and(takesArgument(0, Throwable.class)),
+        JettyServerInstrumentation.class.getName() + "$AbortAdvice");
 
     if (InstrumenterConfig.get().getAppSecActivation() != ProductActivation.FULLY_DISABLED) {
       transformer.applyAdvice(
@@ -205,33 +213,47 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
-    public static void closeScope(@Advice.Enter final ContextScope scope) {
+    public static void closeScope(
+        @Advice.Enter final ContextScope scope,
+        @Advice.This final HttpChannel<?> channel,
+        @Advice.Thrown final Throwable failure) {
       scope.close();
+      if (failure != null) {
+        // In Jetty 9.3, a completion failure can escape before abort or recycle.
+        DECORATE.finishSpan(channel, failure);
+      }
     }
   }
 
-  /**
-   * Jetty ensures that connections are reset immediately after the response is sent. This provides
-   * a reliable point to finish the server span at the last possible moment.
-   */
+  /** Finishes the server span when Jetty resets the channel after sending the response. */
   public static class ResetAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void stopSpan(@Advice.This final HttpChannel<?> channel) {
-      Request req = channel.getRequest();
-      Object contextObj = req.getAttribute(DD_CONTEXT_ATTRIBUTE);
-      if (contextObj instanceof Context) {
-        final Context context = (Context) contextObj;
-        final AgentSpan span = spanFromContext(context);
-        if (span != null) {
-          DECORATE.onResponse(span, channel);
-          DECORATE.beforeFinish(context);
-          span.finish();
-        }
-      }
+      DECORATE.finishSpan(channel, null);
     }
 
     private void muzzleCheck(HttpChannel<?> connection) {
       connection.run();
+    }
+  }
+
+  public static class CompletionFailureAdvice {
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void onExit(
+        @Advice.This HttpChannel<?> channel, @Advice.Thrown Throwable failure) {
+      if (failure != null) {
+        JettyRequestCompletion.recordFailure(channel.getRequest(), failure);
+      }
+    }
+  }
+
+  public static class AbortAdvice {
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void onExit(
+        @Advice.This HttpChannel<?> channel, @Advice.Argument(0) Throwable failure) {
+      if (failure != null) {
+        DECORATE.finishSpan(channel, failure);
+      }
     }
   }
 

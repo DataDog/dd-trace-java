@@ -139,8 +139,8 @@ class KafkaStreamsTest extends InstrumentationSpecification {
             "$InstrumentationTags.PARTITION" { it >= 0 }
             "$InstrumentationTags.OFFSET" { it >= 0 }
             "$InstrumentationTags.KAFKA_CLUSTER_ID" { String }
-            if ({ isDataStreamsEnabled()}) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTagsNoPeerService()
           }
@@ -168,8 +168,8 @@ class KafkaStreamsTest extends InstrumentationSpecification {
             "$InstrumentationTags.PROCESSOR_NAME" "KSTREAM-SOURCE-0000000000"
             "$InstrumentationTags.MESSAGING_DESTINATION_NAME" "$STREAM_PENDING"
             "asdf" "testing"
-            if ({ isDataStreamsEnabled()}) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags(true)
           }
@@ -193,8 +193,8 @@ class KafkaStreamsTest extends InstrumentationSpecification {
             "$InstrumentationTags.PARTITION" { it >= 0 }
             "$InstrumentationTags.OFFSET" { it >= 0 }
             "$InstrumentationTags.KAFKA_CLUSTER_ID" { String }
-            if ({ isDataStreamsEnabled()}) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTagsNoPeerService()
           }
@@ -220,8 +220,8 @@ class KafkaStreamsTest extends InstrumentationSpecification {
             "$InstrumentationTags.RECORD_QUEUE_TIME_MS" { it >= 0 }
             "$InstrumentationTags.MESSAGING_DESTINATION_NAME" "$STREAM_PROCESSED"
             "testing" 123
-            if ({ isDataStreamsEnabled()}) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags(true)
           }

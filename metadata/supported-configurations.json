@@ -1156,6 +1156,14 @@
         "aliases": []
       }
     ],
+    "DD_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_DATA_JOBS_OPENLINEAGE_ENABLED": [
       {
         "version": "A",
@@ -1290,6 +1298,15 @@
         "type": "int",
         "default": "15",
         "aliases": ["DD_JMXFETCH_START_DELAY"]
+      }
+    ],
+    "DD_DOGSTATSD_URL": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": "http://localhost:8125",
+        "aliases": [],
+        "sensitive": true
       }
     ],
     "DD_INTERNAL_DYNAMIC_INSTRUMENTATION_TIMEOUT_CHECKER_MODE": [
@@ -2353,7 +2370,7 @@
         "version": "A",
         "type": "string",
         "default": null,
-        "aliases": ["DD_DOGSTATSD_HOST"]
+        "aliases": []
       }
     ],
     "DD_JMXFETCH_STATSD_PORT": [
@@ -2361,7 +2378,7 @@
         "version": "A",
         "type": "int",
         "default": null,
-        "aliases": ["DD_DOGSTATSD_PORT"]
+        "aliases": []
       }
     ],
     "DD_KAFKA_CLIENT_BASE64_DECODING_ENABLED": [
@@ -4316,6 +4333,14 @@
         "aliases": []
       }
     ],
+    "DD_TEST_OPTIMIZATION_RUNTIME_TAGS": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": null,
+        "aliases": []
+      }
+    ],
     "DD_TEST_SESSION_NAME": [
       {
         "version": "A",
@@ -5012,6 +5037,14 @@
         "aliases": ["DD_TRACE_INTEGRATION_AWS_LAMBDA_ENABLED", "DD_INTEGRATION_AWS_LAMBDA_ENABLED"]
       }
     ],
+    "DD_TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_TRACE_AWS_PROPAGATION_ENABLED": [
       {
         "version": "A",
@@ -5244,6 +5277,45 @@
         "aliases": ["DD_TRACE_INTEGRATION_CAFFEINE_ENABLED", "DD_INTEGRATION_CAFFEINE_ENABLED"]
       }
     ],
+    "DD_TRACE_CAMEL_4_2_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_CAMEL_4_2_ENABLED", "DD_INTEGRATION_CAMEL_4_2_ENABLED"]
+      }
+    ],
+    "DD_TRACE_CAMEL_ANALYTICS_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": [
+          "DD_CAMEL_ANALYTICS_ENABLED"
+        ]
+      }
+    ],
+    "DD_TRACE_CAMEL_ANALYTICS_SAMPLE_RATE": [
+      {
+        "version": "A",
+        "type": "decimal",
+        "default": "1.0",
+        "aliases": [
+          "DD_CAMEL_ANALYTICS_SAMPLE_RATE"
+        ]
+      }
+    ],
+    "DD_TRACE_CAMEL_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": [
+          "DD_TRACE_INTEGRATION_CAMEL_ENABLED",
+          "DD_INTEGRATION_CAMEL_ENABLED"
+        ]
+      }
+    ],
     "DD_TRACE_CASSANDRA_ANALYTICS_ENABLED": [
       {
         "version": "A",
@@ -5377,6 +5449,14 @@
         "version": "A",
         "type": "int",
         "default": "30",
+        "aliases": []
+      }
+    ],
+    "DD_TRACE_AWS_SERVICE_REPRESENTATION_ENABLED": [
+      {
+        "version": "B",
+        "type": "boolean",
+        "default": "true",
         "aliases": []
       }
     ],
@@ -11722,6 +11802,22 @@
         "type": "boolean",
         "default": "true",
         "aliases": ["DD_TRACE_INTEGRATION_VERTX_ENABLED", "DD_INTEGRATION_VERTX_ENABLED"]
+      }
+    ],
+    "DD_TRACE_VERTX_GRPCIO_CLIENT_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_VERTX_GRPCIO_CLIENT_ENABLED", "DD_INTEGRATION_VERTX_GRPCIO_CLIENT_ENABLED"]
+      }
+    ],
+    "DD_TRACE_VERTX_GRPCIO_SERVER_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_VERTX_GRPCIO_SERVER_ENABLED", "DD_INTEGRATION_VERTX_GRPCIO_SERVER_ENABLED"]
       }
     ],
     "DD_TRACE_VERTX_REDIS_CLIENT_ANALYTICS_ENABLED": [
