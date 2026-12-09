@@ -13,6 +13,7 @@ import static net.bytebuddy.asm.Advice.Origin;
 import static net.bytebuddy.asm.Advice.This;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
+import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import com.amazonaws.services.lambda.runtime.Context;
 import com.amazonaws.services.lambda.runtime.RequestHandler;
@@ -20,6 +21,7 @@ import com.google.auto.service.AutoService;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
+import datadog.trace.api.Config;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
@@ -27,6 +29,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
 import datadog.trace.bootstrap.instrumentation.api.ResourceNamePriorities;
 import datadog.trace.config.inversion.ConfigHelper;
+import java.io.InputStream;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.matcher.ElementMatcher;
@@ -68,24 +71,65 @@ public class LambdaHandlerInstrumentation extends InstrumenterModule.Tracing
     transformer.applyAdvice(
         isMethod()
             .and(named("handleRequest"))
+            .and(takesArguments(3))
+            // arg0 must be exactly InputStream so the advice can write it back.
+            .and(takesArgument(0, InputStream.class))
             .and(takesArgument(2, named("com.amazonaws.services.lambda.runtime.Context"))),
         getClass().getName() + "$ExtensionCommunicationAdvice");
   }
 
   public static class ExtensionCommunicationAdvice {
-    @OnMethodEnter
+    @OnMethodEnter(suppress = Throwable.class)
     static ContextScope enter(
         @This final Object that,
-        @Advice.Argument(0) final Object in,
+        @Advice.Argument(value = 0, readOnly = false) InputStream in,
         @Advice.Argument(1) final Object out,
         @Advice.Argument(2) final Context awsContext,
-        @Origin("#m") final String methodName) {
+        @Origin("#m") final String methodName,
+        @Advice.Local("nativeInvocation") LambdaInvocationHelper nativeInvocation) {
 
       if (CallDepthThreadLocalMap.incrementCallDepth(RequestHandler.class) > 0) {
         return null;
       }
+      if (LambdaInvocationHelper.isNativeLambdaTracingEnabled()) {
+        try {
+          nativeInvocation =
+              LambdaInvocationHelper.start(
+                  AgentTracer.get(),
+                  Config.get(),
+                  in,
+                  awsContext.getAwsRequestId(),
+                  awsContext.getFunctionName(),
+                  awsContext.getFunctionVersion(),
+                  awsContext.getInvokedFunctionArn());
+          // Extract invocation/AppSec context before removing the injected carrier.
+          if (Config.get().isLambdaStripInjectedContextEnabled()) {
+            in = StripInjectedContext.replaceInputStreamOrKeep(in);
+          }
+          return nativeInvocation.activate();
+        } catch (Throwable failure) {
+          try {
+            if (nativeInvocation != null) {
+              try {
+                nativeInvocation.onExit(null, null);
+              } finally {
+                nativeInvocation.finish();
+              }
+            }
+          } finally {
+            CallDepthThreadLocalMap.reset(RequestHandler.class);
+          }
+        }
+        CallDepthThreadLocalMap.reset(RequestHandler.class);
+        return null;
+      }
       String lambdaRequestId = awsContext.getAwsRequestId();
       AgentSpanContext lambdaContext = AgentTracer.get().notifyLambdaStart(in, lambdaRequestId);
+      // Skip the strip pass entirely (extra read/parse/re-serialize) unless explicitly enabled.
+      if (Config.get().isLambdaStripInjectedContextEnabled()) {
+        in = StripInjectedContext.replaceInputStreamOrKeep(in);
+      }
+
       final AgentSpan span;
       if (null == lambdaContext) {
         span = startSpan("java-aws-sdk", INVOCATION_SPAN_NAME);
@@ -105,13 +149,27 @@ public class LambdaHandlerInstrumentation extends InstrumenterModule.Tracing
         @Enter final ContextScope scope,
         @Advice.Argument(1) final Object result,
         @Advice.Argument(2) final Context awsContext,
-        @Advice.Thrown final Throwable throwable) {
+        @Advice.Thrown final Throwable throwable,
+        @Advice.Local("nativeInvocation") final LambdaInvocationHelper nativeInvocation) {
 
       if (scope == null) {
         return;
       }
 
       CallDepthThreadLocalMap.reset(RequestHandler.class);
+
+      if (nativeInvocation != null) {
+        try {
+          nativeInvocation.onExit(result, throwable);
+        } finally {
+          try {
+            scope.close();
+          } finally {
+            nativeInvocation.finish();
+          }
+        }
+        return;
+      }
 
       final AgentSpan span = spanFromScope(scope);
       try {

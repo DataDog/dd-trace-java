@@ -7,6 +7,12 @@ import java.util.BitSet;
  * coherent.
  */
 class SafeJsonStructure implements JsonStructure {
+  /**
+   * The deepest nesting of objects and arrays, so that reading crafted input fails instead of
+   * recursing until the stack overflows.
+   */
+  static final int MAX_DEPTH = 64;
+
   private final BitSet structure;
   private int depth;
   private boolean complete;
@@ -22,6 +28,7 @@ class SafeJsonStructure implements JsonStructure {
     if (this.complete) {
       throw new IllegalStateException("Object is complete");
     }
+    checkDepth();
     this.structure.set(++this.depth);
   }
 
@@ -46,6 +53,7 @@ class SafeJsonStructure implements JsonStructure {
     if (this.complete) {
       throw new IllegalStateException("Object is complete");
     }
+    checkDepth();
     this.structure.clear(++this.depth);
   }
 
@@ -62,6 +70,12 @@ class SafeJsonStructure implements JsonStructure {
     this.depth--;
     if (this.depth < 0) {
       this.complete = true;
+    }
+  }
+
+  private void checkDepth() {
+    if (this.depth >= MAX_DEPTH - 1) {
+      throw new IllegalStateException("Objects and arrays nested deeper than " + MAX_DEPTH);
     }
   }
 

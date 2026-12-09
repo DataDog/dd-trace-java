@@ -25,8 +25,19 @@ public final class AttributeKeys {
   public static final AttributeKey<ContextContinuation> CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY =
       attributeKey("datadog.connect.parent.continuation");
 
+  /**
+   * Identifies a per-request handoff in the connection continuation slot. Producers of ordinary
+   * connection continuations must clear this marker.
+   */
+  public static final AttributeKey<Boolean> REQUEST_HANDOFF_ATTRIBUTE_KEY =
+      attributeKey("datadog.request.handoff");
+
   public static final AttributeKey<Boolean> HTTP2_CONNECTION_CODEC_ATTRIBUTE_KEY =
       attributeKey("datadog.http2.connection.codec");
+
+  /** Retains WebSocket or tunnel context until the next HTTP request or channel close. */
+  public static final AttributeKey<Boolean> HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY =
+      attributeKey("datadog.http.client.upgraded");
 
   public static final AttributeKey<Context> PARENT_CONTEXT_ATTRIBUTE_KEY =
       attributeKey("datadog.server.parent-context");

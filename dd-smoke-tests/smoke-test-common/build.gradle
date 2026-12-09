@@ -1,5 +1,6 @@
 plugins {
   id 'dd-trace-java.module.smoke-test'
+  id 'dd-trace-java.testcontainers'
 }
 
 description = 'Shared smoke test support'

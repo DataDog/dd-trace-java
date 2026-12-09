@@ -3,9 +3,8 @@ package datadog.trace.instrumentation.aws.v2.sqs;
 import static datadog.trace.api.datastreams.DataStreamsContext.create;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.INBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
+import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.DSM_CONCERN;
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.extractContextAndGetSpanContext;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateNext;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.closePrevious;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static datadog.trace.bootstrap.instrumentation.api.URIUtils.urlFileName;
@@ -19,12 +18,15 @@ import static datadog.trace.instrumentation.aws.v2.sqs.SqsDecorator.TIME_IN_QUEU
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 
 import datadog.context.Context;
+import datadog.context.propagation.Propagators;
 import datadog.trace.api.Config;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.datastreams.DataStreamsTags;
+import datadog.trace.api.datastreams.PathwayContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.TagContext;
 import java.util.Iterator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,7 +54,7 @@ public class TracingIterator<L extends Iterator<Message>> implements Iterator<Me
     if (!moreMessages) {
       // no more messages, use this as a signal to close the last iteration scope
       if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
-        closePrevious(true);
+        AgentTracer.get().closePrevious(true);
       } else {
         final AgentSpan previousSpan = AgentSpan.fromContext(Context.root().swap());
         if (previousSpan != null) {
@@ -73,7 +75,7 @@ public class TracingIterator<L extends Iterator<Message>> implements Iterator<Me
   protected void startNewMessageSpan(Message message) {
     try {
       if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
-        closePrevious(true);
+        AgentTracer.get().closePrevious(true);
       } else if (message == null) { // previous message span was the last
         final AgentSpan previousSpan = AgentSpan.fromContext(Context.root().swap());
         if (previousSpan != null) {
@@ -82,12 +84,16 @@ public class TracingIterator<L extends Iterator<Message>> implements Iterator<Me
       }
       if (message != null) {
         AgentSpan queueSpan = null;
+        PathwayContext pathwayContext = null;
         if (batchContext == null) {
           // first grab any incoming distributed context
           AgentSpanContext spanContext =
               Config.get().isSqsPropagationEnabled()
                   ? extractContextAndGetSpanContext(message, GETTER)
                   : null;
+          // The pathway context belongs to this message only. Take it off the batch context so
+          // the spans of the other messages in the batch don't inherit it.
+          pathwayContext = detachPathwayContext(spanContext);
           // next add a time-in-queue span for non-legacy SQS traces
           if (TIME_IN_QUEUE_ENABLED) {
             long timeInQueueStart = GETTER.extractTimeInQueueStart(message);
@@ -107,12 +113,19 @@ public class TracingIterator<L extends Iterator<Message>> implements Iterator<Me
           }
           // re-use this context for any other messages received in this batch
           batchContext = spanContext;
+        } else if (traceConfig().isDataStreamsEnabled() && Config.get().isSqsPropagationEnabled()) {
+          pathwayContext = extractPathwayContext(message);
         }
         AgentSpan span = startSpan(COMPONENT_NAME.toString(), SQS_INBOUND_OPERATION, batchContext);
 
         // Only build the DSM tags and context when DSM is on: with it off the checkpoint is a
         // no-op, but the arguments were still built for every message.
         if (traceConfig().isDataStreamsEnabled()) {
+          if (pathwayContext != null) {
+            // The batch context carries no pathway context, so the span starts with an empty one
+            // and the merge replaces it with this message's own.
+            span.spanContext().mergePathwayContext(pathwayContext);
+          }
           DataStreamsTags tags = create("sqs", INBOUND, queueName);
           AgentTracer.get().getDataStreamsMonitoring().setCheckpoint(span, create(tags, 0, 0));
         }
@@ -120,7 +133,7 @@ public class TracingIterator<L extends Iterator<Message>> implements Iterator<Me
         CONSUMER_DECORATE.afterStart(span);
         CONSUMER_DECORATE.onConsume(span, queueUrl, queueName, requestId);
         if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
-          activateNext(span);
+          AgentTracer.get().activateNext(span);
         } else {
           final AgentSpan previousSpan = AgentSpan.fromContext(span.swap());
           if (previousSpan != null) {
@@ -135,6 +148,23 @@ public class TracingIterator<L extends Iterator<Message>> implements Iterator<Me
     } catch (Exception e) {
       log.debug("Problem tracing new SQS message span", e);
     }
+  }
+
+  private static PathwayContext detachPathwayContext(AgentSpanContext spanContext) {
+    if (!(spanContext instanceof TagContext)) {
+      return null;
+    }
+    TagContext tagContext = (TagContext) spanContext;
+    PathwayContext pathwayContext = tagContext.getPathwayContext();
+    tagContext.withPathwayContext(null);
+    return pathwayContext;
+  }
+
+  private static PathwayContext extractPathwayContext(Message message) {
+    AgentSpan extracted =
+        AgentSpan.fromContext(
+            Propagators.forConcern(DSM_CONCERN).extract(Context.root(), message, GETTER));
+    return extracted == null ? null : extracted.spanContext().getPathwayContext();
   }
 
   @Override

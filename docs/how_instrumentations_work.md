@@ -760,12 +760,24 @@ by errors in user code. This has created confusion in the past.
 
 ## Context Stores
 
+For guidance on choosing between execution context, object associations, shared instances, and classloader state,
+see [Choosing how to store and propagate state](../ARCHITECTURE.md#choosing-how-to-store-and-propagate-state).
+
 Context stores pass information between instrumented methods, using library objects that both methods have access to.
 They can be used to attach data to a request when the request is received, and read that data where the request is
 deserialized.
-Context stores work internally by dynamically adding a field to the “carrier” object by manipulating the bytecode.
-Since they manipulate bytecode, context stores can only be created within Advice classes.
-For example:
+Context stores work internally by dynamically adding a field to the “carrier” object where possible, with a weak-map
+fallback when no field is injected.
+
+`InstrumentationContext.get()` must be called directly from advice with the key and value types supplied as class
+literals or string constants, so bytecode transformation can rewrite the call. The returned `ContextStore` can be
+passed to helpers or decorators and used there.
+
+Other product code can use `datadog.instrument.fieldinject.ObjectStore.of(keyType, valueType)` from `dd-instrument-java`.
+The two APIs use separate store registries; `ObjectStore.of()` does not look up the `ContextStore` registered for
+advice. To share data stored through advice, pass its `ContextStore` to the code that needs it.
+
+For example, obtain a store in advice:
 
 ```java
 ContextStore<X> store = InstrumentationContext.get(
@@ -790,8 +802,8 @@ and/or
 String stored = store.get(response); // "my string"
 ```
 
-Context stores also need to be pre-declared in the Advice by overriding the `contextStore()` method otherwise, using
-them throws exceptions.
+Stores accessed through `InstrumentationContext.get()` must be pre-declared by overriding `contextStore()` on the
+instrumentation module (`InstrumenterModule`).
 
 ```java
 @Override
@@ -841,6 +853,9 @@ The basic span lifecycle in an Advice class looks like:
 7. Finish the span
 
 Step 5 must complete before step 6: `beforeFinish` fires IAST/AppSec request-end callbacks that resolve the current span via `AgentTracer.activeSpan()`, and async callback frameworks (e.g. `CompletableFuture`) capture the active span at registration time — both break if the scope is closed first.
+
+Agent-owned `CompletableFuture` callbacks that do not need the registration context can opt out of
+continuation capture; see [CompletableFuture callback exclusions](instrumentation_design_guidelines.md#4-completablefuture-callback-exclusions).
 
 ```java
 @Advice.OnMethodEnter(suppress = Throwable.class)
@@ -918,6 +933,8 @@ original context when asynchronous work also needs to keep the trace open after 
 has finished.
 
 See the [Context API](../components/context/src/main/java/datadog/context/Context.java) for details.
+
+Swapping contexts does not finish spans.
 
 ### Continuation effects
 
@@ -1182,8 +1199,8 @@ Dependency tests can be run like:
 
 ### Additional Test Suites
 
-The file [dd-trace-java/gradle/test-suites.gradle](../gradle/test-suites.gradle)
-contains the `addTestSuite`, `addTestSuiteForDir` and `addTestSuiteExtendingForDir` helpers for adding
+The [`dd-trace-java.configure-tests` convention](../buildSrc/src/main/kotlin/dd-trace-java.configure-tests.gradle.kts)
+provides the `addTestSuite`, `addTestSuiteForDir` and `addTestSuiteExtendingForDir` helpers for adding
 test suites to individual instrumentation builds. For example:
 
 ```groovy
