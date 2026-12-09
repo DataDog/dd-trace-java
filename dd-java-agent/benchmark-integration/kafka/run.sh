@@ -34,7 +34,7 @@ log() { echo "[kafka] $*" >&2; }
 # The Speedlab revision whose images/java/kafka-records this runs. Bump it deliberately: a changed
 # workload makes earlier numbers incomparable. This is the head of DataDog/speedlab#165, which adds
 # the leaf; re-pin to its merge commit once it lands.
-speedlab_ref="${SPEEDLAB_REF:-299a06c6696a08f1d12c99bd641f58731ec031d4}"
+speedlab_ref="${SPEEDLAB_REF:-1ac539ba35817abf716c1b9597b0d319d2cac929}"
 # Where to fetch it: SPEEDLAB_REPO if set (a URL or a local clone). Otherwise, first the remotes of
 # speedlab checkouts near this one, then GitHub over https, then ssh. Nearby checkouts come first
 # because their remotes are already authorized: on a Bits worker, git reaches GitHub only through a
