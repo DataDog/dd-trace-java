@@ -84,7 +84,7 @@ Repo-specific idioms: configuration, logging, shared helpers, test patterns, and
 - Not when: the test is an instrumentation or smoke test, which may still be Groovy/Spock.
 
 ### CONV-5.2: Pick the parameterized source per the JUnit guide: `@ValueSource` for one value, `@TableTest` for multi-column data
-- Flag: `@TableTest` with a single boolean/string column, `@CsvSource`, or a `@MethodSource` returning `arguments(...)` of literals only. See [how_to_test_with_junit.md](../../../../docs/how_to_test_with_junit.md#when-to-use-which).
+- Flag: `@TableTest` with a single boolean/string column, `@CsvSource`, a `@MethodSource` returning `arguments(...)` of literals only, or a `@MethodSource` mixing literal rows with rows built by code. In the mixed case, move the literal rows to a `@TableTest` and keep only the computed rows (unpaired surrogates, generated inputs) in the method source: [argument sources are additive](../../../../docs/how_to_test_with_junit.md#parameterized-tests), so one test can use both. See [how_to_test_with_junit.md](../../../../docs/how_to_test_with_junit.md#when-to-use-which).
 - ❌ `@TableTest({"finallyFail", "false", "true"})`
 - ✅ `@ParameterizedTest @ValueSource(booleans = {false, true})`
 
