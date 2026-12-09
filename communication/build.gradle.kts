@@ -25,6 +25,7 @@ dependencies {
   implementation(project(":products:metrics:metrics-lib"))
 
   testImplementation(project(":utils:test-utils"))
+  testImplementation(testFixtures(project(":components:config")))
   testImplementation(libs.bundles.junit5)
   testImplementation(libs.bytebuddy)
   testImplementation("org.msgpack:msgpack-core:0.8.20")

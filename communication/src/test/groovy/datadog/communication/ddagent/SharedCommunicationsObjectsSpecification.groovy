@@ -2,7 +2,9 @@ package datadog.communication.ddagent
 
 import static datadog.trace.api.ProtocolVersion.V0_4
 import static datadog.trace.api.config.TracerConfig.AGENT_HOST
+import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC
 
+import datadog.config.test.TestConfigs
 import datadog.metrics.api.Monitoring
 import datadog.trace.api.Config
 import datadog.trace.test.util.DDSpecification
@@ -10,7 +12,7 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 
 class SharedCommunicationsObjectsSpecification extends DDSpecification {
-  SharedCommunicationObjects sco = new SharedCommunicationObjects()
+  SharedCommunicationObjects sco = new SharedCommunicationObjects(false, TestConfigs.create(REMOTE_CONFIG_CONFIG_DESC))
 
   void 'nothing populated'() {
     given:
@@ -40,18 +42,30 @@ class SharedCommunicationsObjectsSpecification extends DDSpecification {
     sco.configurationPoller(config)
 
     then:
-    1 * config.remoteConfigEnabled >> false
-    sco.configurationPoller == null
+    sco.configurationPoller != null
+  }
+
+  void 'populates ConfigurationPoller with the config endpoint'() {
+    given:
+    Config config = Mock()
+    sco = new SharedCommunicationObjects(false, TestConfigs.create(REMOTE_CONFIG_CONFIG_DESC, "DD_REMOTE_CONFIG_URL", "http://localhost:8080/config"))
 
     when:
     sco.configurationPoller(config)
 
     then:
-    1 * config.remoteConfigEnabled >> true
-    1 * config.finalRemoteConfigUrl >> 'http://localhost:8080/config'
-    1 * config.remoteConfigTargetsKeyId >> Config.get().remoteConfigTargetsKeyId
-    1 * config.remoteConfigTargetsKey >> Config.get().remoteConfigTargetsKey
+    0 * config.agentUrl
     sco.configurationPoller != null
+  }
+
+  void 'does not populate ConfigurationPoller when remote config is disabled'() {
+    given:
+    Config config = Mock()
+    sco = new SharedCommunicationObjects(false, TestConfigs.create(REMOTE_CONFIG_CONFIG_DESC, "DD_REMOTE_CONFIGURATION_ENABLED", "false"))
+
+    expect:
+    sco.configurationPoller(config) == null
+    !sco.remoteConfig().enabled()
   }
 
   void 'populates ConfigurationPoller even without config endpoint'() {
@@ -63,10 +77,6 @@ class SharedCommunicationsObjectsSpecification extends DDSpecification {
 
     then:
     1 * config.agentUrl >> 'http://example.com/'
-    1 * config.remoteConfigEnabled >> true
-    1 * config.finalRemoteConfigUrl >> null
-    1 * config.remoteConfigTargetsKeyId >> Config.get().remoteConfigTargetsKeyId
-    1 * config.remoteConfigTargetsKey >> Config.get().remoteConfigTargetsKey
     sco.configurationPoller != null
   }
 
