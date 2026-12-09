@@ -19,6 +19,7 @@ import datadog.remoteconfig.tuf.RemoteConfigRequest.ClientInfo.ClientState;
 import datadog.remoteconfig.tuf.RemoteConfigRequest.ClientInfo.ClientState.ConfigState;
 import datadog.remoteconfig.tuf.RemoteConfigResponse;
 import datadog.trace.api.Config;
+import datadog.trace.api.remoteconfig.RemoteConfigConfig;
 import datadog.trace.util.AgentTaskScheduler;
 import datadog.trace.util.AgentThreadFactory;
 import datadog.trace.util.SizeCheckedInputStream;
@@ -87,8 +88,18 @@ public class DefaultConfigurationPoller
   private RemoteConfigResponse.Factory responseFactory;
   private boolean fatalOnInitialization = false;
 
+  /**
+   * @param config the agent configuration
+   * @param remoteConfig the Remote Configuration settings
+   * @param tracerVersion the version of the tracer
+   * @param containerId the id of the container, if any
+   * @param entityId the id of the entity, if any
+   * @param urlSupplier the supplier of the URL to poll
+   * @param client the HTTP client
+   */
   public DefaultConfigurationPoller(
       Config config,
+      RemoteConfigConfig remoteConfig,
       String tracerVersion,
       String containerId,
       String entityId,
@@ -96,6 +107,7 @@ public class DefaultConfigurationPoller
       OkHttpClient client) {
     this(
         config,
+        remoteConfig,
         tracerVersion,
         containerId,
         entityId,
@@ -107,6 +119,7 @@ public class DefaultConfigurationPoller
   // for testing
   public DefaultConfigurationPoller(
       Config config,
+      RemoteConfigConfig remoteConfig,
       String tracerVersion,
       String containerId,
       String entityId,
@@ -118,20 +131,20 @@ public class DefaultConfigurationPoller
     this.containerId = containerId;
     this.entityId = entityId;
     this.urlSupplier = urlSupplier;
-    this.keyId = config.getRemoteConfigTargetsKeyId();
-    String keyStr = config.getRemoteConfigTargetsKey();
+    this.keyId = remoteConfig.targetsKeyId();
+    String keyStr = remoteConfig.targetsKey();
     try {
       this.key = Ed25519PublicKey.fromByteArray(HexUtils.fromHexString(keyStr));
     } catch (InvalidEncodingException e) {
       throw new IllegalArgumentException("Bad public key: " + keyStr, e);
     }
 
-    this.scheduler = new PollerScheduler(config, this, taskScheduler);
+    this.scheduler = new PollerScheduler(remoteConfig, this, taskScheduler);
     log.debug("Started remote config poller every {} ms", scheduler.getInitialPollInterval());
     this.ratelimitedLogger =
         new RatelimitedLogger(log, MINUTES_BETWEEN_ERROR_LOG, TimeUnit.MINUTES);
-    this.maxPayloadSize = config.getRemoteConfigMaxPayloadSizeBytes();
-    this.integrityChecks = config.isRemoteConfigIntegrityCheckEnabled();
+    this.maxPayloadSize = remoteConfig.maxPayloadSizeBytes();
+    this.integrityChecks = remoteConfig.integrityCheckEnabled();
     this.httpClient = httpClient;
   }
 

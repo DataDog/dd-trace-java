@@ -2,9 +2,9 @@ package com.datadog.featureflag;
 
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_CONFIGURATION_SOURCE;
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_ENABLED;
-import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIGURATION_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ENABLED;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
+import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -61,9 +61,9 @@ class FeatureFlaggingSystemTest {
 
   @Test
   @WithConfig(key = FEATURE_FLAGS_CONFIGURATION_SOURCE, value = "remote_config")
-  @WithConfig(key = REMOTE_CONFIGURATION_ENABLED, value = "true")
   void failedStartRollsBackTheRemoteConfigRegistration() {
     final SharedCommunicationObjects sco = mock(SharedCommunicationObjects.class);
+    when(sco.remoteConfig()).thenReturn(TestConfigs.create(REMOTE_CONFIG_CONFIG_DESC));
     final ConfigurationPoller poller = mock(ConfigurationPoller.class);
     when(sco.configurationPoller(any())).thenReturn(poller);
     doThrow(new IllegalStateException("poller failed")).when(poller).start();

@@ -1,8 +1,10 @@
 package datadog.trace.api.remoteconfig;
 
+import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.GlobalConfig;
 import datadog.trace.api.internal.VisibleForTesting;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,39 +19,48 @@ public class ServiceNameCollector {
 
   private static final Logger log = LoggerFactory.getLogger(ServiceNameCollector.class);
 
-  private static final int MAX_EXTRA_SERVICE = Config.get().getRemoteConfigMaxExtraServices();
-
-  // This is not final to allow mocking it on tests
-  private static ServiceNameCollector INSTANCE = new ServiceNameCollector();
+  private static final Object LOCK = new Object();
+  @Nullable private static volatile ServiceNameCollector instance;
 
   public static ServiceNameCollector get() {
-    return INSTANCE;
+    ServiceNameCollector collector = instance;
+    if (collector == null) {
+      synchronized (LOCK) {
+        collector = instance;
+        if (collector == null) {
+          collector = new ServiceNameCollector(GlobalConfig.load(REMOTE_CONFIG_CONFIG_DESC));
+          instance = collector;
+        }
+      }
+    }
+    return collector;
   }
 
-  private final ConcurrentHashMap<String, String> services =
-      new ConcurrentHashMap<>(MAX_EXTRA_SERVICE);
+  private final int maxExtraServices;
+  private final ConcurrentHashMap<String, String> services;
 
   volatile boolean limitReachedLogged = false;
 
-  private ServiceNameCollector() {
-    // singleton
+  private ServiceNameCollector(RemoteConfigConfig remoteConfig) {
+    this.maxExtraServices = remoteConfig.maxExtraServices();
+    this.services = new ConcurrentHashMap<>(this.maxExtraServices);
   }
 
   @VisibleForTesting
-  static ServiceNameCollector newServiceNameCollector() {
-    return new ServiceNameCollector();
+  static ServiceNameCollector newServiceNameCollector(RemoteConfigConfig remoteConfig) {
+    return new ServiceNameCollector(remoteConfig);
   }
 
   public void addService(final String serviceName) {
     if (serviceName == null || serviceName.isEmpty()) {
       return;
     }
-    if (services.size() >= MAX_EXTRA_SERVICE) {
+    if (services.size() >= this.maxExtraServices) {
       if (!limitReachedLogged) {
         log.debug(
             SEND_TELEMETRY,
             "extra service limit({}) reached: service {} can't be added",
-            MAX_EXTRA_SERVICE,
+            this.maxExtraServices,
             serviceName);
         limitReachedLogged = true;
       }
@@ -80,7 +91,7 @@ public class ServiceNameCollector {
   }
 
   @VisibleForTesting
-  static void setInstance(ServiceNameCollector instance) {
-    INSTANCE = instance;
+  static void setInstance(ServiceNameCollector collector) {
+    instance = collector;
   }
 }

@@ -798,7 +798,8 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     disableSamplingMechanismValidation = config.isSamplingMechanismValidationDisabled();
 
     if (sharedCommunicationObjects == null) {
-      sharedCommunicationObjects = new SharedCommunicationObjects();
+      sharedCommunicationObjects =
+          new SharedCommunicationObjects(false, config.getRemoteConfigConfig());
     }
     sharedCommunicationObjects.monitoring = AgentMeter.monitoring();
     sharedCommunicationObjects.createRemaining(config);
@@ -947,7 +948,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
     registerClassLoader(ClassLoader.getSystemClassLoader());
 
-    StatusLogger.logStatus(config, initialSampler);
+    StatusLogger.logStatus(config, initialSampler, sharedCommunicationObjects.remoteConfig());
 
     this.profilingContextIntegration = profilingContextIntegration;
     this.injectBaggageAsTags = injectBaggageAsTags;
