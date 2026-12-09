@@ -153,7 +153,7 @@ public final class TypeOutlinePremainBenchmark {
     boolean allocationCounted = allocationCounted(threads, threadId, blackhole);
 
     long jitBefore = jitTimed ? jit.getTotalCompilationTime() : -1;
-    long allocatedBefore = threads.getThreadAllocatedBytes(threadId);
+    long allocatedBefore = allocationCounted ? threads.getThreadAllocatedBytes(threadId) : 0;
     long start = System.nanoTime();
     switch (arm) {
       case "nameOnly":
@@ -172,18 +172,11 @@ public final class TypeOutlinePremainBenchmark {
         throw new IllegalArgumentException("unknown arm " + arm);
     }
     long nanos = System.nanoTime() - start;
-    long allocated = threads.getThreadAllocatedBytes(threadId) - allocatedBefore;
+    long allocated =
+        allocationCounted ? threads.getThreadAllocatedBytes(threadId) - allocatedBefore : -1;
     long jitDuring = jitTimed ? jit.getTotalCompilationTime() - jitBefore : -1;
 
-    System.out.println(
-        RESULT_PREFIX
-            + nanos
-            + " "
-            + (allocationCounted ? allocated : -1)
-            + " "
-            + jitBefore
-            + " "
-            + jitDuring);
+    System.out.println(RESULT_PREFIX + nanos + " " + allocated + " " + jitBefore + " " + jitDuring);
     blackhole.evaporate("Yes, I am Stephen Hawking, and know a thing or two about black holes.");
   }
 
