@@ -12,8 +12,10 @@ repeated work that allocates, not on pure CPU work like an extra `.equals()`.
   - string concatenation, case conversion, or formatting of values that don't change;
   - `Pattern.compile(...)` at a non-static site;
   - `String.format`, which parses the format string and allocates on every call;
-  - `Config.get()` / `InstrumenterConfig.get()`, which walks the config-resolution chain and is
-    not a free read;
+  - resolving a setting on every call through the configuration provider (a `ConfigProvider`
+    lookup, or a `Config` method that reads one) instead of a value resolved once. `Config.get()`
+    and `InstrumenterConfig.get()` themselves return a singleton, and their getters usually return
+    a field, so those reads are not a finding;
   - Java Streams (`stream()`, `parallelStream()`), which always allocate a `Spliterator` and
     pipeline objects.
 - **Not when:**
@@ -23,10 +25,13 @@ repeated work that allocates, not on pure CPU work like an extra `.equals()`.
   - the cost is a buffer sized larger than its typical result: that is flagged once, by the
     pre-sizing line of "Heavier collection than needed" in `collections.md`;
   - the code is cold: startup, a one-time init, or a rare error path;
-  - for Streams: the stream is inside a cache-miss body or a length-guarded error path.
+  - for Streams: the stream is inside a cache-miss body or a length-guarded error path that is
+    shown to be cold (misses are rare, or the guard rarely trips). A miss handler that runs on
+    most calls is a hot path.
 - **Confidence / level:** flag-with-confidence. P3, raised for the per-span core.
 - **Fix:** memoize (with a bound; see #3 in `memory.md`) or compute once: `static final Pattern`,
-  hoist `Config.get()` to a `static final` field or the constructor, use direct concatenation
+  resolve the setting once (at startup, in a `static final` field or the constructor), use direct
+  concatenation
   instead of `String.format`, and a plain `for` loop instead of a stream.
 - **Why:** on JDK 17 (M1, 8 threads), plain loops allocate about 0 B/op, `stream()` allocates
   56–88 B/op, and `parallelStream()` 128–5,200 B/op depending on list size.
@@ -50,10 +55,12 @@ repeated work that allocates, not on pure CPU work like an extra `.equals()`.
   position, such as `\s+$` over a long run of spaces (quadratic).
 - **Not when:** the input is trusted (our own formatter's output, config written by the operator),
   the match is linear for this pattern and call (anchored with `^`, say, so `find()` fails at once
-  from every start but the first), or the input length is capped.
+  from every start but the first, provided the match from that first start is itself linear), or
+  an enforced length cap keeps the worst-case match within the path's latency budget.
 - **Confidence / level:** flag-with-confidence. P2; P1 on a per-request AppSec or security-scan
   path (IAST Reporter, WAF), which runs regex on untrusted input on every request.
 - **Fix:** RE2J (`com.google.re2j`, guaranteed linear time, no backreferences or lookaround),
-  anchor or de-nest the pattern, or cap the input length.
+  anchor or de-nest the pattern, or cap the input length low enough that the worst case stays
+  within the latency budget.
 - **Why:** this is a CPU, tail-latency and denial-of-service risk (ReDoS), not an allocation
   problem. It is separate from #2's compile-per-call.

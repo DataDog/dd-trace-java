@@ -65,10 +65,11 @@ aggressively: a false positive costs a reviewer a minute, a missed one costs an 
 
 ## J13 Large retained `byte[]`
 
-- **Flag:** a retained buffer (writer buffer, field, static) holding 512 KiB or more of data.
+- **Flag:** a retained buffer (writer buffer, field, static) whose allocated capacity is 512 KiB
+  or more. Count the backing array, not how much it holds: the whole array occupies the heap.
   Flag-as-measure from 256 KiB up to 512 KiB, or for a large buffer allocated on every flush.
-- **Not when:** the buffer is short-lived and below 256 KiB.
-- **Confidence / level:** 512 KiB or more of data, flag-with-confidence, P2, raised if it is
+- **Not when:** the buffer is short-lived and its capacity is below 256 KiB.
+- **Confidence / level:** capacity of 512 KiB or more, flag-with-confidence, P2, raised if it is
   allocated while its product is off. From 256 KiB up to 512 KiB, or per flush: flag-as-measure,
   P3.
 - **Fix:** `ChunkedBuffer` / `ChunkedStreamingBuffer`. Moving the bytes off-heap is not a fix; it

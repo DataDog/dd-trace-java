@@ -6,8 +6,10 @@ Checks #4, #6, J3.
 
 - **Flag:** heavy compute, parsing, normalization, serialization, I/O or a lock on the synchronous
   request path or the span-finish path, when it could move elsewhere.
-- **Not when:** the result is needed right away on that path, or the work is small next to the
-  operation it instruments.
+- **Not when:** the result is needed right away and its inputs only become available then, or the
+  work is small next to the operation it instruments. Work whose inputs are known earlier stays in
+  scope even if the request needs its result: compiling rules when the configuration arrives, say,
+  instead of on the request.
 - **Confidence / level:** flag-as-consider (whether it can be deferred depends on context). P2; P1
   if it blocks, pins a carrier thread, or is unbounded, for example I/O or a contended lock held on
   application threads.
@@ -17,7 +19,9 @@ Checks #4, #6, J3.
 
 - **Flag:** a native (JNI or other FFI) crossing per span or per item instead of batched, or one
   that transports strings or objects instead of primitives or ids.
-- **Not when:** the crossing happens once per flush on a tracer-owned thread.
+- **Not when:** for crossing frequency, the crossing happens once per flush on a tracer-owned
+  thread. A batched call is still checked for per-item conversion or copying of strings and
+  objects, which scales with the batch.
 - **Confidence / level:** flag-with-confidence (the crossing's cost does not depend on the JIT). P2;
   P1 if it blocks, pins a carrier thread under concurrency (see J3), or is unbounded.
 - **Fix:** batch (one crossing per flush, not per item), send interned ids instead of strings, and

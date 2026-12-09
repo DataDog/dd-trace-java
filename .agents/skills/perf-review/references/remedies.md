@@ -67,7 +67,9 @@ above and route to it.
   (no array), so `Objects.hash(a, b, c)` becomes `hash(a, b, c)`. For more than five fields, fold
   the rest into the result with `addToHash(int, …)`, which has primitive and `Object` overloads.
   There is no varargs form, by design; `hash(int[])` and `hash(Object[])` are for an array you
-  already have.
+  already have. A field declared as `Object[]` binds to `addToHash(int, Object[])`, which folds
+  every element and rejects null, unlike `Objects.hash`; cast it, `addToHash(h, (Object) field)`,
+  to keep it one value.
 
 ## J10 `String.format` and string munging → `Strings`
 
@@ -87,5 +89,6 @@ above and route to it.
   nested maps and `Entry` objects and boxes keys on the hot aggregation path.
 - **Fix:** `datadog.trace.util.Hashtable` (single-threaded, composite-key D1 / D2 tables) or
   `datadog.trace.util.ConcurrentHashtable` (concurrent): positional composite keys and fewer
-  allocations.
+  allocations. For a #3 finding the swap alone isn't the fix: their capacity management counts
+  entries, so the fix must still enforce #3's count and byte bound.
 - **Confidence / level:** flag-as-measure. P3.

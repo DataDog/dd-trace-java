@@ -11,17 +11,19 @@ Lighter wins: `LinkedHashMap` → `HashMap` → a plain record or value class.
     object per mapping;
   - a collection that grows at runtime when its final size is known in advance (`ArrayList`
     grows by 1.5×, `HashMap` doubles and rehashes, and both copy on growth);
-  - the opposite: a collection or buffer pre-sized to its maximum when it usually holds much
-    less, or allocated eagerly at full size where it used to be lazy and is often empty, for
-    example a `new StringBuilder(1024)` per query for a ~200-character result. Flag-as-measure:
-    the right size depends on the real distribution. Under-sizing reallocates and over-sizing
-    wastes memory: accurate sizing is the target, not generous sizing.
+  - the opposite: a collection or buffer whose initial capacity is much larger than it usually
+    needs: pre-sized to its maximum, started much larger than its typical content, or allocated
+    eagerly at full size where it used to be lazy and is often empty. For example, a
+    `new StringBuilder(1024)` per query for a ~200-character result. Under-sizing reallocates and
+    over-sizing wastes memory: accurate sizing is the target, not generous sizing.
 - **Not when:**
   - for replacing `LinkedHashMap` with `HashMap`: the order is needed (insertion order, or LRU
     with `accessOrder` and `removeEldestEntry`);
   - for replacing a map with a record or value class: the keys are open-ended or come from outside;
   - for pre-sizing a growing collection: the final size isn't known when the collection is created.
-- **Confidence / level:** flag-with-confidence. P3, raised for the per-span core.
+- **Confidence / level:** flag-as-measure for oversized or eagerly allocated collections and
+  buffers, since the right size depends on the real distribution; flag-with-confidence for the
+  other cases. P3, raised for the per-span core.
 - **Fix:** `HashMap` instead of `LinkedHashMap`; a record or value class instead of a small fixed
   map (denser, type-safe, and scalar-replaceable when it doesn't escape); pre-size accurately.
   `new HashMap<>(n)` still rehashes at 75% full, so on Java 8 use
