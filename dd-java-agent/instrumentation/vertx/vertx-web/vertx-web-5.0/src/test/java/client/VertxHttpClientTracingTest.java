@@ -143,8 +143,15 @@ class VertxHttpClientTracingTest extends AbstractVertxHttpClientTracingTest {
             sendTracedRequest(HttpVersion.HTTP_2, client::request, "/second", secondParent);
         HttpServerRequest second = await(secondRequest);
         assertSame(first.connection(), second.connection(), "Requests must share one connection");
-        assertTrue(first.streamId() > 0 && second.streamId() > 0, "Expected HTTP/2 stream IDs");
-        assertNotEquals(first.streamId(), second.streamId());
+        long firstStreamId = first.streamId();
+        long secondStreamId = second.streamId();
+        assertTrue(
+            firstStreamId > 0,
+            "Expected a positive stream ID for the first request, got " + firstStreamId);
+        assertTrue(
+            secondStreamId > 0,
+            "Expected a positive stream ID for the second request, got " + secondStreamId);
+        assertNotEquals(firstStreamId, secondStreamId, "Requests must use different streams");
 
         respondWithTraceHeaders(second);
         secondHeaders = await(secondResponse);
