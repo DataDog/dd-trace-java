@@ -3,8 +3,8 @@ name: spark-launcher
 display_name: Apache Spark Launcher
 description: Instruments Apache Spark application submissions through SparkLauncher, emitting application lifecycle spans.
 packages:
-- name: org.apache.spark:spark-sql_2.12
-- name: org.apache.spark:spark-sql_2.13
+- name: org.apache.spark:spark-launcher_2.12
+- name: org.apache.spark:spark-launcher_2.13
 category:
 - other
 systems: []

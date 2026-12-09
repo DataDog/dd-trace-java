@@ -3,8 +3,8 @@ name: spark-executor
 display_name: Apache Spark Executor
 description: Instruments Apache Spark executor task execution, creating spark.task spans with task and execution metrics.
 packages:
-- name: org.apache.spark:spark-sql_2.12
-- name: org.apache.spark:spark-sql_2.13
+- name: org.apache.spark:spark-core_2.12
+- name: org.apache.spark:spark-core_2.13
 category:
 - task.execution
 systems: []
