@@ -1323,7 +1323,7 @@ deploy_to_profiling_backend:
     - when: manual
       allow_failure: true
   trigger:
-    project: DataDog/profiling-backend
+    project: ddoghq/profiling-backend
     branch: dogfooding
   variables:
     UPSTREAM_PACKAGE_JOB: $BUILD_JOB_NAME
