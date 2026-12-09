@@ -147,16 +147,22 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
       boolean allowsRetries = executionPolicy.allowsRetries();
       int retryAttemptIdx = 0;
       while (true) {
+        // Build the next retry before executing, so the policy only applies when it can retry.
         TestDescriptor retryDescriptor = null;
+        HierarchicalTestExecutorService.TestTask retryTask = null;
         if (allowsRetries) {
           // Gradle requires a distinct ID for each execution. Always append to the original ID.
           UniqueId retryId =
               originalId.append(
                   JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX, String.valueOf(++retryAttemptIdx));
           retryDescriptor = TestDescriptorHandle.copyForRetry(currentDescriptor, retryId);
+          if (retryDescriptor != null) {
+            // reuse the original parent context, since execution overwrites it with null
+            retryTask = taskHandle.createRetryTask(retryDescriptor, parentContext);
+          }
         }
         // A one-shot quarantine can suppress the failure even when the engine cannot retry.
-        boolean applyPolicy = !allowsRetries || retryDescriptor != null;
+        boolean applyPolicy = !allowsRetries || retryTask != null;
         if (applyPolicy) {
           TestEventsHandlerHolder.setExecutionTracker(currentDescriptor, executionPolicy);
         }
@@ -170,15 +176,13 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
           factory.setSuppressFailures(false);
         }
 
-        if (retryDescriptor == null || !executionPolicy.applicable()) {
+        if (retryTask == null || !executionPolicy.applicable()) {
           break;
         }
 
+        currentTask = retryTask;
         taskHandle.getListener().dynamicTestRegistered(retryDescriptor);
         currentDescriptor = retryDescriptor;
-        // build a fresh task for the retry and reuse the original parent context, since execution
-        // overwrites it with null
-        currentTask = taskHandle.createRetryTask(retryDescriptor, parentContext);
       }
       return Boolean.TRUE; // skip original method execution
     }

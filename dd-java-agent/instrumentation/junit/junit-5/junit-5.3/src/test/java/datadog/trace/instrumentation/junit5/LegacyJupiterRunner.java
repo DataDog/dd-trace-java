@@ -9,6 +9,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.example.TestTemplateRetryCases;
@@ -70,6 +71,7 @@ public class LegacyJupiterRunner {
 
   public static final class Replay implements Runnable, EngineExecutionListener {
     private final Map<UniqueId, TestDescriptor> expectedRetries = new HashMap<>();
+    private final Set<UniqueId> registeredRetries = new HashSet<>();
     private int passed;
     private int aborted;
     private final Set<UniqueId> executions = new HashSet<>();
@@ -85,6 +87,7 @@ public class LegacyJupiterRunner {
       try {
         engine.execute(new ExecutionRequest(root, this, request.getConfigurationParameters()));
         assertEquals(9, executions.size());
+        assertEquals(6, registeredRetries.size());
         assertEquals(3, passed);
         assertEquals(6, aborted);
         assertEquals(0, expectedRetries.size());
@@ -124,7 +127,14 @@ public class LegacyJupiterRunner {
 
     // These listener methods are abstract on Platform 1.4.
     @Override
-    public void dynamicTestRegistered(TestDescriptor descriptor) {}
+    public void dynamicTestRegistered(TestDescriptor descriptor) {
+      UniqueId id = descriptor.getUniqueId();
+      List<UniqueId.Segment> segments = id.getSegments();
+      if ("retry-attempt".equals(segments.get(segments.size() - 1).getType())) {
+        assertTrue(expectedRetries.containsKey(id));
+        assertTrue(registeredRetries.add(id));
+      }
+    }
 
     @Override
     public void executionSkipped(TestDescriptor descriptor, String reason) {}
