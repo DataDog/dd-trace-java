@@ -558,6 +558,36 @@ span_types:
   graphql.validate:
     extends: graphql
 
+  # System: operations on the local host rather than a remote service, such as running a command,
+  # resolving a name, opening a socket or touching the filesystem. They have no peer service and
+  # are usually children of another span. Datadog tracers already give command execution the span
+  # type "system".
+  system:
+    abstract: true
+    extends: base
+
+  # Running a command: the command_execution span (span type system), in Java, Python, PHP, Node.js
+  # and .NET, with the same tag names in each. AppSec uses it for command-injection detection.
+  # A command line can carry secrets, which is why long ones are truncated.
+  # Candidate OTel names, not mapped yet: cmd.exec -> process.command_args, cmd.shell ->
+  # process.command_line, cmd.exit_code -> process.exit.code.
+  system.exec:
+    extends: system
+    span-kind: internal
+    tags:
+      - { dd-name: cmd.exec,      type: string,  required: conditional }  # the argument list, as a JSON array
+      - { dd-name: cmd.shell,     type: string,  required: conditional }  # the command, when it runs through a shell
+      - { dd-name: cmd.truncated, type: boolean, required: optional }     # Java and PHP write "true"
+      - { dd-name: cmd.exit_code, type: int,     required: recommended }  # Java and PHP write it as a string
+
+  # Sketches, not declared yet. Only dd-trace-js emits these spans today, but OTel has conventions
+  # for each, so their shared names would come from OTel, not from one tracer:
+  #   system.dns      (span-kind client): Node's dns.lookup. dns.hostname is OTel's dns.question.name.
+  #   system.connect  (span-kind client, include outbound_peer): Node's tcp.connect and ipc.connect.
+  #                   tcp.remote.host and tcp.remote.port are the peer concepts, and tcp.local.* are
+  #                   OTel's network.local.address and network.local.port.
+  #   system.fs       (span-kind internal): Node's fs spans. file.path has the same name in OTel.
+
   # Websocket spans: one per message received or sent, and one per close. Receive spans and inbound
   # close spans start their own trace, linked to the handshake. TODO: they also copy network.destination.name
   # from the handshake, which outbound_peer declares for client spans only.

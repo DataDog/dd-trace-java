@@ -222,13 +222,10 @@ span_types:
       - { dd-name: messaging.laravel.batch_id,   type: string, required: optional }     # source: src/DDTrace/Integrations/LaravelQueue/LaravelQueueIntegration.php:174
 
   # Process execution (exec, system, passthru, shell_exec, popen, proc_open), type system.
+  # The tags are declared on the shared system.exec type. PHP writes cmd.exit_code as a meta string.
+  # Sources: cmd.exec: src/DDTrace/Integrations/Exec/ExecIntegration.php:342; cmd.shell: src/DDTrace/Integrations/Exec/ExecIntegration.php:308; cmd.truncated: src/DDTrace/Integrations/Exec/ExecIntegration.php:312; cmd.exit_code: src/DDTrace/Integrations/Exec/ExecIntegration.php:161, tracer/integrations/exec_integration.c:301
   command_execution:
-    extends: internal
-    tags:
-      - { dd-name: cmd.exec,      type: string,  required: conditional }  # argv form (JSON array); source: src/DDTrace/Integrations/Exec/ExecIntegration.php:342
-      - { dd-name: cmd.shell,     type: string,  required: conditional }  # shell form; source: src/DDTrace/Integrations/Exec/ExecIntegration.php:308
-      - { dd-name: cmd.truncated, type: boolean, required: optional }     # source: src/DDTrace/Integrations/Exec/ExecIntegration.php:312
-      - { dd-name: cmd.exit_code, type: string,  required: recommended }  # meta, not a metric; source: src/DDTrace/Integrations/Exec/ExecIntegration.php:161, tracer/integrations/exec_integration.c:301
+    extends: system.exec
 
 mixins:
   # php_entrypoint — measurements and host the extension adds to the entrypoint root span only.
