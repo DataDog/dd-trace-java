@@ -27,7 +27,9 @@ import org.apache.tomcat.jdbc.pool.PooledConnection;
  * validation query (application code, whose SQL RASP checks need the request context); and
  * connection init SQL, which Tomcat runs through {@code validate(VALIDATE_INIT)} when it's set.
  * Without init SQL, {@code VALIDATE_INIT} (test-on-connect) runs the validation query and is muted
- * like any other check.
+ * like any other check. When Tomcat is going to skip the check (its test is off for this action, or
+ * the last validation is within the validation interval), nothing is muted, so the common borrow
+ * and return path stays free.
  */
 @AutoService(InstrumenterModule.class)
 public final class TomcatPoolValidationInstrumentation extends InstrumenterModule.Tracing
@@ -67,6 +69,36 @@ public final class TomcatPoolValidationInstrumentation extends InstrumenterModul
       if (pool.getValidator() != null
           || (validateAction == PooledConnection.VALIDATE_INIT && pool.getInitSQL() != null)
           || activeSpan() instanceof BlackHoleSpan) {
+        return null;
+      }
+      // Tomcat calls this on every borrow and return, and returns early when the action's test is
+      // off or the last validation is recent; skip the mute then, so the fast path pays nothing.
+      // This mirrors Tomcat's own checks: a mismatch only mutes a check that didn't run, or
+      // leaves one traced as before.
+      boolean testing;
+      switch (validateAction) {
+        case PooledConnection.VALIDATE_BORROW:
+          testing = pool.isTestOnBorrow();
+          break;
+        case PooledConnection.VALIDATE_RETURN:
+          testing = pool.isTestOnReturn();
+          break;
+        case PooledConnection.VALIDATE_IDLE:
+          testing = pool.isTestWhileIdle();
+          break;
+        case PooledConnection.VALIDATE_INIT:
+          testing = pool.isTestOnConnect();
+          break;
+        default:
+          testing = true;
+      }
+      if (!testing || connection.isDiscarded()) {
+        return null;
+      }
+      long interval = pool.getValidationInterval();
+      if (validateAction != PooledConnection.VALIDATE_INIT
+          && interval > 0
+          && System.currentTimeMillis() - connection.getLastValidated() < interval) {
         return null;
       }
       return activateSpan(blackholeSpan());
