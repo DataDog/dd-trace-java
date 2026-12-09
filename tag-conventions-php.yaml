@@ -250,8 +250,8 @@ mixins:
       # _dd.span_sampling.mechanism: declared in tag-conventions.yaml. any span; source: tracer/serializer.c:1718
       # _dd.span_sampling.rule_rate: declared in tag-conventions.yaml. any span; source: tracer/serializer.c:1719
       # _dd.span_sampling.max_per_second: declared in tag-conventions.yaml. any span; source: tracer/serializer.c:1721
-      - { dd-name: _dd.tags.process, type: string, required: optional }  # first span of each chunk; source: tracer/serializer.c:1660
-      - { dd-name: _dd.sdk.otlp_export,              type: string, required: required }     # "false", first span of each chunk; source: tracer/serializer.c:1629
+      # _dd.tags.process: declared on the shared span_payload mixin, with role transport. first span of each chunk; source: tracer/serializer.c:1660
+      # _dd.sdk.otlp_export: declared on the shared span_payload mixin, with role transport. "false", first span of each chunk; source: tracer/serializer.c:1629
 
   # php_exception_replay — the exception-replay extras beside the shared error.debug_info_captured.
   php_exception_replay:
@@ -344,6 +344,10 @@ tags:
 
 intercepted:
   # special keys, declared in tag-conventions.yaml
+  # Not routed here, so set_tag stores them as plain tags (from the sweep; needs the tracer team to confirm):
+  #   error: PHP sets the error flag when error.message or error.type is present; the legacy
+  #   setTag('error') does nothing.
+  #   sampling.priority and _dd.origin.
   # Routed to span fields at serialization (ddtrace_precompute_span), then deleted from meta.
   - service  # routes service.name, the OTel name of the shared service tag; -> span service, then DD_SERVICE_MAPPING; source: tracer/span_stats.c:146, tracer/serializer.c:1692
   - resource.name  # -> resource; source: tracer/span_stats.c:182, tracer/serializer.c:1685

@@ -34,6 +34,11 @@ class TagRegistry private constructor(
   val tags: List<Tag>,
   /** KnownTags constant bases that replace a sanitized Datadog or OpenTelemetry name. */
   val javaNames: Map<String, String> = emptyMap(),
+  /**
+   * Tracer-produced tags this tracer writes only in its serializer (`materialize: serializer`), in
+   * name order. They're declared, but get no id, since nothing stores them on a span.
+   */
+  val serializerOnly: List<String> = emptyList(),
 ) {
   data class Tag(
     val ddName: String,
@@ -62,10 +67,12 @@ class TagRegistry private constructor(
      * gives the concept a legacy name, which is then what this tracer emits. Not resolved by name.
      */
     val canonicalName: String = datadogName,
-    /** What the key is: a stored tag, a span field or a directive; see [TagConventions.Tag.role]. */
+    /** What the key is: a stored tag, a span field, a directive or a transport tag; see [TagConventions.Role]. */
     val role: TagConventions.Role = TagConventions.Role.TAG,
     /** The value crosses process boundaries with the trace context; see [TagConventions.Tag.propagated]. */
     val propagated: Boolean = false,
+    /** The tag this one is derived from; see [TagConventions.Tag.derivedFrom]. */
+    val derivedFrom: String? = null,
   ) {
 
     /** The tag as reports and generated constant names show it. */
@@ -101,9 +108,11 @@ class TagRegistry private constructor(
       val conceptKinds = conv.conceptKinds()
 
       // One tag per declaration, in a stable order (by name) so serials -- and therefore ids -- are
-      // a pure function of the input. TagConventions already rejects a name declared twice.
+      // a pure function of the input. TagConventions already rejects a name declared twice. A tag
+      // this tracer writes only in its serializer gets no id.
+      val serializerOnly = conv.serializerOnly
       val tags =
-        conv.allDeclaredTags().sortedBy { it.ddName }.mapIndexed { i, first ->
+        conv.allDeclaredTags().filter { it.ddName !in serializerOnly }.sortedBy { it.ddName }.mapIndexed { i, first ->
           val serial = FIRST_SERIAL + i
           val isTraceLevel = first.ddName in traceLevel
           val isIntercepted = first.ddName in conv.interceptedNames
@@ -127,6 +136,7 @@ class TagRegistry private constructor(
             canonicalName = conv.canonicalNames[first.ddName] ?: first.emittedName,
             role = first.role,
             propagated = first.propagated,
+            derivedFrom = first.derivedFrom,
           )
         }
 
@@ -138,7 +148,7 @@ class TagRegistry private constructor(
         "java_names names no registered tag or OpenTelemetry name: $unknownJavaNames"
       }
       rejectSharedNames(tags)
-      return TagRegistry(tags, conv.javaNames)
+      return TagRegistry(tags, conv.javaNames, serializerOnly.sorted())
     }
 
     /**
@@ -179,8 +189,9 @@ class TagRegistry private constructor(
      */
     private fun colorSlots(conv: TagConventions): Pair<Map<String, Int>, Set<String>> {
       val cliques = ArrayList<List<TagConventions.Tag>>()
-      for (type in conv.concreteTypes()) cliques.add(conv.resolve(type))
-      cliques.add(conv.traceLevelTags())
+      val unstored = conv.serializerOnly
+      for (type in conv.concreteTypes()) cliques.add(conv.resolve(type).filter { it.ddName !in unstored })
+      cliques.add(conv.traceLevelTags().filter { it.ddName !in unstored })
 
       // Hard edges keep two tags apart; soft edges, between two occasional tags on a span type that
       // overflows, are kept while the slots last.

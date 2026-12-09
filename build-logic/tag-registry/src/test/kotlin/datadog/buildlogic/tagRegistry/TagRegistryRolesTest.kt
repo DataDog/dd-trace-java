@@ -60,10 +60,10 @@ class TagRegistryRolesTest {
       File(output, "tag-assignment.txt").readText().substringAfter("# ROLES AND PROPAGATION")
         .lines().map { it.trim().replace(Regex("\\s+"), " ") }
     assertThat(section).contains(
-      "service field -",
-      "resource.name field -",
-      "manual.keep directive -",
-      "_dd.p.dm tag yes",
+      "service field - -",
+      "resource.name field - -",
+      "manual.keep directive - -",
+      "_dd.p.dm tag yes -",
     )
     assertThat(section).noneMatch { it.startsWith("component ") || it.startsWith("language ") }
   }

@@ -22,7 +22,14 @@
 # span types of its direction.
 #
 # tag fields (DOMAIN only): dd-name | type (string|int|long|boolean|double)
-#   | required (required|conditional|recommended|optional|opt_in) | otel-name.
+#   | required (required|conditional|recommended|optional|opt_in) | otel-name | role | propagated
+#   | derived-from.
+# role says what the key is: tag (the default, a stored value), field (a property of the span, such
+# as its resource), directive (an instruction about the trace, such as manual.keep), or transport.
+# Transport is the first of a family of tracer-produced roles: the tracer produces the value, and
+# instrumentation never sets it. Each tracer's overlay says with `materialize:` whether it stores such
+# a value (stored, the default) or writes it only in its serializer (serializer), in which case the
+# tracer gives it no tag id. derived-from names the tag a value is computed from; it is recorded only.
 # dd-name is the canonical Datadog-namespace name AND the tag's identity. otel-name is OPTIONAL and
 # tri-state:
 #   - absent          => the OpenTelemetry name is IMPLICITLY the dd-name (the tag passes through under
@@ -692,6 +699,12 @@ mixins:
       - { dd-name: _dd.span_sampling.mechanism,      type: int,    required: optional }  # on spans kept by span sampling
       - { dd-name: _dd.span_sampling.rule_rate,      type: double, required: optional }
       - { dd-name: _dd.span_sampling.max_per_second, type: double, required: optional }
+      # Transport tags: the tracer produces them for the payload, and instrumentation never sets them.
+      # Each tracer's overlay says, with materialize:, whether it stores them or writes them only in
+      # its serializer. They usually go on the first span of each chunk.
+      - { dd-name: _sampling_priority_v1, type: int,    required: optional, role: transport, derived-from: sampling.priority }  # the payload's form of the directive
+      - { dd-name: _dd.tags.process,      type: string, required: optional, role: transport }  # the process tags
+      - { dd-name: _dd.sdk.otlp_export,   type: string, required: optional, role: transport }  # whether the SDK also exports OTLP
 
   # peer — the downstream service a client span calls, PULLED via `include` by client span types.
   peer:

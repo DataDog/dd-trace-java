@@ -285,12 +285,12 @@ mixins:
       # _dd.hostname: declared in tag-conventions.yaml. only with DD_TRACE_REPORT_HOSTNAME  # source: constants.py:19; _trace/tracer.py:692
       # _dd.p.dm: declared in tag-conventions.yaml. chunk root, from context meta  # source: internal/constants.py:77
       # _dd.p.tid: declared in tag-conventions.yaml. chunk root, 128-bit trace ids  # source: _trace/processor/__init__.py:235
-      - { dd-name: _dd.tags.process, type: string, required: optional }  # chunk root  # source: _trace/processor/__init__.py:229
+      # _dd.tags.process: declared on the shared span_payload mixin, with role transport. chunk root  # source: _trace/processor/__init__.py:229
       - { dd-name: _dd.python_main_package,    type: string, required: optional }     # chunk root  # source: _trace/processor/__init__.py:204
       # _dd.rule_psr: declared in tag-conventions.yaml. local root  # source: internal/sampling.py:266
       # _dd.limit_psr: declared in tag-conventions.yaml. local root  # source: _trace/sampler.py:174
       - { dd-name: _dd.tracer_kr,              type: double, required: optional }     # chunk root  # source: internal/writer/writer.py:1244
-      - { dd-name: _sampling_priority_v1,      type: int,    required: optional }     # chunk root; context metric  # source: constants.py:7
+      # _sampling_priority_v1: declared on the shared span_payload mixin, with role transport. chunk root; context metric  # source: constants.py:7
       # _dd.span_sampling.mechanism: declared in tag-conventions.yaml. source: internal/sampling.py:162
       # _dd.span_sampling.rule_rate: declared in tag-conventions.yaml. source: constants.py:12
       # _dd.span_sampling.max_per_second: declared in tag-conventions.yaml. source: constants.py:13
@@ -302,6 +302,8 @@ tags:
 
 intercepted:
   # special keys, declared in tag-conventions.yaml
+  # Not routed here, so set_tag stores them as plain tags (from the sweep; needs the tracer team to confirm):
+  #   error, sampling.priority, _dd.origin, analytics.event and _dd1.sr.eausr.
   # Span.set_tag special keys (ddtrace/_trace/span.py:46 _SPECIAL_TAG_KEYS, dispatched at :183-201).
   - manual.keep  # -> _override_sampling_decision(USER_KEEP), not stored  # source: _trace/span.py:183
   - manual.drop  # -> _override_sampling_decision(USER_REJECT), not stored  # source: _trace/span.py:186
@@ -317,7 +319,7 @@ intercepted:
   # Coerced to a string in meta by the native setter, whatever the caller passes (shared: int).
   # The OTel shim also maps http.response.status_code onto it.  # source: src/native/span/span_data.rs:116
   - http.status_code           # source: src/native/span/span_data.rs:122; internal/opentelemetry/span.py:115
-  # Declared by this overlay (py_outbound_net), not the shared file: set_tag coerces it to int.
+  # The shared network.destination.port concept: set_tag coerces it to int.
   - network.destination.port   # source: _trace/span.py:177
 
 # legacy-names — semantic-core concept → the key dd-trace-py emits for it today (DD mode).
@@ -386,3 +388,9 @@ legacy-names:
 
   # errors: semantic-core has no error-message class. Python emits error.message (Registry: exception
   # spelling; error.msg canonical), plus error.type and error.stack.  # source: constants.py:44-46
+
+materialize:
+  # Python stores these on the chunk root when the trace is flushed (_trace/processor/__init__.py:229,
+  # constants.py:7), so they are tags like any other. stored is the default; listed to say so.
+  _sampling_priority_v1: stored
+  _dd.tags.process: stored

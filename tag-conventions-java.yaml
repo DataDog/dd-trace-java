@@ -26,6 +26,9 @@
 #               Java keeps emitting, resolving and naming constants by these names; the canonical
 #               spellings are not resolved by name (setting one by name is a custom tag). intercepted
 #               and java_names above use these names too.
+# materialize — how Java writes each tracer-produced tag (role transport): stored, the default, keeps
+#               it on the span like any tag; serializer writes it only in the serializer, so it gets no
+#               id. KnownTags.SerializerOnly names the serializer-only tags.
 # ---------------------------------------------------------------------------
 
 span_types:
@@ -440,3 +443,9 @@ legacy-names:
   kafka.partition:          partition      # ruled canonical
   kafka.offset:             offset         # ruled canonical
   kafka.tombstone:          tombstone      # ruled canonical
+
+materialize:
+  # Java's trace writers add these when they serialize a chunk; they're never stored on a span.
+  _sampling_priority_v1: serializer  # from the trace's sampling priority (DDSpanContext.PRIORITY_SAMPLING_KEY)
+  _dd.tags.process:      serializer
+  _dd.sdk.otlp_export:   serializer

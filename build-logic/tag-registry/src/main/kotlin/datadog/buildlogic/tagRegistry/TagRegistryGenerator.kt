@@ -27,7 +27,7 @@ object TagRegistryGenerator {
     conv.canonical?.let { TagRegistry.build(it) }
     val reg = TagRegistry.build(conv)
     val resolved = resolvedReport(conv)
-    val assignment = assignmentReport(reg)
+    val assignment = assignmentReport(reg, conv)
     val knownTags = KnownTagsEmitter.emit(reg, "datadog.trace.api", "KnownTags")
 
     // Remove obsolete generated files when the output changes.
@@ -71,7 +71,7 @@ object TagRegistryGenerator {
   }
 
   /** tag-assignment.txt — serials, ids, and the OpenTelemetry name mapping (identity check). */
-  private fun assignmentReport(reg: TagRegistry) = buildString {
+  private fun assignmentReport(reg: TagRegistry, conv: TagConventions) = buildString {
     appendLine(
       """
       # Tag id assignment.  tags=${reg.tags.size}
@@ -155,12 +155,40 @@ object TagRegistryGenerator {
       """
 
       # ROLES AND PROPAGATION. Keys that aren't stored tags (fields of the span, directives about the
-      # trace), and trace-level tags carried across processes. Recorded only; ids don't encode them.
-      #   name                       role       propagated
+      # trace, tags the tracer produces for the wire), and trace-level tags carried across processes.
+      # Recorded only; ids don't encode them.
+      #   name                       role       propagated derived-from
       """.trimIndent()
     )
     for (t in reg.tags.filter { it.role != TagConventions.Role.TAG || it.propagated }) {
-      appendLine("  %-26s %-10s %s".format(Locale.ROOT, t.name, t.role.yamlKey, if (t.propagated) "yes" else "-"))
+      appendLine(
+        "  %-26s %-10s %-10s %s".format(
+          Locale.ROOT,
+          t.name,
+          t.role.yamlKey,
+          if (t.propagated) "yes" else "-",
+          t.derivedFrom ?: "-",
+        )
+      )
     }
+    if (reg.serializerOnly.isNotEmpty()) {
+      appendLine(
+        """
+
+        # SERIALIZER ONLY. Tracer-produced tags this tracer writes only in its serializer (overlay
+        # `materialize: serializer`). They are declared, but have no id; KnownTags.SerializerOnly names them.
+        """.trimIndent()
+      )
+      for (name in reg.serializerOnly) appendLine("  $name")
+    }
+    val warnings = conv.refWarnings
+    appendLine(
+      """
+
+      # REF CHECKS. A ref is meant for a one-off borrowing. These refs look like structure a parent or a
+      # mixin would express better. Warnings only; a redundant ref fails generation instead.  warnings=${warnings.size}
+      """.trimIndent()
+    )
+    for (w in warnings) appendLine("  ${w.message}")
   }
 }

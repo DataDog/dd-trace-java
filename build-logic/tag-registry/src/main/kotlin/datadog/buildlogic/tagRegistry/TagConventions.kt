@@ -28,7 +28,18 @@ class TagConventions private constructor(
    * are validated as well as this tracer's.
    */
   val canonical: TagConventions? = null,
+  /** How this tracer materializes each tracer-produced tag it lists, from `materialize:`; see [Materialize]. */
+  val materialize: Map<String, Materialize> = emptyMap(),
+  /**
+   * The ref checks' warnings for these conventions: the shared file's refs judged on the shared file
+   * alone, and the tracer overlay's refs judged with the overlay applied. Errors fail parsing instead.
+   */
+  val refWarnings: List<RefFinding> = emptyList(),
 ) {
+  /** The tags this tracer writes only in its serializer, so they get no tag id. */
+  val serializerOnly: Set<String>
+    get() = materialize.filterValues { it == Materialize.SERIALIZER }.keys
+
   /**
    * A tag's identity: its Datadog name, or a concept's id. A value, not a string, so no declared
    * name can be mistaken for a derived identity.
@@ -88,6 +99,11 @@ class TagConventions private constructor(
      * `_dd.p.*` tags do. Only trace-level tags can be propagated. Recorded and reported only.
      */
     val propagated: Boolean = false,
+    /**
+     * The tag this one is derived from, from `derived-from`, as `_sampling_priority_v1` is from
+     * `sampling.priority`. Recorded and reported only.
+     */
+    val derivedFrom: String? = null,
   ) {
     /** The identity's label, as reports show it; see [TagIdentity.label]. */
     val name: String
@@ -106,12 +122,35 @@ class TagConventions private constructor(
    * What a key is. A [TAG] is a value stored with the span (the default). A [FIELD] is a property of the
    * span itself, such as its resource. A [DIRECTIVE] is an instruction about how the trace is handled,
    * such as `manual.keep`.
+   *
+   * The roles from [TRANSPORT] on form a family of tracer-produced roles: the tracer produces the value
+   * itself, and instrumentation never sets it. Each tracer's overlay says, with `materialize:`, whether
+   * it stores such a value like a tag or writes it only in its serializer. [TRANSPORT] is the first: a
+   * value that exists for the wire, such as `_sampling_priority_v1`, the payload's form of the
+   * `sampling.priority` directive.
    */
-  enum class Role(val yamlKey: String) {
+  enum class Role(val yamlKey: String, val tracerProduced: Boolean = false) {
     TAG("tag"),
     FIELD("field"),
     DIRECTIVE("directive"),
+    TRANSPORT("transport", tracerProduced = true),
   }
+
+  /**
+   * How a tracer materializes a tracer-produced tag, from its overlay's `materialize:`. [STORED] (the
+   * default) keeps it on the span like any tag. [SERIALIZER] writes it only in the serializer, so the
+   * tracer gives it no tag id.
+   */
+  enum class Materialize(val yamlKey: String) {
+    STORED("stored"),
+    SERIALIZER("serializer"),
+  }
+
+  /**
+   * A ref the checks flag: an [error] fails generation, a warning is reported only. [owners] are the span
+   * types or mixins whose refs it is about.
+   */
+  data class RefFinding(val error: Boolean, val message: String, val owners: Set<String>)
 
   /**
    * Span direction, derived from `span-kind`: `server` and `consumer` are inbound, `client` and
@@ -230,6 +269,129 @@ class TagConventions private constructor(
       mx.refs.forEach { if (it.identity !in result) add(materialize(it)) }
     }
     return result.values.toList()
+  }
+
+  /**
+   * Checks every `ref` and `concept-ref`. A ref is meant for a one-off borrowing; a tag several span
+   * types carry for one reason belongs on their parent or in a mixin.
+   *
+   * An error: a ref to a tag the span type already carries from a parent or a mixin, unless it changes
+   * the tag's requirement level there. A ref in a mixin is an error when every span type the mixin
+   * reaches already carries the tag without it.
+   *
+   * Two warnings, reported only: a tag that two or more span types outside its declaring scope ref
+   * (a mixin or a common parent would say it once), and a ref to a tag declared on an unrelated branch
+   * of the span types. Concept refs are exempt from the warnings, since `concept-ref` is how a concept
+   * is meant to be used.
+   */
+  fun refFindings(): List<RefFinding> {
+    val decls = allDeclaredTags().associateBy { it.identity }
+    fun level(r: Ref, current: String?) = r.required ?: current ?: decls[r.identity]?.required ?: "optional"
+    val cache = HashMap<Triple<String, Boolean, String?>, Map<TagIdentity, String>>()
+
+    // The tags a span type carries, by requirement level: without its own refs, or without one mixin.
+    fun carried(typeName: String, skipOwnRefs: Boolean, skipMixin: String?): Map<TagIdentity, String> = cache.getOrPut(Triple(typeName, skipOwnRefs, skipMixin)) {
+      val out = LinkedHashMap<TagIdentity, String>()
+      val chain = chainOf(spanTypes, typeName)
+      for (st in chain.asReversed()) {
+        st.tags.forEach { out.putIfAbsent(it.identity, it.required) }
+        for (name in st.include) {
+          if (name == skipMixin) continue
+          val mx = mixins[name] ?: continue
+          mx.tags.forEach { out.putIfAbsent(it.identity, it.required) }
+          mx.refs.forEach { out[it.identity] = level(it, out[it.identity]) }
+        }
+        if (!(skipOwnRefs && st.name == typeName)) st.refs.forEach { out[it.identity] = level(it, out[it.identity]) }
+      }
+      for (mx in appliedMixins(mixins, chain)) {
+        if (mx.name == skipMixin) continue
+        mx.tags.forEach { out.putIfAbsent(it.identity, it.required) }
+        mx.refs.forEach { out.putIfAbsent(it.identity, level(it, null)) }
+      }
+      out
+    }
+    fun reaches(mx: Mixin, typeName: String): Boolean {
+      val chain = chainOf(spanTypes, typeName)
+      return chain.any { mx.name in it.include } || appliedMixins(mixins, chain).any { it.name == mx.name }
+    }
+    val concrete = spanTypes.values.filter { !it.abstract }.map { it.name }.sorted()
+    val findings = ArrayList<RefFinding>()
+
+    val borrowings = ArrayList<Pair<String, Ref>>() // type refs that aren't redundant
+    for (st in spanTypes.values.sortedBy { it.name }) {
+      if (st.refs.isEmpty()) continue
+      val without = carried(st.name, skipOwnRefs = true, skipMixin = null)
+      for (r in st.refs) {
+        val inherited = without[r.identity]
+        if (inherited != null && (r.required == null || r.required == inherited)) {
+          findings +=
+            RefFinding(
+              true,
+              "span type '${st.name}' refs '${r.identity.ddName}', which it already carries from a parent or " +
+                "a mixin; drop the ref",
+              setOf(st.name),
+            )
+        } else {
+          borrowings += st.name to r
+        }
+      }
+    }
+    for (mx in mixins.values.sortedBy { it.name }) {
+      if (mx.refs.isEmpty()) continue
+      val targets = concrete.filter { reaches(mx, it) }
+      if (targets.isEmpty()) continue
+      for (r in mx.refs) {
+        if (targets.all { r.identity in carried(it, skipOwnRefs = false, skipMixin = mx.name) }) {
+          findings +=
+            RefFinding(
+              true,
+              "mixin '${mx.name}' refs '${r.identity.ddName}', which every span type it reaches already carries; " +
+                "drop the ref",
+              setOf(mx.name),
+            )
+        }
+      }
+    }
+
+    // Warnings, for plain refs on span types only.
+    val outside = HashMap<TagIdentity, MutableList<String>>()
+    for ((typeName, r) in borrowings) {
+      if (r.concept) continue
+      val declaringType = spanTypes.values.firstOrNull { st -> st.tags.any { it.identity == r.identity } }
+      val declaringMixin = mixins.values.firstOrNull { mx -> mx.tags.any { it.identity == r.identity } }
+      val chain = chainOf(spanTypes, typeName).map { it.name }
+      val inScope =
+        when {
+          declaringType != null -> declaringType.name in chain
+          declaringMixin != null -> reaches(declaringMixin, typeName)
+          else -> true
+        }
+      if (inScope) continue
+      outside.getOrPut(r.identity) { ArrayList() } += typeName
+      if (declaringType != null) {
+        val common = chainOf(spanTypes, declaringType.name).map { it.name }.filter { it in chain && it != "base" }
+        if (common.isEmpty()) {
+          findings +=
+            RefFinding(
+              false,
+              "span type '$typeName' refs '${r.identity.ddName}', declared on '${declaringType.name}', an unrelated " +
+                "branch of the span types",
+              setOf(typeName),
+            )
+        }
+      }
+    }
+    for ((identity, types) in outside.toSortedMap(compareBy { it.ddName })) {
+      if (types.size < 2) continue
+      findings +=
+        RefFinding(
+          false,
+          "'${identity.ddName}' is ref'd by ${types.sorted().joinToString(", ")}, outside where it's declared; " +
+            "a mixin or a common parent would say it once",
+          types.toSet(),
+        )
+    }
+    return findings
   }
 
   /** Returns the tags declared in `trace_level`, which are set once per trace, not per span. */
@@ -513,6 +675,8 @@ class TagConventions private constructor(
         localized.javaNames,
         canonicalNames,
         canonical,
+        localized.materialize,
+        canonical.refWarnings,
       )
     }
 
@@ -572,7 +736,7 @@ class TagConventions private constructor(
         require(root[section] == null || root[section] is Map<*, *>) { "$section must be a mapping" }
       }
       // LEGACY_NAMES is not here: parse() removes it first, so a caller that forgets fails loudly.
-      val overlayKeys = setOf("tags", "span_types", "mixins", "intercepted", "java_names")
+      val overlayKeys = setOf("tags", "span_types", "mixins", "intercepted", "java_names", MATERIALIZE)
       require(overlay.keys.all { it in overlayKeys }) {
         "the tracer overlay may only declare $overlayKeys, not ${overlay.keys - overlayKeys}"
       }
@@ -658,14 +822,95 @@ class TagConventions private constructor(
       for (st in parsedSpanTypes.values) requireDeclared(names, st.refs, "span type '${st.name}'")
       for (mx in parsedMixins.values) requireDeclared(names, mx.refs, "mixin '${mx.name}'")
       validateOtelNameScope(parsedSpanTypes, parsedMixins, traceLevel)
-      val conv = TagConventions(parsedSpanTypes, parsedMixins, traceLevel, intercepted, javaNames)
+      val materialize = parseMaterialize(overlay[MATERIALIZE])
+      val conv =
+        TagConventions(parsedSpanTypes, parsedMixins, traceLevel, intercepted, javaNames, materialize = materialize)
       validateRefKinds(conv, parsedSpanTypes.values.flatMap { it.refs } + parsedMixins.values.flatMap { it.refs })
-      val declared = conv.allDeclaredTags().map { it.ddName }.toSet()
+      val byName = conv.allDeclaredTags().associateBy { it.ddName }
       for (name in intercepted) {
-        require(name in declared) { "intercepted tag '$name' is not declared" }
+        val tag = requireNotNull(byName[name]) { "intercepted tag '$name' is not declared" }
+        require(!tag.role.tracerProduced) {
+          "intercepted tag '$name' has role '${tag.role.yamlKey}': the tracer produces it, so nothing sets it to intercept"
+        }
       }
-      return conv
+      for ((name, how) in materialize) {
+        val tag = requireNotNull(byName[name]) { "$MATERIALIZE names '$name', which is not declared" }
+        require(tag.role.tracerProduced) {
+          "$MATERIALIZE says how to write '$name' (${how.yamlKey}), but its role is '${tag.role.yamlKey}'. " +
+            "Only tracer-produced roles, such as transport, are materialized."
+        }
+      }
+      for (tag in byName.values) {
+        val from = tag.derivedFrom ?: continue
+        require(from in byName) { "tag '${tag.name}' is derived from '$from', which is not declared" }
+      }
+      val checks = refChecks(root, overlay, conv)
+      val errors = checks.filter { it.error }
+      require(errors.isEmpty()) { errors.joinToString("\n") { it.message } }
+      return TagConventions(
+        parsedSpanTypes,
+        parsedMixins,
+        traceLevel,
+        intercepted,
+        javaNames,
+        materialize = materialize,
+        refWarnings = checks.filter { !it.error },
+      )
     }
+
+    /**
+     * The ref checks for [overlay] on [root]: the shared file's refs judged on the shared file alone, so
+     * an overlay can't make them wrong, and the overlay's own refs judged with the overlay applied.
+     * [combined] is the two together, when already built.
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun refChecks(
+      root: Map<String, Any?>,
+      overlay: Map<String, Any?>,
+      combined: TagConventions? = null,
+    ): List<RefFinding> {
+      val owned =
+        ((overlay["span_types"] as? Map<String, Any?>)?.keys.orEmpty() + (overlay["mixins"] as? Map<String, Any?>)?.keys.orEmpty())
+      val shared = structural(root, emptyMap()).refFindings()
+      if (owned.isEmpty()) return shared
+      val withOverlay = (combined ?: structural(root, overlay)).refFindings().filter { f -> f.owners.any { it in owned } }
+      return shared + withOverlay
+    }
+
+    /** The span types and mixins of [root] and [overlay], parsed without the other validations. */
+    @Suppress("UNCHECKED_CAST")
+    private fun structural(root: Map<String, Any?>, overlay: Map<String, Any?>): TagConventions {
+      fun types(doc: Map<String, Any?>) = ((doc["span_types"] as? Map<String, Any?>) ?: emptyMap()).mapValues { (n, v) -> parseSpanType(n, v) }
+      fun mixins(doc: Map<String, Any?>) = ((doc["mixins"] as? Map<String, Any?>) ?: emptyMap()).mapValues { (n, v) -> parseMixin(n, v) }
+      val traceLevel = tagList((root["trace_level"] as? Map<String, Any?>)?.get("tags"), allowPropagated = true)
+      return TagConventions(
+        types(root) + types(overlay),
+        mixins(root) + mixins(overlay) + overlayMixin(overlay) + conceptsMixin(root),
+        traceLevel,
+      )
+    }
+
+    /** The tracer overlay section saying how this tracer writes each tracer-produced tag. */
+    const val MATERIALIZE = "materialize"
+
+    /** Reads `materialize:`, a mapping of tag names to `stored` or `serializer`. */
+    private fun parseMaterialize(raw: Any?): Map<String, Materialize> {
+      if (raw == null) return emptyMap()
+      require(raw is Map<*, *>) { "$MATERIALIZE must be a mapping of tag names to ${Materialize.entries.map { it.yamlKey }}" }
+      return raw.entries.associate { (name, how) ->
+        val m = Materialize.entries.firstOrNull { it.yamlKey == how }
+        require(name is String && m != null) {
+          "$MATERIALIZE maps '$name' to '$how', which must be one of ${Materialize.entries.map { it.yamlKey }}"
+        }
+        name to m
+      }
+    }
+
+    /**
+     * Runs only the ref checks for [overlay] against [root], without the other validations or legacy
+     * names: overlays that aren't a generator input yet (the other tracers' drafts) don't pass them all.
+     */
+    fun refFindingsOf(root: Map<String, Any?>, overlay: Map<String, Any?>): List<RefFinding> = refChecks(root, overlay)
 
     /**
      * Rejects a type whose declared direction differs from its nearest directional ancestor.
@@ -825,6 +1070,7 @@ class TagConventions private constructor(
           spanKindNeutral = parseSpanKindNeutral(m),
           role = parseRole(name, m),
           propagated = parsePropagated(name, m, allowPropagated),
+          derivedFrom = parseDerivedFrom(name, m),
         )
       } ?: emptyList()
     }
@@ -893,6 +1139,12 @@ class TagConventions private constructor(
       return requireNotNull(Role.entries.firstOrNull { it.yamlKey == raw }) {
         "tag '$name' has role '$raw', which must be one of ${Role.entries.map { it.yamlKey }}"
       }
+    }
+
+    private fun parseDerivedFrom(name: String, m: Map<String, Any?>): String? {
+      val raw = m["derived-from"] ?: return null
+      require(raw is String && raw.isNotBlank()) { "tag '$name' derived-from must name a tag, not '$raw'" }
+      return raw
     }
 
     private fun parsePropagated(name: String, m: Map<String, Any?>, allowed: Boolean): Boolean {

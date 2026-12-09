@@ -174,18 +174,18 @@ mixins:
       # source: ddtrace/tracer/span.go:1491, spancontext.go:984 (first span of each chunk, 128-bit ids)
       # _dd.p.tid: declared in tag-conventions.yaml.
       # source: ddtrace/tracer/span.go:1501, spancontext.go:987 (first span of each chunk)
-      - { dd-name: _dd.tags.process, type: string, required: optional }
+      # _dd.tags.process: declared on the shared span_payload mixin, with role transport
       # source: ddtrace/tracer/span.go:1505, spancontext.go:992 (first span of each chunk, "false" unless OTLP export)
-      - { dd-name: _dd.sdk.otlp_export, type: string, required: recommended }
+      # _dd.sdk.otlp_export: declared on the shared span_payload mixin, with role transport
       # source: internal/gitmetadata.go:39,135-139, ddtrace/tracer/spancontext.go:998-1007 (first span of each chunk)
       - { dd-name: _dd.go_path,         type: string, required: optional }
       # source: ddtrace/tracer/span.go:1477, textmap.go:698,923,929 (trace tag, on an extraction error)
       - { dd-name: _dd.propagation_error, type: string, required: optional }
 
   # go_sampling — sampler bookkeeping the Go tracer writes on spans.
-  go_sampling:
-    applies: all
-    tags:
+  # go_sampling: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: all
+    # tags:
       # source: ddtrace/tracer/span.go:1464, propagating_tags.go:114-193 (propagating tag; first span of each chunk)
       # _dd.p.dm: declared in tag-conventions.yaml.
       # source: ddtrace/tracer/span.go:311,1470
@@ -279,6 +279,10 @@ tags:
 
 intercepted:
   # special keys, declared in tag-conventions.yaml
+  # Not routed here, so set_tag stores them as plain tags (from the sweep; needs the tracer team to confirm):
+  #   sampling.priority: Go sets the priority through _sampling_priority_v1shim (tags, above).
+  #   _dd.origin, and _dd1.sr.eausr, which Go writes from analytics.event.
+  #   _dd.measured: it acts only as the number 1.
   # source: ddtrace/ext/tags.go:82, ddtrace/tracer/span.go:503-507,766-801
   # bool sets/clears the error flag; an `error` value also writes error.message/type/stack/handling_stack;
   # nil clears it; any other value sets it. Never stored.
