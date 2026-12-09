@@ -1,0 +1,447 @@
+# Tag conventions overlay for dd-trace-php, DRAFT. The build doesn't read this file.
+# ---------------------------------------------------------------------------
+# Drafted from a sweep of the tracer's source on 2026-11-06, the same way tag-conventions-java.yaml
+# describes dd-trace-java. It shows what this tracer would need from the shared tag-conventions.yaml.
+# Only tag-conventions.yaml and tag-conventions-java.yaml are inputs to the generator
+# (internal-api/build.gradle.kts), so this file is reference material and isn't validated yet.
+# Known gaps before it could be validated:
+#   - legacy-names is keyed by semantic-core class names, not yet by registry concept ids;
+#   - the tracer's own span types and routed keys reflect one reading of its source and need review
+#     by that tracer's team.
+# The comparison and conflict notes it came from are not in this repository.
+# ---------------------------------------------------------------------------
+
+# Tracer overlay for tag-conventions.yaml — dd-trace-php's own span types and set/serialize-path routing.
+# ---------------------------------------------------------------------------
+# tag-conventions.yaml is language-agnostic. What only this tracer has lives here: span types for PHP
+# technologies, and which keys it special-cases instead of (or as well as) storing them as tags.
+# Derived from dd-trace-php @ b89e238e41 (2026-11-06). Paths are relative to the dd-trace-php root.
+#
+# How PHP differs structurally from dd-trace-java: there is no setTag on the hot path. Integrations
+# (mostly PHP userland, src/DDTrace/Integrations/**) write straight into the SpanData `meta` (string)
+# and `metrics` (number) arrays; the C extension (tracer/) interprets keys when it builds the span
+# (root/entrypoint tagging in tracer/serializer.c), when it decides sampling
+# (tracer/priority_sampling/priority_sampling.c), and when it serializes the span
+# (ddtrace_precompute_span in tracer/span_stats.c, ddtrace_serialize_span_to_rust_span in
+# tracer/serializer.c). So "routing" here mostly happens at SERIALIZATION/CLOSE, not at set time.
+# Two set-time paths also exist: the SpanData property write handler (tracer/functions.c) and the
+# legacy OpenTracing-style DDTrace\Span::setTag (src/DDTrace/Span.php), plus the OpenTelemetry bridge's
+# setAttribute (src/DDTrace/OpenTelemetry/Span.php).
+# Every meta value is stringified at serialization (booleans become "true"/"false"), and an array
+# value is flattened into dotted keys (key.0, key.sub, ...) (tracer/serializer.c:978-1038), so any
+# meta tag may in practice be a family.
+#
+# span_types  — span types only this tracer has, each extending a shared one with tags only this
+#               tracer sets (laravel.request extends php.web.request extends http.server). Their tags get
+#               slots like any other.
+# mixins      — this tracer's cross-cutting tags, pushed onto span types with `applies`.
+# tags        — keys that exist to be routed (to a span field, the sampling decision or the error flag),
+#               so the conventions do not declare them. Unlike Java, several are ALSO left in meta and
+#               emitted (manual.keep, manual.drop, track_error, _dd.measured, _dd.p.ts); each says which.
+#               Same declaration syntax as tag-conventions.yaml; refs are not allowed.
+# intercepted — tags declared in tag-conventions.yaml that this tracer special-cases on set or at
+#               serialization. Each comment says where and when.
+# Name-pattern families (http.request.headers.<h>, http.request.post.<k>, curl.<info>,
+# wordpress.block.attr.<a>, _dd.code_origin.frames.<N>.*, magento.order.items.<i>.*, openai.*,
+# messaging.symfony.stamps.<class>) are noted in comments only; the registry doesn't model patterns.
+# Not catalogued here (counts only): Magento (~55 distinct keys), OpenAI (~87, LLM Observability),
+# CakePHP/Slim/Yii/ZendFramework/Laminas/Lumen/Nette/CodeIgniter route tags (2-6 each), Swoole,
+# Roadrunner, Frankenphp, Pcntl, Filesystem, Stripe, GoogleSpanner, Logs.
+# ---------------------------------------------------------------------------
+
+span_types:
+  # The extension's entrypoint root span on a web SAPI (name from the script, type web). Built in C at
+  # root-span creation and close, before any framework integration renames it.
+  php.web.request:
+    extends: http.server
+    tags:
+      - { dd-name: http.referrer_hostname, type: string, required: optional }  # source: tracer/serializer.c:706
+      - { dd-name: http.version,           type: string, required: optional }  # Laminas only; source: src/DDTrace/Integrations/Laminas/LaminasIntegration.php:242
+
+  # The extension's entrypoint root span on the CLI SAPI (type cli; span.kind unset, no HTTP tags).
+  # source: tracer/serializer.c:873-878
+  php.cli.command:
+    extends: internal
+
+  # Laravel's request: the root span, renamed laravel.request, with the matched route.
+  laravel.request:
+    extends: php.web.request
+    tags:
+      - { dd-name: laravel.route.name,   type: string, required: recommended }  # source: src/DDTrace/Integrations/Laravel/LaravelIntegration.php:135
+      - { dd-name: laravel.route.action, type: string, required: recommended }  # source: src/DDTrace/Integrations/Laravel/LaravelIntegration.php:136
+
+  # Symfony's request: the root span, with the matched route and controller.
+  symfony.request:
+    extends: php.web.request
+    tags:
+      - { dd-name: symfony.route.name,   type: string, required: recommended }  # source: src/DDTrace/Integrations/Symfony/SymfonyIntegration.php:496
+      - { dd-name: symfony.route.action, type: string, required: recommended }  # source: src/DDTrace/Integrations/Symfony/SymfonyIntegration.php:768
+
+  # A Symfony console command run.
+  symfony.console.command:
+    extends: php.cli.command
+    tags:
+      - { dd-name: symfony.console.command.class, type: string, required: recommended }  # source: src/DDTrace/Integrations/Symfony/SymfonyIntegration.php:334
+
+  # WordPress hook, callback, template, widget and block spans (span.kind unset at runtime).
+  # Block attributes are the family wordpress.block.attr.<attr> (WordPressIntegrationLoader.php:499).
+  wordpress.action:
+    extends: internal
+    tags:
+      - { dd-name: wordpress.hook,                type: string, required: optional }  # source: src/DDTrace/Integrations/WordPress/WordPressIntegrationLoader.php:592
+      - { dd-name: wordpress.callback,            type: string, required: optional }  # source: src/DDTrace/Integrations/WordPress/WordPressIntegrationLoader.php:707
+      - { dd-name: wordpress.plugin,              type: string, required: optional }  # source: src/DDTrace/Integrations/WordPress/WordPressIntegrationLoader.php:423
+      - { dd-name: wordpress.theme,               type: string, required: optional }  # source: src/DDTrace/Integrations/WordPress/WordPressIntegrationLoader.php:425
+      - { dd-name: wordpress.template_part,       type: string, required: optional }  # source: src/DDTrace/Integrations/WordPress/WordPressIntegrationLoader.php:433
+      - { dd-name: wordpress.template_type,       type: string, required: optional }  # source: src/DDTrace/Integrations/WordPress/WordPressIntegrationLoader.php:549
+      - { dd-name: wordpress.widget,              type: string, required: optional }  # source: src/DDTrace/Integrations/WordPress/WordPressIntegrationLoader.php:388
+      - { dd-name: wordpress.post.id,             type: string, required: optional }  # source: src/DDTrace/Integrations/WordPress/WordPressIntegrationLoader.php:442
+      - { dd-name: wordpress.post.thumbnail_size, type: string, required: optional }  # source: src/DDTrace/Integrations/WordPress/WordPressIntegrationLoader.php:458
+      - { dd-name: wordpress.block.name,          type: string, required: optional }  # source: src/DDTrace/Integrations/WordPress/WordPressIntegrationLoader.php:491
+
+  # Drupal hook invocations and views (span.kind unset at runtime).
+  drupal.hook:
+    extends: internal
+    tags:
+      - { dd-name: drupal.hook,     type: string, required: optional }  # source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:128
+      - { dd-name: drupal.module,   type: string, required: optional }  # source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:129
+      - { dd-name: drupal.function, type: string, required: optional }  # source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:130
+      - { dd-name: drupal.view,     type: string, required: optional }  # source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:203
+
+  # Drupal theme rendering and Twig templates.
+  drupal.render:
+    extends: view.render
+    tags:
+      - { dd-name: drupal.render.hook,           type: string, required: recommended }  # also the resource; source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:347
+      - { dd-name: drupal.render.base_hook,      type: string, required: optional }  # source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:351
+      - { dd-name: drupal.render.type,           type: string, required: optional }  # source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:355
+      - { dd-name: drupal.render.element,        type: string, required: optional }  # source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:359
+      - { dd-name: drupal.render.theme,          type: string, required: optional }  # source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:287
+      - { dd-name: drupal.render.theme_function, type: string, required: optional }  # source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:367
+      - { dd-name: drupal.render.engine,         type: string, required: optional }  # source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:293
+      - { dd-name: drupal.template.file,         type: string, required: optional }  # source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:236
+      - { dd-name: drupal.template.template,     type: string, required: optional }  # source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:363
+      - { dd-name: drupal.template.theme,        type: string, required: optional }  # source: src/DDTrace/Integrations/Drupal/DrupalIntegration.php:378
+
+  # An inferred proxy span (API Gateway), synthesized from x-dd-proxy-* request headers as the parent
+  # of the entrypoint root span. Its http.url is domain + path, with no scheme.
+  inferred.proxy:
+    extends: http.server
+    tags:
+      - { dd-name: stage,             type: string, required: optional }  # source: tracer/span.c:245
+      - { dd-name: _dd.inferred_span, type: int,    required: required }  # metric 1; source: tracer/span.c:248
+
+  # curl_exec / curl_multi_exec requests. Every other curl_getinfo() field lands in the family
+  # curl.<info> (durations converted to ns) (CurlIntegration.php:341-350).
+  curl.request:
+    extends: http.client
+    tags:
+      # CONFLICT: the shared network.client.ip is the inbound client's address; here it is curl's LOCAL ip.
+      - { ref: network.client.ip }                                                # source: src/DDTrace/Integrations/Curl/CurlIntegration.php:332
+      - { dd-name: network.client.port,      type: string, required: optional }  # source: src/DDTrace/Integrations/Curl/CurlIntegration.php:333
+      - { dd-name: network.destination.ip,   type: string, required: optional }  # source: src/DDTrace/Integrations/Curl/CurlIntegration.php:335
+      - { dd-name: network.destination.port, type: string, required: optional }  # source: src/DDTrace/Integrations/Curl/CurlIntegration.php:336
+      - { dd-name: network.bytes_read,       type: string, required: optional }  # source: src/DDTrace/Integrations/Curl/CurlIntegration.php:338
+      - { dd-name: network.bytes_written,    type: string, required: optional }  # source: src/DDTrace/Integrations/Curl/CurlIntegration.php:339
+
+  # PDO statements (SQL in the resource, never in a tag).
+  pdo.query:
+    extends: db.sql
+    tags:
+      - { dd-name: db.engine,  type: string, required: recommended }  # the DSN prefix (mysql, pgsql, ...); source: src/DDTrace/Integrations/PDO/PDOIntegration.php:243
+      - { dd-name: db.charset, type: string, required: optional }     # source: src/DDTrace/Integrations/PDO/PDOIntegration.php:255
+
+  # mysqli calls.
+  mysqli.query:
+    extends: db.sql
+    tags:
+      - { dd-name: db.transaction_name, type: string, required: optional }  # begin_transaction/commit name; source: src/DDTrace/Integrations/Mysqli/MysqliIntegration.php:332
+
+  # Laravel Eloquent queries: the only place PHP writes its DB_STATEMENT constant, whose value is sql.query.
+  eloquent.query:
+    extends: db.sql
+    tags:
+      - { dd-name: sql.query, type: string, required: recommended }  # source: src/DDTrace/Integrations/Eloquent/EloquentIntegration.php:31, src/api/Tag.php:60
+
+  # phpredis and Predis commands.
+  php.redis:
+    extends: db.redis
+    tags:
+      - { dd-name: redis.raw_command,         type: string, required: recommended }  # source: src/DDTrace/Integrations/PHPRedis/PHPRedisIntegration.php:391
+      - { dd-name: redis.args_length,         type: string, required: optional }     # Predis; source: src/DDTrace/Integrations/Predis/PredisIntegration.php:76
+      - { dd-name: redis.pipeline_length,     type: string, required: optional }     # Predis; source: src/DDTrace/Integrations/Predis/PredisIntegration.php:119
+      - { dd-name: db.index,                  type: string, required: optional }     # phpredis select(); source: src/DDTrace/Integrations/PHPRedis/PHPRedisIntegration.php:117
+      - { dd-name: out.redis_db,              type: string, required: optional }     # Predis database parameter; source: src/DDTrace/Integrations/Predis/PredisIntegration.php:180
+      - { dd-name: _dd.cluster.name,          type: string, required: optional }     # peer.service source, NOT stripped; source: src/DDTrace/Integrations/PHPRedis/PHPRedisIntegration.php:33
+      - { dd-name: _dd.first.configured.host, type: string, required: optional }     # peer.service source, NOT stripped; source: src/DDTrace/Integrations/PHPRedis/PHPRedisIntegration.php:34
+
+  # mongodb (ext-mongodb) and the legacy mongo extension.
+  php.mongodb:
+    extends: db.mongo
+    tags:
+      - { dd-name: mongodb.db,              type: string, required: recommended }  # source: src/DDTrace/Integrations/MongoDB/MongoDBIntegration.php:602
+      - { dd-name: mongodb.collection,      type: string, required: recommended }  # source: src/DDTrace/Integrations/MongoDB/MongoDBIntegration.php:605
+      - { dd-name: mongodb.query,           type: string, required: optional }     # obfuscated; source: src/DDTrace/Integrations/MongoDB/MongoDBIntegration.php:614
+      - { dd-name: mongodb.insertsCount,    type: string, required: optional }     # source: src/DDTrace/Integrations/MongoDB/MongoDBIntegration.php:426
+      - { dd-name: mongodb.server,          type: string, required: optional }     # legacy mongo; source: src/DDTrace/Integrations/Mongo/MongoIntegration.php:34
+      - { dd-name: mongodb.read_preference, type: string, required: optional }     # legacy mongo; source: src/DDTrace/Integrations/Mongo/MongoIntegration.php:65
+      - { dd-name: mongodb.bson.id,         type: string, required: optional }     # legacy mongo; source: src/DDTrace/Integrations/Mongo/MongoIntegration.php:98
+      - { dd-name: mongodb.timeout,         type: string, required: optional }     # legacy mongo; source: src/api/Tag.php:91
+      - { dd-name: mongodb.profiling_level, type: string, required: optional }     # legacy mongo; source: src/api/Tag.php:88
+
+  # Memcached / Memcache commands.
+  php.memcached:
+    extends: db.client
+    tags:
+      - { dd-name: memcached.query,      type: string, required: recommended }  # source: src/DDTrace/Integrations/Memcached/MemcachedIntegration.php:80
+      - { dd-name: memcached.server_key, type: string, required: optional }     # source: src/DDTrace/Integrations/Memcached/MemcachedIntegration.php:89
+      - { dd-name: memcached.cas_token,  type: string, required: optional }     # source: src/DDTrace/Integrations/Memcached/MemcachedIntegration.php:79
+      - { dd-name: memcache.query,       type: string, required: recommended }  # ext-memcache; source: src/DDTrace/Integrations/Memcache/MemcacheIntegration.php:77
+
+  # Elasticsearch PHP client v1 calls: method and URI under elasticsearch.*, not http.*.
+  php.elasticsearch:
+    extends: db.client
+    tags:
+      - { dd-name: elasticsearch.method, type: string, required: recommended }  # source: src/DDTrace/Integrations/ElasticSearch/V1/ElasticSearchIntegration.php:108
+      - { dd-name: elasticsearch.url,    type: string, required: recommended }  # source: src/DDTrace/Integrations/ElasticSearch/V1/ElasticSearchIntegration.php:107
+      - { dd-name: elasticsearch.params, type: string, required: optional }     # JSON; source: src/DDTrace/Integrations/ElasticSearch/V1/ElasticSearchIntegration.php:110
+      - { dd-name: elasticsearch.body,   type: string, required: optional }     # JSON; source: src/DDTrace/Integrations/ElasticSearch/V1/ElasticSearchIntegration.php:113
+
+  # Laravel queue jobs: every span is span.kind client, including job processing.
+  # source: src/DDTrace/Integrations/LaravelQueue/LaravelQueueIntegration.php:301
+  laravel.queue:
+    extends: messaging.client
+    tags:
+      - { dd-name: messaging.laravel.name,       type: string, required: recommended }  # source: src/DDTrace/Integrations/LaravelQueue/LaravelQueueIntegration.php:320
+      - { dd-name: messaging.laravel.connection, type: string, required: recommended }  # source: src/DDTrace/Integrations/LaravelQueue/LaravelQueueIntegration.php:321
+      - { dd-name: messaging.laravel.attempts,   type: string, required: optional }     # source: src/DDTrace/Integrations/LaravelQueue/LaravelQueueIntegration.php:345
+      - { dd-name: messaging.laravel.max_tries,  type: string, required: optional }     # source: src/DDTrace/Integrations/LaravelQueue/LaravelQueueIntegration.php:347
+      - { dd-name: messaging.laravel.timeout,    type: string, required: optional }     # source: src/DDTrace/Integrations/LaravelQueue/LaravelQueueIntegration.php:348
+      - { dd-name: messaging.laravel.batch_id,   type: string, required: optional }     # source: src/DDTrace/Integrations/LaravelQueue/LaravelQueueIntegration.php:174
+
+  # Process execution (exec, system, passthru, shell_exec, popen, proc_open), type system.
+  command_execution:
+    extends: internal
+    tags:
+      - { dd-name: cmd.exec,      type: string,  required: conditional }  # argv form (JSON array); source: src/DDTrace/Integrations/Exec/ExecIntegration.php:342
+      - { dd-name: cmd.shell,     type: string,  required: conditional }  # shell form; source: src/DDTrace/Integrations/Exec/ExecIntegration.php:308
+      - { dd-name: cmd.truncated, type: boolean, required: optional }     # source: src/DDTrace/Integrations/Exec/ExecIntegration.php:312
+      - { dd-name: cmd.exit_code, type: string,  required: recommended }  # meta, not a metric; source: src/DDTrace/Integrations/Exec/ExecIntegration.php:161, tracer/integrations/exec_integration.c:301
+
+mixins:
+  # php_entrypoint — measurements and host the extension adds to the entrypoint root span only.
+  php_entrypoint:
+    applies: [ php.web.request, php.cli.command ]
+    tags:
+      - { dd-name: php.compilation.total_time_ms,    type: double, required: optional }  # DD_TRACE_MEASURE_COMPILE_TIME; source: tracer/serializer.c:1924
+      - { dd-name: php.memory.peak_usage_bytes,      type: long,   required: optional }  # DD_TRACE_MEASURE_PEAK_MEMORY_USAGE; source: tracer/serializer.c:1927
+      - { dd-name: php.memory.peak_real_usage_bytes, type: long,   required: optional }  # source: tracer/serializer.c:1928
+      - { dd-name: _dd.hostname,                     type: string, required: optional }  # DD_TRACE_REPORT_HOSTNAME; source: tracer/serializer.c:842
+
+  # php_local_root — sampling and chunk bookkeeping PHP writes on every local root span (custom roots
+  # included), and the stats-computation markers. Not modelled as trace_level because the overlay format
+  # has no such section; each is root-span-only unless noted.
+  php_local_root:
+    applies: all
+    tags:
+      - { dd-name: _dd.p.dm,                         type: string, required: conditional }  # source: tracer/priority_sampling/priority_sampling.c:61
+      - { dd-name: _dd.p.tid,                        type: string, required: conditional }  # 128-bit high word; source: tracer/serializer.c:1856
+      - { dd-name: _dd.p.ksr,                        type: string, required: optional }     # source: tracer/priority_sampling/priority_sampling.c:93
+      - { dd-name: _dd.p.usr.id,                     type: string, required: optional }     # set_user(propagate); source: tracer/functions.c:951
+      - { dd-name: usr.id,                           type: string, required: optional }     # set_user; source: tracer/functions.c:945
+      - { dd-name: _dd.rule_psr,                     type: double, required: optional }     # source: tracer/priority_sampling/priority_sampling.c:369
+      - { dd-name: _dd.limit_psr,                    type: double, required: optional }     # source: tracer/priority_sampling/priority_sampling.c:390
+      - { dd-name: _dd.propagation_error,            type: string, required: optional }     # source: tracer/tracer_tag_propagation/tracer_tag_propagation.c:30
+      - { dd-name: _dd.top_level,                    type: int,    required: optional }     # any span, stats computation on; source: tracer/serializer.c:1918
+      - { dd-name: _dd.span_sampling.mechanism,      type: int,    required: optional }     # any span; source: tracer/serializer.c:1718
+      - { dd-name: _dd.span_sampling.rule_rate,      type: double, required: optional }     # any span; source: tracer/serializer.c:1719
+      - { dd-name: _dd.span_sampling.max_per_second, type: double, required: optional }     # any span; source: tracer/serializer.c:1721
+      - { dd-name: _dd.tags.process,                 type: string, required: optional }     # first span of each chunk; source: tracer/serializer.c:1660
+      - { dd-name: _dd.sdk.otlp_export,              type: string, required: required }     # "false", first span of each chunk; source: tracer/serializer.c:1629
+
+  # php_exception_replay — the exception-replay extras beside the shared error.debug_info_captured.
+  php_exception_replay:
+    applies: all
+    tags:
+      - { dd-name: _dd.debug.error.exception_hash, type: string, required: optional }  # source: tracer/exception_serialize.c:421
+      - { dd-name: _dd.debug.error.exception_id,   type: string, required: optional }  # source: tracer/exception_serialize.c:431
+
+  # php_http_client_peer — the remote host on HTTP client spans (curl, Guzzle, PSR-18, Ratchet,
+  # php.stream). PHP never sets peer.hostname; this is its first peer.service source.
+  # source: src/DDTrace/Integrations/HttpClientIntegrationHelper.php:9-12
+  php_http_client_peer:
+    applies: [ http.client ]
+    tags:
+      - { dd-name: network.destination.name, type: string, required: recommended }  # host (php.stream: host:port); source: src/DDTrace/Integrations/Curl/CurlIntegration.php:306, tracer/handlers_httpstreams.c:107
+
+  # php_db — database tags every PHP db integration uses in place of the shared names.
+  # source: src/DDTrace/Integrations/DatabaseIntegrationHelper.php:10-22 (peer.service sources)
+  php_db:
+    applies: [ db.client ]
+    tags:
+      - { dd-name: db.system,    type: string, required: required }     # set everywhere; db.type only by PDO/mysqli; source: src/DDTrace/Integrations/Mysqli/MysqliIntegration.php:402
+      - { dd-name: db.name,      type: string, required: recommended }  # "Deprecated, it should be db.instance"; source: src/DDTrace/Integrations/DatabaseIntegrationHelper.php:12
+      - { dd-name: out.host,     type: string, required: recommended }  # source: src/DDTrace/Integrations/PDO/PDOIntegration.php:258
+      - { dd-name: out.port,     type: string, required: optional }     # meta string; source: src/DDTrace/Integrations/PDO/PDOIntegration.php:261
+      - { dd-name: db.row_count, type: long,   required: optional }     # metric; source: src/DDTrace/Integrations/PDO/PDOIntegration.php:83
+
+  # php_messaging — the (pre-1.0 OTel) messaging.* tags PHP's messaging integrations share.
+  php_messaging:
+    applies: [ messaging.producer, messaging.consumer, messaging.client ]
+    tags:
+      - { dd-name: messaging.system,                     type: string, required: required }     # rabbitmq | kafka | laravel | symfony; source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:563
+      - { dd-name: messaging.operation,                  type: string, required: recommended }  # send | receive | process; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:371
+      - { dd-name: messaging.destination,                type: string, required: recommended }  # queue or topic; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:64
+      - { dd-name: messaging.destination_kind,           type: string, required: optional }     # always "queue"; source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:564
+      - { dd-name: messaging.message_id,                 type: string, required: optional }     # source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:579
+      - { dd-name: messaging.message_payload_size_bytes, type: long,   required: optional }     # meta in AMQP (:101), metric in Kafka (:117); source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:117
+
+  # php_amqp — php-amqplib spans (with the shared messaging types; PHP never sets amqp.*).
+  php_amqp:
+    applies: [ messaging.producer, messaging.consumer, messaging.client ]
+    tags:
+      - { dd-name: messaging.rabbitmq.exchange,      type: string, required: recommended }  # source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:104
+      - { dd-name: messaging.rabbitmq.routing_key,   type: string, required: recommended }  # source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:105
+      - { dd-name: messaging.rabbitmq.delivery_mode, type: string, required: optional }     # source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:576
+      - { dd-name: messaging.protocol,               type: string, required: recommended }  # "AMQP"; source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:565
+      - { dd-name: messaging.protocol_version,       type: string, required: recommended }  # source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:566
+      - { dd-name: messaging.conversation_id,        type: string, required: optional }     # correlation_id; source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:582
+      - { dd-name: messaging.consumer_id,            type: string, required: optional }     # consumer tag; source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:103
+
+  # php_kafka — php-rdkafka spans (the shared kafka mixin supplies messaging.kafka.bootstrap.servers).
+  php_kafka:
+    applies: [ messaging.producer, messaging.consumer ]
+    tags:
+      - { dd-name: messaging.kafka.client_id,      type: string,  required: optional }  # source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:31
+      - { dd-name: messaging.kafka.group_id,       type: string,  required: optional }  # source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:30
+      - { dd-name: messaging.kafka.message_key,    type: string,  required: optional }  # source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:119
+      - { dd-name: messaging.kafka.partition,      type: int,     required: optional }  # metric; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:116
+      - { dd-name: messaging.kafka.message_offset, type: long,    required: optional }  # metric; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:179
+      - { dd-name: messaging.kafka.tombstone,      type: boolean, required: optional }  # source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:186
+
+  # symfony_messenger — Symfony Messenger dispatch/handle spans. Stamps are the metric family
+  # messaging.symfony.stamps.<StampClass> (SymfonyMessengerIntegration.php:296).
+  symfony_messenger:
+    applies: [ messaging.producer, messaging.consumer ]
+    tags:
+      - { dd-name: messaging.symfony.bus,           type: string, required: optional }  # source: src/DDTrace/Integrations/SymfonyMessenger/SymfonyMessengerIntegration.php:282
+      - { dd-name: messaging.symfony.handler,       type: string, required: optional }  # source: src/DDTrace/Integrations/SymfonyMessenger/SymfonyMessengerIntegration.php:283
+      - { dd-name: messaging.symfony.message,       type: string, required: recommended }  # source: src/DDTrace/Integrations/SymfonyMessenger/SymfonyMessengerIntegration.php:284
+      - { dd-name: messaging.symfony.redelivered_at, type: string, required: optional }  # source: src/DDTrace/Integrations/SymfonyMessenger/SymfonyMessengerIntegration.php:285
+      - { dd-name: messaging.symfony.sender,        type: string, required: optional }  # source: src/DDTrace/Integrations/SymfonyMessenger/SymfonyMessengerIntegration.php:286
+      - { dd-name: messaging.symfony.delay,         type: string, required: optional }  # source: src/DDTrace/Integrations/SymfonyMessenger/SymfonyMessengerIntegration.php:294
+      - { dd-name: messaging.symfony.retry_count,   type: string, required: optional }  # source: src/DDTrace/Integrations/SymfonyMessenger/SymfonyMessengerIntegration.php:295
+
+  # websocket_handshake — Ratchet's HTTP upgrade, on both the client connector and the server request.
+  websocket_handshake:
+    applies: [ http.client, http.server ]
+    tags:
+      - { dd-name: http.upgraded, type: string, required: optional }  # "1"; source: src/DDTrace/Integrations/Ratchet/RatchetIntegration.php:95
+
+tags:
+  # Routed to span fields at serialization (ddtrace_precompute_span), then deleted from meta.
+  - { dd-name: service.name,   type: string }   # -> span service, then DD_SERVICE_MAPPING; source: tracer/span_stats.c:146, tracer/serializer.c:1692
+  - { dd-name: operation.name, type: string }   # -> span name, LOWERCASED; source: tracer/span_stats.c:167, tracer/serializer.c:1677
+  - { dd-name: resource.name,  type: string }   # -> resource; source: tracer/span_stats.c:182, tracer/serializer.c:1685
+  - { dd-name: span.type,      type: string }   # -> span type; source: tracer/span_stats.c:200, tracer/serializer.c:1701
+  - { dd-name: analytics.event, type: boolean } # -> metric _dd1.sr.eausr (Go ParseBool), then deleted; source: tracer/serializer.c:1704-1714
+  # Error control, read at serialization.
+  - { dd-name: error.ignored,  type: boolean }  # truthy => span not an error, no error.* from the exception; deleted from output; source: tracer/span_stats.c:266, tracer/serializer.c:1975
+  - { dd-name: track_error,    type: boolean }  # false on any ancestor => descendants' exception not tracked; emitted as "false"; source: tracer/serializer.c:1278, tracer/serializer.c:1846
+  # Sampling, read when the decision is made (by PRESENCE: any value, even false, keeps/drops); LEFT in meta.
+  - { dd-name: manual.keep,    type: boolean }  # source: tracer/priority_sampling/priority_sampling.c:163
+  - { dd-name: manual.drop,    type: boolean }  # source: tracer/priority_sampling/priority_sampling.c:171
+  - { dd-name: _dd.p.ts,       type: string }   # hex-encoded trace source; ASM bit lifts the APM-disabled priority cap; source: tracer/trace_source.c:47, tracer/trace_source.c:74, tracer/serializer.c:1893
+  # Stats / analytics, read from METRICS; left in place.
+  - { dd-name: _dd.measured,   type: boolean }  # metric; stats eligibility; source: tracer/span_stats.c:272
+  - { dd-name: _dd1.sr.eausr,  type: double }   # metric; legacy setTag routes it to metrics; source: src/DDTrace/Span.php:195, tracer/serializer.c:931
+  # Not declared (the shared otel-name of http.status_code): a NUMERIC http.response.status_code (or
+  # http.status_code) in metrics is moved to meta http.status_code at serialization (serializer.c:1388-1408).
+  # Not declared (pattern): an OTel attribute _dd.p.<k> becomes a propagated trace tag (OpenTelemetry/Span.php:311).
+
+intercepted:
+  - service           # SpanData::$service write: _dd.svc_src=m, clears version (tracer/functions.c:511-531, :591); meta "service" itself is NOT routed
+  - env               # deprecated meta override of the span field at serialization (tracer/span_stats.c:211); skipped from DD_TAGS (tracer/serializer.c:464)
+  - version           # same as env (tracer/span_stats.c:237); legacy setTag service.version also sets it (src/DDTrace/Span.php:190)
+  - span.kind         # C defaults it to server on web roots (tracer/serializer.c:659); drives stats peer tags (tracer/span_stats.c:275) and code origin (tracer/code_origins.c:93)
+  - peer.service      # at serialization: _dd.peer.service.source + DD_TRACE_PEER_SERVICE_MAPPING, or computed from peerServiceSources (tracer/serializer.c:1800-1823)
+  - _dd.svc_src       # inherited parent->child (tracer/serializer.c:754), read for process tags (:1641) and stats (tracer/span_stats.c)
+  - http.status_code  # entrypoint: overwritten from the SAPI status + error.type HttpError (tracer/serializer.c:1231-1245, :1428-1434); metric->meta remap (:1388); legacy setTag >=500 => error.type (src/DDTrace/Span.php:183)
+  - http.url          # legacy setTag sanitizes it (src/DDTrace/Span.php:179); C builds it on entrypoint roots (tracer/serializer.c:629)
+  - http.route        # present => no http.endpoint computed (tracer/endpoint_guessing.c:203)
+  - error.message     # PRESENCE => span error=1 (tracer/span_stats.c:283); legacy setTag also sets error (src/DDTrace/Span.php:148)
+  - error.type        # PRESENCE => span error=1 (tracer/span_stats.c:284)
+
+# legacy-names — for each semantic-core concept (the equivalence-class names in
+# semantic-core's equivalence classes, as computed in the sweep), the key dd-trace-php actually emits. This lets a
+# consumer that thinks in semantic-core concepts find PHP's spelling, which is often neither the shared
+# YAML's dd-name nor the OTel key. A nested map means the key depends on the span type. `null` means PHP
+# emits nothing for the concept. Only the shared categories are covered: base, http, db, messaging, rpc,
+# peer, errors. See the sweep's conflict notes, "Update (2026-11-06)", for the statuses behind these.
+# CAUTION: semantic-core's server.address and server.port classes mix inbound and outbound keys (no
+# span-kind `when`). PHP only emits the outbound side, so the mappings below are outbound only.
+legacy-names:
+  # --- base ---
+  span_kind: span.kind               # meta; unset on most internal spans and CLI roots. semantic-core's class holds the span TYPE (`type`), which is PHP's span field, not this; source: tracer/serializer.c:659
+  service_instance_id: runtime-id    # local root only; source: tracer/serializer.c:818
+  process_pid: process_id            # metric, local root only; source: tracer/serializer.c:942
+  host_name: null                    # PHP never emits `host`; the closest is _dd.hostname (DD_TRACE_REPORT_HOSTNAME); source: tracer/serializer.c:842
+  vcs_ref_head_revision: _dd.git.commit.sha        # _dd.-prefixed, not git.commit.sha; source: tracer/serializer.c:1789
+  vcs_repository_url_full: _dd.git.repository_url  # source: tracer/serializer.c:1794
+
+  # --- http ---
+  http.request.method: http.method
+  http.response.status_code: http.status_code      # meta string; a numeric OTel value is moved from metrics; source: tracer/serializer.c:1388-1408
+  url.full: http.url                 # server: keeps the obfuscated query; source: tracer/handlers_httpstreams.c:82
+  aspnet_route: http.route           # PHP never emits laravel.route / symfony.route (it emits *.route.name, a route NAME). Laravel has no leading "/", WordPress is a regex; source: src/DDTrace/Integrations/Laravel/LaravelIntegration.php:142
+  http.request.header: http.request.headers   # family http.request.headers.<h>; source: tracer/serializer.c:331
+  http.response.header: http.response.headers # family http.response.headers.<h>; source: tracer/serializer.c:354
+
+  # --- peer (outbound) ---
+  server.address:
+    http.client: network.destination.name  # registry canonical; source: src/DDTrace/Integrations/Curl/CurlIntegration.php:306, tracer/handlers_httpstreams.c:107
+    db.client: out.host                    # DB and cache (PDO, mysqli, SQLSRV, Mongo, phpredis, Predis, Memcache(d)); source: src/DDTrace/Integrations/PDO/PDOIntegration.php:258
+    http.server: null                      # PHP sets no http.hostname; the host is only inside http.url
+  server.port:
+    http.client: null                      # curl writes network.destination.port, which semantic-core puts in network.peer.port (below)
+    db.client: out.port                    # meta string; source: src/DDTrace/Integrations/PDO/PDOIntegration.php:261
+  network.peer.address:
+    http.client: network.destination.ip    # curl only; source: src/DDTrace/Integrations/Curl/CurlIntegration.php:335
+  network.peer.port:
+    http.client: network.destination.port  # curl only, meta string (registry: int); source: src/DDTrace/Integrations/Curl/CurlIntegration.php:336
+  # Not a class: curl's network.client.ip/port hold its LOCAL address (CurlIntegration.php:332-333). Do not map it to network.peer.address.
+
+  # --- db ---
+  db_system: db.system               # set by every DB integration; db.type only by PDO/mysqli. Values match semantic-core's `when` gates (mongodb, postgresql, mssql, ...), except other_sql/db2/firebird/informix
+  db_instance:
+    default: db.name                 # PDO, mysqli; source: src/DDTrace/Integrations/PDO/PDOIntegration.php:252
+    sqlsrv: db.instance              # SQLSRV and Google Spanner use the shared name; source: src/DDTrace/Integrations/SQLSRV/SQLSRVIntegration.php:147
+    mongodb: mongodb.db              # source: src/DDTrace/Integrations/MongoDB/MongoDBIntegration.php:602
+  db_statement:
+    eloquent: sql.query              # Tag::DB_STATEMENT; db.system=other_sql, so semantic-core's gated map does not apply; source: src/DDTrace/Integrations/Eloquent/EloquentIntegration.php:31
+    pdo/mysqli/sqlsrv: null          # the SQL goes into the resource only; source: src/DDTrace/Integrations/PDO/PDOIntegration.php:73
+    mongodb: mongodb.query           # source: src/DDTrace/Integrations/MongoDB/MongoDBIntegration.php:614
+    redis: redis.raw_command         # phpredis and Predis; source: src/DDTrace/Integrations/Predis/PredisIntegration.php:79
+    memcached: memcached.query       # source: src/DDTrace/Integrations/Memcached/MemcachedIntegration.php:80
+    memcache: memcache.query         # NOT in semantic-core's class; source: src/DDTrace/Integrations/Memcache/MemcacheIntegration.php:99
+  db_operation_name: null            # PHP sets no db.operation; the command is in the resource / span name
+  db_collection_name: null           # no db.sql.table. Mongo writes mongodb.collection, which is in no class
+  db_response_returned_rows: db.row_count  # metric; source: src/DDTrace/Integrations/PDO/PDOIntegration.php:83
+
+  # --- messaging ---
+  # semantic-core has no messaging classes. PHP's keys are in the php_messaging/php_amqp/php_kafka mixins
+  # above. The registry rules against messaging.destination (-> messaging.destination.name) and the
+  # messaging.kafka.* names (-> kafka.partition/offset/tombstone/group).
+
+  # --- rpc ---
+  # PHP has no RPC/gRPC integration, so it emits none of rpc.method, rpc.response.status_code,
+  # rpc_framework, rpc.*.metadata. Stats READ grpc.code / grpc.status.code / rpc.grpc.status_code /
+  # rpc.grpc.status.code from manual or OTel spans; source: tracer/span_stats.c:25-36.
+  rpc.method: null
+  rpc.response.status_code: null
+  rpc_framework: null
+
+  # --- errors ---
+  # semantic-core has no error class. PHP emits error.message (registry canonical: error.msg; PHP is a
+  # listed exception), error.type and error.stack. Presence of error.message/error.type sets the error
+  # flag; source: tracer/span_stats.c:279-287.

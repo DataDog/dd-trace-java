@@ -1,0 +1,525 @@
+# Tag conventions overlay for dd-trace-ruby, DRAFT. The build doesn't read this file.
+# ---------------------------------------------------------------------------
+# Drafted from a sweep of the tracer's source on 2026-11-06, the same way tag-conventions-java.yaml
+# describes dd-trace-java. It shows what this tracer would need from the shared tag-conventions.yaml.
+# Only tag-conventions.yaml and tag-conventions-java.yaml are inputs to the generator
+# (internal-api/build.gradle.kts), so this file is reference material and isn't validated yet.
+# Known gaps before it could be validated:
+#   - legacy-names is keyed by semantic-core class names, not yet by registry concept ids;
+#   - the tracer's own span types and routed keys reflect one reading of its source and need review
+#     by that tracer's team.
+# The comparison and conflict notes it came from are not in this repository.
+# ---------------------------------------------------------------------------
+
+# Tracer overlay for tag-conventions.yaml — dd-trace-rb's own span types and set-path routing.
+# ---------------------------------------------------------------------------
+# tag-conventions.yaml is language-agnostic. What only this tracer has lives here: span types for Ruby
+# libraries (Rack, Rails/ActionPack/ActionView/ActiveRecord/ActiveSupport, Sinatra, Grape, pg, mysql2,
+# trilogy, Sequel, redis, mongo, grpc, ruby-kafka/Karafka/WaterDrop/Racecar, Sneakers, Sidekiq, aws-sdk),
+# Ruby's cross-cutting tags, and which keys Span#set_tag routes or coerces instead of storing verbatim.
+#
+# Derived from a read of dd-trace-rb at commit 7feafb8 (2026-11-06). Paths below are relative to
+# lib/datadog/ in the dd-trace-rb repository unless they start with spec/.
+#
+# span_types  — span types only this tracer has, each extending a shared one with tags only this
+#               tracer sets (Rack's request extends http.server). Their tags get slots like any other.
+# mixins      — this tracer's cross-cutting tags, pushed onto span types with `applies`.
+# tags        — keys that exist only to be routed or coerced, so the conventions do not declare them. In
+#               Ruby the routing lives in Metadata::Analytics#set_tag (prepended, tracing/metadata/analytics.rb)
+#               and the coercion in Metadata::Tagging#set_tag (ENSURE_AGENT_TAGS, tracing/metadata/tagging.rb).
+#               There is no `switch key` beyond that: Ruby's set_tag routes only two keys. A second group
+#               is routed by the OpenTelemetry SDK bridge only (opentelemetry/sdk/trace/span.rb), never by
+#               Span#set_tag; those are marked. Same declaration syntax as tag-conventions.yaml; refs are
+#               not allowed.
+# intercepted — tags declared in tag-conventions.yaml that Ruby also special-cases: coerced to a meta
+#               string on set, removed from a span's initial tags, or rewritten at span finish.
+#
+# Ruby-wide notes that apply to every entry (see the sweep's conflict notes):
+#   - Ruby has no typed setters. set_tag(key, value) stores any Numeric within +/-2^53 as a float metric,
+#     everything else (true/false, Symbols, Hashes, Arrays, nil) as a meta string via #to_s
+#     (tracing/metadata/tagging.rb:36-56, core/utils.rb:49-69). nil is stored as "" and a Hash as its
+#     #inspect form. `type` below is what instrumentation passes.
+#   - Almost every integration span also carries `operation` (a per-integration verb, e.g. "request",
+#     "query", "command"; 90 call sites) — the ruby_core mixin declares it once.
+#   - Keys the shared conventions spell differently (db.system vs db.type, out.host / network.destination.name
+#     vs peer.hostname, kafka.partition vs partition, messaging.destination vs messaging.destination.name)
+#     are declared here under Ruby's spelling because that is what Ruby emits; the sweep's conflict notes proposes
+#     the resolution.
+# ---------------------------------------------------------------------------
+
+span_types:
+  # Rack request spans ("rack.request"): the inbound HTTP root span, Ruby's servlet.request.
+  # http.url is path + query with values stripped, no scheme/host (rack/middlewares.rb:157-169); the
+  # scheme://host:port goes to http.base_url instead. http.hostname / http.query.string are never set.
+  rack.request:
+    extends: http.server
+    tags:
+      # source: tracing/metadata/ext.rb:114, tracing/contrib/rack/middlewares.rb:171-184
+      - { dd-name: http.base_url, type: string, required: recommended }  # scheme://host[:port]
+      # source: tracing/contrib/rack/ext.rb:53, tracing/contrib/rack/trace_proxy_middleware.rb (inferred proxy spans)
+      - { dd-name: _dd.inferred_span, type: int, required: optional }
+
+  # ActionPack controller spans ("rails.action_controller", span.kind unset, type web).
+  rails.action_controller:
+    extends: web.handler
+    tags:
+      # source: tracing/contrib/action_pack/ext.rb:17-18, action_pack/action_controller/instrumentation.rb:68-69
+      - { dd-name: rails.route.action,     type: string, required: recommended }
+      - { dd-name: rails.route.controller, type: string, required: recommended }
+      # source: tracing/contrib/action_pack/ext.rb:19-20, action_pack/action_controller/instrumentation.rb:71-74
+      - { dd-name: rails.view.runtime,     type: double, required: optional }  # ms, from the Rails payload
+      - { dd-name: rails.db.runtime,       type: double, required: optional }
+
+  # ActionView template and partial rendering (type "template").
+  rails.render:
+    extends: view.render
+    tags:
+      # source: tracing/contrib/action_view/ext.rb:20, action_view/events/render_template.rb:40
+      - { dd-name: rails.template_name, type: string, required: recommended }
+      # source: tracing/contrib/action_view/ext.rb:17, action_view/events/render_template.rb:44
+      - { dd-name: rails.layout,        type: string, required: optional }
+
+  # ActiveRecord SQL notifications ("<vendor>.query"). No db.system, peer.hostname or peer.service:
+  # the vendor goes to active_record.db.vendor (normalized: "postgres", "sqlite", "mysql2", ...).
+  active_record.sql:
+    extends: db.sql
+    tags:
+      # source: tracing/contrib/active_record/ext.rb:23, active_record/events/sql.rb:61
+      - { dd-name: active_record.db.vendor, type: string,  required: recommended }
+      # source: tracing/contrib/active_record/ext.rb:22, active_record/events/sql.rb:63 (same value as db.instance)
+      - { dd-name: active_record.db.name,   type: string,  required: optional }
+      # source: tracing/contrib/active_record/ext.rb:21, active_record/events/sql.rb:64 (meta "true")
+      - { dd-name: active_record.db.cached, type: boolean, required: optional }
+
+  # ActiveRecord model instantiation (type "custom", span.kind unset).
+  active_record.instantiation:
+    extends: internal
+    tags:
+      # source: tracing/contrib/active_record/ext.rb:24-25, active_record/events/instantiation.rb:47-48
+      - { dd-name: active_record.instantiation.class_name,   type: string, required: recommended }
+      - { dd-name: active_record.instantiation.record_count, type: int,    required: recommended }
+
+  # ActiveSupport cache operations ("rails.cache", type "cache", span.kind unset).
+  rails.cache:
+    extends: internal
+    tags:
+      # source: tracing/contrib/active_support/ext.rb:23-25, active_support/cache/instrumentation.rb:56,86,90
+      - { dd-name: rails.cache.backend, type: string, required: recommended }
+      - { dd-name: rails.cache.key,     type: string, required: optional }
+      - { dd-name: rails.cache.keys,    type: string, required: optional }  # multi-key ops
+
+  # Sinatra request and route spans (type web, span.kind unset), nested under rack.request.
+  sinatra.request:
+    extends: web.handler
+    tags:
+      # source: tracing/contrib/sinatra/ext.rb:19, sinatra/tracer.rb:61
+      - { dd-name: sinatra.app.name,    type: string, required: optional }
+      # source: tracing/contrib/sinatra/ext.rb:24, sinatra/tracer.rb:62, sinatra/tracer_middleware.rb:52
+      - { dd-name: sinatra.route.path,  type: string, required: recommended }
+      # source: tracing/contrib/sinatra/ext.rb:25, sinatra/tracer.rb:65
+      - { dd-name: sinatra.script_name, type: string, required: optional }
+
+  sinatra.render_template:
+    extends: view.render
+    tags:
+      # source: tracing/contrib/sinatra/ext.rb:26-27, sinatra/tracer.rb:33,37
+      - { dd-name: sinatra.template_engine, type: string, required: optional }
+      - { dd-name: sinatra.template_name,   type: string, required: optional }
+
+  # Grape endpoint spans (type web). Also writes http.method/http.url/http.status_code (endpoint.rb:123-155).
+  grape.endpoint:
+    extends: web.handler
+    tags:
+      # source: tracing/contrib/grape/ext.rb:23-25, grape/endpoint.rb:119-121
+      - { dd-name: grape.route.endpoint, type: string, required: optional }
+      - { dd-name: grape.route.path,     type: string, required: recommended }
+      - { dd-name: grape.route.method,   type: string, required: recommended }
+      # source: tracing/contrib/grape/ext.rb:19, grape/endpoint.rb:234 (filter spans)
+      - { dd-name: grape.filter.type,    type: string, required: optional }
+
+  # pg (ruby-pg) queries. Writes the host three times (peer.hostname, out.host, network.destination.name)
+  # and db.row_count (PG::Result#ntuples). Resource = SQL, or the prepared statement NAME for exec_prepared.
+  pg.query:
+    extends: db.sql
+    tags:
+      # source: tracing/contrib/pg/ext.rb:26, pg/instrumentation.rb:155 (same value as db.instance)
+      - { dd-name: pg.db.name, type: string, required: optional }
+
+  # mysql2 and trilogy queries (db.system "mysql").
+  mysql.query:
+    extends: db.sql
+    tags:
+      # source: tracing/contrib/mysql2/ext.rb:19, mysql2/instrumentation.rb:93
+      - { dd-name: mysql2.db.name,  type: string, required: optional }
+      # source: tracing/contrib/trilogy/ext.rb:18, trilogy/instrumentation.rb:49
+      - { dd-name: trilogy.db.name, type: string, required: optional }
+
+  # Sequel queries. db.system is the NORMALIZED vendor ("postgres", "sqlite"), not pg's "postgresql".
+  sequel.query:
+    extends: db.sql
+    tags:
+      # source: tracing/contrib/sequel/ext.rb:17, sequel/database.rb:36, sequel/dataset.rb:53
+      - { dd-name: sequel.db.vendor,     type: string, required: recommended }
+      # source: tracing/contrib/sequel/ext.rb:21, sequel/utils.rb:78
+      - { dd-name: sequel.db.name,       type: string, required: optional }
+      # source: tracing/contrib/sequel/ext.rb:18, sequel/dataset.rb:54
+      - { dd-name: sequel.prepared.name, type: string, required: optional }
+
+  # redis-rb commands and pipelines (type redis). db.system "redis".
+  redis.command:
+    extends: db.redis
+    tags:
+      # source: tracing/contrib/redis/ext.rb:20, redis/tags.rb:40 -- the DB index as an int metric
+      - { dd-name: out.redis_db,            type: int,    required: recommended }
+      # source: tracing/contrib/redis/ext.rb:26, redis/tags.rb:39 -- the SAME index, as a STRING (client.db.to_s)
+      - { dd-name: db.redis.database_index, type: string, required: recommended }
+      # source: tracing/contrib/redis/ext.rb:21, redis/tags.rb:41 -- the raw command (also the resource)
+      - { dd-name: redis.raw_command,       type: string, required: recommended }
+      # source: tracing/contrib/redis/ext.rb:17, redis/trace_middleware.rb:51 (pipelines only)
+      - { dd-name: redis.pipeline_length,   type: int,    required: optional }
+
+  # mongo-ruby-driver commands ("mongo.cmd", type mongodb). db.system "mongodb"; no db.instance.
+  mongo.cmd:
+    extends: db.mongo
+    tags:
+      # source: tracing/contrib/mongodb/ext.rb:21, mongodb/subscribers.rb:60
+      - { dd-name: mongodb.db,            type: string, required: recommended }
+      # source: tracing/contrib/mongodb/ext.rb:20,33, mongodb/subscribers.rb:61-62 (both keys, same value)
+      - { dd-name: mongodb.collection,    type: string, required: recommended }
+      - { dd-name: db.mongodb.collection, type: string, required: recommended }
+      # source: tracing/contrib/mongodb/ext.rb:22, mongodb/subscribers.rb:63
+      - { dd-name: mongodb.operation,     type: string, required: recommended }
+      # source: tracing/contrib/mongodb/ext.rb:23, mongodb/subscribers.rb:64 -- quantized query, also the resource
+      - { dd-name: mongodb.query,         type: string, required: recommended }
+      # source: tracing/contrib/mongodb/ext.rb:24, mongodb/subscribers.rb:99 -- reply "n"
+      - { dd-name: mongodb.rows,          type: int,    required: optional }
+
+  # Dalli (memcached) commands (type memcached). db.system "memcached".
+  dalli.command:
+    extends: db.client
+    tags:
+      # source: tracing/contrib/dalli/ext.rb:28, dalli/instrumentation.rb:53
+      - { dd-name: memcached.command, type: string, required: optional }
+
+  # grpc gem client calls ("grpc.client", type http). Sets peer.hostname from the call's peer string
+  # (client.rb:71-72); no out.host. How gRPC metadata is tagged is not modelled here.
+  grpc.client:
+    extends: rpc.client
+    tags:
+      # source: tracing/contrib/ext.rb:47, grpc/datadog_interceptor/client.rb:68
+      - { dd-name: rpc.grpc.full_method, type: string, required: recommended }  # "/pkg.Service/Method"
+      # source: tracing/contrib/grpc/ext.rb:20, grpc/datadog_interceptor/client.rb:74-75 (ISO8601 ms)
+      - { dd-name: grpc.client.deadline, type: string, required: optional }
+
+  # grpc gem server calls ("grpc.service", type web). rpc.service = the Ruby implementation class,
+  # rpc.method = the snake_case Ruby method (server.rb:75-76) -- not the protobuf names.
+  grpc.service:
+    extends: rpc.server
+    tags:
+      - { ref: rpc.grpc.full_method }
+      # gRPC metadata: not modelled here.
+
+  # ruby-kafka consumer spans (process_message / process_batch, span.kind consumer).
+  # Producer spans (deliver_messages / send_messages) carry counts only, no topic.
+  ruby_kafka.consumer:
+    extends: messaging.consumer
+    tags:
+      # source: tracing/contrib/kafka/ext.rb:27, kafka/events/consumer/process_batch.rb:29
+      - { dd-name: kafka.highwater_mark_offset, type: long, required: optional }
+      # source: tracing/contrib/kafka/ext.rb:32, kafka/events/consumer/process_message.rb:29
+      - { dd-name: kafka.offset_lag,            type: long, required: optional }
+      # Name pattern, not modelled: kafka.topic_partitions.<topic> (consumer_group/heartbeat.rb:27).
+
+  ruby_kafka.producer:
+    extends: messaging.producer
+    tags:
+      # source: tracing/contrib/kafka/ext.rb:23, kafka/events/producer/deliver_messages.rb:27
+      - { dd-name: kafka.attempts,                type: int, required: optional }
+      # source: tracing/contrib/kafka/ext.rb:30, kafka/events/producer/deliver_messages.rb:30
+      - { dd-name: kafka.delivered_message_count, type: int, required: optional }
+      # source: tracing/contrib/kafka/ext.rb:36, kafka/events/produce_operation/send_messages.rb:28
+      - { dd-name: kafka.sent_message_count,      type: int, required: optional }
+
+  # Karafka message consumption ("karafka.consume") and worker jobs ("worker.process"). NB: these spans
+  # set no span.kind, component, service source or span type (patcher.rb:37, monitor.rb:20); they are
+  # modelled as consumer spans because that is what they are.
+  karafka.consume:
+    extends: messaging.consumer
+
+  # WaterDrop production ("karafka.produce"): same omissions as Karafka (waterdrop/producer.rb:18).
+  # kafka.partition is a comma-joined STRING of partitions here (producer.rb:44).
+  waterdrop.produce:
+    extends: messaging.producer
+    tags:
+      # source: tracing/contrib/waterdrop/ext.rb:13, waterdrop/producer.rb:39
+      - { dd-name: kafka.producer, type: string, required: optional }
+
+  # Racecar consumer spans (message / batch, span.kind consumer).
+  racecar.consume:
+    extends: messaging.consumer
+    tags:
+      # source: tracing/contrib/racecar/ext.rb:19, racecar/event.rb:56 (batches)
+      - { dd-name: kafka.first_offset, type: long, required: optional }
+
+  # Sidekiq client push ("sidekiq.push", span.kind producer). messaging.system = "sidekiq".
+  sidekiq.push:
+    extends: messaging.producer
+    tags:
+      # source: tracing/contrib/sidekiq/ext.rb:27-28,31, sidekiq/client_tracer.rb:51-53
+      - { dd-name: sidekiq.job.id,      type: string, required: recommended }
+      - { dd-name: sidekiq.job.queue,   type: string, required: recommended }
+      - { dd-name: sidekiq.job.wrapper, type: string, required: optional }  # ActiveJob-wrapped jobs
+
+  # Sidekiq job execution ("sidekiq.job", span.kind consumer, type worker).
+  sidekiq.job:
+    extends: messaging.consumer
+    tags:
+      - { ref: sidekiq.job.id }
+      - { ref: sidekiq.job.queue }
+      - { ref: sidekiq.job.wrapper }
+      # source: tracing/contrib/sidekiq/ext.rb:29-30, sidekiq/server_tracer.rb:61-62 (nil retry_count -> "")
+      - { dd-name: sidekiq.job.retry,       type: string, required: optional }  # true/false/int, as Sidekiq has it
+      - { dd-name: sidekiq.job.retry_count, type: int,    required: optional }
+      # source: tracing/contrib/sidekiq/ext.rb:26, sidekiq/server_tracer.rb:68 (ms since enqueued_at)
+      - { dd-name: sidekiq.job.delay,       type: double, required: recommended }
+      # source: tracing/contrib/sidekiq/ext.rb:32, sidekiq/server_tracer.rb:72 (quantized)
+      - { dd-name: sidekiq.job.args,        type: string, required: optional }
+
+  # Sneakers (RabbitMQ worker) job execution ("sneakers.job", span.kind consumer). No amqp.* tags.
+  sneakers.job:
+    extends: messaging.consumer
+    tags:
+      # source: tracing/contrib/sneakers/ext.rb:16, sneakers/tracer.rb:40
+      - { dd-name: sneakers.routing_key,           type: string, required: optional }
+      # source: tracing/contrib/sneakers/ext.rb:22, sneakers/tracer.rb:41 (same value as sneakers.routing_key)
+      - { dd-name: messaging.rabbitmq.routing_key, type: string, required: optional }
+      # source: tracing/contrib/sneakers/ext.rb:17, sneakers/tracer.rb:42
+      - { dd-name: sneakers.queue,                 type: string, required: recommended }
+      # source: tracing/contrib/sneakers/ext.rb:18, sneakers/tracer.rb:44 (only with tag_body)
+      - { dd-name: sneakers.body,                  type: string, required: optional }
+
+  # aws-sdk-ruby calls ("aws.command", type http). Per-service tags (queuename, topicname, ...) are the
+  # shared ones; these are Ruby's extras.
+  aws.ruby:
+    extends: aws.client
+    tags:
+      # source: tracing/contrib/aws/ext.rb:25-26, aws/instrumentation.rb:80-81 (same value twice)
+      - { dd-name: aws.region,       type: string, required: recommended }
+      - { dd-name: region,           type: string, required: recommended }
+      # source: tracing/contrib/aws/ext.rb:21, aws/instrumentation.rb:83 -- the AWS ENDPOINT host, under the bare key `host`
+      - { dd-name: host,             type: string, required: recommended }
+      # source: tracing/contrib/aws/ext.rb:24, aws/instrumentation.rb:82
+      - { dd-name: path,             type: string, required: optional }
+      # source: tracing/contrib/aws/ext.rb:28, aws/service/sqs.rb:18
+      - { dd-name: aws_account,      type: string, required: optional }
+      # source: tracing/contrib/aws/ext.rb:33-34 (eventbridge, states)
+      - { dd-name: rulename,         type: string, required: optional }
+      - { dd-name: statemachinename, type: string, required: optional }
+
+mixins:
+  # ruby_core — tags the Ruby tracer core writes on spans that the shared conventions do not declare.
+  ruby_core:
+    applies: all
+    tags:
+      # source: tracing/metadata/ext.rb:15 -- set by integrations on 90 call sites (the integration's verb)
+      - { dd-name: operation,              type: string, required: recommended }
+      # source: tracing/metadata/ext.rb:28, tracing/span.rb:104 (metric 1.0 on service-entry spans)
+      - { dd-name: _dd.top_level,          type: int,    required: conditional }
+      # source: tracing/metadata/ext.rb:182, tracing/transport/trace_formatter.rb:108-115 (root span, opt-in)
+      - { dd-name: _dd.hostname,           type: string, required: optional }
+      # source: tracing/metadata/ext.rb:93, trace_formatter.rb:202-206 (root span, 128-bit ids)
+      - { dd-name: _dd.p.tid,              type: string, required: conditional }
+      # source: core/environment/ext.rb:41, trace_formatter.rb:234-241 (first span of each chunk, opt-in)
+      - { dd-name: _dd.tags.process,       type: string, required: optional }
+      # source: tracing/metadata/ext.rb:37, trace_formatter.rb:246-248 (first span of each chunk, always "false")
+      - { dd-name: _dd.sdk.otlp_export,    type: string, required: recommended }
+      # source: trace_formatter.rb:73 (root span, full flushes only)
+      - { dd-name: _dd.tracing.transport,  type: string, required: optional }
+
+  # ruby_sampling — sampler bookkeeping the Ruby tracer writes on the root span (trace_formatter.rb:50-62).
+  ruby_sampling:
+    applies: all
+    tags:
+      # source: tracing/metadata/ext.rb:71, trace_formatter.rb:187-191
+      - { dd-name: _dd.p.dm,              type: string, required: conditional }
+      # source: tracing/metadata/ext.rb:84, trace_formatter.rb:117-125 (rate as a trimmed decimal string)
+      - { dd-name: _dd.p.ksr,             type: string, required: optional }
+      # source: tracing/metadata/ext.rb:195, trace_formatter.rb:160-167
+      - { dd-name: _dd.rule_psr,          type: double, required: optional }
+      # source: tracing/metadata/ext.rb:199, trace_formatter.rb:151-158
+      - { dd-name: _dd.limit_psr,         type: double, required: optional }
+      # source: tracing/metadata/ext.rb:201, trace_formatter.rb:178-185
+      - { dd-name: _sample_rate,          type: double, required: optional }
+      # source: tracing/metadata/ext.rb:77, trace_formatter.rb:193-200 (metric; Ruby's wire form of sampling.priority)
+      - { dd-name: _sampling_priority_v1, type: int,    required: conditional }
+
+  # legacy_target — the out.host / out.port spelling. out.host in 19 integrations (every HTTP client, every
+  # SQL driver, ActiveRecord, redis, mongo, dalli, elasticsearch, opensearch, presto); out.port in 17.
+  # out.port is an int metric everywhere except net/http, which writes a string (http/instrumentation.rb:84).
+  legacy_target:
+    span-kind: client
+    applies: [ http.client, db.client ]
+    tags:
+      # source: tracing/metadata/ext.rb:183, tracing/contrib/http/instrumentation.rb:83
+      - { dd-name: out.host, type: string, required: recommended }
+      # source: tracing/metadata/ext.rb:184, tracing/contrib/faraday/middleware.rb:77, http/instrumentation.rb:84
+      - { dd-name: out.port, type: int,    required: optional }
+
+  # network_destination — the newer spelling, emitted ONLY by pg and Sequel, alongside out.host and
+  # peer.hostname on the same span.
+  network_destination:
+    span-kind: client
+    applies: [ db.sql ]
+    tags:
+      # source: tracing/metadata/ext.rb:185, tracing/contrib/pg/instrumentation.rb:176, sequel/utils.rb:69
+      - { dd-name: network.destination.name, type: string, required: optional }
+      # source: tracing/metadata/ext.rb:186, tracing/contrib/pg/instrumentation.rb:177 (pg only)
+      - { dd-name: network.destination.port, type: int,    required: optional }
+
+  # ruby_db — Ruby's DB tags under the names Ruby emits.
+  ruby_db:
+    applies: [ db.client ]
+    tags:
+      # source: tracing/contrib/ext.rb:28 -- pg, mysql2, trilogy, sequel, redis, mongo, dalli, elasticsearch,
+      # opensearch, presto. NOT ActiveRecord (active_record.db.vendor instead).
+      - { dd-name: db.system,    type: string, required: required }
+      # source: tracing/contrib/ext.rb:30, tracing/contrib/pg/instrumentation.rb:184 (pg only: rows returned)
+      - { dd-name: db.row_count, type: long,   required: optional }
+
+  # ruby_rpc — RPC system and the legacy server-side method name.
+  ruby_rpc:
+    applies: [ rpc ]
+    tags:
+      # source: tracing/contrib/ext.rb:38, grpc/datadog_interceptor/client.rb:67, server.rb:74
+      - { dd-name: rpc.system, type: string, required: recommended }  # "grpc"
+      # source: tracing/contrib/ext.rb:40, grpc/datadog_interceptor/server.rb:76 -- server only, snake_case Ruby method
+      - { dd-name: rpc.method, type: string, required: optional }
+
+  # ruby_messaging — the messaging system, including job queues as "messaging systems".
+  # messaging.system values: kafka (ruby-kafka, racecar, karafka, waterdrop), rabbitmq (sneakers),
+  # amazonsqs (shoryuken), and the component name for sidekiq, resque, delayed_job and que -- including
+  # Sidekiq's internal heartbeat/redis_info/scheduled_poller/job_fetch/stop spans.
+  ruby_messaging:
+    applies: [ messaging ]
+    tags:
+      # source: tracing/contrib/ext.rb:52, sidekiq/server_tracer.rb:42, kafka/event.rb:35, sneakers/tracer.rb:26
+      - { dd-name: messaging.system,      type: string, required: recommended }
+      # source: tracing/contrib/ext.rb:53, karafka/patcher.rb:57, karafka/monitor.rb:48, waterdrop/producer.rb:43
+      # (Karafka and WaterDrop only; WaterDrop joins several topics with ",")
+      - { dd-name: messaging.destination, type: string, required: optional }
+
+  # ruby_kafka_tags — Ruby's kafka.* spellings (ruby-kafka, racecar, karafka, waterdrop). kafka.group is the
+  # shared tag already.
+  ruby_kafka_tags:
+    applies: [ messaging.producer, messaging.consumer ]
+    tags:
+      # source: tracing/contrib/kafka/ext.rb:37, kafka/events/consumer/process_message.rb:25, racecar/event.rb:52
+      - { dd-name: kafka.topic,         type: string, required: recommended }
+      # source: tracing/contrib/kafka/ext.rb:33, kafka/events/consumer/process_message.rb:27, karafka/monitor.rb:45
+      - { dd-name: kafka.partition,     type: int,    required: optional }
+      # source: tracing/contrib/kafka/ext.rb:31, kafka/events/consumer/process_message.rb:28, karafka/patcher.rb:56
+      - { dd-name: kafka.offset,        type: long,   required: optional }
+      # source: tracing/contrib/kafka/ext.rb:29, kafka/events/consumer/process_message.rb:26
+      - { dd-name: kafka.message_key,   type: string, required: optional }
+      # source: tracing/contrib/kafka/ext.rb:28, kafka/events/consumer/process_batch.rb:26, waterdrop/producer.rb:40
+      - { dd-name: kafka.message_count, type: int,    required: optional }
+      # source: tracing/contrib/kafka/ext.rb:25, kafka/event.rb:37
+      - { dd-name: kafka.client,        type: string, required: optional }
+      # source: tracing/contrib/karafka/ext.rb:14, racecar/ext.rb:18, karafka/monitor.rb:47, racecar/event.rb:53
+      - { dd-name: kafka.consumer,      type: string, required: optional }  # the consumer class name
+
+tags:
+  # source: tracing/metadata/ext.rb:53, tracing/metadata/analytics.rb:13-16 -- true sets _dd1.sr.eausr 1.0, anything
+  # else 0.0. Never stored.
+  - { dd-name: analytics.enabled, type: boolean }
+  # source: tracing/metadata/ext.rb:55, tracing/metadata/analytics.rb:17-18, tracing/analytics.rb:32-36 -- stored as a
+  # metric only if Numeric; a non-numeric value is silently dropped.
+  - { dd-name: _dd1.sr.eausr,     type: double }
+  # source: tracing/metadata/ext.rb:76, tracing/metadata/tagging.rb:20-25,41 -- not routed, but forced to a meta string
+  - { dd-name: _dd.origin,        type: string }
+  # Routed by the OpenTelemetry SDK bridge only (opentelemetry/sdk/trace/span.rb:158-176,
+  # opentelemetry/sdk/span_processor.rb:124-149). Span#set_tag stores these keys as plain tags.
+  - { dd-name: operation.name,    type: string }  # -> span name
+  - { dd-name: resource.name,     type: string }  # -> resource
+  - { dd-name: service.name,      type: string }  # -> service (removing it resets to the default service)
+  - { dd-name: span.type,         type: string }  # -> span type
+  - { dd-name: analytics.event,   type: string }  # "true" (case-insensitive) -> _dd1.sr.eausr 1, else 0
+  # NB: not routed anywhere in Ruby, so absent here though Java routes them: resource.name, span.type, error,
+  # manual.keep, manual.drop, asm.keep, sampling.priority, _dd.measured, service (Span#set_tag path).
+
+intercepted:
+  - http.status_code  # tracing/metadata/tagging.rb:23,41 -- forced to a meta string (ENSURE_AGENT_TAGS), any caller
+  - version           # tracing/metadata/tagging.rb:22,41 (forced to string); tracer.rb:545-547 dropped from a
+                      #   span's initial tags when the span's service is not the default service
+  - _dd.svc_src       # tracer.rb:438-444 -- at span finish: deleted when service == default, else defaults to "m"
+  - _dd.base_service  # tracer.rb:438-441 -- written at span finish when service != default (per span, not trace)
+  - http.route        # rack/middlewares.rb:229-249 -- staged on the TRACE by Rails/Sinatra/Grape, moved to the
+                      #   rack.request span by Rack (skipped on 404; See the sweep's conflict notes bug B4)
+  - language          # trace_segment.rb:178-180, trace_formatter.rb:127-134 -- trace-level meta read back into the
+                      #   segment's lang field, then written to the root span
+  - runtime-id        # trace_segment.rb:206-208, trace_formatter.rb:169-176 -- same round trip
+  - process_id        # trace_segment.rb:190-192, trace_formatter.rb:145-149 -- same round trip
+  - _dd.agent_psr     # trace_segment.rb:170-172, trace_formatter.rb:99-106 -- same round trip
+
+# legacy-names — the key dd-trace-rb actually emits for each semantic-core concept, keyed by the
+# equivalence-class name in semantic-core's equivalence classes, as computed in the sweep (computed from
+# semantic-core's transitive Maps relationships, non-temp model). Lets a consumer that speaks
+# semantic-core concepts find Ruby's wire key, and shows where Ruby diverges from a class's other members.
+# Shared categories only (base, http, db, messaging, rpc, peer, errors). A list means Ruby uses several
+# keys for one concept, depending on the integration (or several keys on the same span); the first is
+# the most common. Status per class: the sweep's conflict notes "Update (2026-11-06)".
+legacy-names:
+  # --- base ---
+  service_instance_id: runtime-id          # source: core/runtime/ext.rb:8, trace_formatter.rb:169-176 (root span)
+  process_pid: process_id                  # source: core/runtime/ext.rb:10, trace_formatter.rb:145-149 (root span, metric)
+  # span_kind: the class's Datadog member is the span *type* key `type`; Ruby's span type is a span field
+  # (SpanOperation#type=), and span.kind is a plain tag, which no class covers.
+  # host_name: Ruby never writes the infrastructure host under `host`; but aws-sdk spans write the AWS
+  # endpoint host under `host` (aws/instrumentation.rb:83), which this class would misread (U-host).
+
+  # --- http ---
+  http.request.method: http.method
+  http.response.status_code: http.status_code   # always a meta string (tagging.rb:23,41)
+  url.full: http.url                       # NOT a full URL: server = path + value-stripped query (rack/middlewares.rb:157-169),
+                                           # clients = path only (http/instrumentation.rb:76-79, faraday/middleware.rb:74)
+  aspnet_route: http.route                 # source: tracing/metadata/ext.rb:120 (the class is named after ASP.NET)
+  http.request.header: http.request.headers     # prefix: http.request.headers.<name>; source: tracing/metadata/ext.rb:163
+  http.response.header: http.response.headers   # prefix: http.response.headers.<name>; source: tracing/metadata/ext.rb:172
+
+  # --- db ---
+  db_system: [ db.system, active_record.db.vendor, sequel.db.vendor ]  # values differ: pg "postgresql", sequel/AR "postgres" (S3)
+  db_instance: [ db.instance, mongodb.db ]  # plus pg.db.name, mysql2.db.name, trilogy.db.name, sequel.db.name,
+                                            # active_record.db.name (same value, in no class)
+  db_operation_name: mongodb.operation      # mongo only; no SQL integration writes an operation
+  db_statement: [ mongodb.query, redis.raw_command ]  # SQL goes to the resource only; dalli's memcached.command is in no class
+  db_response_returned_rows: db.row_count   # pg only (PG::Result#ntuples); mongo's mongodb.rows is in no class
+  # db_collection_name: Ruby writes mongodb.collection AND db.mongodb.collection, neither in the class (only db.sql.table is)
+
+  # --- messaging ---
+  # The non-temp semantic-core model has no messaging classes. Ruby emits messaging.system (incl. job
+  # queues), messaging.destination (Karafka/WaterDrop), kafka.topic/partition/offset/group, and
+  # messaging.rabbitmq.routing_key (mixins ruby_messaging, ruby_kafka_tags; span type sneakers.job).
+
+  # --- rpc ---
+  rpc_framework: rpc.system                # source: tracing/contrib/ext.rb:38. SC calls rpc.system the OTel key
+  rpc.method: rpc.grpc.full_method         # source: grpc/datadog_interceptor/client.rb:68, server.rb:77.
+                                           # The server also writes rpc.method = the snake_case Ruby method (not this class;
+                                           # SC's deprecated dd.rpc.attribute.method cites exactly this)
+  rpc.response.status_code: rpc.grpc.status_code  # int metric; SC lists rpc.grpc.status_code as the OTel key of the class
+  # rpc.grpc.request.metadata / rpc.request.metadata: not emitted under a prefix; not modelled here.
+
+  # --- peer ---
+  # server.address / server.port: outbound only in Ruby (no inbound host is written except AppSec's http.host).
+  server.address: [ out.host, peer.hostname, network.destination.name ]  # usually all on one span; grpc writes only
+                                           # peer.hostname, from the call's peer string (likely an IP, or absent)
+  server.port: out.port                    # int metric, except net/http (string)
+  network.peer.port: network.destination.port   # pg only, int metric
+  # network.peer.address: Ruby never writes network.destination.ip or peer.ipv4/ipv6.
+  # Inbound: http.host is written only by AppSec on requests with security events (appsec/event.rb:74); it falls
+  # in server.address too (collapse).
+
+  # --- errors ---
+  # No error.message/error.msg class in the non-temp model. Ruby emits error.message, error.type and
+  # error.stack (tracing/metadata/ext.rb:99-101, tracing/metadata/errors.rb:24-27); apm-tag-registry rules
+  # error.msg canonical. error.type is a Ruby class name (often not an exception: Net::HTTPNotFound,
+  # Mongo::Monitoring::Event::CommandFailed).

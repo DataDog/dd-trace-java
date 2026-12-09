@@ -1,0 +1,301 @@
+# Tag conventions overlay for dd-trace-js, DRAFT. The build doesn't read this file.
+# ---------------------------------------------------------------------------
+# Drafted from a sweep of the tracer's source on 2026-11-06, the same way tag-conventions-java.yaml
+# describes dd-trace-java. It shows what this tracer would need from the shared tag-conventions.yaml.
+# Only tag-conventions.yaml and tag-conventions-java.yaml are inputs to the generator
+# (internal-api/build.gradle.kts), so this file is reference material and isn't validated yet.
+# Known gaps before it could be validated:
+#   - legacy-names is keyed by semantic-core class names, not yet by registry concept ids;
+#   - the tracer's own span types and routed keys reflect one reading of its source and need review
+#     by that tracer's team.
+# The comparison and conflict notes it came from are not in this repository.
+# ---------------------------------------------------------------------------
+
+# Tracer overlay for tag-conventions.yaml — dd-trace-js's own span types and routed keys.
+# Surveyed at dd-trace-js 314ed98605 (2026-11-06). `source:` paths are relative to the dd-trace-js root.
+# ---------------------------------------------------------------------------
+# tag-conventions.yaml is language-agnostic. What only this tracer has lives here: span types for
+# Node.js technologies, its cross-cutting tags, and which keys it routes to a span field or a sampling
+# directive instead of storing them.
+#
+# span_types  — span types only this tracer has, each extending a shared one with tags only this
+#               tracer sets (Next.js's request extends http.server). Their tags get slots like any other.
+# mixins      — this tracer's cross-cutting tags, pushed onto span types with `applies`. dd-trace-js names
+#               the remote end of outbound spans with its own keys (out.host, network.destination.port),
+#               so those live here, not in the shared peer mixins. See the sweep's conflict notes.
+# tags        — keys that exist only to be routed, so the conventions do not declare them. They get ids
+#               like any other tag but belong to no span type. Each is routed, so it is not listed again
+#               below. Same declaration syntax as tag-conventions.yaml; refs are not allowed.
+# intercepted — tags declared in tag-conventions.yaml that dd-trace-js also special-cases.
+#
+# WHERE NODE.JS ROUTES: dd-trace-js has no set-path interceptor. setTag/addTags write straight into the
+# span's tag object (packages/dd-trace/src/opentracing/span_context.js:95, opentracing/span.js:237). The
+# only set-time special case is the three sampling keys (opentracing/span.js:216, :238). Everything
+# that Java's TagInterceptor does on set, dd-trace-js does at serialization, in the switch in
+# span_format.js extractTags (packages/dd-trace/src/span_format.js:200). A routed key is still stored on
+# the span until then, so it is readable through getTag. Each entry says whether it is routed on set,
+# on start, at finish or at format time.
+#
+# SERVICE: dd-trace-js stores the service under the literal key `service.name` (ext/tags.js:5). That is
+# the shared `service` tag's every-direction otel-name, so the core resolves it to `service`, and it is
+# not declared again here.
+# ---------------------------------------------------------------------------
+
+span_types:
+  # Next.js requests: http.server spans from the Next.js integration, with the matched page. They set
+  # http.method and http.status_code but never http.url (see the sweep's conflict notes).
+  # source: packages/datadog-plugin-next/src/index.js:70
+  next.request:
+    extends: http.server
+    tags:
+      - { dd-name: next.page, type: string, required: recommended }  # source: packages/datadog-plugin-next/src/index.js:173
+
+  # Express, Fastify, Koa, Hapi, Restify and Router add no tags of their own. Their request spans are the
+  # shared http.server tags from plugins/util/web.js (web.setFramework renames the span and sets component).
+  # Their `<framework>.middleware` spans carry only component and resource.name.
+  # source: packages/dd-trace/src/plugins/util/web.js:85, packages/datadog-plugin-router/src/index.js:111
+
+  # API Gateway / proxy spans that dd-trace-js infers from x-dd-proxy headers, in front of the server span.
+  # source: packages/dd-trace/src/plugins/util/inferred_proxy.js:68
+  inferred.proxy:
+    extends: http.server
+    tags:
+      - { dd-name: _dd.inferred_span, type: int,    required: required }  # always 1; source: packages/dd-trace/src/plugins/util/inferred_proxy.js:104
+      - { dd-name: stage,             type: string, required: recommended }  # source: packages/dd-trace/src/plugins/util/inferred_proxy.js:75
+      - { dd-name: region,            type: string, required: optional }  # source: packages/dd-trace/src/plugins/util/inferred_proxy.js:76
+      - { dd-name: account_id,        type: string, required: optional }  # source: packages/dd-trace/src/plugins/util/inferred_proxy.js:79
+      - { dd-name: apiid,             type: string, required: optional }  # source: packages/dd-trace/src/plugins/util/inferred_proxy.js:80
+      - { dd-name: aws_user,          type: string, required: optional }  # source: packages/dd-trace/src/plugins/util/inferred_proxy.js:81
+
+  # GraphQL execute (and request) spans. span.kind is `server` at runtime even though the span is nested
+  # in the HTTP server span (see the sweep's conflict notes), so they are modelled on web.handler.
+  # Variables are tagged as graphql.variables.<name>, a name pattern the registry does not model.
+  # source: packages/datadog-plugin-graphql/src/execute.js:142
+  graphql.execute:
+    extends: web.handler
+    tags:
+      - { dd-name: graphql.operation.type, type: string, required: recommended }  # source: packages/datadog-plugin-graphql/src/execute.js:291
+      - { dd-name: graphql.operation.name, type: string, required: optional }  # source: packages/datadog-plugin-graphql/src/execute.js:292
+      - { dd-name: graphql.source,         type: string, required: optional }  # when source tagging is on; source: packages/datadog-plugin-graphql/src/execute.js:293
+
+  # GraphQL field resolvers (span.kind unset).
+  graphql.resolve:
+    extends: web.handler
+    tags:
+      - { dd-name: graphql.field.coordinates, type: string, required: recommended }  # source: packages/datadog-plugin-graphql/src/execute.js:423
+      - { dd-name: graphql.field.name,        type: string, required: recommended }  # source: packages/datadog-plugin-graphql/src/execute.js:424
+      - { dd-name: graphql.field.path,        type: string, required: optional }  # source: packages/datadog-plugin-graphql/src/execute.js:425
+      - { dd-name: graphql.field.type,        type: string, required: optional }  # source: packages/datadog-plugin-graphql/src/execute.js:426
+      - { ref: graphql.source }  # source: packages/datadog-plugin-graphql/src/execute.js:427
+
+  # PostgreSQL (pg): the backend process id, streams, and the pool wait.
+  pg.query:
+    extends: db.sql
+    tags:
+      - { dd-name: db.pid,               type: int,    required: optional }  # source: packages/datadog-plugin-pg/src/index.js:80
+      - { dd-name: db.stream,            type: int,    required: optional }  # always 1 when present; source: packages/datadog-plugin-pg/src/index.js:89
+      - { dd-name: db.pool.wait_time_ms, type: double, required: optional }  # source: packages/datadog-plugin-pg/src/index.js:93
+
+  # MongoDB: the (obfuscated) query, and the port under its own key (not network.destination.port).
+  mongodb.query:
+    extends: db.mongo
+    tags:
+      - { dd-name: mongodb.query, type: string, required: recommended }  # source: packages/datadog-plugin-mongodb-core/src/query.js:47
+      - { dd-name: out.port,      type: string, required: optional }  # source: packages/datadog-plugin-mongodb-core/src/query.js:49
+
+  # Redis (redis, ioredis) and Valkey (iovalkey): the formatted command. The key is `<span type>.raw_command`.
+  redis.command:
+    extends: db.redis
+    tags:
+      - { dd-name: redis.raw_command, type: string, required: recommended }  # source: packages/datadog-plugin-redis/src/index.js:60, :78
+
+  valkey.command:
+    extends: db.redis
+    tags:
+      - { dd-name: valkey.raw_command, type: string, required: recommended }  # source: packages/datadog-plugin-redis/src/index.js:78
+
+  # Cassandra: the query and keyspace.
+  cassandra.query:
+    extends: db.cassandra
+    tags:
+      - { dd-name: cassandra.query,    type: string, required: recommended }  # source: packages/datadog-plugin-cassandra-driver/src/index.js:25
+      - { dd-name: cassandra.keyspace, type: string, required: optional }  # source: packages/datadog-plugin-cassandra-driver/src/index.js:26
+
+  # ws message receive spans: how the span's duration is measured.
+  ws.receive:
+    extends: websocket.receive
+    tags:
+      - { dd-name: websocket.duration.style, type: string, required: recommended }  # "handler"; source: packages/datadog-plugin-ws/src/receiver.js:42
+
+  # Node.js core modules. tcp.connect and dns.* are span.kind client at runtime, but the registry has no
+  # generic outbound type, so they extend internal (see the sweep's conflict notes).
+  tcp.connect:
+    extends: internal
+    tags:
+      - { ref: out.host }  # source: packages/datadog-plugin-net/src/tcp.js:42
+      - { ref: network.destination.port }  # source: packages/datadog-plugin-net/src/tcp.js:47
+      - { dd-name: tcp.remote.host,   type: string, required: recommended }  # source: packages/datadog-plugin-net/src/tcp.js:39
+      - { dd-name: tcp.remote.port,   type: int,    required: recommended }  # source: packages/datadog-plugin-net/src/tcp.js:45
+      - { dd-name: tcp.family,        type: string, required: recommended }  # source: packages/datadog-plugin-net/src/tcp.js:40
+      - { dd-name: tcp.local.address, type: string, required: optional }  # source: packages/datadog-plugin-net/src/tcp.js:21
+      - { dd-name: tcp.local.port,    type: int,    required: optional }  # source: packages/datadog-plugin-net/src/tcp.js:22
+
+  ipc.connect:
+    extends: internal
+    tags:
+      - { dd-name: ipc.path, type: string, required: recommended }  # source: packages/datadog-plugin-net/src/ipc.js:15
+
+  dns.lookup:
+    extends: internal
+    tags:
+      - { dd-name: dns.hostname,  type: string, required: recommended }  # source: packages/datadog-plugin-dns/src/lookup.js:17
+      - { dd-name: dns.address,   type: string, required: optional }  # source: packages/datadog-plugin-dns/src/lookup.js:18
+      - { dd-name: dns.addresses, type: string, required: optional }  # source: packages/datadog-plugin-dns/src/lookup.js:19
+      - { dd-name: dns.rrtype,    type: string, required: optional }  # dns.resolve; source: packages/datadog-plugin-dns/src/resolve.js:19
+      - { dd-name: dns.ip,        type: string, required: optional }  # dns.reverse; source: packages/datadog-plugin-dns/src/reverse.js:17
+      - { dd-name: dns.port,      type: int,    required: optional }  # dns.lookup_service; source: packages/datadog-plugin-dns/src/lookup_service.js:20
+
+  # fs operations (span.kind internal; off by default).
+  fs.operation:
+    extends: internal
+    tags:
+      - { dd-name: file.path,       type: string, required: recommended }  # source: packages/datadog-plugin-fs/src/index.js:35
+      - { dd-name: file.descriptor, type: string, required: optional }  # source: packages/datadog-plugin-fs/src/index.js:30
+      - { dd-name: file.dest,       type: string, required: optional }  # source: packages/datadog-plugin-fs/src/index.js:31
+      - { dd-name: file.flag,       type: string, required: optional }  # source: packages/datadog-plugin-fs/src/index.js:32
+      - { dd-name: file.gid,        type: string, required: optional }  # source: packages/datadog-plugin-fs/src/index.js:33
+      - { dd-name: file.mode,       type: string, required: optional }  # source: packages/datadog-plugin-fs/src/index.js:34
+      - { dd-name: file.src,        type: string, required: optional }  # source: packages/datadog-plugin-fs/src/index.js:36
+      - { dd-name: file.uid,        type: string, required: optional }  # source: packages/datadog-plugin-fs/src/index.js:37
+
+mixins:
+  # node_outbound_host — the remote end of an outbound span, under dd-trace-js's own keys. Every outbound
+  # plugin sets these (26 plugins set out.host, 19 network.destination.port), where the shared outbound_peer
+  # mixin has peer.hostname and peer.port. They also seed peer.service (out.host is a precursor) and the
+  # DBM comment's ddh. In OTel semantics mode, http-otel-semantics.js renames out.host to server.address and
+  # network.destination.port to server.port, the same names peer.hostname/peer.port rename to, so no
+  # otel-name is declared here: two tags cannot share one OTel name in a direction. See the sweep's conflict notes.
+  # source: packages/dd-trace/src/plugins/outbound.js:155, packages/dd-trace/src/constants.js:44
+  node_outbound_host:
+    span-kind: client
+    applies: [ http.client, db.client, messaging.producer, messaging.client, rpc.client ]
+    tags:
+      - { dd-name: out.host,                 type: string, required: recommended }  # source: packages/dd-trace/src/plugins/outbound.js:156
+      - { dd-name: network.destination.port, type: int,    required: optional }  # string on gRPC spans; source: packages/dd-trace/src/plugins/outbound.js:157
+      - { dd-name: network.destination.ip,   type: string, required: optional }  # gRPC clients only; source: packages/datadog-plugin-grpc/src/client.js:92
+      - { dd-name: network.destination.name, type: string, required: optional }  # Azure Event Hubs / Service Bus producers; source: packages/datadog-plugin-azure-service-bus/src/producer.js:27
+
+  # node_messaging — OTel-style messaging tags several dd-trace-js messaging plugins set
+  # (messaging.system: 12 plugins; kafkajs, bullmq, aws-sdk, azure, supabase).
+  node_messaging:
+    applies: [ messaging ]
+    tags:
+      - { dd-name: messaging.system,              type: string, required: optional }  # source: packages/datadog-plugin-kafkajs/src/batch-consumer.js:21
+      - { dd-name: messaging.batch.message_count, type: int,    required: optional }  # source: packages/datadog-plugin-kafkajs/src/batch-consumer.js:25
+      - { dd-name: messaging.operation,           type: string, required: optional }  # source: packages/datadog-plugin-bullmq/src/producer.js:57
+
+  # kafkajs — Kafka producer and consumer spans (kafkajs, @confluentinc/kafka-javascript). The topic and
+  # bootstrap servers use the shared kafka mixin's messaging.destination.name and
+  # messaging.kafka.bootstrap.servers; the rest are Node.js names (see the sweep's conflict notes).
+  kafkajs:
+    applies: [ messaging.producer, messaging.consumer ]
+    tags:
+      - { dd-name: kafka.topic,           type: string, required: recommended }  # source: packages/datadog-plugin-kafkajs/src/consumer.js:94
+      - { dd-name: kafka.cluster_id,      type: string, required: optional }  # source: packages/datadog-plugin-kafkajs/src/consumer.js:95
+      - { dd-name: kafka.partition,       type: int,    required: optional }  # source: packages/datadog-plugin-kafkajs/src/consumer.js:99
+      - { dd-name: kafka.message.offset,  type: string, required: optional }  # kafkajs offsets are strings; source: packages/datadog-plugin-kafkajs/src/consumer.js:102
+      - { dd-name: kafka.batch_size,      type: int,    required: optional }  # producers; source: packages/datadog-plugin-kafkajs/src/producer.js:140
+      - { dd-name: kafka.messages.offsets, type: string, required: optional }  # producers, JSON; source: packages/datadog-plugin-kafkajs/src/producer.js:116
+
+  # amqplib — RabbitMQ spans. amqp.queue and amqp.exchange are the shared amqp mixin's.
+  amqplib:
+    applies: [ messaging.producer, messaging.consumer, messaging.client ]
+    tags:
+      - { dd-name: amqp.routingKey,  type: string, required: optional }  # source: packages/datadog-plugin-amqplib/src/consumer.js:40
+      - { dd-name: amqp.consumerTag, type: string, required: optional }  # source: packages/datadog-plugin-amqplib/src/consumer.js:41
+      - { dd-name: amqp.source,      type: string, required: optional }  # source: packages/datadog-plugin-amqplib/src/consumer.js:42
+      - { dd-name: amqp.destination, type: string, required: optional }  # source: packages/datadog-plugin-amqplib/src/consumer.js:43
+
+  # grpc — @grpc/grpc-js client and server spans. Metadata is tagged as grpc.<request|response>.metadata.<key>,
+  # a name pattern the registry does not model (source: packages/datadog-plugin-grpc/src/util.js:80).
+  grpc:
+    applies: [ rpc.client, rpc.server ]
+    tags:
+      - { dd-name: grpc.method.kind,    type: string, required: recommended }  # source: packages/datadog-plugin-grpc/src/client.js:34
+      - { dd-name: grpc.method.path,    type: string, required: recommended }  # source: packages/datadog-plugin-grpc/src/client.js:35
+      - { dd-name: grpc.method.name,    type: string, required: recommended }  # source: packages/datadog-plugin-grpc/src/client.js:36
+      - { dd-name: grpc.method.service, type: string, required: recommended }  # source: packages/datadog-plugin-grpc/src/client.js:37
+      - { dd-name: grpc.method.package, type: string, required: recommended }  # source: packages/datadog-plugin-grpc/src/client.js:38
+      - { dd-name: grpc.status.code,    type: int,    required: conditional }  # 0 at start, the code on close; source: packages/datadog-plugin-grpc/src/client.js:41, :111
+
+tags:
+  # Routed at format time (span_format.js extractTags) unless noted. Not routed in dd-trace-js, unlike Java:
+  # asm.keep and ai_guard.keep (products call PrioritySampler.keepTrace instead, priority_sampler.js:503),
+  # _dd.p.ts and _dd.p.debug (written straight to the trace's tags, standalone/tracesource.js:17),
+  # _dd.origin (stored as a plain tag; format then overwrites it from the trace's origin, span_format.js:295),
+  # and _dd1.sr.eausr (stored as a plain number; analytics.event below is the routed spelling).
+  - { dd-name: resource.name,     type: string }   # to the span's resource field; source: packages/dd-trace/src/span_format.js:215
+  - { dd-name: span.type,         type: string }   # to the span's type field; source: packages/dd-trace/src/span_format.js:208
+  - { dd-name: error,             type: boolean }  # any truthy value (an Error adds error.message/type/stack); skipped on fs.operation; source: packages/dd-trace/src/span_format.js:241, :360
+  - { dd-name: manual.keep,       type: boolean }  # on set, to the priority sampler; still stored, so emitted as metric 1; source: packages/dd-trace/src/opentracing/span.js:216, packages/dd-trace/src/priority_sampler.js:272
+  - { dd-name: manual.drop,       type: boolean }  # as manual.keep; source: packages/dd-trace/src/priority_sampler.js:274
+  - { dd-name: sampling.priority, type: int }      # as manual.keep; accepts number or numeric string; source: packages/dd-trace/src/priority_sampler.js:276
+  - { dd-name: analytics.event,   type: boolean }  # to the _dd1.sr.eausr metric; source: packages/dd-trace/src/span_format.js:232
+  - { dd-name: _dd.measured,      type: boolean }  # coerced to metric 1/0, unset counts as 1; source: packages/dd-trace/src/span_format.js:236
+  - { dd-name: _dd.hostname,      type: string }   # coerced to a 1/0 metric, then meta is rewritten from the span's hostname; source: packages/dd-trace/src/span_format.js:235, :300
+
+intercepted:
+  - service           # literal key service.name: to the span's service field, and _dd.base_service when it differs from the tracer's (format); literal key service: only in tracer.startSpan options; source: packages/dd-trace/src/span_format.js:187, :201, packages/dd-trace/src/opentracing/tracer.js:93
+  - version           # on start: dropped when options.tags.service differs from the tracer's service; source: packages/dd-trace/src/opentracing/tracer.js:94
+  - span.kind         # any value but internal sets _dd.measured=1 (format); source: packages/dd-trace/src/span_format.js:181
+  - http.status_code  # stringified into meta (format); source: packages/dd-trace/src/span_format.js:223
+  - error.type        # any of the three sets the span's error field unless the OTel recordException marker is set (format); source: packages/dd-trace/src/span_format.js:246
+  - error.message
+  - error.stack
+  - peer.service      # at finish (outbound plugins): an explicit value sets _dd.peer.service.source=peer.service and skips computation; source: packages/dd-trace/src/plugins/outbound.js:66
+
+# legacy-names — for each semantic-core concept (equivalence-class name from
+# semantic-core's equivalence classes, as computed in the sweep, non-temp model), the key dd-trace-js actually emits.
+# It lets a consumer map Node's spellings onto semantic-core concepts without re-deriving them. A list means
+# several Node keys for one concept, picked by span type. It covers only the shared categories (base, http,
+# db, messaging, rpc, peer, errors); See the sweep's conflict notes "Update (2026-11-06)" for the statuses.
+# Caveats: semantic-core's server.address / server.port / network.peer.* classes are not split by
+# direction, so the entries below are outbound-only unless noted.
+legacy-names:
+  # base
+  span_kind: span.kind                  # Node's key is the OTel name; semantic-core's class pairs it with the dd `type` key (span type), which is a different concept
+  service_instance_id: runtime-id       # every span, from config.tags; source: packages/dd-trace/src/config/index.js:621
+  process_pid: process_id               # every span; source: packages/dd-trace/src/span_format.js:291
+
+  # http
+  http.request.method: http.method              # source: packages/dd-trace/src/plugins/util/web.js:501
+  http.response.status_code: http.status_code   # stringified at format; source: packages/dd-trace/src/span_format.js:223
+  url.full: http.url                            # server value includes host and obfuscated query; source: packages/dd-trace/src/plugins/util/url.js:24
+  aspnet_route: http.route                      # semantic-core's class for http.route; via applyRouteOrEndpointTag; source: packages/dd-trace/src/plugins/util/web.js:541
+  http.request.header: http.request.headers     # prefix family http.request.headers.<h>; source: packages/dd-trace/src/plugins/util/web.js:605
+  http.response.header: http.response.headers   # prefix family; source: packages/dd-trace/src/plugins/util/web.js:622
+
+  # peer (outbound remote end)
+  server.address: out.host                      # 26 plugins; Azure producers also set network.destination.name (registry canonical); source: packages/dd-trace/src/plugins/outbound.js:156
+  server.port: [network.destination.port, out.port]  # out.port on Mongo only. semantic-core puts network.destination.port in network.peer.port instead; source: packages/dd-trace/src/constants.js:44, packages/datadog-plugin-mongodb-core/src/query.js:49
+  network.peer.address: network.destination.ip  # gRPC clients only, string; inbound spans write network.peer.address directly (web.js:511); source: packages/datadog-plugin-grpc/src/client.js:92
+  network.peer.port: network.destination.port   # semantic-core's literal class, same key as server.port above; Node means the outbound server port
+
+  # db
+  db_system: [db.type, db.system]               # db.type on pg/mysql/redis/cassandra/tedious; db.system on cosmos, dynamodb, redshift, prisma; Mongo sets neither
+  db_instance: db.name                          # Mongo's value is database.collection; tedious/oracledb also set db.instance to the server instance name; source: packages/datadog-plugin-pg/src/index.js:81
+  db_statement: [mongodb.query, cassandra.query, redis.raw_command]  # valkey.raw_command has no semantic-core member; SQL goes to resource.name only; source: packages/datadog-plugin-redis/src/index.js:60
+  db_operation_name: db.operation               # supabase only; source: packages/datadog-plugin-supabase/src/supabase-postgrest-js-postgrestbuilder-then.js:64
+  # db_collection_name: not emitted (Mongo folds the collection into db.name)
+
+  # messaging: semantic-core's non-temp model has no messaging classes, so nothing to map
+  # (Node's keys: kafka.topic, kafka.partition, kafka.message.offset, kafka.cluster_id, amqp.routingKey, messaging.system).
+
+  # rpc
+  rpc.method: grpc.method.path                  # source: packages/datadog-plugin-grpc/src/client.js:35
+  rpc.response.status_code: grpc.status.code    # source: packages/datadog-plugin-grpc/src/client.js:41
+  rpc.grpc.request.metadata: grpc.request.metadata    # prefix family grpc.request.metadata.<key>; source: packages/datadog-plugin-grpc/src/util.js:79
+  rpc.grpc.response.metadata: grpc.response.metadata  # prefix family
+
+  # errors: semantic-core has no class for the error message. Node emits error.type, error.message and
+  # error.stack (registry canonical for the message is error.msg). source: packages/dd-trace/src/constants.js:33

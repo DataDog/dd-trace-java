@@ -1,0 +1,379 @@
+# Tag conventions overlay for dd-trace-python, DRAFT. The build doesn't read this file.
+# ---------------------------------------------------------------------------
+# Drafted from a sweep of the tracer's source on 2026-11-06, the same way tag-conventions-java.yaml
+# describes dd-trace-java. It shows what this tracer would need from the shared tag-conventions.yaml.
+# Only tag-conventions.yaml and tag-conventions-java.yaml are inputs to the generator
+# (internal-api/build.gradle.kts), so this file is reference material and isn't validated yet.
+# Known gaps before it could be validated:
+#   - legacy-names is keyed by semantic-core class names, not yet by registry concept ids;
+#   - the tracer's own span types and routed keys reflect one reading of its source and need review
+#     by that tracer's team.
+# The comparison and conflict notes it came from are not in this repository.
+# ---------------------------------------------------------------------------
+
+# Tracer overlay for tag-conventions.yaml — dd-trace-py's own span types and set-path routing.
+# ---------------------------------------------------------------------------
+# tag-conventions.yaml is language-agnostic. What only this tracer has lives here: span types for Python
+# technologies, and which keys it intercepts on the set path (routing them to a span field, a sampling
+# directive or a value coercion instead of plain tag storage).
+#
+# span_types  — span types only this tracer has, each extending a shared one with tags only this
+#               tracer sets (django.request extends http.server). Their tags get slots like any other.
+# mixins      — this tracer's cross-cutting tags, pushed onto span types with `applies`. Several of them
+#               are Python's spelling of a concept the shared file already names (out.host for
+#               peer.hostname, db.name for db.instance, kafka.topic for messaging.destination.name);
+#               they are declared here because dd-trace-py emits them under these names today. Each such
+#               entry is a conflict, catalogued in the sweep's conflict notes, not an endorsement.
+# tags        — keys that exist only to be routed, so the conventions do not declare them. They get
+#               ids like any other tag but belong to no span type. Each is intercepted, so it is not
+#               listed again below. Same declaration syntax as tag-conventions.yaml; refs are not allowed.
+#               The authority is Span.set_tag's special-key chain (ddtrace/_trace/span.py) plus the
+#               OpenTelemetry API shim's reserved-attribute map (ddtrace/internal/opentelemetry/span.py).
+# intercepted — tags declared in tag-conventions.yaml (or, where noted, in this overlay) that dd-trace-py
+#               also special-cases on set. Python has no TagInterceptor: the special cases live in
+#               Span.set_tag (_SPECIAL_TAG_KEYS), in the native SpanData._set_attribute
+#               (src/native/span/span_data.rs), and in the OTel shim.
+#
+# Python tag storage: Span.set_tag stores str values in meta; Span.set_metric and SpanData._set_attribute
+# store int/float values as metrics. A `type: int|long|double` below means the value lands in metrics;
+# `type: boolean` is used only where Python writes a 0/1 metric, and a "True"/"False" string is
+# `type: string` (See the sweep's conflict notes, Type).
+# Paths are relative to the dd-trace-py checkout (ddtrace/...) at df50ef3dfe1a.
+# ---------------------------------------------------------------------------
+
+span_types:
+  # Django's request span: the request/response classes, the resolved view, and the user.
+  django.request:
+    extends: http.server
+    tags:
+      - { dd-name: django.request.class,          type: string, required: recommended }  # source: contrib/internal/django/utils.py:256
+      - { dd-name: django.response.class,         type: string, required: optional }     # source: contrib/internal/django/utils.py:344
+      - { dd-name: django.view,                   type: string, required: optional }     # source: contrib/internal/django/utils.py:213
+      # namespace / app / response.template are arrays flattened as <prefix> or <prefix>.<N>: a name
+      # pattern, which the registry doesn't model. Only the bare prefix is registered.
+      - { dd-name: django.namespace,              type: string, required: optional }     # source: contrib/internal/django/utils.py:214
+      - { dd-name: django.app,                    type: string, required: optional }     # source: contrib/internal/django/utils.py:218
+      - { dd-name: django.response.template,      type: string, required: optional }     # source: contrib/internal/django/utils.py:370
+      - { dd-name: django.user.is_authenticated,  type: string, required: optional }     # "True"/"False"  # source: contrib/internal/django/utils.py:326
+      - { dd-name: django.user.id,                type: string, required: optional }     # also written to usr.id  # source: contrib/internal/django/utils.py:330
+      - { dd-name: django.user.name,              type: string, required: optional }     # source: contrib/internal/django/utils.py:335
+
+  # Django template rendering.
+  django.template.render:
+    extends: view.render
+    tags:
+      - { dd-name: django.template.name,         type: string, required: optional }  # source: contrib/internal/django/templates.py:71
+      - { dd-name: django.template.engine.class, type: string, required: optional }  # source: contrib/internal/django/templates.py:75
+
+  # Django cache calls (span type "cache"; span.kind unset at runtime).
+  django.cache:
+    extends: internal
+    tags:
+      - { dd-name: django.cache.backend, type: string, required: recommended }  # source: contrib/internal/django/cache.py:53
+      - { dd-name: django.cache.key,     type: string, required: optional }     # source: contrib/internal/django/cache.py:56
+
+  # Django ORM queries: a dbapi db.sql span with the Django connection's vendor and alias.
+  django.db:
+    extends: db.sql
+    tags:
+      - { dd-name: django.db.vendor, type: string, required: recommended }  # source: contrib/internal/django/database.py:76
+      - { dd-name: django.db.alias,  type: string, required: recommended }  # source: contrib/internal/django/database.py:77
+
+  # Flask's request span: the endpoint, the URL rule, and the view arguments.
+  flask.request:
+    extends: http.server
+    tags:
+      - { dd-name: flask.endpoint,      type: string, required: recommended }  # source: _trace/trace_handlers.py:584
+      - { dd-name: flask.url_rule,      type: string, required: recommended }  # source: _trace/trace_handlers.py:594
+      - { dd-name: flask.resource.full, type: string, required: optional }     # only under a script_root  # source: _trace/trace_handlers.py:598
+      - { dd-name: flask.version,       type: string, required: optional }     # source: _trace/trace_handlers.py:670
+      # flask.view_args.<arg> is a name pattern (one tag per view argument), not registered.  # source: _trace/trace_handlers.py:573
+
+  # Flask template rendering.
+  flask.render_template:
+    extends: view.render
+    tags:
+      - { dd-name: flask.template_name, type: string, required: recommended }  # source: _trace/trace_handlers.py:652
+
+  # Flask signal receivers and other wrapped Flask calls (span.kind unset at runtime).
+  flask.call:
+    extends: internal
+    tags:
+      - { dd-name: flask.signal, type: string, required: optional }  # source: contrib/internal/flask/wrappers.py:25
+
+  # ASGI request spans (Starlette, FastAPI, and raw ASGI apps): the ASGI protocol versions.
+  asgi.request:
+    extends: http.server
+    tags:
+      - { dd-name: asgi.version,      type: string, required: optional }  # source: contrib/internal/asgi/middleware.py:92
+      - { dd-name: asgi.spec_version, type: string, required: optional }  # source: contrib/internal/asgi/middleware.py:95
+
+  # Celery worker task execution (celery.run, span.kind consumer).
+  celery.run:
+    extends: messaging.consumer
+    tags:
+      - { dd-name: celery.action,         type: string, required: required }     # "run" | "apply_async"  # source: contrib/internal/celery/signals.py:93
+      - { dd-name: celery.id,             type: string, required: recommended }  # source: contrib/internal/celery/signals.py:147
+      # Task-context fields, copied from the Celery request when present.  # source: contrib/internal/celery/utils.py:17
+      - { dd-name: celery.compression,    type: string, required: optional }
+      - { dd-name: celery.correlation_id, type: string, required: optional }
+      - { dd-name: celery.countdown,      type: string, required: optional }
+      - { dd-name: celery.delivery_info,  type: string, required: optional }  # dict, flattened as celery.delivery_info.<key>
+      - { dd-name: celery.eta,            type: string, required: optional }
+      - { dd-name: celery.exchange,       type: string, required: optional }
+      - { dd-name: celery.expires,        type: string, required: optional }
+      - { dd-name: celery.hostname,       type: string, required: optional }  # also from "origin"
+      - { dd-name: celery.priority,       type: string, required: optional }
+      - { dd-name: celery.queue,          type: string, required: optional }
+      - { dd-name: celery.reply_to,       type: string, required: optional }
+      - { dd-name: celery.retries,        type: int,    required: optional }
+      - { dd-name: celery.routing_key,    type: string, required: optional }
+      - { dd-name: celery.serializer,     type: string, required: optional }
+      - { dd-name: celery.timelimit,      type: string, required: optional }  # tuple, flattened
+      - { dd-name: celery.state,          type: string, required: optional }  # source: contrib/internal/celery/utils.py:36
+      - { dd-name: celery.retry.reason,   type: string, required: optional }  # source: contrib/internal/celery/signals.py:272
+
+  # Celery task publication (celery.apply, span.kind producer).
+  celery.apply:
+    extends: messaging.producer
+    tags:
+      - { ref: celery.action }  # source: contrib/internal/celery/signals.py:146
+      - { ref: celery.id }      # source: contrib/internal/celery/signals.py:147
+      - { ref: celery.compression }
+      - { ref: celery.correlation_id }
+      - { ref: celery.countdown }
+      - { ref: celery.eta }
+      - { ref: celery.exchange }
+      - { ref: celery.expires }
+      - { ref: celery.priority }
+      - { ref: celery.queue }
+      - { ref: celery.routing_key }
+      - { ref: celery.serializer }
+
+  # Redis commands and pipelines (redis, aredis, yaaredis, rediscluster, valkey share redis_utils).
+  redis.command:
+    extends: db.redis
+    tags:
+      # The raw-command tag NAME is schematized: redis.raw_command in schema v0, redis.command in v1
+      # (schematize_cache_operation is applied to the tag key). See the sweep's conflict notes.
+      - { dd-name: redis.raw_command,     type: string, required: recommended }  # source: contrib/internal/redis_utils.py:140
+      - { dd-name: redis.args_length,     type: int,    required: recommended }  # source: ext/redis.py:11
+      - { dd-name: redis.pipeline_length, type: int,    required: optional }     # source: ext/redis.py:12
+      - { dd-name: redis.pipeline_age,    type: double, required: optional }     # source: ext/redis.py:13
+      - { dd-name: redis.client_name,     type: string, required: optional }     # source: contrib/internal/redis_utils.py:91
+      - { dd-name: out.redis_db,          type: int,    required: recommended }  # Python's db.redis.dbIndex  # source: contrib/internal/redis_utils.py:87
+
+  # MongoDB commands (pymongo).
+  pymongo.command:
+    extends: db.mongo
+    tags:
+      - { dd-name: mongodb.db,         type: string, required: recommended }  # Python's db.instance for Mongo  # source: contrib/internal/pymongo/client.py:147
+      - { dd-name: mongodb.collection, type: string, required: recommended }  # source: contrib/internal/pymongo/client.py:148
+      - { dd-name: mongodb.query,      type: string, required: optional }     # normalized query  # source: contrib/internal/pymongo/utils.py:133
+
+  # gRPC client calls (grpc and grpc.aio).
+  grpc.client:
+    extends: rpc.client
+    tags:
+      - { dd-name: grpc.method.path,    type: string, required: recommended }  # source: contrib/internal/grpc/utils.py:35
+      - { dd-name: grpc.method.package, type: string, required: optional }     # source: contrib/internal/grpc/utils.py:37
+      - { dd-name: grpc.method.service, type: string, required: optional }     # source: contrib/internal/grpc/utils.py:39
+      - { dd-name: grpc.method.name,    type: string, required: recommended }  # source: contrib/internal/grpc/utils.py:41
+      - { dd-name: grpc.method.kind,    type: string, required: recommended }  # unary | client_streaming | ...  # source: contrib/internal/grpc/utils.py:43
+      - { dd-name: grpc.status.code,    type: string, required: conditional }  # str(grpc.StatusCode), e.g. "StatusCode.OK"  # source: contrib/internal/grpc/client_interceptor.py:68
+      - { dd-name: grpc.host,           type: string, required: recommended }  # source: contrib/internal/grpc/utils.py:48
+      # grpc.request.metadata.<key> / grpc.response.metadata.<key> are name patterns, not registered.  # source: contrib/internal/grpc/constants.py:13
+
+  # gRPC server calls (grpc and grpc.aio).
+  grpc.server:
+    extends: rpc.server
+    tags:
+      - { ref: grpc.method.path }     # source: contrib/internal/grpc/server_interceptor.py:104
+      - { ref: grpc.method.package }
+      - { ref: grpc.method.service }
+      - { ref: grpc.method.name }
+      - { ref: grpc.method.kind }
+
+mixins:
+  # py_outbound_net — Python's names for the far end of a connection. Python sets these instead of the
+  # shared peer.hostname / peer.port / peer.ipv4. Not directional: kombu consumers set out.host too.
+  py_outbound_net:
+    applies: [ http.client, db.client, messaging, rpc.client ]
+    tags:
+      - { dd-name: out.host,                 type: string, required: recommended }  # source: ext/net.py:6; contrib/internal/trace_utils.py:536
+      - { dd-name: network.destination.port, type: int,    required: recommended }  # set_tag coerces to int; see intercepted  # source: ext/net.py:7
+      - { dd-name: network.destination.ip,   type: string, required: optional }     # gRPC, when the target is an IP  # source: contrib/internal/grpc/utils.py:54
+      - { dd-name: network.destination.name, type: string, required: optional }     # Azure Service Bus / Event Hubs  # source: _trace/trace_handlers.py:1079
+
+  # py_http — HTTP tags the shared trace_utils.set_http_meta adds on every HTTP integration.
+  py_http:
+    applies: [ http ]
+    tags:
+      - { dd-name: http.status_msg,        type: string, required: optional }  # source: contrib/internal/trace_utils.py:453
+      - { dd-name: http.retries_remain,    type: string, required: optional }  # stringified int; clients  # source: contrib/internal/trace_utils.py:488
+      - { dd-name: http.referrer_hostname, type: string, required: optional }  # from the Referer header  # source: contrib/internal/trace_utils.py:460
+      - { dd-name: http.version,           type: string, required: optional }  # ASGI scope http_version  # source: contrib/internal/asgi/middleware.py:87
+
+  # py_db — database tags shared by Python's dbapi, Redis, Mongo and cache integrations.
+  py_db:
+    applies: [ db.client ]
+    tags:
+      - { dd-name: db.name,      type: string, required: recommended }  # Python's db.instance; a peer.service precursor  # source: ext/db.py:2; contrib/internal/psycopg/connection.py:88
+      - { dd-name: db.row_count, type: long,   required: optional }     # source: ext/db.py:5; contrib/dbapi.py:210
+
+  # py_dbapi — PEP 249 cursor specifics.
+  py_dbapi:
+    applies: [ db.sql ]
+    tags:
+      - { dd-name: sql.executemany, type: string, required: optional }  # "true"  # source: contrib/dbapi.py:166
+      - { dd-name: db.fetch.size,   type: long,   required: optional }  # source: contrib/dbapi.py:255
+
+  # py_messaging — OTel-style messaging tags Python writes on Kafka, Pub/Sub and Azure Service Bus /
+  # Event Hubs spans (messaging.destination.name is shared, declared by the kafka mixin).
+  py_messaging:
+    applies: [ messaging ]
+    tags:
+      - { dd-name: messaging.system,      type: string, required: recommended }  # "kafka", "pubsub", ...  # source: _trace/subscribers/kafka.py:37; _trace/trace_handlers.py:1076
+      - { dd-name: messaging.operation,   type: string, required: optional }     # "send" | "receive" | ...  # source: _trace/trace_handlers.py:1075
+      - { dd-name: messaging.message_id,  type: string, required: optional }     # source: _trace/trace_handlers.py:1085
+      - { dd-name: messaging.batch_count, type: int,    required: optional }     # source: _trace/trace_handlers.py:1082
+
+  # py_kafka — Kafka tags dd-trace-py writes under its own names, alongside messaging.destination.name
+  # and messaging.kafka.bootstrap.servers (which it shares). All in _trace/subscribers/kafka.py:20.
+  py_kafka:
+    applies: [ messaging.producer, messaging.consumer ]
+    tags:
+      - { dd-name: kafka.topic,            type: string, required: recommended }  # shared: messaging.destination.name  # source: _trace/subscribers/kafka.py:40
+      - { dd-name: kafka.partition,        type: int,    required: optional }     # shared: partition  # source: _trace/subscribers/kafka.py:60
+      - { dd-name: kafka.message_offset,   type: long,   required: optional }     # shared: offset  # source: _trace/subscribers/kafka.py:66
+      - { dd-name: kafka.group_id,         type: string, required: optional }     # shared: kafka.group  # source: _trace/subscribers/kafka.py:69
+      - { dd-name: kafka.tombstone,        type: string, required: optional }     # "True"/"False"; shared: tombstone (boolean)  # source: _trace/subscribers/kafka.py:63
+      - { dd-name: kafka.cluster_id,       type: string, required: optional }     # shared: messaging.kafka.cluster.id  # source: _trace/subscribers/kafka.py:54
+      - { dd-name: kafka.message_key,      type: string, required: optional }     # source: _trace/subscribers/kafka.py:57
+      - { dd-name: kafka.received_message, type: string, required: optional }     # consumers; "True"/"False"  # source: _trace/subscribers/kafka.py:72
+      # kafka.partitions.<topic> is a name pattern (batch consumers), not registered.  # source: _trace/subscribers/kafka.py:48
+
+  # py_kombu — Kombu (AMQP via kombu) tags; Python has no amqp.* tags.
+  py_kombu:
+    applies: [ messaging.producer, messaging.consumer ]
+    tags:
+      - { dd-name: kombu.exchange,    type: string, required: recommended }  # shared: amqp.exchange  # source: contrib/internal/kombu/patch.py:116
+      - { dd-name: kombu.routing_key, type: string, required: recommended }  # shared: amqp.routing_key  # source: contrib/internal/kombu/patch.py:117
+      - { dd-name: kombu.body_length, type: int,    required: optional }     # shared: message.size  # source: contrib/internal/kombu/patch.py:153
+      - { dd-name: out.vhost,         type: string, required: optional }     # source: contrib/internal/kombu/utils.py:31
+
+  # py_user — the authenticated user, set by ddtrace.contrib.trace_utils.set_user and the Django
+  # integration on the service-entry span.
+  py_user:
+    applies: [ http.server ]
+    tags:
+      - { dd-name: usr.id,         type: string, required: optional }  # source: ext/user.py:2; contrib/internal/django/utils.py:331
+      - { dd-name: usr.name,       type: string, required: optional }  # source: ext/user.py:3
+      - { dd-name: usr.email,      type: string, required: optional }  # source: ext/user.py:4
+      - { dd-name: usr.role,       type: string, required: optional }  # source: ext/user.py:5
+      - { dd-name: usr.scope,      type: string, required: optional }  # source: ext/user.py:6
+      - { dd-name: usr.session_id, type: string, required: optional }  # source: ext/user.py:7
+      - { dd-name: usr.exists,     type: string, required: optional }  # source: ext/user.py:8
+
+  # py_websocket — ASGI websocket spans.
+  py_websocket:
+    applies: [ websocket ]
+    tags:
+      - { dd-name: websocket.duration.style, type: string, required: optional }  # source: ext/websocket.py:6
+
+  # py_core — core tags dd-trace-py writes that the shared file has no home for. Most are written only on
+  # the chunk root (first span of a trace chunk) or the local root, i.e. trace-level in effect; this
+  # overlay format has no trace_level section, so they are applied to every span type here.
+  py_core:
+    applies: all
+    tags:
+      - { dd-name: _dd.top_level,              type: int,    required: recommended }  # 1 on service-entry spans  # source: _trace/processor/__init__.py:176
+      - { dd-name: _dd.hostname,               type: string, required: optional }     # only with DD_TRACE_REPORT_HOSTNAME  # source: constants.py:19; _trace/tracer.py:692
+      - { dd-name: _dd.p.dm,                   type: string, required: optional }     # chunk root, from context meta  # source: internal/constants.py:77
+      - { dd-name: _dd.p.tid,                  type: string, required: optional }     # chunk root, 128-bit trace ids  # source: _trace/processor/__init__.py:235
+      - { dd-name: _dd.tags.process,           type: string, required: optional }     # chunk root  # source: _trace/processor/__init__.py:229
+      - { dd-name: _dd.python_main_package,    type: string, required: optional }     # chunk root  # source: _trace/processor/__init__.py:204
+      - { dd-name: _dd.rule_psr,               type: double, required: optional }     # local root  # source: internal/sampling.py:266
+      - { dd-name: _dd.limit_psr,              type: double, required: optional }     # local root  # source: _trace/sampler.py:174
+      - { dd-name: _dd.tracer_kr,              type: double, required: optional }     # chunk root  # source: internal/writer/writer.py:1244
+      - { dd-name: _sampling_priority_v1,      type: int,    required: optional }     # chunk root; context metric  # source: constants.py:7
+      - { dd-name: _dd.span_sampling.mechanism,      type: int,    required: optional }  # source: internal/sampling.py:162
+      - { dd-name: _dd.span_sampling.rule_rate,      type: double, required: optional }  # source: constants.py:12
+      - { dd-name: _dd.span_sampling.max_per_second, type: double, required: optional }  # source: constants.py:13
+      - { dd-name: _dd.inferred_span,          type: int,    required: optional }     # API Gateway inferred spans  # source: _trace/_inferred_proxy.py:163
+
+tags:
+  # Span.set_tag special keys (ddtrace/_trace/span.py:46 _SPECIAL_TAG_KEYS, dispatched at :183-201).
+  - { dd-name: manual.keep,     type: boolean }  # -> _override_sampling_decision(USER_KEEP), not stored  # source: _trace/span.py:183
+  - { dd-name: manual.drop,     type: boolean }  # -> _override_sampling_decision(USER_REJECT), not stored  # source: _trace/span.py:186
+  - { dd-name: service.version, type: string }   # stored AND copied to `version`  # source: _trace/span.py:191
+  - { dd-name: _dd.measured,    type: int }      # routed to set_metric as int(bool(v)); Java: boolean  # source: _trace/span.py:195; _trace/span.py:236
+  # OpenTelemetry API shim reserved attributes (ddtrace/internal/opentelemetry/span.py:110), routed to span
+  # fields only while OTel trace semantics are disabled. Span.set_tag stores these as plain tags.
+  - { dd-name: resource.name,   type: string }   # -> span.resource  # source: internal/opentelemetry/span.py:113
+  - { dd-name: span.type,       type: string }   # -> span.span_type  # source: internal/opentelemetry/span.py:114
+  - { dd-name: operation.name,  type: string }   # read at Span.end() to name the span (stays stored)  # source: internal/opentelemetry/span.py:373
+
+intercepted:
+  # Intercepted only under its OTel name service.name (constants.SERVICE_KEY), which resolves to `service`
+  # through the shared otel-name. set_tag("service", ...) is NOT intercepted and is stored as a tag.
+  - service                    # source: _trace/span.py:189; internal/opentelemetry/span.py:112
+  # Coerced to a string in meta by the native setter, whatever the caller passes (shared: int).
+  # The OTel shim also maps http.response.status_code onto it.  # source: src/native/span/span_data.rs:116
+  - http.status_code           # source: src/native/span/span_data.rs:122; internal/opentelemetry/span.py:115
+  # Declared by this overlay (py_outbound_net), not the shared file: set_tag coerces it to int.
+  - network.destination.port   # source: _trace/span.py:177
+
+# legacy-names — semantic-core concept → the key dd-trace-py emits for it today (DD mode).
+# Keys are semantic-core equivalence-class names (semantic-core's equivalence classes, as computed in the sweep); values
+# are Python's spelling, which may be canonical or an alias in that class. This records current emission,
+# not the target name: apm-tag-registry rulings (2026-10-29) are noted where Python's key is an exception.
+# Only the shared categories (base, http, db, messaging, rpc, peer, errors). A concept Python does not
+# emit, or a Python key with no semantic-core class, is listed as a comment. See the sweep's conflict notes,
+# Update (2026-11-06).
+legacy-names:
+  # base
+  span_kind:              span.kind              # SC class holds DD `type`; dd.attribute.span.kind is unmapped  # source: ext/__init__.py:25
+  service_instance_id:    runtime-id             # local root  # source: _trace/tracer.py:722
+  process_pid:            process_id             # local root  # source: constants.py:48
+  # host_name: none. Python's opt-in _dd.hostname is not in the SC class.  # source: constants.py:19
+
+  # http
+  http.request.method:       http.method          # OTel mode writes http.request.method
+  http.response.status_code: http.status_code     # meta string (Registry ruled string)  # source: src/native/span/span_data.rs:116
+  url.full:                  http.url              # OTel mode: url.full (client) or the url.* split (server)  # source: ext/http.py:11; _trace/http_tags.py:133
+  aspnet_route:              http.route            # SC class name for the route concept
+  http.request.header:       http.request.headers  # prefix: http.request.headers.<name>  # source: contrib/internal/trace_utils_base.py:39
+  http.response.header:      http.response.headers # prefix: http.response.headers.<name>  # source: internal/constants.py:107
+  # network.protocol.version (no SC class): Python emits http.version (Registry ruled against it).  # source: contrib/internal/asgi/middleware.py:87
+
+  # peer (outbound only; SC classes are not direction-gated, see conflicts #1/#15)
+  server.address:         out.host                  # Registry: exception spelling of network.destination.name. Python also dual-writes server.address  # source: contrib/internal/trace_utils.py:536
+  network.peer.port:      network.destination.port  # Registry canonical; SC files it apart from server.port (out.port/peer.port)  # source: ext/net.py:7
+  network.peer.address:   network.destination.ip    # gRPC clients only  # source: contrib/internal/grpc/utils.py:54
+  # server.port: none. Python emits neither out.port nor peer.port.
+
+  # db
+  db_system:                 db.system            # DD-canonical in SC (db.type is the alias)  # source: ext/db.py:3
+  db_instance:               db.name              # db.name is the OTel key of this class; Mongo uses mongodb.db  # source: ext/db.py:2; ext/mongo.py:3
+  db_statement:              redis.raw_command    # v1 schema: redis.command (same class); Mongo: mongodb.query; SQL goes to resource  # source: contrib/internal/redis_utils.py:140
+  db_response_returned_rows: db.row_count          # source: ext/db.py:5
+  # db_collection_name: none. Python's mongodb.collection is not in the SC class.
+  # db_operation_name: none. Python never sets db.operation.
+  # Redis db index: out.redis_db, no SC class.  # source: ext/redis.py:6
+
+  # messaging: semantic-core has no messaging classes. Python's keys, against Registry rulings:
+  #   kafka.topic (+ messaging.destination.name, canonical), kafka.partition (canonical),
+  #   kafka.message_offset (canonical kafka.offset), kafka.group_id (canonical kafka.group),
+  #   kafka.cluster_id (canonical messaging.kafka.cluster.id), kafka.tombstone (canonical, but a string).
+  #   source: _trace/subscribers/kafka.py:40-69
+
+  # rpc
+  rpc.method:                grpc.method.path     # source: contrib/internal/grpc/utils.py:35
+  rpc.response.status_code:  grpc.status.code     # value "StatusCode.OK", matching no SC variant  # source: contrib/internal/grpc/client_interceptor.py:68
+  rpc.grpc.request.metadata:  grpc.request.metadata   # prefix: grpc.request.metadata.<key>  # source: contrib/internal/grpc/constants.py:13
+  rpc.grpc.response.metadata: grpc.response.metadata  # prefix: grpc.response.metadata.<key>  # source: contrib/internal/grpc/constants.py:14
+  # rpc_framework: none.
+
+  # errors: semantic-core has no error-message class. Python emits error.message (Registry: exception
+  # spelling; error.msg canonical), plus error.type and error.stack.  # source: constants.py:44-46
