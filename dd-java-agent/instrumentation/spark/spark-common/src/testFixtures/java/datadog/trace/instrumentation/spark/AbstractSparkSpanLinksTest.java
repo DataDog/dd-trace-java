@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
-import datadog.trace.api.DDTags;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.bootstrap.InstanceStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -290,21 +289,18 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   @Test
   @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
   @WithConfig(key = DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS, value = "3600")
-  void analysisFailureMarksTheTaskRunApplicationAsErrored() throws Exception {
+  void analysisFailureAloneEmitsNoTaskRunApplication() throws Exception {
     SparkSession spark = newSession("databricks-analysis-failure", true, false);
     setDatabricksTask(spark, "1234", "5678", "9012");
     try {
       spark.sql("select * from missing_table");
       fail("expected an analysis failure");
     } catch (Exception expected) {
-      // The failure advice reports it on this thread, which carries the task-run properties.
+      // No job runs, so no task run opens
     }
     stopCurrentSession();
 
-    List<DDSpan> trace = waitForSingleTrace();
-    DDSpan application = assertTaskRunApplication(trace, "9012");
-    assertTrue(application.isError());
-    assertEquals("Spark SQL Failed", String.valueOf(application.getTag(DDTags.ERROR_TYPE)));
+    assertTrue(spans(allReportedSpans(), "spark.application").isEmpty());
   }
 
   @Test

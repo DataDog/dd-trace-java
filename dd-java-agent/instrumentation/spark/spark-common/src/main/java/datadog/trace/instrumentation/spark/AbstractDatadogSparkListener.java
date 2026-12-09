@@ -48,7 +48,6 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.apache.spark.ExceptionFailure;
 import org.apache.spark.SparkConf;
-import org.apache.spark.SparkContext;
 import org.apache.spark.TaskFailedReason;
 import org.apache.spark.executor.TaskMetrics;
 import org.apache.spark.scheduler.AccumulableInfo;
@@ -105,19 +104,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   private static final int OL_CIRCUIT_BREAKER_TIMEOUT_IN_SECONDS = 60;
   private static final long MIN_STALE_RUN_MS = 3_600_000L;
 
-  /** Local properties that the Databricks ID getters and the streaming check read. */
-  private static final String[] DATABRICKS_KEY_PROPERTIES = {
-    "spark.databricks.job.id",
-    "spark.jobGroup.id",
-    "spark.databricks.workload.id",
-    "spark.databricks.job.parentRunId",
-    "spark.databricks.clusterUsageTags.clusterName",
-    "spark.databricks.job.runId",
-    "unity.scope.data",
-    "sql.streaming.queryId",
-    "streaming.sql.batchId"
-  };
-
   volatile SparkListenerInterface openLineageSparkListener = null;
   public volatile SparkConf openLineageSparkConf = null;
 
@@ -138,9 +124,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   private final long databricksTaskIdleTimeoutMs;
   private final IdGenerationStrategy idGenerationStrategy;
   private final TimeSource timeSource;
-
-  /** Set by InjectListener; read on user threads by {@link #onSqlFailure}. */
-  private volatile SparkContext sparkContext;
 
   private AgentSpan applicationSpan;
   private SparkListenerApplicationStart applicationStart;
@@ -445,36 +428,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     if (applicationEnded) {
       return;
     }
-    SparkApplicationRollup rollup = applicationRollup;
-    if (databricksTaskRunsEnabled) {
-      Properties props = currentThreadDatabricksProperties();
-      if (props != null && getStreamingBatchKey(props) == null) {
-        DatabricksTaskRunKey key = resolveDatabricksTaskRunKey(props);
-        if (key != null && !closedDatabricksTaskRuns.containsKey(key)) {
-          long now = timeSource.getCurrentTimeMillis();
-          DatabricksTaskRun run = getOrOpenDatabricksTaskRun(key, props, now);
-          run.touch(now);
-          rollup = run.rollup;
-        }
-      }
-    }
-    rollup.sqlFailed(throwable.getMessage(), stackTraceToString(throwable));
-  }
-
-  /** Reads the calling thread's Databricks local properties, or null without a SparkContext. */
-  private Properties currentThreadDatabricksProperties() {
-    SparkContext sc = sparkContext;
-    if (sc == null) {
-      return null;
-    }
-    Properties properties = new Properties();
-    for (String key : DATABRICKS_KEY_PROPERTIES) {
-      String value = sc.getLocalProperty(key);
-      if (value != null) {
-        properties.setProperty(key, value);
-      }
-    }
-    return properties;
+    applicationRollup.sqlFailed(throwable.getMessage(), stackTraceToString(throwable));
   }
 
   @Override
@@ -694,7 +648,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
           } else if (!applicationEnded) {
             // After finishApplication no sweep runs, so a run opened then would never close
             run = getOrOpenDatabricksTaskRun(key, props, jobStart.time());
-            // A run opened by onSqlFailure starts at wall time, which can be after this job
+            // Concurrent jobs of one run can reach the bus slightly out of time order
             run.extendStart(jobStart.time());
             run.touch(jobStart.time());
             jobToDatabricksTaskRun.put(jobStart.jobId(), run);
@@ -1078,11 +1032,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     if (databricksTaskRunsEnabled) {
       maybeSweep();
     }
-  }
-
-  /** Called by InjectListener so analysis failures can read the submitting thread's properties. */
-  public void setSparkContext(SparkContext sparkContext) {
-    this.sparkContext = sparkContext;
   }
 
   private SparkApplicationRollup rollupForJob(Integer jobId) {

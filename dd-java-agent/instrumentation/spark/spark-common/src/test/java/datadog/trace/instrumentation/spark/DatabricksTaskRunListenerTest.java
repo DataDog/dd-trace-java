@@ -11,9 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.DDTags;
@@ -34,7 +31,6 @@ import java.util.Properties;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.apache.spark.SparkConf;
-import org.apache.spark.SparkContext;
 import org.apache.spark.Success$;
 import org.apache.spark.TaskState;
 import org.apache.spark.executor.TaskMetrics;
@@ -439,60 +435,6 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     DDSpan app = closeAndGetApplication(listener, 101_000, 1);
     assertEquals(1_234L, metric(app, "spark.executor_run_time"));
     assertEquals(1L, metric(app, "spark.task_completed_count"));
-
-    listener.finishApplication(300_000, null, 0, null);
-  }
-
-  // ---------------------------------------------------------------------------------------------
-  // Case 9: analysis-only failure (no job events)
-  // ---------------------------------------------------------------------------------------------
-
-  @Test
-  void analysisFailureOpensAnErroredZeroDurationRun() throws Exception {
-    TestListener listener = databricksListener(clock);
-    Properties local = taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID);
-    SparkContext sparkContext = mock(SparkContext.class);
-    when(sparkContext.getLocalProperty(anyString()))
-        .thenAnswer(invocation -> local.getProperty(invocation.getArgument(0)));
-    listener.setSparkContext(sparkContext);
-
-    at(100_000);
-    listener.onSqlFailure(new RuntimeException("Table or view not found: missing_table"));
-    listener.sweepIdleDatabricksTaskRuns(100_000 + TIMEOUT_MS);
-    writer.waitForTraces(1);
-
-    DatabricksParentContext task = taskContext(TASK_RUN_ID);
-    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
-    assertTrue(app.isError());
-    assertEquals("Spark SQL Failed", app.getTag(DDTags.ERROR_TYPE));
-    assertEquals("Table or view not found: missing_table", app.getTag(DDTags.ERROR_MSG));
-    assertEquals("idle", app.getTag("_dd.spark.run_close_reason"));
-    assertEquals(MILLISECONDS.toNanos(100_000), app.getStartTime());
-    // Start equals finish; DDSpan floors every duration at 1 ns
-    assertEquals(1, app.getDurationNano());
-    assertEquals(0, app.getParentId());
-    assertLink(app, task);
-
-    listener.finishApplication(300_000, null, 0, null);
-  }
-
-  @Test
-  void jobEventOlderThanTheAnalysisFailureMovesTheRunStart() throws Exception {
-    TestListener listener = databricksListener(clock);
-    Properties local = taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID);
-    SparkContext sparkContext = mock(SparkContext.class);
-    when(sparkContext.getLocalProperty(anyString()))
-        .thenAnswer(invocation -> local.getProperty(invocation.getArgument(0)));
-    listener.setSparkContext(sparkContext);
-
-    at(100_000);
-    listener.onSqlFailure(new RuntimeException("Table or view not found: missing_table"));
-    // The bus delivers a job of the same run that started before the failure
-    runJob(listener, 1, 99_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
-
-    DDSpan app = closeAndGetApplication(listener, 101_000, 1);
-    assertEquals(MILLISECONDS.toNanos(99_000), app.getStartTime());
-    assertEquals(MILLISECONDS.toNanos(2_000), app.getDurationNano());
 
     listener.finishApplication(300_000, null, 0, null);
   }

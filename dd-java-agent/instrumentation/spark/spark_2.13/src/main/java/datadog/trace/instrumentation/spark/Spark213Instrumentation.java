@@ -100,7 +100,6 @@ public class Spark213Instrumentation extends AbstractSparkInstrumentation {
       DatadogSpark213Listener datadogListener =
           new DatadogSpark213Listener(
               sparkContext.getConf(), sparkContext.applicationId(), sparkContext.version());
-      datadogListener.setSparkContext(sparkContext);
       AbstractDatadogSparkListener.listener = datadogListener;
       sparkContext.listenerBus().addToSharedQueue(datadogListener);
     }
