@@ -3,6 +3,7 @@ package datadog.crashtracking;
 import static datadog.crashtracking.CrashUploader.HEADER_DD_EVP_SUBDOMAIN;
 import static datadog.crashtracking.CrashUploader.HEADER_DD_TELEMETRY_API_VERSION;
 import static datadog.crashtracking.CrashUploader.TELEMETRY_API_VERSION;
+import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING_CONFIG_DESC;
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.assertThatJson;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,9 +18,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import datadog.common.version.VersionInfo;
+import datadog.config.test.TestConfigs;
 import datadog.crashtracking.dto.CrashLog;
 import datadog.environment.SystemProperties;
 import datadog.trace.api.Config;
+import datadog.trace.api.crashtracking.CrashTrackingConfig;
 import datadog.trace.util.TraceUtils;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -62,6 +65,7 @@ public class CrashUploaderTest {
   private final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
 
   private Config config = spy(Config.get());
+  private CrashTrackingConfig crashTracking = TestConfigs.create(CRASH_TRACKING_CONFIG_DESC);
 
   private final MockWebServer server = new MockWebServer();
   private HttpUrl url;
@@ -81,16 +85,16 @@ public class CrashUploaderTest {
     when(config.getFinalCrashTrackingTelemetryUrl()).thenReturn(server.url(URL_PATH).toString());
     when(config.getFinalCrashTrackingErrorTrackingUrl())
         .thenReturn(server.url(URL_PATH).toString());
-    when(config.isCrashTrackingAgentless()).thenReturn(false);
     when(config.getApiKey()).thenReturn(null);
   }
 
   @Test
   public void testLogsHappyPath() throws Exception {
     // Given
-    ConfigManager.StoredConfig crashConfig = new ConfigManager.StoredConfig.Builder(config).build();
+    ConfigManager.StoredConfig crashConfig =
+        new ConfigManager.StoredConfig.Builder(config, crashTracking).build();
     // When
-    uploader = new CrashUploader(config, crashConfig);
+    uploader = new CrashUploader(config, crashTracking, crashConfig);
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     uploader.uploadToLogs(CRASH, new PrintStream(out));
 
@@ -108,8 +112,9 @@ public class CrashUploaderTest {
 
   @Test
   public void testExtractStackTraceFromRealCrashFile() throws IOException {
-    ConfigManager.StoredConfig crashConfig = new ConfigManager.StoredConfig.Builder(config).build();
-    uploader = new CrashUploader(config, crashConfig);
+    ConfigManager.StoredConfig crashConfig =
+        new ConfigManager.StoredConfig.Builder(config, crashTracking).build();
+    uploader = new CrashUploader(config, crashTracking, crashConfig);
     String msg = readFileAsString("sample-crash-redacted.txt");
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     uploader.uploadToLogs(msg, new PrintStream(out));
@@ -146,13 +151,13 @@ public class CrashUploaderTest {
     // Given
     final String expected = readFileAsString("golden/telemetry/sample-ping-for-telemetry.json");
     ConfigManager.StoredConfig crashConfig =
-        new ConfigManager.StoredConfig.Builder(config)
+        new ConfigManager.StoredConfig.Builder(config, crashTracking)
             .reportUUID(SAMPLE_UUID)
             .processTags("a:b")
             .runtimeId("1234")
             .build();
     // When
-    uploader = new CrashUploader(config, crashConfig);
+    uploader = new CrashUploader(config, crashTracking, crashConfig);
     server.enqueue(new MockResponse().setResponseCode(200));
     uploader.sendPingToTelemetry(null);
 
@@ -197,14 +202,14 @@ public class CrashUploaderTest {
     expected.remove("os_info");
     expected.remove("timestamp");
     ConfigManager.StoredConfig crashConfig =
-        new ConfigManager.StoredConfig.Builder(config)
+        new ConfigManager.StoredConfig.Builder(config, crashTracking)
             .reportUUID(SAMPLE_UUID)
             .processTags("a:b")
             .runtimeId("1234")
             .tags(ConfigManager.getMergedTagsForSerialization(Config.get())) // take the real ones
             .build();
     // When
-    uploader = new CrashUploader(config, crashConfig);
+    uploader = new CrashUploader(config, crashTracking, crashConfig);
     server.enqueue(new MockResponse().setResponseCode(200));
 
     uploader.sendPingToErrorTracking(null);
@@ -267,13 +272,13 @@ public class CrashUploaderTest {
     CrashLog expected = CrashLog.fromJson(readFileAsString("golden/telemetry/" + log));
     final String inputLog = log.replace(".json", ".txt");
     ConfigManager.StoredConfig crashConfig =
-        new ConfigManager.StoredConfig.Builder(config)
+        new ConfigManager.StoredConfig.Builder(config, crashTracking)
             .reportUUID(SAMPLE_UUID)
             .processTags("a:b")
             .runtimeId("1234")
             .build();
     // When
-    uploader = new CrashUploader(config, crashConfig);
+    uploader = new CrashUploader(config, crashTracking, crashConfig);
     server.enqueue(new MockResponse().setResponseCode(200));
     uploader.remoteUpload(readFileAsString(inputLog), true, false);
 
@@ -321,7 +326,7 @@ public class CrashUploaderTest {
     expected.remove("os_info");
     final String inputLog = log.replace(".json", ".txt");
     ConfigManager.StoredConfig crashConfig =
-        new ConfigManager.StoredConfig.Builder(config)
+        new ConfigManager.StoredConfig.Builder(config, crashTracking)
             .reportUUID(SAMPLE_UUID)
             .processTags("a:b")
             .runtimeId("1234")
@@ -329,7 +334,7 @@ public class CrashUploaderTest {
             .extendedInfoEnabled(true)
             .build();
     // When
-    uploader = new CrashUploader(config, crashConfig);
+    uploader = new CrashUploader(config, crashTracking, crashConfig);
     server.enqueue(new MockResponse().setResponseCode(200));
     uploader.remoteUpload(readFileAsString(inputLog), false, true);
 
@@ -370,12 +375,12 @@ public class CrashUploaderTest {
   public void testErrorTrackingExcludesExtendedInfoByDefault() throws Exception {
     // extendedInfoEnabled defaults to false — files, thread_name and runtime_args must not appear
     ConfigManager.StoredConfig crashConfig =
-        new ConfigManager.StoredConfig.Builder(config)
+        new ConfigManager.StoredConfig.Builder(config, crashTracking)
             .reportUUID(SAMPLE_UUID)
             .tags(ConfigManager.getMergedTagsForSerialization(Config.get()))
             .build();
 
-    uploader = new CrashUploader(config, crashConfig);
+    uploader = new CrashUploader(config, crashTracking, crashConfig);
     server.enqueue(new MockResponse().setResponseCode(200));
     uploader.remoteUpload(readFileAsString("sample-crash-for-telemetry.txt"), false, true);
 
@@ -391,7 +396,7 @@ public class CrashUploaderTest {
   @Test
   public void testErrorTrackingSerializesRuntimeArgs() throws Exception {
     ConfigManager.StoredConfig crashConfig =
-        new ConfigManager.StoredConfig.Builder(config)
+        new ConfigManager.StoredConfig.Builder(config, crashTracking)
             .reportUUID(SAMPLE_UUID)
             .processTags("a:b")
             .runtimeId("1234")
@@ -399,7 +404,7 @@ public class CrashUploaderTest {
             .extendedInfoEnabled(true)
             .build();
 
-    uploader = new CrashUploader(config, crashConfig);
+    uploader = new CrashUploader(config, crashTracking, crashConfig);
     server.enqueue(new MockResponse().setResponseCode(200));
     uploader.remoteUpload(readFileAsString("sample-crash-macos-aarch64.txt"), false, true);
 
@@ -422,7 +427,7 @@ public class CrashUploaderTest {
   @Test
   public void testErrorTrackingSerializesRegisterToMemoryMapping() throws Exception {
     ConfigManager.StoredConfig crashConfig =
-        new ConfigManager.StoredConfig.Builder(config)
+        new ConfigManager.StoredConfig.Builder(config, crashTracking)
             .reportUUID(SAMPLE_UUID)
             .processTags("a:b")
             .runtimeId("1234")
@@ -430,7 +435,7 @@ public class CrashUploaderTest {
             .extendedInfoEnabled(true)
             .build();
 
-    uploader = new CrashUploader(config, crashConfig);
+    uploader = new CrashUploader(config, crashTracking, crashConfig);
     server.enqueue(new MockResponse().setResponseCode(200));
     uploader.remoteUpload(readFileAsString("sample-crash.txt"), false, true);
 
@@ -449,14 +454,14 @@ public class CrashUploaderTest {
   public void testErrorTrackingOmitsRegisterToMemoryMappingByDefault() throws Exception {
     // registerMappingEnabled defaults to false — the mapping must not appear in the payload
     ConfigManager.StoredConfig crashConfig =
-        new ConfigManager.StoredConfig.Builder(config)
+        new ConfigManager.StoredConfig.Builder(config, crashTracking)
             .reportUUID(SAMPLE_UUID)
             .processTags("a:b")
             .runtimeId("1234")
             .tags(ConfigManager.getMergedTagsForSerialization(Config.get()))
             .build();
 
-    uploader = new CrashUploader(config, crashConfig);
+    uploader = new CrashUploader(config, crashTracking, crashConfig);
     server.enqueue(new MockResponse().setResponseCode(200));
     uploader.remoteUpload(readFileAsString("sample-crash.txt"), false, true);
 
@@ -497,9 +502,10 @@ public class CrashUploaderTest {
   @Test
   public void testTelemetryUnrecognizedFile() throws Exception {
     // Given
-    ConfigManager.StoredConfig crashConfig = new ConfigManager.StoredConfig.Builder(config).build();
+    ConfigManager.StoredConfig crashConfig =
+        new ConfigManager.StoredConfig.Builder(config, crashTracking).build();
     // When
-    uploader = new CrashUploader(config, crashConfig);
+    uploader = new CrashUploader(config, crashTracking, crashConfig);
     server.enqueue(new MockResponse().setResponseCode(200));
     uploader.upload(getResourcePath("no-crash.txt"));
     assertNotNull(server.takeRequest(5, TimeUnit.SECONDS)); // still sending incomplete report
@@ -509,10 +515,12 @@ public class CrashUploaderTest {
   @ValueSource(booleans = {true, false})
   public void testAgentlessRequest(boolean telemetryOrErrorTracking) throws Exception {
     when(config.getApiKey()).thenReturn(API_KEY_VALUE);
-    when(config.isCrashTrackingAgentless()).thenReturn(true);
-    ConfigManager.StoredConfig crashConfig = new ConfigManager.StoredConfig.Builder(config).build();
+    this.crashTracking =
+        TestConfigs.create(CRASH_TRACKING_CONFIG_DESC, "DD_CRASHTRACKING_AGENTLESS", "true");
+    ConfigManager.StoredConfig crashConfig =
+        new ConfigManager.StoredConfig.Builder(config, crashTracking).build();
 
-    uploader = new CrashUploader(config, crashConfig);
+    uploader = new CrashUploader(config, crashTracking, crashConfig);
     server.enqueue(new MockResponse().setResponseCode(200));
     uploader.remoteUpload(
         readFileAsString("sample-crash.txt"), telemetryOrErrorTracking, !telemetryOrErrorTracking);
@@ -534,9 +542,10 @@ public class CrashUploaderTest {
   public void test404() throws Exception {
     // test added to get the coverage checks to pass since we log conditionally in this case
     when(config.getApiKey()).thenReturn(null);
-    ConfigManager.StoredConfig crashConfig = new ConfigManager.StoredConfig.Builder(config).build();
+    ConfigManager.StoredConfig crashConfig =
+        new ConfigManager.StoredConfig.Builder(config, crashTracking).build();
 
-    uploader = new CrashUploader(config, crashConfig);
+    uploader = new CrashUploader(config, crashTracking, crashConfig);
     server.enqueue(new MockResponse().setResponseCode(404));
     uploader.upload(getResourcePath("sample-crash.txt"));
 
@@ -554,7 +563,10 @@ public class CrashUploaderTest {
       when(config.getFinalCrashTrackingErrorTrackingUrl())
           .thenReturn(errorTrackingServer.url(URL_PATH).toString());
       final CrashUploader uploader =
-          new CrashUploader(config, new ConfigManager.StoredConfig.Builder(config).build());
+          new CrashUploader(
+              config,
+              crashTracking,
+              new ConfigManager.StoredConfig.Builder(config, crashTracking).build());
 
       // When
       server.enqueue(new MockResponse().setResponseCode(200));
@@ -578,10 +590,12 @@ public class CrashUploaderTest {
   public void test404Agentless() throws Exception {
     // test added to get the coverage checks to pass since we log conditionally in this case
     when(config.getApiKey()).thenReturn(API_KEY_VALUE);
-    when(config.isCrashTrackingAgentless()).thenReturn(true);
-    ConfigManager.StoredConfig crashConfig = new ConfigManager.StoredConfig.Builder(config).build();
+    this.crashTracking =
+        TestConfigs.create(CRASH_TRACKING_CONFIG_DESC, "DD_CRASHTRACKING_AGENTLESS", "true");
+    ConfigManager.StoredConfig crashConfig =
+        new ConfigManager.StoredConfig.Builder(config, crashTracking).build();
 
-    uploader = new CrashUploader(config, crashConfig);
+    uploader = new CrashUploader(config, crashTracking, crashConfig);
     server.enqueue(new MockResponse().setResponseCode(404));
     uploader.upload(getResourcePath("sample-crash.txt"));
 
