@@ -1,5 +1,6 @@
 package com.datadog.profiling.controller;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -77,6 +78,14 @@ final class Completion {
     }
   }
 
+  /**
+   * Wakes the waiters so that they check their {@code ends} again. The state they check is the
+   * completion of {@code ends}, set before this runs, not a field of this: the monitor is only
+   * taken so that a wake can't slip between a waiter's check and its wait.
+   */
+  @SuppressFBWarnings(
+      value = "NN_NAKED_NOTIFY",
+      justification = "the notified state is ends.done, which is set before the callback runs")
   private synchronized void wake() {
     notifyAll();
   }
