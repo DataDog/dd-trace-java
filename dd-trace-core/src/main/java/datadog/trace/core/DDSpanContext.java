@@ -154,7 +154,7 @@ public class DDSpanContext
   private volatile byte spanKindOrdinal = SPAN_KIND_UNSET;
 
   /*
-   * Concepts (KnownTagCodec.isConcept), such as peer.server.port: ids whose Datadog name (peer.port)
+   * Concepts (KnownTagCodec.isConcept), such as network.destination.port: ids whose Datadog name (peer.port)
    * is shared, so a write by that name resolves with the span's kind. Guarded by the tag lock.
    */
   /** A shared name (peer.port) was stored as a plain tag before the kind said what it means. */
@@ -1522,7 +1522,7 @@ public class DDSpanContext
   }
 
   /*
-   * Concepts. Instrumentation writes a concept's id (KnownTags.PEER_SERVER_PORT), whose names are
+   * Concepts. Instrumentation writes a concept's id (KnownTags.NETWORK_DESTINATION_PORT), whose names are
    * fixed. A write by its shared Datadog name (peer.port) resolves to it from the span's kind; with no
    * kind yet, the name stays a plain tag (see conceptNameTarget), which the concept, once written,
    * replaces -- the name is never on the wire twice.

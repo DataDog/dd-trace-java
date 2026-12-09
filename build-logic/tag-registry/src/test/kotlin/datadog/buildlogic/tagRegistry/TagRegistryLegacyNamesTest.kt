@@ -17,8 +17,8 @@ class TagRegistryLegacyNamesTest {
     """
     concepts:
       - { concept: server.port,      type: int, dd-name: server.port,              otel-name: server.port }
-      - { concept: peer.server.port, type: int, dd-name: network.destination.port, otel-name: server.port }
-      - { concept: peer.client.port, type: int, dd-name: network.client.port,      otel-name: client.port }
+      - { concept: network.destination.port, type: int, dd-name: network.destination.port, otel-name: server.port }
+      - { concept: client.port, type: int, dd-name: client.port,      otel-name: client.port }
     span_types:
       base:
         abstract: true
@@ -28,22 +28,22 @@ class TagRegistryLegacyNamesTest {
       messaging.consumer:
         extends: base
         span-kind: consumer
-        tags: [{concept-ref: peer.server.port}, {dd-name: kafka.partition, type: int}]
+        tags: [{concept-ref: network.destination.port}, {dd-name: kafka.partition, type: int}]
       messaging.producer: {extends: base, span-kind: producer, tags: [{ref: kafka.partition}]}
     mixins:
       outbound_peer:
         span-kind: client
         tags:
-          - {concept-ref: peer.server.port}
+          - {concept-ref: network.destination.port}
           - {dd-name: network.destination.name, otel-name: server.address}
-      inbound_peer: {span-kind: server, tags: [{concept-ref: peer.client.port}]}
+      inbound_peer: {span-kind: server, tags: [{concept-ref: client.port}]}
     """
 
   /** The same conventions as a tracer that spells them its own way would have declared them. */
   private val legacySpelled =
     canonical
       .replace("dd-name: network.destination.port", "dd-name: peer.port")
-      .replace("dd-name: network.client.port", "dd-name: peer.port")
+      .replace("dd-name: client.port", "dd-name: peer.port")
       .replace("error.msg", "error.message")
       .replace("kafka.partition", "partition")
       .replace("network.destination.name", "peer.hostname")
@@ -51,8 +51,8 @@ class TagRegistryLegacyNamesTest {
   private val legacyNames =
     """
     legacy-names:
-      peer.server.port: peer.port
-      peer.client.port: peer.port
+      network.destination.port: peer.port
+      client.port: peer.port
       network.destination.name: peer.hostname
       error.msg: error.message
       kafka.partition: partition
@@ -87,8 +87,12 @@ class TagRegistryLegacyNamesTest {
       "\"kafka.partition\"",
       "\"error.msg\"",
       "\"network.destination.port\"",
-      "\"network.client.port\"",
     )
+    // The remote client's canonical name is its OpenTelemetry name, so it appears as the OTel
+    // name. Its Datadog name is still the legacy one.
+    assertThat(source)
+      .contains("CLIENT_PORT_NAME = \"peer.port\"")
+      .doesNotContain("CLIENT_PORT_NAME = \"client.port\"")
   }
 
   @Test
@@ -106,11 +110,11 @@ class TagRegistryLegacyNamesTest {
     assertThat(legacySection).contains(
       "kafka.partition kafka.partition partition",
       "network.destination.name network.destination.name peer.hostname",
-      "peer.server.port network.destination.port peer.port",
-      "peer.client.port network.client.port peer.port",
+      "network.destination.port network.destination.port peer.port",
+      "client.port client.port peer.port",
     )
     assertThat(report.substringAfter("# CONCEPTS").lines().map { it.trim().replace(Regex("\\s+"), " ") })
-      .contains("peer.server.port datadog peer.port canonical network.destination.port otel server.port resolves on client, consumer")
+      .contains("network.destination.port datadog peer.port canonical network.destination.port otel server.port resolves on client, consumer")
   }
 
   @Test
@@ -121,7 +125,7 @@ class TagRegistryLegacyNamesTest {
     assertThat(conv.canonical!!.resolve("http.client").map { it.emittedName })
       .contains("network.destination.port", "network.destination.name")
     assertThat(conv.canonicalNames).containsEntry("partition", "kafka.partition")
-      .containsEntry("peer.server.port", "network.destination.port")
+      .containsEntry("network.destination.port", "network.destination.port")
   }
 
   @Test
@@ -160,10 +164,10 @@ class TagRegistryLegacyNamesTest {
 
   @Test
   fun `concepts may share a legacy name on spans of different kinds`() {
-    val conv = parse(canonical, "legacy-names: {peer.server.port: server.port}")
+    val conv = parse(canonical, "legacy-names: {network.destination.port: server.port}")
 
     val byName = TagRegistry.build(conv).tags.filter { it.datadogName == "server.port" }
-    assertThat(byName.map { it.ddName }).containsExactlyInAnyOrder("server.port", "peer.server.port")
+    assertThat(byName.map { it.ddName }).containsExactlyInAnyOrder("server.port", "network.destination.port")
   }
 
   @Test
@@ -192,7 +196,7 @@ class TagRegistryLegacyNamesTest {
   @Test
   fun `a span type may not carry a legacy name twice`() {
     assertThatIllegalArgumentException()
-      .isThrownBy { parse(canonical, "legacy-names: {peer.client.port: server.port}") }
+      .isThrownBy { parse(canonical, "legacy-names: {client.port: server.port}") }
       .withMessageContaining("span type 'http.server' would carry Datadog name 'server.port' twice under the legacy names")
   }
 
