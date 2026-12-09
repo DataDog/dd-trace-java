@@ -474,7 +474,7 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
 
     assertTraces(1, SORT_TRACES_BY_ID) {
       trace(1) {
-        rabbitSpan(it, command, false, null, exptectedOperation, throwable, errorMsg)
+        rabbitSpan(it, command, false, null, exptectedOperation, throwable, errorMsg, false, false)
       }
     }
 
@@ -585,7 +585,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
       trace(5) {
         publishSpan = span(1)
         basicSpan(it, "parent")
-        rabbitSpan(it, "basic.publish $exchangeName -> $routingKey", false, span(0), operationForProducer())
+        rabbitSpan(it, "basic.publish $exchangeName -> $routingKey", false, span(0), operationForProducer(),
+          null, null, false, !noParent)
         rabbitSpan(it, "queue.bind", false, span(0))
         rabbitSpan(it, "exchange.declare", false, span(0))
         rabbitSpan(it, "queue.declare", false, span(0))
@@ -603,7 +604,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
       } else {
         trace(1) {
           if (noParent) {
-            rabbitSpan(it, "basic.$type $queueName", false, null, operationForConsumer())
+            rabbitSpan(it, "basic.$type $queueName", false, null, operationForConsumer(),
+              null, null, false, false)
           } else {
             rabbitSpan(it, "basic.$type $queueName", true, publishSpan, operationForConsumer())
           }
@@ -695,7 +697,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
       } else {
         trace(1) {
           if (noParent) {
-            rabbitSpan(it, "basic.$type $queueName", false, null, operationForConsumer())
+            rabbitSpan(it, "basic.$type $queueName", false, null, operationForConsumer(),
+              null, null, false, false)
           } else {
             rabbitSpan(it, "basic.$type $queueName", true, publishSpan, operationForConsumer())
           }
@@ -761,10 +764,12 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
       }
       trace(2) {
         basicSpan(it, "parent")
-        rabbitSpan(it, "basic.publish <default> -> <generated>", false, span(0), operationForProducer())
+        rabbitSpan(it, "basic.publish <default> -> <generated>", false, span(0), operationForProducer(),
+          null, null, false, false)
       }
       trace(1) {
-        rabbitSpan(it, "basic.get <generated>", false, null, operationForConsumer())
+        rabbitSpan(it, "basic.get <generated>", false, null, operationForConsumer(),
+          null, null, false, false)
       }
     }
 
@@ -780,7 +785,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
     String operation = operation(),
     Throwable exception = null,
     String errorMsg = null,
-    Boolean expectTimestamp = false
+    Boolean expectTimestamp = false,
+    boolean expectPathwayHash = true
   ) {
     internalRabbitSpan(
       trace,
@@ -791,7 +797,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
       parentSpan,
       exception,
       errorMsg,
-      expectTimestamp
+      expectTimestamp,
+      expectPathwayHash
       )
   }
 
@@ -813,7 +820,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
       parentSpan,
       exception,
       errorMsg,
-      expectTimestamp
+      expectTimestamp,
+      false
       )
   }
 
@@ -826,7 +834,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
     DDSpan parentSpan,
     Throwable exception,
     String errorMsg,
-    Boolean expectTimestamp
+    Boolean expectTimestamp,
+    boolean expectPathwayHash
   ) {
     trace.span {
       serviceName service
@@ -873,7 +882,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
         // `it` should never be null
         "$InstrumentationTags.RECORD_END_TO_END_DURATION_MS" { it == null || it >= 0 }
 
-        switch (tag("amqp.command")) {
+        def command = tag("amqp.command")
+        switch (command) {
           case "basic.publish":
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_PRODUCER
             "amqp.command" "basic.publish"
@@ -912,8 +922,8 @@ abstract class RabbitMQTestBase extends VersionedNamingTestBase {
         if (exception) {
           errorTags(exception.class, errorMsg)
         }
-        if ({ isDataStreamsEnabled() }) {
-          "$DDTags.PATHWAY_HASH" { String }
+        if (this.isDataStreamsEnabled() && expectPathwayHash && command in ["basic.publish", "basic.get", "basic.deliver"]) {
+          "$DDTags.PATHWAY_HASH" String
         }
         if (distributedRootSpan && isSplitByDestination) {
           serviceNameSource MESSAGE_BROKER_SPLIT_BY_DESTINATION

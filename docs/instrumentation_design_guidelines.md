@@ -3,6 +3,9 @@
 This document outlines design constraints and best practices when writing or refactoring instrumentation and advice code.
 Following these guidelines will help avoid constant-pool bloat and subtle span/scope lifecycle bugs.
 
+For guidance on choosing between execution context, object associations, shared instances, and classloader state,
+see [Choosing how to store and propagate state](../ARCHITECTURE.md#choosing-how-to-store-and-propagate-state).
+
 ## Background
 
 Instrumentation classes wire up type/method matchers and advice once, when the framework loads them. Advice methods

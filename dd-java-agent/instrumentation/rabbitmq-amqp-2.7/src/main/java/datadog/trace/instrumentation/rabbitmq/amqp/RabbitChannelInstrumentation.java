@@ -11,10 +11,12 @@ import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
 import static datadog.trace.api.datastreams.DataStreamsTags.createWithExchange;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.CLIENT_DECORATE;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.CONSUMER_DECORATE;
@@ -199,8 +201,11 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
         @Advice.Argument(1) final String routingKey,
         @Advice.Argument(value = 4, readOnly = false) AMQP.BasicProperties props,
         @Advice.Argument(5) final byte[] body) {
-      AgentSpan span = activeSpan();
-      if (span == null) return;
+      Context context = currentContext();
+      if (context == rootContext()) {
+        return;
+      }
+      AgentSpan span = spanFromContext(context);
       Config config = Config.get();
       final boolean isDefaultExchange = exchange == null || exchange.isEmpty();
       final String destination = isDefaultExchange ? routingKey : exchange;
@@ -213,22 +218,23 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
       // We need to copy the BasicProperties and provide a header map we can modify
       Map<String, Object> headers = props.getHeaders();
       headers = (headers == null) ? new HashMap<String, Object>() : new HashMap<>(headers);
-      if (TIME_IN_QUEUE_ENABLED) {
-        RabbitDecorator.injectTimeInQueueStart(headers);
-      }
-      // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
-      Context context = span;
-      if (traceConfig().isDataStreamsEnabled()) {
-        final boolean hasRoutingKey = routingKey != null && !routingKey.isEmpty();
-        DataStreamsTags tags;
-        if (isDefaultExchange && hasRoutingKey) {
-          tags = create("rabbitmq", OUTBOUND, RabbitDsmNames.normalize(routingKey));
-        } else {
-          tags =
-              createWithExchange(
-                  "rabbitmq", OUTBOUND, RabbitDsmNames.normalize(exchange), hasRoutingKey);
+      if (span != null) {
+        if (TIME_IN_QUEUE_ENABLED) {
+          RabbitDecorator.injectTimeInQueueStart(headers);
         }
-        context = span.with(DataStreamsContext.fromTags(tags));
+        // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
+        if (traceConfig().isDataStreamsEnabled()) {
+          final boolean hasRoutingKey = routingKey != null && !routingKey.isEmpty();
+          DataStreamsTags tags;
+          if (isDefaultExchange && hasRoutingKey) {
+            tags = create("rabbitmq", OUTBOUND, RabbitDsmNames.normalize(routingKey));
+          } else {
+            tags =
+                createWithExchange(
+                    "rabbitmq", OUTBOUND, RabbitDsmNames.normalize(exchange), hasRoutingKey);
+          }
+          context = context.with(DataStreamsContext.fromTags(tags));
+        }
       }
       defaultPropagator().inject(context, headers, SETTER);
       props =

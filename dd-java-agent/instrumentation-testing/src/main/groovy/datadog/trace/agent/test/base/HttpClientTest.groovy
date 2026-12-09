@@ -133,6 +133,10 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
     true
   }
 
+  protected boolean expectsPathwayHash() {
+    true
+  }
+
   @Override
   protected void configurePreAgent() {
     super.configurePreAgent()
@@ -1053,12 +1057,8 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
             it == null || it == uri.fragment
           } // Optional
         }
-        if ({
-          isDataStreamsEnabled()
-        }) {
-          "$DDTags.PATHWAY_HASH" {
-            String
-          }
+        if (this.isDataStreamsEnabled() && this.expectsPathwayHash()) {
+          "$DDTags.PATHWAY_HASH" String
         }
         if (exception) {
           this.assertErrorTags(it, exception)
