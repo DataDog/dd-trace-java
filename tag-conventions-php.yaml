@@ -139,10 +139,11 @@ span_types:
       # CONFLICT: the shared network.client.ip is the inbound client's address; here it is curl's LOCAL ip.
       # Not modelled: curl writes its own local IP as network.client.ip. The shared tag with that name is the
       # remote client's address on a server span, which is a different meaning. source: src/DDTrace/Integrations/Curl/CurlIntegration.php:332
-      # Not modelled: curl writes its own local port as network.client.port. The shared concept with that name
-      # (peer.client.port) is the remote client's port on a server span, which is a different meaning. source: src/DDTrace/Integrations/Curl/CurlIntegration.php:333
+      # Not modelled: curl writes its own local port as network.client.port. That isn't the shared client.port
+      # concept, which is the remote client's port on a server span. OTel's name for a local port is
+      # network.local.port. source: src/DDTrace/Integrations/Curl/CurlIntegration.php:333
       - { dd-name: network.destination.ip,   type: string, required: optional }  # source: src/DDTrace/Integrations/Curl/CurlIntegration.php:335
-      - { concept-ref: peer.server.port, required: optional }  # canonical name network.destination.port, declared in tag-conventions.yaml; emitted as string; the shared type is int; source: src/DDTrace/Integrations/Curl/CurlIntegration.php:336
+      - { concept-ref: network.destination.port, required: optional }  # declared in tag-conventions.yaml; emitted as string; the shared type is int; source: src/DDTrace/Integrations/Curl/CurlIntegration.php:336
       - { dd-name: network.bytes_read,       type: string, required: optional }  # source: src/DDTrace/Integrations/Curl/CurlIntegration.php:338
       - { dd-name: network.bytes_written,    type: string, required: optional }  # source: src/DDTrace/Integrations/Curl/CurlIntegration.php:339
 

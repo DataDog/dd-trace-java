@@ -374,7 +374,7 @@ mixins:
       # source: tracing/metadata/ext.rb:185, tracing/contrib/pg/instrumentation.rb:176, sequel/utils.rb:69
       - { ref: network.destination.name, required: optional }  # declared in tag-conventions.yaml
       # source: tracing/metadata/ext.rb:186, tracing/contrib/pg/instrumentation.rb:177 (pg only)
-      - { concept-ref: peer.server.port, required: optional }  # canonical name network.destination.port, declared in tag-conventions.yaml
+      - { concept-ref: network.destination.port, required: optional }  # declared in tag-conventions.yaml
 
   # ruby_db — Ruby's DB tags under the names Ruby emits.
   ruby_db:

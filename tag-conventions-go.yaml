@@ -223,7 +223,7 @@ mixins:
       # source: ddtrace/ext/tags.go:17, contrib/net/http/internal/wrap/roundtrip.go:171
       - { ref: network.destination.name, required: recommended }  # declared in tag-conventions.yaml
       # source: ddtrace/ext/tags.go:33, contrib/net/http/internal/wrap/roundtrip.go:173-175, contrib/jackc/pgx.v5/pgx_tracer.go:437
-      - { concept-ref: peer.server.port, required: optional }  # canonical name network.destination.port, declared in tag-conventions.yaml
+      - { concept-ref: network.destination.port, required: optional }  # declared in tag-conventions.yaml
 
   # legacy_target — the older out.host / out.port spelling (database/sql, go-redis, redigo, rueidis,
   # valkey, gocql, gRPC, opensearch: 12-13 packages). Values are strings for both (DSN or SplitHostPort).

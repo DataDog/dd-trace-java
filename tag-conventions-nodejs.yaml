@@ -133,7 +133,7 @@ span_types:
     extends: internal
     tags:
       - { ref: out.host }  # source: packages/datadog-plugin-net/src/tcp.js:42
-      - { concept-ref: peer.server.port }  # source: packages/datadog-plugin-net/src/tcp.js:47
+      - { concept-ref: network.destination.port }  # source: packages/datadog-plugin-net/src/tcp.js:47
       - { dd-name: tcp.remote.host,   type: string, required: recommended }  # source: packages/datadog-plugin-net/src/tcp.js:39
       - { dd-name: tcp.remote.port,   type: int,    required: recommended }  # source: packages/datadog-plugin-net/src/tcp.js:45
       - { dd-name: tcp.family,        type: string, required: recommended }  # source: packages/datadog-plugin-net/src/tcp.js:40
@@ -181,7 +181,7 @@ mixins:
     applies: [ http.client, db.client, messaging.producer, messaging.client, rpc.client ]
     tags:
       - { dd-name: out.host,                 type: string, required: recommended }  # source: packages/dd-trace/src/plugins/outbound.js:156
-      - { concept-ref: peer.server.port, required: optional }  # canonical name network.destination.port, declared in tag-conventions.yaml; string on gRPC spans; source: packages/dd-trace/src/plugins/outbound.js:157
+      - { concept-ref: network.destination.port, required: optional }  # declared in tag-conventions.yaml; string on gRPC spans; source: packages/dd-trace/src/plugins/outbound.js:157
       - { dd-name: network.destination.ip,   type: string, required: optional }  # gRPC clients only; source: packages/datadog-plugin-grpc/src/client.js:92
       - { ref: network.destination.name, required: optional }  # declared in tag-conventions.yaml; Azure Event Hubs / Service Bus producers; source: packages/datadog-plugin-azure-service-bus/src/producer.js:27
 
