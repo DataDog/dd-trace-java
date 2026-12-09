@@ -1,8 +1,8 @@
 _v: 1
 name: log4j
 display_name: Apache Log4j
-description: Instruments Apache Log4j log records to add trace-correlation and service metadata and, when enabled, submit
-  them to Datadog log intake.
+description: Instruments Apache Log4j 1.x and 2.x log-record pipelines to inject trace correlation metadata and, when agentless
+  log submission (or, for Log4j 2.x, application log collection) is enabled, forward logs to Datadog.
 packages:
 - name: log4j:log4j
 - name: org.apache.logging.log4j:log4j-api

@@ -1,9 +1,11 @@
 _v: 1
 name: opentelemetry.experimental
 display_name: OpenTelemetry Tracing API
-description: Instruments the OpenTelemetry Java API to create Datadog-backed manual tracing spans and propagate trace context.
+description: Instruments the OpenTelemetry tracing API to create Datadog spans and bridge trace context propagation; disabled
+  by default; enable with DD_TRACE_OTEL_ENABLED.
 packages:
 - name: io.opentelemetry:opentelemetry-api
+- name: io.opentelemetry:opentelemetry-context
 category:
 - other
 systems: []

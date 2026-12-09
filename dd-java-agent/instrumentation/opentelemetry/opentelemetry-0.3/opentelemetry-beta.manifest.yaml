@@ -1,8 +1,8 @@
 _v: 1
 name: opentelemetry-beta
-display_name: OpenTelemetry Java
-description: Instruments the OpenTelemetry Java tracing API by bridging manual spans and text context propagation to Datadog
-  tracing.
+display_name: OpenTelemetry Beta Tracing API
+description: Instruments the legacy OpenTelemetry Tracing API to create Datadog spans and propagate trace context; disabled
+  by default; enable with DD_TRACE_OPENTELEMETRY_BETA_ENABLED.
 packages:
 - name: io.opentelemetry:opentelemetry-api
 category:
