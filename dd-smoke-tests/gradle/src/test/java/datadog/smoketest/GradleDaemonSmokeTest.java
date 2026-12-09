@@ -44,7 +44,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
 import org.tabletest.junit.TableTest;
 import org.tabletest.junit.TypeConverterSources;
 
@@ -89,7 +88,6 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
     "failed-legacy               | 7.6.4         | test-failed-legacy-instrumentation               | false           | 4              | 0                ",
     "corrupted-config-legacy     | 7.6.4         | test-corrupted-config-legacy-instrumentation     | false           | 1              | 0                "
   })
-  @ParameterizedTest
   void testLegacy(
       String gradleVersion,
       String projectName,
@@ -125,7 +123,6 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
     "failed-flaky-retries       | latest        | test-failed-flaky-retries                     | false              | false           | true         | 8              | 0                ",
     "succeed-gradle-plugin-test | latest        | test-succeed-gradle-plugin-test               | false              | true            | false        | 5              | 0                "
   })
-  @ParameterizedTest
   void testNew(
       String gradleVersion,
       String projectName,
@@ -153,7 +150,6 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
     "uninstrumented | latest        | false          | true                   | false          | false              | pass           | 0            ",
     "empty-failure  | latest        | true           | false                  | true           | false              | fail           | 0            "
   })
-  @ParameterizedTest
   void testEmptyTestExecution(
       String gradleVersion,
       boolean emptySelection,
@@ -221,7 +217,6 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
     "robolectric-4.16   | latest        | 4.16.1             | 4.16.1          | test-succeed-robolectric | 7             ",
     "robolectric-latest | latest        | +                  | any             | test-succeed-robolectric | 7             "
   })
-  @ParameterizedTest
   void testRobolectric(
       String gradleVersion,
       String robolectricVersion,
@@ -288,7 +283,6 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
     "modern-default | 8.3           | false              ",
     "modern-enabled | 8.3           | true               "
   })
-  @ParameterizedTest
   void testInjectedDependencyVerification(String gradleVersion, boolean verificationEnabled)
       throws IOException {
     givenGradleVersionIsCompatibleWithCurrentJvm(gradleVersion);
@@ -327,7 +321,6 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
     "junit4-ordering-9.3.0  | 9.3.0         | test-succeed-junit-4-class-ordering | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedC:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another'] | 15          ",
     "junit4-ordering-latest | latest        | test-succeed-junit-4-class-ordering | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedC:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another'] | 15          "
   })
-  @ParameterizedTest
   void testJunit4ClassOrdering(
       String gradleVersion,
       String projectName,
