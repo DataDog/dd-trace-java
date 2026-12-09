@@ -67,6 +67,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.CODE_ORIGIN_FO
 import static datadog.trace.api.config.TraceInstrumentationConfig.CODE_ORIGIN_FOR_SPANS_INTERFACE_SUPPORT;
 import static datadog.trace.api.config.TraceInstrumentationConfig.DETAILED_INSTRUMENTATION_ERRORS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.EXPERIMENTAL_DEFER_INTEGRATIONS_UNTIL;
+import static datadog.trace.api.config.TraceInstrumentationConfig.EXPERIMENTAL_MEMO_DISPATCH;
 import static datadog.trace.api.config.TraceInstrumentationConfig.EXPERIMENTAL_STREAM_FUSION_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.HTTP_URL_CONNECTION_CLASS_NAME;
 import static datadog.trace.api.config.TraceInstrumentationConfig.INSTRUMENTATION_CONFIG_ID;
@@ -223,6 +224,7 @@ public class InstrumenterConfig {
   private final ResolverCacheConfig resolverCacheConfig;
   private final String resolverCacheDir;
   private final boolean resolverNamesAreUnique;
+  private final boolean memoDispatch;
   private final boolean resolverSimpleMethodGraph;
   private final boolean resolverUseLoadClass;
   private final Boolean resolverUseUrlCaches;
@@ -384,6 +386,7 @@ public class InstrumenterConfig {
             RESOLVER_CACHE_CONFIG, ResolverCacheConfig.class, ResolverCacheConfig.MEMOS);
     resolverCacheDir = configProvider.getString(RESOLVER_CACHE_DIR);
     resolverNamesAreUnique = configProvider.getBoolean(RESOLVER_NAMES_ARE_UNIQUE, false);
+    memoDispatch = configProvider.getBoolean(EXPERIMENTAL_MEMO_DISPATCH, false);
     resolverSimpleMethodGraph =
         // use simpler approach everywhere except GraalVM, where it affects reachability analysis
         configProvider.getBoolean(RESOLVER_SIMPLE_METHOD_GRAPH, !Platform.isNativeImageBuilder());
@@ -731,6 +734,14 @@ public class InstrumenterConfig {
     return resolverNamesAreUnique;
   }
 
+  /**
+   * Experimental: a type is only matched against the hierarchy and context-store matchers its
+   * memoized matches allow, instead of against every one.
+   */
+  public boolean isMemoDispatch() {
+    return memoDispatch;
+  }
+
   public boolean isResolverSimpleMethodGraph() {
     return resolverSimpleMethodGraph;
   }
@@ -927,6 +938,8 @@ public class InstrumenterConfig {
         + resolverCacheDir
         + ", resolverNamesAreUnique="
         + resolverNamesAreUnique
+        + ", memoDispatch="
+        + memoDispatch
         + ", resolverSimpleMethodGraph="
         + resolverSimpleMethodGraph
         + ", resolverUseLoadClass="

@@ -46,12 +46,17 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
   private final BitSet knownTypesMask;
   private final MatchRecorder[] matchers;
 
+  // when enabled, skips hierarchy and context-store matchers a type's memo rules out
+  private final MemoDispatch memoDispatch;
+
   private volatile boolean deferring;
 
   CombiningMatcher(
       Instrumentation instrumentation, BitSet knownTypesMask, List<MatchRecorder> matchers) {
     this.knownTypesMask = knownTypesMask;
     this.matchers = matchers.toArray(new MatchRecorder[0]);
+    this.memoDispatch =
+        InstrumenterConfig.get().isMemoDispatch() ? MemoDispatch.of(this.matchers) : null;
 
     if (DEFER_MATCHING) {
       scheduleResumeMatching(instrumentation, InstrumenterConfig.get().deferIntegrationsUntil());
@@ -82,7 +87,12 @@ final class CombiningMatcher implements AgentBuilder.RawMatcher {
       InstrumenterMetrics.knownTypeHit(fromTick);
     }
 
-    for (MatchRecorder matcher : matchers) {
+    BitSet memo = null != memoDispatch ? MemoDispatch.memoOf(target) : null;
+    for (int i = 0; i < matchers.length; i++) {
+      if (null != memo && memoDispatch.rulesOut(i, memo)) {
+        continue; // its memoized matchers can't match this type
+      }
+      MatchRecorder matcher = matchers[i];
       try {
         matcher.record(target, classLoader, classBeingRedefined, ids);
       } catch (Throwable e) {
