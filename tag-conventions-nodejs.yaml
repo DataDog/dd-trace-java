@@ -190,7 +190,7 @@ mixins:
   node_messaging:
     applies: [ messaging ]
     tags:
-      - { dd-name: messaging.system,              type: string, required: optional }  # source: packages/datadog-plugin-kafkajs/src/batch-consumer.js:21
+      - { ref: messaging.system, required: optional }  # source: packages/datadog-plugin-kafkajs/src/batch-consumer.js:21
       - { dd-name: messaging.batch.message_count, type: int,    required: optional }  # source: packages/datadog-plugin-kafkajs/src/batch-consumer.js:25
       - { dd-name: messaging.operation,           type: string, required: optional }  # source: packages/datadog-plugin-bullmq/src/producer.js:57
 
@@ -200,10 +200,10 @@ mixins:
   kafkajs:
     applies: [ messaging.producer, messaging.consumer ]
     tags:
-      - { dd-name: kafka.topic,           type: string, required: recommended }  # source: packages/datadog-plugin-kafkajs/src/consumer.js:94
-      - { dd-name: kafka.cluster_id,      type: string, required: optional }  # source: packages/datadog-plugin-kafkajs/src/consumer.js:95
+      - { ref: messaging.destination.name, required: recommended }  # emitted as kafka.topic (see legacy-names); source: packages/datadog-plugin-kafkajs/src/consumer.js:94
+      - { ref: messaging.kafka.cluster.id, required: optional }  # emitted as kafka.cluster_id (see legacy-names); source: packages/datadog-plugin-kafkajs/src/consumer.js:95
       - { ref: kafka.partition, required: optional }  # declared in tag-conventions.yaml; source: packages/datadog-plugin-kafkajs/src/consumer.js:99
-      - { dd-name: kafka.message.offset,  type: string, required: optional }  # kafkajs offsets are strings; source: packages/datadog-plugin-kafkajs/src/consumer.js:102
+      - { ref: kafka.offset, required: optional }  # emitted as kafka.message.offset (see legacy-names); emitted as string; the shared type is long; kafkajs offsets are strings; source: packages/datadog-plugin-kafkajs/src/consumer.js:102
       - { dd-name: kafka.batch_size,      type: int,    required: optional }  # producers; source: packages/datadog-plugin-kafkajs/src/producer.js:140
       - { dd-name: kafka.messages.offsets, type: string, required: optional }  # producers, JSON; source: packages/datadog-plugin-kafkajs/src/producer.js:116
 
@@ -262,6 +262,14 @@ intercepted:
 # Caveats: semantic-core's server.address / server.port / network.peer.* classes are not split by
 # direction, so the entries below are outbound-only unless noted.
 legacy-names:
+  # --- messaging, keyed by canonical name ---
+  # Unlike the entries below, these are keyed by the shared file's canonical names, not semantic-core
+  # class names, because semantic-core has no messaging classes. A list means the tracer uses more
+  # than one spelling for the concept, depending on the integration.
+  messaging.destination.name: kafka.topic
+  messaging.kafka.cluster.id: kafka.cluster_id
+  kafka.offset: kafka.message.offset
+
   # base
   span_kind: span.kind                  # Node's key is the OTel name; semantic-core's class pairs it with the dd `type` key (span type), which is a different concept
   service_instance_id: runtime-id       # every span, from config.tags; source: packages/dd-trace/src/config/index.js:621

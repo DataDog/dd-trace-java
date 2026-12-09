@@ -201,7 +201,7 @@ mixins:
   kafka_dotnet:
     applies: [ messaging.producer, messaging.consumer ]
     tags:
-      - { dd-name: messaging.kafka.cluster_id, type: string, required: optional }  # shared: messaging.kafka.cluster.id; source: Tagging/KafkaTags.cs:39
+      - { ref: messaging.kafka.cluster.id, required: optional }  # emitted as messaging.kafka.cluster_id (see legacy-names); source: Tagging/KafkaTags.cs:39
       - { ref: kafka.partition, required: optional }  # declared in tag-conventions.yaml; emitted as string; the shared type is int; Java's legacy name: partition; source: Tagging/KafkaTags.cs:45
       - { ref: kafka.offset, required: optional }  # declared in tag-conventions.yaml; emitted as string; the shared type is long; consumers; Java's legacy name: offset; source: Tagging/KafkaTags.cs:48
       - { ref: kafka.tombstone, required: optional }  # declared in tag-conventions.yaml; emitted as string; the shared type is boolean; "true"; Java's legacy name: tombstone; source: Tagging/KafkaTags.cs:51
@@ -288,6 +288,12 @@ intercepted:
 # no class for (errors, peer.service, Kafka/messaging) are in `legacy-names-no-class:` below.
 # Status of each disagreement: the sweep's conflict notes, "Update (2026-11-06)".
 legacy-names:
+  # --- messaging, keyed by canonical name ---
+  # Unlike the entries below, these are keyed by the shared file's canonical names, not semantic-core
+  # class names, because semantic-core has no messaging classes. A list means the tracer uses more
+  # than one spelling for the concept, depending on the integration.
+  messaging.kafka.cluster.id: messaging.kafka.cluster_id
+
   # base
   service_instance_id: runtime-id          # top-level spans only (L2)
   process_pid: process_id                  # metric, local root; source: Metrics.cs:58

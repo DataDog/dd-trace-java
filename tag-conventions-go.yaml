@@ -250,7 +250,7 @@ mixins:
     applies: [ messaging ]
     tags:
       # source: ddtrace/ext/messaging.go:10, contrib/confluentinc/confluent-kafka-go/kafkatrace/consumer.go:69
-      - { dd-name: messaging.system, type: string, required: recommended }  # kafka | amazonsqs | googlepubsub
+      - { ref: messaging.system, required: recommended }  # kafka | amazonsqs | googlepubsub
 
   # go_kafka — Go's spelling of the Kafka partition and cluster id (confluent-kafka-go, sarama,
   # segmentio/kafka-go, franz-go).
@@ -258,9 +258,9 @@ mixins:
     applies: [ messaging.producer, messaging.consumer ]
     tags:
       # source: ddtrace/ext/messaging.go:29, contrib/confluentinc/confluent-kafka-go/kafkatrace/consumer.go:87
-      - { dd-name: messaging.kafka.partition,  type: int,    required: recommended }
+      - { ref: kafka.partition, required: recommended }  # emitted as messaging.kafka.partition (see legacy-names)
       # source: ddtrace/ext/messaging.go:33, contrib/confluentinc/confluent-kafka-go/kafkatrace/consumer.go:91-93
-      - { dd-name: messaging.kafka.cluster_id, type: string, required: optional }
+      - { ref: messaging.kafka.cluster.id, required: optional }  # emitted as messaging.kafka.cluster_id (see legacy-names)
 
 tags:
   # source: ddtrace/ext/tags.go:82, ddtrace/tracer/span.go:503-507,766-801
@@ -312,6 +312,13 @@ intercepted:
 # several keys for one concept, depending on the package; the first is the most common.
 # Status per class: the sweep's conflict notes "Update (2026-11-06)".
 legacy-names:
+  # --- messaging, keyed by canonical name ---
+  # Unlike the entries below, these are keyed by the shared file's canonical names, not semantic-core
+  # class names, because semantic-core has no messaging classes. A list means the tracer uses more
+  # than one spelling for the concept, depending on the integration.
+  kafka.partition: messaging.kafka.partition
+  messaging.kafka.cluster.id: messaging.kafka.cluster_id
+
   # --- base ---
   service_instance_id: runtime-id          # source: ddtrace/ext/tags.go:123 (global tag, every span)
   process_pid: process_id                  # source: ddtrace/ext/system.go:11 (metric)

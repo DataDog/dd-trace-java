@@ -291,9 +291,9 @@ mixins:
   php_messaging:
     applies: [ messaging.producer, messaging.consumer, messaging.client ]
     tags:
-      - { dd-name: messaging.system,                     type: string, required: required }     # rabbitmq | kafka | laravel | symfony; source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:563
+      - { ref: messaging.system, required: required }  # rabbitmq | kafka | laravel | symfony; source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:563
       - { dd-name: messaging.operation,                  type: string, required: recommended }  # send | receive | process; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:371
-      - { dd-name: messaging.destination,                type: string, required: recommended }  # queue or topic; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:64
+      - { ref: messaging.destination.name, required: recommended }  # emitted as messaging.destination (see legacy-names); queue or topic; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:64
       - { dd-name: messaging.destination_kind,           type: string, required: optional }     # always "queue"; source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:564
       - { dd-name: messaging.message_id,                 type: string, required: optional }     # source: src/DDTrace/Integrations/AMQP/AMQPIntegration.php:579
       - { dd-name: messaging.message_payload_size_bytes, type: long,   required: optional }     # meta in AMQP (:101), metric in Kafka (:117); source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:117
@@ -315,11 +315,11 @@ mixins:
     applies: [ messaging.producer, messaging.consumer ]
     tags:
       - { dd-name: messaging.kafka.client_id,      type: string,  required: optional }  # source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:31
-      - { dd-name: messaging.kafka.group_id,       type: string,  required: optional }  # source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:30
+      - { ref: kafka.group, required: optional }  # emitted as messaging.kafka.group_id (see legacy-names); source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:30
       - { dd-name: messaging.kafka.message_key,    type: string,  required: optional }  # source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:119
-      - { dd-name: messaging.kafka.partition,      type: int,     required: optional }  # metric; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:116
-      - { dd-name: messaging.kafka.message_offset, type: long,    required: optional }  # metric; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:179
-      - { dd-name: messaging.kafka.tombstone,      type: boolean, required: optional }  # source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:186
+      - { ref: kafka.partition, required: optional }  # emitted as messaging.kafka.partition (see legacy-names); metric; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:116
+      - { ref: kafka.offset, required: optional }  # emitted as messaging.kafka.message_offset (see legacy-names); metric; source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:179
+      - { ref: kafka.tombstone, required: optional }  # emitted as messaging.kafka.tombstone (see legacy-names); source: src/DDTrace/Integrations/Kafka/KafkaIntegration.php:186
 
   # symfony_messenger — Symfony Messenger dispatch/handle spans. Stamps are the metric family
   # messaging.symfony.stamps.<StampClass> (SymfonyMessengerIntegration.php:296).
@@ -383,6 +383,16 @@ intercepted:
 # CAUTION: semantic-core's server.address and server.port classes mix inbound and outbound keys (no
 # span-kind `when`). PHP only emits the outbound side, so the mappings below are outbound only.
 legacy-names:
+  # --- messaging, keyed by canonical name ---
+  # Unlike the entries below, these are keyed by the shared file's canonical names, not semantic-core
+  # class names, because semantic-core has no messaging classes. A list means the tracer uses more
+  # than one spelling for the concept, depending on the integration.
+  messaging.destination.name: messaging.destination
+  kafka.group: messaging.kafka.group_id
+  kafka.partition: messaging.kafka.partition
+  kafka.offset: messaging.kafka.message_offset
+  kafka.tombstone: messaging.kafka.tombstone
+
   # --- base ---
   span_kind: span.kind               # meta; unset on most internal spans and CLI roots. semantic-core's class holds the span TYPE (`type`), which is PHP's span field, not this; source: tracer/serializer.c:659
   service_instance_id: runtime-id    # local root only; source: tracer/serializer.c:818

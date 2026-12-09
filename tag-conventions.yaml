@@ -295,9 +295,18 @@ span_types:
       - { dd-name: view.name, type: string, required: recommended }
 
   # Messaging: one type per span kind; each messaging system adds its tags with a mixin.
+  # Candidates, not declared yet:
+  #   messaging.operation: Node, PHP and Python. OTel now splits it into messaging.operation.type and
+  #                        messaging.operation.name, so its OTel name needs a decision.
+  #   the Kafka message key: kafka.message_key (Python, Ruby) or messaging.kafka.message_key (PHP);
+  #                        OTel calls it messaging.kafka.message.key. It needs a canonical name.
   messaging:
     abstract: true
     extends: base
+    tags:
+      # The messaging system: kafka, rabbitmq, aws_sqs and so on. Go, Node, PHP, Python and Ruby emit
+      # it, and OTel uses the same name. It's ruled required, but optional here until Java emits it.
+      - { dd-name: messaging.system, type: string, required: optional }
 
   messaging.producer:
     extends: messaging
