@@ -695,13 +695,13 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       addDatabricksTaskRunParent(jobSpanBuilder, props, run);
     } else if (isRunningOnDatabricks) {
       addDatabricksSpecificTags(jobSpanBuilder, props, true);
-      if (lateToTaskRun) {
-        jobSpanBuilder.withTag("_dd.spark.late_to_task_run", true);
-      }
     } else {
       // In non-databricks, non-streaming env, the spark application is the local root span
       initApplicationSpanIfNotInitialized();
       jobSpanBuilder.asChildOf(applicationSpan.spanContext());
+    }
+    if (lateToTaskRun) {
+      jobSpanBuilder.withTag("_dd.spark.late_to_task_run", true);
     }
 
     jobSpanBuilder.withTag(DDTags.RESOURCE_NAME, getSparkJobName(jobStart));

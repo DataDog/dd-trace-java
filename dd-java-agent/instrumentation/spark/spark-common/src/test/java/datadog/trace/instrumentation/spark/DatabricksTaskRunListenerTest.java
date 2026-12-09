@@ -303,6 +303,25 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     assertEquals(task.getSpanId(), late.getParentId());
     assertEquals(Boolean.TRUE, late.getTag("_dd.spark.late_to_task_run"));
 
+    // A SQL execution that starts after the close gets its own spark.sql span under the task
+    Properties lateSql = withSql(taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID), 2L);
+    sqlStart(listener, 2L, 202_000);
+    runJob(listener, 3, 202_000, 203_000, lateSql);
+    sqlEnd(listener, 2L, 203_500);
+    writer.waitForTraces(4);
+
+    DDSpan sql = onlySpan(allReportedSpans(), "spark.sql");
+    DDSpan sqlJob =
+        spans(allReportedSpans(), "spark.job").stream()
+            .filter(j -> j.getStartTime() == MILLISECONDS.toNanos(202_000))
+            .findFirst()
+            .orElseThrow(AssertionError::new);
+    assertEquals(task.getTraceId(), sql.getTraceId());
+    assertEquals(task.getSpanId(), sql.getParentId());
+    assertEquals(Boolean.TRUE, sql.getTag("_dd.spark.late_to_task_run"));
+    assertEquals(sql.getSpanId(), sqlJob.getParentId());
+    assertEquals(Boolean.TRUE, sqlJob.getTag("_dd.spark.late_to_task_run"));
+
     listener.finishApplication(300_000, null, 0, null);
     assertEquals(1, spans(allReportedSpans(), "spark.application").size());
   }
@@ -542,6 +561,40 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     assertEquals(1, app.getDurationNano());
 
     listener.finishApplication(100_000 + staleAfter + 1, null, 0, null);
+    assertEquals(1, spans(allReportedSpans(), "spark.application").size());
+  }
+
+  @Test
+  void lateJobInAnOpenSqlExecutionOfAStaleRunKeepsItsSqlParentAndIsTaggedLate() throws Exception {
+    TestListener listener = databricksListener(clock);
+    Properties props = withSql(taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID), 4L);
+    sqlStart(listener, 4L, 100_000);
+    runJob(listener, 1, 100_000, 101_000, props);
+
+    // The open SQL execution keeps the run busy, so it can only close as stale
+    long staleAfter = Math.max(4 * TIMEOUT_MS, 3_600_000L);
+    listener.sweepIdleDatabricksTaskRuns(101_000 + staleAfter);
+    writer.waitForTraces(1);
+    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
+    assertEquals("stale", app.getTag("_dd.spark.run_close_reason"));
+
+    long lateStart = 101_000 + staleAfter + 1_000;
+    runJob(listener, 2, lateStart, lateStart + 1_000, props);
+    sqlEnd(listener, 4L, lateStart + 2_000);
+    writer.waitForTraces(2);
+
+    DDSpan sql = onlySpan(allReportedSpans(), "spark.sql");
+    DDSpan late =
+        spans(allReportedSpans(), "spark.job").stream()
+            .filter(j -> j.getStartTime() == MILLISECONDS.toNanos(lateStart))
+            .findFirst()
+            .orElseThrow(AssertionError::new);
+    assertEquals(app.getTraceId(), sql.getTraceId());
+    assertEquals(sql.getTraceId(), late.getTraceId());
+    assertEquals(sql.getSpanId(), late.getParentId());
+    assertEquals(Boolean.TRUE, late.getTag("_dd.spark.late_to_task_run"));
+
+    listener.finishApplication(lateStart + 3_000, null, 0, null);
     assertEquals(1, spans(allReportedSpans(), "spark.application").size());
   }
 
