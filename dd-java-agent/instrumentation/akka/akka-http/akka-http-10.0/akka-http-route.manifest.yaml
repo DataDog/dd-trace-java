@@ -1,12 +1,13 @@
 _v: 1
 name: akka-http-route
-display_name: Akka HTTP Route
-description: Instruments Akka HTTP route directives and path matchers to capture selected route templates on server spans.
+display_name: Akka HTTP Routes
+description: Instruments Akka HTTP server route matching to set route templates on inbound HTTP server spans; disabled by
+  default, enable with DD_TRACE_OTEL_SEMANTICS_ENABLED.
 packages:
 - name: com.typesafe.akka:akka-http_2.11
 - name: com.typesafe.akka:akka-http_2.12
 - name: com.typesafe.akka:akka-http_2.13
 category:
-- other
+- http.server
 systems: []
 creation_date: '2026-11-09'
