@@ -16,7 +16,7 @@ import datadog.context.propagation.CarrierSetter;
 import datadog.trace.api.Config;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.instrumentation.netty41.Http2ConnectContinuationListener;
+import datadog.trace.instrumentation.netty41.ConnectContinuationCleanup;
 import io.netty.channel.Channel;
 import io.netty.handler.codec.http2.Http2ConnectionHandler;
 import io.vertx.core.Future;
@@ -191,7 +191,7 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
       if (!checkProtocol
           || (channel.hasAttr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)
               && channel.pipeline().get(Http2ConnectionHandler.class) != null)) {
-        Http2ConnectContinuationListener.cancel(channel);
+        ConnectContinuationCleanup.cancel(channel);
       }
     }
   }
