@@ -123,15 +123,17 @@ Performance findings top out at `P1`; `P0` is not used for them. How the usual c
 
 Each check gives one base level and says when it moves. One rule applies to every check: **raise
 P3 to P2 when the cost is paid per span or per trace on the tracer's own core path** (span
-create / setTag / finish, tag-map ops, propagation, serialization), which every integration pays.
+create / setTag / finish, tag-map ops, propagation, serialization), **or per activation on its
+shared scope path** (scope activate / close, continuations), which every integration pays.
 A one-time cost in core code, such as startup work or a retained buffer, isn't raised. **The
 core raise never reaches P1:** a P2 finding stays P2 on the core path, and it counts once however
 many core reasons apply (propagation and serialization, say). P1 comes only from a check's own
 escalations, such as P1 when unbounded, when it blocks, or when it pins a carrier thread; those
 apply as written. Findings top out at P1.
 
-CPU overhead alone is the lowest priority — it's a cost issue, not a correctness one, and
-escalates only when it causes latency.
+CPU overhead alone is the lowest priority — it's a cost issue, not a correctness one. The
+core-path raise above applies to it without latency evidence; outside that raise, it escalates
+only when it causes latency.
 
 **The denominator matters.** Severity is cost relative to the instrumented operation. A 2 µs tag
 op on a sub-millisecond HTTP span is a large fraction of the operation. The same 2 µs on a 500 ms
