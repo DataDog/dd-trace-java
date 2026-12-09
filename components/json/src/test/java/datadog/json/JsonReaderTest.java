@@ -1,5 +1,6 @@
 package datadog.json;
 
+import static datadog.json.SafeJsonStructure.MAX_DEPTH;
 import static java.util.Objects.requireNonNull;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -13,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.StringReader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -68,17 +70,27 @@ class JsonReaderTest {
 
   @Test
   void testMaxDepthRejectsDeeperNesting() throws IOException {
-    try (JsonReader reader = new JsonReader(nestedArrays(3), 3)) {
+    try (JsonReader reader = new JsonReader(nestedArrays(MAX_DEPTH))) {
       assertNotNull(reader.nextValue(), "up to the max depth");
     }
-    try (JsonReader reader = new JsonReader(nestedArrays(4), 3)) {
-      assertThrows(IOException.class, reader::nextValue);
+    try (JsonReader reader = new JsonReader(nestedArrays(MAX_DEPTH + 1))) {
+      assertThrows(IllegalStateException.class, reader::nextValue);
     }
   }
 
   @Test
-  void testNoMaxDepthByDefault() throws IOException {
-    try (JsonReader reader = new JsonReader(nestedArrays(200))) {
+  void testSkipValueMaxDepthRejectsDeeperNesting() throws IOException {
+    try (JsonReader reader = new JsonReader(nestedArrays(MAX_DEPTH))) {
+      assertDoesNotThrow(reader::skipValue, "up to the max depth");
+    }
+    try (JsonReader reader = new JsonReader(nestedArrays(MAX_DEPTH + 1))) {
+      assertThrows(IllegalStateException.class, reader::skipValue);
+    }
+  }
+
+  @Test
+  void testNoMaxDepthWhenLenient() throws IOException {
+    try (JsonReader reader = new JsonReader(new StringReader(nestedArrays(200)), false)) {
       assertNotNull(reader.nextValue());
     }
   }
