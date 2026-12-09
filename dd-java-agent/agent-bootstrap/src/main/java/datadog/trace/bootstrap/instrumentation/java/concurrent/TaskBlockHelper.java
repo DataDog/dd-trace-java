@@ -67,16 +67,28 @@ public final class TaskBlockHelper {
 
   private static final Object EXIT_CALIBRATION_DURATION = new Object();
 
+  /** The thread running the probes; user calls with the sentinel argument keep their semantics. */
+  private static volatile Thread calibratingThread;
+
+  private static boolean isCalibrationProbe(long time) {
+    return time == EXIT_CALIBRATION_TIME && calibratingThread == Thread.currentThread();
+  }
+
   /**
    * Stands for the application call site of a rewritten sleep: ddprof starts the stacks of paired
    * exits at this frame. Each variant is probed through its public entry, as the application calls
    * it.
    */
   public static void ddprofExitStackMarker() throws InterruptedException {
-    sleep(EXIT_CALIBRATION_TIME);
-    sleep(EXIT_CALIBRATION_TIME, 0);
-    sleep(TimeUnit.NANOSECONDS, EXIT_CALIBRATION_TIME);
-    sleepDuration(EXIT_CALIBRATION_DURATION);
+    calibratingThread = Thread.currentThread();
+    try {
+      sleep(EXIT_CALIBRATION_TIME);
+      sleep(EXIT_CALIBRATION_TIME, 0);
+      sleep(TimeUnit.NANOSECONDS, EXIT_CALIBRATION_TIME);
+      sleepDuration(EXIT_CALIBRATION_DURATION);
+    } finally {
+      calibratingThread = null;
+    }
   }
 
   /** Brackets {@link Thread#sleep(long)} with a synchronous TaskBlock interval. */
@@ -87,7 +99,7 @@ public final class TaskBlockHelper {
   static void sleep(ProfilingContextIntegration profiling, long millis)
       throws InterruptedException {
     if (millis <= 0) {
-      if (millis == EXIT_CALIBRATION_TIME) {
+      if (isCalibrationProbe(millis)) {
         finish(profiling, EXIT_CALIBRATION_TOKEN);
         return;
       }
@@ -110,7 +122,7 @@ public final class TaskBlockHelper {
   static void sleep(ProfilingContextIntegration profiling, long millis, int nanos)
       throws InterruptedException {
     if (millis <= 0 && nanos <= 0) {
-      if (millis == EXIT_CALIBRATION_TIME) {
+      if (isCalibrationProbe(millis)) {
         finish(profiling, EXIT_CALIBRATION_TOKEN);
         return;
       }
@@ -133,7 +145,7 @@ public final class TaskBlockHelper {
   static void sleep(ProfilingContextIntegration profiling, TimeUnit unit, long timeout)
       throws InterruptedException {
     if (timeout <= 0) {
-      if (timeout == EXIT_CALIBRATION_TIME) {
+      if (isCalibrationProbe(timeout)) {
         finish(profiling, EXIT_CALIBRATION_TOKEN);
         return;
       }

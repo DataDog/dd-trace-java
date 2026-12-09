@@ -3,6 +3,7 @@ package datadog.trace.bootstrap.instrumentation.java.concurrent;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
@@ -142,6 +143,26 @@ class ExitStackCalibrationTest {
   }
 
   @Test
+  void userSleepWithTheSentinelKeepsItsSemanticsAndDoesNotCalibrate() {
+    assertThrows(IllegalArgumentException.class, () -> TaskBlockHelper.sleep(Long.MIN_VALUE));
+    assertThrows(IllegalArgumentException.class, () -> TaskBlockHelper.sleep(Long.MIN_VALUE, 0));
+    // TimeUnit.sleep returns silently for a non-positive timeout.
+    assertDoesNotThrow(() -> TaskBlockHelper.sleep(TimeUnit.NANOSECONDS, Long.MIN_VALUE));
+
+    assertEquals(0, recorder.endStacks.size());
+  }
+
+  @Test
+  void probesStopCallingTheProfilerOnceTheCalibrationEnds() {
+    ExitStackCalibration.calibrate(recorder.integration);
+    int probes = recorder.endStacks.size();
+
+    assertThrows(IllegalArgumentException.class, () -> TaskBlockHelper.sleep(Long.MIN_VALUE));
+
+    assertEquals(probes, recorder.endStacks.size());
+  }
+
+  @Test
   void eachExitKindIsCalibratedOncePerJvm() {
     ExitStackCalibration.calibrate(recorder.integration);
     int parks = recorder.parkCalls;
@@ -215,7 +236,12 @@ class ExitStackCalibrationTest {
   private static String entryMethod(StackTraceElement[] stack, String site) {
     for (int i = 1; i < stack.length; i++) {
       if (stack[i].getMethodName().equals(site)) {
-        return stack[i - 1].getClassName() + "." + stack[i - 1].getMethodName();
+        // The line tells overloads of the same name apart.
+        return stack[i - 1].getClassName()
+            + "."
+            + stack[i - 1].getMethodName()
+            + ":"
+            + stack[i - 1].getLineNumber();
       }
     }
     throw new AssertionError("no frame " + site);
