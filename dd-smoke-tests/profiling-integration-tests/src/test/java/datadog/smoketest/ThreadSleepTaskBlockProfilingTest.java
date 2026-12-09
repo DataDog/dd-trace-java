@@ -16,6 +16,7 @@ import datadog.trace.test.util.Flaky;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -90,6 +91,14 @@ final class ThreadSleepTaskBlockProfilingTest {
     assertEquals(0, stats.virtualCount, "Virtual-thread sleeps must not emit TaskBlocks");
     assertFalse(stats.spanlessHasContext, "Spanless sleep TaskBlocks must keep zero span context");
     assertFalse(stats.spanlessMissingThread, "Sleep TaskBlocks must resolve Event Thread");
+    assertEquals(
+        Collections.emptyList(),
+        stats.instrumentationTopFrames,
+        "Sleep TaskBlock stacks must not start in the profiler or its instrumentation");
+    assertTrue(
+        stats.callSiteTopFrames > 0,
+        "Sleep exit TaskBlocks must start at the sleeping call site; top frames="
+            + stats.topFrames);
     assertTrue(stats.crossRotationCount >= 2, "A sleep crossing uploads must be segmented");
     double expectedCrossRotationNanos =
         ThreadSleepTaskBlockForkedApp.CROSS_ROTATION_SLEEP_MILLIS * 1_000_000.0;
@@ -117,6 +126,9 @@ final class ThreadSleepTaskBlockProfilingTest {
     private long virtualCount;
     private boolean spanlessHasContext;
     private boolean spanlessMissingThread;
+    private long callSiteTopFrames;
+    private final List<String> instrumentationTopFrames = new ArrayList<>();
+    private final Set<String> topFrames = new HashSet<>();
     private long crossRotationCount;
     private double crossRotationDurationNanos;
     private final Set<String> observedThreads = new HashSet<>();
@@ -154,6 +166,13 @@ final class ThreadSleepTaskBlockProfilingTest {
           spanlessMissingThread |= thread == null || thread.isEmpty();
           if (ThreadSleepTaskBlockForkedApp.SPANLESS_PLATFORM_THREAD.equals(thread)) {
             spanlessPlatformCount++;
+            String top = TaskBlockProfilingTestSupport.topFrame(items, item);
+            topFrames.add(top);
+            if (TaskBlockProfilingTestSupport.isInstrumentationFrame(top)) {
+              instrumentationTopFrames.add(top);
+            } else if (ThreadSleepTaskBlockForkedApp.class.getName().concat(".sleep").equals(top)) {
+              callSiteTopFrames++;
+            }
             spanlessStates.add(state);
             if (state.contains("SLEEPING")) {
               spanlessSleepingCount++;

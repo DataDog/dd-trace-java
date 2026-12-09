@@ -158,6 +158,24 @@ public final class LockSupportHelper {
   }
 
   /**
+   * Blocker value that makes ddprof calibrate its park-exit stack depth instead of recording an
+   * exit. Real blockers are unsigned 32-bit identity hashes, so none equals it. Duplicated from
+   * ddprof's {@code JavaProfiler}.
+   */
+  static final long EXIT_CALIBRATION_BLOCKER = 0x7DD0F0DE00000001L;
+
+  /**
+   * Calibration probe for ddprof: stands for the advice inlined in {@code LockSupport.park*}. The
+   * profiler finds this frame by name in the stack of the call below and starts the stacks of park
+   * exits at the same distance from its entry point, so they begin at {@code LockSupport.park*}.
+   * The probe must reach {@link #parkExit(ProfilingContextIntegration, long, long, Object)}, the
+   * method the advice calls, with nothing in between.
+   */
+  public static void ddprofExitStackMarker(ProfilingContextIntegration profiling) {
+    parkExit(profiling, EXIT_CALIBRATION_BLOCKER, 0L, null);
+  }
+
+  /**
    * Single exit entry for the advice: balances an accepted platform park, then reports a virtual
    * one. The virtual report runs even if the platform bookkeeping throws.
    */
