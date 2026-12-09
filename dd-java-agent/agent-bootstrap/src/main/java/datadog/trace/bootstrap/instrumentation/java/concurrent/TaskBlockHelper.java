@@ -57,29 +57,26 @@ public final class TaskBlockHelper {
   }
 
   /**
-   * Token that makes ddprof calibrate its paired-exit stack depth instead of ending an interval.
-   * Real tokens carry a non-zero generation, so none equals it. Duplicated from ddprof's {@code
-   * JavaProfiler}.
+   * Token that makes ddprof calibrate instead of ending an interval; ddprof's {@code JavaProfiler}
+   * has it.
    */
   static final long EXIT_CALIBRATION_TOKEN = 1L;
 
+  /** Argument that makes each sleep variant report a calibration probe instead of sleeping. */
+  static final long EXIT_CALIBRATION_TIME = Long.MIN_VALUE;
+
+  private static final Object EXIT_CALIBRATION_DURATION = new Object();
+
   /**
-   * Calibration probe for ddprof: stands for the application call site of a rewritten sleep. The
-   * profiler finds this frame by name in the stack of the call below and starts the stacks of
-   * paired exits at the same distance from its entry point, so they begin at the call site. The two
-   * methods between the marker and {@link #finish} mirror the public and package-private {@code
-   * sleep} overloads, which every sleep variant must keep.
+   * Stands for the application call site of a rewritten sleep: ddprof starts the stacks of paired
+   * exits at this frame. Each variant is probed through its public entry, as the application calls
+   * it.
    */
-  public static void ddprofExitStackMarker(ProfilingContextIntegration profiling) {
-    calibrate(profiling);
-  }
-
-  private static void calibrate(ProfilingContextIntegration profiling) {
-    calibrate(profiling, EXIT_CALIBRATION_TOKEN);
-  }
-
-  private static void calibrate(ProfilingContextIntegration profiling, long token) {
-    finish(profiling, token);
+  public static void ddprofExitStackMarker() throws InterruptedException {
+    sleep(EXIT_CALIBRATION_TIME);
+    sleep(EXIT_CALIBRATION_TIME, 0);
+    sleep(TimeUnit.NANOSECONDS, EXIT_CALIBRATION_TIME);
+    sleepDuration(EXIT_CALIBRATION_DURATION);
   }
 
   /** Brackets {@link Thread#sleep(long)} with a synchronous TaskBlock interval. */
@@ -90,6 +87,10 @@ public final class TaskBlockHelper {
   static void sleep(ProfilingContextIntegration profiling, long millis)
       throws InterruptedException {
     if (millis <= 0) {
+      if (millis == EXIT_CALIBRATION_TIME) {
+        finish(profiling, EXIT_CALIBRATION_TOKEN);
+        return;
+      }
       Thread.sleep(millis);
       return;
     }
@@ -109,6 +110,10 @@ public final class TaskBlockHelper {
   static void sleep(ProfilingContextIntegration profiling, long millis, int nanos)
       throws InterruptedException {
     if (millis <= 0 && nanos <= 0) {
+      if (millis == EXIT_CALIBRATION_TIME) {
+        finish(profiling, EXIT_CALIBRATION_TOKEN);
+        return;
+      }
       Thread.sleep(millis, nanos);
       return;
     }
@@ -128,6 +133,10 @@ public final class TaskBlockHelper {
   static void sleep(ProfilingContextIntegration profiling, TimeUnit unit, long timeout)
       throws InterruptedException {
     if (timeout <= 0) {
+      if (timeout == EXIT_CALIBRATION_TIME) {
+        finish(profiling, EXIT_CALIBRATION_TOKEN);
+        return;
+      }
       unit.sleep(timeout);
       return;
     }
@@ -149,6 +158,10 @@ public final class TaskBlockHelper {
 
   static void sleepDuration(ProfilingContextIntegration profiling, Object duration)
       throws InterruptedException {
+    if (duration == EXIT_CALIBRATION_DURATION) {
+      finish(profiling, EXIT_CALIBRATION_TOKEN);
+      return;
+    }
     long token = begin(profiling);
     try {
       invokeDurationSleep(duration);
