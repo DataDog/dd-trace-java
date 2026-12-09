@@ -16,10 +16,12 @@ import io.vertx.core.Vertx;
 import io.vertx.core.http.HttpClient;
 import io.vertx.core.http.HttpClientOptions;
 import io.vertx.core.http.HttpServer;
+import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.http.HttpVersion;
 import io.vertx.core.http.RequestOptions;
 import io.vertx.core.http.impl.http2.multiplex.Http2MultiplexClientConnection;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
@@ -28,17 +30,12 @@ class VertxHttpClientMultiplexTracingTest extends AbstractInstrumentationTest {
   void tracesRequestsUsingTheHttp2MultiplexImplementation() throws Exception {
     Vertx vertx = Vertx.vertx();
     try {
+      CompletableFuture<HttpServerRequest> receivedRequest = new CompletableFuture<>();
       HttpServer server =
           await(
               vertx
                   .createHttpServer()
-                  .requestHandler(request ->
-                      request
-                          .response()
-                          .end(
-                              request.getHeader("x-datadog-trace-id")
-                                  + "/"
-                                  + request.getHeader("x-datadog-parent-id")))
+                  .requestHandler(receivedRequest::complete)
                   .listen(0, "localhost"));
       HttpClient client =
           vertx.createHttpClient(
@@ -73,6 +70,14 @@ class VertxHttpClientMultiplexTracingTest extends AbstractInstrumentationTest {
                     return body.toString();
                   });
         }
+        // Complete the response after the parent scope closes and all callbacks are registered.
+        HttpServerRequest request = receivedRequest.get(10, TimeUnit.SECONDS);
+        request
+            .response()
+            .end(
+                request.getHeader("x-datadog-trace-id")
+                    + "/"
+                    + request.getHeader("x-datadog-parent-id"));
         receivedHeaders = await(responseBody);
       } finally {
         parent.finish();
