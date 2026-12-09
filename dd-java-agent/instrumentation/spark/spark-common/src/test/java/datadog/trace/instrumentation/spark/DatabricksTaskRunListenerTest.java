@@ -240,44 +240,21 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Case 5: guard 2 (unattributed SQL execution started at or after the last activity)
+  // Case 5: an unattributed SQL execution does not hold a run open
   // ---------------------------------------------------------------------------------------------
 
   @Test
-  void unattributedSqlStartHoldsRunOpenUpToFourTimesTimeout() throws Exception {
+  void unattributedSqlStartDoesNotHoldTheRun() throws Exception {
     TestListener listener = databricksListener(clock);
     runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
     writer.waitForTraces(1);
     // No job yet maps this execution to a run.
     sqlStart(listener, 9L, 101_000);
 
+    listener.sweepIdleDatabricksTaskRuns(101_000 + TIMEOUT_MS - 1);
+    assertTrue(spans(allReportedSpans(), "spark.application").isEmpty());
+
     listener.sweepIdleDatabricksTaskRuns(101_000 + TIMEOUT_MS);
-    listener.sweepIdleDatabricksTaskRuns(101_000 + 4 * TIMEOUT_MS - 1);
-    assertTrue(spans(allReportedSpans(), "spark.application").isEmpty());
-
-    listener.sweepIdleDatabricksTaskRuns(101_000 + 4 * TIMEOUT_MS);
-    writer.waitForTraces(2);
-    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
-    assertEquals("idle", app.getTag("_dd.spark.run_close_reason"));
-    assertEquals(MILLISECONDS.toNanos(1_000), app.getDurationNano());
-
-    listener.finishApplication(400_000, null, 0, null);
-  }
-
-  @Test
-  void pendingSqlHoldEndsFourTimeoutsAfterTheRunsLastActivity() throws Exception {
-    TestListener listener = databricksListener(clock);
-    runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
-    writer.waitForTraces(1);
-    // Overlapping executions that never start a job, each started after the previous one
-    for (long executionId = 20; executionId < 24; executionId++) {
-      sqlStart(listener, executionId, 101_000 + (executionId - 20) * TIMEOUT_MS);
-    }
-
-    listener.sweepIdleDatabricksTaskRuns(101_000 + 4 * TIMEOUT_MS - 1);
-    assertTrue(spans(allReportedSpans(), "spark.application").isEmpty());
-
-    listener.sweepIdleDatabricksTaskRuns(101_000 + 4 * TIMEOUT_MS);
     writer.waitForTraces(2);
     DDSpan app = onlySpan(allReportedSpans(), "spark.application");
     assertEquals("idle", app.getTag("_dd.spark.run_close_reason"));

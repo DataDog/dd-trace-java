@@ -1134,7 +1134,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       return;
     }
     long timeout = databricksTaskIdleTimeoutMs;
-    long pendingSqlHoldMs = 4 * timeout;
     long staleAfter = Math.max(4 * timeout, MIN_STALE_RUN_MS);
 
     // DatabricksTaskRun does not override equals, so these sets compare by identity
@@ -1149,14 +1148,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       }
     }
 
-    // An SQL execution whose first job has not started may still produce a run's next job
-    long latestPendingSqlStart = Long.MIN_VALUE;
-    for (Map.Entry<Long, SparkListenerSQLExecutionStart> entry : sqlQueries.entrySet()) {
-      if (!sqlSpans.containsKey(entry.getKey())) {
-        latestPendingSqlStart = Math.max(latestPendingSqlStart, entry.getValue().time());
-      }
-    }
-
     List<DatabricksTaskRun> idle = new ArrayList<>();
     List<DatabricksTaskRun> stale = new ArrayList<>();
     for (DatabricksTaskRun run : databricksTaskRuns.values()) {
@@ -1165,9 +1156,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
         if (!withOpenStage.contains(run) && idleForMs >= staleAfter) {
           stale.add(run);
         }
-      } else if (idleForMs >= timeout
-          // The pending-SQL hold ends pendingSqlHoldMs after the run's last activity
-          && (latestPendingSqlStart < run.lastActivityMs() || idleForMs >= pendingSqlHoldMs)) {
+      } else if (idleForMs >= timeout) {
         idle.add(run);
       }
     }
