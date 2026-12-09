@@ -692,7 +692,7 @@ class StripInjectedContextTest extends DDJavaSpecification {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"-001", "+001", "００C9"})
+  @ValueSource(strings = {"-001", "+0C9", "００C9"})
   void keepsPayloadWithInvalidUnicodeEscapeUntouched(String hex) {
     byte[] input =
         bytes("{\"Message\":\"{\\\"n\\\":\\\"\\u" + hex + "\\\",\\\"_datadog\\\":{}}\"}");
