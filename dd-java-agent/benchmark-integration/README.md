@@ -40,7 +40,7 @@ instrumentation/core). The goal is that any developer — not just perf speciali
 macro measurement that keeps micro benchmarks honest.
 
 This is the fast, **local, dev-iteration** tool. It complements, and does not replace, the org's
-automated benchmarking platform (the GitLab `apm-sdks-benchmarks-java-slo` track).
+automated Speedlab macrobenchmarks in GitLab CI (see [`.gitlab/BENCHMARKS.md`](../../.gitlab/BENCHMARKS.md)).
 
 ### Extra dependencies
 On top of `wrk` and `nc`: `git`, a JDK (provides the `jfr` CLI), and `curl`. Maven is supplied by

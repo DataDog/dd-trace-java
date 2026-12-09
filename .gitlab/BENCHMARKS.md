@@ -16,19 +16,15 @@ plus the macrobenchmarks from the Speedlab project.
         - Runs via `bp-runner`, then converts, uploads and comments on the PR.
         - Steps live in the `java/debugger-benchmarks` branch of
           [benchmarking-platform](https://github.com/DataDog/benchmarking-platform).
-- `java-benchmark-configs.yml`: `needs` and `rules` overrides for the spring-petclinic,
-  insecure-bank, startup and dacapo parallel jobs included from
-  [apm-sdks-benchmarks](https://github.com/DataDog/apm-sdks-benchmarks/tree/main/.gitlab).
-    - Change the jobs themselves there.
 
 ## Macrobenchmarks: Speedlab
 
 The top-level `.gitlab-ci.yml` includes the Speedlab macrobenchmark jobs from
 [`DataDog/apm-reliability/speedlab`](https://gitlab.ddbuild.io/DataDog/apm-reliability/speedlab)
-in the `benchmarks` stage, next to the apm-sdks-benchmarks parallel jobs. They measure this
-pipeline's build: each benchmark job runs on its own EC2 host with the agent jar that
-`publish-artifacts-to-s3` uploads for this pipeline, against the latest `master` build as
-baseline, and its convert job turns the results into Benchmarking Platform format.
+in the `benchmarks` stage. They measure this pipeline's build: each benchmark job runs on
+its own EC2 host with the agent jar that `publish-artifacts-to-s3` uploads for this
+pipeline, against the latest `master` build as baseline, and its convert job turns the
+results into Benchmarking Platform format.
 
 | Include | Workload |
 | --- | --- |
@@ -74,8 +70,7 @@ Add it to `FLAKY_BENCHMARKS_REGEX` in the suite's file:
 - dsm-kafka: `.dsm-kafka-benchmarks` in `benchmarks.yml`.
 - debugger: `debugger-benchmarks` in `benchmarks.yml`.
 
-The benchmark still runs and reports, but doesn't fail performance quality gates, such as the
-SLO-based `*-check-slo-breaches` jobs of the apm-sdks-benchmarks suites.
+The benchmark still runs and reports, but doesn't fail performance quality gates.
 
 - The regex matches anywhere in the scenario name.
     - `KafkaConsumerBenchmark` quarantines every `KafkaConsumerBenchmark` method across
