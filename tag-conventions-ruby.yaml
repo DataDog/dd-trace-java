@@ -57,7 +57,7 @@ span_types:
       # source: tracing/metadata/ext.rb:114, tracing/contrib/rack/middlewares.rb:171-184
       - { dd-name: http.base_url, type: string, required: recommended }  # scheme://host[:port]
       # source: tracing/contrib/rack/ext.rb:53, tracing/contrib/rack/trace_proxy_middleware.rb (inferred proxy spans)
-      - { dd-name: _dd.inferred_span, type: int, required: optional }
+      # _dd.inferred_span: declared on the shared inferred.proxy type, which trace_proxy_middleware.rb builds
 
   # ActionPack controller spans ("rails.action_controller", span.kind unset, type web).
   rails.action_controller:
@@ -265,18 +265,11 @@ span_types:
   sidekiq.push:
     extends: messaging.producer
     tags:
-      # source: tracing/contrib/sidekiq/ext.rb:27-28,31, sidekiq/client_tracer.rb:51-53
-      - { dd-name: sidekiq.job.id,      type: string, required: recommended }
-      - { dd-name: sidekiq.job.queue,   type: string, required: recommended }
-      - { dd-name: sidekiq.job.wrapper, type: string, required: optional }  # ActiveJob-wrapped jobs
 
   # Sidekiq job execution ("sidekiq.job", span.kind consumer, type worker).
   sidekiq.job:
     extends: messaging.consumer
     tags:
-      - { ref: sidekiq.job.id }
-      - { ref: sidekiq.job.queue }
-      - { ref: sidekiq.job.wrapper }
       # source: tracing/contrib/sidekiq/ext.rb:29-30, sidekiq/server_tracer.rb:61-62 (nil retry_count -> "")
       - { dd-name: sidekiq.job.retry,       type: string, required: optional }  # true/false/int, as Sidekiq has it
       - { dd-name: sidekiq.job.retry_count, type: int,    required: optional }
@@ -304,8 +297,10 @@ span_types:
     extends: aws.client
     tags:
       # source: tracing/contrib/aws/ext.rb:25-26, aws/instrumentation.rb:80-81 (same value twice)
-      - { ref: aws.region, required: recommended }  # declared in tag-conventions.yaml
-      - { dd-name: region,           type: string, required: recommended }
+      # aws.region: from the shared aws_region mixin
+      # Ruby also writes the region under the bare name region. The shared file declares region on
+      # inferred.proxy, also for the AWS region, so this is a one-off borrowing of it.
+      - { ref: region,               required: recommended }
       # source: tracing/contrib/aws/ext.rb:21, aws/instrumentation.rb:83 -- the AWS ENDPOINT host, under the bare key `host`
       - { dd-name: host,             type: string, required: recommended }
       # source: tracing/contrib/aws/ext.rb:24, aws/instrumentation.rb:82
@@ -317,6 +312,15 @@ span_types:
       - { dd-name: statemachinename, type: string, required: optional }
 
 mixins:
+  # sidekiq_job — the job both Sidekiq spans describe: pushing it and running it.
+  # source: tracing/contrib/sidekiq/ext.rb:27-28,31, sidekiq/client_tracer.rb:51-53
+  sidekiq_job:
+    applies: [ sidekiq.push, sidekiq.job ]
+    tags:
+      - { dd-name: sidekiq.job.id,      type: string, required: recommended }
+      - { dd-name: sidekiq.job.queue,   type: string, required: recommended }
+      - { dd-name: sidekiq.job.wrapper, type: string, required: optional }  # ActiveJob-wrapped jobs
+
   # ruby_core — tags the Ruby tracer core writes on spans that the shared conventions do not declare.
   ruby_core:
     applies: all
@@ -367,14 +371,14 @@ mixins:
 
   # network_destination — the newer spelling, emitted ONLY by pg and Sequel, alongside out.host and
   # peer.hostname on the same span.
-  network_destination:
-    span-kind: client
-    applies: [ db.sql ]
-    tags:
+  # network_destination: no tags of its own any more. What it described is now shared; its notes follow.
+    # span-kind: client
+    # applies: [ db.sql ]
+    # tags:
       # source: tracing/metadata/ext.rb:185, tracing/contrib/pg/instrumentation.rb:176, sequel/utils.rb:69
-      - { ref: network.destination.name, required: optional }  # declared in tag-conventions.yaml
+      # network.destination.name: from the shared outbound_peer mixin
       # source: tracing/metadata/ext.rb:186, tracing/contrib/pg/instrumentation.rb:177 (pg only)
-      - { concept-ref: network.destination.port, required: optional }  # declared in tag-conventions.yaml
+      # network.destination.port: from the shared outbound_peer mixin
 
   # ruby_db — Ruby's DB tags under the names Ruby emits.
   ruby_db:
@@ -387,26 +391,26 @@ mixins:
       - { dd-name: db.row_count, type: long,   required: optional }
 
   # ruby_rpc — RPC system and the legacy server-side method name.
-  ruby_rpc:
-    applies: [ rpc ]
-    tags:
+  # ruby_rpc: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: [ rpc ]
+    # tags:
       # source: tracing/contrib/ext.rb:38, grpc/datadog_interceptor/client.rb:67, server.rb:74
-      - { dd-name: rpc.system, type: string, required: recommended }  # "grpc"
+      # rpc.system: declared on the shared rpc base. "grpc"
       # source: tracing/contrib/ext.rb:40, grpc/datadog_interceptor/server.rb:76 -- server only, snake_case Ruby method
-      - { dd-name: rpc.method, type: string, required: optional }
+      # rpc.method: declared on the shared rpc base. Ruby writes the snake_case Ruby method, not the protobuf name
 
   # ruby_messaging — the messaging system, including job queues as "messaging systems".
   # messaging.system values: kafka (ruby-kafka, racecar, karafka, waterdrop), rabbitmq (sneakers),
   # amazonsqs (shoryuken), and the component name for sidekiq, resque, delayed_job and que -- including
   # Sidekiq's internal heartbeat/redis_info/scheduled_poller/job_fetch/stop spans.
-  ruby_messaging:
-    applies: [ messaging ]
-    tags:
+  # ruby_messaging: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: [ messaging ]
+    # tags:
       # source: tracing/contrib/ext.rb:52, sidekiq/server_tracer.rb:42, kafka/event.rb:35, sneakers/tracer.rb:26
-      - { ref: messaging.system, required: recommended }
+      # messaging.system: declared on the shared messaging base
       # source: tracing/contrib/ext.rb:53, karafka/patcher.rb:57, karafka/monitor.rb:48, waterdrop/producer.rb:43
       # (Karafka and WaterDrop only; WaterDrop joins several topics with ",")
-      - { ref: messaging.destination.name, required: optional }  # emitted as messaging.destination (see legacy-names)
+      # messaging.destination.name: declared on the shared messaging base. emitted as messaging.destination (see legacy-names)
 
   # ruby_kafka_tags — Ruby's kafka.* spellings (ruby-kafka, racecar, karafka, waterdrop). kafka.group is the
   # shared tag already.
@@ -414,11 +418,11 @@ mixins:
     applies: [ messaging.producer, messaging.consumer ]
     tags:
       # source: tracing/contrib/kafka/ext.rb:37, kafka/events/consumer/process_message.rb:25, racecar/event.rb:52
-      - { ref: messaging.destination.name, required: recommended }  # emitted as kafka.topic (see legacy-names)
+      # messaging.destination.name: declared on the shared messaging base. emitted as kafka.topic (see legacy-names)
       # source: tracing/contrib/kafka/ext.rb:33, kafka/events/consumer/process_message.rb:27, karafka/monitor.rb:45
-      - { ref: kafka.partition, required: optional }  # declared in tag-conventions.yaml
+      # kafka.partition: from the shared kafka mixin
       # source: tracing/contrib/kafka/ext.rb:31, kafka/events/consumer/process_message.rb:28, karafka/patcher.rb:56
-      - { ref: kafka.offset, required: optional }  # declared in tag-conventions.yaml
+      # kafka.offset: from the shared kafka mixin
       # source: tracing/contrib/kafka/ext.rb:29, kafka/events/consumer/process_message.rb:26
       - { dd-name: kafka.message_key,   type: string, required: optional }
       # source: tracing/contrib/kafka/ext.rb:28, kafka/events/consumer/process_batch.rb:26, waterdrop/producer.rb:40
@@ -469,10 +473,11 @@ intercepted:
 # keys for one concept, depending on the integration (or several keys on the same span); the first is
 # the most common. Status per class: the sweep's conflict notes "Update (2026-11-06)".
 legacy-names:
-  # --- messaging, keyed by canonical name ---
+  # --- keyed by canonical name: messaging and rpc ---
   # Unlike the entries below, these are keyed by the shared file's canonical names, not semantic-core
-  # class names, because semantic-core has no messaging classes. A list means the tracer uses more
-  # than one spelling for the concept, depending on the integration.
+  # class names. Semantic-core has no messaging classes, and its rpc.method class means the full
+  # method, unlike OTel's rpc.method. A list means the tracer uses more than one name for the
+  # concept, depending on the integration.
   messaging.destination.name: [ messaging.destination, kafka.topic ]
 
   # --- base ---
@@ -508,9 +513,9 @@ legacy-names:
 
   # --- rpc ---
   rpc_framework: rpc.system                # source: tracing/contrib/ext.rb:38. SC calls rpc.system the OTel key
-  rpc.method: rpc.grpc.full_method         # source: grpc/datadog_interceptor/client.rb:68, server.rb:77.
-                                           # The server also writes rpc.method = the snake_case Ruby method (not this class;
-                                           # SC's deprecated dd.rpc.attribute.method cites exactly this)
+  # The full method (/pkg.Service/Method) is rpc.grpc.full_method. It needs a canonical name; semantic-core's rpc.method
+  # class means the full method, unlike OTel's rpc.method. source: grpc/datadog_interceptor/client.rb:68, server.rb:77.
+  # The server also writes rpc.method itself, as the snake_case Ruby method rather than the protobuf name.
   rpc.response.status_code: rpc.grpc.status_code  # int metric; SC lists rpc.grpc.status_code as the OTel key of the class
   # rpc.grpc.request.metadata / rpc.request.metadata: not emitted under a prefix; not modelled here.
 

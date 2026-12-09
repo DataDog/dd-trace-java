@@ -112,23 +112,11 @@ span_types:
   celery.run:
     extends: messaging.consumer
     tags:
-      - { dd-name: celery.action,         type: string, required: required }     # "run" | "apply_async"  # source: contrib/internal/celery/signals.py:93
-      - { dd-name: celery.id,             type: string, required: recommended }  # source: contrib/internal/celery/signals.py:147
       # Task-context fields, copied from the Celery request when present.  # source: contrib/internal/celery/utils.py:17
-      - { dd-name: celery.compression,    type: string, required: optional }
-      - { dd-name: celery.correlation_id, type: string, required: optional }
-      - { dd-name: celery.countdown,      type: string, required: optional }
       - { dd-name: celery.delivery_info,  type: string, required: optional }  # dict, flattened as celery.delivery_info.<key>
-      - { dd-name: celery.eta,            type: string, required: optional }
-      - { dd-name: celery.exchange,       type: string, required: optional }
-      - { dd-name: celery.expires,        type: string, required: optional }
       - { dd-name: celery.hostname,       type: string, required: optional }  # also from "origin"
-      - { dd-name: celery.priority,       type: string, required: optional }
-      - { dd-name: celery.queue,          type: string, required: optional }
       - { dd-name: celery.reply_to,       type: string, required: optional }
       - { dd-name: celery.retries,        type: int,    required: optional }
-      - { dd-name: celery.routing_key,    type: string, required: optional }
-      - { dd-name: celery.serializer,     type: string, required: optional }
       - { dd-name: celery.timelimit,      type: string, required: optional }  # tuple, flattened
       - { dd-name: celery.state,          type: string, required: optional }  # source: contrib/internal/celery/utils.py:36
       - { dd-name: celery.retry.reason,   type: string, required: optional }  # source: contrib/internal/celery/signals.py:272
@@ -137,18 +125,6 @@ span_types:
   celery.apply:
     extends: messaging.producer
     tags:
-      - { ref: celery.action }  # source: contrib/internal/celery/signals.py:146
-      - { ref: celery.id }      # source: contrib/internal/celery/signals.py:147
-      - { ref: celery.compression }
-      - { ref: celery.correlation_id }
-      - { ref: celery.countdown }
-      - { ref: celery.eta }
-      - { ref: celery.exchange }
-      - { ref: celery.expires }
-      - { ref: celery.priority }
-      - { ref: celery.queue }
-      - { ref: celery.routing_key }
-      - { ref: celery.serializer }
 
   # Redis commands and pipelines (redis, aredis, yaaredis, rediscluster, valkey share redis_utils).
   redis.command:
@@ -176,10 +152,10 @@ span_types:
     extends: rpc.client
     tags:
       - { dd-name: grpc.method.path,    type: string, required: recommended }  # source: contrib/internal/grpc/utils.py:35
-      - { dd-name: grpc.method.package, type: string, required: optional }     # source: contrib/internal/grpc/utils.py:37
-      - { dd-name: grpc.method.service, type: string, required: optional }     # source: contrib/internal/grpc/utils.py:39
-      - { dd-name: grpc.method.name,    type: string, required: recommended }  # source: contrib/internal/grpc/utils.py:41
-      - { dd-name: grpc.method.kind,    type: string, required: recommended }  # unary | client_streaming | ...  # source: contrib/internal/grpc/utils.py:43
+      # grpc.method.package: declared in the shared grpc mixin. source: contrib/internal/grpc/utils.py:37
+      # grpc.method.service: the shared rpc.service (see legacy-names). source: contrib/internal/grpc/utils.py:39
+      # grpc.method.name: the shared rpc.method (see legacy-names). source: contrib/internal/grpc/utils.py:41
+      # grpc.method.kind: declared in the shared grpc mixin. unary | client_streaming | ...  # source: contrib/internal/grpc/utils.py:43
       - { dd-name: grpc.status.code,    type: string, required: conditional }  # str(grpc.StatusCode), e.g. "StatusCode.OK"  # source: contrib/internal/grpc/client_interceptor.py:68
       - { dd-name: grpc.host,           type: string, required: recommended }  # source: contrib/internal/grpc/utils.py:48
       # grpc.request.metadata.<key> / grpc.response.metadata.<key> are name patterns, not registered.  # source: contrib/internal/grpc/constants.py:13
@@ -189,12 +165,30 @@ span_types:
     extends: rpc.server
     tags:
       - { ref: grpc.method.path }     # source: contrib/internal/grpc/server_interceptor.py:104
-      - { ref: grpc.method.package }
-      - { ref: grpc.method.service }
-      - { ref: grpc.method.name }
-      - { ref: grpc.method.kind }
+      # grpc.method.package: declared in the shared grpc mixin
+      # grpc.method.service: the shared rpc.service (see legacy-names)
+      # grpc.method.name: the shared rpc.method (see legacy-names)
+      # grpc.method.kind: declared in the shared grpc mixin
 
 mixins:
+  # celery_task — the task fields both Celery spans carry: the worker's run and the publisher's apply.
+  # source: contrib/internal/celery/signals.py:93,146-147, contrib/internal/celery/utils.py:17
+  celery_task:
+    applies: [ celery.run, celery.apply ]
+    tags:
+      - { dd-name: celery.action,         type: string, required: required }     # "run" | "apply_async"  # source: contrib/internal/celery/signals.py:93
+      - { dd-name: celery.id,             type: string, required: recommended }  # source: contrib/internal/celery/signals.py:147
+      - { dd-name: celery.compression,    type: string, required: optional }
+      - { dd-name: celery.correlation_id, type: string, required: optional }
+      - { dd-name: celery.countdown,      type: string, required: optional }
+      - { dd-name: celery.eta,            type: string, required: optional }
+      - { dd-name: celery.exchange,       type: string, required: optional }
+      - { dd-name: celery.expires,        type: string, required: optional }
+      - { dd-name: celery.priority,       type: string, required: optional }
+      - { dd-name: celery.queue,          type: string, required: optional }
+      - { dd-name: celery.routing_key,    type: string, required: optional }
+      - { dd-name: celery.serializer,     type: string, required: optional }
+
   # py_outbound_net — Python's names for the far end of a connection. Python sets these instead of the
   # shared peer.hostname / peer.port / peer.ipv4. Not directional: kombu consumers set out.host too.
   py_outbound_net:
@@ -233,7 +227,7 @@ mixins:
   py_messaging:
     applies: [ messaging ]
     tags:
-      - { ref: messaging.system, required: recommended }  # "kafka", "pubsub", ...  # source: _trace/subscribers/kafka.py:37; _trace/trace_handlers.py:1076
+      # messaging.system: declared on the shared messaging base. "kafka", "pubsub", ...  # source: _trace/subscribers/kafka.py:37; _trace/trace_handlers.py:1076
       - { dd-name: messaging.operation,   type: string, required: optional }     # "send" | "receive" | ...  # source: _trace/trace_handlers.py:1075
       - { dd-name: messaging.message_id,  type: string, required: optional }     # source: _trace/trace_handlers.py:1085
       - { dd-name: messaging.batch_count, type: int,    required: optional }     # source: _trace/trace_handlers.py:1082
@@ -243,12 +237,12 @@ mixins:
   py_kafka:
     applies: [ messaging.producer, messaging.consumer ]
     tags:
-      - { ref: messaging.destination.name, required: recommended }  # emitted as kafka.topic (see legacy-names); # source: _trace/subscribers/kafka.py:40
-      - { ref: kafka.partition, required: optional }  # declared in tag-conventions.yaml; Java's legacy name: partition  # source: _trace/subscribers/kafka.py:60
-      - { ref: kafka.offset, required: optional }  # emitted as kafka.message_offset (see legacy-names); # source: _trace/subscribers/kafka.py:66
-      - { ref: kafka.group, required: optional }  # emitted as kafka.group_id (see legacy-names); # source: _trace/subscribers/kafka.py:69
-      - { ref: kafka.tombstone, required: optional }  # declared in tag-conventions.yaml; emitted as string; the shared type is boolean; "True"/"False"; Java's legacy name: tombstone  # source: _trace/subscribers/kafka.py:63
-      - { ref: messaging.kafka.cluster.id, required: optional }  # emitted as kafka.cluster_id (see legacy-names); # source: _trace/subscribers/kafka.py:54
+      # messaging.destination.name: declared on the shared messaging base. emitted as kafka.topic (see legacy-names); source: _trace/subscribers/kafka.py:40
+      # kafka.partition: from the shared kafka mixin. Java's legacy name: partition  # source: _trace/subscribers/kafka.py:60
+      # kafka.offset: from the shared kafka mixin. emitted as kafka.message_offset (see legacy-names); source: _trace/subscribers/kafka.py:66
+      # kafka.group: from the shared kafka mixin. emitted as kafka.group_id (see legacy-names); source: _trace/subscribers/kafka.py:69
+      # kafka.tombstone: from the shared kafka mixin. emitted as string; the shared type is boolean; "True"/"False"; Java's legacy name: tombstone  # source: _trace/subscribers/kafka.py:63
+      # messaging.kafka.cluster.id: from the shared kafka mixin. emitted as kafka.cluster_id (see legacy-names); source: _trace/subscribers/kafka.py:54
       - { dd-name: kafka.message_key,      type: string, required: optional }     # source: _trace/subscribers/kafka.py:57
       - { dd-name: kafka.received_message, type: string, required: optional }     # consumers; "True"/"False"  # source: _trace/subscribers/kafka.py:72
       # kafka.partitions.<topic> is a name pattern (batch consumers), not registered.  # source: _trace/subscribers/kafka.py:48
@@ -300,7 +294,7 @@ mixins:
       - { dd-name: _dd.span_sampling.mechanism,      type: int,    required: optional }  # source: internal/sampling.py:162
       - { dd-name: _dd.span_sampling.rule_rate,      type: double, required: optional }  # source: constants.py:12
       - { dd-name: _dd.span_sampling.max_per_second, type: double, required: optional }  # source: constants.py:13
-      - { dd-name: _dd.inferred_span,          type: int,    required: optional }     # API Gateway inferred spans  # source: _trace/_inferred_proxy.py:163
+      # _dd.inferred_span: declared on the shared inferred.proxy type. API Gateway inferred spans  # source: _trace/_inferred_proxy.py:163
 
 tags:
   # Span.set_tag special keys (ddtrace/_trace/span.py:46 _SPECIAL_TAG_KEYS, dispatched at :183-201).
@@ -332,10 +326,13 @@ intercepted:
 # emit, or a Python key with no semantic-core class, is listed as a comment. See the sweep's conflict notes,
 # Update (2026-11-06).
 legacy-names:
-  # --- messaging, keyed by canonical name ---
+  # --- keyed by canonical name: messaging and rpc ---
   # Unlike the entries below, these are keyed by the shared file's canonical names, not semantic-core
-  # class names, because semantic-core has no messaging classes. A list means the tracer uses more
-  # than one spelling for the concept, depending on the integration.
+  # class names. Semantic-core has no messaging classes, and its rpc.method class means the full
+  # method, unlike OTel's rpc.method. A list means the tracer uses more than one name for the
+  # concept, depending on the integration.
+  rpc.method: grpc.method.name          # source: contrib/internal/grpc/utils.py:41
+  rpc.service: grpc.method.service       # source: contrib/internal/grpc/utils.py:39
   messaging.destination.name: kafka.topic
   kafka.offset: kafka.message_offset
   kafka.group: kafka.group_id
@@ -378,7 +375,8 @@ legacy-names:
   #   source: _trace/subscribers/kafka.py:40-69
 
   # rpc
-  rpc.method:                grpc.method.path     # source: contrib/internal/grpc/utils.py:35
+  # The full method (/pkg.Service/Method) is grpc.method.path. It needs a canonical name; semantic-core's rpc.method
+  # class means the full method, unlike OTel's rpc.method. source: contrib/internal/grpc/utils.py:35
   rpc.response.status_code:  grpc.status.code     # value "StatusCode.OK", matching no SC variant  # source: contrib/internal/grpc/client_interceptor.py:68
   rpc.grpc.request.metadata:  grpc.request.metadata   # prefix: grpc.request.metadata.<key>  # source: contrib/internal/grpc/constants.py:13
   rpc.grpc.response.metadata: grpc.response.metadata  # prefix: grpc.response.metadata.<key>  # source: contrib/internal/grpc/constants.py:14

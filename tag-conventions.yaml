@@ -142,9 +142,8 @@ span_types:
   http.server:
     extends: http
     span-kind: server
-    include: [ peer_address, inbound_peer ]
+    include: [ peer_address, inbound_peer, http_route ]
     tags:
-      - { dd-name: http.route,        type: string, required: conditional }  # passes through: dd-name already is the OTel name
       - { dd-name: http.hostname,     type: string, required: required,    otel-name: server.address }  # inbound only; on outbound spans server.address is network.destination.name
       - { concept-ref: server.port, required: conditional }  # the server's own port
       - { dd-name: http.useragent,    type: string, required: recommended, otel-name: user_agent.original, span-kind-neutral: true }
@@ -260,8 +259,7 @@ span_types:
       # dbinstanceidentifier (instance endpoints) or dbclusteridentifier (cluster, cluster reader and
       # Aurora Limitless endpoints), the dimension tags on the aws.rds.* integration metrics, so a
       # span and the RDS integration join on the same keys. Other endpoint types use
-      # aws.rds.identifier.
-      - { dd-name: aws.region,            type: string, required: optional }
+      # aws.rds.identifier. The region comes from the aws_region mixin.
       - { dd-name: aws.rds.identifier,    type: string, required: optional }
       - { dd-name: aws.rds.endpoint_type, type: string, required: optional }
       - { dd-name: dbinstanceidentifier,  type: string, required: optional }
@@ -288,6 +286,19 @@ span_types:
   db.mongo:
     extends: db.client
 
+  # Aerospike: Java, .NET, Go and Node instrument it. .NET and Node set these tags with the same names;
+  # Java and Go set only the database tags. aerospike.namespace (.NET, Node) is left out on purpose:
+  # it's the same concept as db.instance, which is where Java puts the namespace, and OTel's
+  # db.namespace agrees. Merging them needs legacy names that vary by span type, which .NET can't
+  # express yet because it names db.instance db.name elsewhere. aerospike.key and aerospike.userkey can
+  # carry application data.
+  db.aerospike:
+    extends: db.client
+    tags:
+      - { dd-name: aerospike.key,     type: string, required: optional }
+      - { dd-name: aerospike.setname, type: string, required: optional }
+      - { dd-name: aerospike.userkey, type: string, required: optional }
+
   view.render:
     extends: base
     span-kind: internal
@@ -307,20 +318,26 @@ span_types:
       # The messaging system: kafka, rabbitmq, aws_sqs and so on. Go, Node, PHP, Python and Ruby emit
       # it, and OTel uses the same name. It's ruled required, but optional here until Java emits it.
       - { dd-name: messaging.system, type: string, required: optional }
+      # The topic or queue. Kafka spans set it, and so do other systems' spans in PHP and Ruby, so it
+      # lives here rather than in the kafka mixin. OTel uses the same name.
+      - { dd-name: messaging.destination.name, type: string, required: recommended }
 
   messaging.producer:
     extends: messaging
     span-kind: producer
     include: [ peer, peer_address, outbound_peer ]
 
-  # TODO: RabbitMQ consumers also set network.destination.name (Java: peer.hostname), which outbound_peer declares for client spans only
-  # (as on websocket spans).
+  # A consumer talks to a broker, and the broker is the server, so a consumer carries the broker's
+  # host and port. Java's RabbitMQ consumers and Python's consumers set them. The host's OTel name on
+  # consumer spans is still open: it should be server.address, but on inbound spans that name already
+  # maps to http.hostname. See the open question about server-address concepts.
   messaging.consumer:
     extends: messaging
     span-kind: consumer
     include: [ peer_address ]
     tags:
-      - { concept-ref: network.destination.port }  # the broker is the server
+      - { ref: network.destination.name }          # the broker's host
+      - { concept-ref: network.destination.port }  # the broker's port
       - { dd-name: record.queue_time_ms,   type: long, required: optional }  # from the message's timestamp, when it has one
       - { dd-name: record.e2e_duration_ms, type: long, required: optional }  # only when end-to-end durations are enabled
 
@@ -342,10 +359,18 @@ span_types:
       - { dd-name: kafka.records_count, type: int, required: optional }  # created only when Data Streams is enabled
 
   # RPC: client and server calls, and their per-message child spans.
+  # Candidates, not declared yet, because each needs a ruling:
+  #   the full method ("/pkg.Service/Method"): grpc.method.path (.NET, Node, Python) or
+  #     rpc.grpc.full_method (Go, Ruby). Go's grpc.method.name also holds the full method.
+  #     semantic-core's rpc.method class means this full method, unlike OTel's rpc.method.
+  #   the gRPC status code: status.code (Java, a name), grpc.status.code (.NET and Node a number,
+  #     Python "StatusCode.OK"), grpc.code (Go, a name). Its values differ as well as its names.
   rpc:
     abstract: true
     extends: base
     tags:
+      - { dd-name: rpc.system,           type: string, required: optional }     # grpc, twirp, dotnet_remoting...; newer OTel: rpc.system.name
+      - { dd-name: rpc.method,           type: string, required: optional }     # the method's own name, as in OTel; .NET, Node and Python write grpc.method.name
       - { dd-name: rpc.service,          type: string, required: recommended }  # set on client spans (and SofaRPC servers)
       - { dd-name: rpc.grpc.status_code, type: int,    required: conditional }
       - { dd-name: message.type,         type: string, required: optional }     # on gRPC message child spans
@@ -521,6 +546,22 @@ span_types:
       - { dd-name: test.browser.version, type: string, required: optional }
       - { dd-name: test.is_rum_active, type: boolean, required: optional }
 
+  # Inferred proxy spans: a span for the API gateway in front of the service (AWS API Gateway and
+  # others), built from the x-dd-proxy* request headers as the parent of the service's server span.
+  # Every tracer builds it the same way. The generic names (stage, region, account_id) may later be
+  # namespaced. Candidate OTel names, not mapped yet: region -> cloud.region, account_id ->
+  # cloud.account.id. The span name and resource follow a template, which is deferred.
+  inferred.proxy:
+    extends: http.server
+    span-kind: server
+    tags:
+      - { dd-name: _dd.inferred_span, type: int,    required: required }     # always 1
+      - { dd-name: stage,             type: string, required: recommended }
+      - { dd-name: region,            type: string, required: optional }
+      - { dd-name: account_id,        type: string, required: optional }
+      - { dd-name: apiid,             type: string, required: optional }
+      - { dd-name: aws_user,          type: string, required: optional }     # the caller's identity
+
   # An internal span no other type models, e.g. an integration platform's process or action step.
   internal:
     extends: base
@@ -589,6 +630,14 @@ mixins:
     tags:
       - { concept-ref: client.port }
 
+  # http_route — the route template that handled the request. Server spans include it, and so does a
+  # handler span inside the server span that carries the route too (.NET's ASP.NET Core MVC spans).
+  # .NET names it aspnet_core.route on ASP.NET Core spans and aspnet.route on System.Web spans: one
+  # concept, named differently by integration.
+  http_route:
+    tags:
+      - { dd-name: http.route, type: string, required: conditional }  # passes through: dd-name already is the OTel name
+
   # code_origin — the debugger's code origin, on entry spans (and their local root), annotated
   # controller methods' handler spans, and @Trace spans.
   # Only the origin's type is registered: its frames are _dd.code_origin.frames.<N>.<field>, a name
@@ -625,6 +674,13 @@ mixins:
       - { dd-name: dsm.transaction.id,         type: string, required: optional }
       - { dd-name: dsm.transaction.checkpoint, type: string, required: optional }
 
+  # aws_region — the AWS region: on AWS SDK calls, and on database spans to Amazon RDS, where it
+  # joins the span to the aws.rds.* integration metrics.
+  aws_region:
+    applies: [ aws.client, db.sql ]
+    tags:
+      - { dd-name: aws.region, type: string, required: optional }
+
   # aws_request — an AWS SDK request: on AWS client spans, and on the SQS consumer and broker spans that
   # receive its messages.
   aws_request:
@@ -649,7 +705,7 @@ mixins:
   kafka:
     applies: [ messaging.producer, messaging.consumer ]
     tags:
-      - { dd-name: messaging.destination.name,        type: string,  required: recommended }  # the topic
+      # The topic is messaging.destination.name, declared on the messaging base.
       - { dd-name: messaging.kafka.bootstrap.servers, type: string,  required: optional }
       - { dd-name: messaging.kafka.cluster.id,        type: string,  required: optional }
       - { dd-name: kafka.group,                       type: string,  required: optional }     # consumers
@@ -676,6 +732,14 @@ mixins:
       - { dd-name: amqp.queue,         type: string, required: optional }
       - { dd-name: amqp.delivery_mode, type: int,    required: optional }
       - { dd-name: message.size,       type: int,    required: optional }
+
+  # grpc — gRPC calls. .NET, Go, Node and Python set these with the same names. They apply to every
+  # RPC client and server span, but only gRPC calls set them. Java sets neither yet, so both are optional.
+  grpc:
+    applies: [ rpc.client, rpc.server ]
+    tags:
+      - { dd-name: grpc.method.kind,    type: string, required: optional }  # unary, client_streaming, server_streaming or bidi_streaming
+      - { dd-name: grpc.method.package, type: string, required: optional }  # the protobuf package
 
   # inherited_sampling — a span that starts its own trace but inherits the sampling decision of the
   # span it came from (a websocket message, from its handshake).

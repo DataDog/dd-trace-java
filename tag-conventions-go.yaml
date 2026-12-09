@@ -85,9 +85,10 @@ span_types:
     extends: rpc.server
     tags:
       # source: contrib/google.golang.org/grpc/tags.go:10, grpc.go:67
+      # Go's grpc.method.name is the full method, unlike .NET, Node and Python, where it is the method's own name.
       - { dd-name: grpc.method.name,     type: string, required: recommended }  # "/pkg.Service/Method", same value as resource
       # source: contrib/google.golang.org/grpc/tags.go:11, server.go:106-152
-      - { dd-name: grpc.method.kind,     type: string, required: recommended }  # unary | client_streaming | server_streaming | bidi_streaming
+      # grpc.method.kind: declared in the shared grpc mixin. unary | client_streaming | server_streaming | bidi_streaming
       # source: contrib/google.golang.org/grpc/tags.go:12, grpc.go:97
       - { dd-name: grpc.code,            type: string, required: conditional }  # codes.Code.String(), e.g. "OK", "NotFound"; set on finish
       # source: ddtrace/ext/rpc.go:36, contrib/google.golang.org/grpc/grpc.go:70
@@ -103,7 +104,7 @@ span_types:
     extends: rpc.client
     tags:
       - { ref: grpc.method.name }
-      - { ref: grpc.method.kind }      # streams only (client.go:234-236)
+      # grpc.method.kind: declared in the shared grpc mixin; set on streams only (client.go:234-236)
       - { ref: grpc.code }
       - { ref: rpc.grpc.full_method }
 
@@ -123,8 +124,8 @@ span_types:
     extends: db.sql
     tags:
       - { ref: db.name }               # pgx_tracer.go:440
-      - { ref: db.operation }          # pgx_tracer.go:25,421 -- pgx's operation type (Query, Batch, Connect, ...), not the SQL verb
-      - { ref: db.statement }          # pgx_tracer.go:428 -- the statement, also used as resource
+      # db.operation: from db.client. Its values are pgx operation types (Query, Batch, Connect), not SQL verbs. pgx_tracer.go:25,421 -- pgx's operation type (Query, Batch, Connect, ...), not the SQL verb
+      # db.statement: from db.client. pgx_tracer.go:428 -- the statement, also used as resource
       # source: contrib/jackc/pgx.v5/pgx_tracer.go:26,209
       - { dd-name: db.result.rows_affected,        type: long,   required: optional }
       # source: contrib/jackc/pgx.v5/pgx_tracer.go:27,227
@@ -216,14 +217,14 @@ mixins:
 
   # network_destination — Go's outbound host/port tags (net/http client, pgx, mongo, elasticsearch,
   # opensearch, consul, vault, connectrpc, mgo: 11 packages). Go's peer.service precursor.
-  network_destination:
-    span-kind: client
-    applies: [ http.client, db.client, rpc.client ]
-    tags:
+  # network_destination: no tags of its own any more. What it described is now shared; its notes follow.
+    # span-kind: client
+    # applies: [ http.client, db.client, rpc.client ]
+    # tags:
       # source: ddtrace/ext/tags.go:17, contrib/net/http/internal/wrap/roundtrip.go:171
-      - { ref: network.destination.name, required: recommended }  # declared in tag-conventions.yaml
+      # network.destination.name: from the shared outbound_peer mixin
       # source: ddtrace/ext/tags.go:33, contrib/net/http/internal/wrap/roundtrip.go:173-175, contrib/jackc/pgx.v5/pgx_tracer.go:437
-      - { concept-ref: network.destination.port, required: optional }  # declared in tag-conventions.yaml
+      # network.destination.port: from the shared outbound_peer mixin
 
   # legacy_target — the older out.host / out.port spelling (database/sql, go-redis, redigo, rueidis,
   # valkey, gocql, gRPC, opensearch: 12-13 packages). Values are strings for both (DSN or SplitHostPort).
@@ -237,30 +238,30 @@ mixins:
       - { dd-name: out.port, type: string, required: optional }
 
   # go_rpc — RPC system tags on gRPC, Twirp and Connect spans.
-  go_rpc:
-    applies: [ rpc ]
-    tags:
+  # go_rpc: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: [ rpc ]
+    # tags:
       # source: ddtrace/ext/rpc.go:10, contrib/google.golang.org/grpc/grpc.go:69, contrib/twitchtv/twirp/twirp.go:69
-      - { dd-name: rpc.system, type: string, required: recommended }  # grpc | twirp | connectrpc
+      # rpc.system: declared on the shared rpc base. grpc | twirp | connectrpc
       # source: ddtrace/ext/rpc.go:18, contrib/twitchtv/twirp/twirp.go:86, contrib/connectrpc.com/connect/connect.go:375
-      - { dd-name: rpc.method, type: string, required: optional }     # Twirp and Connect only
+      # rpc.method: declared on the shared rpc base; Twirp and Connect only. Twirp and Connect only
 
   # go_messaging — the messaging system, on Kafka (4 clients), SQS, Pub/Sub and CloudEvents spans.
-  go_messaging:
-    applies: [ messaging ]
-    tags:
+  # go_messaging: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: [ messaging ]
+    # tags:
       # source: ddtrace/ext/messaging.go:10, contrib/confluentinc/confluent-kafka-go/kafkatrace/consumer.go:69
-      - { ref: messaging.system, required: recommended }  # kafka | amazonsqs | googlepubsub
+      # messaging.system: declared on the shared messaging base. kafka | amazonsqs | googlepubsub
 
   # go_kafka — Go's spelling of the Kafka partition and cluster id (confluent-kafka-go, sarama,
   # segmentio/kafka-go, franz-go).
-  go_kafka:
-    applies: [ messaging.producer, messaging.consumer ]
-    tags:
+  # go_kafka: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: [ messaging.producer, messaging.consumer ]
+    # tags:
       # source: ddtrace/ext/messaging.go:29, contrib/confluentinc/confluent-kafka-go/kafkatrace/consumer.go:87
-      - { ref: kafka.partition, required: recommended }  # emitted as messaging.kafka.partition (see legacy-names)
+      # kafka.partition: from the shared kafka mixin. emitted as messaging.kafka.partition (see legacy-names)
       # source: ddtrace/ext/messaging.go:33, contrib/confluentinc/confluent-kafka-go/kafkatrace/consumer.go:91-93
-      - { ref: messaging.kafka.cluster.id, required: optional }  # emitted as messaging.kafka.cluster_id (see legacy-names)
+      # messaging.kafka.cluster.id: from the shared kafka mixin. emitted as messaging.kafka.cluster_id (see legacy-names)
 
 tags:
   # source: ddtrace/ext/tags.go:82, ddtrace/tracer/span.go:503-507,766-801
@@ -312,10 +313,11 @@ intercepted:
 # several keys for one concept, depending on the package; the first is the most common.
 # Status per class: the sweep's conflict notes "Update (2026-11-06)".
 legacy-names:
-  # --- messaging, keyed by canonical name ---
+  # --- keyed by canonical name: messaging and rpc ---
   # Unlike the entries below, these are keyed by the shared file's canonical names, not semantic-core
-  # class names, because semantic-core has no messaging classes. A list means the tracer uses more
-  # than one spelling for the concept, depending on the integration.
+  # class names. Semantic-core has no messaging classes, and its rpc.method class means the full
+  # method, unlike OTel's rpc.method. A list means the tracer uses more than one name for the
+  # concept, depending on the integration.
   kafka.partition: messaging.kafka.partition
   messaging.kafka.cluster.id: messaging.kafka.cluster_id
 
@@ -345,8 +347,9 @@ legacy-names:
 
   # --- rpc ---
   rpc_framework: rpc.system                # source: ddtrace/ext/rpc.go:10. SC calls rpc.system the OTel key
-  rpc.method: rpc.grpc.full_method         # grpc; source: contrib/google.golang.org/grpc/grpc.go:70.
-                                           # Twirp/Connect also write rpc.method with the BARE method name (not this class)
+  # The full method (/pkg.Service/Method) is rpc.grpc.full_method, and also grpc.method.name. It needs a canonical name; semantic-core's rpc.method
+  # class means the full method, unlike OTel's rpc.method. Twirp and Connect write
+  # rpc.method itself, the method's own name as in OTel. source: contrib/google.golang.org/grpc/grpc.go:70
   rpc.response.status_code: [ grpc.code, rpc.grpc.status_code ]  # grpc-go: codes.Code name; connectrpc: numeric metric
   rpc.grpc.request.metadata: grpc.metadata   # class also named rpc.request.metadata; prefix grpc.metadata.<key>, not the class's grpc.request.metadata;
                                            # source: contrib/google.golang.org/grpc/tags.go:13

@@ -61,12 +61,13 @@ span_types:
   # type is internal. See the sweep's conflict notes.
   aspnetcore.mvc:
     extends: web.handler
+    include: [ http_route ]
     tags:
       - { dd-name: aspnet_core.controller, type: string, required: recommended }  # source: Tagging/AspNetCoreMvcTags.cs:20
       - { dd-name: aspnet_core.action,     type: string, required: recommended }  # source: Tagging/AspNetCoreMvcTags.cs:23
       - { dd-name: aspnet_core.area,       type: string, required: optional }     # source: Tagging/AspNetCoreMvcTags.cs:26
       - { dd-name: aspnet_core.page,       type: string, required: optional }     # Razor Pages; source: Tagging/AspNetCoreMvcTags.cs:29
-      - { ref: aspnet_core.route,          required: recommended }                # source: Tagging/AspNetCoreMvcTags.cs:32
+      # aspnet_core.route: the http.route concept, from the shared http_route mixin. .NET names it aspnet_core.route here and aspnet.route on System.Web spans, so its name varies by integration. source: Tagging/AspNetCoreMvcTags.cs:32
 
   # ASP.NET (System.Web) MVC and Web API spans (aspnet-mvc.request, aspnet-webapi.request). .NET models
   # these as full web-server spans (AspNetTags extends WebTags) under the System.Web root span
@@ -111,6 +112,7 @@ span_types:
       - { dd-name: db.response.status_code,           type: string, required: optional }     # source: Tagging/CosmosDbTags.cs:34
       - { dd-name: cosmosdb.response.sub_status_code, type: string, required: optional }     # source: Tagging/CosmosDbTags.cs:37
       - { dd-name: cosmosdb.connection.mode,          type: string, required: optional }     # source: Tagging/CosmosDbTags.cs:43
+      # The SDK's user agent string. A one-off borrowing of the HTTP tag: Cosmos DB calls are HTTP underneath.
       - { ref: http.useragent,                        required: optional }                   # source: Tagging/CosmosDbTags.cs:40
 
   # Elasticsearch.Net low-level client requests (dd-trace-java has its own elasticsearch.rest overlay type).
@@ -131,12 +133,12 @@ span_types:
 
   # Aerospike client commands.
   aerospike.command:
-    extends: db.client
+    extends: db.aerospike
     tags:
-      - { dd-name: aerospike.key,       type: string, required: optional }  # source: Tagging/AerospikeTags.cs:19
+      # aerospike.key: declared on the shared db.aerospike type. source: Tagging/AerospikeTags.cs:19
       - { dd-name: aerospike.namespace, type: string, required: optional }  # source: Tagging/AerospikeTags.cs:22
-      - { dd-name: aerospike.setname,   type: string, required: optional }  # source: Tagging/AerospikeTags.cs:25
-      - { dd-name: aerospike.userkey,   type: string, required: optional }  # source: Tagging/AerospikeTags.cs:28
+      # aerospike.setname: declared on the shared db.aerospike type. source: Tagging/AerospikeTags.cs:25
+      # aerospike.userkey: declared on the shared db.aerospike type. source: Tagging/AerospikeTags.cs:28
 
   # GraphQL.NET validate/execute spans. NOTE: .NET sets span.kind=server on them
   # (ClrProfiler/AutoInstrumentation/GraphQL/GraphQLTags.cs:22-23).
@@ -157,10 +159,10 @@ span_types:
 mixins:
   # dotnet_error — .NET's exception message tag, on every span an exception or error status reaches.
   # The shared base declares error.message; .NET writes error.msg (error.type and error.stack match).
-  dotnet_error:
-    applies: all
-    tags:
-      - { ref: error.msg, required: recommended }  # declared in tag-conventions.yaml; source: Tags.cs:99; set in Span.cs:464, ExtensionMethods/SpanExtensions.cs:185
+  # dotnet_error: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: all
+    # tags:
+      # error.msg: declared on the shared base, so every span already carries it. source: Tags.cs:99; set in Span.cs:464, ExtensionMethods/SpanExtensions.cs:185
 
   # dotnet_outbound_host — the remote host and port as .NET names them on client and messaging spans
   # (out.host is renamed to server.address only on HttpTags). Not directional: RabbitMQ and MSMQ
@@ -198,13 +200,13 @@ mixins:
 
   # kafka_dotnet — Confluent.Kafka tags that .NET spells differently from the shared kafka mixin
   # (messaging.destination.name, messaging.kafka.bootstrap.servers and kafka.group match).
-  kafka_dotnet:
-    applies: [ messaging.producer, messaging.consumer ]
-    tags:
-      - { ref: messaging.kafka.cluster.id, required: optional }  # emitted as messaging.kafka.cluster_id (see legacy-names); source: Tagging/KafkaTags.cs:39
-      - { ref: kafka.partition, required: optional }  # declared in tag-conventions.yaml; emitted as string; the shared type is int; Java's legacy name: partition; source: Tagging/KafkaTags.cs:45
-      - { ref: kafka.offset, required: optional }  # declared in tag-conventions.yaml; emitted as string; the shared type is long; consumers; Java's legacy name: offset; source: Tagging/KafkaTags.cs:48
-      - { ref: kafka.tombstone, required: optional }  # declared in tag-conventions.yaml; emitted as string; the shared type is boolean; "true"; Java's legacy name: tombstone; source: Tagging/KafkaTags.cs:51
+  # kafka_dotnet: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: [ messaging.producer, messaging.consumer ]
+    # tags:
+      # messaging.kafka.cluster.id: from the shared kafka mixin. emitted as messaging.kafka.cluster_id (see legacy-names); source: Tagging/KafkaTags.cs:39
+      # kafka.partition: from the shared kafka mixin. emitted as string; the shared type is int; Java's legacy name: partition; source: Tagging/KafkaTags.cs:45
+      # kafka.offset: from the shared kafka mixin. emitted as string; the shared type is long; consumers; Java's legacy name: offset; source: Tagging/KafkaTags.cs:48
+      # kafka.tombstone: from the shared kafka mixin. emitted as string; the shared type is boolean; "true"; Java's legacy name: tombstone; source: Tagging/KafkaTags.cs:51
 
   # msmq — System.Messaging spans: send (producer), receive/peek (consumer), purge and other queue
   # commands (client).
@@ -221,19 +223,19 @@ mixins:
   grpc_dotnet:
     applies: [ rpc.client, rpc.server ]
     tags:
-      - { dd-name: grpc.method.kind,    type: string, required: recommended }  # unary, server_streaming, ...; source: Tagging/GrpcTags.cs:25
-      - { dd-name: grpc.method.name,    type: string, required: recommended }  # source: Tagging/GrpcTags.cs:28
+      # grpc.method.kind: declared in the shared grpc mixin. unary, server_streaming, ...; source: Tagging/GrpcTags.cs:25
+      # grpc.method.name: the shared rpc.method (see legacy-names). source: Tagging/GrpcTags.cs:28
       - { dd-name: grpc.method.path,    type: string, required: recommended }  # source: Tagging/GrpcTags.cs:31
-      - { dd-name: grpc.method.package, type: string, required: optional }     # source: Tagging/GrpcTags.cs:34
-      - { dd-name: grpc.method.service, type: string, required: recommended }  # source: Tagging/GrpcTags.cs:37
+      # grpc.method.package: declared in the shared grpc mixin. source: Tagging/GrpcTags.cs:34
+      # grpc.method.service: the shared rpc.service (see legacy-names). source: Tagging/GrpcTags.cs:37
       - { dd-name: grpc.status.code,    type: string, required: conditional }  # numeric status as a string; shared: rpc.grpc.status_code (int); source: Tagging/GrpcTags.cs:40
 
   # rpc_semconv — OTel-style RPC tags on .NET Remoting spans (rpc.service is shared).
-  rpc_semconv:
-    applies: [ rpc.client, rpc.server ]
-    tags:
-      - { dd-name: rpc.method, type: string, required: recommended }  # source: Tagging/RemotingTags.cs:25
-      - { dd-name: rpc.system, type: string, required: recommended }  # "dotnet_remoting"; source: Tagging/RemotingTags.cs:31
+  # rpc_semconv: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: [ rpc.client, rpc.server ]
+    # tags:
+      # rpc.method: declared on the shared rpc base. source: Tagging/RemotingTags.cs:25
+      # rpc.system: declared on the shared rpc base. "dotnet_remoting"; source: Tagging/RemotingTags.cs:31
 
   # Not modelled: _dd.code_origin.frames.0.{index,method,type,file,line,column}, which .NET declares as
   # fixed [Tag] properties on ASP.NET Core / ASP.NET request spans (Tagging/AspNetCoreTags.cs:27-42,
@@ -288,10 +290,13 @@ intercepted:
 # no class for (errors, peer.service, Kafka/messaging) are in `legacy-names-no-class:` below.
 # Status of each disagreement: the sweep's conflict notes, "Update (2026-11-06)".
 legacy-names:
-  # --- messaging, keyed by canonical name ---
+  # --- keyed by canonical name: messaging and rpc ---
   # Unlike the entries below, these are keyed by the shared file's canonical names, not semantic-core
-  # class names, because semantic-core has no messaging classes. A list means the tracer uses more
-  # than one spelling for the concept, depending on the integration.
+  # class names. Semantic-core has no messaging classes, and its rpc.method class means the full
+  # method, unlike OTel's rpc.method. A list means the tracer uses more than one name for the
+  # concept, depending on the integration.
+  rpc.method: grpc.method.name          # gRPC only; Remoting writes rpc.method. source: Tagging/GrpcTags.cs:28
+  rpc.service: grpc.method.service       # gRPC only; .NET does not set rpc.service on gRPC spans. source: Tagging/GrpcTags.cs:37
   messaging.kafka.cluster.id: messaging.kafka.cluster_id
 
   # base
@@ -316,7 +321,8 @@ legacy-names:
   db_operation_name: null
   db_collection_name: null                 # mongodb.collection / cosmosdb.container are not class members
   # rpc
-  rpc.method: grpc.method.path             # gRPC. Remoting's rpc.method is the unqualified method (semantic-core dd.rpc.attribute.method), not this concept
+  # The full method (/pkg.Service/Method) is grpc.method.path. It needs a canonical name; semantic-core's rpc.method
+  # class means the full method, unlike OTel's rpc.method. Remoting writes rpc.method itself.
   rpc.response.status_code: grpc.status.code   # decimal string; source: Grpc/GrpcCommon.cs:72
   rpc_framework: rpc.system                # Remoting ("dotnet_remoting"); semantic-core's Datadog member rpc.framework is never emitted; source: Tagging/RemotingTags.cs:31
   rpc.grpc.request.metadata: grpc.request.metadata    # prefix; source: Grpc/GrpcCommon.cs:16

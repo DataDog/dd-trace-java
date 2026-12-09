@@ -55,22 +55,9 @@ span_types:
   # Their `<framework>.middleware` spans carry only component and resource.name.
   # source: packages/dd-trace/src/plugins/util/web.js:85, packages/datadog-plugin-router/src/index.js:111
 
-  # API Gateway / proxy spans that dd-trace-js infers from x-dd-proxy headers, in front of the server span.
-  # source: packages/dd-trace/src/plugins/util/inferred_proxy.js:68
-  inferred.proxy:
-    extends: http.server
-    tags:
-      - { dd-name: _dd.inferred_span, type: int,    required: required }  # always 1; source: packages/dd-trace/src/plugins/util/inferred_proxy.js:104
-      - { dd-name: stage,             type: string, required: recommended }  # source: packages/dd-trace/src/plugins/util/inferred_proxy.js:75
-      - { dd-name: region,            type: string, required: optional }  # source: packages/dd-trace/src/plugins/util/inferred_proxy.js:76
-      - { dd-name: account_id,        type: string, required: optional }  # source: packages/dd-trace/src/plugins/util/inferred_proxy.js:79
-      - { dd-name: apiid,             type: string, required: optional }  # source: packages/dd-trace/src/plugins/util/inferred_proxy.js:80
-      - { dd-name: aws_user,          type: string, required: optional }  # source: packages/dd-trace/src/plugins/util/inferred_proxy.js:81
+  # Inferred proxy spans are the shared inferred.proxy type: dd-trace-js sets exactly its tags.
+  # source: packages/dd-trace/src/plugins/util/inferred_proxy.js:68-104
 
-  # GraphQL execute (and request) spans. span.kind is `server` at runtime even though the span is nested
-  # in the HTTP server span (see the sweep's conflict notes), so they are modelled on web.handler.
-  # Variables are tagged as graphql.variables.<name>, a name pattern the registry does not model.
-  # source: packages/datadog-plugin-graphql/src/execute.js:142
   graphql.execute:
     extends: web.handler
     tags:
@@ -127,6 +114,14 @@ span_types:
     tags:
       - { dd-name: websocket.duration.style, type: string, required: recommended }  # "handler"; source: packages/datadog-plugin-ws/src/receiver.js:42
 
+  # Aerospike commands (datadog-plugin-aerospike). The namespace is also the peer.service precursor.
+  aerospike.command:
+    extends: db.aerospike
+    tags:
+      - { dd-name: aerospike.namespace, type: string, required: recommended }  # source: packages/datadog-plugin-aerospike/src/index.js:6,83
+      - { dd-name: aerospike.index,     type: string, required: optional }     # source: packages/datadog-plugin-aerospike/src/index.js:86
+      - { dd-name: aerospike.bin,       type: string, required: optional }     # source: packages/datadog-plugin-aerospike/src/index.js:85
+
   # Node.js core modules. tcp.connect and dns.* are span.kind client at runtime, but the registry has no
   # generic outbound type, so they extend internal (see the sweep's conflict notes).
   tcp.connect:
@@ -181,16 +176,16 @@ mixins:
     applies: [ http.client, db.client, messaging.producer, messaging.client, rpc.client ]
     tags:
       - { dd-name: out.host,                 type: string, required: recommended }  # source: packages/dd-trace/src/plugins/outbound.js:156
-      - { concept-ref: network.destination.port, required: optional }  # declared in tag-conventions.yaml; string on gRPC spans; source: packages/dd-trace/src/plugins/outbound.js:157
+      # network.destination.port: from the shared outbound_peer mixin. string on gRPC spans; source: packages/dd-trace/src/plugins/outbound.js:157
       - { dd-name: network.destination.ip,   type: string, required: optional }  # gRPC clients only; source: packages/datadog-plugin-grpc/src/client.js:92
-      - { ref: network.destination.name, required: optional }  # declared in tag-conventions.yaml; Azure Event Hubs / Service Bus producers; source: packages/datadog-plugin-azure-service-bus/src/producer.js:27
+      # network.destination.name: from the shared outbound_peer mixin. Azure Event Hubs / Service Bus producers; source: packages/datadog-plugin-azure-service-bus/src/producer.js:27
 
   # node_messaging — OTel-style messaging tags several dd-trace-js messaging plugins set
   # (messaging.system: 12 plugins; kafkajs, bullmq, aws-sdk, azure, supabase).
   node_messaging:
     applies: [ messaging ]
     tags:
-      - { ref: messaging.system, required: optional }  # source: packages/datadog-plugin-kafkajs/src/batch-consumer.js:21
+      # messaging.system: declared on the shared messaging base. source: packages/datadog-plugin-kafkajs/src/batch-consumer.js:21
       - { dd-name: messaging.batch.message_count, type: int,    required: optional }  # source: packages/datadog-plugin-kafkajs/src/batch-consumer.js:25
       - { dd-name: messaging.operation,           type: string, required: optional }  # source: packages/datadog-plugin-bullmq/src/producer.js:57
 
@@ -200,10 +195,10 @@ mixins:
   kafkajs:
     applies: [ messaging.producer, messaging.consumer ]
     tags:
-      - { ref: messaging.destination.name, required: recommended }  # emitted as kafka.topic (see legacy-names); source: packages/datadog-plugin-kafkajs/src/consumer.js:94
-      - { ref: messaging.kafka.cluster.id, required: optional }  # emitted as kafka.cluster_id (see legacy-names); source: packages/datadog-plugin-kafkajs/src/consumer.js:95
-      - { ref: kafka.partition, required: optional }  # declared in tag-conventions.yaml; source: packages/datadog-plugin-kafkajs/src/consumer.js:99
-      - { ref: kafka.offset, required: optional }  # emitted as kafka.message.offset (see legacy-names); emitted as string; the shared type is long; kafkajs offsets are strings; source: packages/datadog-plugin-kafkajs/src/consumer.js:102
+      # messaging.destination.name: declared on the shared messaging base. emitted as kafka.topic (see legacy-names); source: packages/datadog-plugin-kafkajs/src/consumer.js:94
+      # messaging.kafka.cluster.id: from the shared kafka mixin. emitted as kafka.cluster_id (see legacy-names); source: packages/datadog-plugin-kafkajs/src/consumer.js:95
+      # kafka.partition: from the shared kafka mixin. source: packages/datadog-plugin-kafkajs/src/consumer.js:99
+      # kafka.offset: from the shared kafka mixin. emitted as kafka.message.offset (see legacy-names); emitted as string; the shared type is long; kafkajs offsets are strings; source: packages/datadog-plugin-kafkajs/src/consumer.js:102
       - { dd-name: kafka.batch_size,      type: int,    required: optional }  # producers; source: packages/datadog-plugin-kafkajs/src/producer.js:140
       - { dd-name: kafka.messages.offsets, type: string, required: optional }  # producers, JSON; source: packages/datadog-plugin-kafkajs/src/producer.js:116
 
@@ -221,11 +216,11 @@ mixins:
   grpc:
     applies: [ rpc.client, rpc.server ]
     tags:
-      - { dd-name: grpc.method.kind,    type: string, required: recommended }  # source: packages/datadog-plugin-grpc/src/client.js:34
+      # grpc.method.kind: declared in the shared grpc mixin. source: packages/datadog-plugin-grpc/src/client.js:34
       - { dd-name: grpc.method.path,    type: string, required: recommended }  # source: packages/datadog-plugin-grpc/src/client.js:35
-      - { dd-name: grpc.method.name,    type: string, required: recommended }  # source: packages/datadog-plugin-grpc/src/client.js:36
-      - { dd-name: grpc.method.service, type: string, required: recommended }  # source: packages/datadog-plugin-grpc/src/client.js:37
-      - { dd-name: grpc.method.package, type: string, required: recommended }  # source: packages/datadog-plugin-grpc/src/client.js:38
+      # grpc.method.name: the shared rpc.method (see legacy-names). source: packages/datadog-plugin-grpc/src/client.js:36
+      # grpc.method.service: the shared rpc.service (see legacy-names). source: packages/datadog-plugin-grpc/src/client.js:37
+      # grpc.method.package: declared in the shared grpc mixin. source: packages/datadog-plugin-grpc/src/client.js:38
       - { dd-name: grpc.status.code,    type: int,    required: conditional }  # 0 at start, the code on close; source: packages/datadog-plugin-grpc/src/client.js:41, :111
 
 tags:
@@ -262,10 +257,13 @@ intercepted:
 # Caveats: semantic-core's server.address / server.port / network.peer.* classes are not split by
 # direction, so the entries below are outbound-only unless noted.
 legacy-names:
-  # --- messaging, keyed by canonical name ---
+  # --- keyed by canonical name: messaging and rpc ---
   # Unlike the entries below, these are keyed by the shared file's canonical names, not semantic-core
-  # class names, because semantic-core has no messaging classes. A list means the tracer uses more
-  # than one spelling for the concept, depending on the integration.
+  # class names. Semantic-core has no messaging classes, and its rpc.method class means the full
+  # method, unlike OTel's rpc.method. A list means the tracer uses more than one name for the
+  # concept, depending on the integration.
+  rpc.method: grpc.method.name          # source: packages/datadog-plugin-grpc/src/client.js:36
+  rpc.service: grpc.method.service       # source: packages/datadog-plugin-grpc/src/client.js:37
   messaging.destination.name: kafka.topic
   messaging.kafka.cluster.id: kafka.cluster_id
   kafka.offset: kafka.message.offset
@@ -300,7 +298,8 @@ legacy-names:
   # (Node's keys: kafka.topic, kafka.partition, kafka.message.offset, kafka.cluster_id, amqp.routingKey, messaging.system).
 
   # rpc
-  rpc.method: grpc.method.path                  # source: packages/datadog-plugin-grpc/src/client.js:35
+  # The full method (/pkg.Service/Method) is grpc.method.path. It needs a canonical name; semantic-core's rpc.method
+  # class means the full method, unlike OTel's rpc.method. source: packages/datadog-plugin-grpc/src/client.js:35
   rpc.response.status_code: grpc.status.code    # source: packages/datadog-plugin-grpc/src/client.js:41
   rpc.grpc.request.metadata: grpc.request.metadata    # prefix family grpc.request.metadata.<key>; source: packages/datadog-plugin-grpc/src/util.js:79
   rpc.grpc.response.metadata: grpc.response.metadata  # prefix family
