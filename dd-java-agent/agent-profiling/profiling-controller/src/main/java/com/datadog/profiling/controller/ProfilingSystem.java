@@ -171,7 +171,8 @@ public final class ProfilingSystem {
    * java.util.concurrent.CompletableFuture}, whose class initialization starts the common {@code
    * ForkJoinPool}, which is costly in {@code premain} and triggers the fork/join instrumentation.
    */
-  private static final class Completion {
+  @VisibleForTesting
+  static final class Completion {
     private volatile boolean done;
     private List<Runnable> callbacks; // guarded by this
 
@@ -219,7 +220,9 @@ public final class ProfilingSystem {
       try {
         callback.run();
       } catch (final Throwable t) {
-        log.debug("Profiling completion callback failed", t);
+        // warn: a lost callback can be a restart that never happens, e.g. when the thread that
+        // retries it can't be started
+        log.warn("Profiling completion callback failed", t);
       }
     }
 
@@ -232,6 +235,12 @@ public final class ProfilingSystem {
      * Waits until this is complete, the deadline (in {@link System#nanoTime()}) is over, or {@code
      * ends} is complete, in which case the caller must {@link #wake} this after completing it. The
      * latter is checked under the monitor that {@link #wake} takes, so that a wake can't be missed.
+     *
+     * <p>Contract: {@code ends} doesn't know its waiters, so whoever completes it must {@link
+     * #wake} every {@code Completion} that is awaited with it, otherwise those wait until the
+     * deadline. For {@link #closing} that is the one in {@link #pendingRecordingStop}, see {@link
+     * #shutdown}: the only one awaited with it, as it is awaited with the lock held, which also
+     * guards where that field is set. Wake any other one that is awaited with it too.
      *
      * @return whether this completed
      */
