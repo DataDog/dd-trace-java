@@ -12,14 +12,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.ContextScope;
-import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.server.http.JavaTestHttpServer;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.core.DDSpan;
 import io.netty.handler.codec.http2.Http2Error;
 import io.vertx.core.Future;
 import io.vertx.core.Handler;
-import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpClient;
 import io.vertx.core.http.HttpClientAgent;
@@ -28,8 +26,6 @@ import io.vertx.core.http.HttpClientOptions;
 import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpClientResponse;
 import io.vertx.core.http.HttpConnectOptions;
-import io.vertx.core.http.HttpMethod;
-import io.vertx.core.http.HttpServer;
 import io.vertx.core.http.HttpServerOptions;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.http.HttpVersion;
@@ -44,16 +40,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.tabletest.junit.TableTest;
 
-class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
-  private Vertx vertx;
-  private HttpServer server;
-
+class VertxHttpClientTracingTest extends AbstractVertxHttpClientTracingTest {
   private void startServer(boolean ssl) throws Exception {
     startServer(ssl, VertxHttpClientTracingTest::handleRequest);
   }
@@ -74,29 +66,11 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
     startServer(options, handler);
   }
 
-  private void startServer(HttpServerOptions options, Handler<HttpServerRequest> handler)
-      throws Exception {
-    vertx = Vertx.vertx();
-    server = await(vertx.createHttpServer(options).requestHandler(handler).listen(0, "localhost"));
-  }
-
   private static void handleRequest(HttpServerRequest request) {
     if ("/reset".equals(request.path())) {
       request.response().reset(Http2Error.CANCEL.code());
     } else {
-      request
-          .response()
-          .end(
-              request.getHeader("x-datadog-trace-id")
-                  + "/"
-                  + request.getHeader("x-datadog-parent-id"));
-    }
-  }
-
-  @AfterEach
-  void closeVertx() throws Exception {
-    if (vertx != null) {
-      await(vertx.close());
+      respondWithTraceHeaders(request);
     }
   }
 
@@ -161,30 +135,30 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
     try {
       Future<String> firstResponse =
           sendTracedRequest(HttpVersion.HTTP_2, client::request, "/first", firstParent);
-      HttpServerRequest first = firstRequest.get(10, TimeUnit.SECONDS);
+      HttpServerRequest first = await(firstRequest);
       DDSpan secondParent = (DDSpan) startSpan("test", "second");
       String secondHeaders;
       try {
         Future<String> secondResponse =
             sendTracedRequest(HttpVersion.HTTP_2, client::request, "/second", secondParent);
-        HttpServerRequest second = secondRequest.get(10, TimeUnit.SECONDS);
+        HttpServerRequest second = await(secondRequest);
         assertSame(first.connection(), second.connection(), "Requests must share one connection");
         assertTrue(first.streamId() > 0 && second.streamId() > 0, "Expected HTTP/2 stream IDs");
         assertNotEquals(first.streamId(), second.streamId());
 
-        handleRequest(second);
+        respondWithTraceHeaders(second);
         secondHeaders = await(secondResponse);
       } finally {
         secondParent.finish();
       }
       assertClientSpan(secondParent, clientSpan(secondParent), "/second", secondHeaders);
       assertFalse(firstResponse.isComplete(), "First stream must still be pending");
-      handleRequest(first);
+      respondWithTraceHeaders(first);
       firstHeaders = await(firstResponse);
     } finally {
       firstParent.finish();
     }
-    writer.waitUntilReported(firstParent, 5, TimeUnit.SECONDS);
+    writer.waitUntilReported(firstParent, TRACE_REPORT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
     List<DDSpan> spans = clientSpans();
     assertEquals(2, spans.size(), "HTTP client span count");
     assertClientSpan(firstParent, spanForParent(spans, firstParent), "/first", firstHeaders);
@@ -201,16 +175,15 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
       try (ContextScope ignored = activateSpan(connectSpan)) {
         connecting =
             client.connect(
-                new HttpConnectOptions()
-                    .setHost("localhost")
-                    .setPort(server.actualPort())
-                    .setSsl(true));
+                new HttpConnectOptions().setHost("localhost").setPort(serverPort()).setSsl(true));
       }
       connection = await(connecting);
     } finally {
       connectSpan.finish();
     }
-    assertTrue(writer.waitForTracesMax(1, 5), "The connect trace was not reported");
+    assertTrue(
+        writer.waitForTracesMax(1, TRACE_REPORT_TIMEOUT_SECONDS),
+        "The connect trace was not reported");
     assertTracedRequest(HttpVersion.HTTP_2, connection::request);
   }
 
@@ -234,7 +207,7 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
                 .onFailure(error -> callbackSpan.complete(activeSpan()));
       }
       assertThrows(ExecutionException.class, () -> await(response));
-      assertSame(parent, callbackSpan.get(10, TimeUnit.SECONDS));
+      assertSame(parent, await(callbackSpan));
     } finally {
       parent.finish();
     }
@@ -258,11 +231,11 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
       HttpClientRequest request = await(acquiring);
       Future<HttpClientResponse> response =
           request.send().onFailure(error -> callbackSpan.complete(activeSpan()));
-      assertEquals(HttpVersion.HTTP_2, received.get(10, TimeUnit.SECONDS).version());
+      assertEquals(HttpVersion.HTTP_2, await(received).version());
       request.idleTimeout(100);
       ExecutionException failure = assertThrows(ExecutionException.class, () -> await(response));
       assertInstanceOf(TimeoutException.class, failure.getCause());
-      assertSame(parent, callbackSpan.get(10, TimeUnit.SECONDS));
+      assertSame(parent, await(callbackSpan));
     } finally {
       parent.finish();
     }
@@ -295,14 +268,6 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
             .setHttp2KeepAliveTimeout(0));
   }
 
-  private RequestOptions requestOptions(String path) {
-    return new RequestOptions()
-        .setHost("localhost")
-        .setPort(server.actualPort())
-        .setURI(path)
-        .setMethod(HttpMethod.GET);
-  }
-
   private void assertTracedRequest(
       HttpVersion protocol, Function<RequestOptions, Future<HttpClientRequest>> acquireRequest)
       throws Exception {
@@ -316,41 +281,8 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
     assertClientSpan(parent, clientSpan(parent), "/traced", receivedHeaders);
   }
 
-  private Future<String> sendTracedRequest(
-      HttpVersion protocol,
-      Function<RequestOptions, Future<HttpClientRequest>> acquireRequest,
-      String path,
-      DDSpan parent) {
-    try (ContextScope ignored = activateSpan(parent)) {
-      return acquireRequest
-          .apply(requestOptions(path))
-          .compose(HttpClientRequest::send)
-          .compose(response -> {
-            assertEquals(protocol, response.version(), "Negotiated protocol");
-            assertEquals(200, response.statusCode());
-            assertSame(parent, activeSpan(), "Response headers callback span for " + path);
-            return response.body();
-          })
-          .map(body -> {
-            assertSame(parent, activeSpan(), "Response body callback span for " + path);
-            return body.toString();
-          });
-    }
-  }
-
-  private static void assertClientSpan(
-      DDSpan parent, DDSpan clientSpan, String path, String receivedHeaders) {
-    assertEquals(parent.getTraceId(), clientSpan.getTraceId());
-    assertEquals("GET " + path, clientSpan.getResourceName().toString());
-    assertEquals(200, clientSpan.getHttpStatusCode());
-    assertEquals(
-        parent.getTraceId() + "/" + Long.toUnsignedString(clientSpan.getSpanId()),
-        receivedHeaders,
-        "Trace headers received by the server");
-  }
-
   private DDSpan clientSpan(DDSpan parent) throws Exception {
-    writer.waitUntilReported(parent, 5, TimeUnit.SECONDS);
+    writer.waitUntilReported(parent, TRACE_REPORT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
     List<DDSpan> spans = clientSpans();
     assertEquals(1, spans.size(), "HTTP client span count");
     return spanForParent(spans, parent);
@@ -359,7 +291,7 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
   private List<DDSpan> clientSpans() {
     return writer.stream()
         .flatMap(List::stream)
-        .filter(span -> "netty.client.request".contentEquals(span.getOperationName()))
+        .filter(span -> CLIENT_OPERATION.contentEquals(span.getOperationName()))
         .collect(Collectors.toList());
   }
 
@@ -368,9 +300,5 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
         .filter(span -> span.getParentId() == parent.getSpanId())
         .findFirst()
         .orElseThrow(() -> new AssertionError("No HTTP client span for " + parent));
-  }
-
-  private static <T> T await(Future<T> future) throws Exception {
-    return future.toCompletionStage().toCompletableFuture().get(10, TimeUnit.SECONDS);
   }
 }
