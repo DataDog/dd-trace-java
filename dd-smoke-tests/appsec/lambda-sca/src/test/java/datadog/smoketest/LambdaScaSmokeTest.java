@@ -55,10 +55,9 @@ class LambdaScaSmokeTest {
   static void captureAppSecStartup() {
     // The server extension starts the packaged agent before this hook and clears logs per test.
     appSecWafLoaded =
-        appsecApp.waitForLogLine(
-            line ->
-                line.contains("AppSec is FULLY_ENABLED with ddwaf(libddwaf: ")
-                    && line.contains(") loaded"));
+        appsecApp.waitForLogLine(line ->
+            line.contains("AppSec is FULLY_ENABLED with ddwaf(libddwaf: ")
+                && line.contains(") loaded"));
   }
 
   @Test
