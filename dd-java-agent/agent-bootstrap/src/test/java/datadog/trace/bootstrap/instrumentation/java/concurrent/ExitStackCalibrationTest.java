@@ -9,10 +9,13 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import datadog.environment.JavaVirtualMachine;
 import datadog.trace.bootstrap.WeakMap;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
@@ -48,6 +51,7 @@ class ExitStackCalibrationTest {
 
   @BeforeEach
   void setUp() {
+    ExitStackCalibration.resetForTest();
     recorder = new StackRecorder();
     previousTracer = AgentTracer.get();
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
@@ -87,19 +91,79 @@ class ExitStackCalibrationTest {
   }
 
   @Test
-  void pairedProbeIsAsFarFromTheProfilerAsEverySleepVariant() throws Exception {
+  void pairedProbesMatchEverySleepVariantInDistanceAndEntryMethod() throws Exception {
     ExitStackCalibration.calibrate(recorder.integration);
-    int probe = recorder.pairedDistance(MARKER);
-    assertTrue(probe > 1, "The probe must cross the helper frames");
+    List<StackTraceElement[]> probes = new ArrayList<>(recorder.endStacks);
+    assertEquals(4, probes.size(), "one probe per sleep variant");
 
+    recorder.endStacks.clear();
     sleepMillisSite();
-    assertEquals(probe, recorder.pairedDistance("sleepMillisSite"));
     sleepNanosSite();
-    assertEquals(probe, recorder.pairedDistance("sleepNanosSite"));
     sleepUnitSite();
-    assertEquals(probe, recorder.pairedDistance("sleepUnitSite"));
     sleepDurationSite();
-    assertEquals(probe, recorder.pairedDistance("sleepDurationSite"));
+    String[] sites = {"sleepMillisSite", "sleepNanosSite", "sleepUnitSite", "sleepDurationSite"};
+    assertEquals(4, recorder.endStacks.size());
+    for (int i = 0; i < 4; i++) {
+      int probe = recorder.distance(probes.get(i), MARKER);
+      assertTrue(probe > 1, "The probe must cross the helper frames");
+      assertEquals(probe, recorder.distance(recorder.endStacks.get(i), sites[i]));
+      assertEquals(
+          entryMethod(probes.get(i), MARKER),
+          entryMethod(recorder.endStacks.get(i), sites[i]),
+          "ddprof anchors the stack on this frame");
+    }
+  }
+
+  @Test
+  void parkProbeEntersThroughTheMethodTheAdviceCalls() {
+    ExitStackCalibration.calibrate(recorder.integration);
+    StackTraceElement[] probe = recorder.parkStack;
+
+    parkSite();
+
+    assertEquals(entryMethod(probe, MARKER), entryMethod(recorder.parkStack, "parkSite"));
+  }
+
+  @Test
+  void parkProbeDoesNotDrainPendingUnparkAttribution() {
+    Thread current = Thread.currentThread();
+    LockSupportHelper.UnparkState state = new LockSupportHelper.UnparkState();
+    state.unblockingSpanId = 31L;
+    LockSupportHelper.UNPARKING_STATE.put(current, state);
+    try {
+      ExitStackCalibration.calibrate(recorder.integration);
+
+      assertEquals(PARK_PROBE_BLOCKER, recorder.parkBlocker);
+      assertEquals(0L, recorder.parkUnblockingSpanId);
+      assertEquals(31L, state.unblockingSpanId);
+    } finally {
+      LockSupportHelper.UNPARKING_STATE.remove(current);
+    }
+  }
+
+  @Test
+  void eachExitKindIsCalibratedOncePerJvm() {
+    ExitStackCalibration.calibrate(recorder.integration);
+    int parks = recorder.parkCalls;
+    int ends = recorder.endStacks.size();
+    assertEquals(1, parks);
+
+    ExitStackCalibration.calibrate(recorder.integration);
+    ExitStackCalibration.calibratePark(recorder.integration);
+
+    assertEquals(parks, recorder.parkCalls);
+    assertEquals(ends, recorder.endStacks.size());
+  }
+
+  @Test
+  void sleepProbesWaitForTheTracerToExposeTheIntegration() {
+    ProfilingContextIntegration other = mock(ProfilingContextIntegration.class);
+
+    ExitStackCalibration.calibrate(other);
+
+    assertEquals(0, recorder.endStacks.size());
+    ExitStackCalibration.calibrate(recorder.integration);
+    assertEquals(4, recorder.endStacks.size());
   }
 
   @Test
@@ -137,7 +201,24 @@ class ExitStackCalibrationTest {
   }
 
   private void sleepDurationSite() throws InterruptedException {
-    TaskBlockHelper.sleepDuration(Duration.ofMillis(1));
+    try {
+      TaskBlockHelper.sleepDuration(Duration.ofMillis(1));
+    } catch (NoSuchMethodError e) {
+      // Thread.sleep(Duration) exists from JDK 19; the exit is recorded before the error.
+      if (JavaVirtualMachine.isJavaVersionAtLeast(19)) {
+        throw e;
+      }
+    }
+  }
+
+  /** The method the frame at {@code site} called: what ddprof reads as the anchor. */
+  private static String entryMethod(StackTraceElement[] stack, String site) {
+    for (int i = 1; i < stack.length; i++) {
+      if (stack[i].getMethodName().equals(site)) {
+        return stack[i - 1].getClassName() + "." + stack[i - 1].getMethodName();
+      }
+    }
+    throw new AssertionError("no frame " + site);
   }
 
   /** Captures the stack of the exit calls the way ddprof's native side sees them. */
@@ -148,8 +229,9 @@ class ExitStackCalibrationTest {
     long endToken;
     boolean endResult = true;
     boolean failing;
-    private StackTraceElement[] parkStack;
-    private StackTraceElement[] endStack;
+    int parkCalls;
+    StackTraceElement[] parkStack;
+    final List<StackTraceElement[]> endStacks = new ArrayList<>();
 
     StackRecorder() {
       doAnswer(
@@ -159,6 +241,7 @@ class ExitStackCalibrationTest {
                 }
                 parkBlocker = invocation.getArgument(0);
                 parkUnblockingSpanId = invocation.getArgument(1);
+                parkCalls++;
                 parkStack = new Throwable().getStackTrace();
                 return null;
               })
@@ -171,7 +254,7 @@ class ExitStackCalibrationTest {
               throw new IllegalStateException("end");
             }
             endToken = invocation.getArgument(0);
-            endStack = new Throwable().getStackTrace();
+            endStacks.add(new Throwable().getStackTrace());
             return endResult;
           });
     }
@@ -180,15 +263,11 @@ class ExitStackCalibrationTest {
       return distance(parkStack, method);
     }
 
-    int pairedDistance(String method) {
-      return distance(endStack, method);
-    }
-
     /**
      * Frames between the first frame outside Mockito's interceptor (the one calling the mock) and
      * {@code method}.
      */
-    private static int distance(StackTraceElement[] stack, String method) {
+    int distance(StackTraceElement[] stack, String method) {
       int fromIndex = -1;
       for (int i = 0; i < stack.length; i++) {
         if (stack[i].getClassName().startsWith("datadog.trace.bootstrap.instrumentation.java.")

@@ -1506,6 +1506,9 @@ public class Agent {
         // the process context as it always has.
         ProfilingContextIntegration integration = loadDdprofContextIntegration(AGENT_CLASSLOADER);
         if (integration != null) {
+          if (TaskBlockInstrumentationConfig.isEnabled(config, ConfigProvider.getInstance())) {
+            ExitStackCalibration.calibratePark(integration);
+          }
           return integration;
         }
       } else if (!config.isProfilingEnabled() && config.isOtelThreadContextEnabled()) {

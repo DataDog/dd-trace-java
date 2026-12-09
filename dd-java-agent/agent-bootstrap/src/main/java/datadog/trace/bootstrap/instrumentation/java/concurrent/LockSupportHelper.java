@@ -158,18 +158,14 @@ public final class LockSupportHelper {
   }
 
   /**
-   * Blocker value that makes ddprof calibrate its park-exit stack depth instead of recording an
-   * exit. Real blockers are unsigned 32-bit identity hashes, so none equals it. Duplicated from
-   * ddprof's {@code JavaProfiler}.
+   * Blocker that makes ddprof calibrate instead of recording an exit; ddprof's {@code JavaProfiler}
+   * has it.
    */
   static final long EXIT_CALIBRATION_BLOCKER = 0x7DD0F0DE00000001L;
 
   /**
-   * Calibration probe for ddprof: stands for the advice inlined in {@code LockSupport.park*}. The
-   * profiler finds this frame by name in the stack of the call below and starts the stacks of park
-   * exits at the same distance from its entry point, so they begin at {@code LockSupport.park*}.
-   * The probe must reach {@link #parkExit(ProfilingContextIntegration, long, long, Object)}, the
-   * method the advice calls, with nothing in between.
+   * Stands for the advice inlined in {@code LockSupport.park*}: ddprof starts park stacks at this
+   * frame. It calls the advice's entry, so the probe's frames match a real exit's.
    */
   public static void ddprofExitStackMarker(ProfilingContextIntegration profiling) {
     parkExit(profiling, EXIT_CALIBRATION_BLOCKER, 0L, null);
@@ -210,7 +206,11 @@ public final class LockSupportHelper {
       return;
     }
     UnparkState state = getUnparkState(unparkingState, Thread.currentThread());
-    long unblockingSpanId = state == null ? 0L : UNBLOCKING_SPAN_ID.getAndSet(state, 0L);
+    // The calibration probe must not consume the calling thread's pending unpark attribution.
+    long unblockingSpanId =
+        state == null || blockerHash == EXIT_CALIBRATION_BLOCKER
+            ? 0L
+            : UNBLOCKING_SPAN_ID.getAndSet(state, 0L);
     parkExit(profiling, blockerHash, unblockingSpanId);
   }
 
