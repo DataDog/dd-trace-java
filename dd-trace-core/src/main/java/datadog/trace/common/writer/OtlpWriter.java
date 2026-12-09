@@ -41,10 +41,11 @@ public class OtlpWriter extends RemoteWriter {
       TraceProcessingWorker worker,
       PayloadDispatcher dispatcher,
       OtlpSender sender,
+      HealthMetrics healthMetrics,
       int flushTimeout,
       TimeUnit flushTimeoutUnit,
       boolean alwaysFlush) {
-    super(worker, dispatcher, HealthMetrics.NO_OP, flushTimeout, flushTimeoutUnit, alwaysFlush);
+    super(worker, dispatcher, healthMetrics, flushTimeout, flushTimeoutUnit, alwaysFlush);
     this.sender = sender;
   }
 
@@ -71,6 +72,7 @@ public class OtlpWriter extends RemoteWriter {
     private TimeUnit flushTimeoutUnit = TimeUnit.SECONDS;
     private boolean alwaysFlush = false;
     private SingleSpanSampler singleSpanSampler;
+    private HealthMetrics healthMetrics = HealthMetrics.NO_OP;
     private OtlpSender sender;
 
     public OtlpWriterBuilder endpoint(String endpoint) {
@@ -124,6 +126,11 @@ public class OtlpWriter extends RemoteWriter {
       return this;
     }
 
+    public OtlpWriterBuilder healthMetrics(HealthMetrics healthMetrics) {
+      this.healthMetrics = healthMetrics;
+      return this;
+    }
+
     OtlpWriterBuilder sender(OtlpSender sender) {
       this.sender = sender;
       return this;
@@ -143,16 +150,18 @@ public class OtlpWriter extends RemoteWriter {
           protocol == OtlpConfig.Protocol.HTTP_JSON
               ? new OtlpTraceJsonCollector()
               : new OtlpTraceProtoCollector();
-      // TODO: pass the tracer's HealthMetrics instead of NO_OP to report span exporter metrics
+      // skip building the exporter identity when the sink won't record exports
       final ExportRecorder exportRecorder =
-          ExportRecorder.create(
-              HealthMetrics.NO_OP, OtelExporterId.otlp(SPAN, protocol, sender.destination()));
+          healthMetrics.recordsExports()
+              ? ExportRecorder.create(
+                  healthMetrics, OtelExporterId.otlp(SPAN, protocol, sender.destination()))
+              : ExportRecorder.NO_OP;
       final OtlpPayloadDispatcher dispatcher =
           new OtlpPayloadDispatcher(sender, collector, exportRecorder);
       final TraceProcessingWorker worker =
           new TraceProcessingWorker(
               traceBufferSize,
-              HealthMetrics.NO_OP,
+              healthMetrics,
               dispatcher,
               DroppingPolicy.DISABLED,
               Prioritization.FAST_LANE,
@@ -161,7 +170,7 @@ public class OtlpWriter extends RemoteWriter {
               singleSpanSampler);
 
       return new OtlpWriter(
-          worker, dispatcher, sender, flushTimeout, flushTimeoutUnit, alwaysFlush);
+          worker, dispatcher, sender, healthMetrics, flushTimeout, flushTimeoutUnit, alwaysFlush);
     }
   }
 }

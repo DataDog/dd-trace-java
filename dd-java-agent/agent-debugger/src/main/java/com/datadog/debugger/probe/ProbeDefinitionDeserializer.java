@@ -40,10 +40,14 @@ public class ProbeDefinitionDeserializer {
     return logProbe;
   }
 
-  public static LogProbe deserializeLogProbe(JsonReader reader) throws IOException {
-    LogProbe logProbe = LOG_PROBE_JSON_ADAPTER.fromJson(reader);
-    logProbe.initSamplers();
-    return logProbe;
+  /**
+   * Reads a log probe definition without initializing its samplers and budget: the caller must call
+   * {@link LogProbe#initSamplers()}, which rejects an invalid definition. This lets a caller
+   * reading several probes from one stream reject a single probe while the reader is still
+   * positioned after it.
+   */
+  public static LogProbe deserializeLogProbeDefinition(JsonReader reader) throws IOException {
+    return LOG_PROBE_JSON_ADAPTER.fromJson(reader);
   }
 
   public static SpanProbe deserializeSpanProbe(byte[] content) throws IOException {
