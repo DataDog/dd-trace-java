@@ -26,8 +26,8 @@ import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
+import io.vertx.core.http.HttpClientOptions;
 import io.vertx.core.net.NetServer;
-import io.vertx.core.net.NetSocket;
 import io.vertx.core.net.SocketAddress;
 import io.vertx.grpc.client.GrpcClientRequest;
 import io.vertx.grpcio.client.GrpcIoClient;
@@ -42,6 +42,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class VertxGrpcClientLifecycleTest extends AbstractInstrumentationTest {
   private static final int TIMEOUT_SECONDS = 10;
@@ -127,20 +128,33 @@ class VertxGrpcClientLifecycleTest extends AbstractInstrumentationTest {
     }
   }
 
-  @Test
-  void reportsAConnectionClosedBeforeTheResponse() throws Exception {
+  @ParameterizedTest(name = "TLS enabled = {0}")
+  @ValueSource(booleans = {false, true})
+  void reportsAConnectionClosedBeforeRequestAcquisition(boolean ssl) throws Exception {
     Vertx vertx = Vertx.vertx();
     try {
+      // Close after the HTTP/2 preface or TLS ClientHello, without completing negotiation.
+      Promise<Void> peerClosed = Promise.promise();
       NetServer peer =
           vertx
               .createNetServer()
-              .connectHandler(NetSocket::close)
-              .listen(0)
+              .connectHandler(
+                  socket -> socket.handler(data -> socket.close().onComplete(peerClosed)))
+              .listen(0, "127.0.0.1")
               .await(TIMEOUT_SECONDS, SECONDS);
-      ClientCall<Helloworld.Request, Helloworld.Response> call =
-          newCall(VertxGrpcClientTestServer.newChannel(vertx, peer.actualPort()));
+      Channel channel =
+          new GrpcIoClientChannel(
+              GrpcIoClient.client(
+                  vertx,
+                  new HttpClientOptions()
+                      .setHttp2ClearTextUpgrade(false)
+                      .setSsl(ssl)
+                      .setUseAlpn(ssl)),
+              SocketAddress.inetSocketAddress(peer.actualPort(), "127.0.0.1"));
+      ClientCall<Helloworld.Request, Helloworld.Response> call = newCall(channel);
       assertEquals(
           Status.Code.UNAVAILABLE, sendUnaryRequest(call).get(TIMEOUT_SECONDS, SECONDS).getCode());
+      peerClosed.future().await(TIMEOUT_SECONDS, SECONDS);
       assertClientSpan(Status.Code.UNAVAILABLE, 1);
     } finally {
       VertxGrpcClientTestServer.closeVertx(vertx);
