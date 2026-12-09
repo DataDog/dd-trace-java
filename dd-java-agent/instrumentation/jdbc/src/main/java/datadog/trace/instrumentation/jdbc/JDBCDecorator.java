@@ -12,17 +12,20 @@ import static datadog.trace.api.KnownTags.DD_DBM_TRACE_INJECTED;
 import static datadog.trace.api.KnownTags.DD_INSTRUMENTATION_TIME_MS;
 import static datadog.trace.api.KnownTags.DD_PROPAGATED_HASH;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 
 import datadog.context.ContextScope;
 import datadog.trace.api.BaseHash;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
+import datadog.trace.api.TraceConfig;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.api.propagation.W3CTraceParent;
 import datadog.trace.api.telemetry.LogCollector;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.BlackHoleSpan;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.dbm.SQLCommenter;
@@ -230,6 +233,28 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       }
     }
     return connectionContext;
+  }
+
+  /**
+   * The DB service for a statement's SQL comment when the span doesn't carry one: Oracle, which
+   * needs its instance-based name, and a muted pool check, whose {@code BlackHoleSpan} has no
+   * service name. It's the service the span would have had, service mapping included.
+   */
+  public String commentDbService(final AgentSpan span, final DBInfo dbInfo) {
+    final String service;
+    if (!"oracle".equals(dbInfo.getType())
+        && dbInfo.getHost() != null
+        && Config.get().isDbClientSplitByHost()) {
+      service = dbInfo.getHost();
+    } else {
+      service = getDbService(dbInfo);
+    }
+    if (service == null) {
+      return null;
+    }
+    // a black-hole span carries a no-op config, without the service mapping
+    TraceConfig config = span instanceof BlackHoleSpan ? traceConfig() : traceConfig(span);
+    return config.getServiceMapping().getOrDefault(service, service);
   }
 
   public String getDbService(final DBInfo dbInfo) {
