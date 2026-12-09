@@ -43,6 +43,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.tabletest.junit.TableTest;
 
 class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
   private Vertx vertx;
@@ -61,6 +62,10 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
                     .setPassword("datadog"));
       }
     }
+    startServer(options);
+  }
+
+  private void startServer(HttpServerOptions options) throws Exception {
     vertx = Vertx.vertx();
     server =
         await(
@@ -100,13 +105,7 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
   @Test
   void reportsFirstH2cRequestWhileTheConnectionIsOpen() throws Exception {
     startServer(false);
-    HttpClient client =
-        vertx.createHttpClient(
-            new HttpClientOptions()
-                .setProtocolVersion(HttpVersion.HTTP_2)
-                .setHttp2ClearTextUpgrade(true)
-                .setHttp2ClearTextUpgradeWithPreflightRequest(false)
-                .setHttp2KeepAliveTimeout(0));
+    HttpClient client = h2cClient();
     assertTracedRequest(
         HttpVersion.HTTP_2,
         options ->
@@ -116,6 +115,12 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
                   assertEquals(HttpVersion.HTTP_1_1, request.version(), "Upgrade request protocol");
                   return request;
                 }));
+  }
+
+  @Test
+  void tracesHttp1ResponseWhenH2cUpgradeIsRejected() throws Exception {
+    startServer(new HttpServerOptions().setHttp2ClearTextEnabled(false));
+    assertTracedRequest(HttpVersion.HTTP_1_1, h2cClient()::request);
   }
 
   @Test
@@ -142,10 +147,14 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
     assertTracedRequest(HttpVersion.HTTP_2, connection::request);
   }
 
-  @Test
-  void finishesResetRequestWithErrorAndRestoresParent() throws Exception {
-    startServer(true);
-    HttpClient client = client(HttpVersion.HTTP_2);
+  @TableTest({
+    "Scenario   | tls  ",
+    "TLS HTTP/2 | true ",
+    "h2c        | false"
+  })
+  void finishesResetRequestWithErrorAndRestoresParent(boolean tls) throws Exception {
+    startServer(tls);
+    HttpClient client = tls ? client(HttpVersion.HTTP_2) : h2cClient();
     DDSpan parent = (DDSpan) startSpan("test", "outbound");
     CompletableFuture<AgentSpan> callbackSpan = new CompletableFuture<>();
     try {
@@ -176,6 +185,15 @@ class VertxHttpClientTracingTest extends AbstractInstrumentationTest {
             .setAlpnVersions(List.of(protocol))
             .setTrustAll(true)
             .setVerifyHost(false));
+  }
+
+  private HttpClient h2cClient() {
+    return vertx.createHttpClient(
+        new HttpClientOptions()
+            .setProtocolVersion(HttpVersion.HTTP_2)
+            .setHttp2ClearTextUpgrade(true)
+            .setHttp2ClearTextUpgradeWithPreflightRequest(false)
+            .setHttp2KeepAliveTimeout(0));
   }
 
   private RequestOptions requestOptions(String path) {

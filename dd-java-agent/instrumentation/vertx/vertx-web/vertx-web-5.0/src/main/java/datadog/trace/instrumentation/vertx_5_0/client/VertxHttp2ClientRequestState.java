@@ -4,7 +4,9 @@ import static datadog.context.Context.current;
 import static datadog.context.Context.root;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_PARENT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY;
+import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.vertx_5_0.client.VertxHttp2ClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.vertx_5_0.client.VertxHttp2ClientDecorator.OPERATION_NAME;
 import static io.vertx.core.http.HttpHeaders.CONTENT_TYPE;
@@ -19,6 +21,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.instrumentation.netty41.ConnectContinuationCleanup;
 import io.netty.channel.Channel;
 import io.netty.handler.codec.http2.Http2ConnectionHandler;
+import io.netty.util.Attribute;
 import io.vertx.core.Future;
 import io.vertx.core.Handler;
 import io.vertx.core.MultiMap;
@@ -87,6 +90,28 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
       ContextStore<HttpClientRequestBase, VertxHttp2ClientRequestState> store,
       HttpClientRequestBase request) {
     return store.getOrCompute(request, ignored -> new VertxHttp2ClientRequestState(root()));
+  }
+
+  public static VertxHttp2ClientRequestState takeUpgradeSpan(Channel channel) {
+    if (!channel.hasAttr(CONTEXT_ATTRIBUTE_KEY)) {
+      return null;
+    }
+    // Netty traces the HTTP/1.1 write, but Vert.x delivers the response on HTTP/2 stream 1.
+    Attribute<Context> contextAttr = channel.attr(CONTEXT_ATTRIBUTE_KEY);
+    Context context = contextAttr.get();
+    AgentSpan span = AgentSpan.fromContext(context);
+    Attribute<AgentSpan> parentAttr = channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY);
+    AgentSpan parent = parentAttr.get();
+    // Claim the span once so channel close cannot also finish it.
+    if (span == null || span == parent || !contextAttr.compareAndSet(context, null)) {
+      return null;
+    }
+    parentAttr.compareAndSet(parent, null);
+    VertxHttp2ClientRequestState state =
+        new VertxHttp2ClientRequestState(context.with(parent == null ? noopSpan() : parent));
+    state.started = true;
+    state.span = span;
+    return state;
   }
 
   public boolean start(HttpClientRequestBase request) {

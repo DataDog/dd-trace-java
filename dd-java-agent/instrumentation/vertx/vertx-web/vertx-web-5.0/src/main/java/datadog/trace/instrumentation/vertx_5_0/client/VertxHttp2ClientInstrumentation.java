@@ -3,6 +3,7 @@ package datadog.trace.instrumentation.vertx_5_0.client;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static datadog.trace.bootstrap.InstrumentationContext.get;
+import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
@@ -15,13 +16,16 @@ import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.agent.tooling.muzzle.Reference;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.instrumentation.vertx_5_0.server.VertxVersionMatcher;
+import io.netty.channel.Channel;
 import io.vertx.core.Future;
 import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpClientResponse;
 import io.vertx.core.http.HttpConnection;
 import io.vertx.core.http.HttpVersion;
 import io.vertx.core.http.impl.HttpClientRequestBase;
-import java.util.Collections;
+import io.vertx.core.http.impl.HttpClientStream;
+import io.vertx.core.net.impl.ConnectionBase;
+import java.util.HashMap;
 import java.util.Map;
 import net.bytebuddy.asm.Advice;
 
@@ -35,6 +39,12 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
   private static final String REQUEST = "io.vertx.core.http.impl.HttpClientRequestImpl";
   private static final String REQUEST_BASE = "io.vertx.core.http.impl.HttpClientRequestBase";
   private static final String RESPONSE = "io.vertx.core.http.impl.HttpClientResponseImpl";
+  private static final String UPGRADING_STREAM =
+      "io.vertx.core.http.impl.Http2UpgradeClientConnection$UpgradingStream";
+  private static final String TCP_UPGRADING_STREAM =
+      "io.vertx.core.http.impl.tcp.Http2UpgradeClientConnection$UpgradingStream";
+  private static final String STATISTICS_STREAM =
+      "io.vertx.core.http.impl.StatisticsGatheringHttpClientStream";
 
   public VertxHttp2ClientInstrumentation() {
     super("vertx", "vertx-5.0");
@@ -42,7 +52,16 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
 
   @Override
   public String[] knownMatchingTypes() {
-    return new String[] {CLIENT, UNPOOLED_CONNECTION, REQUEST, REQUEST_BASE, RESPONSE};
+    return new String[] {
+      CLIENT,
+      UNPOOLED_CONNECTION,
+      REQUEST,
+      REQUEST_BASE,
+      RESPONSE,
+      UPGRADING_STREAM,
+      TCP_UPGRADING_STREAM,
+      STATISTICS_STREAM
+    };
   }
 
   @Override
@@ -58,7 +77,10 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
 
   @Override
   public Map<String, String> contextStore() {
-    return Collections.singletonMap(REQUEST_BASE, packageName + ".VertxHttp2ClientRequestState");
+    Map<String, String> stores = new HashMap<>();
+    stores.put(REQUEST_BASE, packageName + ".VertxHttp2ClientRequestState");
+    stores.put("io.vertx.core.http.impl.HttpClientStream", "io.netty.channel.Channel");
+    return stores;
   }
 
   @Override
@@ -73,6 +95,11 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
     transformer.applyAdvice(
         isDeclaredBy(named(UNPOOLED_CONNECTION)).and(named("init")).and(takesArguments(0)),
         advice + "UnpooledConnection");
+    transformer.applyAdvice(
+        isConstructor().and(isDeclaredBy(namedOneOf(UPGRADING_STREAM, TCP_UPGRADING_STREAM))),
+        advice + "UpgradingStream");
+    transformer.applyAdvice(
+        isConstructor().and(isDeclaredBy(named(STATISTICS_STREAM))), advice + "StatisticsStream");
     transformer.applyAdvice(
         isDeclaredBy(named(REQUEST)).and(named("doWrite")).and(takesArguments(3)),
         advice + "WriteRequest");
@@ -129,10 +156,37 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
     }
   }
 
+  public static class UpgradingStream {
+    @Advice.OnMethodExit(suppress = Throwable.class)
+    public static void exit(
+        @Advice.This HttpClientStream stream,
+        @Advice.FieldValue("upgradingConnection") ConnectionBase connection) {
+      get(HttpClientStream.class, Channel.class).put(stream, connection.channel());
+    }
+  }
+
+  public static class StatisticsStream {
+    @Advice.OnMethodExit(suppress = Throwable.class)
+    public static void exit(
+        @Advice.This HttpClientStream stream,
+        @Advice.FieldValue("delegate") HttpClientStream delegate) {
+      ContextStore<HttpClientStream, Channel> channels = get(HttpClientStream.class, Channel.class);
+      // Vert.x wraps the stream when client metrics are enabled.
+      Channel channel = channels.get(delegate);
+      if (channel != null) {
+        channels.put(stream, channel);
+      }
+    }
+  }
+
   public static class WriteRequest {
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static VertxHttp2ClientRequestState enter(@Advice.This HttpClientRequestBase request) {
-      if (request.version() != HttpVersion.HTTP_2) {
+    public static VertxHttp2ClientRequestState enter(
+        @Advice.This HttpClientRequestBase request,
+        @Advice.FieldValue("stream") HttpClientStream stream) {
+      if (request.version() != HttpVersion.HTTP_2
+          || get(HttpClientStream.class, Channel.class).get(stream) != null) {
+        // Netty already traced the write on an upgrading stream.
         return null;
       }
       ContextStore<HttpClientRequestBase, VertxHttp2ClientRequestState> store =
@@ -160,10 +214,21 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope enter(
         @Advice.This HttpClientRequestBase request,
+        @Advice.FieldValue("stream") HttpClientStream stream,
         @Advice.Argument(value = 0, optional = true) Object event,
         @Advice.Argument(value = 1, optional = true) HttpClientResponse response) {
-      VertxHttp2ClientRequestState state =
-          get(HttpClientRequestBase.class, VertxHttp2ClientRequestState.class).get(request);
+      ContextStore<HttpClientRequestBase, VertxHttp2ClientRequestState> store =
+          get(HttpClientRequestBase.class, VertxHttp2ClientRequestState.class);
+      VertxHttp2ClientRequestState state = store.get(request);
+      if (state == null) {
+        Channel channel = get(HttpClientStream.class, Channel.class).get(stream);
+        if (channel != null && request.version() == HttpVersion.HTTP_2) {
+          state = VertxHttp2ClientRequestState.takeUpgradeSpan(channel);
+          if (state != null) {
+            store.put(request, state);
+          }
+        }
+      }
       return state == null ? null : state.dispatch(event, response);
     }
 
