@@ -63,6 +63,14 @@ public class HandlerAdapterAdvice {
       if (NormalizedRouteHelper.isEnabled()) {
         WebfluxNormalizedRoute.tagAnnotated(parentSpan, exchange, bestPattern, handler);
       }
+    } else if (parentSpan != null && bestPattern == null) {
+      // Spring Cloud Gateway does not set BEST_MATCHING_PATTERN_ATTRIBUTE
+      final String gatewayPath = GatewayRoute.matchedPath(exchange);
+      if (gatewayPath != null) {
+        final HttpMethod method = exchange.getRequest().getMethod();
+        HTTP_RESOURCE_DECORATOR.withRoute(
+            parentSpan, method != null ? method.name() : null, gatewayPath);
+      }
     }
 
     return scope;

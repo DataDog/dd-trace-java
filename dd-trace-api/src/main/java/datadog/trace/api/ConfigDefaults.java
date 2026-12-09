@@ -100,6 +100,7 @@ public final class ConfigDefaults {
   static final String DEFAULT_TRACE_AGENT_PROTOCOL_VERSION = ProtocolVersion.V0_4.asConfigValue();
 
   static final boolean DEFAULT_CLIENT_IP_ENABLED = false;
+  static final boolean DEFAULT_SPRING_CLOUD_GATEWAY_HTTP_ROUTE_ENABLED = false;
 
   static final int DEFAULT_CLOCK_SYNC_PERIOD = 30; // seconds
 
