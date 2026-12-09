@@ -48,12 +48,38 @@ public final class TaskBlockHelper {
       return;
     }
     try {
-      if (!profiling.endTaskBlock(token, 0L, 0L)) {
+      if (!profiling.endTaskBlock(token, 0L, 0L) && token != EXIT_CALIBRATION_TOKEN) {
         DROPPED_COMPLETIONS.increment();
       }
     } catch (Throwable ignored) {
       DROPPED_COMPLETIONS.increment();
     }
+  }
+
+  /**
+   * Token that makes ddprof calibrate its paired-exit stack depth instead of ending an interval.
+   * Real tokens carry a non-zero generation, so none equals it. Duplicated from ddprof's {@code
+   * JavaProfiler}.
+   */
+  static final long EXIT_CALIBRATION_TOKEN = 1L;
+
+  /**
+   * Calibration probe for ddprof: stands for the application call site of a rewritten sleep. The
+   * profiler finds this frame by name in the stack of the call below and starts the stacks of
+   * paired exits at the same distance from its entry point, so they begin at the call site. The two
+   * methods between the marker and {@link #finish} mirror the public and package-private {@code
+   * sleep} overloads, which every sleep variant must keep.
+   */
+  public static void ddprofExitStackMarker(ProfilingContextIntegration profiling) {
+    calibrate(profiling);
+  }
+
+  private static void calibrate(ProfilingContextIntegration profiling) {
+    calibrate(profiling, EXIT_CALIBRATION_TOKEN);
+  }
+
+  private static void calibrate(ProfilingContextIntegration profiling, long token) {
+    finish(profiling, token);
   }
 
   /** Brackets {@link Thread#sleep(long)} with a synchronous TaskBlock interval. */
@@ -118,7 +144,11 @@ public final class TaskBlockHelper {
    * overload is unavailable.
    */
   public static void sleepDuration(Object duration) throws InterruptedException {
-    ProfilingContextIntegration profiling = profiling();
+    sleepDuration(profiling(), duration);
+  }
+
+  static void sleepDuration(ProfilingContextIntegration profiling, Object duration)
+      throws InterruptedException {
     long token = begin(profiling);
     try {
       invokeDurationSleep(duration);
