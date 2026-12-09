@@ -24,7 +24,7 @@ The design decisions worth a reviewer's attention: the approach picked, the alte
   Use `solves` instead, and assign the PR [milestone](https://github.com/DataDog/dd-trace-java/milestones) to the issue
 - Update the [CODEOWNERS](https://github.com/DataDog/dd-trace-java/blob/master/.github/CODEOWNERS) file on source file addition, migration, or deletion
 - Update [public documentation](https://docs.datadoghq.com/tracing/trace_collection/library_config/java/) with any new configuration flags or behaviors
-- Once approved, [use merge queue](https://github.com/DataDog/dd-trace-java/blob/master/CONTRIBUTING.md#merge-queue) to merge the PR
+- Once approved and required checks pass, [squash and merge the PR](https://github.com/DataDog/dd-trace-java/blob/master/CONTRIBUTING.md#merging-pull-requests)
 
 Jira ticket: [PROJ-IDENT]
 

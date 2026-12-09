@@ -78,7 +78,7 @@ dependencies {
   }
 }
 
-// latestDepTest extends test (see gradle/test-suites.gradle), which pulls in com.intuit.karate
+// latestDepTest extends test, which pulls in com.intuit.karate
 // 1.0.0. Drop the legacy coordinate so it does not collide with io.karatelabs on the classpath.
 configurations.latestDepTestImplementation {
   exclude group: 'com.intuit.karate'

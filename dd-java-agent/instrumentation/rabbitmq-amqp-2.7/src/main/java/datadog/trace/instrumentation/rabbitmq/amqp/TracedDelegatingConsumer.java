@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.rabbitmq.amqp;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.CONSUMER_DECORATE;
 
@@ -71,7 +70,6 @@ public class TracedDelegatingConsumer implements Consumer {
       scope = RabbitDecorator.startReceivingSpan(propagate, 0, properties, body, queue);
       AgentSpan span = spanFromScope(scope);
       CONSUMER_DECORATE.onDeliver(span, queue, envelope);
-      scope = activateSpan(span);
     } catch (final Exception e) {
       log.debug("Instrumentation error in tracing consumer", e);
     } finally {
@@ -86,7 +84,6 @@ public class TracedDelegatingConsumer implements Consumer {
       } finally {
         if (scope != null) {
           CONSUMER_DECORATE.beforeFinish(scope);
-          scope.close();
           RabbitDecorator.finishReceivingSpan(scope);
         }
       }

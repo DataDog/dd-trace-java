@@ -98,6 +98,22 @@ class OtelHealthMetricsForkedTest extends DDCoreJavaSpecification {
     return expected;
   }
 
+  @Test
+  void logPipelineIsNotReportedWhenOtelLogsAreOff() {
+    assertSame(OtelHealthMetrics.INSTANCE, OtelSdkSelfMonitoring.healthMetrics(Config.get()));
+
+    OtelMetricCollector collector = collect();
+    for (String metric :
+        new String[] {
+          "otel.sdk.log.created",
+          "otel.sdk.processor.log.queue.capacity",
+          "otel.sdk.processor.log.queue.size",
+          "otel.sdk.processor.log.processed"
+        }) {
+      assertTrue(collector.points.getOrDefault(metric, emptyList()).isEmpty(), metric);
+    }
+  }
+
   /** The single {@code otel.sdk.span.live} value; the metric carries no attributes. */
   private static long liveValue(OtelMetricCollector collector) {
     List<DataPointEntry> points = collector.points.getOrDefault("otel.sdk.span.live", emptyList());

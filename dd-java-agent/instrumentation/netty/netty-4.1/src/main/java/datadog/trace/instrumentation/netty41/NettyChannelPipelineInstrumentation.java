@@ -8,6 +8,7 @@ import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.cu
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.HTTP2_CONNECTION_CODEC_ATTRIBUTE_KEY;
+import static datadog.trace.instrumentation.netty41.AttributeKeys.REQUEST_HANDOFF_ATTRIBUTE_KEY;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
@@ -265,6 +266,9 @@ public class NettyChannelPipelineInstrumentation extends InstrumenterModule.Trac
         if (!attribute.compareAndSet(null, continuation)) {
           continuation.release();
           return false;
+        }
+        if (pipeline.channel().hasAttr(REQUEST_HANDOFF_ATTRIBUTE_KEY)) {
+          pipeline.channel().attr(REQUEST_HANDOFF_ATTRIBUTE_KEY).set(null);
         }
         return Boolean.TRUE.equals(
             pipeline.channel().attr(HTTP2_CONNECTION_CODEC_ATTRIBUTE_KEY).get());
