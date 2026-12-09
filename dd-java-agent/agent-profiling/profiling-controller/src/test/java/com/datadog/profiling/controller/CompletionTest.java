@@ -2,22 +2,29 @@ package com.datadog.profiling.controller;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.datadog.profiling.controller.ProfilingSystem.Completion;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
-class ProfilingSystemCompletionTest {
+class CompletionTest {
 
   private static long deadlineIn(long millis) {
     return System.nanoTime() + MILLISECONDS.toNanos(millis);
+  }
+
+  private static Runnable failing() {
+    return () -> {
+      throw new IllegalStateException("callback failure");
+    };
   }
 
   @Test
@@ -30,7 +37,7 @@ class ProfilingSystemCompletionTest {
     completion.complete();
 
     assertTrue(completion.isDone());
-    assertEquals(Arrays.asList("a"), ran);
+    assertEquals(Collections.singletonList("a"), ran);
   }
 
   @Test
@@ -49,9 +56,7 @@ class ProfilingSystemCompletionTest {
     final Completion completion = new Completion();
     final List<String> ran = new ArrayList<>();
     completion.whenComplete(() -> ran.add("first"));
-    completion.whenComplete(() -> {
-      throw new IllegalStateException("callback failure");
-    });
+    completion.whenComplete(failing());
     completion.whenComplete(() -> ran.add("last"));
 
     completion.complete();
@@ -64,9 +69,7 @@ class ProfilingSystemCompletionTest {
     final Completion completion = new Completion();
     completion.complete();
 
-    completion.whenComplete(() -> {
-      throw new IllegalStateException("callback failure");
-    });
+    assertDoesNotThrow(() -> completion.whenComplete(failing()));
   }
 
   @Test
@@ -90,7 +93,7 @@ class ProfilingSystemCompletionTest {
   }
 
   @Test
-  void awaitEndsEarlyOnceEndsIsCompletedAndWaiterWoken() throws Exception {
+  void awaitEndsEarlyOnceEndsIsCompleted() throws Exception {
     final Completion completion = new Completion();
     final Completion ends = new Completion();
     final AtomicBoolean result = new AtomicBoolean(true);
@@ -100,7 +103,6 @@ class ProfilingSystemCompletionTest {
     waiter.start();
 
     ends.complete();
-    completion.wake();
     waiter.join(SECONDS.toMillis(5));
 
     assertFalse(waiter.isAlive(), "the wait must end long before its deadline");
@@ -114,6 +116,18 @@ class ProfilingSystemCompletionTest {
     ends.complete();
 
     assertFalse(new Completion().await(deadlineIn(60_000), ends));
+  }
+
+  @Test
+  void awaitDoesNotLeaveItsWakeupOnEnds() {
+    final Completion ends = new Completion();
+    final List<String> ran = new ArrayList<>();
+    ends.whenComplete(() -> ran.add("other"));
+
+    assertFalse(new Completion().await(deadlineIn(10), ends));
+    ends.complete();
+
+    assertEquals(Collections.singletonList("other"), ran);
   }
 
   @Test

@@ -37,8 +37,6 @@ import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.util.AgentTaskScheduler;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -165,100 +163,6 @@ public final class ProfilingSystem {
    * System#nanoTime()}, see {@link #terminationTimeoutMillis}. Written before it.
    */
   private volatile long pendingRecordingStopDeadline;
-
-  /**
-   * A one-shot signal that is completed once, and awaited with a deadline. Used instead of {@link
-   * java.util.concurrent.CompletableFuture}, whose class initialization starts the common {@code
-   * ForkJoinPool}, which is costly in {@code premain} and triggers the fork/join instrumentation.
-   */
-  @VisibleForTesting
-  static final class Completion {
-    private volatile boolean done;
-    private List<Runnable> callbacks; // guarded by this
-
-    boolean isDone() {
-      return done;
-    }
-
-    void complete() {
-      final List<Runnable> toRun;
-      synchronized (this) {
-        if (done) {
-          return;
-        }
-        done = true;
-        toRun = callbacks;
-        callbacks = null;
-        notifyAll();
-      }
-      if (toRun != null) {
-        for (final Runnable callback : toRun) {
-          runCallback(callback);
-        }
-      }
-    }
-
-    /** Runs the callback on the thread that completes this, or on this one if already complete. */
-    void whenComplete(final Runnable callback) {
-      synchronized (this) {
-        if (!done) {
-          if (callbacks == null) {
-            callbacks = new ArrayList<>(1);
-          }
-          callbacks.add(callback);
-          return;
-        }
-      }
-      runCallback(callback);
-    }
-
-    /**
-     * Isolates a failing callback, like {@code CompletableFuture} does: it must neither skip the
-     * other callbacks nor fail the thread that completes this, e.g. one stopping a recording.
-     */
-    private static void runCallback(final Runnable callback) {
-      try {
-        callback.run();
-      } catch (final Throwable t) {
-        // warn: a lost callback can be a restart that never happens, e.g. when the thread that
-        // retries it can't be started
-        log.warn("Profiling completion callback failed", t);
-      }
-    }
-
-    /** Wakes the waiters so that they check their {@code ends} again, see {@link #await}. */
-    synchronized void wake() {
-      notifyAll();
-    }
-
-    /**
-     * Waits until this is complete, the deadline (in {@link System#nanoTime()}) is over, or {@code
-     * ends} is complete, in which case the caller must {@link #wake} this after completing it. The
-     * latter is checked under the monitor that {@link #wake} takes, so that a wake can't be missed.
-     *
-     * <p>Contract: {@code ends} doesn't know its waiters, so whoever completes it must {@link
-     * #wake} every {@code Completion} that is awaited with it, otherwise those wait until the
-     * deadline. For {@link #closing} that is the one in {@link #pendingRecordingStop}, see {@link
-     * #shutdown}: the only one awaited with it, as it is awaited with the lock held, which also
-     * guards where that field is set. Wake any other one that is awaited with it too.
-     *
-     * @return whether this completed
-     */
-    synchronized boolean await(final long deadline, final Completion ends) {
-      try {
-        while (!done && (ends == null || !ends.isDone())) {
-          final long remaining = deadline - System.nanoTime();
-          if (remaining <= 0) {
-            break;
-          }
-          TimeUnit.NANOSECONDS.timedWait(this, remaining);
-        }
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-      }
-      return done;
-    }
-  }
 
   /** A recording left to another thread to stop, see {@link #abandonedRecording}. */
   private static final class AbandonedRecording {
@@ -591,10 +495,6 @@ public final class ProfilingSystem {
     closed = true;
     // and a restart waiting for the previous recording to be stopped stops waiting
     closing.complete();
-    final Completion pending = pendingRecordingStop;
-    if (pending != null) {
-      pending.wake();
-    }
     if (snapshot) {
       // waits for a stop in progress, and is waited for by a shutdown without snapshot
       countedStop(true, false);
@@ -746,22 +646,13 @@ public final class ProfilingSystem {
     if (creation == null) {
       return true;
     }
-    if (!await(creation, deadline)) {
+    if (!creation.await(deadline, null)) {
       log.debug(
           "Profiling recording still being created or stopped after {}ms, not waiting for it",
           terminationTimeoutMillis);
       return false;
     }
     return true;
-  }
-
-  /**
-   * Waits for the completion, until the deadline at most, see {@link #terminationTimeoutMillis}.
-   *
-   * @return whether it completed
-   */
-  private static boolean await(final Completion completion, final long deadline) {
-    return completion.await(deadline, null);
   }
 
   /**
