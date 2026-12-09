@@ -1,12 +1,15 @@
 package datadog.trace.util;
 
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_TEMP_DIR;
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
+
 import datadog.environment.SystemProperties;
-import datadog.trace.api.config.ProfilingConfig;
+import datadog.trace.api.GlobalConfig;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.profiling.ProfilerFlareLogger;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.time.SystemTimeSource;
 import datadog.trace.api.time.TimeSource;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.config.inversion.ConfigHelper;
 import java.io.IOException;
 import java.nio.file.FileSystems;
@@ -256,20 +259,19 @@ public final class TempLocationManager {
   }
 
   private TempLocationManager() {
-    this(ConfigProvider.getInstance());
+    this(GlobalConfig.load(PROFILING_CONFIG_DESC));
   }
 
-  TempLocationManager(ConfigProvider configProvider) {
-    this(configProvider, true, CleanupHook.EMPTY, SystemTimeSource.INSTANCE);
+  TempLocationManager(ProfilingConfig profiling) {
+    this(profiling, true, CleanupHook.EMPTY, SystemTimeSource.INSTANCE);
+  }
+
+  TempLocationManager(ProfilingConfig profiling, boolean runStartupCleanup, CleanupHook testHook) {
+    this(profiling, runStartupCleanup, testHook, SystemTimeSource.INSTANCE);
   }
 
   TempLocationManager(
-      ConfigProvider configProvider, boolean runStartupCleanup, CleanupHook testHook) {
-    this(configProvider, runStartupCleanup, testHook, SystemTimeSource.INSTANCE);
-  }
-
-  TempLocationManager(
-      ConfigProvider configProvider,
+      ProfilingConfig profiling,
       boolean runStartupCleanup,
       CleanupHook testHook,
       TimeSource timeSource) {
@@ -288,20 +290,14 @@ public final class TempLocationManager {
     // this processing will not take longer than another `PROFILING_UPLOAD_PERIOD' seconds.
     // This is just an assumption but as long as the profiled application is working normally (eg.
     // OS is not stalling) this assumption will hold.
-    cutoffSeconds =
-        configProvider.getLong(
-            ProfilingConfig.PROFILING_UPLOAD_PERIOD,
-            ProfilingConfig.PROFILING_UPLOAD_PERIOD_DEFAULT);
-    Path configuredTempDir =
-        Paths.get(
-            configProvider.getString(
-                ProfilingConfig.PROFILING_TEMP_DIR, ProfilingConfig.PROFILING_TEMP_DIR_DEFAULT));
+    cutoffSeconds = profiling.uploadPeriod();
+    Path configuredTempDir = Paths.get(profiling.tempDir());
     if (!Files.exists(configuredTempDir)) {
       ProfilerFlareLogger.getInstance()
           .log("Base temp directory, as defined in '{}' does not exist.", configuredTempDir);
       throw new IllegalStateException(
           "Base temp directory, as defined in '"
-              + ProfilingConfig.PROFILING_TEMP_DIR
+              + PROFILING_TEMP_DIR
               + "' does not exist: "
               + configuredTempDir);
     }

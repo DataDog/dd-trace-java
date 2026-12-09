@@ -1,5 +1,6 @@
 package com.datadog.profiling.agent;
 
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -15,6 +16,7 @@ import com.datadog.profiling.controller.Controller;
 import com.datadog.profiling.controller.ControllerContext;
 import com.datadog.profiling.controller.OngoingRecording;
 import com.datadog.profiling.controller.UnsupportedEnvironmentException;
+import datadog.config.test.TestConfigs;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.util.Arrays;
@@ -27,7 +29,10 @@ public class CompositeControllerTest {
   public void smokeTest() {
     UnsupportedEnvironmentException unsupportedEnvironmentException = null;
     try {
-      CompositeController.build(ConfigProvider.getInstance(), new ControllerContext());
+      CompositeController.build(
+          TestConfigs.create(PROFILING_CONFIG_DESC),
+          ConfigProvider.getInstance(),
+          new ControllerContext());
       // successfully created controller, return
       return;
     } catch (UnsupportedEnvironmentException e) {

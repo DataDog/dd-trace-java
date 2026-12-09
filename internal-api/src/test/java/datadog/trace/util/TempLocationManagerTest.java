@@ -1,5 +1,6 @@
 package datadog.trace.util;
 
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -7,11 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import datadog.trace.api.config.ProfilingConfig;
+import datadog.config.test.TestConfigs;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.time.ControllableTimeSource;
 import datadog.trace.api.time.SystemTimeSource;
 import datadog.trace.api.time.TimeSource;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -21,7 +22,6 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -57,10 +57,9 @@ public class TempLocationManagerTest {
             "ddprof-test-",
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
     myDir.toFile().deleteOnExit();
-    Properties props = new Properties();
-    props.put(ProfilingConfig.PROFILING_TEMP_DIR, myDir.toString());
-    ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
-    TempLocationManager tempLocationManager = new TempLocationManager(configProvider);
+    ProfilingConfig profiling =
+        TestConfigs.create(PROFILING_CONFIG_DESC, "DD_PROFILING_TEMPDIR", myDir.toString());
+    TempLocationManager tempLocationManager = new TempLocationManager(profiling);
     Path tempDir = tempLocationManager.getTempDir(Paths.get(subPath));
     assertNotNull(tempDir);
     assertTrue(tempDir.toString().startsWith(myDir.toString()));
@@ -70,10 +69,9 @@ public class TempLocationManagerTest {
   void testFromConfigInvalid() {
     Path myDir = Paths.get(System.getProperty("java.io.tmpdir"), UUID.randomUUID().toString());
     // do not create the directory - it should trigger an exception
-    Properties props = new Properties();
-    props.put(ProfilingConfig.PROFILING_TEMP_DIR, myDir.toString());
-    ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
-    assertThrows(IllegalStateException.class, () -> new TempLocationManager(configProvider));
+    ProfilingConfig profiling =
+        TestConfigs.create(PROFILING_CONFIG_DESC, "DD_PROFILING_TEMPDIR", myDir.toString());
+    assertThrows(IllegalStateException.class, () -> new TempLocationManager(profiling));
   }
 
   @Test
@@ -83,10 +81,9 @@ public class TempLocationManagerTest {
             "ddprof-test-",
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("r-x------")));
     myDir.toFile().deleteOnExit();
-    Properties props = new Properties();
-    props.put(ProfilingConfig.PROFILING_TEMP_DIR, myDir.toString());
-    ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
-    assertThrows(IllegalStateException.class, () -> new TempLocationManager(configProvider));
+    ProfilingConfig profiling =
+        TestConfigs.create(PROFILING_CONFIG_DESC, "DD_PROFILING_TEMPDIR", myDir.toString());
+    assertThrows(IllegalStateException.class, () -> new TempLocationManager(profiling));
   }
 
   @ParameterizedTest
@@ -324,13 +321,14 @@ public class TempLocationManagerTest {
       boolean withStartupCleanup,
       TempLocationManager.CleanupHook cleanupHook,
       TimeSource timeSource) {
-    Properties props = new Properties();
-    props.put(ProfilingConfig.PROFILING_TEMP_DIR, baseDir.toString());
-    props.put(
-        ProfilingConfig.PROFILING_UPLOAD_PERIOD,
-        "0"); // to force immediate cleanup; must be a string value!
+    ProfilingConfig profiling =
+        TestConfigs.create(
+            PROFILING_CONFIG_DESC,
+            "DD_PROFILING_TEMPDIR",
+            baseDir.toString(),
+            "DD_PROFILING_UPLOAD_PERIOD",
+            "0"); // to force immediate cleanup
 
-    return new TempLocationManager(
-        ConfigProvider.withPropertiesOverride(props), withStartupCleanup, cleanupHook, timeSource);
+    return new TempLocationManager(profiling, withStartupCleanup, cleanupHook, timeSource);
   }
 }

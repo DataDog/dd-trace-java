@@ -117,23 +117,13 @@ public abstract class ProfilerSettingsSupport {
   protected final boolean hasJfrStackDepthApplied;
 
   protected ProfilerSettingsSupport(
+      datadog.trace.api.profiling.ProfilingConfig profiling,
       ConfigProvider configProvider,
       String ddprofUnavailableReason,
       boolean hasJfrStackDepthApplied) {
-    uploadPeriod =
-        configProvider.getInteger(
-            ProfilingConfig.PROFILING_UPLOAD_PERIOD,
-            ProfilingConfig.PROFILING_UPLOAD_PERIOD_DEFAULT);
-    uploadTimeout =
-        configProvider.getInteger(
-            ProfilingConfig.PROFILING_UPLOAD_TIMEOUT,
-            ProfilingConfig.PROFILING_UPLOAD_TIMEOUT_DEFAULT);
-    // First try the new debug upload compression property, and fall back to the deprecated one
-    uploadCompression =
-        configProvider.getString(
-            ProfilingConfig.PROFILING_DEBUG_UPLOAD_COMPRESSION,
-            ProfilingConfig.PROFILING_DEBUG_UPLOAD_COMPRESSION_DEFAULT,
-            ProfilingConfig.PROFILING_UPLOAD_COMPRESSION);
+    uploadPeriod = profiling.uploadPeriod();
+    uploadTimeout = profiling.uploadTimeout();
+    uploadCompression = profiling.uploadCompression();
     allocationProfilingEnabled =
         configProvider.getBoolean(
             ProfilingConfig.PROFILING_ALLOCATION_ENABLED,
@@ -141,23 +131,11 @@ public abstract class ProfilerSettingsSupport {
     heapProfilingEnabled =
         configProvider.getBoolean(
             ProfilingConfig.PROFILING_HEAP_ENABLED, ProfilingSupport.isLiveHeapProfilingSafe());
-    startForceFirst =
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_START_FORCE_FIRST,
-            ProfilingConfig.PROFILING_START_FORCE_FIRST_DEFAULT);
-    templateOverride = configProvider.getString(ProfilingConfig.PROFILING_TEMPLATE_OVERRIDE_FILE);
-    exceptionSampleLimit =
-        configProvider.getInteger(
-            ProfilingConfig.PROFILING_EXCEPTION_SAMPLE_LIMIT,
-            ProfilingConfig.PROFILING_EXCEPTION_SAMPLE_LIMIT_DEFAULT);
-    exceptionHistogramTopItems =
-        configProvider.getInteger(
-            ProfilingConfig.PROFILING_EXCEPTION_HISTOGRAM_TOP_ITEMS,
-            ProfilingConfig.PROFILING_EXCEPTION_HISTOGRAM_TOP_ITEMS_DEFAULT);
-    exceptionHistogramMaxSize =
-        configProvider.getInteger(
-            ProfilingConfig.PROFILING_EXCEPTION_HISTOGRAM_MAX_COLLECTION_SIZE,
-            ProfilingConfig.PROFILING_EXCEPTION_HISTOGRAM_MAX_COLLECTION_SIZE_DEFAULT);
+    startForceFirst = profiling.configuredStartForceFirst();
+    templateOverride = profiling.templateOverrideFile();
+    exceptionSampleLimit = profiling.exceptionSampleLimit();
+    exceptionHistogramTopItems = profiling.exceptionHistogramTopItems();
+    exceptionHistogramMaxSize = profiling.exceptionHistogramMaxCollectionSize();
     hotspotsEnabled = configProvider.getBoolean(ProfilingConfig.PROFILING_HOTSPOTS_ENABLED, false);
     endpointsEnabled =
         configProvider.getBoolean(
@@ -188,7 +166,7 @@ public abstract class ProfilerSettingsSupport {
     serviceInstrumentationType =
         // usually set via DD_INSTRUMENTATION_INSTALL_TYPE env var
         configProvider.getString("instrumentation.install.type");
-    this.profilerActivationSetting = getProfilerActivation(configProvider);
+    this.profilerActivationSetting = getProfilerActivation(profiling, configProvider);
   }
 
   private static int getStackDepth() {
@@ -220,10 +198,12 @@ public abstract class ProfilerSettingsSupport {
     return configProvider.getString("injection.enabled");
   }
 
-  static ProfilerActivationSetting getProfilerActivation(ConfigProvider configProvider) {
+  static ProfilerActivationSetting getProfilerActivation(
+      datadog.trace.api.profiling.ProfilingConfig profiling, ConfigProvider configProvider) {
+    String serviceInjection = getServiceInjection(configProvider);
     return new ProfilerActivationSetting(
-        ProfilingEnablement.from(configProvider),
-        getServiceInjection(configProvider) != null
+        ProfilingEnablement.from(profiling.enablement(), serviceInjection),
+        serviceInjection != null
             ? ProfilerActivationSetting.Ssi.INJECTED_AGENT
             : ProfilerActivationSetting.Ssi.NONE);
   }

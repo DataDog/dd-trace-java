@@ -1,5 +1,7 @@
 package datadog.trace.agent.tooling.nativeimage;
 
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
+
 import com.datadog.profiling.controller.openjdk.JFREventContextIntegration;
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.metrics.api.statsd.StatsDClientManager;
@@ -8,6 +10,8 @@ import datadog.trace.agent.jmxfetch.JMXFetch;
 import datadog.trace.agent.tooling.MeterInstaller;
 import datadog.trace.agent.tooling.ProfilerInstaller;
 import datadog.trace.agent.tooling.TracerInstaller;
+import datadog.trace.api.GlobalConfig;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.bootstrap.ObjectStoreCleaner;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import org.slf4j.Logger;
@@ -23,11 +27,12 @@ public final class TracerActivation {
       // Initialize meter
       MeterInstaller.installMeter();
       // Initialize tracer
-      boolean withProfiler = ProfilerInstaller.installProfiler();
+      ProfilingConfig profiling = GlobalConfig.load(PROFILING_CONFIG_DESC);
+      boolean withProfiler = ProfilerInstaller.installProfiler(profiling);
       TracerInstaller.installGlobalTracer(
           new SharedCommunicationObjects(),
           withProfiler
-              ? new JFREventContextIntegration()
+              ? new JFREventContextIntegration(profiling)
               : ProfilingContextIntegration.NoOp.INSTANCE);
       // Initialize JMXFetch
       StatsDClientManager statsDClientManager = DDAgentStatsDClientManager.statsDClientManager();

@@ -14,9 +14,16 @@ import java.util.zip.ZipOutputStream;
 
 public final class ProfilerFlareReporter implements TracerFlare.Reporter {
   private static final ProfilerFlareReporter INSTANCE = new ProfilerFlareReporter();
+  private volatile datadog.trace.api.profiling.ProfilingConfig profiling;
   private volatile Exception profilerInitializationException;
 
-  public static void register() {
+  /**
+   * Adds the profiler report to the tracer flares.
+   *
+   * @param profiling the profiler settings to report
+   */
+  public static void register(datadog.trace.api.profiling.ProfilingConfig profiling) {
+    INSTANCE.profiling = profiling;
     TracerFlare.addReporter(INSTANCE);
   }
 
@@ -27,7 +34,7 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
   @Override
   public void addReportToFlare(ZipOutputStream zip) throws IOException {
     TracerFlare.addText(zip, "profiler_config.txt", getProfilerConfig());
-    String templateOverrideFile = Config.get().getProfilingTemplateOverrideFile();
+    String templateOverrideFile = this.profiling.templateOverrideFile();
     if (templateOverrideFile != null) {
       try {
         Path path = Paths.get(templateOverrideFile);
@@ -41,9 +48,7 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     }
 
     StringBuilder envCheck = new StringBuilder();
-    String tempDir = ConfigProvider.getInstance().getString(ProfilingConfig.PROFILING_TEMP_DIR);
-    EnvironmentChecker.checkEnvironment(
-        tempDir != null ? tempDir : System.getProperty("java.io.tmpdir"), envCheck);
+    EnvironmentChecker.checkEnvironment(this.profiling.tempDir(), envCheck);
     TracerFlare.addText(zip, "profiler_env.txt", envCheck.toString());
   }
 
@@ -54,6 +59,7 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
 
     ConfigProvider configProvider = ConfigProvider.getInstance();
     Config config = Config.get();
+    datadog.trace.api.profiling.ProfilingConfig profiling = this.profiling;
 
     sb.append("=== Profiler Initialization Status ===\n");
     if (profilerInitializationException == null) {
@@ -68,23 +74,20 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     appendConfig(
         sb,
         "Profiling Enabled",
-        config.isProfilingEnabled(),
+        profiling.enablement().isActive(),
         ProfilingConfig.PROFILING_ENABLED_DEFAULT);
     appendConfig(
-        sb,
-        "Agentless",
-        config.isProfilingAgentless(),
-        ProfilingConfig.PROFILING_AGENTLESS_DEFAULT);
+        sb, "Agentless", profiling.agentless(), ProfilingConfig.PROFILING_AGENTLESS_DEFAULT);
     appendConfig(
         sb,
         "Start Delay",
-        config.getProfilingStartDelay(),
+        profiling.startDelay(),
         ProfilingConfig.PROFILING_START_DELAY_DEFAULT,
         " seconds");
     appendConfig(
         sb,
         "Start Force First",
-        config.isProfilingStartForceFirst(),
+        profiling.startForceFirst(),
         ProfilingConfig.PROFILING_START_FORCE_FIRST_DEFAULT);
     appendConfig(
         sb,
@@ -103,35 +106,32 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     appendConfig(
         sb,
         "Upload Period",
-        config.getProfilingUploadPeriod(),
+        profiling.uploadPeriod(),
         ProfilingConfig.PROFILING_UPLOAD_PERIOD_DEFAULT,
         " seconds");
     appendConfig(
         sb,
         "Upload Timeout",
-        config.getProfilingUploadTimeout(),
+        profiling.uploadTimeout(),
         ProfilingConfig.PROFILING_UPLOAD_TIMEOUT_DEFAULT,
         " seconds");
     appendConfig(
         sb,
         "Upload Compression",
-        config.getProfilingUploadCompression(),
+        profiling.uploadCompression(),
         ProfilingConfig.PROFILING_DEBUG_UPLOAD_COMPRESSION_DEFAULT);
     appendConfig(
         sb,
         "Upload Summary on 413",
-        config.isProfilingUploadSummaryOn413Enabled(),
+        profiling.uploadSummaryOn413Enabled(),
         ProfilingConfig.PROFILING_UPLOAD_SUMMARY_ON_413_DEFAULT);
 
     sb.append("\n=== Proxy Settings ===\n");
-    appendConfig(sb, "Proxy Host", config.getProfilingProxyHost(), null);
+    appendConfig(sb, "Proxy Host", profiling.proxyHost(), null);
     appendConfig(
-        sb,
-        "Proxy Port",
-        config.getProfilingProxyPort(),
-        ProfilingConfig.PROFILING_PROXY_PORT_DEFAULT);
-    appendConfig(sb, "Proxy Username", config.getProfilingProxyUsername(), null);
-    String proxyPassword = config.getProfilingProxyPassword();
+        sb, "Proxy Port", profiling.proxyPort(), ProfilingConfig.PROFILING_PROXY_PORT_DEFAULT);
+    appendConfig(sb, "Proxy Username", profiling.proxyUsername(), null);
+    String proxyPassword = profiling.proxyPassword();
     sb.append("Proxy Password: ")
         .append(proxyPassword != null ? "[REDACTED]" : null)
         .append(" (default: null)\n");
@@ -146,14 +146,12 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     appendConfig(
         sb,
         "Direct Allocation Enabled",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_DIRECT_ALLOCATION_ENABLED,
-            ProfilingConfig.PROFILING_DIRECT_ALLOCATION_ENABLED_DEFAULT),
+        profiling.directAllocationEnabled(),
         ProfilingConfig.PROFILING_DIRECT_ALLOCATION_ENABLED_DEFAULT);
     appendConfig(
         sb,
         "Direct Allocation Sample Limit",
-        config.getProfilingDirectAllocationSampleLimit(),
+        profiling.directAllocationSampleLimit(),
         ProfilingConfig.PROFILING_DIRECT_ALLOCATION_SAMPLE_LIMIT_DEFAULT);
 
     sb.append("\n=== Heap Profiling ===\n");
@@ -196,38 +194,38 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     appendConfig(
         sb,
         "Exception Sample Limit",
-        config.getProfilingExceptionSampleLimit(),
+        profiling.exceptionSampleLimit(),
         ProfilingConfig.PROFILING_EXCEPTION_SAMPLE_LIMIT_DEFAULT);
     appendConfig(
         sb,
         "Exception Record Message",
-        config.isProfilingRecordExceptionMessage(),
+        profiling.exceptionRecordMessage(),
         ProfilingConfig.PROFILING_EXCEPTION_RECORD_MESSAGE_DEFAULT);
     appendConfig(
         sb,
         "Exception Histogram Top Items",
-        config.getProfilingExceptionHistogramTopItems(),
+        profiling.exceptionHistogramTopItems(),
         ProfilingConfig.PROFILING_EXCEPTION_HISTOGRAM_TOP_ITEMS_DEFAULT);
     appendConfig(
         sb,
         "Exception Histogram Max Collection Size",
-        config.getProfilingExceptionHistogramMaxCollectionSize(),
+        profiling.exceptionHistogramMaxCollectionSize(),
         ProfilingConfig.PROFILING_EXCEPTION_HISTOGRAM_MAX_COLLECTION_SIZE_DEFAULT);
 
     sb.append("\n=== Backpressure Profiling ===\n");
     appendConfig(
         sb,
         "Backpressure Sampling Enabled",
-        config.isProfilingBackPressureSamplingEnabled(),
+        profiling.backpressureSamplingEnabled(),
         ProfilingConfig.PROFILING_BACKPRESSURE_SAMPLING_ENABLED_DEFAULT);
     appendConfig(
         sb,
         "Backpressure Sample Limit",
-        config.getProfilingBackPressureSampleLimit(),
+        profiling.exceptionSampleLimit(),
         ProfilingConfig.PROFILING_BACKPRESSURE_SAMPLE_LIMIT_DEFAULT);
 
     sb.append("\n=== JFR Settings ===\n");
-    appendConfig(sb, "JFR Template Override File", config.getProfilingTemplateOverrideFile(), null);
+    appendConfig(sb, "JFR Template Override File", profiling.templateOverrideFile(), null);
     appendConfig(
         sb,
         "JFR Repository Base",
@@ -443,7 +441,7 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     appendConfig(
         sb,
         "Timeline Events Enabled",
-        config.isProfilingTimelineEventsEnabled(),
+        profiling.timelineEventsEnabled(),
         ProfilingConfig.PROFILING_TIMELINE_EVENTS_ENABLED_DEFAULT);
 
     sb.append("\n=== Queueing Time Settings ===\n");
@@ -493,7 +491,7 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
             ProfilingConfig.PROFILING_AUXILIARY_TYPE,
             ProfilingConfig.PROFILING_AUXILIARY_TYPE_DEFAULT),
         ProfilingConfig.PROFILING_AUXILIARY_TYPE_DEFAULT);
-    appendConfig(sb, "Exclude Agent Threads", config.isProfilingExcludeAgentThreads(), false);
+    appendConfig(sb, "Exclude Agent Threads", profiling.excludeAgentThreads(), false);
     appendConfig(
         sb,
         "Hotspots Enabled",

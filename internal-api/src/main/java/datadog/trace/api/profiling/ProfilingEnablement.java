@@ -1,8 +1,7 @@
 package datadog.trace.api.profiling;
 
-import datadog.trace.api.config.ProfilingConfig;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.util.Locale;
+import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -36,17 +35,22 @@ public enum ProfilingEnablement {
     return alias;
   }
 
-  public static ProfilingEnablement from(ConfigProvider config) {
-    ProfilingEnablement ret = ProfilingEnablement.DISABLED;
-    String value = config.getString(ProfilingConfig.PROFILING_ENABLED);
-    if (value != null) {
-      ret = of(value);
+  /**
+   * Returns the activation, where single step instrumentation of the profiler activates it when it
+   * is not otherwise enabled.
+   *
+   * @param enablement the configured activation
+   * @param injectionEnabled the products single step instrumentation injected, or {@code null}
+   * @return {@link #INJECTED} if the profiler is disabled but injected, else {@code enablement}
+   */
+  public static ProfilingEnablement from(
+      ProfilingEnablement enablement, @Nullable String injectionEnabled) {
+    if (enablement == DISABLED
+        && injectionEnabled != null
+        && injectionEnabled.contains("profiler")) {
+      return INJECTED;
     }
-    if (ret == DISABLED) {
-      String ssi = config.getString("injection.enabled");
-      ret = ssi != null && ssi.contains("profiler") ? INJECTED : DISABLED;
-    }
-    return ret;
+    return enablement;
   }
 
   public static ProfilingEnablement of(String value) {

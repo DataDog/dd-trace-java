@@ -498,50 +498,11 @@ import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_PROTOCOL;
 import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_TIMEOUT;
 import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_EXPORTER;
 import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_AGENTLESS;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_AGENTLESS_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_FILE_OLD;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_FILE_VERY_OLD;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_OLD;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_VERY_OLD;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_BACKPRESSURE_SAMPLE_LIMIT_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_BACKPRESSURE_SAMPLING_ENABLED;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_BACKPRESSURE_SAMPLING_ENABLED_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_ENABLED;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_DEBUG_UPLOAD_COMPRESSION;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_DEBUG_UPLOAD_COMPRESSION_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_DIRECT_ALLOCATION_SAMPLE_LIMIT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_DIRECT_ALLOCATION_SAMPLE_LIMIT_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_EXCEPTION_HISTOGRAM_MAX_COLLECTION_SIZE;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_EXCEPTION_HISTOGRAM_MAX_COLLECTION_SIZE_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_EXCEPTION_HISTOGRAM_TOP_ITEMS;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_EXCEPTION_HISTOGRAM_TOP_ITEMS_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_EXCEPTION_RECORD_MESSAGE;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_EXCEPTION_RECORD_MESSAGE_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_EXCEPTION_SAMPLE_LIMIT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_EXCEPTION_SAMPLE_LIMIT_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_EXCLUDE_AGENT_THREADS;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_PROXY_HOST;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_PROXY_PASSWORD;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_PROXY_PORT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_PROXY_PORT_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_PROXY_USERNAME;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_START_DELAY;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_START_DELAY_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_START_FORCE_FIRST;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_START_FORCE_FIRST_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_TAGS;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_TEMPLATE_OVERRIDE_FILE;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_TIMELINE_EVENTS_ENABLED;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_TIMELINE_EVENTS_ENABLED_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_UPLOAD_COMPRESSION;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_UPLOAD_PERIOD;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_UPLOAD_PERIOD_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_UPLOAD_SUMMARY_ON_413;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_UPLOAD_SUMMARY_ON_413_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_UPLOAD_TIMEOUT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_UPLOAD_TIMEOUT_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_URL;
 import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIGURATION_ENABLED;
 import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIG_ENABLED;
 import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIG_INTEGRITY_CHECK_ENABLED;
@@ -728,6 +689,7 @@ import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING
 import static datadog.trace.api.ddagent.AgentConnectionConfig.AGENT_CONNECTION_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static datadog.trace.api.intake.IntakeConfig.INTAKE_CONFIG_DESC;
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static datadog.trace.api.service.ServiceIdentityConfig.SERVICE_IDENTITY_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.DD_INTAKE_WRITER_TYPE;
@@ -752,7 +714,6 @@ import datadog.trace.api.civisibility.CIConstants;
 import datadog.trace.api.civisibility.CiVisibilityWellKnownTags;
 import datadog.trace.api.config.GeneralConfig;
 import datadog.trace.api.config.OtlpConfig;
-import datadog.trace.api.config.ProfilingConfig;
 import datadog.trace.api.config.TracerConfig;
 import datadog.trace.api.crashtracking.CrashTrackingConfig;
 import datadog.trace.api.ddagent.AgentConnectionConfig;
@@ -763,6 +724,7 @@ import datadog.trace.api.iast.telemetry.Verbosity;
 import datadog.trace.api.intake.Intake;
 import datadog.trace.api.intake.IntakeConfig;
 import datadog.trace.api.naming.SpanNaming;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.ProfilingEnablement;
 import datadog.trace.api.rum.RumInjectorConfig;
 import datadog.trace.api.rum.RumInjectorConfig.PrivacyLevel;
@@ -877,7 +839,6 @@ public class Config {
   private final InstrumenterConfig instrumenterConfig;
 
   private final long startTimeMillis = System.currentTimeMillis();
-  private final boolean timelineEventsEnabled;
 
   /**
    * this is a random UUID that gets generated on JVM start up and is attached to every root span
@@ -1090,31 +1051,9 @@ public class Config {
   private final String spanSamplingRules;
   private final String spanSamplingRulesFile;
 
-  private final ProfilingEnablement profilingEnabled;
-  private final boolean profilingAgentless;
+  private final ProfilingConfig profiling;
   private final boolean isDatadogProfilerSafeAndConfigured;
   private final boolean otelThreadContextEnabled;
-  @Deprecated private final String profilingUrl;
-  private final Map<String, String> profilingTags;
-  private final int profilingStartDelay;
-  private final boolean profilingStartForceFirst;
-  private final int profilingUploadPeriod;
-  private final String profilingTemplateOverrideFile;
-  private final int profilingUploadTimeout;
-  private final String profilingUploadCompression;
-  private final String profilingProxyHost;
-  private final int profilingProxyPort;
-  private final String profilingProxyUsername;
-  private final String profilingProxyPassword;
-  private final int profilingExceptionSampleLimit;
-  private final int profilingBackPressureSampleLimit;
-  private final boolean profilingBackPressureEnabled;
-  private final int profilingDirectAllocationSampleLimit;
-  private final int profilingExceptionHistogramTopItems;
-  private final int profilingExceptionHistogramMaxCollectionSize;
-  private final boolean profilingExcludeAgentThreads;
-  private final boolean profilingUploadSummaryOn413Enabled;
-  private final boolean profilingRecordExceptionMessage;
 
   private final CrashTrackingConfig crashTracking;
 
@@ -2389,27 +2328,14 @@ public class Config {
     spanSamplingRules = configProvider.getString(SPAN_SAMPLING_RULES);
     spanSamplingRulesFile = configProvider.getString(SPAN_SAMPLING_RULES_FILE);
 
-    // For the native image 'instrumenterConfig.isProfilingEnabled()' value will be 'baked-in' based
-    // on whether
-    // the profiler was enabled at build time or not.
-    // Otherwise just do the standard config lookup by key.
-    // An extra step is needed to properly handle the 'auto' value for profiling enablement via SSI.
-    String value =
-        configProvider.getString(
-            ProfilingConfig.PROFILING_ENABLED,
-            String.valueOf(instrumenterConfig.isProfilingEnabled()));
-    // Run a validator that will emit a warning if the value is not a valid ProfilingEnablement
-    // We don't want it to run in each call to ProfilingEnablement.of(value) not to flood the logs
-    ProfilingEnablement.validate(value);
-    profilingEnabled = ProfilingEnablement.of(value);
-    profilingAgentless =
-        configProvider.getBoolean(PROFILING_AGENTLESS, PROFILING_AGENTLESS_DEFAULT);
+    this.profiling = source.load(PROFILING_CONFIG_DESC);
+    // Warn once here rather than on each read of the activation
+    ProfilingEnablement.validate(this.profiling.configuredEnabled());
     isDatadogProfilerSafeAndConfigured =
         !isDatadogProfilerEnablementOverridden()
             && configProvider.getBoolean(
                 PROFILING_DATADOG_PROFILER_ENABLED, isDatadogProfilerSafeInCurrentEnvironment())
             && !(Platform.isNativeImageBuilder() || Platform.isNativeImage());
-    profilingUrl = configProvider.getString(PROFILING_URL);
 
     // The native image builder cannot read the intake settings, which are runtime ones
     String legacyProfilingApiKey = null;
@@ -2445,78 +2371,6 @@ public class Config {
       }
     }
     this.legacyProfilingApiKey = legacyProfilingApiKey;
-
-    profilingTags = configProvider.getMergedMap(PROFILING_TAGS);
-    int profilingStartDelayValue =
-        configProvider.getInteger(PROFILING_START_DELAY, PROFILING_START_DELAY_DEFAULT);
-    boolean profilingStartForceFirstValue =
-        configProvider.getBoolean(PROFILING_START_FORCE_FIRST, PROFILING_START_FORCE_FIRST_DEFAULT);
-    if (profilingEnabled == ProfilingEnablement.AUTO
-        || profilingEnabled == ProfilingEnablement.INJECTED) {
-      if (profilingStartDelayValue != PROFILING_START_DELAY_DEFAULT) {
-        log.info(
-            "Profiling start delay is set to {}s, but profiling enablement is set to auto. Using the default delay of {}s.",
-            profilingStartDelayValue,
-            PROFILING_START_DELAY_DEFAULT);
-      }
-      if (profilingStartForceFirstValue != PROFILING_START_FORCE_FIRST_DEFAULT) {
-        log.info(
-            "Profiling is requested to start immediately, but profiling enablement is set to auto. Profiling will be started with delay of {}s.",
-            PROFILING_START_DELAY_DEFAULT);
-      }
-      profilingStartDelayValue = PROFILING_START_DELAY_DEFAULT;
-      profilingStartForceFirstValue = PROFILING_START_FORCE_FIRST_DEFAULT;
-    }
-    profilingStartDelay = profilingStartDelayValue;
-    profilingStartForceFirst = profilingStartForceFirstValue;
-    profilingUploadPeriod =
-        configProvider.getInteger(PROFILING_UPLOAD_PERIOD, PROFILING_UPLOAD_PERIOD_DEFAULT);
-    profilingTemplateOverrideFile = configProvider.getString(PROFILING_TEMPLATE_OVERRIDE_FILE);
-    profilingUploadTimeout =
-        configProvider.getInteger(PROFILING_UPLOAD_TIMEOUT, PROFILING_UPLOAD_TIMEOUT_DEFAULT);
-    profilingUploadCompression =
-        configProvider.getString(
-            PROFILING_DEBUG_UPLOAD_COMPRESSION,
-            PROFILING_DEBUG_UPLOAD_COMPRESSION_DEFAULT,
-            PROFILING_UPLOAD_COMPRESSION);
-    profilingProxyHost = configProvider.getString(PROFILING_PROXY_HOST);
-    profilingProxyPort =
-        configProvider.getInteger(PROFILING_PROXY_PORT, PROFILING_PROXY_PORT_DEFAULT);
-    profilingProxyUsername = configProvider.getString(PROFILING_PROXY_USERNAME);
-    profilingProxyPassword = configProvider.getString(PROFILING_PROXY_PASSWORD);
-
-    profilingExceptionSampleLimit =
-        configProvider.getInteger(
-            PROFILING_EXCEPTION_SAMPLE_LIMIT, PROFILING_EXCEPTION_SAMPLE_LIMIT_DEFAULT);
-    profilingBackPressureSampleLimit =
-        configProvider.getInteger(
-            PROFILING_EXCEPTION_SAMPLE_LIMIT, PROFILING_BACKPRESSURE_SAMPLE_LIMIT_DEFAULT);
-    profilingBackPressureEnabled =
-        configProvider.getBoolean(
-            PROFILING_BACKPRESSURE_SAMPLING_ENABLED,
-            PROFILING_BACKPRESSURE_SAMPLING_ENABLED_DEFAULT);
-    profilingDirectAllocationSampleLimit =
-        configProvider.getInteger(
-            PROFILING_DIRECT_ALLOCATION_SAMPLE_LIMIT,
-            PROFILING_DIRECT_ALLOCATION_SAMPLE_LIMIT_DEFAULT);
-    profilingExceptionHistogramTopItems =
-        configProvider.getInteger(
-            PROFILING_EXCEPTION_HISTOGRAM_TOP_ITEMS,
-            PROFILING_EXCEPTION_HISTOGRAM_TOP_ITEMS_DEFAULT);
-    profilingExceptionHistogramMaxCollectionSize =
-        configProvider.getInteger(
-            PROFILING_EXCEPTION_HISTOGRAM_MAX_COLLECTION_SIZE,
-            PROFILING_EXCEPTION_HISTOGRAM_MAX_COLLECTION_SIZE_DEFAULT);
-
-    profilingExcludeAgentThreads = configProvider.getBoolean(PROFILING_EXCLUDE_AGENT_THREADS, true);
-
-    profilingRecordExceptionMessage =
-        configProvider.getBoolean(
-            PROFILING_EXCEPTION_RECORD_MESSAGE, PROFILING_EXCEPTION_RECORD_MESSAGE_DEFAULT);
-
-    profilingUploadSummaryOn413Enabled =
-        configProvider.getBoolean(
-            PROFILING_UPLOAD_SUMMARY_ON_413, PROFILING_UPLOAD_SUMMARY_ON_413_DEFAULT);
 
     this.crashTracking = source.load(CRASH_TRACKING_CONFIG_DESC);
 
@@ -3330,7 +3184,7 @@ public class Config {
       }
 
       // Profiling
-      if (profilingAgentless) {
+      if (this.profiling.agentless()) {
         log.warn(
             "Agentless profiling activated but no api key provided. Profile uploading will likely fail");
       }
@@ -3399,10 +3253,6 @@ public class Config {
         configProvider.getLong(
             GeneralConfig.TELEMETRY_DEPENDENCY_RESOLUTION_PERIOD_MILLIS,
             1000); // 1 second by default
-
-    timelineEventsEnabled =
-        configProvider.getBoolean(
-            PROFILING_TIMELINE_EVENTS_ENABLED, PROFILING_TIMELINE_EVENTS_ENABLED_DEFAULT);
 
     if (appSecScaEnabled != null
         && appSecScaEnabled
@@ -4357,105 +4207,188 @@ public class Config {
     return spanSamplingRulesFile;
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#enablement()}.
+   */
+  @Deprecated
   public boolean isProfilingEnabled() {
-    if (Platform.isNativeImage()) {
-      if (!instrumenterConfig.isProfilingEnabled() && profilingEnabled.isActive()) {
-        log.warn(
-            "Profiling was not enabled during the native image build. "
-                + "Please set DD_PROFILING_ENABLED=true in your native image build configuration if you want"
-                + "to use profiling.");
-      }
-    }
-    return profilingEnabled.isActive() && instrumenterConfig.isProfilingEnabled();
+    return this.profiling.enablement().isActive();
   }
 
-  /** The profiling enablement as configured, e.g. {@code auto} vs an explicit {@code true}. */
+  /**
+   * @deprecated Use {@link ProfilingConfig#enablement()}.
+   */
+  @Deprecated
   public ProfilingEnablement getProfilingEnablement() {
-    return profilingEnabled;
+    return this.profiling.enablement();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#timelineEventsEnabled()}.
+   */
+  @Deprecated
   public boolean isProfilingTimelineEventsEnabled() {
-    return timelineEventsEnabled;
+    return this.profiling.timelineEventsEnabled();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#agentless()}.
+   */
+  @Deprecated
   public boolean isProfilingAgentless() {
-    return profilingAgentless;
+    return this.profiling.agentless();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#startDelay()}.
+   */
+  @Deprecated
   public int getProfilingStartDelay() {
-    return profilingStartDelay;
+    return this.profiling.startDelay();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#startForceFirst()}.
+   */
+  @Deprecated
   public boolean isProfilingStartForceFirst() {
-    return profilingStartForceFirst;
+    return this.profiling.startForceFirst();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#uploadPeriod()}.
+   */
+  @Deprecated
   public int getProfilingUploadPeriod() {
-    return profilingUploadPeriod;
+    return this.profiling.uploadPeriod();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#templateOverrideFile()}.
+   */
+  @Deprecated
   public String getProfilingTemplateOverrideFile() {
-    return profilingTemplateOverrideFile;
+    return this.profiling.templateOverrideFile();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#uploadTimeout()}.
+   */
+  @Deprecated
   public int getProfilingUploadTimeout() {
-    return profilingUploadTimeout;
+    return this.profiling.uploadTimeout();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#uploadCompression()}.
+   */
+  @Deprecated
   public String getProfilingUploadCompression() {
-    return profilingUploadCompression;
+    return this.profiling.uploadCompression();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#proxyHost()}.
+   */
+  @Deprecated
   public String getProfilingProxyHost() {
-    return profilingProxyHost;
+    return this.profiling.proxyHost();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#proxyPort()}.
+   */
+  @Deprecated
   public int getProfilingProxyPort() {
-    return profilingProxyPort;
+    return this.profiling.proxyPort();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#proxyUsername()}.
+   */
+  @Deprecated
   public String getProfilingProxyUsername() {
-    return profilingProxyUsername;
+    return this.profiling.proxyUsername();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#proxyPassword()}.
+   */
+  @Deprecated
   public String getProfilingProxyPassword() {
-    return profilingProxyPassword;
+    return this.profiling.proxyPassword();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#exceptionSampleLimit()}.
+   */
+  @Deprecated
   public int getProfilingExceptionSampleLimit() {
-    return profilingExceptionSampleLimit;
+    return this.profiling.exceptionSampleLimit();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#directAllocationSampleLimit()}.
+   */
+  @Deprecated
   public int getProfilingDirectAllocationSampleLimit() {
-    return profilingDirectAllocationSampleLimit;
+    return this.profiling.directAllocationSampleLimit();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#exceptionSampleLimit()}.
+   */
+  @Deprecated
   public int getProfilingBackPressureSampleLimit() {
-    return profilingBackPressureSampleLimit;
+    return this.profiling.exceptionSampleLimit();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#backpressureSamplingEnabled()}.
+   */
+  @Deprecated
   public boolean isProfilingBackPressureSamplingEnabled() {
-    return profilingBackPressureEnabled;
+    return this.profiling.backpressureSamplingEnabled();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#exceptionHistogramTopItems()}.
+   */
+  @Deprecated
   public int getProfilingExceptionHistogramTopItems() {
-    return profilingExceptionHistogramTopItems;
+    return this.profiling.exceptionHistogramTopItems();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#exceptionHistogramMaxCollectionSize()}.
+   */
+  @Deprecated
   public int getProfilingExceptionHistogramMaxCollectionSize() {
-    return profilingExceptionHistogramMaxCollectionSize;
+    return this.profiling.exceptionHistogramMaxCollectionSize();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#excludeAgentThreads()}.
+   */
+  @Deprecated
   public boolean isProfilingExcludeAgentThreads() {
-    return profilingExcludeAgentThreads;
+    return this.profiling.excludeAgentThreads();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#uploadSummaryOn413Enabled()}.
+   */
+  @Deprecated
   public boolean isProfilingUploadSummaryOn413Enabled() {
-    return profilingUploadSummaryOn413Enabled;
+    return this.profiling.uploadSummaryOn413Enabled();
   }
 
+  /**
+   * @deprecated Use {@link ProfilingConfig#exceptionRecordMessage()}.
+   */
+  @Deprecated
   public boolean isProfilingRecordExceptionMessage() {
-    return profilingRecordExceptionMessage;
+    return this.profiling.exceptionRecordMessage();
   }
 
   /**
@@ -5795,6 +5728,7 @@ public class Config {
   }
 
   public Map<String, String> getMergedProfilingTags() {
+    final Map<String, String> profilingTags = this.profiling.tags();
     final Map<String, String> runtimeTags = getRuntimeTags();
     final String host = getHostName();
     final Map<String, String> result =
@@ -6022,10 +5956,11 @@ public class Config {
   }
 
   public String getFinalProfilingUrl() {
+    final String profilingUrl = this.profiling.url();
     if (profilingUrl != null) {
       // when profilingUrl is set we use it regardless of apiKey/agentless config
       return profilingUrl;
-    } else if (profilingAgentless) {
+    } else if (this.profiling.agentless()) {
       // when agentless profiling is turned on we send directly to our intake
       return "https://intake.profile." + getSite() + "/api/v2/profile";
     } else {
@@ -7154,45 +7089,6 @@ public class Config {
         + spanSamplingRules
         + ", spanSamplingRulesFile="
         + spanSamplingRulesFile
-        + ", profilingAgentless="
-        + profilingAgentless
-        + ", profilingUrl='"
-        + profilingUrl
-        + '\''
-        + ", profilingTags="
-        + profilingTags
-        + ", profilingStartDelay="
-        + profilingStartDelay
-        + ", profilingStartForceFirst="
-        + profilingStartForceFirst
-        + ", profilingUploadPeriod="
-        + profilingUploadPeriod
-        + ", profilingTemplateOverrideFile='"
-        + profilingTemplateOverrideFile
-        + '\''
-        + ", profilingUploadTimeout="
-        + profilingUploadTimeout
-        + ", profilingUploadCompression='"
-        + profilingUploadCompression
-        + '\''
-        + ", profilingProxyHost='"
-        + profilingProxyHost
-        + '\''
-        + ", profilingProxyPort="
-        + profilingProxyPort
-        + ", profilingProxyUsername='"
-        + profilingProxyUsername
-        + '\''
-        + ", profilingProxyPassword="
-        + (profilingProxyPassword == null ? "null" : "****")
-        + ", profilingExceptionSampleLimit="
-        + profilingExceptionSampleLimit
-        + ", profilingExceptionHistogramTopItems="
-        + profilingExceptionHistogramTopItems
-        + ", profilingExceptionHistogramMaxCollectionSize="
-        + profilingExceptionHistogramMaxCollectionSize
-        + ", profilingExcludeAgentThreads="
-        + profilingExcludeAgentThreads
         + ", otelThreadContextEnabled="
         + otelThreadContextEnabled
         + ", remoteConfigEnabled="

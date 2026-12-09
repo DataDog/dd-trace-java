@@ -2,9 +2,6 @@ package datadog.trace.api.profiling;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import datadog.trace.api.config.ProfilingConfig;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
-import java.util.Properties;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -22,15 +19,7 @@ class ProfilingEnablementTest {
   @ParameterizedTest
   @MethodSource("provideValues1")
   void from(String enabledValue, String ssi, ProfilingEnablement expected) {
-    Properties props = new Properties();
-    if (enabledValue != null) {
-      props.setProperty(ProfilingConfig.PROFILING_ENABLED, enabledValue);
-    }
-    if (ssi != null) {
-      props.setProperty("injection.enabled", ssi);
-    }
-    ConfigProvider config = ConfigProvider.withPropertiesOverride(props);
-    assertEquals(expected, ProfilingEnablement.from(config));
+    assertEquals(expected, ProfilingEnablement.from(ProfilingEnablement.of(enabledValue), ssi));
   }
 
   private static Stream<Arguments> provideValues() {

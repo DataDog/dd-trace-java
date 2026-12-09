@@ -201,11 +201,16 @@ public class CompositeController implements Controller {
   /**
    * Selects which profiler implementations are relevant for the given environment.
    *
-   * @param provider
+   * @param profiling the profiler settings
+   * @param provider the provider of the settings that are not in config groups yet
+   * @param context the context shared by the controllers
    * @return a controller
    */
   @SuppressForbidden
-  public static Controller build(ConfigProvider provider, ControllerContext context)
+  public static Controller build(
+      datadog.trace.api.profiling.ProfilingConfig profiling,
+      ConfigProvider provider,
+      ControllerContext context)
       throws UnsupportedEnvironmentException {
     List<Controller> controllers = new ArrayList<>();
     boolean isOracleJDK8 = JavaVirtualMachine.isOracleJDK8();
@@ -218,7 +223,7 @@ public class CompositeController implements Controller {
       if (isOracleJDK8 && !isDatadogProfilerEnabled) {
         try {
           Class.forName("com.oracle.jrockit.jfr.Producer");
-          controllers.add(OracleJdkController.instance(provider));
+          controllers.add(OracleJdkController.instance(profiling));
         } catch (Throwable t) {
           ProfilerFlareLogger.getInstance().log("Failed to load oracle profiler", t);
         }
@@ -226,7 +231,7 @@ public class CompositeController implements Controller {
       if (!isOracleJDK8) {
         try {
           if (Platform.hasJfr()) {
-            controllers.add(OpenJdkController.instance(provider));
+            controllers.add(OpenJdkController.instance(profiling, provider));
           } else {
             ProfilerFlareLogger.getInstance()
                 .log(
@@ -245,7 +250,7 @@ public class CompositeController implements Controller {
         && isDatadogProfilerEnabled
         && !(Platform.isNativeImageBuilder() || Platform.isNativeImage())) {
       try {
-        controllers.add(DatadogProfilerController.instance(provider));
+        controllers.add(DatadogProfilerController.instance(profiling, provider));
       } catch (Throwable error) {
         Throwable rootCause = error.getCause() == null ? error : error.getCause();
         context.setDatadogProfilerUnavailableReason(rootCause.getMessage());
