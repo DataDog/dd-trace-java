@@ -8,9 +8,6 @@ plugins {
 description = 'Spark independent application trace smoke tests.'
 
 testJvmConstraints {
-  // TODO: Fix so that tests run on Semeru
-  // Hadoop 3.3.4 tries to load IBM JAAS classes that are missing on Semeru (HADOOP-18174).
-  excludeJdk = ['SEMERU8', 'SEMERU11', 'SEMERU17']
   // Spark 3.5's Hadoop dependency calls Subject.getSubject(), which is unsupported after the
   // Security Manager removal in JDK 24 (JEP 486).
   maxJavaVersion = JavaVersion.VERSION_23
@@ -19,6 +16,10 @@ testJvmConstraints {
 dependencies {
   implementation group: 'org.apache.spark', name: 'spark-core_2.12', version: '3.5.9'
   implementation group: 'org.apache.spark', name: 'spark-sql_2.12', version: '3.5.9'
+  // Spark 3.5 ships Hadoop 3.3.4, which treats Semeru as IBM's own JDK and fails to log in.
+  // Hadoop 3.3.5+ checks for the IBM login modules instead (HADOOP-18329).
+  implementation group: 'org.apache.hadoop', name: 'hadoop-client-api', version: '3.3.6'
+  implementation group: 'org.apache.hadoop', name: 'hadoop-client-runtime', version: '3.3.6'
 
   testImplementation project(':dd-smoke-tests:smoke-test-common')
 }
