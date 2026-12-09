@@ -1175,9 +1175,12 @@ public class Agent {
   }
 
   static boolean shouldStartAppSec(boolean remoteConfigEnabled) {
-    ProductActivation activation = Config.get().getAppSecActivation();
+    Config config = Config.get();
+    ProductActivation activation = config.getAppSecActivation();
     return activation == ProductActivation.FULLY_ENABLED
-        || (activation == ProductActivation.ENABLED_INACTIVE && remoteConfigEnabled);
+        || (activation == ProductActivation.ENABLED_INACTIVE
+            && remoteConfigEnabled
+            && config.isRemoteConfigEnabled());
   }
 
   private static void startAppSec(SubscriptionService ss, Class<?> scoClass, Object sco) {
