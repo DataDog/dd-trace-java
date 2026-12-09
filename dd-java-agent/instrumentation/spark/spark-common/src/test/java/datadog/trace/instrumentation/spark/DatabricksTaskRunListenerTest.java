@@ -491,6 +491,45 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     listener.finishApplication(300_000, null, 0, null);
   }
 
+  @Test
+  void sharedStageMetricsGoToTheHoldingJobsRunWhenTheOwnerClosedFirst() throws Exception {
+    TestListener listener = databricksListener(clock);
+    Properties propsA = taskProps(JOB_ID, JOB_RUN_ID, "9012");
+    Properties propsB = taskProps(JOB_ID, JOB_RUN_ID, "9013");
+    at(100_000);
+    listener.onJobStart(jobStart(1, 100_000, propsA, 1));
+    at(100_100);
+    listener.onStageSubmitted(stageSubmitted(1, 100_100, propsA));
+    at(100_200);
+    listener.onJobStart(jobStart(2, 100_200, propsB, 1));
+    at(101_000);
+    listener.onJobEnd(jobSucceeded(1, 101_000));
+    // A has no job or SQL left, so it closes idle while job 2 and stage 1 are still open
+    listener.sweepIdleDatabricksTaskRuns(101_000 + TIMEOUT_MS);
+    // job 1's chunk stays open until its stage completes, so only A's application is written
+    writer.waitForTraces(1);
+
+    long later = 101_000 + TIMEOUT_MS + 1_000;
+    at(later);
+    listener.onTaskEnd(taskEnd(1, later - 500, later, 1_234));
+    listener.onStageCompleted(stageCompleted(1, later));
+    listener.onJobEnd(jobSucceeded(2, later));
+    listener.sweepIdleDatabricksTaskRuns(later + TIMEOUT_MS);
+    writer.waitForTraces(4);
+
+    List<DDSpan> apps = spans(allReportedSpans(), "spark.application");
+    assertEquals(2, apps.size());
+    DDSpan a = appForTaskRun(apps, "9012");
+    DDSpan b = appForTaskRun(apps, "9013");
+    assertEquals("idle", a.getTag("_dd.spark.run_close_reason"));
+    assertEquals(1_234L, metric(b, "spark.executor_run_time"));
+    assertEquals(1L, metric(b, "spark.task_completed_count"));
+    Object aRunTime = a.getTag("spark.executor_run_time");
+    assertTrue(aRunTime == null || ((Number) aRunTime).longValue() == 0L, "A got " + aRunTime);
+
+    listener.finishApplication(400_000, null, 0, null);
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Case 10: shutdown
   // ---------------------------------------------------------------------------------------------

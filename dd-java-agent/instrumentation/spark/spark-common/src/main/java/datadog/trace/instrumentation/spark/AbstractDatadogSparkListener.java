@@ -840,6 +840,10 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     long stageSpanKey = stageSpanKey(stageId, stageAttemptId);
     AgentSpan span = stageSpans.remove(stageSpanKey);
     DatabricksTaskRun run = stageToDatabricksTaskRun.remove(stageSpanKey);
+    if (run == null && databricksTaskRunsEnabled) {
+      // No recorded owner: it closed first (or never had a run), so credit the job now holding it
+      run = jobToDatabricksTaskRun.get(jobId);
+    }
     if (span == null) {
       return;
     }
