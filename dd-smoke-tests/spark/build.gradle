@@ -8,6 +8,9 @@ plugins {
 description = 'Spark independent application trace smoke tests.'
 
 testJvmConstraints {
+  // TODO: Fix so that tests run on Semeru
+  // Hadoop 3.3.4 tries to load IBM JAAS classes that are missing on Semeru (HADOOP-18174).
+  excludeJdk = ['SEMERU8', 'SEMERU11', 'SEMERU17']
   // Spark 3.5's Hadoop dependency calls Subject.getSubject(), which is unsupported after the
   // Security Manager removal in JDK 24 (JEP 486).
   maxJavaVersion = JavaVersion.VERSION_23
