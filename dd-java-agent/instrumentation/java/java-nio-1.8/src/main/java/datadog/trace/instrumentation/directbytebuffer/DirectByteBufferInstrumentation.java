@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.directbytebuffer;
 
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_DIRECT_ALLOCATION_ENABLED;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_DIRECT_ALLOCATION_ENABLED_DEFAULT;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
@@ -10,8 +8,8 @@ import com.google.auto.service.AutoService;
 import datadog.environment.JavaVirtualMachine;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
+import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.Platform;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
 
 @AutoService(InstrumenterModule.class)
 public final class DirectByteBufferInstrumentation extends InstrumenterModule.Profiling
@@ -25,9 +23,7 @@ public final class DirectByteBufferInstrumentation extends InstrumenterModule.Pr
   public boolean isEnabled() {
     return JavaVirtualMachine.isJavaVersionAtLeast(11)
         && super.isEnabled()
-        && ConfigProvider.getInstance()
-            .getBoolean(
-                PROFILING_DIRECT_ALLOCATION_ENABLED, PROFILING_DIRECT_ALLOCATION_ENABLED_DEFAULT)
+        && InstrumenterConfig.get().isDirectAllocationProfilingEnabled()
         && Platform.hasJfr();
   }
 

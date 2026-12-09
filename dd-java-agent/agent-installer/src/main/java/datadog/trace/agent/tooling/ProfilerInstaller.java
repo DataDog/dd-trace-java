@@ -1,13 +1,19 @@
 package datadog.trace.agent.tooling;
 
 import com.datadog.profiling.agent.ProfilingAgent;
-import datadog.trace.api.Config;
+import datadog.trace.api.profiling.ProfilingConfig;
 
 public class ProfilerInstaller {
-  public static boolean installProfiler() {
-    if (Config.get().isProfilingEnabled()) {
+  /**
+   * Starts the profiler if it is enabled.
+   *
+   * @param profiling the profiler settings
+   * @return whether the profiler is enabled
+   */
+  public static boolean installProfiler(ProfilingConfig profiling) {
+    if (profiling.enablement().isActive()) {
       try {
-        ProfilingAgent.run(true, null);
+        ProfilingAgent.run(true, null, profiling);
         return true;
       } catch (Exception e) {
         throw new RuntimeException(e);

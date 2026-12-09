@@ -21,6 +21,7 @@ import com.datadog.profiling.controller.OngoingRecording;
 import com.datadog.profiling.controller.UnsupportedEnvironmentException;
 import com.datadog.profiling.ddprof.DatadogProfiler;
 import com.datadog.profiling.utils.ProfilingMode;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.util.EnumSet;
 import java.util.Map;
@@ -29,17 +30,20 @@ import javax.annotation.Nonnull;
 /** This is the implementation of the controller for DD profiler. */
 public final class DatadogProfilerController implements Controller {
 
+  private final ProfilingConfig profiling;
   private final DatadogProfiler datadogProfiler;
 
-  public static Controller instance(ConfigProvider configProvider) throws Throwable {
-    return new DatadogProfilerController(configProvider);
+  public static Controller instance(ProfilingConfig profiling, ConfigProvider configProvider)
+      throws Throwable {
+    return new DatadogProfilerController(profiling, configProvider);
   }
 
-  public DatadogProfilerController(ConfigProvider configProvider) {
-    this(DatadogProfiler.newInstance(configProvider));
+  public DatadogProfilerController(ProfilingConfig profiling, ConfigProvider configProvider) {
+    this(profiling, DatadogProfiler.newInstance(configProvider));
   }
 
-  DatadogProfilerController(DatadogProfiler datadogProfiler) {
+  DatadogProfilerController(ProfilingConfig profiling, DatadogProfiler datadogProfiler) {
+    this.profiling = profiling;
     this.datadogProfiler = datadogProfiler;
   }
 
@@ -48,7 +52,7 @@ public final class DatadogProfilerController implements Controller {
   public OngoingRecording createRecording(
       @Nonnull String recordingName, ControllerContext.Snapshot context)
       throws UnsupportedEnvironmentException {
-    return new DatadogProfilerOngoingRecording(datadogProfiler, recordingName);
+    return new DatadogProfilerOngoingRecording(this.profiling, this.datadogProfiler, recordingName);
   }
 
   @Override

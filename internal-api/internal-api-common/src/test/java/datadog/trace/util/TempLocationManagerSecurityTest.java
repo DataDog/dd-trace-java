@@ -1,11 +1,13 @@
 package datadog.trace.util;
 
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import datadog.trace.api.config.ProfilingConfig;
+import datadog.config.test.TestConfigs;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.time.SystemTimeSource;
 import java.io.IOException;
 import java.nio.file.FileSystems;
@@ -13,7 +15,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.util.Properties;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -116,14 +117,15 @@ public class TempLocationManagerSecurityTest {
   }
 
   private TempLocationManager instance(Path base) {
-    Properties props = new Properties();
-    props.put(ProfilingConfig.PROFILING_TEMP_DIR, base.toString());
-    props.put(ProfilingConfig.PROFILING_UPLOAD_PERIOD, "0");
+    ProfilingConfig profiling =
+        TestConfigs.create(
+            PROFILING_CONFIG_DESC,
+            "DD_PROFILING_TEMPDIR",
+            base.toString(),
+            "DD_PROFILING_UPLOAD_PERIOD",
+            "0");
     return new TempLocationManager(
-        datadog.trace.bootstrap.config.provider.ConfigProvider.withPropertiesOverride(props),
-        false,
-        TempLocationManager.CleanupHook.EMPTY,
-        SystemTimeSource.INSTANCE);
+        profiling, false, TempLocationManager.CleanupHook.EMPTY, SystemTimeSource.INSTANCE);
   }
 
   private static void assertTrue0700(Path dir) throws IOException {

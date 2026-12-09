@@ -7,8 +7,6 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_SCRUB_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_SCRUB_ENABLED_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_SCRUB_FAIL_OPEN;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_SCRUB_FAIL_OPEN_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_START_FORCE_FIRST;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_START_FORCE_FIRST_DEFAULT;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.util.AgentThreadFactory.AGENT_THREAD_GROUP;
 
@@ -101,7 +99,10 @@ public class ProfilingAgent {
       value = "USO_UNSAFE_STATIC_METHOD_SYNCHRONIZATION",
       justification =
           "Agent-internal class; Class object does not escape to app code and lock only guards reentrant one-time profiler startup.")
-  public static synchronized boolean run(final boolean earlyStart, Instrumentation inst)
+  public static synchronized boolean run(
+      final boolean earlyStart,
+      Instrumentation inst,
+      datadog.trace.api.profiling.ProfilingConfig profiling)
       throws IllegalArgumentException, IOException {
     if (profiler == null) {
       final Config config = Config.get();
@@ -109,13 +110,10 @@ public class ProfilingAgent {
 
       // Register the profiler flare before we start the profiling system, but early during the
       // profiler lifecycle
-      ProfilerFlareReporter.register();
+      ProfilerFlareReporter.register(profiling);
       ProcessContext.register(configProvider);
 
-      boolean startForceFirst =
-          Platform.isNativeImage()
-              || configProvider.getBoolean(
-                  PROFILING_START_FORCE_FIRST, PROFILING_START_FORCE_FIRST_DEFAULT);
+      boolean startForceFirst = Platform.isNativeImage() || profiling.configuredStartForceFirst();
 
       if (!isStartForceFirstSafe()) {
         log.debug(
@@ -128,7 +126,7 @@ public class ProfilingAgent {
         // early startup is disabled;
         return true;
       }
-      if (!config.isProfilingEnabled()) {
+      if (!profiling.enablement().isActive()) {
         log.debug(SEND_TELEMETRY, "Profiling: disabled");
         return false;
       }
@@ -169,8 +167,8 @@ public class ProfilingAgent {
           listener = wrapWithScrubber(listener, excludeEventTypes, failOpen);
         }
 
-        final Duration startupDelay = Duration.ofSeconds(config.getProfilingStartDelay());
-        final Duration uploadPeriod = Duration.ofSeconds(config.getProfilingUploadPeriod());
+        final Duration startupDelay = Duration.ofSeconds(profiling.startDelay());
+        final Duration uploadPeriod = Duration.ofSeconds(profiling.uploadPeriod());
 
         // Randomize startup delay for up to one upload period. Consider having separate setting for
         // this in the future
@@ -179,7 +177,7 @@ public class ProfilingAgent {
         final ProfilingSystem system =
             new ProfilingSystem(
                 configProvider,
-                context -> CompositeController.build(configProvider, context),
+                context -> CompositeController.build(profiling, configProvider, context),
                 listener,
                 startupDelay,
                 startupDelayRandomRange,

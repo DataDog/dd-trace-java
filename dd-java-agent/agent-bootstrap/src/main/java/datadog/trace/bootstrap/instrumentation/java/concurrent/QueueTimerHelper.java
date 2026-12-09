@@ -1,13 +1,14 @@
 package datadog.trace.bootstrap.instrumentation.java.concurrent;
 
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
+
+import datadog.trace.api.GlobalConfig;
 import datadog.trace.api.Platform;
-import datadog.trace.api.config.ProfilingConfig;
 import datadog.trace.api.profiling.QueueTiming;
 import datadog.trace.api.profiling.Timer;
 import datadog.trace.api.profiling.Timing;
 import datadog.trace.api.sampling.PerRecordingRateLimiter;
 import datadog.trace.bootstrap.ContextStore;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.jfr.InstrumentationBasedProfiling;
 import java.time.Duration;
@@ -22,11 +23,7 @@ public class QueueTimerHelper {
         new PerRecordingRateLimiter(
             Duration.of(500, ChronoUnit.MILLIS),
             10_000, // hard limit on queue events
-            Duration.ofSeconds(
-                ConfigProvider.getInstance()
-                    .getInteger(
-                        ProfilingConfig.PROFILING_UPLOAD_PERIOD,
-                        ProfilingConfig.PROFILING_UPLOAD_PERIOD_DEFAULT)));
+            Duration.ofSeconds(GlobalConfig.load(PROFILING_CONFIG_DESC).uploadPeriod()));
   }
 
   /** Whether queue timing can safely start. */

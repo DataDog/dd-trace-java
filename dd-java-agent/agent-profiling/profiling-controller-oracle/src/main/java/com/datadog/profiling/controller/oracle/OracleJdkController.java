@@ -5,8 +5,7 @@ import com.datadog.profiling.controller.Controller;
 import com.datadog.profiling.controller.ControllerContext;
 import com.datadog.profiling.controller.UnsupportedEnvironmentException;
 import com.datadog.profiling.controller.jfr.JfpUtils;
-import datadog.trace.api.config.ProfilingConfig;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
+import datadog.trace.api.profiling.ProfilingConfig;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Collections;
@@ -27,8 +26,8 @@ public final class OracleJdkController implements Controller {
   private final Map<String, String> eventSettings;
   private final JfrMBeanHelper helper;
 
-  public static Controller instance(ConfigProvider configProvider) throws ConfigurationException {
-    return new OracleJdkController(configProvider);
+  public static Controller instance(ProfilingConfig profiling) throws ConfigurationException {
+    return new OracleJdkController(profiling);
   }
 
   /**
@@ -36,16 +35,14 @@ public final class OracleJdkController implements Controller {
    *
    * <p>This has to be public because it is created via reflection
    */
-  public OracleJdkController(@Nonnull final ConfigProvider configProvider)
+  public OracleJdkController(@Nonnull final ProfilingConfig profiling)
       throws ConfigurationException {
     try {
       log.debug("Initializing Oracle JFR controller");
       helper = new JfrMBeanHelper();
       eventSettings =
           Collections.unmodifiableMap(
-              JfpUtils.readJfpResources(
-                  JfpUtils.DEFAULT_JFP,
-                  configProvider.getString(ProfilingConfig.PROFILING_TEMPLATE_OVERRIDE_FILE)));
+              JfpUtils.readJfpResources(JfpUtils.DEFAULT_JFP, profiling.templateOverrideFile()));
     } catch (final IOException e) {
       throw new ConfigurationException(e);
     }

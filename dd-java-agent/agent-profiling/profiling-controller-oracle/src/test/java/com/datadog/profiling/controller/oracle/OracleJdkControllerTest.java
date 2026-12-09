@@ -1,15 +1,15 @@
 package com.datadog.profiling.controller.oracle;
 
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.datadog.profiling.controller.ControllerContext;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
+import datadog.config.test.TestConfigs;
 import java.io.InputStream;
 import java.time.Instant;
-import java.util.Properties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -18,10 +18,7 @@ class OracleJdkControllerTest {
 
   @BeforeEach
   void setup() throws Exception {
-    Properties props = new Properties();
-    ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
-
-    instance = new OracleJdkController(configProvider);
+    instance = new OracleJdkController(TestConfigs.create(PROFILING_CONFIG_DESC));
   }
 
   @Test

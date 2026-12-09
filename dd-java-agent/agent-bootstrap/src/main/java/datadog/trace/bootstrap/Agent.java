@@ -11,6 +11,7 @@ import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_COMMAND_PATTERN;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.bootstrap.Library.WILDFLY;
 import static datadog.trace.bootstrap.Library.detectLibraries;
@@ -125,7 +126,6 @@ public class Agent {
     TRACING(TraceInstrumentationConfig.TRACE_ENABLED, true),
     JMXFETCH(JmxFetchConfig.JMX_FETCH_ENABLED, true),
     STARTUP_LOGS(GeneralConfig.STARTUP_LOGS_ENABLED, DEFAULT_STARTUP_LOGS_ENABLED),
-    PROFILING(ProfilingConfig.PROFILING_ENABLED, false),
     APPSEC(AppSecConfig.APPSEC_ENABLED, false),
     IAST(IastConfig.IAST_ENABLED, false),
     // Off by default in AWS Lambda: the Datadog Lambda extension serves no Remote Configuration
@@ -280,7 +280,6 @@ public class Agent {
     }
 
     jmxFetchEnabled = isFeatureEnabled(AgentFeature.JMXFETCH);
-    profilingEnabled = isFeatureEnabled(AgentFeature.PROFILING);
     usmEnabled = isFeatureEnabled(AgentFeature.USM);
     iastEnabled = isFeatureEnabled(AgentFeature.IAST);
     iastFullyDisabled = isIastFullyDisabled(isFeatureEnabled(AgentFeature.APPSEC));
@@ -316,6 +315,7 @@ public class Agent {
     // the config is a snapshot: it must see the system property defaults set above
     GlobalConfig.tryInstallDefault();
     crashTrackingEnabled = GlobalConfig.load(CRASH_TRACKING_CONFIG_DESC).enabled();
+    profilingEnabled = GlobalConfig.load(PROFILING_CONFIG_DESC).enablement().isActive();
 
     boolean retryProfilerStart = false;
     if (profilingEnabled) {
@@ -505,7 +505,8 @@ public class Agent {
       // if CI Visibility is enabled, all the other features are disabled by default
       // unless the user had explicitly enabled them.
       setSystemPropertyDefault(AgentFeature.JMXFETCH.getSystemProp(), "false");
-      setSystemPropertyDefault(AgentFeature.PROFILING.getSystemProp(), "false");
+      setSystemPropertyDefault(
+          propertyNameToSystemPropertyName(ProfilingConfig.PROFILING_ENABLED), "false");
       setSystemPropertyDefault(AgentFeature.APPSEC.getSystemProp(), "false");
       setSystemPropertyDefault(AgentFeature.IAST.getSystemProp(), "false");
       setSystemPropertyDefault(AgentFeature.REMOTE_CONFIG.getSystemProp(), "false");
@@ -1508,6 +1509,9 @@ public class Agent {
    */
   static ProfilingContextIntegration createProfilingContextIntegration() {
     Config config = Config.get();
+    datadog.trace.api.profiling.ProfilingConfig profiling =
+        GlobalConfig.load(PROFILING_CONFIG_DESC);
+    boolean profilingActive = profiling.enablement().isActive();
     // Windows is already excluded by Config (isDatadogProfilerSafeAndConfigured), so only AWS
     // Lambda needs to be excluded here: it has no ddprof native library support, same as
     // startProfilingAgent().
@@ -1519,7 +1523,7 @@ public class Agent {
         if (integration != null) {
           return integration;
         }
-      } else if (!config.isProfilingEnabled() && config.isOtelThreadContextEnabled()) {
+      } else if (!profilingActive && config.isOtelThreadContextEnabled()) {
         // No profiler, we only want the context exposed: loading ddprof pulls in the native
         // library and touches java.nio.file, which must not happen on the primordial premain
         // thread, so it is deferred.
@@ -1529,14 +1533,14 @@ public class Agent {
         return deferDdprofContextIntegration(AGENT_CLASSLOADER);
       }
     }
-    if (config.isProfilingEnabled() && config.isProfilingTimelineEventsEnabled()) {
+    if (profilingActive && profiling.timelineEventsEnabled()) {
       // important: note that this will not initialise JFR until onStart is called
       try {
         return (ProfilingContextIntegration)
             AGENT_CLASSLOADER
                 .loadClass("com.datadog.profiling.controller.openjdk.JFREventContextIntegration")
-                .getDeclaredConstructor()
-                .newInstance();
+                .getDeclaredConstructor(datadog.trace.api.profiling.ProfilingConfig.class)
+                .newInstance(profiling);
       } catch (Throwable t) {
         log.debug("JFR event-based profiling context labeling not available. {}", t.getMessage());
       }
@@ -1617,8 +1621,15 @@ public class Agent {
         final Class<?> profilingAgentClass =
             AGENT_CLASSLOADER.loadClass("com.datadog.profiling.agent.ProfilingAgent");
         final Method profilingInstallerMethod =
-            profilingAgentClass.getMethod("run", Boolean.TYPE, Instrumentation.class);
-        requestRetry = (boolean) profilingInstallerMethod.invoke(null, earlyStart, inst);
+            profilingAgentClass.getMethod(
+                "run",
+                Boolean.TYPE,
+                Instrumentation.class,
+                datadog.trace.api.profiling.ProfilingConfig.class);
+        requestRetry =
+            (boolean)
+                profilingInstallerMethod.invoke(
+                    null, earlyStart, inst, GlobalConfig.load(PROFILING_CONFIG_DESC));
       } catch (final Throwable ex) {
         log.error(SEND_TELEMETRY, "Throwable thrown while starting profiling agent", ex);
       } finally {
@@ -1653,7 +1664,7 @@ public class Agent {
     // agent, whose lock its initialization holds
     if (!profilingEnabled
         || isAwsLambdaRuntime()
-        || Config.get().getProfilingEnablement() != ProfilingEnablement.ARMED) {
+        || GlobalConfig.load(PROFILING_CONFIG_DESC).enablement() != ProfilingEnablement.ARMED) {
       return;
     }
 
@@ -1836,11 +1847,6 @@ public class Agent {
       // true unless it's explicitly set to "false"
       return !("false".equalsIgnoreCase(featureEnabled) || "0".equals(featureEnabled));
     } else {
-      if (feature == AgentFeature.PROFILING) {
-        // We need this hack because profiling in SSI can receive 'auto' value in
-        // the enablement config
-        return ProfilingEnablement.of(featureEnabled).isActive();
-      }
       // false unless it's explicitly set to "true"
       return Boolean.parseBoolean(featureEnabled) || "1".equals(featureEnabled);
     }

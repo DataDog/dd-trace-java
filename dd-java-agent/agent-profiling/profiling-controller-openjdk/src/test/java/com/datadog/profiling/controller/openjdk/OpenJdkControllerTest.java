@@ -8,7 +8,7 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_AUXILIARY_TYPE;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_AUXILIARY_TYPE_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_HEAP_ENABLED;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_TEMPLATE_OVERRIDE_FILE;
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -17,7 +17,9 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import com.datadog.profiling.controller.ControllerContext;
 import com.datadog.profiling.controller.jfr.JfpTestResources;
 import com.datadog.profiling.utils.ProfilingMode;
+import datadog.config.test.TestConfigs;
 import datadog.environment.JavaVirtualMachine;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.util.EnumSet;
@@ -45,7 +47,8 @@ public class OpenJdkControllerTest {
 
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
-    OpenJdkController controller = new OpenJdkController(configProvider);
+    OpenJdkController controller =
+        new OpenJdkController(TestConfigs.create(PROFILING_CONFIG_DESC), configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
     assertTrue(data instanceof OpenJdkRecordingData);
@@ -62,7 +65,8 @@ public class OpenJdkControllerTest {
 
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
-    OpenJdkController controller = new OpenJdkController(configProvider);
+    OpenJdkController controller =
+        new OpenJdkController(TestConfigs.create(PROFILING_CONFIG_DESC), configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
     assertTrue(data instanceof OpenJdkRecordingData);
@@ -76,11 +80,12 @@ public class OpenJdkControllerTest {
   @Test
   public void testHeapProfilerIsStillOverriddenOnUnsupportedVersion() throws Exception {
     Properties props = getConfigProperties();
-    props.put(PROFILING_TEMPLATE_OVERRIDE_FILE, JfpTestResources.overridesOldObjectSample());
 
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
-    OpenJdkController controller = new OpenJdkController(configProvider);
+    OpenJdkController controller =
+        new OpenJdkController(
+            templateOverride(JfpTestResources.overridesOldObjectSample()), configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
     assertTrue(data instanceof OpenJdkRecordingData);
@@ -101,7 +106,8 @@ public class OpenJdkControllerTest {
 
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
-    OpenJdkController controller = new OpenJdkController(configProvider);
+    OpenJdkController controller =
+        new OpenJdkController(TestConfigs.create(PROFILING_CONFIG_DESC), configProvider);
     try (final Recording recording =
         ((OpenJdkRecordingData)
                 controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop())
@@ -120,7 +126,8 @@ public class OpenJdkControllerTest {
 
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
-    OpenJdkController controller = new OpenJdkController(configProvider);
+    OpenJdkController controller =
+        new OpenJdkController(TestConfigs.create(PROFILING_CONFIG_DESC), configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
     assertTrue(data instanceof OpenJdkRecordingData);
@@ -158,10 +165,11 @@ public class OpenJdkControllerTest {
   @Test
   public void testAllocationProfilerIsStillOverriddenOnUnsupportedVersion() throws Exception {
     Properties props = getConfigProperties();
-    props.put(PROFILING_TEMPLATE_OVERRIDE_FILE, JfpTestResources.overridesObjectAllocation());
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
-    OpenJdkController controller = new OpenJdkController(configProvider);
+    OpenJdkController controller =
+        new OpenJdkController(
+            templateOverride(JfpTestResources.overridesObjectAllocation()), configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
     assertTrue(data instanceof OpenJdkRecordingData);
@@ -186,7 +194,8 @@ public class OpenJdkControllerTest {
 
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
-    OpenJdkController controller = new OpenJdkController(configProvider);
+    OpenJdkController controller =
+        new OpenJdkController(TestConfigs.create(PROFILING_CONFIG_DESC), configProvider);
     try (final Recording recording =
         ((OpenJdkRecordingData)
                 controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop())
@@ -211,7 +220,8 @@ public class OpenJdkControllerTest {
 
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
-    OpenJdkController controller = new OpenJdkController(configProvider);
+    OpenJdkController controller =
+        new OpenJdkController(TestConfigs.create(PROFILING_CONFIG_DESC), configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
     assertTrue(data instanceof OpenJdkRecordingData);
@@ -227,7 +237,8 @@ public class OpenJdkControllerTest {
 
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
-    OpenJdkController controller = new OpenJdkController(configProvider);
+    OpenJdkController controller =
+        new OpenJdkController(TestConfigs.create(PROFILING_CONFIG_DESC), configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
     assertTrue(data instanceof OpenJdkRecordingData);
@@ -250,7 +261,8 @@ public class OpenJdkControllerTest {
     context.setDatadogProfilerEnabled(true);
     context.setDatadogProfilingModes(EnumSet.of(ProfilingMode.MEMLEAK));
 
-    OpenJdkController controller = new OpenJdkController(configProvider);
+    OpenJdkController controller =
+        new OpenJdkController(TestConfigs.create(PROFILING_CONFIG_DESC), configProvider);
     try (final Recording recording =
         ((OpenJdkRecordingData) controller.createRecording(TEST_NAME, context.snapshot()).stop())
             .getRecording()) {
@@ -265,7 +277,8 @@ public class OpenJdkControllerTest {
 
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
-    OpenJdkController controller = new OpenJdkController(configProvider);
+    OpenJdkController controller =
+        new OpenJdkController(TestConfigs.create(PROFILING_CONFIG_DESC), configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
     assertTrue(data instanceof OpenJdkRecordingData);
@@ -274,6 +287,11 @@ public class OpenJdkControllerTest {
           Boolean.parseBoolean(recording.getSettings().get("jdk.OldObjectSample#enabled")),
           "OldObjectSample should be disabled when unified live heap flag is false");
     }
+  }
+
+  private static ProfilingConfig templateOverride(String file) {
+    return TestConfigs.create(
+        PROFILING_CONFIG_DESC, "DD_PROFILING_JFR_TEMPLATE_OVERRIDE_FILE", file);
   }
 
   private static Properties getConfigProperties() {

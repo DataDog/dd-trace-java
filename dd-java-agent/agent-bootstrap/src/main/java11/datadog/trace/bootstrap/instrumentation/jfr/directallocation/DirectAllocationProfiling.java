@@ -4,9 +4,9 @@ import datadog.trace.api.Config;
 
 public class DirectAllocationProfiling {
 
-  private static class Holder {
-    static final DirectAllocationProfiling INSTANCE = new DirectAllocationProfiling(Config.get());
-  }
+  // Created on first use rather than at class initialization, which a native image can run at
+  // build time, before the runtime settings are known
+  private static volatile DirectAllocationProfiling instance;
 
   /**
    * Get a pre-configured shared instance.
@@ -14,7 +14,17 @@ public class DirectAllocationProfiling {
    * @return the shared instance
    */
   public static DirectAllocationProfiling getInstance() {
-    return DirectAllocationProfiling.Holder.INSTANCE;
+    DirectAllocationProfiling profiling = instance;
+    if (profiling == null) {
+      synchronized (DirectAllocationProfiling.class) {
+        profiling = instance;
+        if (profiling == null) {
+          profiling = new DirectAllocationProfiling(Config.get());
+          instance = profiling;
+        }
+      }
+    }
+    return profiling;
   }
 
   private final DirectAllocationSampler sampler;
