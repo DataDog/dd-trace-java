@@ -222,9 +222,13 @@ class TagConventions private constructor(
     allDeclaredTags().associateBy { it.identity }
   }
 
-  /** The tag a [Ref] names, at the ref's requirement level when it overrides one. */
+  /**
+   * The tag a [Ref] names, at the ref's requirement level when it overrides one. Parsing rejects a ref to
+   * an undeclared tag before anything resolves; only the ref checks on an unvalidated overlay can meet
+   * one, and they see it as an optional string tag.
+   */
   private fun materialize(ref: Ref): Tag {
-    val decl = declarations.getValue(ref.identity)
+    val decl = declarations[ref.identity] ?: Tag(identity = ref.identity, type = "string", required = "optional")
     return if (ref.required == null) decl else decl.copy(required = ref.required)
   }
 
@@ -239,7 +243,13 @@ class TagConventions private constructor(
    * names keep their first position; references can override requirement levels. References
    * from `applies` mixins add only missing tags.
    */
-  fun resolve(typeName: String): List<Tag> {
+  fun resolve(typeName: String): List<Tag> = resolveTags(typeName)
+
+  /**
+   * [resolve], optionally without the type's own refs or without one mixin, which the ref checks use
+   * to ask whether a ref adds anything.
+   */
+  private fun resolveTags(typeName: String, skipOwnRefs: Boolean = false, skipMixin: String? = null): List<Tag> {
     val result = LinkedHashMap<TagIdentity, Tag>()
     fun add(t: Tag) = result.putIfAbsent(t.identity, t)
     fun applyRef(r: Ref) {
@@ -257,14 +267,16 @@ class TagConventions private constructor(
     for (st in chain.asReversed()) {
       st.tags.forEach { add(it) }
       for (mixinName in st.include) {
+        if (mixinName == skipMixin) continue
         mixins[mixinName]?.let { mx ->
           mx.tags.forEach { add(it) }
           mx.refs.forEach { applyRef(it) }
         }
       }
-      st.refs.forEach { applyRef(it) }
+      if (!(skipOwnRefs && st.name == typeName)) st.refs.forEach { applyRef(it) }
     }
     for (mx in appliedMixins(mixins, chain)) {
+      if (mx.name == skipMixin) continue
       mx.tags.forEach { add(it) }
       mx.refs.forEach { if (it.identity !in result) add(materialize(it)) }
     }
@@ -285,36 +297,17 @@ class TagConventions private constructor(
    * is meant to be used.
    */
   fun refFindings(): List<RefFinding> {
-    val decls = allDeclaredTags().associateBy { it.identity }
-    fun level(r: Ref, current: String?) = r.required ?: current ?: decls[r.identity]?.required ?: "optional"
     val cache = HashMap<Triple<String, Boolean, String?>, Map<TagIdentity, String>>()
 
     // The tags a span type carries, by requirement level: without its own refs, or without one mixin.
     fun carried(typeName: String, skipOwnRefs: Boolean, skipMixin: String?): Map<TagIdentity, String> = cache.getOrPut(Triple(typeName, skipOwnRefs, skipMixin)) {
-      val out = LinkedHashMap<TagIdentity, String>()
-      val chain = chainOf(spanTypes, typeName)
-      for (st in chain.asReversed()) {
-        st.tags.forEach { out.putIfAbsent(it.identity, it.required) }
-        for (name in st.include) {
-          if (name == skipMixin) continue
-          val mx = mixins[name] ?: continue
-          mx.tags.forEach { out.putIfAbsent(it.identity, it.required) }
-          mx.refs.forEach { out[it.identity] = level(it, out[it.identity]) }
-        }
-        if (!(skipOwnRefs && st.name == typeName)) st.refs.forEach { out[it.identity] = level(it, out[it.identity]) }
-      }
-      for (mx in appliedMixins(mixins, chain)) {
-        if (mx.name == skipMixin) continue
-        mx.tags.forEach { out.putIfAbsent(it.identity, it.required) }
-        mx.refs.forEach { out.putIfAbsent(it.identity, level(it, null)) }
-      }
-      out
+      resolveTags(typeName, skipOwnRefs, skipMixin).associate { it.identity to it.required }
     }
     fun reaches(mx: Mixin, typeName: String): Boolean {
       val chain = chainOf(spanTypes, typeName)
       return chain.any { mx.name in it.include } || appliedMixins(mixins, chain).any { it.name == mx.name }
     }
-    val concrete = spanTypes.values.filter { !it.abstract }.map { it.name }.sorted()
+    val concrete = concreteTypes()
     val findings = ArrayList<RefFinding>()
 
     val borrowings = ArrayList<Pair<String, Ref>>() // type refs that aren't redundant
@@ -823,8 +816,17 @@ class TagConventions private constructor(
       for (mx in parsedMixins.values) requireDeclared(names, mx.refs, "mixin '${mx.name}'")
       validateOtelNameScope(parsedSpanTypes, parsedMixins, traceLevel)
       val materialize = parseMaterialize(overlay[MATERIALIZE])
+      val checks = refFindingsOf(root, overlay)
       val conv =
-        TagConventions(parsedSpanTypes, parsedMixins, traceLevel, intercepted, javaNames, materialize = materialize)
+        TagConventions(
+          parsedSpanTypes,
+          parsedMixins,
+          traceLevel,
+          intercepted,
+          javaNames,
+          materialize = materialize,
+          refWarnings = checks.filter { !it.error },
+        )
       validateRefKinds(conv, parsedSpanTypes.values.flatMap { it.refs } + parsedMixins.values.flatMap { it.refs })
       val byName = conv.allDeclaredTags().associateBy { it.ddName }
       for (name in intercepted) {
@@ -844,37 +846,24 @@ class TagConventions private constructor(
         val from = tag.derivedFrom ?: continue
         require(from in byName) { "tag '${tag.name}' is derived from '$from', which is not declared" }
       }
-      val checks = refChecks(root, overlay, conv)
       val errors = checks.filter { it.error }
       require(errors.isEmpty()) { errors.joinToString("\n") { it.message } }
-      return TagConventions(
-        parsedSpanTypes,
-        parsedMixins,
-        traceLevel,
-        intercepted,
-        javaNames,
-        materialize = materialize,
-        refWarnings = checks.filter { !it.error },
-      )
+      return conv
     }
 
     /**
      * The ref checks for [overlay] on [root]: the shared file's refs judged on the shared file alone, so
-     * an overlay can't make them wrong, and the overlay's own refs judged with the overlay applied.
-     * [combined] is the two together, when already built.
+     * an overlay can't make them wrong, and the overlay's own refs judged with the overlay applied. They
+     * need only the span types and mixins, so they run without the other validations or legacy names,
+     * which also lets them check overlays that aren't a generator input yet (the other tracers' drafts).
      */
     @Suppress("UNCHECKED_CAST")
-    private fun refChecks(
-      root: Map<String, Any?>,
-      overlay: Map<String, Any?>,
-      combined: TagConventions? = null,
-    ): List<RefFinding> {
+    fun refFindingsOf(root: Map<String, Any?>, overlay: Map<String, Any?>): List<RefFinding> {
       val owned =
         ((overlay["span_types"] as? Map<String, Any?>)?.keys.orEmpty() + (overlay["mixins"] as? Map<String, Any?>)?.keys.orEmpty())
       val shared = structural(root, emptyMap()).refFindings()
       if (owned.isEmpty()) return shared
-      val withOverlay = (combined ?: structural(root, overlay)).refFindings().filter { f -> f.owners.any { it in owned } }
-      return shared + withOverlay
+      return shared + structural(root, overlay).refFindings().filter { f -> f.owners.any { it in owned } }
     }
 
     /** The span types and mixins of [root] and [overlay], parsed without the other validations. */
@@ -905,12 +894,6 @@ class TagConventions private constructor(
         name to m
       }
     }
-
-    /**
-     * Runs only the ref checks for [overlay] against [root], without the other validations or legacy
-     * names: overlays that aren't a generator input yet (the other tracers' drafts) don't pass them all.
-     */
-    fun refFindingsOf(root: Map<String, Any?>, overlay: Map<String, Any?>): List<RefFinding> = refChecks(root, overlay)
 
     /**
      * Rejects a type whose declared direction differs from its nearest directional ancestor.

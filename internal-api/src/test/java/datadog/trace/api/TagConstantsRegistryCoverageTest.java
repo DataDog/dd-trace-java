@@ -203,35 +203,33 @@ class TagConstantsRegistryCoverageTest {
    * The tags the Java overlay materializes only in the serializer: KnownTags.SerializerOnly's
    * names.
    */
-  private static final Set<String> SERIALIZER_ONLY = new HashSet<>();
-
-  static {
-    for (Field field : KnownTags.SerializerOnly.class.getFields()) {
-      if (Modifier.isStatic(field.getModifiers()) && field.getType() == String.class) {
-        try {
-          SERIALIZER_ONLY.add((String) field.get(null));
-        } catch (IllegalAccessException e) {
-          throw new AssertionError(e);
-        }
-      }
-    }
-  }
+  private static final Set<String> SERIALIZER_ONLY =
+      new HashSet<>(stringConstants(KnownTags.SerializerOnly.class).values());
 
   /** Every public static final String constant of the tag classes, keyed {@code Class.FIELD}. */
   private static Map<String, String> tagConstants() {
     Map<String, String> constants = new TreeMap<>();
     for (Class<?> cls : TAG_CONSTANT_CLASSES) {
-      for (Field field : cls.getDeclaredFields()) {
-        int mods = field.getModifiers();
-        if (field.getType() == String.class
-            && Modifier.isPublic(mods)
-            && Modifier.isStatic(mods)
-            && Modifier.isFinal(mods)) {
-          try {
-            constants.put(cls.getSimpleName() + "." + field.getName(), (String) field.get(null));
-          } catch (IllegalAccessException e) {
-            throw new AssertionError(e);
-          }
+      for (Map.Entry<String, String> constant : stringConstants(cls).entrySet()) {
+        constants.put(cls.getSimpleName() + "." + constant.getKey(), constant.getValue());
+      }
+    }
+    return constants;
+  }
+
+  /** Every public static final String constant {@code cls} declares, keyed by field name. */
+  private static Map<String, String> stringConstants(Class<?> cls) {
+    Map<String, String> constants = new TreeMap<>();
+    for (Field field : cls.getDeclaredFields()) {
+      int mods = field.getModifiers();
+      if (field.getType() == String.class
+          && Modifier.isPublic(mods)
+          && Modifier.isStatic(mods)
+          && Modifier.isFinal(mods)) {
+        try {
+          constants.put(field.getName(), (String) field.get(null));
+        } catch (IllegalAccessException e) {
+          throw new AssertionError(e);
         }
       }
     }
