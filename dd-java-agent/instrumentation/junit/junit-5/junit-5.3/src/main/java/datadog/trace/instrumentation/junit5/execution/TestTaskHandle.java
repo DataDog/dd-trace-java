@@ -1,5 +1,7 @@
 package datadog.trace.instrumentation.junit5.execution;
 
+import static java.util.Collections.singletonList;
+
 import datadog.trace.agent.tooling.muzzle.Reference;
 import datadog.trace.agent.tooling.muzzle.ReferenceProvider;
 import datadog.trace.instrumentation.junit5.JUnitPlatformUtils;
@@ -7,7 +9,6 @@ import datadog.trace.util.MethodHandles;
 import java.lang.invoke.MethodHandle;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import javax.annotation.Nullable;
 import net.bytebuddy.pool.TypePool;
 import org.junit.platform.commons.util.ClassLoaderUtils;
@@ -95,7 +96,7 @@ public class TestTaskHandle {
                 .build());
       } else {
         // junit-platform-engine 1.3.0
-        return Collections.singletonList(
+        return singletonList(
             new Reference.Builder(TEST_TASK_CLASS)
                 .withField(
                     new String[0],
@@ -112,7 +113,7 @@ public class TestTaskHandle {
     }
 
     public static Collection<? extends Reference> compileReferences() {
-      return Collections.singletonList(
+      return singletonList(
           new Reference.Builder(TEST_TASK_CLASS)
               .withField(
                   new String[0], 0, "testDescriptor", "Lorg/junit/platform/engine/TestDescriptor;")

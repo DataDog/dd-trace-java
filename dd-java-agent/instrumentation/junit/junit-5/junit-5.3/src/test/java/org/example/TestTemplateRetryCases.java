@@ -1,9 +1,9 @@
 package org.example;
 
+import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -31,7 +31,7 @@ public class TestTemplateRetryCases {
   }
 
   static List<Object> arguments() {
-    return Collections.singletonList(ARGUMENT);
+    return singletonList(ARGUMENT);
   }
 
   @ParameterizedTest(name = "{0}")
@@ -43,7 +43,7 @@ public class TestTemplateRetryCases {
 
   @TestFactory
   List<DynamicTest> factory() {
-    return Collections.singletonList(
+    return singletonList(
         DynamicTest.dynamicTest("dynamic", () -> assertTrue(++dynamicExecutions > 2)));
   }
 }
