@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -866,6 +867,21 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     // `false`: do not load spark.* system properties
     SparkConf conf = new SparkConf(false).set("spark.databricks.sparkContextId", "ctx");
     return new TestListener(conf, clock.source);
+  }
+
+  private static final String[] SQL_EXECUTION_MAPS = {
+    "sqlSpans", "sqlQueries", "sqlPlans", "sqlMetrics", "sqlToDatabricksTaskRun"
+  };
+
+  @SuppressWarnings("unchecked")
+  private static Map<Long, ?> sqlExecutionMap(AbstractDatadogSparkListener listener, String name) {
+    try {
+      Field field = AbstractDatadogSparkListener.class.getDeclaredField(name);
+      field.setAccessible(true);
+      return (Map<Long, ?>) field.get(listener);
+    } catch (ReflectiveOperationException e) {
+      throw new IllegalStateException("Could not read " + name, e);
+    }
   }
 
   private static void markApplicationEnded(AbstractDatadogSparkListener listener) {

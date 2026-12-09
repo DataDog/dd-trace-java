@@ -129,7 +129,10 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   private AgentSpan applicationSpan;
   private SparkListenerApplicationStart applicationStart;
   private final HashMap<String, AgentSpan> streamingBatchSpans = new HashMap<>();
-  private final HashMap<Long, AgentSpan> sqlSpans = new HashMap<>();
+  // Per-SQL-execution maps (also sqlMetrics, sqlQueries, sqlPlans, sqlToDatabricksTaskRun) drop
+  // their oldest entry at the cap: a lost SQLExecutionEnd would otherwise keep its entries forever.
+  private final RemoveEldestHashMap<Long, AgentSpan> sqlSpans =
+      new RemoveEldestHashMap<>(MAX_COLLECTION_SIZE);
   private final HashMap<Integer, AgentSpan> jobSpans = new HashMap<>();
   private final HashMap<Long, AgentSpan> stageSpans = new HashMap<>();
 
@@ -137,14 +140,17 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   private final HashMap<Long, Properties> stageProperties = new HashMap<>();
 
   private final HashMap<String, SparkAggregatedTaskMetrics> streamingBatchMetrics = new HashMap<>();
-  private final HashMap<Long, SparkAggregatedTaskMetrics> sqlMetrics = new HashMap<>();
+  private final RemoveEldestHashMap<Long, SparkAggregatedTaskMetrics> sqlMetrics =
+      new RemoveEldestHashMap<>(MAX_COLLECTION_SIZE);
   private final HashMap<Integer, SparkAggregatedTaskMetrics> jobMetrics = new HashMap<>();
   private final HashMap<Long, SparkAggregatedTaskMetrics> stageMetrics = new HashMap<>();
 
   private final HashMap<UUID, StreamingQueryListener.QueryStartedEvent> streamingQueries =
       new HashMap<>();
-  private final HashMap<Long, SparkListenerSQLExecutionStart> sqlQueries = new HashMap<>();
-  protected final HashMap<Long, SparkPlanInfo> sqlPlans = new HashMap<>();
+  private final RemoveEldestHashMap<Long, SparkListenerSQLExecutionStart> sqlQueries =
+      new RemoveEldestHashMap<>(MAX_COLLECTION_SIZE);
+  protected final RemoveEldestHashMap<Long, SparkPlanInfo> sqlPlans =
+      new RemoveEldestHashMap<>(MAX_COLLECTION_SIZE);
   private final HashMap<String, SparkListenerExecutorAdded> liveExecutors = new HashMap<>();
 
   private final Map<Long, Integer> accumulatorToStageID = new HashMap<>();
@@ -170,8 +176,9 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   /** The run that owns each open stage attempt, recorded when its span is parented. */
   private final HashMap<Long, DatabricksTaskRun> stageToDatabricksTaskRun = new HashMap<>();
 
-  /** Open SQL execution ID to its task run, from the execution's first job. */
-  private final HashMap<Long, DatabricksTaskRun> sqlToDatabricksTaskRun = new HashMap<>();
+  /** Open SQL execution ID to its task run, from the execution's first job; bounded as above. */
+  private final RemoveEldestHashMap<Long, DatabricksTaskRun> sqlToDatabricksTaskRun =
+      new RemoveEldestHashMap<>(MAX_COLLECTION_SIZE);
 
   /** Keys of closed task runs; their later jobs are late and keep the legacy parenting. */
   private final RemoveEldestHashMap<DatabricksTaskRunKey, Boolean> closedDatabricksTaskRuns =
