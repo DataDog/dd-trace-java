@@ -17,6 +17,7 @@ import okhttp3.internal.http.HttpMethod
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -27,6 +28,13 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan
 import static java.util.concurrent.TimeUnit.SECONDS
 
 abstract class OkHttp3AsyncTest extends OkHttp3Test {
+  @Override
+  protected void configurePreAgent() {
+    super.configurePreAgent()
+    // a custom executor configured for context propagation, as an application can do
+    injectSysConfig("trace.executors", OkHttp3AsyncTestWorkerExecutor.name)
+  }
+
   @Override
   int doRequest(String method, URI uri, Map<String, String> headers, String body, Closure callback) {
     final contentType = headers.remove("Content-Type")
@@ -105,12 +113,16 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
     def responseRef = new AtomicReference<Response>()
     def failureRef = new AtomicReference<IOException>()
     def callbackCount = new AtomicInteger()
+    // the span that is active in the callback: it must be the span that enqueued the call
+    def callbackSpanId = new AtomicReference<Object>()
+    def parentSpanId = null
     def latch = new CountDownLatch(1)
 
     when:
     def (ctx, completed) = runUnderAppSecTrace {
       final appSec = AgentTracer.activeSpan().requestContext.getData(RequestContextSlot.APPSEC) as HttpClientTest.IGCallbacks.Context
       appSec.blockRequestUrlSuffix = '/json'
+      parentSpanId = AgentTracer.activeSpan().spanId
       client.newCall(request).enqueue(new Callback() {
           void onResponse(Call call, Response response) {
             callbackCount.incrementAndGet()
@@ -121,6 +133,7 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
 
           void onFailure(Call call, IOException e) {
             callbackCount.incrementAndGet()
+            callbackSpanId.set(AgentTracer.activeSpan()?.spanId)
             failureRef.set(e)
             latch.countDown()
           }
@@ -137,6 +150,7 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
     callbackCount.get() == 1
     failureRef.get() instanceof IOException
     responseRef.get() == null
+    callbackSpanId.get() == parentSpanId
     !escaped.any { it instanceof BlockingException }
     !redirect || ctx.responses[0].status == 302
 
@@ -147,6 +161,49 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
     path        | headers                                        | redirect
     '/json'     | [:]                                            | false
     '/redirect' | ['X-AppSec-Test': 'true', 'Location': '/json'] | true
+  }
+
+  // a non-ThreadPoolExecutor executor: the task scope comes from the Runnable instrumentation of
+  // AsyncCall.run() (OkHttp 4.x), so the callback completed by the AppSec advice must still see it
+  def "test appsec client async blocking keeps the parent span in the callback with a custom executor"() {
+    given:
+    def executor = new OkHttp3AsyncTestWorkerExecutor()
+    def client = getClient().newBuilder().dispatcher(new Dispatcher(executor)).build()
+    def request = new Request.Builder()
+      .url(server.address.resolve('/json').toURL())
+      .build()
+    def failureRef = new AtomicReference<IOException>()
+    def callbackSpanId = new AtomicReference<Object>()
+    def parentSpanId = null
+    def latch = new CountDownLatch(1)
+
+    when:
+    def completed = runUnderAppSecTrace {
+      final appSec = AgentTracer.activeSpan().requestContext.getData(RequestContextSlot.APPSEC) as HttpClientTest.IGCallbacks.Context
+      appSec.blockRequestUrlSuffix = '/json'
+      parentSpanId = AgentTracer.activeSpan().spanId
+      client.newCall(request).enqueue(new Callback() {
+          void onResponse(Call call, Response response) {
+            response.close()
+            latch.countDown()
+          }
+
+          void onFailure(Call call, IOException e) {
+            callbackSpanId.set(AgentTracer.activeSpan()?.spanId)
+            failureRef.set(e)
+            latch.countDown()
+          }
+        })
+      return latch.await(5, SECONDS)
+    }.v2
+
+    then:
+    completed
+    failureRef.get() instanceof IOException
+    callbackSpanId.get() == parentSpanId
+
+    cleanup:
+    executor.shutdownNow()
   }
 
   // with a same-thread executor the AsyncCall runs inside enqueue() on the caller thread, which can
@@ -324,4 +381,58 @@ class OkHttp3AsyncV0ForkedTest extends OkHttp3AsyncTest {
 }
 
 class OkHttp3AsyncV1ForkedTest extends OkHttp3AsyncTest implements TestingGenericHttpNamingConventions.ClientV1 {
+}
+
+/** An executor that is not a ThreadPoolExecutor: one pre-started worker thread takes the tasks from a queue. */
+class OkHttp3AsyncTestWorkerExecutor extends AbstractExecutorService {
+  private final LinkedBlockingQueue<Runnable> queue = new LinkedBlockingQueue<>()
+  private final Thread worker
+  private volatile boolean down
+
+  OkHttp3AsyncTestWorkerExecutor() {
+    worker = new Thread({
+      try {
+        while (true) {
+          queue.take().run()
+        }
+      } catch (InterruptedException ignored) {
+        // shut down
+      }
+    } as Runnable, 'okhttp-test-worker')
+    worker.daemon = true
+    worker.start()
+  }
+
+  @Override
+  void execute(Runnable command) {
+    queue.put(command)
+  }
+
+  @Override
+  void shutdown() {
+    down = true
+    worker.interrupt()
+  }
+
+  @Override
+  List<Runnable> shutdownNow() {
+    shutdown()
+    return []
+  }
+
+  @Override
+  boolean isShutdown() {
+    return down
+  }
+
+  @Override
+  boolean isTerminated() {
+    return down
+  }
+
+  @Override
+  boolean awaitTermination(long timeout, TimeUnit unit) {
+    worker.join(unit.toMillis(timeout))
+    return !worker.alive
+  }
 }

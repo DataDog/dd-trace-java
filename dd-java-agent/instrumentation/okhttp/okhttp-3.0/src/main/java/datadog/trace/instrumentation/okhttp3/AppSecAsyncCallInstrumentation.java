@@ -30,6 +30,16 @@ public class AppSecAsyncCallInstrumentation extends InstrumenterModule.AppSec
     super("okhttp", "okhttp-3");
   }
 
+  /**
+   * Applies after the {@code Runnable} instrumentation (order 0): on OkHttp 4.0-4.2 both advise
+   * {@code AsyncCall.run()}, and the user callback that {@link AppSecBlockingCallback#onBlocked}
+   * completes must run before the propagated task scope closes.
+   */
+  @Override
+  public int order() {
+    return 1;
+  }
+
   @Override
   public String[] knownMatchingTypes() {
     return new String[] {
