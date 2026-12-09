@@ -8,9 +8,13 @@ import static net.bytebuddy.matcher.ElementMatchers.isStatic;
 import static net.bytebuddy.matcher.ElementMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.agent.tooling.bytebuddy.SharedTypePools;
 import datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern;
+import datadog.trace.agent.tooling.bytebuddy.outline.OutlineMembers;
+import datadog.trace.agent.tooling.bytebuddy.outline.TypePoolFacade;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
@@ -62,6 +66,82 @@ class MemberIndexTest {
     fieldMatchers.add(named("count")); // residual
     fieldMatchers.add(field("hash")); // shares an exact name with an earlier pattern
     assertSameRecording(fieldMatchers, false);
+  }
+
+  /**
+   * The same comparison over outline flyweights, which the memoizer actually visits: they keep only
+   * annotations of interest and masked modifiers, unlike the loaded members above.
+   */
+  @Test
+  @SuppressWarnings({"rawtypes", "unchecked"})
+  void routingOverOutlineFlyweightsRecordsTheSameMatches() {
+    List<ElementMatcher> matchers = new ArrayList<>();
+    matchers.add(method("subscribe"));
+    matchers.add(methodNamed("exec", "fork", "join", "invoke"));
+    matchers.add(method("then*"));
+    matchers.add(method("*Async"));
+    matchers.add(method("get", "()?"));
+    matchers.add(method("valueOf").notStatic());
+    matchers.add(methodAnnotatedWith("java.lang.Deprecated", "java.lang.SafeVarargs"));
+    matchers.add(method("*", "(Ljava/lang/String;*)V"));
+    matchers.add(named("toString").and(takesArguments(0))); // residual
+    matchers.add(isStatic()); // residual
+    MemberIndex index = MemberIndex.EMPTY;
+    for (int id = 0; id < matchers.size(); id++) {
+      ElementMatcher matcher = matchers.get(id);
+      index =
+          matcher instanceof MemberPattern
+              ? index.with((MemberPattern) matcher, id)
+              : index.withResidual(id);
+    }
+    MemberIndex routing = index;
+
+    boolean wasFull = TypePoolFacade.disableFullDescriptions();
+    TypePoolFacade.switchContext(MemberIndexTest.class.getClassLoader());
+    try {
+      int visited = 0;
+      for (Class<?> type : CORPUS) {
+        TypeDescription outline = TypePoolFacade.INSTANCE.describe(type.getName()).resolve();
+        int[] count = {0};
+        // flyweights are only valid during the visit, so compare inside it
+        OutlineMembers.visitMethods(
+            outline,
+            new BitSet(),
+            (member, memo) -> {
+              BitSet routed = new BitSet();
+              routing.match((ByteCodeElement.Member) member, routed, matchers);
+              BitSet everything = new BitSet();
+              for (int id = 0; id < matchers.size(); id++) {
+                if (matchers.get(id).matches(member)) {
+                  everything.set(id);
+                }
+              }
+              assertEquals(everything, routed, () -> "routing differs for " + member);
+              count[0]++;
+            });
+        visited += count[0];
+      }
+      assertTrue(visited > 100, "the corpus should have plenty of methods: " + visited);
+    } finally {
+      if (wasFull) {
+        TypePoolFacade.enableFullDescriptions();
+      }
+    }
+  }
+
+  /**
+   * A field pattern registered as a method matcher, or the reverse, would never match and quietly
+   * disable an instrumentation. It's our own bug, so it trips an assertion before anything is
+   * registered.
+   */
+  @Test
+  void aPatternRegisteredUnderTheWrongKindTripsAnAssertion() {
+    assertThrows(
+        AssertionError.class,
+        () -> Memoizer.prepare(Memoizer.MatcherKind.METHOD, field("misregistered"), false));
+    assertThrows(
+        AssertionError.class,
+        () -> Memoizer.prepare(Memoizer.MatcherKind.FIELD, method("misregistered"), false));
   }
 
   @SuppressWarnings({"rawtypes", "unchecked"})

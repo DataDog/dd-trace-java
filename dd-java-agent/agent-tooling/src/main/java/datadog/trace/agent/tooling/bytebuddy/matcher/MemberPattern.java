@@ -102,6 +102,9 @@ public final class MemberPattern
 
     if (descriptorPattern == null
         || descriptorPattern.indexOf('?') < 0 && descriptorPattern.indexOf('*') < 0) {
+      // exact descriptors aren't parsed, so a typo such as dots for slashes would never match
+      assert descriptorPattern == null || wellFormed(forMethods, descriptorPattern)
+          : "Malformed descriptor: " + descriptorPattern;
       this.descriptor = descriptorPattern;
       this.parameterTokens = null;
       this.moreParameters = false;
@@ -157,6 +160,9 @@ public final class MemberPattern
       if (ret.isEmpty() || ret.equals("*")) {
         throw new IllegalArgumentException("Missing return type: " + descriptorPattern);
       }
+      // the structure is checked above; this checks the literal types in it
+      assert wellFormed(true, descriptorPattern)
+          : "Malformed descriptor pattern: " + descriptorPattern;
       this.parameterTokens = tokens.toArray(new String[0]);
       this.moreParameters = more;
       this.returnToken = ret.equals("?") ? null : ret;
@@ -376,6 +382,80 @@ public final class MemberPattern
    * Index just past the type descriptor starting at {@code i}, or -1 when an object type has no
    * closing {@code ;}.
    */
+  /** Whether this pattern matches methods; otherwise it matches fields. */
+  public boolean isForMethods() {
+    return forMethods;
+  }
+
+  /**
+   * Whether {@code pattern} is a well-formed descriptor or descriptor pattern: a field type, or a
+   * method descriptor whose parameters may be {@code ?} or a trailing {@code *} and whose return
+   * may be {@code ?}. Catches typos such as dots for slashes, which would otherwise never match.
+   */
+  static boolean wellFormed(boolean forMethods, String pattern) {
+    if (!forMethods) {
+      return typeLength(pattern, 0, false) == pattern.length();
+    }
+    if (pattern.isEmpty() || pattern.charAt(0) != '(') {
+      return false;
+    }
+    int i = 1;
+    while (i < pattern.length() && pattern.charAt(i) != ')') {
+      char c = pattern.charAt(i);
+      if (c == '?') {
+        i++;
+      } else if (c == '*') {
+        i++;
+        if (i >= pattern.length() || pattern.charAt(i) != ')') {
+          return false; // '*' must be the last parameter
+        }
+      } else {
+        int end = typeLength(pattern, i, false);
+        if (end < 0) {
+          return false;
+        }
+        i = end;
+      }
+    }
+    if (i >= pattern.length()) {
+      return false; // no ')'
+    }
+    String ret = pattern.substring(i + 1);
+    return ret.equals("?") || typeLength(ret, 0, true) == ret.length();
+  }
+
+  /**
+   * The index just past the type descriptor starting at {@code i}, or -1 if there isn't a
+   * well-formed one: array dimensions, then a primitive, {@code V} where allowed, or {@code
+   * L<internal name>;} with slashes, not dots.
+   */
+  private static int typeLength(String desc, int i, boolean allowVoid) {
+    int start = i;
+    while (i < desc.length() && desc.charAt(i) == '[') {
+      i++;
+    }
+    if (i >= desc.length()) {
+      return -1;
+    }
+    char c = desc.charAt(i);
+    if ("ZBCSIJFD".indexOf(c) >= 0 || (c == 'V' && allowVoid && i == start)) {
+      return i + 1;
+    }
+    if (c != 'L') {
+      return -1;
+    }
+    int end = desc.indexOf(';', i);
+    if (end <= i + 1) {
+      return -1;
+    }
+    for (int j = i + 1; j < end; j++) {
+      if (desc.charAt(j) == '.') {
+        return -1;
+      }
+    }
+    return end + 1;
+  }
+
   private static int typeEnd(String desc, int i) {
     while (desc.charAt(i) == '[') {
       i++;

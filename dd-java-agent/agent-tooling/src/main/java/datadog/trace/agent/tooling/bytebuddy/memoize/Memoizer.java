@@ -116,6 +116,11 @@ public final class Memoizer {
   /** Prepares a matcher for memoization. */
   static <T> MemoizingMatcher prepare(
       MatcherKind kind, ElementMatcher<T> matcher, boolean inherited) {
+    // our own pattern registered under the wrong kind would never match; a test catches it,
+    // before anything is registered
+    assert !(matcher instanceof MemberPattern)
+            || ((MemberPattern) matcher).isForMethods() == (kind == MatcherKind.METHOD)
+        : "Member pattern registered as a " + kind + " matcher: " + matcher;
 
     MemoizingMatcher memoizingMatcher =
         memoizingMatcherCache.computeIfAbsent(matcher, Memoizer::withMatcherId);

@@ -268,6 +268,32 @@ class MemberPatternTest {
   }
 
   /**
+   * Exact descriptors and literal types aren't parsed when matching, so a typo such as dots for
+   * slashes would silently never match; it trips an assertion instead.
+   */
+  @Test
+  void aMalformedExactDescriptorTripsAnAssertion() {
+    assertThrows(AssertionError.class, () -> field("f", "Ljava.lang.String;"));
+    assertThrows(AssertionError.class, () -> field("f", "Q"));
+    assertThrows(AssertionError.class, () -> field("f", "V"));
+    assertThrows(AssertionError.class, () -> method("m", "(Ljava.lang.String;)V"));
+    assertThrows(AssertionError.class, () -> method("m", "(I)Ljava.lang.Object;"));
+    assertThrows(AssertionError.class, () -> method("m", "(?)Lfoo"));
+  }
+
+  /** The well-formed descriptors the integrations register stay accepted. */
+  @Test
+  void wellFormedDescriptorsAreAccepted() {
+    field("top", "I");
+    field("_contentParameters", "Lorg/eclipse/jetty/util/MultiMap;");
+    field("values", "[[J");
+    method("visitLdcInsn", "(Ljava/lang/Object;)?");
+    method("m", "(I[Ljava/lang/String;)V");
+    method("m", "(?*)[I");
+    method("loadEvaluatorClass", "()?");
+  }
+
+  /**
    * A class's descriptor with an object type missing its ';' doesn't match, promptly: the JVM will
    * reject the class anyway, and a trailing '*' must not loop back to the start.
    */
