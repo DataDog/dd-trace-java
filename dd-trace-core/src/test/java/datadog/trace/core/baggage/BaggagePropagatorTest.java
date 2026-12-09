@@ -1,5 +1,6 @@
 package datadog.trace.core.baggage;
 
+import static datadog.trace.bootstrap.instrumentation.api.ContextVisitors.stringValuesMap;
 import static datadog.trace.core.baggage.BaggagePropagator.BAGGAGE_KEY;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -10,7 +11,6 @@ import datadog.context.Context;
 import datadog.context.propagation.CarrierSetter;
 import datadog.context.propagation.CarrierVisitor;
 import datadog.trace.bootstrap.instrumentation.api.Baggage;
-import datadog.trace.bootstrap.instrumentation.api.ContextVisitors;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.util.HashMap;
 import java.util.Map;
@@ -62,6 +62,7 @@ class BaggagePropagatorTest extends DDJavaSpecification {
     "single entry                  | [key1: val1]                       | 'key1=val1'                                                       ",
     "two entries                   | [key1: val1, key2: val2]           | 'key1=val1,key2=val2'                                             ",
     "space is encoded              | [serverNode: 'DF 28']              | 'serverNode=DF%2028'                                              ",
+    "plus signs stay literal       | ['a+b': 'c+d']                     | 'a+b=c+d'                                                         ",
     "non ASCII value               | [userId: Amélie]                   | 'userId=Am%C3%A9lie'                                              ",
     "parenthesis in key            | ['user!d(me)': false]              | 'user!d%28me%29=false'                                            ",
     "non ASCII heart symbol        | [abcdefg: 'hijklmnopq♥']          | 'abcdefg=hijklmnopq%E2%99%A5'                                     "
@@ -113,7 +114,7 @@ class BaggagePropagatorTest extends DDJavaSpecification {
   void testTracingPropagatorContextExtractor(String baggageHeader, Map<String, String> baggageMap) {
     Map<String, String> headers = singletonMap(BAGGAGE_KEY, baggageHeader);
 
-    context = this.propagator.extract(context, headers, ContextVisitors.stringValuesMap());
+    context = this.propagator.extract(context, headers, stringValuesMap());
 
     Baggage baggage = Baggage.fromContext(context);
     assertNotNull(baggage);
@@ -124,7 +125,7 @@ class BaggagePropagatorTest extends DDJavaSpecification {
   void testExtractingNonAsciiHeaders() {
     Map<String, String> headers = singletonMap(BAGGAGE_KEY, "key1=vallée,clé2=value");
 
-    context = this.propagator.extract(context, headers, ContextVisitors.stringValuesMap());
+    context = this.propagator.extract(context, headers, stringValuesMap());
     Baggage baggage = Baggage.fromContext(context);
 
     // non-ASCII values data are still accessible as part of the API
@@ -140,6 +141,23 @@ class BaggagePropagatorTest extends DDJavaSpecification {
   }
 
   @TableTest({
+    "scenario                | baggageHeader     | key     | value     ",
+    "literal plus            | 'a+b=c+d'         | 'a+b'   | 'c+d'     ",
+    "plus and encoded space  | 'a+b%20c=d+e%20f' | 'a+b c' | 'd+e f'   ",
+    "encoded plus            | 'a%2Bb=c%2bd'     | 'a+b'   | 'c+d'     ",
+    "decode once             | 'a%252B=b%2520'   | 'a%2B'  | 'b%20'    ",
+    "malformed key and value | 'a+%GG=b+%20%GG'  | 'a+%GG' | 'b+%20%GG'"
+  })
+  void extractPercentEncodedBaggage(String baggageHeader, String key, String value) {
+    context =
+        propagator.extract(context, singletonMap(BAGGAGE_KEY, baggageHeader), stringValuesMap());
+
+    Baggage baggage = Baggage.fromContext(context);
+    assertNotNull(baggage);
+    assertEquals(singletonMap(key, value), baggage.asMap());
+  }
+
+  @TableTest({
     "scenario                    | baggageHeader                                                      ",
     "no equal sign in first pair | 'no-equal-sign,foo=gets-dropped-because-previous-pair-is-malformed'",
     "trailing equals only        | 'foo=gets-dropped-because-subsequent-pair-is-malformed,='          ",
@@ -152,7 +170,7 @@ class BaggagePropagatorTest extends DDJavaSpecification {
   void extractInvalidBaggageHeaders(String baggageHeader) {
     Map<String, String> headers = singletonMap(BAGGAGE_KEY, baggageHeader);
 
-    context = this.propagator.extract(context, headers, ContextVisitors.stringValuesMap());
+    context = this.propagator.extract(context, headers, stringValuesMap());
 
     assertNull(Baggage.fromContext(context));
   }
@@ -165,7 +183,7 @@ class BaggagePropagatorTest extends DDJavaSpecification {
   void testBaggageCache(String baggageHeader, String cachedString) {
     Map<String, String> headers = singletonMap(BAGGAGE_KEY, baggageHeader);
 
-    context = this.propagator.extract(context, headers, ContextVisitors.stringValuesMap());
+    context = this.propagator.extract(context, headers, stringValuesMap());
 
     Baggage baggage = Baggage.fromContext(context);
     assertNotNull(baggage);
@@ -183,7 +201,7 @@ class BaggagePropagatorTest extends DDJavaSpecification {
     propagator = new BaggagePropagator(true, true, 2, DEFAULT_TRACE_BAGGAGE_MAX_BYTES);
     Map<String, String> headers = singletonMap(BAGGAGE_KEY, baggageHeader);
 
-    context = this.propagator.extract(context, headers, ContextVisitors.stringValuesMap());
+    context = this.propagator.extract(context, headers, stringValuesMap());
 
     Baggage baggage = Baggage.fromContext(context);
     assertNotNull(baggage);
@@ -200,7 +218,7 @@ class BaggagePropagatorTest extends DDJavaSpecification {
     propagator = new BaggagePropagator(true, true, DEFAULT_TRACE_BAGGAGE_MAX_ITEMS, 20);
     Map<String, String> headers = singletonMap(BAGGAGE_KEY, baggageHeader);
 
-    context = this.propagator.extract(context, headers, ContextVisitors.stringValuesMap());
+    context = this.propagator.extract(context, headers, stringValuesMap());
 
     Baggage baggage = Baggage.fromContext(context);
     assertNotNull(baggage);
@@ -218,7 +236,7 @@ class BaggagePropagatorTest extends DDJavaSpecification {
     propagator = new BaggagePropagator(true, true, 2, DEFAULT_TRACE_BAGGAGE_MAX_BYTES);
     Map<String, String> headers = singletonMap(BAGGAGE_KEY, baggageHeader);
 
-    context = this.propagator.extract(context, headers, ContextVisitors.stringValuesMap());
+    context = this.propagator.extract(context, headers, stringValuesMap());
 
     // parsing stops once the item limit is exceeded
     Baggage baggage = Baggage.fromContext(context);
@@ -237,7 +255,7 @@ class BaggagePropagatorTest extends DDJavaSpecification {
     propagator = new BaggagePropagator(true, true, DEFAULT_TRACE_BAGGAGE_MAX_ITEMS, 20);
     Map<String, String> headers = singletonMap(BAGGAGE_KEY, baggageHeader);
 
-    context = this.propagator.extract(context, headers, ContextVisitors.stringValuesMap());
+    context = this.propagator.extract(context, headers, stringValuesMap());
 
     // parsing stops once the byte limit is exceeded
     Baggage baggage = Baggage.fromContext(context);
@@ -251,7 +269,7 @@ class BaggagePropagatorTest extends DDJavaSpecification {
     propagator = new BaggagePropagator(true, true, 0, DEFAULT_TRACE_BAGGAGE_MAX_BYTES);
     Map<String, String> headers = singletonMap(BAGGAGE_KEY, "key1=value1");
 
-    context = this.propagator.extract(context, headers, ContextVisitors.stringValuesMap());
+    context = this.propagator.extract(context, headers, stringValuesMap());
 
     assertNull(Baggage.fromContext(context));
   }
@@ -262,7 +280,7 @@ class BaggagePropagatorTest extends DDJavaSpecification {
     propagator = new BaggagePropagator(true, true, DEFAULT_TRACE_BAGGAGE_MAX_ITEMS, 0);
     Map<String, String> headers = singletonMap(BAGGAGE_KEY, "key1=value1");
 
-    context = this.propagator.extract(context, headers, ContextVisitors.stringValuesMap());
+    context = this.propagator.extract(context, headers, stringValuesMap());
 
     assertNull(Baggage.fromContext(context));
   }

@@ -1,11 +1,17 @@
 package datadog.trace.core.otlp.logs;
 
+import static datadog.trace.core.monitor.OtelExporterId.Signal.LOG;
 import static datadog.trace.util.AgentThreadFactory.AgentThread.OTLP_LOGS_EXPORTER;
 import static datadog.trace.util.AgentThreadFactory.newAgentThread;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.config.OtlpConfig;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.telemetry.OtlpTelemetry;
 import datadog.trace.common.writer.RemoteApi;
+import datadog.trace.core.monitor.ExportRecorder;
+import datadog.trace.core.monitor.HealthMetrics;
+import datadog.trace.core.monitor.OtelExporterId;
 import datadog.trace.core.otlp.common.OtlpGrpcSender;
 import datadog.trace.core.otlp.common.OtlpHttpSender;
 import datadog.trace.core.otlp.common.OtlpPayload;
@@ -22,6 +28,11 @@ public final class OtlpLogsService {
   private final int intervalMillis;
   private final OtlpLogsCollector collector;
   private final OtlpSender sender;
+
+  /** The identity of this service's sender; null when there is no sender. */
+  private final OtelExporterId exporter;
+
+  private volatile ExportRecorder exportRecorder = ExportRecorder.NO_OP;
 
   private volatile Thread exporterThread;
 
@@ -63,23 +74,56 @@ public final class OtlpLogsService {
         this.collector = null;
         this.sender = null;
     }
+    this.exporter = exporterId(config.getOtlpLogsProtocol(), sender);
   }
 
+  @VisibleForTesting
+  OtlpLogsService(
+      OtlpLogsCollector collector,
+      OtlpSender sender,
+      OtlpConfig.Protocol protocol,
+      int intervalMillis) {
+    this.intervalMillis = intervalMillis;
+    this.collector = collector;
+    this.sender = sender;
+    this.exporter = exporterId(protocol, sender);
+  }
+
+  private static OtelExporterId exporterId(OtlpConfig.Protocol protocol, OtlpSender sender) {
+    return sender == null ? null : OtelExporterId.otlp(LOG, protocol, sender.destination());
+  }
+
+  @VisibleForTesting
   OtlpSender getSender() {
     return sender;
   }
 
+  @VisibleForTesting
   OtlpLogsCollector getCollector() {
     return collector;
   }
 
-  public void start() {
+  @VisibleForTesting
+  OtelExporterId getExporter() {
+    return exporter;
+  }
+
+  /** Starts the exporter thread, reporting each export to {@code healthMetrics}. */
+  public void start(HealthMetrics healthMetrics) {
     if (sender == null) {
       return;
     }
 
+    recordExportsTo(healthMetrics);
+
     exporterThread = newAgentThread(OTLP_LOGS_EXPORTER, this::export);
     exporterThread.start();
+  }
+
+  /** Reports each export from now on to {@code healthMetrics}. */
+  @VisibleForTesting
+  void recordExportsTo(HealthMetrics healthMetrics) {
+    this.exportRecorder = ExportRecorder.create(healthMetrics, exporter);
   }
 
   public void flush() {
@@ -107,18 +151,36 @@ public final class OtlpLogsService {
 
   private void export() {
     while (Thread.currentThread() == exporterThread) {
-      try {
-        OtlpPayload payload = collector.waitForLogs(intervalMillis);
-        if (payload != OtlpPayload.EMPTY) {
-          int logRecordCount = collector.getLogRecordCount();
-          RemoteApi.Response response = sender.send(payload);
-          if (response.success()) {
-            OtlpTelemetry.getInstance().onLogRecordsSubmitted(logRecordCount);
-          }
+      exportBatch();
+    }
+  }
+
+  /** Collects and sends one batch of logs, waiting up to the export interval for them. */
+  @VisibleForTesting
+  void exportBatch() {
+    ExportRecorder.Export export = null;
+    try {
+      OtlpPayload payload = collector.waitForLogs(intervalMillis);
+      if (payload != OtlpPayload.EMPTY) {
+        int logRecordCount = payload.getItemCount();
+        export = exportRecorder.start(logRecordCount);
+        RemoteApi.Response response = sender.send(payload);
+        export.finish(response);
+        if (response.success()) {
+          OtlpTelemetry.getInstance().onLogRecordsSubmitted(logRecordCount);
         }
-      } catch (RuntimeException e) {
-        LOGGER.debug("Uncaught exception exporting logs", e);
       }
+    } catch (RuntimeException e) {
+      if (export != null) {
+        export.failure(e);
+      }
+      LOGGER.debug("Uncaught exception exporting logs", e);
+    } catch (Error e) {
+      // end the started export so inflight comes back down, then let the Error end the thread
+      if (export != null) {
+        export.failure(e);
+      }
+      throw e;
     }
   }
 }

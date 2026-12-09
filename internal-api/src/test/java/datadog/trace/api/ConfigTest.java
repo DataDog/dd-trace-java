@@ -48,6 +48,7 @@ import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_ENABL
 import static datadog.trace.api.config.GeneralConfig.API_KEY;
 import static datadog.trace.api.config.GeneralConfig.API_KEY_FILE;
 import static datadog.trace.api.config.GeneralConfig.CONFIGURATION_FILE;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.ENV;
 import static datadog.trace.api.config.GeneralConfig.GLOBAL_TAGS;
 import static datadog.trace.api.config.GeneralConfig.HEALTH_METRICS_ENABLED;
@@ -63,6 +64,7 @@ import static datadog.trace.api.config.GeneralConfig.SSI_INJECTION_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.SSI_INJECTION_FORCE;
 import static datadog.trace.api.config.GeneralConfig.TAGS;
 import static datadog.trace.api.config.GeneralConfig.TRACER_METRICS_IGNORED_RESOURCES;
+import static datadog.trace.api.config.GeneralConfig.TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.TRACE_OTEL_SEMANTICS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.VERSION;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_CHECK_PERIOD;
@@ -130,6 +132,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.DB_DBM_PROPAGA
 import static datadog.trace.api.config.TraceInstrumentationConfig.DB_METADATA_FETCHING_ON_CONNECT;
 import static datadog.trace.api.config.TraceInstrumentationConfig.DB_METADATA_FETCHING_ON_QUERY;
 import static datadog.trace.api.config.TraceInstrumentationConfig.HTTP_CLIENT_HOST_SPLIT_BY_DOMAIN;
+import static datadog.trace.api.config.TraceInstrumentationConfig.RDS_TAGS_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.RUNTIME_CONTEXT_FIELD_INJECTION;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ENABLED;
 import static datadog.trace.api.config.TracerConfig.AGENT_HOST;
@@ -153,6 +156,7 @@ import static datadog.trace.api.config.TracerConfig.SPAN_TAGS;
 import static datadog.trace.api.config.TracerConfig.SPLIT_BY_TAGS;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PORT;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_URL;
+import static datadog.trace.api.config.TracerConfig.TRACE_AWS_SERVICE_REPRESENTATION_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_BYTES;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_ITEMS;
 import static datadog.trace.api.config.TracerConfig.TRACE_CLOUD_REQUEST_PAYLOAD_TAGGING;
@@ -236,6 +240,14 @@ import org.tabletest.junit.TableTest;
 
 @ExtendWith(WithConfigExtension.class)
 class ConfigTest {
+  @Test
+  void awsServiceRepresentationDefaultsOnAndCanBeDisabled() {
+    Properties properties = new Properties();
+    assertTrue(Config.get(properties).isAwsServiceRepresentationEnabled());
+    properties.setProperty(TRACE_AWS_SERVICE_REPRESENTATION_ENABLED, "false");
+    assertFalse(Config.get(properties).isAwsServiceRepresentationEnabled());
+  }
+
   private static final String PREFIX = "dd.";
   private static final String DD_API_KEY_ENV = "DD_API_KEY";
   private static final String DD_SERVICE_NAME_ENV = "DD_SERVICE_NAME";
@@ -273,6 +285,8 @@ class ConfigTest {
   private static final String DD_LLMOBS_ENABLED_ENV = "DD_LLMOBS_ENABLED";
   private static final String DD_LLMOBS_ML_APP_ENV = "DD_LLMOBS_ML_APP";
   private static final String DD_LLMOBS_AGENTLESS_ENABLED_ENV = "DD_LLMOBS_AGENTLESS_ENABLED";
+  private static final String DD_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED_ENV =
+      "DD_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED";
   private static final String DD_TRACE_CLOUD_REQUEST_PAYLOAD_TAGGING_ENV =
       "DD_TRACE_CLOUD_REQUEST_PAYLOAD_TAGGING";
   private static final String DD_TRACE_CLOUD_RESPONSE_PAYLOAD_TAGGING_ENV =
@@ -1767,6 +1781,34 @@ class ConfigTest {
     Config config = newConfig();
 
     assertEquals(expectedPort, config.getAgentPort());
+  }
+
+  /** The Datadog Lambda wrapper sets the legacy {@code DD_REMOTE_CONFIG_ENABLED} to false. */
+  @TableTest({
+    "scenario                         | functionName  | enabled | legacyEnabled | expected",
+    "outside Lambda                   |               |         |               | true    ",
+    "outside Lambda, disabled         |               | 'false' |               | false   ",
+    "empty function name              | ''            |         |               | true    ",
+    "Lambda                           | 'my-function' |         |               | false   ",
+    "Lambda, enabled                  | 'my-function' | 'true'  |               | true    ",
+    "Lambda, enabled with legacy key  | 'my-function' |         | 'true'        | true    ",
+    "Lambda, disabled with legacy key | 'my-function' |         | 'false'       | false   ",
+    "Lambda, key wins over legacy key | 'my-function' | 'true'  | 'false'       | true    "
+  })
+  void remoteConfigIsOffByDefaultInAwsLambda(
+      String functionName, String enabled, String legacyEnabled, boolean expected)
+      throws Exception {
+    if (functionName != null) {
+      setEnv("AWS_LAMBDA_FUNCTION_NAME", functionName);
+    }
+    if (enabled != null) {
+      setEnv("DD_REMOTE_CONFIGURATION_ENABLED", enabled);
+    }
+    if (legacyEnabled != null) {
+      setEnv("DD_REMOTE_CONFIG_ENABLED", legacyEnabled);
+    }
+
+    assertEquals(expected, newConfig().isRemoteConfigEnabled());
   }
 
   // FIXME: this seems to be a repeated test
@@ -3378,6 +3420,23 @@ class ConfigTest {
   }
 
   @Test
+  void lambdaStripInjectedContextIsDisabledByDefault() throws Exception {
+    Config config = newConfig();
+
+    assertFalse(config.isLambdaStripInjectedContextEnabled());
+  }
+
+  @Test
+  void lambdaStripInjectedContextCanBeEnabled() throws Exception {
+    Properties properties = new Properties();
+    properties.setProperty(TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED, "true");
+
+    Config config = newConfig(withPropertiesOverride(properties));
+
+    assertTrue(config.isLambdaStripInjectedContextEnabled());
+  }
+
+  @Test
   void configInstantiationShouldNotFailIfLlmObsIsEnabledAgentlessDisabledViaSysPropAndMlAppIsSet()
       throws Exception {
     Properties properties = new Properties();
@@ -3971,6 +4030,27 @@ class ConfigTest {
   }
 
   @TableTest({
+    "scenario                                 | sys   | env   | expected",
+    "default is true                          |       |       | true    ",
+    "env true                                 |       | true  | true    ",
+    "env false                                |       | false | false   ",
+    "sys true                                 | true  |       | true    ",
+    "sys false                                | false |       | false   ",
+    "sys prop takes precedence over env false | true  | false | true    ",
+    "sys prop takes precedence over env true  | false | true  | false   "
+  })
+  void rdsTagsEnabledWithSysEnv(String sys, String env, boolean expected) throws Exception {
+    if (sys != null) {
+      System.setProperty(PREFIX + RDS_TAGS_ENABLED, sys);
+    }
+    if (env != null) {
+      setEnv("DD_TRACE_RDS_TAGS_ENABLED", env);
+    }
+
+    assertEquals(expected, newConfig().isRdsTagsEnabled());
+  }
+
+  @TableTest({
     "scenario | configured | expected",
     "not set  |            | false   ",
     "false    | false      | false   ",
@@ -4105,6 +4185,27 @@ class ConfigTest {
 
     assertEquals(expectedEnabled, config.isFeatureFlaggingProviderEnabled());
     assertEquals(expectedSource, config.getFeatureFlaggingConfigurationSource());
+  }
+
+  @TableTest({
+    "scenario                            | sys   | env   | expected",
+    "unset defaults to false             |       |       | false   ",
+    "environment true                    |       | true  | true    ",
+    "environment false                   |       | false | false   ",
+    "system property true                | true  |       | true    ",
+    "system property false               | false |       | false   ",
+    "system property wins over env false | true  | false | true    ",
+    "system property wins over env true  | false | true  | false   "
+  })
+  void dataJobsSparkSpanLinksFlag(String sys, String env, boolean expected) throws Exception {
+    if (sys != null) {
+      System.setProperty(PREFIX + DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, sys);
+    }
+    if (env != null) {
+      setEnv(DD_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED_ENV, env);
+    }
+
+    assertEquals(expected, newConfig().isDataJobsSparkSpanLinksEnabled());
   }
 
   /** Reads a private {@link Config} field that has no getter. */

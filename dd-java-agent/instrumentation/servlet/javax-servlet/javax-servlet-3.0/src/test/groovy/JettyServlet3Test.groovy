@@ -47,12 +47,18 @@ abstract class JettyServlet3Test extends AbstractServlet3Test<Server, ServletCon
       IS_LATEST = true
     } catch (ClassNotFoundException e) {
       IS_LATEST = false
+      // Jetty 8 reads the tick when its selector initializes. The 400 ms default delays async timeouts.
+      System.setProperty('org.eclipse.jetty.io.nio.IDLE_TICK', '25')
     }
+  }
+
+  static Server newJettyServer() {
+    return new Server(0) // select random open port
   }
 
   class JettyServer implements HttpServer {
     def port = 0
-    final server = new Server(0) // select random open port
+    final server = newJettyServer()
 
     JettyServer() {
       server.connectors.each {
