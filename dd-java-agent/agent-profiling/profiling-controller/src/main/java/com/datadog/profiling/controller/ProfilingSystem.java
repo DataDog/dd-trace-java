@@ -192,7 +192,7 @@ public final class ProfilingSystem {
       }
       if (toRun != null) {
         for (final Runnable callback : toRun) {
-          callback.run();
+          runCallback(callback);
         }
       }
     }
@@ -208,7 +208,19 @@ public final class ProfilingSystem {
           return;
         }
       }
-      callback.run();
+      runCallback(callback);
+    }
+
+    /**
+     * Isolates a failing callback, like {@code CompletableFuture} does: it must neither skip the
+     * other callbacks nor fail the thread that completes this, e.g. one stopping a recording.
+     */
+    private static void runCallback(final Runnable callback) {
+      try {
+        callback.run();
+      } catch (final Throwable t) {
+        log.debug("Profiling completion callback failed", t);
+      }
     }
 
     /** Wakes the waiters so that they check their {@code ends} again, see {@link #await}. */
