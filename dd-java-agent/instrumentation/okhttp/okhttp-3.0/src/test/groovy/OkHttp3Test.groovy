@@ -67,7 +67,8 @@ abstract class OkHttp3Test extends HttpClientTest {
     false
   }
 
-  // uses a synchronous call: an async OkHttp 3 call does not report the BlockingException (APPSEC-72004)
+  // uses a synchronous call on purpose to assert the BlockingException it throws; the async case,
+  // where the callback gets an IOException instead, is covered in OkHttp3AsyncTest (APPSEC-72004)
   def "test appsec client redirect blocking"() {
     given:
     final client = getClient()
