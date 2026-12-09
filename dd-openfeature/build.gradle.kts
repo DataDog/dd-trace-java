@@ -83,10 +83,14 @@ dependencies {
   api(libs.jackson.core)
 
   // Baked into the published jar (see toolboxJar below), so it never appears in the POM.
-  compileOnly(project(":components:toolbox"))
-  toolbox(project(":components:toolbox"))
-  testImplementation(project(":components:toolbox"))
-  "jmhImplementation"(project(":components:toolbox"))
+  // The toolbox's runtime modules; :components:function comes with collections, and the
+  // class-retention annotations stay compile-only, so they aren't shaded.
+  for (module in listOf(":components:collections", ":components:strings")) {
+    compileOnly(project(module))
+    toolbox(project(module))
+    testImplementation(project(module))
+    "jmhImplementation"(project(module))
+  }
 
   testImplementation(libs.bundles.junit5)
   testImplementation(libs.bundles.mockito)
