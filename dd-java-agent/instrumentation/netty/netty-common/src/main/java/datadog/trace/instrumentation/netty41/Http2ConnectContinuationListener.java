@@ -21,6 +21,7 @@ public final class Http2ConnectContinuationListener implements ChannelFutureList
     // netty.connect error span under this continuation.
   }
 
+  /** Releases a connect continuation when a native HTTP/2 pipeline does not consume it. */
   public static void cancel(final Channel channel) {
     if (channel == null || !channel.hasAttr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)) {
       return;

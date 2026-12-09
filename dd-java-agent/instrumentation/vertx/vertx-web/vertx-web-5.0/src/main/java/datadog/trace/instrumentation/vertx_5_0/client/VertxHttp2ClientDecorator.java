@@ -1,11 +1,13 @@
 package datadog.trace.instrumentation.vertx_5_0.client;
 
-import datadog.trace.bootstrap.instrumentation.api.URIUtils;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.HttpClientDecorator;
 import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpClientResponse;
+import io.vertx.core.http.HttpMethod;
 import java.net.URI;
+import java.net.URISyntaxException;
 
 public final class VertxHttp2ClientDecorator
     extends HttpClientDecorator<HttpClientRequest, HttpClientResponse> {
@@ -25,13 +27,30 @@ public final class VertxHttp2ClientDecorator
   }
 
   @Override
+  protected void doAfterStart(AgentSpan span) {
+    super.doAfterStart(span);
+    if (OTEL_SEMANTICS) {
+      span.setTag("network.protocol.version", "2");
+    }
+  }
+
+  @Override
   protected String method(HttpClientRequest request) {
     return request.getMethod().name();
   }
 
   @Override
   protected URI url(HttpClientRequest request) {
-    return URIUtils.safeParse(request.absoluteURI());
+    String url = request.absoluteURI();
+    if (request.getMethod() == HttpMethod.CONNECT) {
+      // Vert.x appends getURI() to absoluteURI(), but sends only :authority for CONNECT.
+      url = url.substring(0, url.length() - request.getURI().length());
+    }
+    try {
+      return new URI(url);
+    } catch (URISyntaxException ignored) {
+      return null;
+    }
   }
 
   @Override

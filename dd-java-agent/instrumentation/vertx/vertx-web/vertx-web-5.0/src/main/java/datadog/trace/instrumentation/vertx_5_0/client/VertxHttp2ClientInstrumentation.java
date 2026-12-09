@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.vertx_5_0.client;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
+import static datadog.trace.bootstrap.InstrumentationContext.get;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
@@ -13,11 +14,11 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.agent.tooling.muzzle.Reference;
 import datadog.trace.bootstrap.ContextStore;
-import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.instrumentation.vertx_5_0.server.VertxVersionMatcher;
 import io.vertx.core.Future;
 import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpClientResponse;
+import io.vertx.core.http.HttpConnection;
 import io.vertx.core.http.HttpVersion;
 import io.vertx.core.http.impl.HttpClientRequestBase;
 import java.util.Collections;
@@ -29,6 +30,8 @@ import net.bytebuddy.asm.Advice;
 public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tracing
     implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
   private static final String CLIENT = "io.vertx.core.http.impl.HttpClientImpl";
+  private static final String UNPOOLED_CONNECTION =
+      "io.vertx.core.http.impl.UnpooledHttpClientConnection";
   private static final String REQUEST = "io.vertx.core.http.impl.HttpClientRequestImpl";
   private static final String REQUEST_BASE = "io.vertx.core.http.impl.HttpClientRequestBase";
   private static final String RESPONSE = "io.vertx.core.http.impl.HttpClientResponseImpl";
@@ -39,7 +42,7 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
 
   @Override
   public String[] knownMatchingTypes() {
-    return new String[] {CLIENT, REQUEST, REQUEST_BASE, RESPONSE};
+    return new String[] {CLIENT, UNPOOLED_CONNECTION, REQUEST, REQUEST_BASE, RESPONSE};
   }
 
   @Override
@@ -48,12 +51,9 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".VertxHttp2ClientDecorator",
-      packageName + ".VertxHttp2ClientRequestState",
-      "datadog.trace.instrumentation.netty41.AttributeKeys"
-    };
+  public boolean isHelperClass(String name) {
+    return name.equals("datadog.trace.instrumentation.netty41.AttributeKeys")
+        || name.equals("datadog.trace.instrumentation.netty41.Http2ConnectContinuationListener");
   }
 
   @Override
@@ -65,27 +65,40 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
   public void methodAdvice(MethodTransformer transformer) {
     String advice = getClass().getName() + "$";
     transformer.applyAdvice(
-        isDeclaredBy(named(CLIENT))
+        isDeclaredBy(namedOneOf(CLIENT, UNPOOLED_CONNECTION))
             .and(named("request"))
             .and(takesArguments(1))
             .and(takesArgument(0, named("io.vertx.core.http.RequestOptions"))),
         advice + "AcquireRequest");
     transformer.applyAdvice(
+        isDeclaredBy(named(UNPOOLED_CONNECTION)).and(named("init")).and(takesArguments(0)),
+        advice + "UnpooledConnection");
+    transformer.applyAdvice(
         isDeclaredBy(named(REQUEST)).and(named("doWrite")).and(takesArguments(3)),
         advice + "WriteRequest");
     transformer.applyAdvice(
-        isDeclaredBy(named(REQUEST_BASE)).and(named("handleResponse")).and(takesArguments(1)),
-        advice + "ReceiveHeaders");
-    transformer.applyAdvice(
-        isDeclaredBy(named(REQUEST_BASE)).and(named("fail")).and(takesArguments(1)),
-        advice + "FailRequest");
-    transformer.applyAdvice(
-        isDeclaredBy(named(REQUEST))
-            .and(namedOneOf("handleException", "handleContinue", "handleEarlyHints")),
+        isDeclaredBy(named(REQUEST_BASE))
+            .and(named("fail"))
+            .and(takesArguments(1))
+            .or(
+                isDeclaredBy(named(REQUEST))
+                    .and(
+                        named("handleResponse")
+                            .and(takesArguments(3))
+                            .or(
+                                namedOneOf(
+                                    "handleException", "handleContinue", "handleEarlyHints")))),
         advice + "RequestCallback");
     transformer.applyAdvice(
         isDeclaredBy(named(RESPONSE))
-            .and(namedOneOf("handleChunk", "handleEnd", "handleTrailers", "handleException")),
+            .and(
+                namedOneOf(
+                    "handleChunk",
+                    "handleEnd",
+                    "handleTrailers",
+                    "handleException",
+                    "handleUnknownFrame",
+                    "handlePriorityChange")),
         advice + "ResponseCallback");
   }
 
@@ -104,9 +117,15 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
             VertxHttp2ClientRequestState.rememberParent(
                 result,
                 parent,
-                InstrumentationContext.get(
-                    HttpClientRequestBase.class, VertxHttp2ClientRequestState.class));
+                get(HttpClientRequestBase.class, VertxHttp2ClientRequestState.class));
       }
+    }
+  }
+
+  public static class UnpooledConnection {
+    @Advice.OnMethodExit(suppress = Throwable.class)
+    public static void exit(@Advice.FieldValue("actual") HttpConnection connection) {
+      VertxHttp2ClientRequestState.releaseConnectContinuation(connection, true);
     }
   }
 
@@ -117,8 +136,7 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
         return null;
       }
       ContextStore<HttpClientRequestBase, VertxHttp2ClientRequestState> store =
-          InstrumentationContext.get(
-              HttpClientRequestBase.class, VertxHttp2ClientRequestState.class);
+          get(HttpClientRequestBase.class, VertxHttp2ClientRequestState.class);
       VertxHttp2ClientRequestState state = VertxHttp2ClientRequestState.stateFor(store, request);
       return state.start(request) ? state : null;
     }
@@ -138,61 +156,15 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
     }
   }
 
-  public static class ReceiveHeaders {
+  public static class RequestCallback {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope enter(
         @Advice.This HttpClientRequestBase request,
-        @Advice.Argument(0) HttpClientResponse response) {
+        @Advice.Argument(value = 0, optional = true) Object event,
+        @Advice.Argument(value = 1, optional = true) HttpClientResponse response) {
       VertxHttp2ClientRequestState state =
-          InstrumentationContext.get(
-                  HttpClientRequestBase.class, VertxHttp2ClientRequestState.class)
-              .get(request);
-      if (state == null) {
-        return null;
-      }
-      state.finish(response, null);
-      return state.attachParent();
-    }
-
-    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
-    public static void exit(@Advice.Enter ContextScope scope) {
-      if (scope != null) {
-        scope.close();
-      }
-    }
-  }
-
-  public static class FailRequest {
-    @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static ContextScope enter(
-        @Advice.This HttpClientRequestBase request, @Advice.Argument(0) Throwable error) {
-      VertxHttp2ClientRequestState state =
-          InstrumentationContext.get(
-                  HttpClientRequestBase.class, VertxHttp2ClientRequestState.class)
-              .get(request);
-      if (state == null) {
-        return null;
-      }
-      state.handle(error);
-      return state.attachParent();
-    }
-
-    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
-    public static void exit(@Advice.Enter ContextScope scope) {
-      if (scope != null) {
-        scope.close();
-      }
-    }
-  }
-
-  public static class RequestCallback {
-    @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static ContextScope enter(@Advice.This HttpClientRequestBase request) {
-      VertxHttp2ClientRequestState state =
-          InstrumentationContext.get(
-                  HttpClientRequestBase.class, VertxHttp2ClientRequestState.class)
-              .get(request);
-      return state == null ? null : state.attachParent();
+          get(HttpClientRequestBase.class, VertxHttp2ClientRequestState.class).get(request);
+      return state == null ? null : state.dispatch(event, response);
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -205,12 +177,14 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
 
   public static class ResponseCallback {
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static ContextScope enter(@Advice.FieldValue("request") HttpClientRequestBase request) {
+    public static ContextScope enter(
+        @Advice.FieldValue("request") HttpClientRequestBase request,
+        @Advice.Origin("#m") String method) {
       VertxHttp2ClientRequestState state =
-          InstrumentationContext.get(
-                  HttpClientRequestBase.class, VertxHttp2ClientRequestState.class)
-              .get(request);
-      return state == null ? null : state.attachParent();
+          get(HttpClientRequestBase.class, VertxHttp2ClientRequestState.class).get(request);
+      return state == null
+          ? null
+          : state.attachParent("handleEnd".equals(method) || "handleException".equals(method));
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
