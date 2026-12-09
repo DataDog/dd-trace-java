@@ -65,7 +65,7 @@ escapes, and it's real.
 
   **flag-as-measure** ("may keep an object escape analysis would remove; verify with `-prof gc`,
   and with the shared profile polluted first by walking several other list classes before the trial,
-  as `BenchmarkUtils.warmUpHashDispatch` does for hashing") — SEV-2/3.
+  as `BenchmarkUtils.warmUpHashDispatch` does for hashing") — P3.
 - **J4 — GC pressure → *tail* latency** *(refines #1)*. Hot-path allocation → more GC → STW pauses
   → app **tail** latency, not just throughput (the tracer shares the app heap). ZGC has short
   pauses but isn't common — assume G1/Parallel. flag-as-measure ("may raise tail latency; verify

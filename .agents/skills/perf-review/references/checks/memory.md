@@ -46,7 +46,7 @@ container kill. Flag aggressively.
   input grows and churns it, and the GC has to clear its dead entries. Literals and a small closed
   set of names are fine; the JVM interns literals anyway.
   **flag-as-measure** for input-derived interning ("may add string-table and GC work that grows
-  with the input's cardinality; verify with a parse benchmark under `-prof gc`") — SEV-3, or SEV-2
+  with the input's cardinality; verify with a parse benchmark under `-prof gc`") — P3, or P2
   with measured CPU or GC cost on a request or payload path. Remedy: share strings per parse, with a
   canonicalizing table dropped when the parse returns, and turn `INTERN_FIELD_NAMES` off on the
   `JsonFactory`.
