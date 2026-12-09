@@ -1,5 +1,7 @@
 package datadog.trace.api.civisibility.execution;
 
+import javax.annotation.Nullable;
+
 /**
  * Extends {@link TestExecutionTracker} with decision methods that drive retry loops in test
  * framework instrumentations. Implementations are stateful: the return values of {@link
@@ -23,6 +25,16 @@ public interface TestExecutionPolicy extends TestExecutionTracker {
   /** Whether this policy may request another execution when {@link #applicable()} is true. */
   default boolean allowsRetries() {
     return true;
+  }
+
+  /**
+   * Returns the policy for a single execution when {@link #allowsRetries()} is {@code true} but the
+   * framework cannot construct a retry, or {@code null} to execute normally. Policies that do not
+   * allow retries execute once with themselves and do not need to override this.
+   */
+  @Nullable
+  default TestExecutionPolicy withoutRetries() {
+    return null;
   }
 
   /**

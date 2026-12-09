@@ -72,6 +72,11 @@ public class EarlyFlakeDetection implements TestExecutionPolicy {
   }
 
   @Override
+  public TestExecutionPolicy withoutRetries() {
+    return suppressFailures ? new Quarantine() : null;
+  }
+
+  @Override
   public boolean propagateFailure() {
     // used to bypass TestNG's RetryAnalyzer, which made the framework session status depend on
     // result order:

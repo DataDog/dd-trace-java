@@ -234,19 +234,25 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     platform << ["1.3.0", "1.4.0", "1.12.2"]
   }
 
-  def "an unsupported engine executes once and only quarantine suppresses its failure"() {
+  def "an unsupported engine executes once with #policy and quarantine #quarantined"() {
     given:
     def engine = new TestFailedCustomEngine()
     def id = new TestFQN(TestFailedCustomEngine.name, "failure")
     if (quarantined) {
       givenQuarantinedTests([id])
-    } else {
+    }
+    if (policy == "auto retry") {
       givenFlakyRetryEnabled(true)
       givenFlakyTests([id])
+    } else if (policy == "early flake detection") {
+      givenEarlyFlakinessDetectionEnabled(true)
+      givenKnownTests([])
+    } else if (policy == "attempt to fix") {
+      givenAttemptToFixTests([id])
     }
 
     when:
-    def listener = runTests([TestFailedCustomEngine], quarantined, engine)
+    def listener = runTests([TestFailedCustomEngine], status == TestExecutionResult.Status.ABORTED, engine)
 
     then:
     engine.executions == 1
@@ -254,12 +260,15 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     listener.testsByStatus[status].count { it.test } == 1
     def span = TEST_WRITER.toList().flatten().find { it.getTag("test.name") == "failure" }
     span.getTag("test.status") == TestStatus.fail
-    span.getTag("test.failure_suppressed") == (quarantined ? true : null)
+    span.getTag("test.failure_suppressed") == (status == TestExecutionResult.Status.ABORTED ? true : null)
 
     where:
-    quarantined | status
-    true        | TestExecutionResult.Status.ABORTED
-    false       | TestExecutionResult.Status.FAILED
+    policy                  | quarantined | status
+    "quarantine only"       | true        | TestExecutionResult.Status.ABORTED
+    "auto retry"            | true        | TestExecutionResult.Status.ABORTED
+    "auto retry"            | false       | TestExecutionResult.Status.FAILED
+    "early flake detection" | true        | TestExecutionResult.Status.ABORTED
+    "attempt to fix"        | true        | TestExecutionResult.Status.FAILED
   }
 
   def "test quarantined #testcaseName"() {

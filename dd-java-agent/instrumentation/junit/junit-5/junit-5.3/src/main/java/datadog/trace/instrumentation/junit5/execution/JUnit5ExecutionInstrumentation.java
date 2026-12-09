@@ -147,7 +147,8 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
       boolean allowsRetries = executionPolicy.allowsRetries();
       int retryAttemptIdx = 0;
       while (true) {
-        // Build the next retry before executing, so the policy only applies when it can retry.
+        // Build the next retry before executing, so a retry that cannot be built falls back to a
+        // one-shot policy instead of suppressing a failure that would never be retried.
         TestDescriptor retryDescriptor = null;
         HierarchicalTestExecutorService.TestTask retryTask = null;
         if (allowsRetries) {
@@ -161,12 +162,16 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
             retryTask = taskHandle.createRetryTask(retryDescriptor, parentContext);
           }
         }
-        // A one-shot quarantine can suppress the failure even when the engine cannot retry.
-        boolean applyPolicy = !allowsRetries || retryTask != null;
-        if (applyPolicy) {
-          TestEventsHandlerHolder.setExecutionTracker(currentDescriptor, executionPolicy);
+        // Only the first retry can fail to build: later attempts copy a retry copy with the same
+        // factory. Retries already in progress keep the original policy.
+        TestExecutionPolicy currentPolicy =
+            retryTask == null && retryAttemptIdx == 1
+                ? executionPolicy.withoutRetries()
+                : executionPolicy;
+        if (currentPolicy != null) {
+          TestEventsHandlerHolder.setExecutionTracker(currentDescriptor, currentPolicy);
         }
-        factory.setSuppressFailures(applyPolicy && executionPolicy.suppressFailures());
+        factory.setSuppressFailures(currentPolicy != null && currentPolicy.suppressFailures());
         CallDepthThreadLocalMap.incrementCallDepth(HierarchicalTestExecutorService.TestTask.class);
         try {
           currentTask.execute();
