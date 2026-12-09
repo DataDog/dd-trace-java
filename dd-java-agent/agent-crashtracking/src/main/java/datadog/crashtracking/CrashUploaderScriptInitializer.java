@@ -12,6 +12,7 @@ import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static java.util.Locale.ROOT;
 
 import datadog.environment.SystemProperties;
+import datadog.trace.api.crashtracking.CrashTrackingConfig;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.util.PidHelper;
 import datadog.trace.util.Strings;
@@ -31,12 +32,13 @@ public final class CrashUploaderScriptInitializer {
   private CrashUploaderScriptInitializer() {}
 
   @VisibleForTesting
-  static boolean initialize(String onErrorVal, String onErrorFile) {
-    return initialize(onErrorVal, onErrorFile, null);
+  static boolean initialize(CrashTrackingConfig config, String onErrorVal, String onErrorFile) {
+    return initialize(config, onErrorVal, onErrorFile, null);
   }
 
   @VisibleForTesting
-  static boolean initialize(String onErrorVal, String onErrorFile, String javacorePath) {
+  static boolean initialize(
+      CrashTrackingConfig config, String onErrorVal, String onErrorFile, String javacorePath) {
     if (onErrorVal == null || onErrorVal.isEmpty()) {
       LOG.debug(
           SEND_TELEMETRY, "'-XX:OnError' argument was not provided. Crash tracking is disabled.");
@@ -63,9 +65,9 @@ public final class CrashUploaderScriptInitializer {
     }
 
     if (javacorePath != null && !javacorePath.isEmpty()) {
-      writeConfigToPath(scriptFile, "agent", agentJar, "javacore_path", javacorePath);
+      writeConfigToPath(scriptFile, config, "agent", agentJar, "javacore_path", javacorePath);
     } else {
-      writeConfigToPath(scriptFile, "agent", agentJar, "hs_err", onErrorFile);
+      writeConfigToPath(scriptFile, config, "agent", agentJar, "hs_err", onErrorFile);
     }
     return true;
   }

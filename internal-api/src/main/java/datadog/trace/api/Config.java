@@ -315,13 +315,6 @@ import static datadog.trace.api.config.CiVisibilityConfig.TEST_OPTIMIZATION_MANI
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_OPTIMIZATION_PAYLOADS_IN_FILES;
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_OPTIMIZATION_RUNTIME_TAGS;
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_SESSION_NAME;
-import static datadog.trace.api.config.CrashTrackingConfig.CRASH_TRACKING_AGENTLESS;
-import static datadog.trace.api.config.CrashTrackingConfig.CRASH_TRACKING_AGENTLESS_DEFAULT;
-import static datadog.trace.api.config.CrashTrackingConfig.CRASH_TRACKING_ERRORS_INTAKE_ENABLED;
-import static datadog.trace.api.config.CrashTrackingConfig.CRASH_TRACKING_ERRORS_INTAKE_ENABLED_DEFAULT;
-import static datadog.trace.api.config.CrashTrackingConfig.CRASH_TRACKING_EXTENDED_INFO_ENABLED;
-import static datadog.trace.api.config.CrashTrackingConfig.CRASH_TRACKING_EXTENDED_INFO_ENABLED_DEFAULT;
-import static datadog.trace.api.config.CrashTrackingConfig.CRASH_TRACKING_TAGS;
 import static datadog.trace.api.config.CwsConfig.CWS_ENABLED;
 import static datadog.trace.api.config.CwsConfig.CWS_TLS_REFRESH;
 import static datadog.trace.api.config.DebuggerConfig.DEBUGGER_EXCEPTION_CAPTURE_INTERMEDIATE_SPANS_ENABLED;
@@ -731,6 +724,7 @@ import static datadog.trace.api.config.TracerConfig.TRACE_X_DATADOG_TAGS_MAX_LEN
 import static datadog.trace.api.config.TracerConfig.WRITER_BAGGAGE_INJECT;
 import static datadog.trace.api.config.TracerConfig.WRITER_LINKS_INJECT;
 import static datadog.trace.api.config.TracerConfig.WRITER_TYPE;
+import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING_CONFIG_DESC;
 import static datadog.trace.api.ddagent.AgentConnectionConfig.AGENT_CONNECTION_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static datadog.trace.api.intake.IntakeConfig.INTAKE_CONFIG_DESC;
@@ -760,6 +754,7 @@ import datadog.trace.api.config.GeneralConfig;
 import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.api.config.ProfilingConfig;
 import datadog.trace.api.config.TracerConfig;
+import datadog.trace.api.crashtracking.CrashTrackingConfig;
 import datadog.trace.api.ddagent.AgentConnectionConfig;
 import datadog.trace.api.env.CapturedEnvironment;
 import datadog.trace.api.iast.IastContext;
@@ -1121,10 +1116,7 @@ public class Config {
   private final boolean profilingUploadSummaryOn413Enabled;
   private final boolean profilingRecordExceptionMessage;
 
-  private final boolean crashTrackingAgentless;
-  private final Map<String, String> crashTrackingTags;
-  private final boolean crashTrackingErrorsIntakeEnabled;
-  private final boolean crashTrackingExtendedInfoEnabled;
+  private final CrashTrackingConfig crashTracking;
 
   private final boolean clientIpEnabled;
 
@@ -2526,15 +2518,7 @@ public class Config {
         configProvider.getBoolean(
             PROFILING_UPLOAD_SUMMARY_ON_413, PROFILING_UPLOAD_SUMMARY_ON_413_DEFAULT);
 
-    crashTrackingAgentless =
-        configProvider.getBoolean(CRASH_TRACKING_AGENTLESS, CRASH_TRACKING_AGENTLESS_DEFAULT);
-    crashTrackingTags = configProvider.getMergedMap(CRASH_TRACKING_TAGS);
-    crashTrackingErrorsIntakeEnabled =
-        configProvider.getBoolean(
-            CRASH_TRACKING_ERRORS_INTAKE_ENABLED, CRASH_TRACKING_ERRORS_INTAKE_ENABLED_DEFAULT);
-    crashTrackingExtendedInfoEnabled =
-        configProvider.getBoolean(
-            CRASH_TRACKING_EXTENDED_INFO_ENABLED, CRASH_TRACKING_EXTENDED_INFO_ENABLED_DEFAULT);
+    this.crashTracking = source.load(CRASH_TRACKING_CONFIG_DESC);
 
     float telemetryInterval =
         configProvider.getFloat(TELEMETRY_HEARTBEAT_INTERVAL, DEFAULT_TELEMETRY_HEARTBEAT_INTERVAL);
@@ -4541,18 +4525,6 @@ public class Config {
     return result;
   }
 
-  public boolean isCrashTrackingAgentless() {
-    return crashTrackingAgentless;
-  }
-
-  public boolean isCrashTrackingErrorsIntakeEnabled() {
-    return crashTrackingErrorsIntakeEnabled;
-  }
-
-  public boolean isCrashTrackingExtendedInfoEnabled() {
-    return crashTrackingExtendedInfoEnabled;
-  }
-
   public boolean isTelemetryEnabled() {
     return instrumenterConfig.isTelemetryEnabled();
   }
@@ -5847,6 +5819,7 @@ public class Config {
   }
 
   public Map<String, String> getMergedCrashTrackingTags() {
+    final Map<String, String> crashTrackingTags = this.crashTracking.tags();
     final Map<String, String> runtimeTags = getRuntimeTags();
     final String host = getHostName();
     final Map<String, String> result =
@@ -6082,7 +6055,7 @@ public class Config {
   }
 
   public String getFinalCrashTrackingTelemetryUrl() {
-    if (crashTrackingAgentless) {
+    if (this.crashTracking.agentless()) {
       // when agentless crashTracking is turned on we send directly to our intake
       return getDefaultTelemetryUrl();
     } else {
@@ -6096,7 +6069,7 @@ public class Config {
   }
 
   public String getFinalCrashTrackingErrorTrackingUrl() {
-    if (crashTrackingAgentless) {
+    if (this.crashTracking.agentless()) {
       // when agentless crashTracking is turned on we send directly to our intake
       return "https://error-tracking-intake." + getSite() + "/api/v2/errorsintake";
     } else {
@@ -7222,14 +7195,6 @@ public class Config {
         + profilingExcludeAgentThreads
         + ", otelThreadContextEnabled="
         + otelThreadContextEnabled
-        + ", crashTrackingTags="
-        + crashTrackingTags
-        + ", crashTrackingAgentless="
-        + crashTrackingAgentless
-        + ", crashTrackingErrorsIntakeEnabled="
-        + crashTrackingErrorsIntakeEnabled
-        + ", crashTrackingExtendedInfoEnabled="
-        + crashTrackingExtendedInfoEnabled
         + ", remoteConfigEnabled="
         + remoteConfigEnabled
         + ", remoteConfigUrl="
