@@ -224,7 +224,52 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
         log.info("Finishing application trace from tracer shutdown");
         finishApplication(System.currentTimeMillis(), null, 0, null);
       }
+      if (isRunningOnDatabricks) {
+        experimentalShutdownPause();
+      }
     });
+  }
+
+  /** Number of task runs closed by {@link #finishApplication}; read by the shutdown pause. */
+  private volatile int taskRunsClosedAtFinish;
+
+  /**
+   * EXPERIMENT ONLY, DO NOT MERGE: holds the tracer shutdown hook for 30 s after the task-run roots
+   * were closed and flushed, to measure how long Databricks keeps the driver and its trace-agent
+   * alive. Every 5 s it logs and sends a heartbeat span.
+   */
+  private void experimentalShutdownPause() {
+    String clusterId = sparkConf.get("spark.databricks.clusterUsageTags.clusterId", null);
+    long startMs = System.currentTimeMillis();
+    for (int elapsedS = 0; elapsedS <= 30; elapsedS += 5) {
+      if (elapsedS > 0) {
+        long sleepMs = startMs + elapsedS * 1000L - System.currentTimeMillis();
+        if (sleepMs > 0) {
+          try {
+            Thread.sleep(sleepMs);
+          } catch (InterruptedException e) {
+            log.info("shutdown pause interrupted at +{}s", elapsedS);
+            Thread.currentThread().interrupt();
+            return;
+          }
+        }
+      }
+      log.info(
+          "shutdown pause +{}s (task runs closed at shutdown: {})",
+          elapsedS,
+          taskRunsClosedAtFinish);
+      AgentSpan heartbeat = buildSparkSpan("spark.shutdown_pause_heartbeat", null).start();
+      setDataJobsSamplingPriority(heartbeat);
+      heartbeat.setTag("pause_elapsed_s", elapsedS);
+      heartbeat.setTag("pause_start_ms", startMs);
+      heartbeat.setTag("pause_task_runs_closed", taskRunsClosedAtFinish);
+      if (clusterId != null) {
+        heartbeat.setTag("pause_cluster_id", clusterId);
+      }
+      heartbeat.finish();
+      tracer.flush();
+    }
+    log.info("shutdown pause done");
   }
 
   public void setupOpenLineage(DDTraceId traceId) {
@@ -465,6 +510,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     applicationEnded = true;
 
     if (databricksTaskRunsEnabled && !databricksTaskRuns.isEmpty()) {
+      taskRunsClosedAtFinish = databricksTaskRuns.size();
       for (DatabricksTaskRun run : new ArrayList<>(databricksTaskRuns.values())) {
         closeRun(run, "shutdown");
       }
