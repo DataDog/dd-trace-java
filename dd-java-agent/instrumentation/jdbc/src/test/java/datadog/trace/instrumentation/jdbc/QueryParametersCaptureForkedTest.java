@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.jdbc;
 
+import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace;
 import static datadog.trace.api.config.TraceInstrumentationConfig.JDBC_CAPTURE_QUERY_PARAMETERS;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -99,6 +100,49 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
             "db.query.parameter.1", "SHIPPED",
             "_dd.dbm.query.parameter_type.1", "VARCHAR"),
         parameterTags(preparedStatementSpans(1).get(0)));
+  }
+
+  /** A statement run while another one runs, here by a database function, has no span. */
+  @Test
+  void nestedExecutionsLeaveTheValuesOfTheOuterOne() throws SQLException {
+    try (Statement statement = h2.createStatement()) {
+      statement.execute(
+          "CREATE ALIAS IF NOT EXISTS NESTED_QUERY FOR \""
+              + NestedQueryFunction.class.getName()
+              + ".run\"");
+    }
+    writer.clear();
+    try (PreparedStatement statement = h2.prepareStatement("SELECT ?, NESTED_QUERY()")) {
+      statement.setLong(1, 1L);
+      try (ResultSet resultSet = statement.executeQuery()) {
+        resultSet.next();
+        assertEquals(2L, resultSet.getLong(2));
+      }
+    }
+
+    // the values of the nested statement are not put on the span of the outer one
+    assertEquals(
+        tags("db.query.parameter.0", "1", "_dd.dbm.query.parameter_type.0", "BIGINT"),
+        parameterTags(preparedStatementSpans(1).get(0)));
+  }
+
+  @Test
+  void untracedExecutionsLeaveTheActiveSpanAlone() throws Exception {
+    // a statement the instrumentation knows, but not prepared by a connection: it gets no span.
+    // A Groovy test class, which the Java test sources are compiled without
+    PreparedStatement statement =
+        (PreparedStatement)
+            Class.forName("test.TestPreparedStatement")
+                .getConstructor(Connection.class, String.class)
+                .newInstance(h2, "SELECT ?");
+    statement.setLong(1, 1L);
+
+    runUnderTrace("parent", statement::executeQuery);
+
+    blockUntilTracesMatch(traces -> !traces.isEmpty());
+    List<DDSpan> trace = writer.get(0);
+    assertEquals(1, trace.size(), trace::toString);
+    assertEquals(new TreeMap<>(), parameterTags(trace.get(0)));
   }
 
   /** A rejected value isn't recorded, and doesn't stop the capture of the next ones. */

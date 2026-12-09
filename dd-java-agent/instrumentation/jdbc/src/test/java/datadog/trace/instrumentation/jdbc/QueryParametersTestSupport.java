@@ -3,13 +3,13 @@ package datadog.trace.instrumentation.jdbc;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.bootstrap.ContextStores;
 import datadog.trace.core.DDSpan;
 import java.lang.reflect.Field;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -58,12 +58,18 @@ abstract class QueryParametersTestSupport extends AbstractInstrumentationTest {
         .collect(Collectors.toList());
   }
 
-  /** The context store fields the agent added to the class itself. */
-  static List<String> injectedContextFields(Class<?> type) {
-    return Arrays.stream(type.getDeclaredFields())
-        .map(Field::getName)
-        .filter(name -> name.startsWith("__datadogContext$"))
-        .collect(Collectors.toList());
+  /** Whether the agent added the field of the given context store to the class or a superclass. */
+  static boolean hasContextField(Class<?> type, String keyClassName, Class<?> contextClass) {
+    String name =
+        "__datadogContext$" + ContextStores.getContextStoreId(keyClassName, contextClass.getName());
+    for (; type != null; type = type.getSuperclass()) {
+      for (Field field : type.getDeclaredFields()) {
+        if (field.getName().equals(name)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** The number of context store fields of the statement that hold a {@link QueryParameters}. */

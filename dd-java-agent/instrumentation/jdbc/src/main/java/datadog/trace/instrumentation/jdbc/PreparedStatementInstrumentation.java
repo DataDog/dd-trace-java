@@ -11,7 +11,7 @@ public final class PreparedStatementInstrumentation extends AbstractPreparedStat
         Instrumenter.ForConfiguredType,
         Instrumenter.HasMethodAdvice {
 
-  private static final String[] CONCRETE_TYPES = {
+  static final String[] CONCRETE_TYPES = {
     // redshift
     "com.amazon.redshift.jdbc.RedshiftPreparedStatement",
     "com.amazon.redshift.jdbc.RedshiftCallableStatement",

@@ -10,17 +10,17 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Helpers are inferred at build time from the advice the module installs, with the build's
- * configuration, where the capture is off. The capture classes must still be injected, or every
- * prepared statement loses its span when the capture is on in an application class loader.
+ * Helpers are inferred at build time from the advice the modules install, with the build's
+ * configuration, where the capture is off. The capture classes must still be injected, or the
+ * capture fails when it is on in an application class loader.
  */
 class QueryParametersHelpersTest {
 
   static Stream<InstrumenterModule> captureInstrumentations() {
     return Stream.of(
-        new PreparedStatementInstrumentation(),
-        new DB2PreparedStatementInstrumentation(),
-        new StatementInstrumentation());
+        new PreparedStatementQueryParametersInstrumentation(),
+        new DB2PreparedStatementQueryParametersInstrumentation(),
+        new StatementQueryParametersInstrumentation());
   }
 
   @ParameterizedTest
