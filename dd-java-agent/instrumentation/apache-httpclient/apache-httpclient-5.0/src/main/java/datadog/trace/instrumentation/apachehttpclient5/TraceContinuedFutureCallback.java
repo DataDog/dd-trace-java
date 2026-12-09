@@ -19,6 +19,12 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
   private final HttpContext context;
   private final FutureCallback<T> delegate;
 
+  /**
+   * The response head as the server sent it, recorded when the exchange's consumer receives it;
+   * null until then, or if the consumer isn't instrumented.
+   */
+  private volatile HttpResponse receivedResponse;
+
   public TraceContinuedFutureCallback(
       final ContextContinuation parentContinuation,
       final AgentSpan clientSpan,
@@ -77,6 +83,18 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
     }
   }
 
+  /**
+   * Records the response head the exchange's consumer received. A consumer may build its result
+   * from it, even replace it (a custom consumer returning a synthesized response), so the span
+   * prefers this head: it is the server's own answer to this exchange.
+   */
+  // public: called from advice inlined into the library's consumer classes, in other packages
+  public void onResponseReceived(final HttpResponse response) {
+    if (receivedResponse == null) {
+      receivedResponse = response;
+    }
+  }
+
   private void completeDelegate(final T result) {
     if (delegate != null) {
       delegate.completed(result);
@@ -97,19 +115,26 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
 
   @Nullable
   private HttpResponse extractHttpResponse(@Nullable Object futureResult) {
-    return extractHttpResponse(futureResult, context);
+    return extractHttpResponse(receivedResponse, futureResult, context);
   }
 
   /**
-   * Returns the response of this exchange, preferring the one carried by the future result.
+   * Returns the response of this exchange: the head its consumer received, then the one carried by
+   * the future result, then the context's.
    *
    * <p>The context is supplied by the application and may be shared across concurrent requests, in
    * which case its response attribute can belong to another in-flight exchange. It is only used
-   * when the result does not carry a response.
+   * when neither of the others is available, such as a request cancelled or failed before any
+   * response arrived.
    */
   @Nullable
   static HttpResponse extractHttpResponse(
-      @Nullable Object futureResult, @Nullable HttpContext context) {
+      @Nullable HttpResponse receivedResponse,
+      @Nullable Object futureResult,
+      @Nullable HttpContext context) {
+    if (receivedResponse != null) {
+      return receivedResponse;
+    }
     if (futureResult instanceof HttpResponse) {
       return (HttpResponse) futureResult;
     }
