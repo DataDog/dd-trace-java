@@ -18,6 +18,29 @@ import org.tabletest.junit.TableTest;
 
 class StringsTest {
 
+  @TableTest({
+    "scenario            | encoded                 | expected     ",
+    "empty               | ''                      | ''           ",
+    "plain               | 'plain-value'           | 'plain-value'",
+    "literal plus        | 'a+b'                   | 'a+b'        ",
+    "plus with escape    | 'a+b%20c'               | 'a+b c'      ",
+    "encoded plus        | 'a%2Bb%2bc'             | 'a+b+c'      ",
+    "spaces              | '%20a%20b%20'           | ' a b '      ",
+    "encoded delimiters  | '%2C%3B%3D'             | ',;='        ",
+    "encoded percent     | '100%25'                | '100%'       ",
+    "decode once         | '%2520%252B'            | '%20%2B'     ",
+    "UTF-8               | 'caf%C3%A9%F0%9F%98%80' | 'café😀'     ",
+    "unescaped Unicode   | 'café+%20'              | 'café+ '     ",
+    "incomplete escape   | 'value%'                | 'value%'     ",
+    "short escape        | 'value%2'               | 'value%2'    ",
+    "invalid hex         | 'value%GG'              | 'value%GG'   ",
+    "no partial decoding | 'a+b%20%GG'             | 'a+b%20%GG'  ",
+    "invalid UTF-8       | '%FF'                   | '�'          "
+  })
+  void percentDecode(String encoded, String expected) {
+    assertEquals(expected, Strings.percentDecode(encoded));
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"de-DE", "tr-TR"})
   @ResourceLock(Resources.LOCALE)
