@@ -31,7 +31,7 @@ public class ServerHandleInstrumentation extends InstrumenterModule.Tracing
       packageName + ".ExtractAdapter",
       packageName + ".ExtractAdapter$Request",
       packageName + ".ExtractAdapter$Response",
-      packageName + ".JettyDecorator",
+      packageName + ".JettySharedDecorator",
       "datadog.trace.instrumentation.jetty9.RequestURIDataAdapter",
       "datadog.trace.instrumentation.jetty.JettyBlockResponseFunction",
       "datadog.trace.instrumentation.jetty.JettyBlockingHelper",

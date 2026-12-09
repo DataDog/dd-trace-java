@@ -246,7 +246,7 @@ public final class ContinuableScopeManager {
     }
   }
 
-  public ContextScope activateNext(final AgentSpan span) {
+  public ContextScope activateNext(final Context context) {
     ScopeStack scopeStack = scopeStack();
 
     final int currentDepth = scopeStack.depth();
@@ -256,14 +256,14 @@ public final class ContinuableScopeManager {
       return INVALID_SCOPE;
     }
 
-    assert span != null;
+    assert AgentSpan.fromContext(context) != null;
 
     final ContinuableScope top = scopeStack.top;
 
     boolean asyncPropagation = top != null ? top.isAsyncPropagating() : DEFAULT_ASYNC_PROPAGATING;
 
     final ContinuableScope scope =
-        new ContinuableScope(this, span, ITERATION, asyncPropagation, createScopeState(span));
+        new ContinuableScope(this, context, ITERATION, asyncPropagation, createScopeState(context));
 
     if (iterationKeepAlive > 0 && currentDepth == 0) {
       // no surrounding scope to aid cleanup, so use background task instead
