@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.scala.concurrent;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresMethod;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.methodNamed;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.notExcludedByName;
@@ -41,7 +42,7 @@ public final class ScalaForkJoinTaskInstrumentation
     // this type is constructed on entry to the JFP, and can be used to track
     // the lifecycle of tasks
     return notExcludedByName(FORK_JOIN_TASK)
-        .and(declaresMethod(namedOneOf("exec", "fork", "cancel")))
+        .and(declaresMethod(methodNamed("exec", "fork", "cancel")))
         .and(extendsClass(named(hierarchyMarkerType())));
   }
 

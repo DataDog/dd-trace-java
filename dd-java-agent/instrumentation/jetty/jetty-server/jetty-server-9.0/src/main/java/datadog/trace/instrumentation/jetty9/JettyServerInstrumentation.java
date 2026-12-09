@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.jetty9;
 
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresMethod;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.method;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
@@ -100,7 +101,7 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
                         // In 9.0.3 the handle logic was extracted out to "handle"
                         // but we still want to instrument run in case handle is missing
                         // (without the risk of double instrumenting).
-                        named("run").and(isDeclaredBy(not(declaresMethod(named("handle"))))))),
+                        named("run").and(isDeclaredBy(not(declaresMethod(method("handle"))))))),
         JettyServerInstrumentation.class.getName() + "$ContextTrackingAdvice",
         JettyServerInstrumentation.class.getName() + "$HandleAdvice");
     transformer.applyAdvice(
