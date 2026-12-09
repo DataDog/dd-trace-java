@@ -23,8 +23,8 @@ final class ApmProfilingPayload {
     if (json != null && !json.isEmpty() && !"null".equals(json)) {
       try {
         return JsonMapper.fromJsonToMap(json);
-      } catch (IOException e) {
-        // invalid JSON. Any other exception is a bug, left to the poller to report
+      } catch (IOException | IllegalStateException e) {
+        // invalid JSON or structure. Any other exception is a bug, left to the poller to report
         log.debug("Ignoring an unreadable APM_PROFILING config: {}", e.toString());
       }
     }

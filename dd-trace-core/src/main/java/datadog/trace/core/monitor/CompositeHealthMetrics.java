@@ -258,6 +258,27 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   }
 
   @Override
+  public void onProcessorQueueStart(final int queueCapacity) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onProcessorQueueStart(queueCapacity);
+    }
+  }
+
+  @Override
+  public void onProcessorQueueStop() {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onProcessorQueueStop();
+    }
+  }
+
+  @Override
+  public void onProcessorSpans(final int spanCount, final ProcessorDropReason dropReason) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onProcessorSpans(spanCount, dropReason);
+    }
+  }
+
+  @Override
   public void onLongRunningUpdate(final int dropped, final int write, final int expired) {
     for (HealthMetrics delegate : delegates) {
       delegate.onLongRunningUpdate(dropped, write, expired);

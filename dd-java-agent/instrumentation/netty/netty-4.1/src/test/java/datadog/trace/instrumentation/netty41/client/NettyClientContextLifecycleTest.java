@@ -6,6 +6,7 @@ import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_PARENT_
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY;
+import static datadog.trace.instrumentation.netty41.AttributeKeys.REQUEST_HANDOFF_ATTRIBUTE_KEY;
 import static io.netty.buffer.Unpooled.EMPTY_BUFFER;
 import static io.netty.handler.codec.http.HttpResponseStatus.OK;
 import static io.netty.handler.codec.http.HttpResponseStatus.SWITCHING_PROTOCOLS;
@@ -26,6 +27,7 @@ import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Baggage;
+import datadog.trace.instrumentation.netty41.NettyChannelPipelineInstrumentation.ConnectAdvice;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -37,6 +39,7 @@ import io.netty.handler.codec.http.DefaultHttpHeaders;
 import io.netty.handler.codec.http.DefaultHttpResponse;
 import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpMethod;
+import io.netty.handler.codec.http.HttpResponse;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.LastHttpContent;
 import io.netty.handler.codec.http.websocketx.TextWebSocketFrame;
@@ -53,16 +56,24 @@ import org.tabletest.junit.TableTest;
 
 class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
 
-  @Test
-  void callerContextTakesPrecedenceOverConnectionCreationContext() {
+  @TableTest({
+    "scenario                     | staleHandoff",
+    "fresh connection context     | false       ",
+    "stale request handoff marker | true        "
+  })
+  void callerContextTakesPrecedenceOverConnectionCreationContext(boolean staleHandoff) {
     ContextKey<String> requestKey = ContextKey.named("netty-test-request");
     AgentSpan poolParent = startSpan("test", "pool-parent");
     AgentSpan requestParent = startSpan("test", "request-parent");
     EmbeddedChannel channel = new EmbeddedChannel(new HttpClientTracingHandler());
-    channel
-        .attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)
-        .set(Context.root().with(poolParent).with(requestKey, "pool").capture());
     try {
+      if (staleHandoff) {
+        channel.attr(REQUEST_HANDOFF_ATTRIBUTE_KEY).set(Boolean.TRUE);
+      }
+      try (ContextScope ignored =
+          Context.root().with(poolParent).with(requestKey, "pool").attach()) {
+        ConnectAdvice.addParentSpan(channel.pipeline());
+      }
       try (ContextScope ignored =
           Context.root().with(requestParent).with(requestKey, "request").attach()) {
         writeRequest(channel);
@@ -541,6 +552,60 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     } finally {
       channel.finishAndReleaseAll();
       parent.finish();
+    }
+  }
+
+  @Test
+  void nestedInformationalCallbacksRestoreTheOuterCallbackGuard() {
+    AgentSpan outerParent = startSpan("test", "outer-parent");
+    AgentSpan innerParent = startSpan("test", "inner-parent");
+    AtomicReference<AgentSpan> forwarded = new AtomicReference<>();
+    AtomicReference<AgentSpan> afterDelivery = new AtomicReference<>();
+    EmbeddedChannel inner = new EmbeddedChannel(new HttpClientTracingHandler());
+    EmbeddedChannel outer =
+        new EmbeddedChannel(
+            new HttpClientTracingHandler(),
+            new ChannelInboundHandlerAdapter() {
+              @Override
+              public void channelRead(ChannelHandlerContext ctx, Object msg) {
+                if (((HttpResponse) msg).status().code() < 200) {
+                  deliver(
+                      inner, new DefaultFullHttpResponse(HTTP_1_1, HttpResponseStatus.CONTINUE));
+                }
+                ctx.fireChannelRead(msg);
+              }
+            },
+            new ChannelInboundHandlerAdapter() {
+              @Override
+              public void channelRead(ChannelHandlerContext ctx, Object msg) {
+                forwarded.set(AgentSpan.current());
+                ctx.fireChannelRead(msg);
+              }
+
+              @Override
+              public void userEventTriggered(ChannelHandlerContext ctx, Object event) {
+                afterDelivery.set(AgentSpan.current());
+              }
+            });
+    try {
+      try (ContextScope ignored = innerParent.attach()) {
+        writeRequest(inner);
+      }
+      try (ContextScope ignored = outerParent.attach()) {
+        writeRequest(outer);
+      }
+      AgentSpan client = AgentSpan.fromContext(outer.attr(CONTEXT_ATTRIBUTE_KEY).get());
+      deliver(outer, new DefaultFullHttpResponse(HTTP_1_1, HttpResponseStatus.CONTINUE));
+      assertSame(outerParent, forwarded.get());
+      outer.pipeline().fireUserEventTriggered(new Object());
+      assertSame(client, afterDelivery.get());
+      completeResponse(inner);
+      completeResponse(outer);
+    } finally {
+      outer.finishAndReleaseAll();
+      inner.finishAndReleaseAll();
+      outerParent.finish();
+      innerParent.finish();
     }
   }
 

@@ -2,6 +2,8 @@ package datadog.trace.core.datastreams;
 
 import static datadog.trace.api.datastreams.DataStreamsContext.fromTags;
 import static datadog.trace.api.datastreams.PathwayContext.PROPAGATION_KEY_BASE64;
+import static java.util.Collections.singletonMap;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -11,11 +13,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import datadog.context.Context;
+import datadog.context.ContextKey;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.api.time.ControllableTimeSource;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Baggage;
 import datadog.trace.bootstrap.instrumentation.api.TagContext;
 import datadog.trace.core.DDCoreJavaSpecification;
 import java.util.HashMap;
@@ -24,6 +28,8 @@ import java.util.function.BiConsumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class DataStreamsPropagatorTest extends DDCoreJavaSpecification {
   private final ControllableTimeSource timeSource = new ControllableTimeSource();
@@ -85,6 +91,30 @@ class DataStreamsPropagatorTest extends DDCoreJavaSpecification {
     AgentSpan extractedSpan = AgentSpan.fromContext(extracted);
     assertNotNull(extractedSpan);
     assertTrue(extractedSpan.spanContext().getPathwayContext().isStarted());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void extractPreservesBaggageAndOtherContextValues(boolean withSpan) throws Exception {
+    dataStreamsEnabled = true;
+    DefaultPathwayContext produced = new DefaultPathwayContext(timeSource, null);
+    produced.setCheckpoint(fromTags(outboundKafkaTags()), point -> {});
+    Map<String, String> carrier = singletonMap(PROPAGATION_KEY_BASE64, produced.encode());
+    Baggage baggage = Baggage.create(singletonMap("user.id", "alice"));
+    ContextKey<String> requestKey = ContextKey.named("request.value");
+    AgentSpan existingSpan = withSpan ? AgentSpan.fromSpanContext(new TagContext()) : null;
+    Context context = Context.root().with(baggage).with(requestKey, "request").with(existingSpan);
+
+    Context extracted = propagator.extract(context, carrier, DataStreamsPropagatorTest::forEachKey);
+
+    assertSame(baggage, Baggage.fromContext(extracted));
+    assertEquals("request", extracted.get(requestKey));
+    AgentSpan extractedSpan = AgentSpan.fromContext(extracted);
+    assertNotNull(extractedSpan);
+    if (withSpan) {
+      assertSame(existingSpan, extractedSpan);
+    }
+    assertEquals(produced.getHash(), extractedSpan.spanContext().getPathwayContext().getHash());
   }
 
   private static Context kafkaProduceContext(DefaultPathwayContext pathwayContext) {

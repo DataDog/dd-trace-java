@@ -3,6 +3,7 @@ package com.datadog.debugger.probe;
 import static com.datadog.debugger.probe.LogProbe.Capture.toLimits;
 import static com.datadog.debugger.probe.LogProbe.CoordinatedSamplingState.Status.DROP;
 import static com.datadog.debugger.probe.LogProbe.CoordinatedSamplingState.Status.EMIT;
+import static datadog.trace.api.debugger.DebuggerMetricCollector.SkippedReason.BUDGET_EXCEEDED;
 import static datadog.trace.api.debugger.DebuggerMetricCollector.SkippedReason.RATE_LIMIT;
 
 import com.datadog.debugger.agent.DebuggerAgent;
@@ -20,6 +21,7 @@ import com.datadog.debugger.instrumentation.MultiCapturedContextInstrumenter;
 import com.datadog.debugger.instrumentation.SingleCapturedContextInstrumenter;
 import com.datadog.debugger.sink.DebuggerSink;
 import com.datadog.debugger.sink.Snapshot;
+import com.datadog.debugger.util.ProbeBudget;
 import com.datadog.debugger.util.WeakIdentityHashMap;
 import com.squareup.moshi.Json;
 import com.squareup.moshi.JsonAdapter;
@@ -31,6 +33,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.CorrelationIdentifier;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.debugger.DebuggerMetricCollector;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.sampling.Sampler;
 import datadog.trace.bootstrap.debugger.CapturedContext;
 import datadog.trace.bootstrap.debugger.CapturedContextProbe;
@@ -282,6 +285,46 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     }
   }
 
+  /** Stores budget configuration: maximum number of events emitted over a time unit */
+  public static class Budget {
+    private final Long limit;
+    private final String unit;
+
+    public Budget(Long limit, String unit) {
+      this.limit = limit;
+      this.unit = unit;
+    }
+
+    public Long getLimit() {
+      return limit;
+    }
+
+    public String getUnit() {
+      return unit;
+    }
+
+    @Generated
+    @Override
+    public boolean equals(Object o) {
+      if (this == o) return true;
+      if (o == null || getClass() != o.getClass()) return false;
+      Budget that = (Budget) o;
+      return Objects.equals(limit, that.limit) && Objects.equals(unit, that.unit);
+    }
+
+    @Generated
+    @Override
+    public int hashCode() {
+      return Objects.hash(limit, unit);
+    }
+
+    @Generated
+    @Override
+    public String toString() {
+      return "Budget{" + "limit=" + limit + ", unit=" + unit + '}';
+    }
+  }
+
   public static class CaptureExpression {
     private final String name;
     private final ValueScript expr;
@@ -337,6 +380,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     }
   }
 
+  // Definition fields
   private final String template;
   private final List<Segment> segments;
   private final boolean captureSnapshot;
@@ -347,9 +391,12 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
 
   private final Capture capture;
   private final Sampling sampling;
+  private final Budget budget;
+  // processing state fields
   private transient Consumer<Snapshot> snapshotProcessor;
-  protected transient Map<DDTraceId, AtomicInteger> budget =
+  protected transient Map<DDTraceId, AtomicInteger> traceBudgets =
       Collections.synchronizedMap(new WeakIdentityHashMap<>());
+  protected transient ProbeBudget probeBudget;
   protected transient Sampler sampler;
   protected transient Sampler errorSampler;
   protected final transient Duration evalTimeout;
@@ -366,6 +413,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
         null,
         null,
         false,
+        null,
         null,
         null,
         null,
@@ -399,6 +447,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
         probeCondition,
         capture,
         sampling,
+        null,
         captureExpressions,
         evalTimeout);
   }
@@ -415,6 +464,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
       ProbeCondition probeCondition,
       Capture capture,
       Sampling sampling,
+      Budget budget,
       List<CaptureExpression> captureExpressions,
       Duration evalTimeout) {
     super(language, probeId, tags, where, evaluateAt);
@@ -424,6 +474,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     this.probeCondition = probeCondition;
     this.capture = capture;
     this.sampling = sampling;
+    this.budget = budget;
     this.captureExpressions = captureExpressions;
     this.evalTimeout = evalTimeout;
   }
@@ -432,7 +483,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     this(
         builder.language,
         builder.probeId,
-        builder.tagStrs,
+        Tag.fromStrings(builder.tagStrs),
         builder.where,
         builder.evaluateAt,
         builder.template,
@@ -441,6 +492,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
         builder.probeCondition,
         builder.capture,
         builder.sampling,
+        builder.budget,
         builder.captureExpressions,
         builder.evalTimeout);
     this.snapshotProcessor = builder.snapshotProcessor;
@@ -460,6 +512,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
         probeCondition,
         capture,
         sampling,
+        budget,
         captureExpressions,
         evalTimeout);
   }
@@ -488,6 +541,16 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     return sampling;
   }
 
+  public Budget getBudget() {
+    return budget;
+  }
+
+  /**
+   * Initializes the runtime rate limiting state: samplers and event budget.
+   *
+   * @throws IllegalArgumentException if the budget definition is invalid; the probe must then be
+   *     reported in error and not installed
+   */
   public void initSamplers() {
     double rate =
         sampling != null
@@ -497,6 +560,11 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
                 : ProbeRateLimiter.DEFAULT_LOG_RATE);
     sampler = ProbeRateLimiter.createSampler(rate);
     errorSampler = ProbeRateLimiter.createSampler(ProbeRateLimiter.DEFAULT_EVALUATION_ERROR_RATE);
+    ProbeBudget.Listener listener = new BudgetStatusListener(getProbeId());
+    probeBudget =
+        budget == null
+            ? ProbeBudget.defaultBudget(listener)
+            : ProbeBudget.fromDefinition(budget.limit, budget.unit, listener);
   }
 
   public List<CaptureExpression> getCaptureExpressions() {
@@ -534,6 +602,11 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
 
   @Override
   public boolean isReadyToCapture() {
+    if (probeBudget != null && !probeBudget.hasCapacity()) {
+      // budget exhausted: skip condition evaluation, sampling and capture
+      DebuggerAgent.getSink().skipSnapshot(id, BUDGET_EXCEEDED);
+      return false;
+    }
     if (!hasCondition()) {
       // we are sampling here to avoid creating CapturedContext when the sampling result is negative
       boolean sampled = trySample(sampler);
@@ -555,6 +628,12 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
       throw new IllegalStateException("Invalid status: " + status.getClass());
     }
     LogStatus logStatus = (LogStatus) status;
+    if (!singleProbe && probeBudget != null && !probeBudget.hasCapacity()) {
+      // several probes on the same method skip the per-probe isReadyToCapture check: skip
+      // condition, template and capture expressions evaluation here once the budget is exhausted
+      skipExhaustedBudget(logStatus, methodLocation);
+      return;
+    }
     if (!hasCondition()) {
       if (singleProbe) {
         // sampling was already done in isReadyToCapture so we assume that if we are executing the
@@ -580,6 +659,18 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     }
     processMsgTemplate(context, logStatus);
     processCaptureExpressions(context, logStatus);
+  }
+
+  private void skipExhaustedBudget(LogStatus logStatus, MethodLocation methodLocation) {
+    logStatus.setSampled(false);
+    logStatus.setCondition(false);
+    // vetoes the commit of this hit even if capacity returns before the method exits, including
+    // in an active debug session which otherwise sends regardless of sampling
+    logStatus.setBudgetSkipped(true);
+    // record the skip once per hit
+    if (MethodLocation.isSame(methodLocation, evaluateAt)) {
+      DebuggerAgent.getSink().skipSnapshot(id, BUDGET_EXCEEDED);
+    }
   }
 
   private void processMsgTemplate(CapturedContext context, LogStatus logStatus) {
@@ -671,8 +762,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     boolean shouldCommit = fillSnapshot(entryContext, exitContext, caughtExceptions, snapshot);
     DebuggerSink sink = DebuggerAgent.getSink();
     if (shouldCommit) {
-      incrementBudget();
-      if (inBudget()) {
+      if (acquireBudgets(sink)) {
         commitSnapshot(snapshot, sink);
         if (snapshotProcessor != null) {
           snapshotProcessor.accept(snapshot);
@@ -991,12 +1081,8 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
       snapshot.addEvaluationErrors(status.getErrors());
       shouldCommit = true;
     }
-    if (shouldCommit) {
-      incrementBudget();
-      if (inBudget()) {
-        commitSnapshot(snapshot, sink);
-        return;
-      }
+    if (shouldCommit && acquireBudgets(sink)) {
+      commitSnapshot(snapshot, sink);
     }
   }
 
@@ -1026,6 +1112,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     private boolean hasConditionErrors;
     private boolean sampled = true;
     private boolean forceSampling;
+    private boolean budgetSkipped;
     private String message;
 
     public LogStatus(ProbeImplementation probeImplementation) {
@@ -1049,6 +1136,10 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     }
 
     public boolean shouldSend() {
+      if (budgetSkipped) {
+        // evaluation was skipped because the probe budget was exhausted
+        return false;
+      }
       DebugSessionStatus status = getDebugSessionStatus();
       // an ACTIVE status overrides the sampling as the sampling decision was made by the trigger
       // probe
@@ -1057,7 +1148,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     }
 
     public boolean shouldReportError() {
-      return sampled && (hasConditionErrors || hasLogTemplateErrors);
+      return !budgetSkipped && sampled && (hasConditionErrors || hasLogTemplateErrors);
     }
 
     public boolean getCondition() {
@@ -1120,6 +1211,14 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
       return sampled;
     }
 
+    public boolean isBudgetSkipped() {
+      return budgetSkipped;
+    }
+
+    public void setBudgetSkipped(boolean budgetSkipped) {
+      this.budgetSkipped = budgetSkipped;
+    }
+
     public boolean isForceSampling() {
       return forceSampling;
     }
@@ -1152,31 +1251,77 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     }
   }
 
-  private boolean inBudget() {
-    AtomicInteger budgetLevel = getBudgetLevel();
-    return budgetLevel == null
-        || budgetLevel.get()
-            <= (captureSnapshot ? CAPTURING_PROBE_BUDGET : NON_CAPTURING_PROBE_BUDGET);
+  /**
+   * Consumes one unit of the probe budget. Last gate before sending: condition and sampling have
+   * already been passed.
+   */
+  private boolean tryAcquireBudget(DebuggerSink sink) {
+    if (probeBudget == null || probeBudget.tryAcquire()) {
+      return true;
+    }
+    sink.skipSnapshot(id, BUDGET_EXCEEDED);
+    return false;
   }
 
-  private AtomicInteger getBudgetLevel() {
+  /** Reports probe budget transitions as probe statuses. */
+  @VisibleForTesting
+  static class BudgetStatusListener implements ProbeBudget.Listener {
+    private final ProbeId probeId;
+
+    BudgetStatusListener(ProbeId probeId) {
+      this.probeId = probeId;
+    }
+
+    @Override
+    public void onBudgetExceeded(ProbeBudget budget) {
+      DebuggerSink sink = DebuggerAgent.getSink();
+      if (sink != null) {
+        sink.getProbeStatusSink().addBudgetExceeded(probeId, budget);
+      }
+    }
+
+    @Override
+    public void onEmitting(ProbeBudget budget) {
+      DebuggerSink sink = DebuggerAgent.getSink();
+      if (sink != null) {
+        sink.getProbeStatusSink().addBudgetEmitting(probeId);
+      }
+    }
+  }
+
+  /**
+   * Applies the per-trace budget (debug sessions only), then the probe budget. A hit over the trace
+   * budget is still counted in the root span tag but does not consume the probe budget; a hit
+   * dropped by the probe budget is not counted in the trace.
+   */
+  private boolean acquireBudgets(DebuggerSink sink) {
+    AtomicInteger traceBudgetLevel = getTraceBudgetLevel();
+    if (traceBudgetLevel == null) {
+      return tryAcquireBudget(sink);
+    }
+    int level = traceBudgetLevel.incrementAndGet();
+    boolean inTraceBudget =
+        level <= (captureSnapshot ? CAPTURING_PROBE_BUDGET : NON_CAPTURING_PROBE_BUDGET);
+    if (inTraceBudget && !tryAcquireBudget(sink)) {
+      traceBudgetLevel.decrementAndGet();
+      return false;
+    }
+    TracerAPI tracer = AgentTracer.get();
+    AgentSpan span = tracer != null ? tracer.activeSpan() : null;
+    if (span != null) {
+      span.getLocalRootSpan()
+          .setTag(Strings.format("_dd.ld.probe_id.%s", id), traceBudgetLevel.get());
+    }
+    return inTraceBudget;
+  }
+
+  private AtomicInteger getTraceBudgetLevel() {
     TracerAPI tracer = AgentTracer.get();
     AgentSpan span = tracer != null ? tracer.activeSpan() : null;
     return getDebugSessionId() == null || span == null
         ? null
-        : budget.computeIfAbsent(span.getLocalRootSpan().getTraceId(), id -> new AtomicInteger());
-  }
-
-  private void incrementBudget() {
-    AtomicInteger budgetLevel = getBudgetLevel();
-    if (budgetLevel != null) {
-      budgetLevel.incrementAndGet();
-      TracerAPI tracer = AgentTracer.get();
-      AgentSpan span = tracer != null ? tracer.activeSpan() : null;
-      if (span != null) {
-        span.getLocalRootSpan().setTag(Strings.format("_dd.ld.probe_id.%s", id), budgetLevel.get());
-      }
-    }
+        : traceBudgets.computeIfAbsent(
+            span.getLocalRootSpan().getTraceId(), id -> new AtomicInteger());
   }
 
   private boolean isFullSnapshot() {
@@ -1202,7 +1347,8 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
         && Objects.equals(captureExpressions, that.captureExpressions)
         && Objects.equals(probeCondition, that.probeCondition)
         && Objects.equals(capture, that.capture)
-        && Objects.equals(sampling, that.sampling);
+        && Objects.equals(sampling, that.sampling)
+        && Objects.equals(budget, that.budget);
   }
 
   @Generated
@@ -1222,7 +1368,8 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
             captureExpressions,
             probeCondition,
             capture,
-            sampling);
+            sampling,
+            budget);
     result = 31 * result + Arrays.hashCode(tags);
     return result;
   }
@@ -1256,6 +1403,8 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
         + capture
         + ", sampling="
         + sampling
+        + ", budget="
+        + budget
         + ", captureExpressions="
         + captureExpressions
         + "} ";
@@ -1272,6 +1421,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     private ProbeCondition probeCondition;
     private Capture capture;
     private Sampling sampling;
+    private Budget budget;
     private List<CaptureExpression> captureExpressions;
     private Consumer<Snapshot> snapshotProcessor;
     private Duration evalTimeout =
@@ -1301,6 +1451,15 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     public Builder sampling(Sampling sampling) {
       this.sampling = sampling;
       return this;
+    }
+
+    public Builder budget(Budget budget) {
+      this.budget = budget;
+      return this;
+    }
+
+    public Builder budget(long limit, String unit) {
+      return budget(new Budget(limit, unit));
     }
 
     public Builder when(ProbeCondition probeCondition) {

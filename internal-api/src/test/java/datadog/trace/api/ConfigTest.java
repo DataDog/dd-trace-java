@@ -48,6 +48,7 @@ import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_ENABL
 import static datadog.trace.api.config.GeneralConfig.API_KEY;
 import static datadog.trace.api.config.GeneralConfig.API_KEY_FILE;
 import static datadog.trace.api.config.GeneralConfig.CONFIGURATION_FILE;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.ENV;
 import static datadog.trace.api.config.GeneralConfig.GLOBAL_TAGS;
 import static datadog.trace.api.config.GeneralConfig.HEALTH_METRICS_ENABLED;
@@ -155,6 +156,7 @@ import static datadog.trace.api.config.TracerConfig.SPAN_TAGS;
 import static datadog.trace.api.config.TracerConfig.SPLIT_BY_TAGS;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PORT;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_URL;
+import static datadog.trace.api.config.TracerConfig.TRACE_AWS_SERVICE_REPRESENTATION_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_BYTES;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_ITEMS;
 import static datadog.trace.api.config.TracerConfig.TRACE_CLOUD_REQUEST_PAYLOAD_TAGGING;
@@ -238,6 +240,14 @@ import org.tabletest.junit.TableTest;
 
 @ExtendWith(WithConfigExtension.class)
 class ConfigTest {
+  @Test
+  void awsServiceRepresentationDefaultsOnAndCanBeDisabled() {
+    Properties properties = new Properties();
+    assertTrue(Config.get(properties).isAwsServiceRepresentationEnabled());
+    properties.setProperty(TRACE_AWS_SERVICE_REPRESENTATION_ENABLED, "false");
+    assertFalse(Config.get(properties).isAwsServiceRepresentationEnabled());
+  }
+
   private static final String PREFIX = "dd.";
   private static final String DD_API_KEY_ENV = "DD_API_KEY";
   private static final String DD_SERVICE_NAME_ENV = "DD_SERVICE_NAME";
@@ -275,6 +285,8 @@ class ConfigTest {
   private static final String DD_LLMOBS_ENABLED_ENV = "DD_LLMOBS_ENABLED";
   private static final String DD_LLMOBS_ML_APP_ENV = "DD_LLMOBS_ML_APP";
   private static final String DD_LLMOBS_AGENTLESS_ENABLED_ENV = "DD_LLMOBS_AGENTLESS_ENABLED";
+  private static final String DD_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED_ENV =
+      "DD_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED";
   private static final String DD_TRACE_CLOUD_REQUEST_PAYLOAD_TAGGING_ENV =
       "DD_TRACE_CLOUD_REQUEST_PAYLOAD_TAGGING";
   private static final String DD_TRACE_CLOUD_RESPONSE_PAYLOAD_TAGGING_ENV =
@@ -4173,6 +4185,27 @@ class ConfigTest {
 
     assertEquals(expectedEnabled, config.isFeatureFlaggingProviderEnabled());
     assertEquals(expectedSource, config.getFeatureFlaggingConfigurationSource());
+  }
+
+  @TableTest({
+    "scenario                            | sys   | env   | expected",
+    "unset defaults to false             |       |       | false   ",
+    "environment true                    |       | true  | true    ",
+    "environment false                   |       | false | false   ",
+    "system property true                | true  |       | true    ",
+    "system property false               | false |       | false   ",
+    "system property wins over env false | true  | false | true    ",
+    "system property wins over env true  | false | true  | false   "
+  })
+  void dataJobsSparkSpanLinksFlag(String sys, String env, boolean expected) throws Exception {
+    if (sys != null) {
+      System.setProperty(PREFIX + DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, sys);
+    }
+    if (env != null) {
+      setEnv(DD_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED_ENV, env);
+    }
+
+    assertEquals(expected, newConfig().isDataJobsSparkSpanLinksEnabled());
   }
 
   /** Reads a private {@link Config} field that has no getter. */

@@ -42,6 +42,12 @@ public final class StripInjectedContext {
 
   private StripInjectedContext() {}
 
+  /** Returns the stripped stream, or the original stream when no replacement is needed. */
+  public static InputStream replaceInputStreamOrKeep(InputStream in) {
+    InputStream stripped = replaceInputStream(in);
+    return stripped == null ? in : stripped;
+  }
+
   /**
    * Returns a stream over the stripped payload, or {@code null} to keep {@code in} when nothing was
    * stripped or the strip failed. Like the other Lambda event consumers, only {@link

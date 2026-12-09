@@ -1,18 +1,14 @@
 package datadog.trace.instrumentation.grpc.client;
 
-import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.instrumentation.grpc.client.GrpcClientDecorator.DECORATE;
-import static datadog.trace.instrumentation.grpc.client.GrpcInjectAdapter.SETTER;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
-import datadog.trace.agent.tooling.annotation.AppliesOn;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import io.grpc.ClientCall;
@@ -39,16 +35,15 @@ public final class ClientCallImplInstrumentation
     transformer.applyAdvices(
         named("start").and(isMethod()),
         getClass().getName() + "$Start",
-        getClass().getName() + "$StartContextPropagationAdvice");
+        GrpcClientCallAdvice.class.getName() + "$InjectContext");
     transformer.applyAdvice(named("cancel").and(isMethod()), getClass().getName() + "$Cancel");
     transformer.applyAdvice(
         named("request")
             .and(isMethod())
             .and(takesArguments(int.class))
-            .or(isMethod().and(named("halfClose").and(takesArguments(0)))),
-        getClass().getName() + "$ActivateSpan");
-    transformer.applyAdvice(
-        named("sendMessage").and(isMethod()), getClass().getName() + "$SendMessage");
+            .or(isMethod().and(named("halfClose").and(takesArguments(0))))
+            .or(isMethod().and(named("sendMessage"))),
+        GrpcClientCallAdvice.class.getName() + "$ActivateSpan");
     transformer.applyAdvice(
         named("closeObserver").and(takesArguments(3)), getClass().getName() + "$CloseObserver");
   }
@@ -92,51 +87,6 @@ public final class ClientCallImplInstrumentation
         DECORATE.beforeFinish(span);
         span.finish();
         throw error;
-      }
-    }
-  }
-
-  @AppliesOn(CONTEXT_TRACKING)
-  public static final class StartContextPropagationAdvice {
-    @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static void before(@Advice.Argument(1) Metadata headers) {
-      DECORATE.injectContext(currentContext(), headers, SETTER);
-    }
-  }
-
-  public static final class ActivateSpan {
-    @Advice.OnMethodEnter
-    public static ContextScope before(@Advice.This ClientCall<?, ?> call) {
-      AgentSpan span = InstrumentationContext.get(ClientCall.class, AgentSpan.class).get(call);
-      if (null != span) {
-        return activateSpan(span);
-      }
-      return null;
-    }
-
-    @Advice.OnMethodExit(onThrowable = Throwable.class)
-    public static void after(@Advice.Enter ContextScope scope) {
-      if (null != scope) {
-        scope.close();
-      }
-    }
-  }
-
-  public static final class SendMessage {
-    @Advice.OnMethodEnter
-    public static ContextScope before(@Advice.This ClientCall<?, ?> call) {
-      // could create a message span here for the request
-      AgentSpan span = InstrumentationContext.get(ClientCall.class, AgentSpan.class).get(call);
-      if (span != null) {
-        return activateSpan(span);
-      }
-      return null;
-    }
-
-    @Advice.OnMethodExit(onThrowable = Throwable.class)
-    public static void after(@Advice.Enter ContextScope scope) {
-      if (null != scope) {
-        scope.close();
       }
     }
   }
