@@ -5,7 +5,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOn
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
-import static java.util.Collections.singletonList;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 
 import com.google.auto.service.AutoService;
@@ -32,8 +31,8 @@ import net.bytebuddy.asm.Advice;
  * checks need. Tomcat JDBC is handled by {@link TomcatPoolValidationInstrumentation}, which needs
  * Tomcat's types.
  *
- * <p>On by default with the {@code jdbc} integration; {@code DD_TRACE_JDBC_POOL_VALIDATION_ENABLED=
- * false} turns it off, even when {@code jdbc} is enabled explicitly.
+ * <p>On by default with the {@code jdbc} integration; {@code
+ * DD_TRACE_JDBC_POOL_REPORT_VALIDATION_SPANS=true} restores the checks' spans.
  */
 @AutoService(InstrumenterModule.class)
 public final class PoolValidationInstrumentation extends InstrumenterModule.Tracing
@@ -52,12 +51,12 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
   }
 
   /**
-   * The pool-validation switch, read once: an explicit setting wins, so turning it off holds even
-   * when {@code jdbc} is enabled explicitly; unset, it follows {@code jdbc}.
+   * Whether to mute pools' liveness checks: yes unless {@code
+   * DD_TRACE_JDBC_POOL_REPORT_VALIDATION_SPANS=true}, which restores their spans, for example while
+   * investigating slow validation. Muting also needs the {@code jdbc} integration.
    */
   static boolean poolValidationEnabled() {
-    return InstrumenterConfig.get()
-        .isIntegrationEnabled(singletonList("jdbc-pool-validation"), true);
+    return !InstrumenterConfig.get().isJdbcPoolReportValidationSpans();
   }
 
   @Override

@@ -85,6 +85,10 @@ public final class TraceInstrumentationConfig {
   public static final String JDBC_POOL_WAITING_ENABLED =
       "trace.experimental.jdbc.pool.waiting.enabled";
 
+  /** Restores the spans of connection pools' liveness checks, which are muted by default. */
+  public static final String JDBC_POOL_REPORT_VALIDATION_SPANS =
+      "trace.jdbc.pool.report-validation-spans";
+
   public static final String AKKA_FORK_JOIN_TASK_NAME = "trace.akka.fork.join.task.name";
   public static final String AKKA_FORK_JOIN_EXECUTOR_TASK_NAME =
       "trace.akka.fork.join.executor.task.name";

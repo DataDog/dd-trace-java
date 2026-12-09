@@ -20,24 +20,25 @@ class PoolValidationEnablementForkedTest {
     assertTrue(new TomcatPoolValidationInstrumentation().isEnabled());
   }
 
+  /** Reporting the validation spans turns muting off. */
   @Test
-  @WithConfig(key = "trace.jdbc-pool-validation.enabled", value = "false")
-  void theOptOutTurnsItOff() {
+  @WithConfig(key = "trace.jdbc.pool.report-validation-spans", value = "true")
+  void reportingValidationSpansTurnsItOff() {
     assertFalse(new PoolValidationInstrumentation().isEnabled());
     assertFalse(new TomcatPoolValidationInstrumentation().isEnabled());
   }
 
-  /** The pool-specific opt-out holds even when jdbc is enabled explicitly. */
+  /** Reporting the spans holds even when jdbc is enabled explicitly. */
   @Test
   @WithConfig(key = "integrations.enabled", value = "false")
   @WithConfig(key = "trace.jdbc.enabled", value = "true")
-  @WithConfig(key = "trace.jdbc-pool-validation.enabled", value = "false")
-  void theOptOutWinsOverAnExplicitJdbcEnable() {
+  @WithConfig(key = "trace.jdbc.pool.report-validation-spans", value = "true")
+  void reportingWinsOverAnExplicitJdbcEnable() {
     assertFalse(new PoolValidationInstrumentation().isEnabled());
     assertFalse(new TomcatPoolValidationInstrumentation().isEnabled());
   }
 
-  /** Unset, it follows jdbc, including when jdbc is the only integration enabled. */
+  /** Unset, muting follows jdbc, including when jdbc is the only integration enabled. */
   @Test
   @WithConfig(key = "integrations.enabled", value = "false")
   @WithConfig(key = "trace.jdbc.enabled", value = "true")
@@ -51,5 +52,13 @@ class PoolValidationEnablementForkedTest {
   void offWhenJdbcIsOff() {
     assertFalse(new PoolValidationInstrumentation().isEnabled());
     assertFalse(new TomcatPoolValidationInstrumentation().isEnabled());
+  }
+
+  /** The old opt-out key is gone; it no longer turns muting off. */
+  @Test
+  @WithConfig(key = "trace.jdbc-pool-validation.enabled", value = "false")
+  void theOldOptOutKeyHasNoEffect() {
+    assertTrue(new PoolValidationInstrumentation().isEnabled());
+    assertTrue(new TomcatPoolValidationInstrumentation().isEnabled());
   }
 }
