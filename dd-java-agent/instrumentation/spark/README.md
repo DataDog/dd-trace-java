@@ -14,13 +14,16 @@ an application with no jobs). OpenLineage execution context is linked from that 
 On Databricks, a shared driver runs many task runs, so with either flag enabled each job task run
 gets its own `spark.application` span instead: the root of a new trace, with one span link to the
 run's `databricks.task` span. It is built when the run closes, either after
-`DD_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS` (default 30) seconds without activity,
+`DD_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS` (default 60) seconds without activity,
 checked on driver heartbeats and at job or SQL end, or at application shutdown. Its top-level
 `spark.sql` / `spark.job` children are sent as soon as they finish and keep the `databricks_*`
 tags. Jobs of a task run that has already closed are parented to `databricks.task` as before and
-tagged `_dd.spark.late_to_task_run`. Streaming and interactive work without job and task run IDs
-are unchanged. With neither flag set, Databricks keeps the existing topology, where Spark spans are
-parented to the Databricks task and no `spark.application` span is emitted.
+tagged `_dd.spark.late_to_task_run`. The root is only sent once the run has been idle for the
+timeout, so it shows up at least one timeout after the run's last activity. Raise the timeout for
+tasks with long driver-only work between Spark jobs, so later jobs are not tagged late. Lower it
+to see traces sooner. Streaming and interactive work without job and task run IDs are unchanged.
+With neither flag set, Databricks keeps the existing topology, where Spark spans are parented to
+the Databricks task and no `spark.application` span is emitted.
 
 Structured Streaming keeps its per-microbatch `spark.streaming_batch` traces. Streaming-only drivers
 with completed microbatches do not emit an application-lifetime `spark.application`, even when

@@ -4213,10 +4213,10 @@ class ConfigTest {
 
   @TableTest({
     "scenario                      | sys | env | expected",
-    "unset defaults to 30          |     |     | 30      ",
+    "unset defaults to 60          |     |     | 60      ",
     "environment override          |     | 45  | 45      ",
-    "system property override      | 60  |     | 60      ",
-    "system property wins over env | 60  | 45  | 60      "
+    "system property override      | 90  |     | 90      ",
+    "system property wins over env | 90  | 45  | 90      "
   })
   void dataJobsSparkDatabricksTaskIdleTimeoutSeconds(String sys, String env, int expected)
       throws Exception {
