@@ -133,7 +133,7 @@ public class TestSuiteImpl implements DDTestSuite {
 
     this.testClass = testClass;
 
-    if (config.isCiVisibilitySourceDataEnabled()) {
+    if (config.getCiVisibilityConfig().sourceDataEnabled()) {
       populateSourceDataTags(span, testClass, sourcePathResolver, codeowners);
     }
 

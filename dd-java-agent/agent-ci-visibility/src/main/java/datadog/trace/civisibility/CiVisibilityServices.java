@@ -119,7 +119,7 @@ public class CiVisibilityServices {
       PackageResolver packageResolver = new PackageResolverImpl(fileSystem);
       ResourceResolver resourceResolver =
           new ConventionBasedResourceResolver(
-              fileSystem, config.getCiVisibilityResourceFolderNames());
+              fileSystem, config.getCiVisibilityConfig().resourceFolderNames());
       this.repoIndexProviderFactory =
           new CachingRepoIndexBuilderFactory(config, packageResolver, resourceResolver, fileSystem);
     }

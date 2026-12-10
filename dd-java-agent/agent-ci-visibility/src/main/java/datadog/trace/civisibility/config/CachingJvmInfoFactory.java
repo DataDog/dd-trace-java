@@ -14,7 +14,8 @@ public class CachingJvmInfoFactory implements JvmInfoFactory {
 
   public CachingJvmInfoFactory(Config config, JvmInfoFactoryImpl delegate) {
     this.delegate = delegate;
-    this.cache = DDCaches.newFixedSizeCache(config.getCiVisibilityExecutionSettingsCacheSize());
+    this.cache =
+        DDCaches.newFixedSizeCache(config.getCiVisibilityConfig().executionSettingsCacheSize());
   }
 
   @Nonnull

@@ -9,6 +9,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import datadog.environment.SystemProperties;
+import datadog.trace.api.civisibility.CiVisibilityConfig;
 import datadog.trace.api.civisibility.CiVisibilityWellKnownTags;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import java.util.Collections;
@@ -82,7 +83,7 @@ class ConfigTestOptimizationRuntimeTagsTest {
   @ParameterizedTest
   @ValueSource(strings = {"{invalid json}", "[\"os.version\"]", "\"6.12.0\"", "null"})
   void logsWarningAndReportsDetectedTagsForInvalidValue(String value) {
-    Logger logger = (Logger) LoggerFactory.getLogger(Config.class);
+    Logger logger = (Logger) LoggerFactory.getLogger(CiVisibilityConfig.class);
     ListAppender<ILoggingEvent> appender = new ListAppender<>();
     appender.start();
     logger.addAppender(appender);

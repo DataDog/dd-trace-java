@@ -73,7 +73,8 @@ public class TelemetrySystem {
       if (Verbosity.OFF != Config.get().getIastTelemetryVerbosity()) {
         actions.add(new IastMetricPeriodicAction());
       }
-      if (Config.get().isCiVisibilityEnabled() && Config.get().isCiVisibilityTelemetryEnabled()) {
+      if (Config.get().isCiVisibilityEnabled()
+          && Config.get().getCiVisibilityConfig().telemetryEnabled()) {
         actions.add(new CiVisibilityMetricPeriodicAction());
       }
       if (Config.get().isLlmObsEnabled()) {
@@ -142,7 +143,7 @@ public class TelemetrySystem {
     TelemetryClient intakeClient = TelemetryClient.buildIntakeClient(config, httpRetryPolicy);
 
     boolean useIntakeClientByDefault =
-        config.isCiVisibilityEnabled() && config.isCiVisibilityAgentlessEnabled();
+        config.isCiVisibilityEnabled() && config.getCiVisibilityConfig().agentlessEnabled();
     TelemetryService telemetryService =
         TelemetryService.build(
             ddAgentFeaturesDiscovery, agentClient, intakeClient, useIntakeClientByDefault, debug);

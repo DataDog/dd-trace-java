@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityConfig;
 import datadog.trace.api.git.CommitInfo;
 import datadog.trace.api.git.PersonInfo;
 import datadog.trace.civisibility.ci.CIProviderInfo;
@@ -31,7 +32,9 @@ class CiVisibilityRepoServicesTest {
   void testGetParentModuleName(
       String parentModuleName, String repoSubFolder, String serviceName, String moduleName) {
     Config config = mock(Config.class);
-    when(config.getCiVisibilityModuleName()).thenReturn(parentModuleName);
+    CiVisibilityConfig ciVisibility = mock(CiVisibilityConfig.class);
+    when(ciVisibility.moduleName()).thenReturn(parentModuleName);
+    when(config.getCiVisibilityConfig()).thenReturn(ciVisibility);
     when(config.getServiceName()).thenReturn(serviceName);
 
     String repoRoot = "/path/to/repo/root/";

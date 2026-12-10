@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityConfig;
 import datadog.trace.api.civisibility.config.BazelMode;
 import datadog.trace.api.git.CommitInfo;
 import datadog.trace.api.git.GitInfo;
@@ -66,6 +67,7 @@ class CiVisibilityBazelCheckoutForkedTest {
       singleton.set(null, mode);
       Config config = mock(Config.class);
       when(config.getGlobalTags()).thenReturn(emptyMap());
+      when(config.getCiVisibilityConfig()).thenReturn(mock(CiVisibilityConfig.class));
       CiEnvironment environment = mock(CiEnvironment.class);
       CIProviderInfo provider = mock(CIProviderInfo.class);
       when(provider.getProvider()).thenReturn(GITHUBACTIONS);

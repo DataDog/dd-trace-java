@@ -1,7 +1,6 @@
 package datadog.trace.api;
 
 import static datadog.trace.api.ConfigDefaults.DEFAULT_APP_LOGS_COLLECTION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_MEASURE_METHODS;
@@ -22,7 +21,7 @@ import static datadog.trace.api.FeatureFlaggingSource.REMOTE_CONFIG;
 import static datadog.trace.api.FeatureFlaggingSource.UNSET;
 import static datadog.trace.api.appsec.ApiSecurityConfig.API_SECURITY_CONFIG_DESC;
 import static datadog.trace.api.appsec.AppSecConfig.APP_SEC_CONFIG_DESC;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_ENABLED;
+import static datadog.trace.api.civisibility.CiVisibilityConfig.CI_VISIBILITY_CONFIG_DESC;
 import static datadog.trace.api.config.FeatureFlaggingConfig.EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED;
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_CONFIGURATION_SOURCE;
 import static datadog.trace.api.config.GeneralConfig.AGENTLESS_LOG_SUBMISSION_ENABLED;
@@ -313,8 +312,7 @@ public class InstrumenterConfig {
     appSecRaspEnabled = appSec.raspEnabled();
 
     if (!Platform.isNativeImageBuilder()) {
-      ciVisibilityEnabled =
-          configProvider.getBoolean(CIVISIBILITY_ENABLED, DEFAULT_CIVISIBILITY_ENABLED);
+      ciVisibilityEnabled = load(CI_VISIBILITY_CONFIG_DESC).enabled();
       appSecActivation = appSec.activation();
       iastActivation = load(IAST_CONFIG_DESC).activation();
       // TODO(CFG-26) Tell from the IAST group whether the switch is explicitly disabled.

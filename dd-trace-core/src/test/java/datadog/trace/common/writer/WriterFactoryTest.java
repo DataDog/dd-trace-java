@@ -24,6 +24,7 @@ import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.trace.agent.test.server.http.JavaTestHttpServer;
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityConfig;
 import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.api.intake.TrackType;
 import datadog.trace.api.llmobs.LLMObsConfig;
@@ -102,7 +103,9 @@ class WriterFactoryTest extends DDJavaSpecification {
     when(config.isTracerMetricsEnabled()).thenReturn(true);
     when(config.isCiVisibilityEnabled()).thenReturn(true);
     when(config.isCiVisibilityCodeCoverageEnabled()).thenReturn(false);
-    when(config.isCiVisibilityAgentlessEnabled()).thenReturn(isCiVisibilityAgentlessEnabled);
+    CiVisibilityConfig ciVisibility = mock(CiVisibilityConfig.class);
+    when(config.getCiVisibilityConfig()).thenReturn(ciVisibility);
+    when(ciVisibility.agentlessEnabled()).thenReturn(isCiVisibilityAgentlessEnabled);
 
     // Mock agent info response
     Response response =
@@ -182,6 +185,7 @@ class WriterFactoryTest extends DDJavaSpecification {
     LLMObsConfig llmObs = mock(LLMObsConfig.class);
     when(llmObs.agentlessEnabled()).thenReturn(isLlmObsAgentlessEnabled);
     when(config.getLlmObsConfig()).thenReturn(llmObs);
+    when(config.getCiVisibilityConfig()).thenReturn(mock(CiVisibilityConfig.class));
 
     // Mock agent info response
     Response response;
