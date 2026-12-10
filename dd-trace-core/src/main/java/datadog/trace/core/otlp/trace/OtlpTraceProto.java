@@ -1,5 +1,6 @@
 package datadog.trace.core.otlp.trace;
 
+import static datadog.trace.api.KnownTags.HTTP_STATUS_CODE;
 import static datadog.trace.api.cache.RadixTreeCache.UNSET_STATUS;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.DD_MEASURED;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.DD_PARTIAL_VERSION;
@@ -246,10 +247,8 @@ public final class OtlpTraceProto {
     // OpenTelemetry-namespace name only when OTel semantics are enabled, else the entry's own
     // (Datadog) name, so existing consumers keep seeing Datadog names until they opt in. A few
     // OpenTelemetry names depend on the span's direction (peer.port is server.port on a client).
-    String key =
-        Config.get().isTraceOtelSemanticsEnabled()
-            ? tagEntry.openTelemetryTag(direction)
-            : tagEntry.tag();
+    boolean otelSemantics = Config.get().isTraceOtelSemanticsEnabled();
+    String key = otelSemantics ? tagEntry.openTelemetryTag(direction) : tagEntry.tag();
     switch (tagEntry.type()) {
       case TagMap.EntryReader.BOOLEAN:
         writeAttribute(buf, BOOLEAN_ATTRIBUTE, key, tagEntry.objectValue());
@@ -263,6 +262,16 @@ public final class OtlpTraceProto {
         writeAttribute(buf, DOUBLE_ATTRIBUTE, key, tagEntry.objectValue());
         break;
       default:
+        if (tagEntry.tagId() == HTTP_STATUS_CODE) {
+          try {
+            long status = Long.parseLong(tagEntry.stringValue());
+            writeAttribute(
+                buf, otelSemantics ? HTTP_STATUS_CODE_KEY : HTTP_STATUS_CODE_KEY_DD, status);
+            return;
+          } catch (NumberFormatException ignored) {
+            // Preserve opaque manual tags that are not signed-integer status values.
+          }
+        }
         writeAttribute(buf, STRING_ATTRIBUTE, key, tagEntry.stringValue());
     }
   }
