@@ -82,12 +82,13 @@ class ExperimentationOptOutProviderTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"immediate", "future_experiments_only"})
+  @ValueSource(strings = {"disabled", "immediate", "future_experiments_only"})
   void missingNullOrNonBooleanDoLogRejectsOnlyThatFlag(final String mode) throws Exception {
     for (final String doLog : new String[] {null, "null", "\"false\"", "0"}) {
       final String json = configuration(null, doLog, false);
       final ProviderEvaluation<String> result = evaluate(json, mode, "valid", "target");
       assertEquals(ErrorCode.PARSE_ERROR, result.getErrorCode(), doLog);
+      assertEquals("ERROR", result.getReason(), doLog);
       assertEquals("default", result.getValue(), doLog);
       final ProviderEvaluation<String> neighbor = evaluate(json, mode, "valid", "neighbor");
       assertNull(neighbor.getErrorCode(), doLog);

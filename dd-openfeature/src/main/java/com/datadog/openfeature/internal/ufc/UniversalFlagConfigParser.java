@@ -405,7 +405,10 @@ public final class UniversalFlagConfigParser {
     throw new IllegalArgumentException(name + " is not a string");
   }
 
-  /** Reads a required boolean field: absent reads {@code false}, explicit {@code null} rejects. */
+  /**
+   * Reads an optional boolean field: absent reads {@code false}, {@code null} and other types
+   * reject.
+   */
   private static boolean strictBoolean(final Map<?, ?> json, final String name) {
     if (!json.containsKey(name)) {
       return false;

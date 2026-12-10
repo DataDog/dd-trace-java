@@ -225,7 +225,6 @@ boolean enabled = api.getClient().getBooleanValue("new-checkout", false,
 
 In immediate mode, a valid timestamp string excludes the subject from allocations with `doLog=true`.
 This includes completed-experiment winners that still log exposures; allocations with `doLog=false` keep the ordinary-allocation behavior.
-Every allocation must set `doLog` to a boolean. If it is omitted, null or another type, the provider rejects that flag and returns the application's default with `PARSE_ERROR`.
 Evaluation continues through ordinary feature allocations. If none match, the provider returns the application's default.
 A future timestamp also takes effect immediately. It does not schedule exclusion.
 
@@ -280,7 +279,8 @@ Both enabled modes reject invalid subject timestamps.
 Malformed activation metadata on any allocation, including an ordinary, unreachable, or disabled flag's allocation,
 returns `PARSE_ERROR` for the affected flag only in future mode with a valid subject timestamp.
 Disabled mode, immediate mode, and evaluations without a subject timestamp preserve ordinary evaluation.
-Invalid regex patterns and unconvertible numeric variant values are configuration errors regardless of opt-out:
+Invalid regex patterns, unconvertible numeric variant values, and allocations without a boolean `doLog` are
+configuration errors regardless of opt-out:
 the parser rejects only the affected flag, including when the malformed allocation would be skipped.
 Java's existing regex syntax and numeric coercions remain supported.
 Comparisons retain nanosecond precision and account for timezone offsets.
