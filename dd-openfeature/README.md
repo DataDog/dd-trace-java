@@ -281,7 +281,8 @@ returns `PARSE_ERROR` for the affected flag only in future mode with a valid sub
 Disabled mode, immediate mode, and evaluations without a subject timestamp preserve ordinary evaluation.
 Invalid regex patterns, unconvertible numeric variant values, and allocations without a boolean `doLog` are
 configuration errors regardless of opt-out:
-the parser rejects only the affected flag, including when the malformed allocation would be skipped.
+the provider rejects only the affected flag and returns the application's default with `PARSE_ERROR`,
+even when an earlier allocation matches or the malformed allocation would be skipped.
 Java's existing regex syntax and numeric coercions remain supported.
 Comparisons retain nanosecond precision and account for timezone offsets.
 The cutoff does not depend on the SDK clock. It is not a scheduled change or proof of prior enrollment.

@@ -12,6 +12,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -131,7 +132,7 @@ class EvaluationTelemetryAndExposuresTest {
 
   @Test
   void flagRejectedForDoLogKeepsErrorTelemetryAndSendsNoExposure() throws Exception {
-    // The first allocation matches; the second has no doLog, which rejects the whole flag.
+    // The first allocation would match, but the second has no doLog, so the whole flag is rejected.
     final String json =
         "{\"flags\":{\"flag\":{\"key\":\"flag\",\"enabled\":true,\"variationType\":\"INTEGER\","
             + "\"variations\":{\"on\":{\"key\":\"on\",\"value\":1}},\"allocations\":["
@@ -148,8 +149,9 @@ class EvaluationTelemetryAndExposuresTest {
     assertEquals(0, details.getValue());
     assertEquals(ErrorCode.PARSE_ERROR, details.getErrorCode());
     assertEquals("ERROR", details.getReason());
-    assertEquals(1, this.events.size(), "evaluation EVP enqueue count");
-    assertEquals(1, this.metrics.get(), "OTel evaluation count");
+    assertTelemetryCounts(1);
+    assertNull(this.events.get(0).variant);
+    assertEquals("PARSE_ERROR", this.events.get(0).errorMessage);
     assertTrue(this.exposures.isEmpty());
   }
 
