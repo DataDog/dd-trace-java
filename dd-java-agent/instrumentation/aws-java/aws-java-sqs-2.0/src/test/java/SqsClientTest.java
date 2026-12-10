@@ -1,13 +1,20 @@
+import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace;
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.Collections.singletonMap;
+import static java.util.stream.Collectors.toList;
+import static java.util.stream.Collectors.toSet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.amazon.sqs.javamessaging.ProviderConfiguration;
 import com.amazon.sqs.javamessaging.SQSConnectionFactory;
+import datadog.metrics.api.Histograms;
+import datadog.metrics.impl.DDSketchHistograms;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.utils.TraceUtils;
 import datadog.trace.api.Config;
@@ -15,18 +22,24 @@ import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDSpanTypes;
 import datadog.trace.api.config.GeneralConfig;
 import datadog.trace.api.config.TracerConfig;
+import datadog.trace.api.experimental.DataStreamsContextCarrier;
 import datadog.trace.api.naming.SpanNaming;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.InstrumentationTags;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.DDSpan;
+import datadog.trace.core.datastreams.StatsGroup;
 import datadog.trace.instrumentation.aws.v2.sqs.TracingList;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.util.PollingConditions;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.jms.Connection;
 import javax.jms.MessageConsumer;
@@ -56,6 +69,12 @@ abstract class SqsClientTestBase extends AbstractInstrumentationTest {
   private static final AtomicInteger QUEUE_COUNTER = new AtomicInteger();
   private static SQSRestServer server;
   private static URI endpoint;
+
+  @BeforeAll
+  static void registerHistograms() {
+    // Without the sketch histograms, the DSM groups' latency histograms count no points
+    Histograms.register(DDSketchHistograms.FACTORY);
+  }
 
   @BeforeAll
   static void startSqsServer() {
@@ -315,6 +334,129 @@ abstract class SqsClientTestBase extends AbstractInstrumentationTest {
         connection.stop();
       }
     }
+  }
+
+  @Test
+  void eachMessageInMixedBatchIsParentedByItsOwnProducer() {
+    assumeTrue(isDataStreamsEnabled());
+    try (SqsClient client = newClient()) {
+      String queueUrl = createQueue(client);
+      String topic = topicTag(queueUrl);
+
+      sendDirectly(client, queueUrl, "a");
+      sendAfterUpstreamCheckpoint(client, queueUrl, "b");
+      sendWithoutPathway(client, queueUrl, "c");
+      List<Message> messages = receiveBatch(client, queueUrl);
+      messages.forEach(message -> {});
+
+      assertEquals(3, messages.size());
+      // a and b each record a produce checkpoint. c records none, so its consume starts a new
+      // pathway (parent hash 0).
+      List<StatsGroup> produced = waitForGroups("direction:out", topic, 2);
+      List<StatsGroup> consumed = waitForGroups("direction:in", topic, 3);
+      Set<Long> expectedParents = new HashSet<>(hashes(produced));
+      expectedParents.add(0L);
+      assertEquals(2, hashes(produced).size(), () -> "Produce groups: " + produced);
+      assertEquals(expectedParents, parentHashes(consumed), () -> "Consume groups: " + consumed);
+    }
+  }
+
+  @Test
+  void forwardingFromBatchDoesNotChainConsumeCheckpoints() {
+    assumeTrue(isDataStreamsEnabled());
+    try (SqsClient client = newClient()) {
+      String queueUrl = createQueue(client);
+      String forwardQueueUrl = createQueue(client);
+      for (int i = 0; i < 3; i++) {
+        sendDirectly(client, queueUrl, "message" + i);
+      }
+
+      List<Message> messages = receiveBatch(client, queueUrl);
+      for (Message message : messages) {
+        // The handler forwards each message, adding a produce checkpoint between consumes.
+        sendDirectly(client, forwardQueueUrl, message.body());
+      }
+
+      assertEquals(3, messages.size());
+      List<StatsGroup> produced = waitForGroups("direction:out", topicTag(queueUrl), 3);
+      List<StatsGroup> consumed = waitForGroups("direction:in", topicTag(queueUrl), 3);
+      List<StatsGroup> forwarded = waitForGroups("direction:out", topicTag(forwardQueueUrl), 3);
+      // One producer, so all three messages share one consume node and one forward node.
+      assertEquals(hashes(produced), parentHashes(consumed), () -> "Consume groups: " + consumed);
+      assertEquals(1, hashes(consumed).size(), () -> "Consume groups: " + consumed);
+      assertEquals(1, hashes(forwarded).size(), () -> "Forward groups: " + forwarded);
+    }
+  }
+
+  private static void sendDirectly(SqsClient client, String queueUrl, String body) {
+    client.sendMessage(SendMessageRequest.builder().queueUrl(queueUrl).messageBody(body).build());
+  }
+
+  /** Sends from a producer whose pathway already has a checkpoint, unlike {@link #sendDirectly}. */
+  private static void sendAfterUpstreamCheckpoint(SqsClient client, String queueUrl, String body) {
+    runUnderTrace(
+        "upstream",
+        () -> {
+          AgentTracer.get()
+              .getDataStreamsMonitoring()
+              .setConsumeCheckpoint("kafka", "upstream", DataStreamsContextCarrier.NoOp.INSTANCE);
+          sendDirectly(client, queueUrl, body);
+          return null;
+        });
+  }
+
+  /** Sends a message with a {@code _datadog} attribute but no pathway context in it. */
+  private static void sendWithoutPathway(SqsClient client, String queueUrl, String body) {
+    MessageAttributeValue emptyDatadogAttribute =
+        MessageAttributeValue.builder().dataType("String").stringValue("{}").build();
+    client.sendMessage(
+        SendMessageRequest.builder()
+            .queueUrl(queueUrl)
+            .messageBody(body)
+            .messageAttributes(singletonMap("_datadog", emptyDatadogAttribute))
+            .build());
+  }
+
+  private static List<Message> receiveBatch(SqsClient client, String queueUrl) {
+    return client
+        .receiveMessage(
+            ReceiveMessageRequest.builder().queueUrl(queueUrl).maxNumberOfMessages(10).build())
+        .messages();
+  }
+
+  private static String topicTag(String queueUrl) {
+    return "topic:" + queueUrl.substring(queueUrl.lastIndexOf('/') + 1);
+  }
+
+  /**
+   * Waits until the DSM groups with this direction and topic hold {@code points} points, then
+   * returns those groups.
+   */
+  private static List<StatsGroup> waitForGroups(String direction, String topic, int points) {
+    new PollingConditions(5)
+        .eventually(() -> {
+          double recorded =
+              groups(direction, topic).stream()
+                  .mapToDouble(group -> group.getEdgeLatency().getCount())
+                  .sum();
+          assertTrue(recorded >= points, () -> recorded + " points on " + direction + topic);
+        });
+    return groups(direction, topic);
+  }
+
+  private static List<StatsGroup> groups(String direction, String topic) {
+    return dsmWriter.getGroups().stream()
+        .filter(group -> direction.equals(group.getTags().getDirection()))
+        .filter(group -> topic.equals(group.getTags().getTopic()))
+        .collect(toList());
+  }
+
+  private static Set<Long> hashes(List<StatsGroup> groups) {
+    return groups.stream().map(StatsGroup::getHash).collect(toSet());
+  }
+
+  private static Set<Long> parentHashes(List<StatsGroup> groups) {
+    return groups.stream().map(StatsGroup::getParentHash).collect(toSet());
   }
 
   abstract String expectedOperation(String awsService, String awsOperation);

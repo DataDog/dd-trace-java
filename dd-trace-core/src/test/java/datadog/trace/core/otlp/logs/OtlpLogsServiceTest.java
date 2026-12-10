@@ -42,7 +42,8 @@ class OtlpLogsServiceTest {
   private static final String EXPORTED = "otel.sdk.exporter.log.exported";
   private static final String DURATION = "otel.sdk.exporter.operation.duration";
   private static final OtlpPayload PAYLOAD =
-      new OtlpPayload(ByteBuffer.wrap(new byte[] {1, 2, 3}), OtlpPayload.PROTOBUF_CONTENT_TYPE);
+      new OtlpPayload(
+          ByteBuffer.wrap(new byte[] {1, 2, 3}), OtlpPayload.PROTOBUF_CONTENT_TYPE, LOG_RECORDS);
 
   @BeforeAll
   static void registerHistogramFactory() {
@@ -170,11 +171,6 @@ class OtlpLogsServiceTest {
     @Override
     public OtlpPayload waitForLogs(int intervalMillis) {
       return PAYLOAD;
-    }
-
-    @Override
-    public int getLogRecordCount() {
-      return LOG_RECORDS;
     }
   }
 
