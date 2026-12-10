@@ -1,0 +1,506 @@
+package datadog.trace.civisibility.coverage.report;
+
+import static datadog.trace.civisibility.TestUtils.bitset;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import datadog.trace.api.Config;
+import datadog.trace.api.DDTraceId;
+import datadog.trace.api.civisibility.domain.BuildModuleLayout;
+import datadog.trace.api.civisibility.domain.SourceSet;
+import datadog.trace.civisibility.config.ExecutionSettings;
+import datadog.trace.civisibility.domain.buildsystem.ModuleSignalRouter;
+import datadog.trace.civisibility.ipc.ModuleCoverageDataJacoco;
+import datadog.trace.civisibility.source.index.PackageResolverImpl;
+import datadog.trace.civisibility.source.index.RepoIndex;
+import datadog.trace.civisibility.source.index.RepoIndexProvider;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
+import org.jacoco.core.data.ExecutionDataStore;
+import org.jacoco.core.data.ExecutionDataWriter;
+import org.jacoco.core.data.SessionInfoStore;
+import org.jacoco.core.instr.Instrumenter;
+import org.jacoco.core.runtime.IRuntime;
+import org.jacoco.core.runtime.LoggerRuntime;
+import org.jacoco.core.runtime.RuntimeData;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * Compiles real classes, runs them under JaCoCo, and checks the coverage report that the session
+ * uploads.
+ */
+class JacocoCoverageProcessorTest {
+
+  private static final String SHARED_A =
+      "package com.example;\n"
+          + "\n"
+          + "public class Shared {\n"
+          + "  public static String hello() {\n"
+          + "    return \"A\";\n"
+          + "  }\n"
+          + "}\n";
+
+  private static final String SHARED_B =
+      "package com.example;\n"
+          + "\n"
+          + "public class Shared {\n"
+          + "  public static String hello() {\n"
+          + "    return \"B\";\n"
+          + "  }\n"
+          + "\n"
+          + "  public static int extra(int x) {\n"
+          + "    if (x > 0) {\n"
+          + "      return 1;\n"
+          + "    }\n"
+          + "    return 2;\n"
+          + "  }\n"
+          + "}\n";
+
+  private static final String UTIL =
+      "package com.example;\n"
+          + "\n"
+          + "public class Util {\n"
+          + "  public static int one() {\n"
+          + "    return 1;\n"
+          + "  }\n"
+          + "\n"
+          + "  public static int two() {\n"
+          + "    return 2;\n"
+          + "  }\n"
+          + "}\n";
+
+  private static final String SHARED_A_LCOV =
+      "SF:module-a/src/main/java/com/example/Shared.java\n"
+          + "DA:3,0\n"
+          + "DA:5,1\n"
+          + "LH:1\n"
+          + "LF:2\n"
+          + "end_of_record\n";
+
+  private static final String SHARED_B_LCOV =
+      "SF:module-b/src/main/java/com/example/Shared.java\n"
+          + "BRDA:9,0,0,1\n"
+          + "BRDA:9,0,1,0\n"
+          + "BRF:2\n"
+          + "BRH:1\n"
+          + "DA:3,0\n"
+          + "DA:5,1\n"
+          + "DA:9,1\n"
+          + "DA:10,1\n"
+          + "DA:12,0\n"
+          + "LH:3\n"
+          + "LF:5\n"
+          + "end_of_record\n";
+
+  @TempDir Path repoRoot;
+
+  private final ModuleSignalRouter moduleSignalRouter = new ModuleSignalRouter();
+  private final List<String> uploadedFormats = new ArrayList<>();
+  private final List<String> uploadedReports = new ArrayList<>();
+  private final AtomicLong moduleIds = new AtomicLong(1);
+  private Path dumpDir;
+  private JacocoCoverageProcessor.Factory factory;
+
+  @BeforeEach
+  void setUp() throws IOException {
+    assumeTrue(ToolProvider.getSystemJavaCompiler() != null, "tests need a JDK");
+
+    dumpDir = Files.createTempDirectory("coverage-dump");
+    Config config = mock(Config.class);
+    when(config.getCiVisibilityCodeCoverageReportDumpDir()).thenReturn(dumpDir.toString());
+
+    RepoIndex repoIndex = mock(RepoIndex.class);
+    when(repoIndex.getSourcePaths(anyString())).thenReturn(Collections.emptyList());
+    RepoIndexProvider repoIndexProvider = () -> repoIndex;
+
+    CoverageReportUploader uploader = mock(CoverageReportUploader.class);
+    doAnswer(
+            invocation -> {
+              uploadedFormats.add(invocation.getArgument(0));
+              uploadedReports.add(readFully(invocation.getArgument(1)));
+              return null;
+            })
+        .when(uploader)
+        .upload(anyString(), any(InputStream.class));
+
+    factory =
+        new JacocoCoverageProcessor.Factory(
+            config,
+            repoIndexProvider,
+            uploader,
+            repoRoot.toRealPath().toString(),
+            moduleSignalRouter,
+            new PackageResolverImpl(FileSystems.getDefault()));
+  }
+
+  @Test
+  void sameClassNameInTwoModulesGivesOneReportWithBothFiles() throws Exception {
+    Module a = module("module-a").source("com/example/Shared.java", SHARED_A).compile();
+    Module b = module("module-b").source("com/example/Shared.java", SHARED_B).compile();
+
+    JacocoCoverageProcessor session = factory.sessionCoverage(0);
+    JacocoCoverageProcessor moduleA = moduleCoverage(session, a, noSkipping());
+    JacocoCoverageProcessor moduleB = moduleCoverage(session, b, noSkipping());
+
+    a.run(moduleA, "com.example.Shared", "hello");
+    b.run(moduleB, "com.example.Shared", "hello");
+    b.run(moduleB, "com.example.Shared", "extra", 1);
+
+    assertEquals(50L, moduleA.processCoverageData()); // 1 of 2 lines
+    assertEquals(60L, moduleB.processCoverageData()); // 3 of 5 lines
+    assertEquals(57L, session.processCoverageData()); // 4 of 7 lines
+
+    assertEquals(Collections.singletonList("lcov"), uploadedFormats);
+    assertEquals(Collections.singletonList(SHARED_A_LCOV + SHARED_B_LCOV), uploadedReports);
+
+    // the debug dump has one group per module and the uploaded LCOV
+    Path sessionDump = dumpDir.resolve("session-0").resolve("aggregated");
+    String xml = new String(Files.readAllBytes(sessionDump.resolve("jacoco.xml")), "UTF-8");
+    assertTrue(xml.contains("<group name=\"module-a/target/classes\">"), xml);
+    assertTrue(xml.contains("<group name=\"module-b/target/classes\">"), xml);
+    assertEquals(
+        SHARED_A_LCOV + SHARED_B_LCOV,
+        new String(Files.readAllBytes(sessionDump.resolve("lcov.info")), "UTF-8"));
+  }
+
+  @Test
+  void sameSourceInTwoModulesIsMergedAndCountedOnce() throws Exception {
+    // one source folder compiled into two modules, with different debug flags so that the class
+    // bytes (and JaCoCo class IDs) differ: each module records its own hits
+    Path sharedSources = repoRoot.resolve("shared/src/main/java");
+    write(sharedSources.resolve("com/example/Util.java"), UTIL);
+    Module c = module("module-c").sourceRoot(sharedSources).compile("-g");
+    Module d = module("module-d").sourceRoot(sharedSources).compile("-g:source,lines");
+
+    JacocoCoverageProcessor session = factory.sessionCoverage(0);
+    JacocoCoverageProcessor moduleC = moduleCoverage(session, c, noSkipping());
+    JacocoCoverageProcessor moduleD = moduleCoverage(session, d, noSkipping());
+
+    c.run(moduleC, "com.example.Util", "one");
+    d.run(moduleD, "com.example.Util", "two");
+
+    assertEquals(67L, session.processCoverageData()); // 2 of 3 lines, not 2 of 6
+    assertEquals(
+        Collections.singletonList(
+            "SF:shared/src/main/java/com/example/Util.java\n"
+                + "DA:3,0\n"
+                + "DA:5,1\n"
+                + "DA:9,1\n"
+                + "LH:2\n"
+                + "LF:3\n"
+                + "end_of_record\n"),
+        uploadedReports);
+  }
+
+  @Test
+  void javaFileOutsideItsPackageFolderIsLeftOutButCounted() throws Exception {
+    // javac allows it, but the tracer's package resolver only trusts a Java package declaration
+    // that matches the folder (Kotlin/Scala files outside their package folder are resolved, see
+    // ModuleSourceResolverTest), so the file is left out rather than given a guessed path
+    Module e = module("module-e").source("Misplaced.java", misplaced("com.example")).compile();
+
+    JacocoCoverageProcessor session = factory.sessionCoverage(0);
+    JacocoCoverageProcessor moduleE = moduleCoverage(session, e, noSkipping());
+    e.run(moduleE, "com.example.Misplaced", "run");
+
+    // lines 5 and 6 (the void method's return) run, the constructor on line 3 does not
+    assertEquals(67L, moduleE.processCoverageData());
+    assertEquals(67L, session.processCoverageData());
+    assertTrue(uploadedReports.isEmpty());
+  }
+
+  @Test
+  void sourcesOutsideTheModuleSourceRootsAreLeftOutButCounted() throws Exception {
+    // a generated source: compiled into the module, but not in its declared source roots
+    Module f = module("module-f").source("com/example/Shared.java", SHARED_A);
+    Path generated = repoRoot.resolve("module-f/target/generated-sources/com/example/Gen.java");
+    write(
+        generated,
+        "package com.example;\n\npublic class Gen {\n  public static void run() {}\n}\n");
+    f.extraSources.add(generated);
+    f.compile();
+
+    JacocoCoverageProcessor session = factory.sessionCoverage(0);
+    JacocoCoverageProcessor moduleF = moduleCoverage(session, f, noSkipping());
+    f.run(moduleF, "com.example.Shared", "hello");
+    f.run(moduleF, "com.example.Gen", "run");
+
+    // 1 of 2 lines in Shared, 1 of 2 in Gen (its constructor is not run)
+    assertEquals(50L, session.processCoverageData());
+    assertEquals(
+        Collections.singletonList(SHARED_A_LCOV.replace("module-a", "module-f")), uploadedReports);
+  }
+
+  @Test
+  void ambiguousFileOutsideItsPackageFolderIsLeftOut() throws Exception {
+    Module g = module("module-g").source("one/Misplaced.java", misplaced("com.example")).compile();
+    // a second file with the same name and package in the module's source roots
+    write(g.sourceRoot.resolve("two/Misplaced.java"), misplaced("com.example"));
+
+    JacocoCoverageProcessor session = factory.sessionCoverage(0);
+    JacocoCoverageProcessor moduleG = moduleCoverage(session, g, noSkipping());
+    g.run(moduleG, "com.example.Misplaced", "run");
+
+    assertNotNull(session.processCoverageData());
+    // nothing could be resolved, so nothing is uploaded rather than a wrong path
+    assertTrue(uploadedReports.isEmpty());
+  }
+
+  @Test
+  void nameClashInsideOneModuleSkipsTheClassInsteadOfDroppingTheReport() throws Exception {
+    Module h = module("module-h").source("com/example/Util.java", UTIL).compile();
+    // a second classes folder of the same module with a different com/example/Shared
+    Module h2 = module("module-h2").source("com/example/Shared.java", SHARED_A).compile();
+    Module h3 = module("module-h3").source("com/example/Shared.java", SHARED_B).compile();
+
+    BuildModuleLayout layout =
+        new BuildModuleLayout(
+            Collections.singletonList(
+                new SourceSet(
+                    SourceSet.Type.CODE,
+                    Arrays.asList(
+                        h.sourceRoot.toFile(), h2.sourceRoot.toFile(), h3.sourceRoot.toFile()),
+                    Arrays.asList(
+                        h.classesDir.toFile(), h2.classesDir.toFile(), h3.classesDir.toFile()))));
+
+    JacocoCoverageProcessor session = factory.sessionCoverage(0);
+    long moduleId = moduleIds.getAndIncrement();
+    JacocoCoverageProcessor module =
+        factory.moduleCoverage(moduleId, layout, noSkipping(), session);
+    h.run(moduleId, "com.example.Util", "one");
+    h2.run(moduleId, "com.example.Shared", "hello");
+    h3.run(moduleId, "com.example.Shared", "hello");
+
+    assertNotNull(module.processCoverageData());
+    assertNotNull(session.processCoverageData());
+    assertEquals(1, uploadedReports.size());
+    String report = uploadedReports.get(0);
+    assertTrue(report.contains("SF:module-h/src/main/java/com/example/Util.java\n"), report);
+    // one of the two copies of Shared is kept, the other one is skipped with a warning
+    int sharedRecords = report.split("/com/example/Shared.java\n", -1).length - 1;
+    assertEquals(1, sharedRecords, report);
+  }
+
+  @Test
+  void skippedTestsCoverageIsAddedToTheRightCopy() throws Exception {
+    Module a = module("module-a").source("com/example/Shared.java", SHARED_A).compile();
+    Module b = module("module-b").source("com/example/Shared.java", SHARED_B).compile();
+
+    ExecutionSettings skipping = mock(ExecutionSettings.class);
+    when(skipping.isTestSkippingEnabled()).thenReturn(true);
+    when(skipping.getSkippableTestsCoverage())
+        .thenReturn(
+            Collections.singletonMap("module-b/src/main/java/com/example/Shared.java", bitset(12)));
+
+    JacocoCoverageProcessor session = factory.sessionCoverage(0);
+    JacocoCoverageProcessor moduleA = moduleCoverage(session, a, skipping);
+    JacocoCoverageProcessor moduleB = moduleCoverage(session, b, skipping);
+
+    a.run(moduleA, "com.example.Shared", "hello");
+    b.run(moduleB, "com.example.Shared", "hello");
+    b.run(moduleB, "com.example.Shared", "extra", 1);
+
+    assertEquals(71L, session.processCoverageData()); // 5 of 7 lines
+    assertEquals(
+        Collections.singletonList(
+            SHARED_A_LCOV + SHARED_B_LCOV.replace("DA:12,0", "DA:12,1").replace("LH:3", "LH:4")),
+        uploadedReports);
+  }
+
+  @Test
+  void noCoverageDataGivesNoReport() throws Exception {
+    Module a = module("module-a").source("com/example/Shared.java", SHARED_A).compile();
+    JacocoCoverageProcessor session = factory.sessionCoverage(0);
+    moduleCoverage(session, a, noSkipping());
+
+    assertEquals(null, session.processCoverageData());
+    assertTrue(uploadedReports.isEmpty());
+    assertFalse(Files.exists(dumpDir.resolve("session-0")));
+  }
+
+  private static String misplaced(String packageName) {
+    return "package "
+        + packageName
+        + ";\n"
+        + "\n"
+        + "public class Misplaced {\n"
+        + "  public static void run() {\n"
+        + "    System.getProperty(\"x\");\n"
+        + "  }\n"
+        + "}\n";
+  }
+
+  private static ExecutionSettings noSkipping() {
+    ExecutionSettings executionSettings = mock(ExecutionSettings.class);
+    when(executionSettings.isTestSkippingEnabled()).thenReturn(false);
+    return executionSettings;
+  }
+
+  private JacocoCoverageProcessor moduleCoverage(
+      JacocoCoverageProcessor session, Module module, ExecutionSettings executionSettings) {
+    module.moduleId = moduleIds.getAndIncrement();
+    BuildModuleLayout layout =
+        new BuildModuleLayout(
+            Arrays.asList(
+                new SourceSet(
+                    SourceSet.Type.CODE,
+                    Collections.singletonList(module.sourceRoot.toFile()),
+                    Collections.singletonList(module.classesDir.toFile())),
+                new SourceSet(
+                    SourceSet.Type.TEST,
+                    Collections.singletonList(
+                        module.sourceRoot.getParent().getParent().resolve("test/java").toFile()),
+                    Collections.singletonList(
+                        module.classesDir.getParent().resolve("test-classes").toFile()))));
+    return factory.moduleCoverage(module.moduleId, layout, executionSettings, session);
+  }
+
+  private Module module(String name) {
+    return new Module(repoRoot.resolve(name));
+  }
+
+  private final class Module {
+    private Path sourceRoot;
+    private final Path classesDir;
+    private final List<Path> extraSources = new ArrayList<>();
+    private long moduleId;
+
+    private Module(Path moduleDir) {
+      this.sourceRoot = moduleDir.resolve("src/main/java");
+      this.classesDir = moduleDir.resolve("target/classes");
+    }
+
+    private Module source(String relativePath, String content) throws IOException {
+      write(sourceRoot.resolve(relativePath), content);
+      return this;
+    }
+
+    private Module sourceRoot(Path sourceRoot) {
+      this.sourceRoot = sourceRoot;
+      return this;
+    }
+
+    private Module compile(String... options) throws IOException {
+      List<String> args = new ArrayList<>();
+      args.add("-d");
+      args.add(classesDir.toString());
+      args.addAll(options.length > 0 ? Arrays.asList(options) : Collections.singletonList("-g"));
+      List<Path> sources = new ArrayList<>(extraSources);
+      Files.walk(sourceRoot).filter(p -> p.toString().endsWith(".java")).forEach(sources::add);
+      for (Path source : sources) {
+        args.add(source.toString());
+      }
+      Files.createDirectories(classesDir);
+      JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+      assertEquals(0, compiler.run(null, null, null, args.toArray(new String[0])), "javac failed");
+      return this;
+    }
+
+    private void run(
+        JacocoCoverageProcessor processor, String className, String method, int... args)
+        throws Exception {
+      run(moduleId, className, method, args);
+    }
+
+    /**
+     * Runs one method of a class of this module under JaCoCo, the way a forked test JVM would, and
+     * sends the execution data to the module.
+     */
+    private void run(long targetModuleId, String className, String method, int... args)
+        throws Exception {
+      String resource = className.replace('.', '/') + ".class";
+      byte[] original = Files.readAllBytes(classesDir.resolve(resource));
+
+      IRuntime runtime = new LoggerRuntime();
+      RuntimeData data = new RuntimeData();
+      runtime.startup(data);
+      try {
+        byte[] instrumented = new Instrumenter(runtime).instrument(original, className);
+        Class<?> clazz = new SingleClassLoader(className, instrumented).loadClass(className);
+        Class<?>[] parameterTypes = new Class<?>[args.length];
+        Object[] arguments = new Object[args.length];
+        for (int i = 0; i < args.length; i++) {
+          parameterTypes[i] = int.class;
+          arguments[i] = args[i];
+        }
+        Method m = clazz.getMethod(method, parameterTypes);
+        m.invoke(null, arguments);
+
+        ExecutionDataStore executionData = new ExecutionDataStore();
+        data.collect(executionData, new SessionInfoStore(), false);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ExecutionDataWriter writer = new ExecutionDataWriter(out);
+        executionData.accept(writer);
+        writer.flush();
+
+        moduleSignalRouter.onModuleSignalReceived(
+            new ModuleCoverageDataJacoco(DDTraceId.from(1), targetModuleId, out.toByteArray()));
+      } finally {
+        runtime.shutdown();
+      }
+    }
+  }
+
+  private static final class SingleClassLoader extends ClassLoader {
+    private final String className;
+    private final byte[] bytes;
+
+    private SingleClassLoader(String className, byte[] bytes) {
+      super(JacocoCoverageProcessorTest.class.getClassLoader());
+      this.className = className;
+      this.bytes = bytes;
+    }
+
+    @Override
+    protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+      if (name.equals(className)) {
+        synchronized (getClassLoadingLock(name)) {
+          Class<?> c = findLoadedClass(name);
+          if (c == null) {
+            c = defineClass(name, bytes, 0, bytes.length);
+          }
+          return c;
+        }
+      }
+      return super.loadClass(name, resolve);
+    }
+  }
+
+  private static void write(Path file, String content) throws IOException {
+    Files.createDirectories(file.getParent());
+    Files.write(file, content.getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static String readFully(InputStream in) throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    byte[] buffer = new byte[8192];
+    int n;
+    while ((n = in.read(buffer)) > 0) {
+      out.write(buffer, 0, n);
+    }
+    return new String(out.toByteArray(), StandardCharsets.UTF_8);
+  }
+}

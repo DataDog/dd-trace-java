@@ -9,11 +9,14 @@ import datadog.trace.api.civisibility.events.BuildEventsHandler;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import java.io.File;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.annotation.Nullable;
 import org.apache.maven.execution.AbstractExecutionListener;
 import org.apache.maven.execution.ExecutionEvent;
@@ -89,10 +92,19 @@ public class MavenExecutionListener extends AbstractExecutionListener {
 
     Build build = project.getBuild();
     SourceSet classes =
-        getSourceSet(SourceSet.Type.CODE, build.getSourceDirectory(), build.getOutputDirectory());
+        getSourceSet(
+            SourceSet.Type.CODE,
+            getSourceRoots(
+                build.getSourceDirectory(), project.getCompileSourceRoots(), build.getDirectory()),
+            build.getOutputDirectory());
     SourceSet tests =
         getSourceSet(
-            SourceSet.Type.TEST, build.getTestSourceDirectory(), build.getTestOutputDirectory());
+            SourceSet.Type.TEST,
+            getSourceRoots(
+                build.getTestSourceDirectory(),
+                project.getTestCompileSourceRoots(),
+                build.getDirectory()),
+            build.getTestOutputDirectory());
     BuildModuleLayout moduleLayout = new BuildModuleLayout(Arrays.asList(classes, tests));
 
     Path forkedJvmPath = MavenUtils.getForkedJvmPath(session, mojoExecution);
@@ -130,12 +142,37 @@ public class MavenExecutionListener extends AbstractExecutionListener {
   }
 
   @Nullable
-  private SourceSet getSourceSet(SourceSet.Type type, String source, String output) {
-    if (source == null || output == null) {
+  private SourceSet getSourceSet(SourceSet.Type type, List<File> sources, String output) {
+    if (sources.isEmpty() || output == null) {
       return null;
     }
-    return new SourceSet(
-        type, Collections.singleton(new File(source)), Collections.singleton(new File(output)));
+    return new SourceSet(type, sources, Collections.singleton(new File(output)));
+  }
+
+  /**
+   * Returns the source roots of a module that are checked in: the configured source directory and
+   * the source roots added by plugins (e.g. Kotlin or build-helper), except the ones inside the
+   * build directory (generated sources).
+   */
+  private static List<File> getSourceRoots(
+      @Nullable String sourceDirectory,
+      @Nullable List<String> compileSourceRoots,
+      @Nullable String buildDirectory) {
+    Set<File> sourceRoots = new LinkedHashSet<>();
+    if (sourceDirectory != null) {
+      sourceRoots.add(new File(sourceDirectory));
+    }
+    if (compileSourceRoots != null) {
+      Path buildPath =
+          buildDirectory != null ? new File(buildDirectory).toPath().normalize() : null;
+      for (String compileSourceRoot : compileSourceRoots) {
+        File sourceRoot = new File(compileSourceRoot);
+        if (buildPath == null || !sourceRoot.toPath().normalize().startsWith(buildPath)) {
+          sourceRoots.add(sourceRoot);
+        }
+      }
+    }
+    return new ArrayList<>(sourceRoots);
   }
 
   @Override

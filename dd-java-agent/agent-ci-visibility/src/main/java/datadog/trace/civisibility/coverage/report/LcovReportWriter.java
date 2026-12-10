@@ -31,6 +31,39 @@ public final class LcovReportWriter {
 
       out.write("SF:" + path + "\n");
 
+      int brf = 0; // branches found
+      int brh = 0; // branches hit
+      for (int line = lc.executableLines.nextSetBit(1);
+          line >= 0;
+          line = lc.executableLines.nextSetBit(line + 1)) { // skip bit 0
+        boolean executed = lc.coveredLines.get(line);
+        LinesCoverage.Branches branches = lc.branches.get(line);
+        if (branches != null) {
+          for (int branch = 0; branch < branches.total; branch++) {
+            // "-" means the line holding the branch was never executed
+            String taken = branch < branches.covered ? "1" : (executed ? "0" : "-");
+            out.write("BRDA:" + line + ",0," + branch + "," + taken + "\n");
+          }
+          brf += branches.total;
+          brh += branches.covered;
+        }
+        if (lc.partiallyCoveredLines.get(line)
+            && executed
+            && (branches == null || branches.covered == 0 || branches.covered == branches.total)) {
+          // JaCoCo calls a line partly covered when some of its instructions were missed too
+          // (e.g. an exception left it half-way), not only its branches. LCOV has no line status,
+          // and readers infer partial lines from BRDA records with both taken and not-taken
+          // branches. Writing an exception block ("e" prefix, as lcov 2 does) with one taken and
+          // one not-taken branch keeps such lines partly covered, as in JaCoCo's XML report.
+          out.write("BRDA:" + line + ",e0,0,1\n");
+          out.write("BRDA:" + line + ",e0,1,0\n");
+        }
+      }
+      if (brf > 0) {
+        out.write("BRF:" + brf + "\n");
+        out.write("BRH:" + brh + "\n");
+      }
+
       int lf = 0; // lines found (instrumented)
       int lh = 0; // lines hit (executed at least once)
 
