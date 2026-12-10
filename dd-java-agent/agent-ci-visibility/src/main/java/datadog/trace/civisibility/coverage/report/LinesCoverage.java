@@ -50,17 +50,6 @@ public final class LinesCoverage {
           e.getValue(),
           (a, b) -> new Branches(Math.max(a.total, b.total), Math.max(a.covered, b.covered)));
     }
-    for (int line = fullyCovered.nextSetBit(0);
-        line >= 0;
-        line = fullyCovered.nextSetBit(line + 1)) {
-      Branches b = branches.get(line);
-      if (b != null && b.covered < b.total) {
-        branches.remove(line);
-      }
-      if (line == Integer.MAX_VALUE) {
-        break;
-      }
-    }
   }
 
   /**

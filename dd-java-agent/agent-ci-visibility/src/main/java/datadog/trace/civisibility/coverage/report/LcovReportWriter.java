@@ -37,8 +37,12 @@ public final class LcovReportWriter {
           line >= 0;
           line = lc.executableLines.nextSetBit(line + 1)) { // skip bit 0
         boolean executed = lc.coveredLines.get(line);
+        boolean partial = lc.partiallyCoveredLines.get(line);
         LinesCoverage.Branches branches = lc.branches.get(line);
-        if (branches != null) {
+        // Suppress incomplete branch counts on lines that are fully covered (e.g. merged from a
+        // shared source file compiled into multiple modules) so LCOV readers do not reclassify
+        // them as partial, and so multi-module output is independent of merge order.
+        if (branches != null && (partial || !executed || branches.covered >= branches.total)) {
           for (int branch = 0; branch < branches.total; branch++) {
             // "-" means the line holding the branch was never executed
             String taken = branch < branches.covered ? "1" : (executed ? "0" : "-");
@@ -47,7 +51,7 @@ public final class LcovReportWriter {
           brf += branches.total;
           brh += branches.covered;
         }
-        if (lc.partiallyCoveredLines.get(line)
+        if (partial
             && executed
             && (branches == null || branches.covered == 0 || branches.covered == branches.total)) {
           // JaCoCo calls a line partly covered when some of its instructions were missed too

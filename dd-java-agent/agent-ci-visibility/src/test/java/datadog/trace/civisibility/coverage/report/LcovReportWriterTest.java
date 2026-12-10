@@ -198,7 +198,7 @@ class LcovReportWriterTest {
   }
 
   @Test
-  void mergeDropsIncompleteBranchesWhenOtherCopyFullyCoversLine() {
+  void fullyCoveredMergedLineSuppressesIncompleteBranchesInReport() {
     LinesCoverage first = linesCoverage(bitset(1, 2), bitset(1, 2));
     first.partiallyCoveredLines.set(2);
     first.branches.put(2, new LinesCoverage.Branches(4, 2));
@@ -208,9 +208,56 @@ class LcovReportWriterTest {
 
     assertEquals(bitset(1, 2), first.fullyCoveredLines());
     assertEquals(new BitSet(), first.partiallyCoveredLines);
-    assertFalse(first.branches.containsKey(2));
     String report = LcovReportWriter.toString(singletonMap("M.java", first));
     assertFalse(report.contains("BRDA:2,"), report);
+    assertTrue(report.contains("DA:2,1\n"), report);
+  }
+
+  @Test
+  void sharedSourceBranchCoverageIsIndependentOfMergeOrder() {
+    // Three copies of one line: two fully covered (2/2 branches) and one partly covered (2/4).
+    // Every merge order must produce identical fully-covered lines and identical LCOV output.
+    LinesCoverage fullFirst =
+        mergeCopies(
+            fullLineWithBranches(2, 2), fullLineWithBranches(2, 2), partialLineWithBranches(4, 2));
+    LinesCoverage partialFirst =
+        mergeCopies(
+            partialLineWithBranches(4, 2), fullLineWithBranches(2, 2), fullLineWithBranches(2, 2));
+    LinesCoverage partialMiddle =
+        mergeCopies(
+            fullLineWithBranches(2, 2), partialLineWithBranches(4, 2), fullLineWithBranches(2, 2));
+
+    assertEquals(bitset(2), fullFirst.fullyCoveredLines());
+    assertEquals(fullFirst.fullyCoveredLines(), partialFirst.fullyCoveredLines());
+    assertEquals(fullFirst.fullyCoveredLines(), partialMiddle.fullyCoveredLines());
+
+    String reportFullFirst = LcovReportWriter.toString(singletonMap("M.java", fullFirst));
+    String reportPartialFirst = LcovReportWriter.toString(singletonMap("M.java", partialFirst));
+    String reportPartialMiddle = LcovReportWriter.toString(singletonMap("M.java", partialMiddle));
+
+    assertEquals(reportFullFirst, reportPartialFirst);
+    assertEquals(reportFullFirst, reportPartialMiddle);
+    assertFalse(reportFullFirst.contains("BRDA:2,"), reportFullFirst);
+    assertTrue(reportFullFirst.contains("DA:2,1\n"), reportFullFirst);
+  }
+
+  private static LinesCoverage fullLineWithBranches(int total, int covered) {
+    LinesCoverage lc = linesCoverage(bitset(2), bitset(2));
+    lc.branches.put(2, new LinesCoverage.Branches(total, covered));
+    return lc;
+  }
+
+  private static LinesCoverage partialLineWithBranches(int total, int covered) {
+    LinesCoverage lc = fullLineWithBranches(total, covered);
+    lc.partiallyCoveredLines.set(2);
+    return lc;
+  }
+
+  private static LinesCoverage mergeCopies(LinesCoverage first, LinesCoverage... rest) {
+    for (LinesCoverage other : rest) {
+      first.merge(other);
+    }
+    return first;
   }
 
   private static LinesCoverage linesCoverage(BitSet executableLines, BitSet coveredLines) {
