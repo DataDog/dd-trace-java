@@ -63,16 +63,44 @@ class CachedDataStreamsTagsTest {
   }
 
   @Test
-  void ignoresServiceNameOverride() {
+  void appliesServiceNameOverride() {
     BaseHash.updateBaseHash(42);
-    long expectedHash = DataStreamsTags.create("http", INBOUND).getHash();
+    CachedDataStreamsTags cached = new CachedDataStreamsTags("http", INBOUND);
+    long noOverrideHash = cached.get().getHash();
 
     ThreadLocal<String> serviceName = new ThreadLocal<>();
-    serviceName.set("override");
     DataStreamsTags.setServiceNameOverride(serviceName);
-    CachedDataStreamsTags cached = new CachedDataStreamsTags("http", INBOUND);
+    DataStreamsTags.markServiceNameOverrideUsed();
+    serviceName.set("connector");
+    DataStreamsTags withOverride = cached.get();
 
-    assertNotEquals(expectedHash, DataStreamsTags.create("http", INBOUND).getHash());
-    assertEquals(expectedHash, cached.get().getHash());
+    assertNotEquals(noOverrideHash, withOverride.getHash());
+    assertEquals(DataStreamsTags.create("http", INBOUND).getHash(), withOverride.getHash());
+
+    // the shared cached tags are untouched by a thread's override
+    serviceName.remove();
+    assertEquals(noOverrideHash, cached.get().getHash());
+  }
+
+  @Test
+  void overrideOnOneThreadDoesNotAffectAnother() throws Exception {
+    BaseHash.updateBaseHash(42);
+    CachedDataStreamsTags cached = new CachedDataStreamsTags("http", OUTBOUND);
+    long noOverrideHash = cached.get().getHash();
+
+    ThreadLocal<String> serviceName = new ThreadLocal<>();
+    DataStreamsTags.setServiceNameOverride(serviceName);
+    DataStreamsTags.markServiceNameOverrideUsed();
+    long[] overrideThreadHash = new long[1];
+    Thread connectorThread =
+        new Thread(() -> {
+          serviceName.set("connector");
+          overrideThreadHash[0] = cached.get().getHash();
+        });
+    connectorThread.start();
+    connectorThread.join();
+
+    assertNotEquals(noOverrideHash, overrideThreadHash[0]);
+    assertEquals(noOverrideHash, cached.get().getHash());
   }
 }

@@ -7,7 +7,9 @@ import datadog.trace.api.BaseHash;
  * checkpoints. The tags are rebuilt whenever the base hash changes (container tags hash from the
  * agent, process tags added at runtime), so their hash always starts from the current base hash.
  *
- * <p>The tags ignore the thread's service name override, because they are shared across threads.
+ * <p>Checkpoints are reported under the thread's service name override (Kafka Connect tasks), so a
+ * thread with an override gets tags built with it on each call. The cached tags, shared by all
+ * other threads, never include an override.
  */
 public final class CachedDataStreamsTags {
   private final String type;
@@ -19,8 +21,11 @@ public final class CachedDataStreamsTags {
     this.direction = direction;
   }
 
-  /** Returns tags built from the current base hash. */
+  /** Returns tags built from the current base hash and the thread's service name override. */
   public DataStreamsTags get() {
+    if (DataStreamsTags.currentServiceNameOverride() != null) {
+      return DataStreamsTags.create(type, direction);
+    }
     long baseHash = BaseHash.getBaseHash();
     Entry current = entry;
     if (current == null || current.baseHash != baseHash) {

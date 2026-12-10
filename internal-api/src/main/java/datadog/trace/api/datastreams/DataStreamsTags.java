@@ -53,6 +53,7 @@ public class DataStreamsTags {
   public static final String KAFKA_CLUSTER_ID_TAG = "kafka_cluster_id";
 
   private static volatile ThreadLocal<String> serviceNameOverride;
+  private static volatile boolean serviceNameOverrideUsed;
 
   public static byte[] longToBytes(long val) {
     return new byte[] {
@@ -260,6 +261,23 @@ public class DataStreamsTags {
     DataStreamsTags.serviceNameOverride = serviceNameOverride;
   }
 
+  /**
+   * Records that a thread service name override has been set, so {@link CachedDataStreamsTags}
+   * starts checking for one. Until then it skips the thread-local read.
+   */
+  public static void markServiceNameOverrideUsed() {
+    serviceNameOverrideUsed = true;
+  }
+
+  /** Returns the current thread's service name override, or null if none is set. */
+  static String currentServiceNameOverride() {
+    if (!serviceNameOverrideUsed) {
+      return null;
+    }
+    ThreadLocal<String> override = serviceNameOverride;
+    return override != null ? override.get() : null;
+  }
+
   public static DataStreamsTags createWithClusterId(
       String type, Direction direction, String topic, String clusterId) {
     return new DataStreamsTags(
@@ -322,7 +340,7 @@ public class DataStreamsTags {
 
   /**
    * Creates tags hashed from the given base hash, ignoring the thread's service name override. Used
-   * by {@link CachedDataStreamsTags}, whose tags are shared across threads.
+   * by {@link CachedDataStreamsTags} for the tags it shares across threads that have no override.
    */
   static DataStreamsTags createWithBaseHash(String type, Direction direction, long baseHash) {
     return new DataStreamsTags(
