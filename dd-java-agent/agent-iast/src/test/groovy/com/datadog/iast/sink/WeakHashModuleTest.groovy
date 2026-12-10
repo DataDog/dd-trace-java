@@ -62,6 +62,8 @@ class WeakHashModuleTest extends IastModuleImplTestBase {
     0 * _
 
     where:
+    // RIPEMD160 is out of scope of the default; " MD5" is not trimmed because MessageDigest
+    // rejects it
     algorithm << ["SHA-256", "SHA-384", "SHA-512", "SHA3-256", "RIPEMD160", " MD5"]
   }
 }

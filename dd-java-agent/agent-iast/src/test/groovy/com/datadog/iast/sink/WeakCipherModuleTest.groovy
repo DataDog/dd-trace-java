@@ -91,6 +91,13 @@ class WeakCipherModuleTest extends IastModuleImplTestBase {
     " DES/CBC/PKCS5Padding"       | _
     " RC4/ECB/NoPadding"          | _
     " PBEWithMD5AndDES"           | _
+    "/DES"                        | _
+    "//DES/CBC/PKCS5Padding"      | _
+    "/ DES"                       | _
+    "//RC4/ECB/NoPadding"         | _
+    "/TripleDES"                  | _
+    "DES/CBC\n/PKCS5Padding"      | _
+    "RC4/ECB\r\n/NoPadding"       | _
   }
 
   void 'iast module not blocklisted cipher algorithm'(final String algorithm){
@@ -117,7 +124,9 @@ class WeakCipherModuleTest extends IastModuleImplTestBase {
       "1.2.840.113549.1.12.1.7",
       "1.2.840.113549.1.12.1.10",
       "1.2.840.113549.1.5.31",
-      "PBEX"
+      "PBEX",
+      "/AES/GCM/NoPadding",
+      "AES/GCM\n/NoPadding"
     ]
   }
 }

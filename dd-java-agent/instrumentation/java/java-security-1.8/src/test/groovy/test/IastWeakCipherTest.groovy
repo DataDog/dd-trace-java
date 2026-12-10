@@ -36,7 +36,7 @@ class IastWeakCipherTest extends InstrumentationSpecification {
     1 * module.onCipherAlgorithm(_)
   }
 
-  def "test weak cipher instrumentation forwards exact algorithm '#algorithm'"() {
+  def "test weak cipher instrumentation forwards raw algorithm '#algorithm'"() {
     setup:
     WeakCipherModule module = Mock(WeakCipherModule)
     InstrumentationBridge.registerIastModule(module)
@@ -90,19 +90,16 @@ class IastWeakCipherTest extends InstrumentationSpecification {
     1 * module.onCipherAlgorithm(_)
   }
 
-  def "test weak keygen instrumentation forwards exact algorithm #algorithm"() {
+  def "test weak keygen instrumentation forwards raw algorithm"() {
     setup:
     WeakCipherModule module = Mock(WeakCipherModule)
     InstrumentationBridge.registerIastModule(module)
 
     when:
-    new TestSuite().getKeyGeneratorInstance(algorithm)
+    new TestSuite().getKeyGeneratorInstance("RC4")
 
     then:
-    1 * module.onCipherAlgorithm(algorithm)
-
-    where:
-    algorithm << ["RC4"]
+    1 * module.onCipherAlgorithm("RC4")
   }
 
   def "test weak keygen instrumentation with provider"() {

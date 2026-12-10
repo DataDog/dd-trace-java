@@ -36,7 +36,7 @@ class IastWeakHashTest extends InstrumentationSpecification {
     1 * module.onHashingAlgorithm("MD2")
   }
 
-  def "test weak hash instrumentation forwards exact algorithm #algorithm"() {
+  def "test weak hash instrumentation forwards raw algorithm '#algorithm'"() {
     setup:
     WeakHashModule module = Mock(WeakHashModule)
     InstrumentationBridge.registerIastModule(module)
