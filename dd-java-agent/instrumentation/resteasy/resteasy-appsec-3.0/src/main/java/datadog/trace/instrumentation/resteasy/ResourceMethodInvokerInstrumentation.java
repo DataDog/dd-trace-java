@@ -9,13 +9,15 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.api.appsec.route.NormalizedRouteHelper;
 import net.bytebuddy.asm.Advice;
+import org.jboss.resteasy.core.ResourceMethodInvoker;
 import org.jboss.resteasy.spi.HttpRequest;
 import org.jboss.resteasy.spi.ResteasyUriInfo;
 
 /**
- * Captures the base URI and the bound path parameters before RESTEasy invokes the matched resource
- * method, for {@code _dd.appsec.normalized_route}. {@code ResteasyUriInfo.getPathParameters} is not
- * hooked by AppSec (its hook is {@link MethodExpressionInstrumentation}).
+ * Captures the base URI, the bound path parameters and the invoked method before RESTEasy invokes
+ * the matched resource method, for {@code _dd.appsec.normalized_route}. {@code
+ * ResteasyUriInfo.getPathParameters} is not hooked by AppSec (its hook is {@link
+ * MethodExpressionInstrumentation}).
  */
 @AutoService(InstrumenterModule.class)
 public class ResourceMethodInvokerInstrumentation extends InstrumenterModule.AppSec
@@ -48,14 +50,18 @@ public class ResourceMethodInvokerInstrumentation extends InstrumenterModule.App
 
   public static class InvokeAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    static void before(@Advice.Argument(0) final HttpRequest request) {
+    static void before(
+        @Advice.This final ResourceMethodInvoker invoker,
+        @Advice.Argument(0) final HttpRequest request) {
       if (!NormalizedRouteHelper.isEnabled()) {
         return;
       }
       ResteasyUriInfo uriInfo = request.getUri();
       if (uriInfo != null) {
-        // encoded values, like Jersey's encodedTemplateValues
-        JaxRsRequestMatchCapture.capture(uriInfo.getBaseUri(), uriInfo.getPathParameters(false));
+        // encoded values, like Jersey's encodedTemplateValues; the invoked method ties the match to
+        // it, so a resource method called directly by another one does not reuse it
+        JaxRsRequestMatchCapture.capture(
+            uriInfo.getBaseUri(), uriInfo.getPathParameters(false), invoker.getMethod());
       }
     }
   }

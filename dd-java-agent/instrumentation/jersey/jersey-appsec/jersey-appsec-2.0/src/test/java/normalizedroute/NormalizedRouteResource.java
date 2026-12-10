@@ -52,6 +52,19 @@ public class NormalizedRouteResource {
     return "encoded";
   }
 
+  /** Calls {@link #target(String)} directly, so its route is not the one dispatched. */
+  @GET
+  @Path("delegate/{id}")
+  public String delegate(@PathParam("id") String id) {
+    return target(id);
+  }
+
+  @GET
+  @Path("target/{x}")
+  public String target(@PathParam("x") String x) {
+    return x;
+  }
+
   /** Sub-resource locator: a route but no http method. */
   @Path("locator/{id}")
   public SubResource locator() {

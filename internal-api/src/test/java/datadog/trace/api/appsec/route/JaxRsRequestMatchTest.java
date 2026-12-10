@@ -6,9 +6,12 @@ import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
@@ -115,5 +118,92 @@ class JaxRsRequestMatchTest {
         PresenceResolver.UNKNOWN, JaxRsRequestMatch.of("/", emptyMap()).presenceFor(catchAll));
     assertSame(PresenceResolver.UNKNOWN, match.presenceFor(plain));
     assertSame(PresenceResolver.UNKNOWN, match.presenceFor(null));
+  }
+
+  @Test
+  void anUnknownResourceMethodMatchesAnyMethod() throws Exception {
+    JaxRsRequestMatch match = JaxRsRequestMatch.of("/", null);
+
+    assertNull(match.resourceMethod());
+    assertTrue(match.isFor(method(Impl.class, "get", String.class)));
+    assertTrue(match.isFor(null));
+    assertNull(JaxRsRequestMatch.SUBRESOURCE.resourceMethod());
+  }
+
+  @Test
+  void theDispatchedMethodMatchesItself() throws Exception {
+    Method get = method(Impl.class, "get", String.class);
+    JaxRsRequestMatch match = JaxRsRequestMatch.of("/", null, get);
+
+    assertSame(get, match.resourceMethod());
+    assertTrue(match.isFor(get));
+    assertTrue(match.isFor(method(Impl.class, "get", String.class)));
+  }
+
+  @Test
+  void anotherMethodDoesNotMatch() throws Exception {
+    JaxRsRequestMatch match =
+        JaxRsRequestMatch.of("/", null, method(Impl.class, "get", String.class));
+
+    assertFalse(match.isFor(method(Impl.class, "other", String.class)));
+    assertFalse(match.isFor(method(Impl.class, "get", String.class, int.class)));
+    assertFalse(match.isFor(method(Impl.class, "get", Integer.class)));
+    assertFalse(match.isFor(method(Unrelated.class, "get", String.class)));
+    assertFalse(match.isFor(null));
+  }
+
+  @Test
+  void overridesAndImplementationsMatch() throws Exception {
+    Method onInterface = method(Api.class, "get", String.class);
+    Method onBase = method(Base.class, "get", String.class);
+    Method onImpl = method(Impl.class, "get", String.class);
+
+    // the framework reports the interface or superclass method, the decorator sees the concrete one
+    assertTrue(JaxRsRequestMatch.of("/", null, onInterface).isFor(onImpl));
+    assertTrue(JaxRsRequestMatch.of("/", null, onBase).isFor(onImpl));
+    // and the other way around
+    assertTrue(JaxRsRequestMatch.of("/", null, onImpl).isFor(onInterface));
+    assertTrue(JaxRsRequestMatch.of("/", null, onImpl).isFor(onBase));
+  }
+
+  private static Method method(Class<?> type, String name, Class<?>... parameterTypes)
+      throws NoSuchMethodException {
+    return type.getDeclaredMethod(name, parameterTypes);
+  }
+
+  interface Api {
+    String get(String id);
+  }
+
+  static class Base implements Api {
+    @Override
+    public String get(String id) {
+      return id;
+    }
+  }
+
+  static class Impl extends Base {
+    @Override
+    public String get(String id) {
+      return other(id);
+    }
+
+    String get(String id, int n) {
+      return id + n;
+    }
+
+    String get(Integer id) {
+      return String.valueOf(id);
+    }
+
+    String other(String id) {
+      return id;
+    }
+  }
+
+  static class Unrelated {
+    String get(String id) {
+      return id;
+    }
   }
 }

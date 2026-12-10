@@ -100,7 +100,7 @@ public class JakartaRsAnnotationsDecorator extends BaseDecorator {
         markSubResourceLocator(parent, httpMethodAndRoute);
         HTTP_RESOURCE_DECORATOR.withRoute(
             parent, httpMethodAndRoute.getLeft(), httpMethodAndRoute.getRight());
-        tagNormalizedRoute(parent, httpMethodAndRoute.getRight());
+        tagNormalizedRoute(parent, httpMethodAndRoute.getRight(), method);
       } else if (localRoot != null
           && Tags.SPAN_KIND_SERVER.equals(parent.getTag(Tags.SPAN_KIND))
           && "/".equals(localRoot.getTag(Tags.HTTP_ROUTE))
@@ -114,7 +114,7 @@ public class JakartaRsAnnotationsDecorator extends BaseDecorator {
           // Refine a server handler's catch-all route, but not from a nested resource call.
           HTTP_RESOURCE_DECORATOR.withRoute(
               localRoot, httpMethodAndRoute.getLeft(), httpMethodAndRoute.getRight());
-          tagNormalizedRoute(localRoot, httpMethodAndRoute.getRight());
+          tagNormalizedRoute(localRoot, httpMethodAndRoute.getRight(), method);
         }
       }
     }
@@ -145,16 +145,18 @@ public class JakartaRsAnnotationsDecorator extends BaseDecorator {
   /**
    * Sets {@code _dd.appsec.normalized_route} on {@code span}, the span that just received {@code
    * route} as {@code http.route} (the local root), from the request match a capture advice stored
-   * for it. A previous value is cleared first, so the last writer of {@code http.route} owns the
-   * tag (e.g. over Vert.x on Quarkus). No match (prefix unknown) or a sub-resource locator means no
-   * tag. Never throws.
+   * for it, when that match is for {@code method}, the resource method being invoked. A previous
+   * value is cleared first, so the last writer of {@code http.route} owns the tag (e.g. over Vert.x
+   * on Quarkus). No match (prefix unknown), a match for another method or a sub-resource locator
+   * means no tag. Never throws.
    */
-  private static void tagNormalizedRoute(final AgentSpan span, final CharSequence route) {
+  private static void tagNormalizedRoute(
+      final AgentSpan span, final CharSequence route, final Method method) {
     if (!NormalizedRouteHelper.isEnabled()) {
       return;
     }
     try {
-      tagNormalizedRoute(span, route, (JaxRsRequestMatch) REQUEST_MATCHES.get(span));
+      tagNormalizedRoute(span, route, method, (JaxRsRequestMatch) REQUEST_MATCHES.get(span));
     } catch (Throwable t) {
       log.debug(EXCLUDE_TELEMETRY, "Failed to set the Jakarta RS normalized route", t);
     }
@@ -162,9 +164,16 @@ public class JakartaRsAnnotationsDecorator extends BaseDecorator {
 
   @VisibleForTesting
   static void tagNormalizedRoute(
-      final AgentSpan span, final CharSequence route, final JaxRsRequestMatch match) {
+      final AgentSpan span,
+      final CharSequence route,
+      final Method method,
+      final JaxRsRequestMatch match) {
     span.setTag(KnownTags.DD_APPSEC_NORMALIZED_ROUTE, (String) null);
     if (match == null || match == JaxRsRequestMatch.SUBRESOURCE || route == null) {
+      return;
+    }
+    if (!match.isFor(method)) {
+      // a resource method called directly by the dispatched one: the match is not for its route
       return;
     }
     final RouteTemplate template = JaxRsRouteParser.cached(route.toString());

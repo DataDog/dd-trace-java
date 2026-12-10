@@ -11,8 +11,11 @@ import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.net.URI;
 import java.util.Map;
+import org.glassfish.jersey.server.model.Invocable;
+import org.glassfish.jersey.server.model.ResourceMethod;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,24 +52,46 @@ public final class JaxRsRequestMatchCapture {
 
   /**
    * Stores what Jersey matched for the active span: the base URI and the bound path parameters,
-   * read from {@code routingContext}. Stores nothing when its class has no readable {@code
-   * encodedTemplateValues} field. Never throws.
+   * read from {@code routingContext}, and the method that handles {@code resourceMethod}. Stores
+   * nothing when its class has no readable {@code encodedTemplateValues} field. Never throws.
    *
    * @param routingContext the request's {@code UriRoutingContext}
    * @param baseUri the request's base URI (what Jersey served before the matched path), or null
+   * @param resourceMethod the resource method Jersey matched, or null
    */
-  public static void capture(Object routingContext, URI baseUri) {
+  public static void capture(Object routingContext, URI baseUri, ResourceMethod resourceMethod) {
     try {
-      capture(baseUri == null ? null : activeSpan(), routingContext, baseUri);
+      if (baseUri != null) {
+        capture(activeSpan(), routingContext, baseUri, handlingMethod(resourceMethod));
+      }
     } catch (Throwable t) {
       log.debug(EXCLUDE_TELEMETRY, "Failed to capture the JAX-RS request match", t);
     }
   }
 
-  /** Same as {@link #capture(Object, URI)} with {@code span} as the active span. */
+  /**
+   * The Java method that handles {@code resourceMethod} (on the resource class, or on the interface
+   * or superclass that declares it), or null when unknown: the match then applies to any decorated
+   * method. Never throws.
+   */
+  @VisibleForTesting
+  static Method handlingMethod(ResourceMethod resourceMethod) {
+    try {
+      Invocable invocable = resourceMethod == null ? null : resourceMethod.getInvocable();
+      return invocable == null ? null : invocable.getHandlingMethod();
+    } catch (Throwable t) {
+      log.debug(EXCLUDE_TELEMETRY, "Failed to read the Jersey handling method", t);
+      return null;
+    }
+  }
+
+  /**
+   * Same as {@link #capture(Object, URI, ResourceMethod)} with {@code span} as the active span and
+   * {@code resourceMethod} as the handling method.
+   */
   @VisibleForTesting
   @SuppressWarnings("unchecked")
-  static void capture(AgentSpan span, Object routingContext, URI baseUri) {
+  static void capture(AgentSpan span, Object routingContext, URI baseUri, Method resourceMethod) {
     try {
       if (span == null || routingContext == null) {
         return;
@@ -75,7 +100,7 @@ public final class JaxRsRequestMatchCapture {
       if (field == null) {
         return;
       }
-      capture(span, baseUri, (Map<String, ?>) field.get(routingContext));
+      capture(span, baseUri, (Map<String, ?>) field.get(routingContext), resourceMethod);
     } catch (Throwable t) {
       log.debug(EXCLUDE_TELEMETRY, "Failed to capture the JAX-RS request match", t);
     }
@@ -89,9 +114,11 @@ public final class JaxRsRequestMatchCapture {
    * @param span the active span, or null
    * @param baseUri the request's base URI, or null
    * @param boundValues the path parameters Jersey bound, by name
+   * @param resourceMethod the method Jersey dispatches the request to, or null when unknown
    */
   @VisibleForTesting
-  static void capture(AgentSpan span, URI baseUri, Map<String, ?> boundValues) {
+  static void capture(
+      AgentSpan span, URI baseUri, Map<String, ?> boundValues, Method resourceMethod) {
     try {
       String rawBasePath = baseUri == null ? null : baseUri.getRawPath();
       AgentSpan localRoot =
@@ -101,7 +128,7 @@ public final class JaxRsRequestMatchCapture {
       if (localRoot == null || REQUEST_MATCHES.get(localRoot) == JaxRsRequestMatch.SUBRESOURCE) {
         return;
       }
-      JaxRsRequestMatch match = JaxRsRequestMatch.of(rawBasePath, boundValues);
+      JaxRsRequestMatch match = JaxRsRequestMatch.of(rawBasePath, boundValues, resourceMethod);
       if (match == null) {
         // unknown prefix (dot segments): no tag, not even from an earlier match
         REQUEST_MATCHES.remove(localRoot);

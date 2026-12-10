@@ -10,6 +10,7 @@ import datadog.trace.api.appsec.route.NormalizedRouteHelper;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import java.lang.reflect.Method;
 import java.net.URI;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -37,22 +38,24 @@ public final class JaxRsRequestMatchCapture {
    *
    * @param baseUri the request's base URI (what RESTEasy served before the matched path), or null
    * @param boundValues the path parameters RESTEasy bound, by name
+   * @param resourceMethod the resource method RESTEasy invokes, or null when unknown
    */
-  public static void capture(URI baseUri, Map<String, ?> boundValues) {
+  public static void capture(URI baseUri, Map<String, ?> boundValues, Method resourceMethod) {
     try {
-      capture(baseUri == null ? null : activeSpan(), baseUri, boundValues);
+      capture(baseUri == null ? null : activeSpan(), baseUri, boundValues, resourceMethod);
     } catch (Throwable t) {
       log.debug(EXCLUDE_TELEMETRY, "Failed to capture the JAX-RS request match", t);
     }
   }
 
   /**
-   * Same as {@link #capture(URI, Map)} with {@code span} as the active span. Also stores nothing
-   * without an active span or local root, or when {@link NormalizedRouteHelper#isEnabled()} is
-   * false.
+   * Same as {@link #capture(URI, Map, Method)} with {@code span} as the active span. Also stores
+   * nothing without an active span or local root, or when {@link NormalizedRouteHelper#isEnabled()}
+   * is false.
    */
   @VisibleForTesting
-  static void capture(AgentSpan span, URI baseUri, Map<String, ?> boundValues) {
+  static void capture(
+      AgentSpan span, URI baseUri, Map<String, ?> boundValues, Method resourceMethod) {
     try {
       String rawBasePath = baseUri == null ? null : baseUri.getRawPath();
       AgentSpan localRoot =
@@ -62,7 +65,7 @@ public final class JaxRsRequestMatchCapture {
       if (localRoot == null || REQUEST_MATCHES.get(localRoot) == JaxRsRequestMatch.SUBRESOURCE) {
         return;
       }
-      JaxRsRequestMatch match = JaxRsRequestMatch.of(rawBasePath, boundValues);
+      JaxRsRequestMatch match = JaxRsRequestMatch.of(rawBasePath, boundValues, resourceMethod);
       if (match == null) {
         // unknown prefix (dot segments): no tag, not even from an earlier match
         REQUEST_MATCHES.remove(localRoot);

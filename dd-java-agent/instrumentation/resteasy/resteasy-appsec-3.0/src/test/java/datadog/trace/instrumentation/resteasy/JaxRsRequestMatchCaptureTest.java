@@ -26,6 +26,7 @@ import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
+import java.lang.reflect.Method;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -109,7 +110,7 @@ class JaxRsRequestMatchCaptureTest {
   void storesTheDecodedPrefixAndTheBoundValues() {
     AgentSpan localRoot = localRoot();
 
-    JaxRsRequestMatchCapture.capture(spanUnder(localRoot), BASE_URI, BOUND_VALUES);
+    JaxRsRequestMatchCapture.capture(spanUnder(localRoot), BASE_URI, BOUND_VALUES, null);
 
     JaxRsRequestMatch match = (JaxRsRequestMatch) REQUEST_MATCHES.get(localRoot);
     assertEquals("/c x/api/", match.prefix());
@@ -123,7 +124,8 @@ class JaxRsRequestMatchCaptureTest {
     JaxRsRequestMatchCapture.capture(
         spanUnder(localRoot),
         URI.create("http://localhost:8080/ctx;jsessionid=abc/api;x=y/"),
-        BOUND_VALUES);
+        BOUND_VALUES,
+        null);
 
     JaxRsRequestMatch match = (JaxRsRequestMatch) REQUEST_MATCHES.get(localRoot);
     assertEquals("/ctx/api/", match.prefix());
@@ -135,7 +137,7 @@ class JaxRsRequestMatchCaptureTest {
     AgentSpan localRoot = localRoot();
 
     JaxRsRequestMatchCapture.capture(
-        spanUnder(localRoot), URI.create("http://localhost:8080"), singletonMap("path", ""));
+        spanUnder(localRoot), URI.create("http://localhost:8080"), singletonMap("path", ""), null);
 
     JaxRsRequestMatch match = (JaxRsRequestMatch) REQUEST_MATCHES.get(localRoot);
     assertEquals("", match.prefix());
@@ -146,7 +148,7 @@ class JaxRsRequestMatchCaptureTest {
   void aNullBaseUriStoresNothing() {
     AgentSpan localRoot = localRoot();
 
-    JaxRsRequestMatchCapture.capture(spanUnder(localRoot), null, BOUND_VALUES);
+    JaxRsRequestMatchCapture.capture(spanUnder(localRoot), null, BOUND_VALUES, null);
 
     assertNull(REQUEST_MATCHES.get(localRoot));
   }
@@ -157,14 +159,14 @@ class JaxRsRequestMatchCaptureTest {
 
     // an opaque URI has no path
     JaxRsRequestMatchCapture.capture(
-        spanUnder(localRoot), URI.create("mailto:a@example.com"), BOUND_VALUES);
+        spanUnder(localRoot), URI.create("mailto:a@example.com"), BOUND_VALUES, null);
 
     assertNull(REQUEST_MATCHES.get(localRoot));
   }
 
   @Test
   void noActiveSpanStoresNothing() {
-    JaxRsRequestMatchCapture.capture(null, BASE_URI, BOUND_VALUES);
+    JaxRsRequestMatchCapture.capture(null, BASE_URI, BOUND_VALUES, null);
 
     // the guard returns early: nothing failed and was swallowed
     assertTrue(logged.list.isEmpty(), () -> "unexpected log: " + logged.list);
@@ -175,7 +177,7 @@ class JaxRsRequestMatchCaptureTest {
     AgentSpan span = mock(AgentSpan.class);
     storeKeys.add(span);
 
-    JaxRsRequestMatchCapture.capture(span, BASE_URI, BOUND_VALUES);
+    JaxRsRequestMatchCapture.capture(span, BASE_URI, BOUND_VALUES, null);
 
     verify(span).getLocalRootSpan();
     assertNull(REQUEST_MATCHES.get(span));
@@ -192,7 +194,7 @@ class JaxRsRequestMatchCaptureTest {
     TracerAPI previous = AgentTracer.get();
     AgentTracer.forceRegister(tracer);
     try {
-      assertDoesNotThrow(() -> JaxRsRequestMatchCapture.capture(BASE_URI, BOUND_VALUES));
+      assertDoesNotThrow(() -> JaxRsRequestMatchCapture.capture(BASE_URI, BOUND_VALUES, null));
     } finally {
       AgentTracer.forceRegister(previous);
     }
@@ -203,7 +205,7 @@ class JaxRsRequestMatchCaptureTest {
     AgentSpan localRoot = localRoot();
     REQUEST_MATCHES.put(localRoot, JaxRsRequestMatch.SUBRESOURCE);
 
-    JaxRsRequestMatchCapture.capture(spanUnder(localRoot), BASE_URI, BOUND_VALUES);
+    JaxRsRequestMatchCapture.capture(spanUnder(localRoot), BASE_URI, BOUND_VALUES, null);
 
     assertSame(JaxRsRequestMatch.SUBRESOURCE, REQUEST_MATCHES.get(localRoot));
   }
@@ -213,7 +215,7 @@ class JaxRsRequestMatchCaptureTest {
     ActiveSubsystems.APPSEC_ACTIVE = false;
     AgentSpan localRoot = localRoot();
 
-    JaxRsRequestMatchCapture.capture(spanUnder(localRoot), BASE_URI, BOUND_VALUES);
+    JaxRsRequestMatchCapture.capture(spanUnder(localRoot), BASE_URI, BOUND_VALUES, null);
 
     assertNull(REQUEST_MATCHES.get(localRoot));
   }
@@ -222,12 +224,23 @@ class JaxRsRequestMatchCaptureTest {
   void aDotSegmentStoresNothingAndClearsAnEarlierMatch() {
     AgentSpan localRoot = localRoot();
     AgentSpan span = spanUnder(localRoot);
-    JaxRsRequestMatchCapture.capture(span, BASE_URI, BOUND_VALUES);
+    JaxRsRequestMatchCapture.capture(span, BASE_URI, BOUND_VALUES, null);
 
     JaxRsRequestMatchCapture.capture(
-        span, URI.create("http://localhost:8080/ctx/./api/"), BOUND_VALUES);
+        span, URI.create("http://localhost:8080/ctx/./api/"), BOUND_VALUES, null);
 
     assertNull(REQUEST_MATCHES.get(localRoot));
+  }
+
+  @Test
+  void storesTheInvokedMethod() throws Exception {
+    AgentSpan localRoot = localRoot();
+    Method method = Object.class.getMethod("toString");
+
+    JaxRsRequestMatchCapture.capture(spanUnder(localRoot), BASE_URI, BOUND_VALUES, method);
+
+    JaxRsRequestMatch match = (JaxRsRequestMatch) REQUEST_MATCHES.get(localRoot);
+    assertSame(method, match.resourceMethod());
   }
 
   private AgentSpan localRoot() {

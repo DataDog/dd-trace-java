@@ -9,11 +9,12 @@ import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.api.appsec.route.NormalizedRouteHelper;
 import net.bytebuddy.asm.Advice;
 import org.glassfish.jersey.server.internal.routing.UriRoutingContext;
+import org.glassfish.jersey.server.model.ResourceMethod;
 
 /**
- * Captures the base URI and the bound path parameters once Jersey (2 and 3) has matched the
- * resource method, for {@code _dd.appsec.normalized_route}. The helper reads the {@code
- * encodedTemplateValues} field rather than calling {@code getPathParameters}, which {@link
+ * Captures the base URI, the bound path parameters and the handling method once Jersey (2 and 3)
+ * has matched the resource method, for {@code _dd.appsec.normalized_route}. The helper reads the
+ * {@code encodedTemplateValues} field rather than calling {@code getPathParameters}, which {@link
  * UriRoutingContextInstrumentation} hooks to run the WAF.
  */
 @AutoService(InstrumenterModule.class)
@@ -42,14 +43,18 @@ public class UriRoutingContextMatchInstrumentation extends InstrumenterModule.Ap
 
   public static class SetMatchedResourceMethodAdvice {
     @Advice.OnMethodExit(suppress = Throwable.class)
-    static void after(@Advice.This final UriRoutingContext thiz) {
+    static void after(
+        @Advice.This final UriRoutingContext thiz,
+        @Advice.Argument(0) final ResourceMethod resourceMethod) {
       if (!NormalizedRouteHelper.isEnabled()) {
         return;
       }
       // the helper reads the private field encodedTemplateValues reflectively (getPathParameters
       // runs the WAF): an @Advice.FieldValue would fail the whole transformation of this type if a
       // Jersey version dropped the field, since muzzle does not validate field names
-      JaxRsRequestMatchCapture.capture(thiz, thiz.getBaseUri());
+      // the handling method ties the match to the dispatched resource method, so a resource method
+      // called directly by another one does not reuse it
+      JaxRsRequestMatchCapture.capture(thiz, thiz.getBaseUri(), resourceMethod);
     }
   }
 }
