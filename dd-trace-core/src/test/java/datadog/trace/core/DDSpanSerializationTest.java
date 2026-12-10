@@ -8,6 +8,7 @@ import static datadog.trace.api.config.GeneralConfig.EXPERIMENTAL_PROPAGATE_PROC
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_TAG_KEYS;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_STATUS;
 import static datadog.trace.core.TestSpanEvents.typedAttributes;
+import static java.util.Collections.singletonList;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -74,7 +75,18 @@ public class DDSpanSerializationTest extends DDCoreJavaSpecification {
   }
 
   @ParameterizedTest
-  @ValueSource(longs = {Long.MIN_VALUE, -32769, -32768, -1, 0, 200, 32767, 32768, Long.MAX_VALUE})
+  @ValueSource(
+      longs = {
+        Long.MIN_VALUE,
+        Short.MIN_VALUE - 1L,
+        Short.MIN_VALUE,
+        -1,
+        0,
+        200,
+        Short.MAX_VALUE,
+        Short.MAX_VALUE + 1L,
+        Long.MAX_VALUE
+      })
   void signedIntegerStatusSurvivesLookupAndSerialization(long status) throws Exception {
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
     DDSpan span = (DDSpan) tracer.buildSpan("test", "status").start();
@@ -91,7 +103,7 @@ public class DDSpanSerializationTest extends DDCoreJavaSpecification {
           assertEquals(expected, span.getTag(HTTP_STATUS).toString());
           assertEquals(expected, span.getTag("http.response.status_code").toString());
           assertEquals(expected, span.getTags().get(HTTP_STATUS).toString());
-          List<DDSpan> trace = Collections.singletonList(span);
+          List<DDSpan> trace = singletonList(span);
           assertEquals(expected, serializeV04Metadata(trace).get(0).get(HTTP_STATUS));
           assertEquals(expected, serializeV05Metadata(trace).get(0).get(HTTP_STATUS));
           assertEquals(
@@ -103,8 +115,7 @@ public class DDSpanSerializationTest extends DDCoreJavaSpecification {
       }
       span.setHttpStatusCode(0);
       assertNull(span.getTag(HTTP_STATUS));
-      assertFalse(
-          serializeV04Metadata(Collections.singletonList(span)).get(0).containsKey(HTTP_STATUS));
+      assertFalse(serializeV04Metadata(singletonList(span)).get(0).containsKey(HTTP_STATUS));
     } finally {
       span.finish();
       tracer.close();
