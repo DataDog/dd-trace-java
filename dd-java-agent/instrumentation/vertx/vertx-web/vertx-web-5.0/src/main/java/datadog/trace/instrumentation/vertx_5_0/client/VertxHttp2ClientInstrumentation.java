@@ -22,6 +22,7 @@ import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpClientResponse;
 import io.vertx.core.http.HttpConnection;
 import io.vertx.core.http.HttpVersion;
+import io.vertx.core.http.RequestOptions;
 import io.vertx.core.http.impl.HttpClientRequestBase;
 import io.vertx.core.http.impl.HttpClientStream;
 import io.vertx.core.net.impl.ConnectionBase;
@@ -80,6 +81,7 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
     Map<String, String> stores = new HashMap<>();
     stores.put(REQUEST_BASE, packageName + ".VertxHttp2ClientRequestState");
     stores.put("io.vertx.core.http.impl.HttpClientStream", "io.netty.channel.Channel");
+    stores.put("io.vertx.core.http.RequestOptions", Boolean.class.getName());
     return stores;
   }
 
@@ -137,13 +139,16 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
 
     @Advice.OnMethodExit(suppress = Throwable.class)
     public static void exit(
+        @Advice.Argument(0) RequestOptions options,
         @Advice.Enter Context parent,
         @Advice.Return(readOnly = false) Future<HttpClientRequest> result) {
-      if (parent != null) {
+      boolean grpcOwned = get(RequestOptions.class, Boolean.class).get(options) == Boolean.TRUE;
+      if (parent != null || grpcOwned) {
         result =
             VertxHttp2ClientRequestState.rememberParent(
                 result,
                 parent,
+                grpcOwned,
                 get(HttpClientRequestBase.class, VertxHttp2ClientRequestState.class));
       }
     }

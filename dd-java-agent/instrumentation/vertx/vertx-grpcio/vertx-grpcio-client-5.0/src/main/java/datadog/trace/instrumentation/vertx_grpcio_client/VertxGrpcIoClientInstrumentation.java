@@ -14,6 +14,7 @@ import com.google.auto.service.AutoService;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
+import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -21,6 +22,7 @@ import datadog.trace.instrumentation.grpc.client.GrpcClientCallAdvice;
 import io.grpc.ClientCall;
 import io.grpc.MethodDescriptor;
 import io.vertx.core.AsyncResult;
+import io.vertx.core.http.RequestOptions;
 import io.vertx.grpc.client.GrpcClientRequest;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -51,6 +53,7 @@ public final class VertxGrpcIoClientInstrumentation extends InstrumenterModule.T
     Map<String, String> stores = new HashMap<>();
     stores.put(VERTX_CLIENT_CALL, CALL_STATE);
     stores.put("io.grpc.ClientCall", AgentSpan.class.getName());
+    stores.put("io.vertx.core.http.RequestOptions", Boolean.class.getName());
     return stores;
   }
 
@@ -70,7 +73,36 @@ public final class VertxGrpcIoClientInstrumentation extends InstrumenterModule.T
 
   @Override
   public List<Instrumenter> typeInstrumentations() {
-    return Arrays.asList(new ChannelInstrumentation(), new CallInstrumentation());
+    return Arrays.asList(
+        new ChannelInstrumentation(), new CallInstrumentation(), new RequestInstrumentation());
+  }
+
+  static final class RequestInstrumentation
+      implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+    @Override
+    public String instrumentedType() {
+      return "io.vertx.grpc.client.impl.GrpcClientImpl";
+    }
+
+    @Override
+    public void methodAdvice(MethodTransformer transformer) {
+      transformer.applyAdvice(
+          named("request")
+              .and(takesArguments(2))
+              .and(takesArgument(0, named("io.vertx.core.http.RequestOptions")))
+              .and(takesArgument(1, named("io.vertx.grpc.common.ServiceMethod"))),
+          VertxGrpcIoClientInstrumentation.class.getName() + "$RequestAdvice");
+    }
+  }
+
+  public static final class RequestAdvice {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static void enter(@Advice.Argument(0) RequestOptions options) {
+      if (CallDepthThreadLocalMap.getCallDepth(GrpcClientRequest.class) > 0) {
+        // These options are created for this gRPC call and passed to the HTTP client.
+        InstrumentationContext.get(RequestOptions.class, Boolean.class).put(options, Boolean.TRUE);
+      }
+    }
   }
 
   static final class ChannelInstrumentation
@@ -147,7 +179,9 @@ public final class VertxGrpcIoClientInstrumentation extends InstrumenterModule.T
       AgentSpan span = tracingListener.span();
       InstrumentationContext.get(ClientCall.class, AgentSpan.class).put(call, span);
       listener = tracingListener;
-      return activateSpan(span);
+      ContextScope scope = activateSpan(span);
+      CallDepthThreadLocalMap.incrementCallDepth(GrpcClientRequest.class);
+      return scope;
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -157,6 +191,7 @@ public final class VertxGrpcIoClientInstrumentation extends InstrumenterModule.T
         @Advice.Thrown Throwable error,
         @Advice.Local("callState") VertxGrpcClientState state) {
       if (scope != null) {
+        CallDepthThreadLocalMap.decrementCallDepth(GrpcClientRequest.class);
         scope.close();
       }
       if (error != null) {

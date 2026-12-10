@@ -9,7 +9,6 @@ import static datadog.trace.instrumentation.netty41.AttributeKeys.CONNECT_PARENT
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.vertx_5_0.client.VertxHttp2ClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.vertx_5_0.client.VertxHttp2ClientDecorator.OPERATION_NAME;
-import static io.vertx.core.http.HttpHeaders.CONTENT_TYPE;
 
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.context.Context;
@@ -41,13 +40,15 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
   private static final boolean AWS_LEGACY_TRACING = Config.get().isAwsLegacyTracingEnabled();
 
   private final Object lock = new Object();
+  private final boolean grpcOwned;
   private volatile Context parent;
   private boolean started;
   private BlockingException blocked;
   private AgentSpan span;
 
-  private VertxHttp2ClientRequestState(Context parent) {
+  private VertxHttp2ClientRequestState(Context parent, boolean grpcOwned) {
     this.parent = parent;
+    this.grpcOwned = grpcOwned;
   }
 
   public static Context captureParent() {
@@ -58,17 +59,18 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
   public static Future<HttpClientRequest> rememberParent(
       Future<HttpClientRequest> future,
       Context parent,
+      boolean grpcOwned,
       ContextStore<HttpClientRequestBase, VertxHttp2ClientRequestState> store) {
     if (future.isComplete()) {
       if (future.succeeded()) {
-        rememberParent(future.result(), parent, store);
+        rememberParent(future.result(), parent, grpcOwned, store);
       }
       return future;
     }
     // Connection acquisition may complete without the context active at request().
     return future.map(request -> {
       try {
-        rememberParent(request, parent, store);
+        rememberParent(request, parent, grpcOwned, store);
       } catch (Throwable error) {
         LOGGER.debug("Could not store the Vert.x HTTP/2 request context", error);
       }
@@ -79,9 +81,11 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
   private static void rememberParent(
       HttpClientRequest request,
       Context parent,
+      boolean grpcOwned,
       ContextStore<HttpClientRequestBase, VertxHttp2ClientRequestState> store) {
     if (request.version() == HttpVersion.HTTP_2 && request instanceof HttpClientRequestBase) {
-      store.put((HttpClientRequestBase) request, new VertxHttp2ClientRequestState(parent));
+      store.put(
+          (HttpClientRequestBase) request, new VertxHttp2ClientRequestState(parent, grpcOwned));
       releaseConnectContinuation(request.connection(), false);
     }
   }
@@ -89,7 +93,7 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
   public static VertxHttp2ClientRequestState stateFor(
       ContextStore<HttpClientRequestBase, VertxHttp2ClientRequestState> store,
       HttpClientRequestBase request) {
-    return store.getOrCompute(request, ignored -> new VertxHttp2ClientRequestState(root()));
+    return store.getOrCompute(request, ignored -> new VertxHttp2ClientRequestState(root(), false));
   }
 
   public static VertxHttp2ClientRequestState takeUpgradeSpan(Channel channel) {
@@ -108,7 +112,7 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
     }
     parentAttr.compareAndSet(parent, null);
     VertxHttp2ClientRequestState state =
-        new VertxHttp2ClientRequestState(context.with(parent == null ? noopSpan() : parent));
+        new VertxHttp2ClientRequestState(context.with(parent == null ? noopSpan() : parent), false);
     state.started = true;
     state.span = span;
     return state;
@@ -129,12 +133,11 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
         requestParent = parent = active;
       }
       releaseConnectContinuation(request.connection(), false);
-      MultiMap headers = request.headers();
-      String contentType = headers.get(CONTENT_TYPE);
-      if (contentType != null && contentType.startsWith("application/grpc")) {
+      if (grpcOwned) {
         // gRPC owns the client span and propagation. Retain the parent for response callbacks.
         return false;
       }
+      MultiMap headers = request.headers();
       boolean awsRequest = headers.contains("amz-sdk-invocation-id");
       if (DECORATE.isAgentRequest(request) || (awsRequest && !AWS_LEGACY_TRACING)) {
         return false;
