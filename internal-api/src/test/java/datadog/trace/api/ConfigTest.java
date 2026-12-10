@@ -67,6 +67,8 @@ import static datadog.trace.api.config.GeneralConfig.TRACER_METRICS_IGNORED_RESO
 import static datadog.trace.api.config.GeneralConfig.TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.TRACE_OTEL_SEMANTICS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.VERSION;
+import static datadog.trace.api.config.IastConfig.IAST_WEAK_CIPHER_ALGORITHMS;
+import static datadog.trace.api.config.IastConfig.IAST_WEAK_HASH_ALGORITHMS;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_CHECK_PERIOD;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_ENABLED;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_METRICS_CONFIGS;
@@ -222,7 +224,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -3343,6 +3347,53 @@ class ConfigTest {
 
     assertEquals(path, config.getAppSecScaCveFile());
     assertFalse(config.isAppSecScaEnabled());
+  }
+
+  @Test
+  void iastWeakHashAlgorithmsDefaultIsUppercase() {
+    Set<String> algorithms = Config.get(new Properties()).getIastWeakHashAlgorithms();
+
+    assertTrue(algorithms.contains("SHA"));
+    assertTrue(algorithms.contains("MD5"));
+    for (String algorithm : algorithms) {
+      assertEquals(algorithm.toUpperCase(Locale.ROOT), algorithm);
+    }
+  }
+
+  @TableTest({
+    "scenario      | userValue           | expected           ",
+    "lowercase     | 'md5,sha1'          | [MD5, SHA1]        ",
+    "mixed case    | 'Md5, Sha-1'        | [MD5, SHA-1]       ",
+    "already upper | 'MD5,SHA1'          | [MD5, SHA1]        ",
+    "lowercase oid | 'oid.1.3.14.3.2.26' | [OID.1.3.14.3.2.26]"
+  })
+  void iastWeakHashAlgorithmsUserValuesAreUppercased(String userValue, List<String> expected) {
+    Properties properties = new Properties();
+    properties.setProperty(IAST_WEAK_HASH_ALGORITHMS, userValue);
+
+    Set<String> algorithms = Config.get(properties).getIastWeakHashAlgorithms();
+
+    assertEquals(new HashSet<>(expected), algorithms);
+  }
+
+  @TableTest({
+    "scenario                             | userRegex   | algorithm              | matches",
+    "lowercase regex matches upper input  | 'des.*|rc4' | 'DES/CBC/PKCS5PADDING' | true   ",
+    "lowercase regex matches upper alias  | 'des.*|rc4' | 'RC4'                  | true   ",
+    "lowercase regex rejects other input  | 'des.*|rc4' | 'AES'                  | false  ",
+    "lowercase escape keeps digit meaning | 'md\\d'     | 'MD5'                  | true   ",
+    "lowercase escape rejects non digit   | 'md\\d'     | 'MDX'                  | false  ",
+    "invalid regex falls back to default  | '('         | 'DES'                  | true   ",
+    "invalid regex default rejects AES    | '('         | 'AES'                  | false  "
+  })
+  void iastWeakCipherAlgorithmsUserRegexIsCaseInsensitive(
+      String userRegex, String algorithm, boolean matches) {
+    Properties properties = new Properties();
+    properties.setProperty(IAST_WEAK_CIPHER_ALGORITHMS, userRegex);
+
+    Pattern pattern = Config.get(properties).getIastWeakCipherAlgorithms();
+
+    assertEquals(matches, pattern.matcher(algorithm).matches());
   }
 
   @Test

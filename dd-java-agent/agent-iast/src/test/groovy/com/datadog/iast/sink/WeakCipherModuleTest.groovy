@@ -70,6 +70,27 @@ class WeakCipherModuleTest extends IastModuleImplTestBase {
     "PBEWithSHA1AndRC4_40"        | _
     "PBEWithSHA1AndRC4_128"       | _
     "PBEWithHmacSHA1AndAES_128"   | _
+    "RC4"                         | _
+    "rc4/ECB/NoPadding"           | _
+    "PBE"                         | _
+    "PBE/CBC/PKCS5Padding"        | _
+    "PBE /CBC/PKCS5Padding"       | _
+    "1.2.840.113549.3.4"          | _
+    "OID.1.2.840.113549.3.4"      | _
+    "1.2.840.113549.1.5.3"        | _
+    "OID.1.2.840.113549.1.5.3"    | _
+    "1.2.840.113549.1.12.1.1"     | _
+    "1.2.840.113549.1.12.1.2"     | _
+    "1.2.840.113549.1.12.1.3"     | _
+    "1.2.840.113549.1.12.1.4"     | _
+    "1.2.840.113549.1.12.1.5"     | _
+    "1.2.840.113549.1.12.1.6"     | _
+    "OID.1.2.840.113549.1.12.1.1" | _
+    "oid.1.2.840.113549.1.12.1.6" | _
+    " DES"                        | _
+    " DES/CBC/PKCS5Padding"       | _
+    " RC4/ECB/NoPadding"          | _
+    " PBEWithMD5AndDES"           | _
   }
 
   void 'iast module not blocklisted cipher algorithm'(final String algorithm){
@@ -80,6 +101,23 @@ class WeakCipherModuleTest extends IastModuleImplTestBase {
     0 * _
 
     where:
-    algorithm << ["SecureAlgorithm", "3DESOther", "TripleDESOther", "TripleDES Other"]
+    algorithm << [
+      "SecureAlgorithm",
+      "3DESOther",
+      "TripleDESOther",
+      "TripleDES Other",
+      "AES",
+      "AES/GCM/NoPadding",
+      "AES_256/GCM/NoPadding",
+      "ChaCha20-Poly1305",
+      "RSA/ECB/OAEPWithSHA-256AndMGF1Padding",
+      "PBEWithHmacSHA512/256AndAES_256",
+      "2.16.840.1.101.3.4.1.41",
+      "1.2.840.113549.3.41",
+      "1.2.840.113549.1.12.1.7",
+      "1.2.840.113549.1.12.1.10",
+      "1.2.840.113549.1.5.31",
+      "PBEX"
+    ]
   }
 }

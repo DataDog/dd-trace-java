@@ -19,7 +19,8 @@ public class WeakCipherModuleImpl extends SinkModuleBase implements WeakCipherMo
 
   @Override
   public void onCipherAlgorithm(@Nonnull final String algorithm) {
-    final String algorithmId = algorithm.toUpperCase(Locale.ROOT);
+    // Cipher.getInstance trims the transformation, so a leading space must not bypass the pattern
+    final String algorithmId = algorithm.trim().toUpperCase(Locale.ROOT);
     if (!config.getIastWeakCipherAlgorithms().matcher(algorithmId).matches()) {
       return;
     }

@@ -181,15 +181,38 @@ public final class ConfigDefaults {
   public static final int DEFAULT_IAST_VULNERABILITIES_PER_REQUEST = 2;
   public static final int DEFAULT_IAST_REQUEST_SAMPLING = 33;
   static final Set<String> DEFAULT_IAST_WEAK_HASH_ALGORITHMS =
-      new HashSet<>(asList("SHA1", "SHA-1", "MD2", "MD5", "RIPEMD128", "MD4"));
+      new HashSet<>(
+          asList(
+              "SHA1",
+              "SHA-1",
+              "SHA",
+              "MD2",
+              "MD5",
+              "RIPEMD128",
+              "MD4",
+              "1.3.14.3.2.26",
+              "OID.1.3.14.3.2.26",
+              "1.2.840.113549.2.5",
+              "OID.1.2.840.113549.2.5",
+              "1.2.840.113549.2.2",
+              "OID.1.2.840.113549.2.2"));
 
   /**
-   * Default weak cipher pattern. The Triple DES alternatives account for the JCA cipher parser's
-   * use of {@link String#trim()} on the algorithm name.
+   * Default weak cipher pattern. The module trims and uppercases the algorithm before matching. The
+   * Triple DES branch keeps optional whitespace before '/' because {@code Cipher} trims each
+   * transformation part.
    */
   static final String DEFAULT_IAST_WEAK_CIPHER_ALGORITHMS =
       "^(?:PBEWITH(?:HMACSHA(?:2(?:24ANDAES_(?:128|256)|56ANDAES_(?:128|256))|384ANDAES_(?:128|256)|512ANDAES_(?:128|256)|1ANDAES_(?:128|256))|SHA1AND(?:RC(?:2_(?:128|40)|4_(?:128|40))|DESEDE)|MD5AND(?:TRIPLEDES|DES))|DES(?:EDE(?:WRAP)?)?|BLOWFISH|ARCFOUR|RC2"
-          + "|[\\x00-\\x20]*(?:3DES|TRIPLEDES)[\\x00-\\x20]*(?:/|$)).*$";
+          + "|[\\x00-\\x20]*(?:3DES|TRIPLEDES)[\\x00-\\x20]*(?:/|$)"
+          // SunJCE alias of ARCFOUR
+          + "|RC4"
+          // JCA alias of PBEWithMD5AndDES, matched exactly (never PBE.*)
+          + "|PBE[\\x00-\\x20]*(?:/|$)"
+          // OIDs of ARCFOUR, PBEWithMD5AndDES and the PKCS#12 PBEWithSHA1And* ciphers; the digit
+          // lookahead stops the trailing .*$ from turning an OID into a prefix match
+          + "|(?:OID\\.)?1\\.2\\.840\\.113549\\.(?:3\\.4|1\\.5\\.3|1\\.12\\.1\\.[1-6])(?![0-9])"
+          + ").*$";
 
   static final boolean DEFAULT_IAST_REDACTION_ENABLED = true;
   public static final String DEFAULT_IAST_REDACTION_NAME_PATTERN =

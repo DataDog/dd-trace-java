@@ -36,20 +36,32 @@ class WeakHashModuleTest extends IastModuleImplTestBase {
     0 * _
 
     where:
-    algorithm | _
-    "MD2"     | _
-    "MD5"     | _
-    "md2"     | _
-    "md5"     | _
-    "RIPEMD128"     | _
-    "MD4"     | _
+    algorithm                | _
+    "MD2"                    | _
+    "MD5"                    | _
+    "md2"                    | _
+    "md5"                    | _
+    "RIPEMD128"              | _
+    "MD4"                    | _
+    "SHA"                    | _
+    "sha"                    | _
+    "1.3.14.3.2.26"          | _
+    "OID.1.3.14.3.2.26"      | _
+    "oid.1.3.14.3.2.26"      | _
+    "1.2.840.113549.2.5"     | _
+    "OID.1.2.840.113549.2.5" | _
+    "1.2.840.113549.2.2"     | _
+    "OID.1.2.840.113549.2.2" | _
   }
 
-  void 'iast module secure hash algorithm'(){
+  void 'iast module secure hash algorithm'(final String algorithm){
     when:
-    module.onHashingAlgorithm("SHA-256")
+    module.onHashingAlgorithm(algorithm)
 
     then:
     0 * _
+
+    where:
+    algorithm << ["SHA-256", "SHA-384", "SHA-512", "SHA3-256", "RIPEMD160", " MD5"]
   }
 }
