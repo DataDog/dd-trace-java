@@ -12,6 +12,7 @@ import static datadog.trace.instrumentation.vertx_5_0.client.VertxHttp2ClientDec
 
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.context.Context;
+import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.context.propagation.CarrierSetter;
 import datadog.trace.api.Config;
@@ -42,6 +43,7 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
   private final Object lock = new Object();
   private final boolean grpcOwned;
   private volatile Context parent;
+  private ContextContinuation pendingParent;
   private boolean started;
   private BlockingException blocked;
   private AgentSpan span;
@@ -51,43 +53,54 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
     this.grpcOwned = grpcOwned;
   }
 
-  public static Context captureParent() {
+  public static VertxHttp2ClientRequestState captureRequest(boolean grpcOwned) {
     Context context = current();
-    return Context.isCaptureEnabled() && context != root() ? context : null;
+    Context parent = Context.isCaptureEnabled() && context != root() ? context : null;
+    if (parent == null && !grpcOwned) {
+      return null;
+    }
+    VertxHttp2ClientRequestState state = new VertxHttp2ClientRequestState(parent, grpcOwned);
+    if (parent != null && !grpcOwned) {
+      // Hold the trace through connection acquisition and registration of the client span.
+      state.pendingParent = parent.capture();
+    }
+    return state;
   }
 
-  public static Future<HttpClientRequest> rememberParent(
+  public Future<HttpClientRequest> rememberRequest(
       Future<HttpClientRequest> future,
-      Context parent,
-      boolean grpcOwned,
       ContextStore<HttpClientRequestBase, VertxHttp2ClientRequestState> store) {
-    if (future.isComplete()) {
-      if (future.succeeded()) {
-        rememberParent(future.result(), parent, grpcOwned, store);
+    try {
+      if (future != null && !future.isComplete()) {
+        return future.andThen(result -> storeRequest(result.result(), store));
       }
+      storeRequest(future == null ? null : future.result(), store);
       return future;
+    } catch (Throwable error) {
+      releasePendingParent();
+      throw error;
     }
-    // Connection acquisition may complete without the context active at request().
-    return future.map(request -> {
-      try {
-        rememberParent(request, parent, grpcOwned, store);
-      } catch (Throwable error) {
-        LOGGER.debug("Could not store the Vert.x HTTP/2 request context", error);
-      }
-      return request;
-    });
   }
 
-  private static void rememberParent(
+  private void storeRequest(
       HttpClientRequest request,
-      Context parent,
-      boolean grpcOwned,
       ContextStore<HttpClientRequestBase, VertxHttp2ClientRequestState> store) {
-    if (request.version() == HttpVersion.HTTP_2 && request instanceof HttpClientRequestBase) {
-      store.put(
-          (HttpClientRequestBase) request, new VertxHttp2ClientRequestState(parent, grpcOwned));
-      releaseConnectContinuation(request.connection(), false);
+    try {
+      if (request instanceof HttpClientRequestBase && request.version() == HttpVersion.HTTP_2) {
+        boolean hasPendingParent = pendingParent != null;
+        if (store.getOrCompute((HttpClientRequestBase) request, ignored -> this) == this) {
+          if (hasPendingParent) {
+            // Failure may already have reached the response future before we stored the state.
+            request.response().onFailure(this);
+          }
+          releaseConnectContinuation(request.connection(), false);
+          return;
+        }
+      }
+    } catch (Throwable error) {
+      LOGGER.debug("Could not store the Vert.x HTTP/2 request context", error);
     }
+    releasePendingParent();
   }
 
   public static VertxHttp2ClientRequestState stateFor(
@@ -132,24 +145,25 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
       if (active != root() && active != noopSpan()) {
         requestParent = parent = active;
       }
-      releaseConnectContinuation(request.connection(), false);
-      if (grpcOwned) {
-        // gRPC owns the client span and propagation. Retain the parent for response callbacks.
-        return false;
-      }
-      MultiMap headers = request.headers();
-      boolean awsRequest = headers.contains("amz-sdk-invocation-id");
-      if (DECORATE.isAgentRequest(request) || (awsRequest && !AWS_LEGACY_TRACING)) {
-        return false;
-      }
-      try (ContextScope ignored = requestParent.attach()) {
-        span = startSpan("vertx", OPERATION_NAME);
-        DECORATE.afterStart(span);
-        DECORATE.onRequest(span, request);
-        if (!awsRequest) {
-          DECORATE.injectContext(requestParent.with(span), headers, SETTER);
+      try {
+        if (grpcOwned) {
+          // gRPC owns the client span and propagation. Retain the parent for response callbacks.
+          return false;
         }
-        return true;
+        MultiMap headers = request.headers();
+        boolean awsRequest = headers.contains("amz-sdk-invocation-id");
+        if (DECORATE.isAgentRequest(request) || (awsRequest && !AWS_LEGACY_TRACING)) {
+          return false;
+        }
+        try (ContextScope ignored = requestParent.attach()) {
+          span = startSpan("vertx", OPERATION_NAME);
+          DECORATE.afterStart(span);
+          DECORATE.onRequest(span, request);
+          if (!awsRequest) {
+            DECORATE.injectContext(requestParent.with(span), headers, SETTER);
+          }
+          return true;
+        }
       } catch (Throwable error) {
         if (error instanceof BlockingException) {
           blocked = (BlockingException) error;
@@ -157,6 +171,9 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
         }
         finish(null, error);
         throw error;
+      } finally {
+        releasePendingParent();
+        releaseConnectContinuation(request.connection(), false);
       }
     }
   }
@@ -210,6 +227,19 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
       } finally {
         completed.finish();
       }
+    } else {
+      releasePendingParent();
+    }
+  }
+
+  private void releasePendingParent() {
+    ContextContinuation continuation;
+    synchronized (lock) {
+      continuation = pendingParent;
+      pendingParent = null;
+    }
+    if (continuation != null) {
+      continuation.release();
     }
   }
 

@@ -9,7 +9,6 @@ import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import com.google.auto.service.AutoService;
-import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -133,23 +132,19 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
 
   public static class AcquireRequest {
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static Context enter() {
-      return VertxHttp2ClientRequestState.captureParent();
+    public static VertxHttp2ClientRequestState enter(@Advice.Argument(0) RequestOptions options) {
+      boolean grpcOwned = get(RequestOptions.class, Boolean.class).get(options) == Boolean.TRUE;
+      return VertxHttp2ClientRequestState.captureRequest(grpcOwned);
     }
 
-    @Advice.OnMethodExit(suppress = Throwable.class)
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void exit(
-        @Advice.Argument(0) RequestOptions options,
-        @Advice.Enter Context parent,
+        @Advice.Enter VertxHttp2ClientRequestState state,
         @Advice.Return(readOnly = false) Future<HttpClientRequest> result) {
-      boolean grpcOwned = get(RequestOptions.class, Boolean.class).get(options) == Boolean.TRUE;
-      if (parent != null || grpcOwned) {
+      if (state != null) {
         result =
-            VertxHttp2ClientRequestState.rememberParent(
-                result,
-                parent,
-                grpcOwned,
-                get(HttpClientRequestBase.class, VertxHttp2ClientRequestState.class));
+            state.rememberRequest(
+                result, get(HttpClientRequestBase.class, VertxHttp2ClientRequestState.class));
       }
     }
   }
