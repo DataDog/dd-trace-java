@@ -22,6 +22,7 @@ import datadog.trace.api.KnownTags;
 import datadog.trace.api.TagMap;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.debugger.DebuggerConfigBridge;
+import datadog.trace.api.debugger.ExceptionReplayConfig;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.internal.VisibleForTesting;
@@ -401,9 +402,9 @@ public class DDSpan implements AgentSpan, CoreSpan<DDSpan>, AttachableWrapper, S
     if (!DebuggerConfigBridge.isExceptionReplayEnabled()) {
       return false;
     }
+    ExceptionReplayConfig exceptionReplay = Config.get().getExceptionReplayConfig();
     boolean captureOnlyRootSpan =
-        (Config.get().isDebuggerExceptionOnlyLocalRoot()
-            || !Config.get().isDebuggerExceptionCaptureIntermediateSpansEnabled());
+        exceptionReplay.onlyLocalRoot() || !exceptionReplay.captureIntermediateSpansEnabled();
     if (captureOnlyRootSpan && !isLocalRootSpan()) {
       return false;
     }

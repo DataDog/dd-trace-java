@@ -5,7 +5,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_RASP_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_APP_LOGS_COLLECTION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CODE_ORIGIN_FOR_SPANS_INTERFACE_SUPPORT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_ENABLED;
@@ -48,8 +47,6 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.AKKA_FORK_JOIN
 import static datadog.trace.api.config.TraceInstrumentationConfig.AKKA_FORK_JOIN_POOL_NAME;
 import static datadog.trace.api.config.TraceInstrumentationConfig.AKKA_FORK_JOIN_TASK_NAME;
 import static datadog.trace.api.config.TraceInstrumentationConfig.AXIS_TRANSPORT_CLASS_NAME;
-import static datadog.trace.api.config.TraceInstrumentationConfig.CODE_ORIGIN_FOR_SPANS_ENABLED;
-import static datadog.trace.api.config.TraceInstrumentationConfig.CODE_ORIGIN_FOR_SPANS_INTERFACE_SUPPORT;
 import static datadog.trace.api.config.TraceInstrumentationConfig.DETAILED_INSTRUMENTATION_ERRORS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.HTTP_URL_CONNECTION_CLASS_NAME;
 import static datadog.trace.api.config.TraceInstrumentationConfig.INSTRUMENTATION_CONFIG_ID;
@@ -72,6 +69,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_WEBSOCKE
 import static datadog.trace.api.config.TraceInstrumentationConfig.UNSAFE_CLASS_INJECTION;
 import static datadog.trace.api.config.TraceInstrumentationConfig.VISITOR_CLASS_PARSING;
 import static datadog.trace.api.config.UsmConfig.USM_ENABLED;
+import static datadog.trace.api.debugger.CodeOriginConfig.CODE_ORIGIN_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static datadog.trace.api.instrumentation.InstrumentationConfig.INSTRUMENTATION_CONFIG_DESC;
 import static datadog.trace.api.llmobs.LLMObsConfig.LLM_OBS_CONFIG_DESC;
@@ -82,7 +80,7 @@ import static datadog.trace.util.CollectionUtils.tryMakeImmutableSet;
 import static java.util.Collections.singletonList;
 
 import datadog.config.ConfigGroupKey;
-import datadog.environment.JavaVirtualMachine;
+import datadog.trace.api.debugger.CodeOriginConfig;
 import datadog.trace.api.featureflag.FeatureFlaggingConfig;
 import datadog.trace.api.instrumentation.InstrumentationConfig;
 import datadog.trace.api.profiling.ProfilingConfig;
@@ -276,13 +274,9 @@ public class InstrumenterConfig {
     detailedInstrumentationErrors =
         configProvider.getBoolean(DETAILED_INSTRUMENTATION_ERRORS, false);
 
-    codeOriginEnabled =
-        configProvider.getBoolean(
-            CODE_ORIGIN_FOR_SPANS_ENABLED, getDefaultCodeOriginForSpanEnabled());
-    codeOriginInterfaceSupport =
-        configProvider.getBoolean(
-            CODE_ORIGIN_FOR_SPANS_INTERFACE_SUPPORT,
-            DEFAULT_CODE_ORIGIN_FOR_SPANS_INTERFACE_SUPPORT);
+    final CodeOriginConfig codeOrigin = load(CODE_ORIGIN_CONFIG_DESC);
+    codeOriginEnabled = codeOrigin.enabled();
+    codeOriginInterfaceSupport = codeOrigin.interfaceSupport();
     traceEnabled = configProvider.getBoolean(TRACE_ENABLED, DEFAULT_TRACE_ENABLED);
     // The deprecated toggle decides unless the product switch is off or a source is set.
     // TODO(CFG-20) Remove the deprecated toggle with the legacy configuration: groups cannot bind a
@@ -919,14 +913,6 @@ public class InstrumenterConfig {
           Platform.isNativeImageBuilder()
               ? ConfigProvider.withoutCollector()
               : ConfigProvider.getInstance());
-
-  public static boolean getDefaultCodeOriginForSpanEnabled() {
-    if (JavaVirtualMachine.isJavaVersionAtLeast(21)) {
-      // activate by default Code Origin only for JDK21+
-      return true;
-    }
-    return false;
-  }
 
   public static InstrumenterConfig get() {
     return INSTANCE;

@@ -90,10 +90,10 @@ public class DebuggerAgent {
     setupSourceFileTracking(config, instrumentation, classesToRetransformFinder);
     // set config updater after setup is done, as some deferred updates might be immediately called
     DebuggerConfigBridge.setUpdater(new DefaultDebuggerConfigUpdater(config));
-    if (config.isDebuggerCodeOriginEnabled()) {
+    if (config.getCodeOriginConfig().enabled()) {
       startCodeOriginForSpans(config);
     }
-    if (config.isDebuggerExceptionEnabled()) {
+    if (config.getExceptionReplayConfig().enabled()) {
       startExceptionReplay(config);
     }
     if (config.getDynamicInstrumentationConfig().enabled()) {

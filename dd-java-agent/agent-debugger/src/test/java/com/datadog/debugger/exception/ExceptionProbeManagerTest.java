@@ -3,8 +3,8 @@ package com.datadog.debugger.exception;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static utils.TestHelper.mockConfig;
 
 import com.datadog.debugger.probe.ExceptionProbe;
 import com.datadog.debugger.sink.Snapshot;
@@ -59,9 +59,9 @@ class ExceptionProbeManagerTest {
 
   @Test
   void filterAllFrames() {
-    Config config = mock(Config.class);
-    when(config.getThirdPartyExcludes()).thenReturn(Collections.emptySet());
-    when(config.getThirdPartyIncludes())
+    Config config = mockConfig();
+    when(config.getThirdPartyLibrariesConfig().excludes()).thenReturn(Collections.emptySet());
+    when(config.getThirdPartyLibrariesConfig().includes())
         .thenReturn(
             Stream.of(
                     "org.gradle.",

@@ -4,7 +4,9 @@ import static datadog.trace.api.DDTags.DD_CODE_ORIGIN_FRAME_LINE;
 import static datadog.trace.api.DDTags.DD_CODE_ORIGIN_FRAME_METHOD;
 import static datadog.trace.api.DDTags.DD_CODE_ORIGIN_FRAME_SNAPSHOT_ID;
 import static datadog.trace.api.DDTags.DD_CODE_ORIGIN_PREFIX;
+import static datadog.trace.api.config.DebuggerConfig.DISTRIBUTED_DEBUGGER_ENABLED;
 import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED;
+import static datadog.trace.api.config.TraceInstrumentationConfig.CODE_ORIGIN_FOR_SPANS_ENABLED;
 import static datadog.trace.util.AgentThreadFactory.AgentThread.TASK_SCHEDULER;
 import static java.lang.String.format;
 import static java.util.Arrays.asList;
@@ -31,7 +33,6 @@ import com.datadog.debugger.util.ClassNameFiltering;
 import com.datadog.debugger.util.TestSnapshotListener;
 import com.datadog.debugger.util.TestTraceInterceptor;
 import datadog.trace.agent.tooling.TracerInstaller;
-import datadog.trace.api.Config;
 import datadog.trace.api.DDTags;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.interceptor.MutableSpan;
@@ -102,8 +103,8 @@ public class CodeOriginTest extends CapturingTestBase {
     TracerInstaller.forceInstallGlobalTracer(tracer);
     tracer.addTraceInterceptor(traceInterceptor);
 
-    setFieldInConfig(Config.get(), "debuggerCodeOriginEnabled", true);
-    setFieldInConfig(Config.get(), "distributedDebuggerEnabled", true);
+    overrideConfig(CODE_ORIGIN_FOR_SPANS_ENABLED, "true");
+    overrideConfig(DISTRIBUTED_DEBUGGER_ENABLED, "true");
     overrideConfig(DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED, "true");
     setFieldInConfig(InstrumenterConfig.get(), "codeOriginEnabled", true);
 

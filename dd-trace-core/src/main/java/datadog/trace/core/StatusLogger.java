@@ -135,11 +135,11 @@ public final class StatusLogger extends JsonAdapter<Config>
     writer.name("debugger_enabled");
     writer.value(config.getDynamicInstrumentationConfig().enabled());
     writer.name("debugger_exception_enabled");
-    writer.value(config.isDebuggerExceptionEnabled());
+    writer.value(config.getExceptionReplayConfig().enabled());
     writer.name("debugger_span_origin_enabled");
-    writer.value(config.isDebuggerCodeOriginEnabled());
+    writer.value(config.getCodeOriginConfig().enabled());
     writer.name("debugger_distributed_debugger_enabled");
-    writer.value(config.isDistributedDebuggerEnabled());
+    writer.value(config.getDistributedDebuggerConfig().enabled());
     writer.name("appsec_enabled");
     writer.value(config.getAppSecActivation().toString());
     writer.name("appsec_rules_file_path");

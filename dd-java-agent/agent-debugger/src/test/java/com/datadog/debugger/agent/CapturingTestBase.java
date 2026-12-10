@@ -7,12 +7,12 @@ import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_CL
 import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_ENABLED;
 import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_SNAPSHOT_URL;
 import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_VERIFY_BYTECODE;
+import static datadog.trace.api.config.TraceInstrumentationConfig.CODE_ORIGIN_MAX_USER_FRAMES;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static utils.TestHelper.overrideConfig;
-import static utils.TestHelper.setFieldInConfig;
 
 import com.datadog.debugger.instrumentation.InstrumentationResult;
 import com.datadog.debugger.probe.LogProbe;
@@ -393,7 +393,7 @@ public class CapturingTestBase {
     overrideConfig(DYNAMIC_INSTRUMENTATION_ENABLED, "true");
     overrideConfig(DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED, "true");
     overrideConfig(DYNAMIC_INSTRUMENTATION_VERIFY_BYTECODE, "false");
-    setFieldInConfig(config, "debuggerCodeOriginMaxUserFrames", 20);
+    overrideConfig(CODE_ORIGIN_MAX_USER_FRAMES, "20");
     overrideConfig(DYNAMIC_INSTRUMENTATION_SNAPSHOT_URL, "http://localhost:8080");
     return config;
   }

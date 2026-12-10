@@ -46,7 +46,7 @@ public class ThirdPartyLibraries {
     try (InputStream inputStream = this.getClass().getResourceAsStream(FILE_NAME)) {
       InternalConfig defaults = readConfig(inputStream);
       Set<String> excludes =
-          config.getThirdPartyIncludes().stream()
+          config.getThirdPartyLibrariesConfig().includes().stream()
               .filter(s -> !s.isEmpty())
               .collect(Collectors.toSet());
       excludes.addAll(defaults.getPrefixes());
@@ -58,14 +58,15 @@ public class ThirdPartyLibraries {
   }
 
   public Set<String> getThirdPartyExcludes(Config config) {
-    return config.getThirdPartyExcludes().stream()
+    return config.getThirdPartyLibrariesConfig().excludes().stream()
         .filter(s -> !s.isEmpty())
         .collect(Collectors.toSet());
   }
 
   public Set<String> getShadingIdentifiers(Config config) {
     Stream<String> configStream =
-        config.getThirdPartyShadingIdentifiers().stream().filter(s -> !s.isEmpty());
+        config.getThirdPartyLibrariesConfig().shadingIdentifiers().stream()
+            .filter(s -> !s.isEmpty());
     return Stream.concat(configStream, DEFAULT_SHADING_IDENTIFIERS.stream())
         .collect(Collectors.toSet());
   }
