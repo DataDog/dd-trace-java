@@ -20,6 +20,7 @@ import datadog.trace.agent.tooling.muzzle.MuzzleGenerationProcessor;
 import datadog.trace.agent.tooling.muzzle.Reference;
 import datadog.trace.agent.tooling.muzzle.ReferenceMatcher;
 import datadog.trace.instrumentation.testing.AdviceHierarchy;
+import datadog.trace.instrumentation.testing.ExternalHelper;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -62,7 +63,8 @@ class AdviceProcessorPipelineTest {
           AdviceScanningHelper.class.getName(),
           Dependency.class.getName(),
           AdviceScanningHelper.anonymousClass().getName(),
-          AdviceScanningHelper.localClass().getName()
+          AdviceScanningHelper.localClass().getName(),
+          ExternalHelper.class.getName()
         },
         additional.helpers);
     Class<?> generatedModule =

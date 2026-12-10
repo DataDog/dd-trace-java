@@ -38,6 +38,18 @@ class HelperScannerTest {
   }
 
   @Test
+  void treatsInstrumentationClassesFromOtherOutputsAsHelpers() {
+    assertTrue(
+        isHelperClass("datadog.trace.instrumentation.common.Decorator", false, DEFAULT_MODULE));
+  }
+
+  @Test
+  void neverTreatsBootstrapInstrumentationApiClassesAsHelpers() {
+    assertFalse(
+        isHelperClass("datadog.trace.instrumentation.api.Decorator", false, CLAIMING_MODULE));
+  }
+
+  @Test
   void defersToModuleWhenNotOtherwiseRecognized() {
     assertFalse(isHelperClass(SHADED_CLASS, false, DEFAULT_MODULE));
     assertTrue(isHelperClass(SHADED_CLASS, false, CLAIMING_MODULE));
