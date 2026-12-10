@@ -50,6 +50,7 @@
 0 jdk.internal.loader.NativeLibrary
 0 jdk.internal.loader.RawNativeLibraries$*
 0 jdk.internal.loader.NativeLibraries$*
+1 jdk.internal.loader.NativeLibraries$Unloader
 # allow exception profiling instrumentation
 0 java.lang.Exception
 0 java.lang.Error

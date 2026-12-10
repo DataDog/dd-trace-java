@@ -1,0 +1,14 @@
+_v: 1
+name: log4j
+display_name: Apache Log4j
+description: Instruments Apache Log4j log records for trace correlation and, when agentless log submission (or, for Log4j
+  2.x, application log collection) is enabled, forwards them to Datadog. Log4j 2.0-2.6 injects trace and span IDs through
+  ThreadContext. Log4j 1.x and the 2.7+ path also add service, environment, and version.
+packages:
+- name: log4j:log4j
+- name: org.apache.logging.log4j:log4j-api
+- name: org.apache.logging.log4j:log4j-core
+category:
+- log.emission
+systems: []
+creation_date: '2019-06-13'
