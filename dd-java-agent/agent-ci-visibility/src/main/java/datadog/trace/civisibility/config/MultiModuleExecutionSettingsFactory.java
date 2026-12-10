@@ -17,7 +17,8 @@ public class MultiModuleExecutionSettingsFactory implements ExecutionSettingsFac
 
   public MultiModuleExecutionSettingsFactory(Config config, ExecutionSettingsFactoryImpl delegate) {
     this.delegate = delegate;
-    this.cache = DDCaches.newFixedSizeCache(config.getCiVisibilityExecutionSettingsCacheSize());
+    this.cache =
+        DDCaches.newFixedSizeCache(config.getCiVisibilityConfig().executionSettingsCacheSize());
   }
 
   @Override

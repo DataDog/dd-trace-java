@@ -827,7 +827,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     boolean payloadFilesEnabled =
         config.isCiVisibilityEnabled() && BazelMode.get().isPayloadFilesEnabled();
     if (config.isCiVisibilityEnabled()
-        && (config.isCiVisibilityAgentlessEnabled()
+        && (config.getCiVisibilityConfig().agentlessEnabled()
             || payloadFilesEnabled
             || featuresDiscovery.supportsEvpProxy())) {
       pendingTraceBuffer = PendingTraceBuffer.discarding();
@@ -907,11 +907,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     }
 
     if (config.isCiVisibilityEnabled()) {
-      if (config.isCiVisibilityTraceSanitationEnabled()) {
+      if (config.getCiVisibilityConfig().traceSanitationEnabled()) {
         addTraceInterceptor(CiVisibilityTraceInterceptor.INSTANCE);
       }
 
-      if (config.isCiVisibilityAgentlessEnabled() || BazelMode.get().isPayloadFilesEnabled()) {
+      if (config.getCiVisibilityConfig().agentlessEnabled()
+          || BazelMode.get().isPayloadFilesEnabled()) {
         addTraceInterceptor(DDIntakeTraceInterceptor.INSTANCE);
       } else {
         featuresDiscovery.discoverIfOutdated();
@@ -921,7 +922,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
         }
       }
 
-      if (config.isCiVisibilityTelemetryEnabled()) {
+      if (config.getCiVisibilityConfig().telemetryEnabled()) {
         addTraceInterceptor(new CiVisibilityTelemetryInterceptor());
       }
     }

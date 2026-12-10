@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import datadog.environment.EnvironmentVariables;
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityConfig;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -197,9 +198,11 @@ class BazelModeTest {
   }
 
   private static Config configWith(String manifestRloc, boolean payloadsInFiles) {
+    CiVisibilityConfig ciVisibility = mock(CiVisibilityConfig.class);
+    when(ciVisibility.manifestFile()).thenReturn(manifestRloc);
+    when(ciVisibility.payloadsInFiles()).thenReturn(payloadsInFiles);
     Config config = mock(Config.class);
-    when(config.getTestOptimizationManifestFile()).thenReturn(manifestRloc);
-    when(config.isTestOptimizationPayloadsInFiles()).thenReturn(payloadsInFiles);
+    when(config.getCiVisibilityConfig()).thenReturn(ciVisibility);
     return config;
   }
 

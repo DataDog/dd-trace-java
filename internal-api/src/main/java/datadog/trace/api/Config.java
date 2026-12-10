@@ -6,9 +6,7 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_WRITER_TYPE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_ANALYTICS_SAMPLE_RATE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_APP_LOGS_COLLECTION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CASSANDRA_KEYSPACE_STATEMENT_EXTRACTION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_AGENTLESS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_AUTO_CONFIGURATION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_BACKEND_API_TIMEOUT_MILLIS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_BUILD_INSTRUMENTATION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_COMPILER_PLUGIN_AUTO_CONFIGURATION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_COMPILER_PLUGIN_VERSION;
@@ -20,10 +18,8 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_GIT_UPLOAD_T
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_GRADLE_DEPENDENCY_VERIFICATION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_JACOCO_PLUGIN_EXCLUDES;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_JACOCO_PLUGIN_VERSION;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_RESOURCE_FOLDER_NAMES;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_SIGNAL_SERVER_HOST;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_SIGNAL_SERVER_PORT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_SOURCE_DATA_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CLIENT_IP_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CLOCK_SYNC_PERIOD;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_COUCHBASE_INTERNAL_SPANS_ENABLED;
@@ -147,15 +143,11 @@ import static datadog.trace.api.aiguard.AIGuardConfig.AI_GUARD_CONFIG_DESC;
 import static datadog.trace.api.appsec.ApiSecurityConfig.API_SECURITY_CONFIG_DESC;
 import static datadog.trace.api.appsec.AppSecConfig.APP_SEC_CONFIG_DESC;
 import static datadog.trace.api.appsec.ScaConfig.SCA_CONFIG_DESC;
+import static datadog.trace.api.civisibility.CiVisibilityConfig.CI_VISIBILITY_CONFIG_DESC;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_ADDITIONAL_CHILD_PROCESS_JVM_ARGS;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_AGENTLESS_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_AGENTLESS_URL;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_AGENT_JAR_URI;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_AUTO_CONFIGURATION_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_AUTO_INSTRUMENTATION_PROVIDER;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_BACKEND_API_TIMEOUT_MILLIS;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_BUILD_INSTRUMENTATION_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CIPROVIDER_INTEGRATION_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_EXCLUDES;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_INCLUDES;
@@ -170,7 +162,6 @@ import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_DYNAMIC_A
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_DYNAMIC_ATR_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_EARLY_FLAKE_DETECTION_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_EARLY_FLAKE_DETECTION_LOWER_LIMIT;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_EXECUTION_SETTINGS_CACHE_SIZE;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_FLAKY_RETRY_COUNT;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_FLAKY_RETRY_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_FLAKY_RETRY_ONLY_KNOWN_FLAKES;
@@ -184,28 +175,15 @@ import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GIT_UPLOA
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GRADLE_DEPENDENCY_VERIFICATION_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GRADLE_SOURCE_SETS;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_IMPACTED_TESTS_DETECTION_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_INJECTED_TRACER_VERSION;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_INTAKE_AGENTLESS_URL;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_ITR_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_JACOCO_PLUGIN_VERSION;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_JVM_INFO_CACHE_SIZE;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_KNOWN_TESTS_REQUEST_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_MODULE_NAME;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_REPO_INDEX_DUPLICATE_KEY_CHECK_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_REPO_INDEX_FOLLOW_SYMLINKS;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_RESOURCE_FOLDER_NAMES;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_RUM_FLUSH_WAIT_MILLIS;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_SCALATEST_FORK_MONITOR_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_SIGNAL_CLIENT_TIMEOUT_MILLIS;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_SIGNAL_SERVER_HOST;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_SIGNAL_SERVER_PORT;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_SOURCE_DATA_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_TELEMETRY_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_TEST_COMMAND;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_TEST_ORDER;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_TEST_SKIPPING_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_TOTAL_FLAKY_RETRY_COUNT;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_TRACE_SANITATION_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CODE_COVERAGE_FLAGS;
 import static datadog.trace.api.config.CiVisibilityConfig.GIT_COMMIT_HEAD_SHA;
 import static datadog.trace.api.config.CiVisibilityConfig.GIT_PULL_REQUEST_BASE_BRANCH;
@@ -213,10 +191,6 @@ import static datadog.trace.api.config.CiVisibilityConfig.GIT_PULL_REQUEST_BASE_
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_FAILED_TEST_REPLAY_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_MANAGEMENT_ATTEMPT_TO_FIX_RETRIES;
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_MANAGEMENT_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.TEST_OPTIMIZATION_MANIFEST_FILE;
-import static datadog.trace.api.config.CiVisibilityConfig.TEST_OPTIMIZATION_PAYLOADS_IN_FILES;
-import static datadog.trace.api.config.CiVisibilityConfig.TEST_OPTIMIZATION_RUNTIME_TAGS;
-import static datadog.trace.api.config.CiVisibilityConfig.TEST_SESSION_NAME;
 import static datadog.trace.api.config.CwsConfig.CWS_ENABLED;
 import static datadog.trace.api.config.CwsConfig.CWS_TLS_REFRESH;
 import static datadog.trace.api.config.FeatureFlaggingConfig.EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED;
@@ -527,12 +501,12 @@ import static datadog.trace.util.json.JsonPathParser.parseJsonPaths;
 import datadog.config.ConfigOrigin;
 import datadog.environment.OperatingSystem;
 import datadog.environment.SystemProperties;
-import datadog.json.JsonReader;
 import datadog.trace.api.aiguard.AIGuardConfig;
 import datadog.trace.api.appsec.ApiSecurityConfig;
 import datadog.trace.api.appsec.AppSecConfig;
 import datadog.trace.api.appsec.ScaConfig;
 import datadog.trace.api.civisibility.CIConstants;
+import datadog.trace.api.civisibility.CiVisibilityConfig;
 import datadog.trace.api.civisibility.CiVisibilityWellKnownTags;
 import datadog.trace.api.config.GeneralConfig;
 import datadog.trace.api.config.OtlpConfig;
@@ -638,16 +612,6 @@ public class Config {
 
   private static final Logger log = LoggerFactory.getLogger(Config.class);
   private static final int MAX_CODE_COVERAGE_FLAGS = 32;
-  private static final Set<String> OVERRIDABLE_RUNTIME_TAGS =
-      new HashSet<>(
-          Arrays.asList(
-              Tags.OS_PLATFORM,
-              Tags.OS_ARCHITECTURE,
-              Tags.OS_VERSION,
-              Tags.RUNTIME_NAME,
-              Tags.RUNTIME_VERSION,
-              Tags.RUNTIME_VENDOR));
-  private static final int MAX_RUNTIME_TAGS_NESTING_DEPTH = 64;
   private static final int DYNAMIC_ATR_BUCKET_COUNT = 5;
   private static final int MAX_DYNAMIC_ATR_RETRIES_PER_BUCKET = 20;
 
@@ -895,12 +859,7 @@ public class Config {
   private final LLMObsConfig llmObs;
   private final String llmObsAgentlessUrl;
 
-  private final boolean ciVisibilityTraceSanitationEnabled;
-  private final boolean ciVisibilityAgentlessEnabled;
-  private final String ciVisibilityAgentlessUrl;
-  private final String ciVisibilityIntakeAgentlessUrl;
-
-  private final boolean ciVisibilitySourceDataEnabled;
+  private final CiVisibilityConfig ciVisibility;
   private final boolean ciVisibilityBuildInstrumentationEnabled;
   private final String ciVisibilityAgentJarUri;
   private final boolean ciVisibilityAutoConfigurationEnabled;
@@ -927,21 +886,13 @@ public class Config {
   private final boolean ciVisibilityGitUnshallowDefer;
   private final long ciVisibilityGitCommandTimeoutMillis;
   private final String ciVisibilityGitRemoteName;
-  private final long ciVisibilityBackendApiTimeoutMillis;
   private final long ciVisibilityGitUploadTimeoutMillis;
   private final String ciVisibilitySignalServerHost;
   private final int ciVisibilitySignalServerPort;
   private final int ciVisibilitySignalClientTimeoutMillis;
   private final boolean ciVisibilityItrEnabled;
   private final boolean ciVisibilityTestSkippingEnabled;
-  private final boolean ciVisibilityCiProviderIntegrationEnabled;
-  private final boolean ciVisibilityRepoIndexDuplicateKeyCheckEnabled;
-  private final boolean ciVisibilityRepoIndexFollowSymlinks;
-  private final int ciVisibilityExecutionSettingsCacheSize;
-  private final int ciVisibilityJvmInfoCacheSize;
   private final int ciVisibilityCoverageRootPackagesLimit;
-  private final String ciVisibilityInjectedTracerVersion;
-  private final List<String> ciVisibilityResourceFolderNames;
   private final boolean ciVisibilityFlakyRetryEnabled;
   private final boolean ciVisibilityImpactedTestsDetectionEnabled;
   private final boolean ciVisibilityKnownTestsRequestEnabled;
@@ -952,23 +903,13 @@ public class Config {
   private final List<Integer> ciVisibilityDynamicAtrBuckets;
   private final boolean ciVisibilityEarlyFlakeDetectionEnabled;
   private final int ciVisibilityEarlyFlakeDetectionLowerLimit;
-  private final String ciVisibilitySessionName;
-  private final String ciVisibilityModuleName;
-  private final String ciVisibilityTestCommand;
-  private final boolean ciVisibilityTelemetryEnabled;
-  private final long ciVisibilityRumFlushWaitMillis;
-  private final boolean ciVisibilityAutoInjected;
   private final String ciVisibilityTestOrder;
   private final boolean ciVisibilityTestManagementEnabled;
   private final Integer ciVisibilityTestManagementAttemptToFixRetries;
-  private final boolean ciVisibilityScalatestForkMonitorEnabled;
   private final String gitPullRequestBaseBranch;
   private final String gitPullRequestBaseBranchSha;
   private final String gitCommitHeadSha;
   private final boolean ciVisibilityFailedTestReplayEnabled;
-  private final String testOptimizationManifestFile;
-  private final boolean testOptimizationPayloadsInFiles;
-  private final Map<String, String> testOptimizationRuntimeTags;
 
   private final RemoteConfigConfig remoteConfig;
 
@@ -2163,30 +2104,12 @@ public class Config {
       llmObsAgentlessUrl = null;
     }
 
-    ciVisibilityTraceSanitationEnabled =
-        configProvider.getBoolean(CIVISIBILITY_TRACE_SANITATION_ENABLED, true);
-
-    ciVisibilityAgentlessEnabled =
-        configProvider.getBoolean(
-            CIVISIBILITY_AGENTLESS_ENABLED, DEFAULT_CIVISIBILITY_AGENTLESS_ENABLED);
-
-    ciVisibilitySourceDataEnabled =
-        configProvider.getBoolean(
-            CIVISIBILITY_SOURCE_DATA_ENABLED, DEFAULT_CIVISIBILITY_SOURCE_DATA_ENABLED);
+    this.ciVisibility = source.load(CI_VISIBILITY_CONFIG_DESC);
 
     ciVisibilityBuildInstrumentationEnabled =
         configProvider.getBoolean(
             CIVISIBILITY_BUILD_INSTRUMENTATION_ENABLED,
             DEFAULT_CIVISIBILITY_BUILD_INSTRUMENTATION_ENABLED);
-
-    final String ciVisibilityAgentlessUrlStr = configProvider.getString(CIVISIBILITY_AGENTLESS_URL);
-    ciVisibilityAgentlessUrl =
-        isValidUrl(ciVisibilityAgentlessUrlStr) ? ciVisibilityAgentlessUrlStr : null;
-
-    final String ciVisibilityIntakeAgentlessUrlStr =
-        configProvider.getString(CIVISIBILITY_INTAKE_AGENTLESS_URL);
-    ciVisibilityIntakeAgentlessUrl =
-        isValidUrl(ciVisibilityIntakeAgentlessUrlStr) ? ciVisibilityIntakeAgentlessUrlStr : null;
 
     ciVisibilityAgentJarUri = configProvider.getString(CIVISIBILITY_AGENT_JAR_URI);
     ciVisibilityAutoConfigurationEnabled =
@@ -2249,10 +2172,6 @@ public class Config {
         configProvider.getLong(
             CIVISIBILITY_GIT_COMMAND_TIMEOUT_MILLIS,
             DEFAULT_CIVISIBILITY_GIT_COMMAND_TIMEOUT_MILLIS);
-    ciVisibilityBackendApiTimeoutMillis =
-        configProvider.getLong(
-            CIVISIBILITY_BACKEND_API_TIMEOUT_MILLIS,
-            DEFAULT_CIVISIBILITY_BACKEND_API_TIMEOUT_MILLIS);
     ciVisibilityGitUploadTimeoutMillis =
         configProvider.getLong(
             CIVISIBILITY_GIT_UPLOAD_TIMEOUT_MILLIS, DEFAULT_CIVISIBILITY_GIT_UPLOAD_TIMEOUT_MILLIS);
@@ -2270,22 +2189,8 @@ public class Config {
     ciVisibilityItrEnabled = configProvider.getBoolean(CIVISIBILITY_ITR_ENABLED, true);
     ciVisibilityTestSkippingEnabled =
         configProvider.getBoolean(CIVISIBILITY_TEST_SKIPPING_ENABLED, true);
-    ciVisibilityCiProviderIntegrationEnabled =
-        configProvider.getBoolean(CIVISIBILITY_CIPROVIDER_INTEGRATION_ENABLED, true);
-    ciVisibilityRepoIndexDuplicateKeyCheckEnabled =
-        configProvider.getBoolean(CIVISIBILITY_REPO_INDEX_DUPLICATE_KEY_CHECK_ENABLED, true);
-    ciVisibilityRepoIndexFollowSymlinks =
-        configProvider.getBoolean(CIVISIBILITY_REPO_INDEX_FOLLOW_SYMLINKS, false);
-    ciVisibilityExecutionSettingsCacheSize =
-        configProvider.getInteger(CIVISIBILITY_EXECUTION_SETTINGS_CACHE_SIZE, 16);
-    ciVisibilityJvmInfoCacheSize = configProvider.getInteger(CIVISIBILITY_JVM_INFO_CACHE_SIZE, 8);
     ciVisibilityCoverageRootPackagesLimit =
         configProvider.getInteger(CIVISIBILITY_CODE_COVERAGE_ROOT_PACKAGES_LIMIT, 50);
-    ciVisibilityInjectedTracerVersion =
-        configProvider.getString(CIVISIBILITY_INJECTED_TRACER_VERSION);
-    ciVisibilityResourceFolderNames =
-        configProvider.getList(
-            CIVISIBILITY_RESOURCE_FOLDER_NAMES, DEFAULT_CIVISIBILITY_RESOURCE_FOLDER_NAMES);
     ciVisibilityFlakyRetryEnabled =
         configProvider.getBoolean(CIVISIBILITY_FLAKY_RETRY_ENABLED, true);
     ciVisibilityImpactedTestsDetectionEnabled =
@@ -2307,31 +2212,15 @@ public class Config {
         ciVisibilityDynamicAtrEnabled
             ? parseDynamicAtrBuckets(configProvider.getString(CIVISIBILITY_DYNAMIC_ATR_BUCKETS))
             : null;
-    ciVisibilitySessionName = configProvider.getString(TEST_SESSION_NAME);
-    ciVisibilityModuleName = configProvider.getString(CIVISIBILITY_MODULE_NAME);
-    ciVisibilityTestCommand = configProvider.getString(CIVISIBILITY_TEST_COMMAND);
-    ciVisibilityTelemetryEnabled = configProvider.getBoolean(CIVISIBILITY_TELEMETRY_ENABLED, true);
-    ciVisibilityRumFlushWaitMillis =
-        configProvider.getLong(CIVISIBILITY_RUM_FLUSH_WAIT_MILLIS, 500);
-    ciVisibilityAutoInjected =
-        Strings.isNotBlank(configProvider.getString(CIVISIBILITY_AUTO_INSTRUMENTATION_PROVIDER));
     ciVisibilityTestOrder = configProvider.getString(CIVISIBILITY_TEST_ORDER);
     ciVisibilityTestManagementEnabled = configProvider.getBoolean(TEST_MANAGEMENT_ENABLED, true);
     ciVisibilityTestManagementAttemptToFixRetries =
         configProvider.getInteger(TEST_MANAGEMENT_ATTEMPT_TO_FIX_RETRIES);
-    ciVisibilityScalatestForkMonitorEnabled =
-        configProvider.getBoolean(CIVISIBILITY_SCALATEST_FORK_MONITOR_ENABLED, false);
     gitPullRequestBaseBranch = configProvider.getString(GIT_PULL_REQUEST_BASE_BRANCH);
     gitPullRequestBaseBranchSha = configProvider.getString(GIT_PULL_REQUEST_BASE_BRANCH_SHA);
     gitCommitHeadSha = configProvider.getString(GIT_COMMIT_HEAD_SHA);
     ciVisibilityFailedTestReplayEnabled =
         configProvider.getBoolean(TEST_FAILED_TEST_REPLAY_ENABLED, true);
-
-    testOptimizationManifestFile = configProvider.getString(TEST_OPTIMIZATION_MANIFEST_FILE);
-    testOptimizationPayloadsInFiles =
-        configProvider.getBoolean(TEST_OPTIMIZATION_PAYLOADS_IN_FILES, false);
-    testOptimizationRuntimeTags =
-        parseTestOptimizationRuntimeTags(configProvider.getString(TEST_OPTIMIZATION_RUNTIME_TAGS));
 
     // Must be kept in sync with Agent.isRemoteConfigEnabled().
     this.remoteConfig = source.load(REMOTE_CONFIG_CONFIG_DESC);
@@ -2514,7 +2403,7 @@ public class Config {
         configProvider.getBoolean(
             TRACE_SERVICE_DISCOVERY_ENABLED,
             DEFAULT_SERVICE_DISCOVERY_ENABLED
-                && !(isCiVisibilityEnabled() && ciVisibilityAgentlessEnabled));
+                && !(isCiVisibilityEnabled() && this.ciVisibility.agentlessEnabled()));
 
     if (longRunningEnabled
         && (longRunningTraceInitialFlushInterval < 10
@@ -2581,9 +2470,9 @@ public class Config {
     if (!isNativeImageBuilder() && (apiKey == null || apiKey.isEmpty())) {
       // CI Visibility (skip validation in manifest/payloads-in-files mode - no network needed)
       if (isCiVisibilityEnabled()
-          && ciVisibilityAgentlessEnabled
-          && testOptimizationManifestFile == null
-          && !testOptimizationPayloadsInFiles) {
+          && this.ciVisibility.agentlessEnabled()
+          && this.ciVisibility.manifestFile() == null
+          && !this.ciVisibility.payloadsInFiles()) {
         throw new FatalAgentMisconfigurationError(
             "Attempt to start in CI Visibility in Agentless mode without API key. "
                 + "Please ensure that either an API key is configured, or the tracer is set up to work with the Agent");
@@ -2725,19 +2614,6 @@ public class Config {
       return 0;
     }
     return value;
-  }
-
-  private static boolean isValidUrl(String url) {
-    if (url == null || url.isEmpty()) {
-      return false;
-    }
-    try {
-      new URL(url).toURI();
-      return true;
-    } catch (MalformedURLException | URISyntaxException ex) {
-      log.error("Cannot parse URL '{}', skipping", url);
-      return false;
-    }
   }
 
   private RumInjectorConfig parseRumConfig(ConfigProvider configProvider) {
@@ -4439,28 +4315,72 @@ public class Config {
     return instrumenterConfig.isCiVisibilityEnabled();
   }
 
+  /**
+   * Returns the CI Visibility settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public CiVisibilityConfig getCiVisibilityConfig() {
+    return this.ciVisibility;
+  }
+
   public boolean isUsmEnabled() {
     return instrumenterConfig.isUsmEnabled();
   }
 
+  /**
+   * Tells whether the test spans are sanitized before they are sent.
+   *
+   * @return whether the trace sanitation is enabled
+   * @deprecated Use {@link CiVisibilityConfig#traceSanitationEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityTraceSanitationEnabled() {
-    return ciVisibilityTraceSanitationEnabled;
+    return this.ciVisibility.traceSanitationEnabled();
   }
 
+  /**
+   * Tells whether the test events are sent to the intake without the Datadog Agent.
+   *
+   * @return whether the agentless mode is enabled
+   * @deprecated Use {@link CiVisibilityConfig#agentlessEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityAgentlessEnabled() {
-    return ciVisibilityAgentlessEnabled;
+    return this.ciVisibility.agentlessEnabled();
   }
 
+  /**
+   * Returns the URL of the agentless intake of the test events.
+   *
+   * @return the URL, or {@code null} for the default one
+   * @deprecated Use {@link CiVisibilityConfig#agentlessUrl()}.
+   */
+  @Deprecated
   public String getCiVisibilityAgentlessUrl() {
-    return ciVisibilityAgentlessUrl;
+    return this.ciVisibility.agentlessUrl();
   }
 
+  /**
+   * Returns the URL of the agentless CI intake.
+   *
+   * @return the URL, or {@code null} for the default one
+   * @deprecated Use {@link CiVisibilityConfig#intakeAgentlessUrl()}.
+   */
+  @Deprecated
   public String getCiVisibilityIntakeAgentlessUrl() {
-    return ciVisibilityIntakeAgentlessUrl;
+    return this.ciVisibility.intakeAgentlessUrl();
   }
 
+  /**
+   * Tells whether the source file and lines of the tests are reported.
+   *
+   * @return whether the source data is enabled
+   * @deprecated Use {@link CiVisibilityConfig#sourceDataEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilitySourceDataEnabled() {
-    return ciVisibilitySourceDataEnabled;
+    return this.ciVisibility.sourceDataEnabled();
   }
 
   public boolean isCiVisibilityBuildInstrumentationEnabled() {
@@ -4588,8 +4508,15 @@ public class Config {
     return ciVisibilityGitCommandTimeoutMillis;
   }
 
+  /**
+   * Returns the timeout of the requests to the backend API.
+   *
+   * @return the timeout, in milliseconds
+   * @deprecated Use {@link CiVisibilityConfig#backendApiTimeoutMillis()}.
+   */
+  @Deprecated
   public long getCiVisibilityBackendApiTimeoutMillis() {
-    return ciVisibilityBackendApiTimeoutMillis;
+    return this.ciVisibility.backendApiTimeoutMillis();
   }
 
   public long getCiVisibilityGitUploadTimeoutMillis() {
@@ -4620,36 +4547,85 @@ public class Config {
     return ciVisibilityTestSkippingEnabled;
   }
 
+  /**
+   * Tells whether the CI provider information is read from the environment.
+   *
+   * @return whether the CI provider integration is enabled
+   * @deprecated Use {@link CiVisibilityConfig#ciProviderIntegrationEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityCiProviderIntegrationEnabled() {
-    return ciVisibilityCiProviderIntegrationEnabled;
+    return this.ciVisibility.ciProviderIntegrationEnabled();
   }
 
+  /**
+   * Tells whether the repository index checks for duplicate keys.
+   *
+   * @return whether the duplicate key check is enabled
+   * @deprecated Use {@link CiVisibilityConfig#repoIndexDuplicateKeyCheckEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityRepoIndexDuplicateKeyCheckEnabled() {
-    return ciVisibilityRepoIndexDuplicateKeyCheckEnabled;
+    return this.ciVisibility.repoIndexDuplicateKeyCheckEnabled();
   }
 
+  /**
+   * Tells whether the repository index follows the symbolic links.
+   *
+   * @return whether the symbolic links are followed
+   * @deprecated Use {@link CiVisibilityConfig#repoIndexFollowSymlinks()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityRepoIndexFollowSymlinks() {
-    return ciVisibilityRepoIndexFollowSymlinks;
+    return this.ciVisibility.repoIndexFollowSymlinks();
   }
 
+  /**
+   * Returns the size of the caches of the execution settings.
+   *
+   * @return the number of entries
+   * @deprecated Use {@link CiVisibilityConfig#executionSettingsCacheSize()}.
+   */
+  @Deprecated
   public int getCiVisibilityExecutionSettingsCacheSize() {
-    return ciVisibilityExecutionSettingsCacheSize;
+    return this.ciVisibility.executionSettingsCacheSize();
   }
 
+  /**
+   * Returns the size of the cache of the JVM information.
+   *
+   * @return the number of entries
+   * @deprecated Use {@link CiVisibilityConfig#jvmInfoCacheSize()}.
+   */
+  @Deprecated
   public int getCiVisibilityJvmInfoCacheSize() {
-    return ciVisibilityJvmInfoCacheSize;
+    return this.ciVisibility.jvmInfoCacheSize();
   }
 
   public int getCiVisibilityCoverageRootPackagesLimit() {
     return ciVisibilityCoverageRootPackagesLimit;
   }
 
+  /**
+   * Returns the version of the tracer that the build system injected in the tests.
+   *
+   * @return the version, or {@code null} if no tracer was injected
+   * @deprecated Use {@link CiVisibilityConfig#injectedTracerVersion()}.
+   */
+  @Deprecated
   public String getCiVisibilityInjectedTracerVersion() {
-    return ciVisibilityInjectedTracerVersion;
+    return this.ciVisibility.injectedTracerVersion();
   }
 
+  /**
+   * Returns the names of the folders that hold the resources and the sources.
+   *
+   * @return the folder names
+   * @deprecated Use {@link CiVisibilityConfig#resourceFolderNames()}.
+   */
+  @Deprecated
   public List<String> getCiVisibilityResourceFolderNames() {
-    return ciVisibilityResourceFolderNames;
+    return this.ciVisibility.resourceFolderNames();
   }
 
   public boolean isCiVisibilityFlakyRetryEnabled() {
@@ -4687,8 +4663,15 @@ public class Config {
         || ciVisibilityTestManagementEnabled;
   }
 
+  /**
+   * Tells whether the ScalaTest fork monitor is applied.
+   *
+   * @return whether the ScalaTest fork monitor is enabled
+   * @deprecated Use {@link CiVisibilityConfig#scalatestForkMonitorEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityScalatestForkMonitorEnabled() {
-    return ciVisibilityScalatestForkMonitorEnabled;
+    return this.ciVisibility.scalatestForkMonitorEnabled();
   }
 
   public int getCiVisibilityFlakyRetryCount() {
@@ -4707,28 +4690,70 @@ public class Config {
     return ciVisibilityDynamicAtrBuckets;
   }
 
+  /**
+   * Returns the name of the test session.
+   *
+   * @return the name, or {@code null} if unset
+   * @deprecated Use {@link CiVisibilityConfig#sessionName()}.
+   */
+  @Deprecated
   public String getCiVisibilitySessionName() {
-    return ciVisibilitySessionName;
+    return this.ciVisibility.sessionName();
   }
 
+  /**
+   * Returns the name of the test module.
+   *
+   * @return the name, or {@code null} if unset
+   * @deprecated Use {@link CiVisibilityConfig#moduleName()}.
+   */
+  @Deprecated
   public String getCiVisibilityModuleName() {
-    return ciVisibilityModuleName;
+    return this.ciVisibility.moduleName();
   }
 
+  /**
+   * Returns the command that runs the tests.
+   *
+   * @return the command, or {@code null} if unset
+   * @deprecated Use {@link CiVisibilityConfig#testCommand()}.
+   */
+  @Deprecated
   public String getCiVisibilityTestCommand() {
-    return ciVisibilityTestCommand;
+    return this.ciVisibility.testCommand();
   }
 
+  /**
+   * Tells whether the CI Visibility telemetry is reported.
+   *
+   * @return whether the telemetry is enabled
+   * @deprecated Use {@link CiVisibilityConfig#telemetryEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityTelemetryEnabled() {
-    return ciVisibilityTelemetryEnabled;
+    return this.ciVisibility.telemetryEnabled();
   }
 
+  /**
+   * Returns how long a browser test waits for the RUM data to be flushed.
+   *
+   * @return the wait, in milliseconds
+   * @deprecated Use {@link CiVisibilityConfig#rumFlushWaitMillis()}.
+   */
+  @Deprecated
   public long getCiVisibilityRumFlushWaitMillis() {
-    return ciVisibilityRumFlushWaitMillis;
+    return this.ciVisibility.rumFlushWaitMillis();
   }
 
+  /**
+   * Tells whether the tracer was injected by an auto-instrumentation provider.
+   *
+   * @return whether a provider is set
+   * @deprecated Use {@link CiVisibilityConfig#autoInjected()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityAutoInjected() {
-    return ciVisibilityAutoInjected;
+    return this.ciVisibility.autoInjected();
   }
 
   public String getCiVisibilityTestOrder() {
@@ -4747,17 +4772,37 @@ public class Config {
     return ciVisibilityFailedTestReplayEnabled;
   }
 
+  /**
+   * Returns the manifest file that enables reading the configuration from local files.
+   *
+   * @return the file path, or {@code null} if unset
+   * @deprecated Use {@link CiVisibilityConfig#manifestFile()}.
+   */
+  @Deprecated
   public String getTestOptimizationManifestFile() {
-    return testOptimizationManifestFile;
+    return this.ciVisibility.manifestFile();
   }
 
+  /**
+   * Tells whether the payloads are written to files instead of being sent.
+   *
+   * @return whether the payloads are written to files
+   * @deprecated Use {@link CiVisibilityConfig#payloadsInFiles()}.
+   */
+  @Deprecated
   public boolean isTestOptimizationPayloadsInFiles() {
-    return testOptimizationPayloadsInFiles;
+    return this.ciVisibility.payloadsInFiles();
   }
 
-  /** Returns the OS and runtime tag values that replace the detected ones, keyed by tag name. */
+  /**
+   * Returns the OS and runtime tag values that replace the detected ones.
+   *
+   * @return the tags, keyed by tag name
+   * @deprecated Use {@link CiVisibilityConfig#runtimeTags()}.
+   */
+  @Deprecated
   public Map<String, String> getTestOptimizationRuntimeTags() {
-    return testOptimizationRuntimeTags;
+    return this.ciVisibility.runtimeTags();
   }
 
   public String getGitPullRequestBaseBranch() {
@@ -5811,7 +5856,7 @@ public class Config {
   }
 
   private String getTestOptimizationRuntimeTag(String tag, String systemProperty) {
-    String override = testOptimizationRuntimeTags.get(tag);
+    String override = this.ciVisibility.runtimeTags().get(tag);
     return override != null ? override : SystemProperties.get(systemProperty);
   }
 
@@ -6870,68 +6915,6 @@ public class Config {
         MAX_DYNAMIC_ATR_RETRIES_PER_BUCKET);
   }
 
-  private static Map<String, String> parseTestOptimizationRuntimeTags(String configuredTags) {
-    if (configuredTags == null || configuredTags.trim().isEmpty()) {
-      return Collections.emptyMap();
-    }
-
-    Object parsed = null;
-    if (!isNestedDeeperThan(configuredTags, MAX_RUNTIME_TAGS_NESTING_DEPTH)) {
-      try (JsonReader reader = new JsonReader(configuredTags)) {
-        parsed = reader.nextValue();
-      } catch (IOException | RuntimeException e) {
-        // reported below as an invalid value
-      }
-    }
-    if (!(parsed instanceof Map)) {
-      log.warn(
-          "Invalid {} value '{}'; expected a JSON object",
-          propertyNameToEnvironmentVariableName(TEST_OPTIMIZATION_RUNTIME_TAGS),
-          configuredTags);
-      return Collections.emptyMap();
-    }
-
-    Map<String, String> tags = new HashMap<>();
-    for (Map.Entry<?, ?> parsedTag : ((Map<?, ?>) parsed).entrySet()) {
-      Object tag = parsedTag.getKey();
-      Object value = parsedTag.getValue();
-      if (OVERRIDABLE_RUNTIME_TAGS.contains(tag) && value instanceof String) {
-        String trimmedValue =
-            Strings.truncate(((String) value).trim(), CIConstants.MAX_META_STRING_VALUE_LENGTH)
-                .trim();
-        if (!trimmedValue.isEmpty()) {
-          tags.put((String) tag, trimmedValue);
-        }
-      }
-    }
-    return Collections.unmodifiableMap(tags);
-  }
-
-  /** Lets the recursive {@link JsonReader#nextValue()} reject deeply nested input safely. */
-  private static boolean isNestedDeeperThan(String json, int maxDepth) {
-    int depth = 0;
-    boolean inString = false;
-    for (int i = 0; i < json.length(); i++) {
-      char c = json.charAt(i);
-      if (inString) {
-        if (c == '\\') {
-          i++;
-        } else if (c == '"') {
-          inString = false;
-        }
-      } else if (c == '"') {
-        inString = true;
-      } else if (c == '{' || c == '[') {
-        if (++depth > maxDepth) {
-          return true;
-        }
-      } else if (c == '}' || c == ']') {
-        depth--;
-      }
-    }
-    return false;
-  }
-
   private static List<String> parseCodeCoverageFlags(List<String> configuredFlags) {
     if (configuredFlags.isEmpty()) {
       return Collections.emptyList();
@@ -7142,8 +7125,6 @@ public class Config {
         + integrationSynapseLegacyOperationName
         + ", codeCoverageFlags="
         + codeCoverageFlags
-        + ", testOptimizationRuntimeTags="
-        + testOptimizationRuntimeTags
         + ", writerType='"
         + writerType
         + '\''

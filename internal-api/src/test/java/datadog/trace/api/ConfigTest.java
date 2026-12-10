@@ -3522,8 +3522,7 @@ class ConfigTest {
     properties.setProperty(CIVISIBILITY_ENABLED, "true");
     properties.setProperty(CIVISIBILITY_AGENTLESS_ENABLED, "true");
 
-    assertThrows(
-        FatalAgentMisconfigurationError.class, () -> newConfig(withPropertiesOverride(properties)));
+    assertThrows(FatalAgentMisconfigurationError.class, () -> newConfig(properties));
   }
 
   @Test

@@ -130,7 +130,8 @@ public class WriterFactory {
     // enabled, check if we can use the IntakeWriter instead.
     if (DD_AGENT_WRITER_TYPE.equals(configuredType) && (config.isCiVisibilityEnabled())) {
       featuresDiscovery.discoverIfOutdated();
-      if (featuresDiscovery.supportsEvpProxy() || config.isCiVisibilityAgentlessEnabled()) {
+      if (featuresDiscovery.supportsEvpProxy()
+          || config.getCiVisibilityConfig().agentlessEnabled()) {
         configuredType = DD_INTAKE_WRITER_TYPE;
       } else {
         log.info(
@@ -280,7 +281,7 @@ public class WriterFactory {
       }
 
     } else if (TrackType.CITESTCOV == trackType || TrackType.CITESTCYCLE == trackType) {
-      useProxyApi = evpProxySupported && !config.isCiVisibilityAgentlessEnabled();
+      useProxyApi = evpProxySupported && !config.getCiVisibilityConfig().agentlessEnabled();
     }
 
     if (useProxyApi) {
@@ -295,8 +296,8 @@ public class WriterFactory {
       HttpUrl hostUrl = null;
       String llmObsAgentlessUrl = config.getLlMObsAgentlessUrl();
 
-      if (config.getCiVisibilityAgentlessUrl() != null) {
-        hostUrl = HttpUrl.get(config.getCiVisibilityAgentlessUrl());
+      if (config.getCiVisibilityConfig().agentlessUrl() != null) {
+        hostUrl = HttpUrl.get(config.getCiVisibilityConfig().agentlessUrl());
         log.info("Using host URL '{}' to report CI Visibility traces in Agentless mode.", hostUrl);
       } else if (config.isLlmObsEnabled()
           && llmObs.agentlessEnabled()

@@ -54,7 +54,7 @@ public class BazelMode {
 
   @VisibleForTesting
   BazelMode(Config config) {
-    String manifestRloc = config.getTestOptimizationManifestFile();
+    String manifestRloc = config.getCiVisibilityConfig().manifestFile();
     if (Strings.isNotBlank(manifestRloc)) {
       LOGGER.debug("[bazel mode] Resolving manifest path from '{}'", manifestRloc);
       manifestPath = resolveRlocation(manifestRloc);
@@ -80,7 +80,8 @@ public class BazelMode {
 
     // TEST_UNDECLARED_OUTPUTS_DIR is a Bazel-provided env var, not a DD configuration
     String undeclaredOutputsDir = ConfigHelper.env("TEST_UNDECLARED_OUTPUTS_DIR");
-    if (config.isTestOptimizationPayloadsInFiles() && Strings.isNotBlank(undeclaredOutputsDir)) {
+    if (config.getCiVisibilityConfig().payloadsInFiles()
+        && Strings.isNotBlank(undeclaredOutputsDir)) {
       payloadsDir = undeclaredOutputsDir + File.separator + "payloads";
       payloadFilesEnabled = true;
       LOGGER.info(
@@ -88,7 +89,7 @@ public class BazelMode {
     } else {
       payloadsDir = null;
       payloadFilesEnabled = false;
-      if (config.isTestOptimizationPayloadsInFiles()) {
+      if (config.getCiVisibilityConfig().payloadsInFiles()) {
         LOGGER.warn(
             "[bazel mode] Payload-in-files mode requested but no payload directory was provided; disabling");
       }

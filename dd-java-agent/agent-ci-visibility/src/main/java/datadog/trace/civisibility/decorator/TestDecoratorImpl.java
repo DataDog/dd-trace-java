@@ -23,7 +23,7 @@ public class TestDecoratorImpl implements TestDecorator {
       String component, String sessionName, String testCommand, Map<String, String> ciTags) {
     this.component = component;
     this.ciTags = ciTags;
-    this.runtimeTags = Config.get().getTestOptimizationRuntimeTags();
+    this.runtimeTags = Config.get().getCiVisibilityConfig().runtimeTags();
     if (Strings.isNotBlank(sessionName)) {
       this.sessionName = sessionName;
     } else {

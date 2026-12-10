@@ -93,7 +93,7 @@ public class RepoIndex {
   }
 
   private Collection<String> doGetAllSourcePaths(String key) {
-    if (Config.get().isCiVisibilityRepoIndexDuplicateKeyCheckEnabled()
+    if (Config.get().getCiVisibilityConfig().repoIndexDuplicateKeyCheckEnabled()
         && !duplicateTrieKeys.isEmpty()
         && duplicateTrieKeys.containsKey(key)) {
       List<String> paths = duplicateTrieKeys.get(key);

@@ -22,6 +22,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityConfig;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
 import datadog.trace.api.git.CommitInfo;
 import datadog.trace.api.git.GitInfo;
@@ -107,7 +108,9 @@ class CiVisibilityCheckoutTest {
     copyFolder(fixture, Files.createDirectory(repository.resolve(".git")));
     Config config = mock(Config.class);
     when(config.getCiVisibilityGitCommandTimeoutMillis()).thenReturn(GIT_COMMAND_TIMEOUT_MILLIS);
-    when(config.isCiVisibilityCiProviderIntegrationEnabled()).thenReturn(true);
+    CiVisibilityConfig ciVisibility = mock(CiVisibilityConfig.class);
+    when(ciVisibility.ciProviderIntegrationEnabled()).thenReturn(true);
+    when(config.getCiVisibilityConfig()).thenReturn(ciVisibility);
     CIProviderInfo teamcity =
         new CIProviderInfoFactory(config, new CiEnvironmentImpl(singletonMap(TEAMCITY, "2026.1")))
             .createCIProviderInfo(tested);
@@ -139,7 +142,9 @@ class CiVisibilityCheckoutTest {
     String workspace = checkout.toRealPath().toString();
     Config config = mock(Config.class);
     when(config.getCiVisibilityGitCommandTimeoutMillis()).thenReturn(GIT_COMMAND_TIMEOUT_MILLIS);
-    when(config.isCiVisibilityCiProviderIntegrationEnabled()).thenReturn(true);
+    CiVisibilityConfig ciVisibility = mock(CiVisibilityConfig.class);
+    when(ciVisibility.ciProviderIntegrationEnabled()).thenReturn(true);
+    when(config.getCiVisibilityConfig()).thenReturn(ciVisibility);
     when(config.isCiVisibilityGitUploadEnabled()).thenReturn(uploadEnabled);
     when(config.isCiVisibilityGitUnshallowEnabled()).thenReturn(true);
     when(config.isCiVisibilityGitUnshallowDefer()).thenReturn(true);
@@ -210,7 +215,9 @@ class CiVisibilityCheckoutTest {
       boolean useTarget)
       throws Exception {
     Config config = mock(Config.class);
-    when(config.isCiVisibilityCiProviderIntegrationEnabled()).thenReturn(true);
+    CiVisibilityConfig ciVisibility = mock(CiVisibilityConfig.class);
+    when(ciVisibility.ciProviderIntegrationEnabled()).thenReturn(true);
+    when(config.getCiVisibilityConfig()).thenReturn(ciVisibility);
     when(config.getGlobalTags())
         .thenReturn(explicitOverride ? singletonMap(GIT_COMMIT_SHA, HEAD_SHA) : emptyMap());
     Map<String, String> values = new HashMap<>();

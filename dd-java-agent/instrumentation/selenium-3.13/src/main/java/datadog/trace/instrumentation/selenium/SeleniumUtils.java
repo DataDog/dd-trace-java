@@ -235,7 +235,7 @@ public abstract class SeleniumUtils {
     js.executeScript(
         "if (window.DD_RUM && window.DD_RUM.stopSession) { window.DD_RUM.stopSession(); }");
     try {
-      Thread.sleep(Config.get().getCiVisibilityRumFlushWaitMillis());
+      Thread.sleep(Config.get().getCiVisibilityConfig().rumFlushWaitMillis());
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     }

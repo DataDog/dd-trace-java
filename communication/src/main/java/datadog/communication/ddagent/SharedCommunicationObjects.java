@@ -97,7 +97,7 @@ public class SharedCommunicationObjects {
 
     httpClientTimeout =
         config.isCiVisibilityEnabled()
-            ? config.getCiVisibilityBackendApiTimeoutMillis()
+            ? config.getCiVisibilityConfig().backendApiTimeoutMillis()
             : TimeUnit.SECONDS.toMillis(config.getAgentTimeout());
 
     forceClearTextHttpForIntakeClient = config.isForceClearTextHttpForIntakeClient();
