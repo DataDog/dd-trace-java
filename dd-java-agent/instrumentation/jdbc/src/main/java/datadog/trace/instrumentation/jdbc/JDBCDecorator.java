@@ -241,13 +241,19 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
    * service name. It's the service the span would have had, service mapping included.
    */
   public String commentDbService(final AgentSpan span, final DBInfo dbInfo) {
-    final String service;
+    String service;
     if (!"oracle".equals(dbInfo.getType())
         && dbInfo.getHost() != null
         && Config.get().isDbClientSplitByHost()) {
       service = dbInfo.getHost();
     } else {
       service = getDbService(dbInfo);
+    }
+    if (service == null && span instanceof BlackHoleSpan) {
+      // under naming schema v1 a database span has no service of its own and inherits its
+      // parent's; a muted check has no real parent, so use the application's, as a traced query
+      // outside a request would
+      service = Config.get().getServiceName();
     }
     if (service == null) {
       return null;

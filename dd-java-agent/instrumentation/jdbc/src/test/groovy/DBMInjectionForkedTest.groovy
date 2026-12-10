@@ -192,3 +192,26 @@ class DBMMutedServiceInjectionForkedTest extends MutedInjectionTest {
     executeMuted() == "/*${serviceInjection}*/ ${query}"
   }
 }
+
+/**
+ * Under naming schema v1 a database span inherits its parent's service instead of getting one of
+ * its own. A muted check's comment must still carry dddbs, matching a traced query's.
+ */
+class DBMMutedSchemaV1InjectionForkedTest extends MutedInjectionTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig(TraceInstrumentationConfig.DB_DBM_PROPAGATION_MODE_MODE, "service")
+    injectSysConfig("trace.span.attribute.schema", "v1")
+  }
+
+  def "a muted statement's comment matches a traced one under schema v1"() {
+    setup:
+    def traced = new TestConnection(false).createStatement() as TestStatement
+    traced.executeQuery(query)
+
+    expect:
+    traced.sql.contains("dddbs=")
+    executeMuted() == traced.sql
+  }
+}
