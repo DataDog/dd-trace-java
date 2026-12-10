@@ -265,6 +265,11 @@ over more
 expensive [ForTypeHierarchy](https://github.com/DataDog/dd-trace-java/blob/5cab82068b689a46970d9132a142a364548a82fa/dd-java-agent/agent-tooling/src/main/java/datadog/trace/agent/tooling/Instrumenter.java#L78)
 matching.
 
+`HasKnownHierarchy` matches a type if its name is known or the hierarchy matcher accepts it.
+Names are checked first; a name match skips the hierarchy matcher and its marker check.
+Use `CanShortcutTypeMatching` when `onlyMatchKnownTypes()` must control whether hierarchy matching
+is enabled.
+
 Consider adding an
 appropriate [ClassLoaderMatcher](https://github.com/DataDog/dd-trace-java/blob/82a3400cd210f4051b92fe1a86cd1b64a17e005e/dd-java-agent/agent-tooling/src/main/java/datadog/trace/agent/tooling/InstrumenterModule.java#L137)
 so the Instrumentation only activates when that class is loaded. For example:

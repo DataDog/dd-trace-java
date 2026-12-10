@@ -212,8 +212,9 @@ public final class CombiningTransformerBuilder
       }
     }
 
-    if (member instanceof Instrumenter.CanShortcutTypeMatching
-        && !((Instrumenter.CanShortcutTypeMatching) member).onlyMatchKnownTypes()) {
+    if (member instanceof Instrumenter.HasKnownHierarchy
+        || (member instanceof Instrumenter.CanShortcutTypeMatching
+            && !((Instrumenter.CanShortcutTypeMatching) member).onlyMatchKnownTypes())) {
       matchers.add(
           new MatchRecorder.ForHierarchy(transformationId, (Instrumenter.ForTypeHierarchy) member));
     }

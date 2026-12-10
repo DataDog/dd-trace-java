@@ -33,6 +33,12 @@ public interface Instrumenter {
     ElementMatcher<TypeDescription> hierarchyMatcher();
   }
 
+  /**
+   * Matches a type if its name is known or the hierarchy matcher accepts it. Matching a known name
+   * skips the hierarchy check.
+   */
+  interface HasKnownHierarchy extends ForKnownTypes, ForTypeHierarchy {}
+
   /** Instrumentation that transforms types on the bootstrap class-path. */
   interface ForBootstrap {}
 
