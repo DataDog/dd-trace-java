@@ -71,6 +71,8 @@ docs/                     Developer documentation (see below)
 
 ## Code Review Rules
 
+- **Bits Code environment**: when changing build/toolchain requirements, Gradle tasks or tests, repository resources/submodules, dependencies/proxies, or snapshot refresh inputs, review `tooling/bits-code/setup.sh`, `tooling/bits-code/update.sh` and [their environment requirements](tooling/bits-code/README.md). Update affected scripts in the same PR and describe any external settings updates and sandbox validation needed.
+
 - **SDK review**: run `/sdk-review` over the committed branch changes before pushing or marking a PR ready. It runs one read-only review per lens (correctness, security, design, performance, maintainability, conventions, cross-SDK consistency) — see [.agents/skills/sdk-review/SKILL.md](.agents/skills/sdk-review/SKILL.md).
 - **CI flakiness**: use [reproduce-ci-flakiness](.agents/skills/reproduce-ci-flakiness/SKILL.md) for intermittent timeouts, races, asynchronous test failures, or tests that pass locally but fail in CI.
 - **Technical debt**: run `/techdebt` over branch changes before marking a PR ready to catch code duplication, unnecessary complexity, and dead code (refactor-only, never changes behavior) — see [.agents/skills/techdebt/SKILL.md](.agents/skills/techdebt/SKILL.md).
