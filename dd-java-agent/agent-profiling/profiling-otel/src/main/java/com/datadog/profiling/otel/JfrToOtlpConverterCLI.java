@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Instant;
+import java.util.Locale;
 
 /**
  * Command-line interface for converting JFR recordings to OTLP profiles format.
@@ -16,8 +17,8 @@ import java.time.Instant;
  * # Convert single JFR file to protobuf (default)
  * java -cp ... com.datadog.profiling.otel.JfrToOtlpConverterCLI input.jfr output.pb
  *
- * # Convert to JSON format (compact)
- * java -cp ... com.datadog.profiling.otel.JfrToOtlpConverterCLI --json input.jfr output.json
+ * # Convert to JSON format (compact); a .json output extension selects JSON without --json
+ * java -cp ... com.datadog.profiling.otel.JfrToOtlpConverterCLI input.jfr output.json
  *
  * # Convert to pretty-printed JSON
  * java -cp ... com.datadog.profiling.otel.JfrToOtlpConverterCLI --json --pretty input.jfr output.json
@@ -64,6 +65,7 @@ public class JfrToOtlpConverterCLI {
     }
 
     JfrToOtlpConverter.Kind outputKind = JfrToOtlpConverter.Kind.PROTO;
+    boolean explicitJson = false;
     boolean includePayload = false;
     boolean prettyPrint = false;
     int firstInputIndex = 0;
@@ -72,7 +74,7 @@ public class JfrToOtlpConverterCLI {
       String flag = args[firstInputIndex];
       switch (flag) {
         case "--json":
-          outputKind = JfrToOtlpConverter.Kind.JSON;
+          explicitJson = true;
           firstInputIndex++;
           break;
         case "--pretty":
@@ -91,20 +93,18 @@ public class JfrToOtlpConverterCLI {
       }
     }
 
-    // Apply pretty-printing to JSON output; --pretty implies --json
-    if (prettyPrint && outputKind == JfrToOtlpConverter.Kind.PROTO) {
-      outputKind = JfrToOtlpConverter.Kind.JSON;
-    }
-    if (prettyPrint && outputKind == JfrToOtlpConverter.Kind.JSON) {
-      outputKind = JfrToOtlpConverter.Kind.JSON_PRETTY;
-    }
-
     // Remaining args: input1.jfr [input2.jfr ...] output.pb/json
     if (args.length - firstInputIndex < 2) {
       throw new IllegalArgumentException("At least one input file and one output file required");
     }
 
     Path outputPath = Paths.get(args[args.length - 1]);
+
+    // JSON is selected by --json or --pretty, or else by a .json output extension; any other
+    // output name produces protobuf
+    if (explicitJson || prettyPrint || hasJsonExtension(outputPath)) {
+      outputKind = prettyPrint ? JfrToOtlpConverter.Kind.JSON_PRETTY : JfrToOtlpConverter.Kind.JSON;
+    }
 
     Path[] inputPaths = new Path[args.length - firstInputIndex - 1];
     for (int i = 0; i < inputPaths.length; i++) {
@@ -155,6 +155,11 @@ public class JfrToOtlpConverterCLI {
     }
   }
 
+  private static boolean hasJsonExtension(Path path) {
+    Path fileName = path.getFileName();
+    return fileName != null && fileName.toString().toLowerCase(Locale.ROOT).endsWith(".json");
+  }
+
   private static String formatBytes(long bytes) {
     if (bytes < 1024) {
       return bytes + " B";
@@ -172,6 +177,7 @@ public class JfrToOtlpConverterCLI {
     System.out.println();
     System.out.println("Options:");
     System.out.println("  --json              Output JSON format instead of protobuf");
+    System.out.println("                      (implied by a .json output file name)");
     System.out.println("  --pretty            Pretty-print JSON output (implies --json)");
     System.out.println(
         "  --include-payload   Include original JFR payload in output (increases size)");
@@ -181,8 +187,8 @@ public class JfrToOtlpConverterCLI {
     System.out.println("  # Convert to protobuf (default)");
     System.out.println("  JfrToOtlpConverterCLI recording.jfr output.pb");
     System.out.println();
-    System.out.println("  # Convert to compact JSON");
-    System.out.println("  JfrToOtlpConverterCLI --json recording.jfr output.json");
+    System.out.println("  # Convert to compact JSON (format picked from the .json extension)");
+    System.out.println("  JfrToOtlpConverterCLI recording.jfr output.json");
     System.out.println();
     System.out.println("  # Convert to pretty-printed JSON");
     System.out.println("  JfrToOtlpConverterCLI --json --pretty recording.jfr output.json");

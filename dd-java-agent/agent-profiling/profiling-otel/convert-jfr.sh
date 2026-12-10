@@ -234,7 +234,7 @@ Examples:
 Notes:
   - Uses a fat jar for fast execution (no Gradle overhead)
   - Automatically rebuilds jar if source files change
-  - Output format is detected from extension (.pb or .json)
+  - Output format: JSON for a .json output file or with --json/--pretty, protobuf otherwise
   - Use --diagnostics to see file sizes and conversion times
 
 EOF
@@ -313,7 +313,9 @@ _CONVERTER_TMP=$(mktemp)
 # capture the exit code instead of letting set -e abort before the cleanup below runs
 CONVERTER_EXIT=0
 java -jar "$FAT_JAR" "${CONVERTER_ARGS[@]}" >"$_CONVERTER_TMP" 2>&1 || CONVERTER_EXIT=$?
-CONVERTER_OUTPUT=$(grep -vE "^SLF4J:|SLF4JServiceProvider" "$_CONVERTER_TMP")
+# grep exits 1 when every line is filtered out (or the output is empty); `|| true` keeps that
+# from aborting the script under set -e before the exit code below is reported
+CONVERTER_OUTPUT=$(grep -vE "^SLF4J:|SLF4JServiceProvider" "$_CONVERTER_TMP" || true)
 rm -f "$_CONVERTER_TMP"
 
 if [ $CONVERTER_EXIT -eq 0 ]; then
