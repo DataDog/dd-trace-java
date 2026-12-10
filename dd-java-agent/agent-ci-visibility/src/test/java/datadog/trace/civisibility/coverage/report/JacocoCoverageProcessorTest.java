@@ -127,6 +127,16 @@ class JacocoCoverageProcessorTest {
           + "  }\n"
           + "}\n";
 
+  private static final String PARTIAL_INSTRUCTION =
+      "package com.example;\n"
+          + "\n"
+          + "public class PartialInstruction {\n"
+          + "  public static Runnable create() {\n"
+          + "    Runnable r = () -> System.getProperty(\"unused\");\n"
+          + "    return r;\n"
+          + "  }\n"
+          + "}\n";
+
   @TempDir Path repoRoot;
 
   private final ModuleSignalRouter moduleSignalRouter = new ModuleSignalRouter();
@@ -182,8 +192,8 @@ class JacocoCoverageProcessorTest {
     b.run(moduleB, "com.example.Shared", "extra", 1);
 
     assertEquals(50L, moduleA.processCoverageData()); // 1 of 2 lines
-    assertEquals(60L, moduleB.processCoverageData()); // 3 of 5 lines
-    assertEquals(57L, session.processCoverageData()); // 4 of 7 lines
+    assertEquals(40L, moduleB.processCoverageData()); // 2 of 5 lines (line 9 is partly covered)
+    assertEquals(43L, session.processCoverageData()); // 3 of 7 lines (line 9 is partly covered)
 
     String expectedReport = expectedReport("same-class-in-two-modules.lcov");
     assertEquals(Collections.singletonList("lcov"), uploadedFormats);
@@ -329,7 +339,7 @@ class JacocoCoverageProcessorTest {
     b.run(moduleB, "com.example.Shared", "hello");
     b.run(moduleB, "com.example.Shared", "extra", 1);
 
-    assertEquals(71L, session.processCoverageData()); // 5 of 7 lines
+    assertEquals(57L, session.processCoverageData()); // 4 of 7 lines (line 9 is partly covered)
     assertEquals(
         Collections.singletonList(expectedReport("skipped-tests-coverage.lcov")), uploadedReports);
   }
@@ -373,7 +383,7 @@ class JacocoCoverageProcessorTest {
     a.run(moduleA, "com.example.Branches", "fullBranch", -1);
     a.run(moduleA, "com.example.Branches", "untouchedPartialBranch", 1);
 
-    assertNotNull(session.processCoverageData());
+    assertEquals(62L, session.processCoverageData()); // 8 of 13 lines (line 26 is partly covered)
     assertEquals(1, uploadedReports.size());
     String report = uploadedReports.get(0);
     assertFalse(report.contains("BRDA:5,"), report);
@@ -385,6 +395,62 @@ class JacocoCoverageProcessorTest {
     assertTrue(report.contains("DA:12,1\n"), report);
     assertTrue(report.contains("DA:19,1\n"), report);
     assertTrue(report.contains("DA:26,1\n"), report);
+  }
+
+  @Test
+  void partlyCoveredBranchLineIsExcludedFromPercentageAndMarkedInReport() throws Exception {
+    Module a = module("module-a").source("com/example/Shared.java", SHARED_B).compile();
+
+    // Taking only one branch leaves line 9 ("if (x > 0)") partly covered:
+    // 5 executable lines (3, 5, 9, 10, 12), only line 10 is fully covered -> 1/5 = 20%
+    JacocoCoverageProcessor partialSession = factory.sessionCoverage(0);
+    JacocoCoverageProcessor partialModule = moduleCoverage(partialSession, a, noSkipping());
+    a.run(partialModule, "com.example.Shared", "extra", 1);
+
+    assertEquals(20L, partialModule.processCoverageData());
+    assertEquals(20L, partialSession.processCoverageData());
+    assertEquals(1, uploadedReports.size());
+    String partialReport = uploadedReports.get(0);
+    assertTrue(partialReport.contains("BRDA:9,0,0,1\nBRDA:9,0,1,0\n"), partialReport);
+    assertTrue(partialReport.contains("DA:9,1\n"), partialReport);
+
+    // Taking both branches makes line 9 fully covered as well (lines 9, 10, 12 -> 3/5 = 60%)
+    uploadedReports.clear();
+    JacocoCoverageProcessor fullSession = factory.sessionCoverage(1);
+    JacocoCoverageProcessor fullModule = moduleCoverage(fullSession, a, noSkipping());
+    a.run(fullModule, "com.example.Shared", "extra", 1);
+    a.run(fullModule, "com.example.Shared", "extra", -1);
+
+    assertEquals(60L, fullModule.processCoverageData());
+    assertEquals(60L, fullSession.processCoverageData());
+    assertEquals(1, uploadedReports.size());
+    String fullReport = uploadedReports.get(0);
+    assertTrue(fullReport.contains("BRDA:9,0,0,1\nBRDA:9,0,1,1\n"), fullReport);
+    assertTrue(fullReport.contains("DA:9,1\n"), fullReport);
+  }
+
+  @Test
+  void partlyCoveredInstructionLineIsExcludedFromPercentageAndMarkedInReport() throws Exception {
+    Module a =
+        module("module-a")
+            .source("com/example/PartialInstruction.java", PARTIAL_INSTRUCTION)
+            .compile();
+
+    // Line 5 defines an uninvoked lambda, so JaCoCo marks it partly covered without branches:
+    // 3 executable lines (3, 5, 6), 1 fully covered (6) -> 33% (would be 2/3 = 67% if line 5
+    // counted)
+    JacocoCoverageProcessor session = factory.sessionCoverage(0);
+    JacocoCoverageProcessor module = moduleCoverage(session, a, noSkipping());
+    a.run(module, "com.example.PartialInstruction", "create");
+
+    assertEquals(33L, module.processCoverageData());
+    assertEquals(33L, session.processCoverageData());
+    assertEquals(1, uploadedReports.size());
+    String report = uploadedReports.get(0);
+    assertTrue(report.contains("BRDA:5,e1,0,1\nBRDA:5,e1,1,0\n"), report);
+    assertTrue(report.contains("BRF:2\nBRH:1\n"), report);
+    assertTrue(report.contains("DA:5,1\n"), report);
+    assertTrue(report.contains("LH:2\nLF:3\n"), report);
   }
 
   @Test

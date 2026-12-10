@@ -50,10 +50,27 @@ public final class LinesCoverage {
           e.getValue(),
           (a, b) -> new Branches(Math.max(a.total, b.total), Math.max(a.covered, b.covered)));
     }
+    for (int line = fullyCovered.nextSetBit(0);
+        line >= 0;
+        line = fullyCovered.nextSetBit(line + 1)) {
+      Branches b = branches.get(line);
+      if (b != null && b.covered < b.total) {
+        branches.remove(line);
+      }
+      if (line == Integer.MAX_VALUE) {
+        break;
+      }
+    }
   }
 
-  private BitSet fullyCoveredLines() {
+  /**
+   * Returns the executable lines that are fully covered — executed and not marked partly covered.
+   * Matches Datadog's Code Coverage backend, which excludes lines marked partial by LCOV BRDA
+   * records from {@code covered_lines}.
+   */
+  public BitSet fullyCoveredLines() {
     BitSet fullyCovered = (BitSet) coveredLines.clone();
+    fullyCovered.and(executableLines);
     fullyCovered.andNot(partiallyCoveredLines);
     return fullyCovered;
   }

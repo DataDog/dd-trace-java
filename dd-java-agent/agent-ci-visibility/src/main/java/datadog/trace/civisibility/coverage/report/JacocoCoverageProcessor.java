@@ -424,9 +424,7 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
     }
 
     private static int countCoveredLines(LinesCoverage linesCoverage) {
-      BitSet covered = (BitSet) linesCoverage.coveredLines.clone();
-      covered.and(linesCoverage.executableLines);
-      return covered.cardinality();
+      return linesCoverage.fullyCoveredLines().cardinality();
     }
   }
 

@@ -187,6 +187,32 @@ class LcovReportWriterTest {
     assertEquals(2, first.branches.get(2).covered);
   }
 
+  @Test
+  void fullyCoveredLinesExcludesPartialAndNonExecutableLines() {
+    LinesCoverage linesCoverage = linesCoverage(bitset(1, 2, 3), bitset(1, 2, 4));
+    linesCoverage.partiallyCoveredLines.set(2);
+
+    // line 1: executable and fully covered; line 2: partly covered; line 3: uncovered; line 4:
+    // covered but not executable
+    assertEquals(bitset(1), linesCoverage.fullyCoveredLines());
+  }
+
+  @Test
+  void mergeDropsIncompleteBranchesWhenOtherCopyFullyCoversLine() {
+    LinesCoverage first = linesCoverage(bitset(1, 2), bitset(1, 2));
+    first.partiallyCoveredLines.set(2);
+    first.branches.put(2, new LinesCoverage.Branches(4, 2));
+    LinesCoverage second = linesCoverage(bitset(1, 2), bitset(2));
+
+    first.merge(second);
+
+    assertEquals(bitset(1, 2), first.fullyCoveredLines());
+    assertEquals(new BitSet(), first.partiallyCoveredLines);
+    assertFalse(first.branches.containsKey(2));
+    String report = LcovReportWriter.toString(singletonMap("M.java", first));
+    assertFalse(report.contains("BRDA:2,"), report);
+  }
+
   private static LinesCoverage linesCoverage(BitSet executableLines, BitSet coveredLines) {
     LinesCoverage linesCoverage = new LinesCoverage();
     linesCoverage.executableLines.or(executableLines);
