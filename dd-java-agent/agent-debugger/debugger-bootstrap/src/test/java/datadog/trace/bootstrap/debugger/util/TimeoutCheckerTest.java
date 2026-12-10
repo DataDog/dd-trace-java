@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import datadog.environment.OperatingSystem;
 import datadog.trace.api.Config;
+import datadog.trace.api.debugger.DynamicInstrumentationConfig;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -164,13 +165,15 @@ public class TimeoutCheckerTest {
   @Test
   public void configTimeout() {
     Config config = mock(Config.class);
-    when(config.getDynamicInstrumentationTimeoutCheckerMode()).thenReturn(TimeoutChecker.CPU);
+    DynamicInstrumentationConfig dynamicInstrumentation = mock(DynamicInstrumentationConfig.class);
+    when(config.getDynamicInstrumentationConfig()).thenReturn(dynamicInstrumentation);
+    when(dynamicInstrumentation.timeoutCheckerMode()).thenReturn(TimeoutChecker.CPU);
     assertInstanceOf(CpuTimeoutChecker.class, TimeoutChecker.create(config, Duration.ofMillis(50)));
-    when(config.getDynamicInstrumentationTimeoutCheckerMode()).thenReturn(TimeoutChecker.WALL);
+    when(dynamicInstrumentation.timeoutCheckerMode()).thenReturn(TimeoutChecker.WALL);
     TimeoutChecker wall = TimeoutChecker.create(config, Duration.ofMillis(50));
     assertInstanceOf(WallTimeoutChecker.class, wall);
     assertFalse(((WallTimeoutChecker) wall).isCompensatingPauses());
-    when(config.getDynamicInstrumentationTimeoutCheckerMode())
+    when(dynamicInstrumentation.timeoutCheckerMode())
         .thenReturn(TimeoutChecker.WALL_PAUSE_DETECTOR);
     // detector not started yet: plain wall-clock checker
     TimeoutChecker notStarted = TimeoutChecker.create(config, Duration.ofMillis(50));

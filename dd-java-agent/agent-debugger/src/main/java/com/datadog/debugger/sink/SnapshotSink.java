@@ -65,7 +65,7 @@ public class SnapshotSink {
   public SnapshotSink(
       Config config, String tags, BatchUploader lowRateUploader, BatchUploader highRateUploader) {
     this.serviceName = TagsHelper.sanitize(config.getServiceName());
-    this.batchSize = config.getDynamicInstrumentationUploadBatchSize();
+    this.batchSize = config.getDynamicInstrumentationConfig().uploadBatchSize();
     this.tags = tags;
     this.lowRateUploader = lowRateUploader;
     this.highRateUploader = highRateUploader;

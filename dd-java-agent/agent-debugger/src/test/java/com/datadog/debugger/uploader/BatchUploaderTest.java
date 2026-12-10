@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static utils.TestHelper.mockConfig;
 
 import datadog.logging.RatelimitedLogger;
 import datadog.trace.api.Config;
@@ -47,7 +48,7 @@ public class BatchUploaderTest {
   private final Duration FOREVER_REQUEST_TIMEOUT = Duration.ofSeconds(1000);
   private static final String API_KEY_VALUE = "testkey";
 
-  @Mock private Config config;
+  private final Config config = mockConfig();
   @Mock private RatelimitedLogger ratelimitedLogger;
 
   private final MockWebServer server = new MockWebServer();
@@ -61,7 +62,7 @@ public class BatchUploaderTest {
     server.start();
     url = server.url(URL_PATH);
 
-    when(config.getDynamicInstrumentationUploadTimeout())
+    when(config.getDynamicInstrumentationConfig().uploadTimeout())
         .thenReturn((int) REQUEST_TIMEOUT.getSeconds());
 
     uploader = new BatchUploader("test", config, url.toString(), ratelimitedLogger, retryPolicy);
@@ -173,7 +174,7 @@ public class BatchUploaderTest {
   public void testTooManyRequests() throws IOException, InterruptedException {
     // We need to make sure that initial requests that fill up the queue hang to the duration of the
     // test. So we specify insanely large timeout here.
-    when(config.getDynamicInstrumentationUploadTimeout())
+    when(config.getDynamicInstrumentationConfig().uploadTimeout())
         .thenReturn((int) FOREVER_REQUEST_TIMEOUT.getSeconds());
     uploader = new BatchUploader("test", config, url.toString(), retryPolicy);
 

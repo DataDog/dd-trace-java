@@ -418,7 +418,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
         null,
         null,
         null,
-        Duration.ofMillis(Config.get().getDynamicInstrumentationEvalTimeout()));
+        Duration.ofMillis(Config.get().getDynamicInstrumentationConfig().evalTimeout()));
   }
 
   public LogProbe(
@@ -729,7 +729,8 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
       return true;
     }
     try {
-      Duration timeout = Duration.ofMillis(Config.get().getDynamicInstrumentationEvalTimeout());
+      Duration timeout =
+          Duration.ofMillis(Config.get().getDynamicInstrumentationConfig().evalTimeout());
       TimeoutChecker timeoutChecker = TimeoutChecker.create(Config.get(), timeout);
       if (!probeCondition.execute(capture, timeoutChecker)) {
         return false;
@@ -961,7 +962,8 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     }
     for (CaptureExpression captureExpression : captureExpressions) {
       try {
-        Duration timeout = Duration.ofMillis(Config.get().getDynamicInstrumentationEvalTimeout());
+        Duration timeout =
+            Duration.ofMillis(Config.get().getDynamicInstrumentationConfig().evalTimeout());
         TimeoutChecker timeoutChecker = TimeoutChecker.create(Config.get(), timeout);
         Value<?> result = captureExpression.expr.execute(context, timeoutChecker);
         if (result.isUndefined()) {
@@ -1068,7 +1070,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
       if (isFullSnapshot()) {
         // freeze context just before commit because line probes have only one context
         Duration timeout =
-            Duration.ofMillis(Config.get().getDynamicInstrumentationCaptureTimeout());
+            Duration.ofMillis(Config.get().getDynamicInstrumentationConfig().captureTimeout());
         lineContext.freeze(TimeoutChecker.create(Config.get(), timeout));
         snapshot.addLine(lineContext, line);
       }
@@ -1425,7 +1427,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     private List<CaptureExpression> captureExpressions;
     private Consumer<Snapshot> snapshotProcessor;
     private Duration evalTimeout =
-        Duration.ofMillis(Config.get().getDynamicInstrumentationEvalTimeout());
+        Duration.ofMillis(Config.get().getDynamicInstrumentationConfig().evalTimeout());
 
     public Builder snapshotProcessor(Consumer<Snapshot> processor) {
       this.snapshotProcessor = processor;

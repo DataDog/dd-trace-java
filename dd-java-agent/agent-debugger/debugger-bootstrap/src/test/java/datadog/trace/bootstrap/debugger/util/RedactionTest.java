@@ -1,13 +1,13 @@
 package datadog.trace.bootstrap.debugger.util;
 
+import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_REDACTED_IDENTIFIERS;
+import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_REDACTED_TYPES;
+import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_REDACTION_EXCLUDED_IDENTIFIERS;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.api.Config;
-import java.lang.reflect.Field;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashSet;
+import java.util.Properties;
 import org.junit.jupiter.api.Test;
 
 class RedactionTest {
@@ -28,8 +28,7 @@ class RedactionTest {
 
   @Test
   public void userDefinedKeywords() {
-    Config config = Config.get();
-    setFieldInConfig(config, "dynamicInstrumentationRedactedIdentifiers", "_MotDePasse,$Passwort");
+    Config config = config(DYNAMIC_INSTRUMENTATION_REDACTED_IDENTIFIERS, "_MotDePasse,$Passwort");
     try {
       Redaction.addUserDefinedKeywords(config);
       assertTrue(Redaction.isRedactedKeyword("mot-de-passe"));
@@ -41,11 +40,10 @@ class RedactionTest {
 
   @Test
   public void userDefinedTypes() {
-    Config config = Config.get();
-    setFieldInConfig(
-        config, "dynamicInstrumentationRedactedTypes", "java.security.Security,javax.security.*");
+    Config config =
+        config(DYNAMIC_INSTRUMENTATION_REDACTED_TYPES, "java.security.Security,javax.security.*");
     try {
-      Redaction.addUserDefinedTypes(Config.get());
+      Redaction.addUserDefinedTypes(config);
       assertTrue(Redaction.isRedactedType("java.security.Security"));
       assertTrue(Redaction.isRedactedType("javax.security.SecurityContext"));
     } finally {
@@ -55,29 +53,19 @@ class RedactionTest {
 
   @Test
   public void exclusions() {
-    Config config = Config.get();
-    setFieldInConfig(
-        config,
-        "dynamicInstrumentationRedactionExcludedIdentifiers",
-        new HashSet<>(Arrays.asList("password", "_2FA")));
-    Redaction.initKeywords();
+    Redaction.initKeywords(
+        config(DYNAMIC_INSTRUMENTATION_REDACTION_EXCLUDED_IDENTIFIERS, "password,_2FA"));
     try {
       assertFalse(Redaction.isRedactedKeyword("password"));
       assertFalse(Redaction.isRedactedKeyword("_2fa"));
     } finally {
-      setFieldInConfig(
-          config, "dynamicInstrumentationRedactionExcludedIdentifiers", Collections.emptySet());
-      Redaction.initKeywords();
+      Redaction.initKeywords(Config.get());
     }
   }
 
-  private static void setFieldInConfig(Config config, String fieldName, Object value) {
-    try {
-      Field field = config.getClass().getDeclaredField(fieldName);
-      field.setAccessible(true);
-      field.set(config, value); // TODO: JEP 500 - avoid mutating final fields
-    } catch (Throwable e) {
-      e.printStackTrace();
-    }
+  private static Config config(String key, String value) {
+    Properties properties = new Properties();
+    properties.setProperty(key, value);
+    return Config.get(properties);
   }
 }

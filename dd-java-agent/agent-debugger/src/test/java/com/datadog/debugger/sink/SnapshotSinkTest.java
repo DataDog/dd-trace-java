@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.matches;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static utils.TestHelper.mockConfig;
 
 import com.datadog.debugger.agent.DebuggerAgent;
 import com.datadog.debugger.agent.DebuggerAgentHelper;
@@ -46,7 +47,7 @@ public class SnapshotSinkTest {
   private static final ProbeLocation PROBE_LOCATION =
       new ProbeLocation("java.lang.String", "indexOf", null, null);
 
-  @Mock private Config config;
+  private final Config config = mockConfig();
   @Mock private BatchUploader snapshotUploader;
   @Mock private BatchUploader logUploader;
   @Captor private ArgumentCaptor<byte[]> payloadCaptor;
@@ -62,7 +63,7 @@ public class SnapshotSinkTest {
     when(config.getServiceName()).thenReturn("service-name");
     when(config.getEnv()).thenReturn("test");
     when(config.getVersion()).thenReturn("foo");
-    when(config.getDynamicInstrumentationUploadBatchSize()).thenReturn(1);
+    when(config.getDynamicInstrumentationConfig().uploadBatchSize()).thenReturn(1);
     when(config.getFinalDebuggerSnapshotUrl())
         .thenReturn("http://localhost:8126/debugger/v1/input");
 

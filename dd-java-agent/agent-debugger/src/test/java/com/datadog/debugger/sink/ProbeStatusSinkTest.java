@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static utils.TestHelper.mockConfig;
 
 import com.datadog.debugger.agent.ProbeStatus;
 import com.datadog.debugger.agent.ProbeStatus.Builder;
@@ -35,7 +36,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -52,7 +52,7 @@ class ProbeStatusSinkTest {
   private static final Instant BEFORE_INTERVAL_HAS_PASSED =
       Instant.now().plus(Duration.ofSeconds(DIAGNOSTICS_INTERVAL - 5));
 
-  @Mock private Config config;
+  private final Config config = mockConfig();
 
   private Builder builder;
   private ProbeStatusSink probeStatusSink;
@@ -60,8 +60,9 @@ class ProbeStatusSinkTest {
   @BeforeEach
   void setUp() {
     when(config.getServiceName()).thenReturn(SERVICE_NAME);
-    when(config.getDynamicInstrumentationDiagnosticsInterval()).thenReturn(DIAGNOSTICS_INTERVAL);
-    when(config.getDynamicInstrumentationUploadBatchSize()).thenReturn(100);
+    when(config.getDynamicInstrumentationConfig().diagnosticsInterval())
+        .thenReturn(DIAGNOSTICS_INTERVAL);
+    when(config.getDynamicInstrumentationConfig().uploadBatchSize()).thenReturn(100);
     builder = new Builder(config);
     probeStatusSink = new ProbeStatusSink(config, "http://localhost:8126/debugger/v1/input", true);
   }

@@ -463,7 +463,7 @@ public class CapturedContextInstrumenter extends Instrumenter {
   // Initialize and hoist local variables to the top of the method
   // if there is name/slot conflict, do nothing for the conflicting local variable
   protected Collection<LocalVariableNode> initAndHoistLocalVars(MethodNode methodNode) {
-    int hoistingLevel = Config.get().getDynamicInstrumentationLocalVarHoistingLevel();
+    int hoistingLevel = Config.get().getDynamicInstrumentationConfig().localVarHoistingLevel();
     if (hoistingLevel == 0 || language != JvmLanguage.JAVA) {
       // for now, only hoist local vars for Java
       return Collections.emptyList();
@@ -692,7 +692,7 @@ public class CapturedContextInstrumenter extends Instrumenter {
     }
 
     if (methodNode.localVariables == null || methodNode.localVariables.isEmpty()) {
-      if (Config.get().getDynamicInstrumentationInstrumentTheWorld() == null) {
+      if (Config.get().getDynamicInstrumentationConfig().instrumentTheWorld() == null) {
         reportWarning("Missing local variable debug info");
       }
       // no local variables info - bail out

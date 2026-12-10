@@ -31,6 +31,7 @@ import static utils.InstrumentationTestHelper.installTracerInstrumentation;
 import static utils.InstrumentationTestHelper.loadClass;
 import static utils.TestClassFileHelper.getClassFileBytes;
 import static utils.TestHelper.getFixtureContent;
+import static utils.TestHelper.mockConfig;
 import static utils.TestHelper.setFieldInConfig;
 
 import com.datadog.debugger.el.DSL;
@@ -2584,8 +2585,8 @@ public class CapturedSnapshotTest extends CapturingTestBase {
   @Test
   public void typeRedactionBlockedProbe() throws IOException, URISyntaxException {
     final String CLASS_NAME = "com.datadog.debugger.CapturedSnapshot27";
-    Config config = mock(Config.class);
-    when(config.getDynamicInstrumentationRedactedTypes())
+    Config config = mockConfig();
+    when(config.getDynamicInstrumentationConfig().redactedTypes())
         .thenReturn("com.datadog.debugger.CapturedSnapshot27");
     Redaction.addUserDefinedTypes(config);
     LogProbe probe1 =
@@ -2608,8 +2609,8 @@ public class CapturedSnapshotTest extends CapturingTestBase {
     final String CLASS_NAME = "com.datadog.debugger.CapturedSnapshot27";
     final String LOG_TEMPLATE =
         "arg={arg} credentials={creds} user={this.creds.user} code={creds.secretCode} dave={credMap['dave'].user}";
-    Config config = mock(Config.class);
-    when(config.getDynamicInstrumentationRedactedTypes())
+    Config config = mockConfig();
+    when(config.getDynamicInstrumentationConfig().redactedTypes())
         .thenReturn("com.datadog.debugger.CapturedSnapshot27$Creds");
     Redaction.addUserDefinedTypes(config);
     LogProbe probe1 =
@@ -2645,8 +2646,8 @@ public class CapturedSnapshotTest extends CapturingTestBase {
   @Test
   public void typeRedactionCondition() throws IOException, URISyntaxException {
     final String CLASS_NAME = "com.datadog.debugger.CapturedSnapshot27";
-    Config config = mock(Config.class);
-    when(config.getDynamicInstrumentationRedactedTypes())
+    Config config = mockConfig();
+    when(config.getDynamicInstrumentationConfig().redactedTypes())
         .thenReturn("com.datadog.debugger.CapturedSnapshot27$Creds");
     Redaction.addUserDefinedTypes(config);
     LogProbe probe1 =
@@ -3191,10 +3192,10 @@ public class CapturedSnapshotTest extends CapturingTestBase {
   @Test
   public void methodParametersAttribute() throws Exception {
     final String CLASS_NAME = "CapturedSnapshot01";
-    Config config = mock(Config.class);
+    Config config = mockConfig();
     when(config.isDebuggerCodeOriginEnabled()).thenReturn(false);
     when(config.isDebuggerExceptionEnabled()).thenReturn(false);
-    when(config.isDynamicInstrumentationEnabled()).thenReturn(false);
+    when(config.getDynamicInstrumentationConfig().enabled()).thenReturn(false);
     Instrumentation inst = mock(Instrumentation.class);
     if (JavaVirtualMachine.isJavaVersion(17)) {
       // on JDK 17 introduced Spring6 class
@@ -3232,10 +3233,10 @@ public class CapturedSnapshotTest extends CapturingTestBase {
   public void methodParametersAttributeRecord() throws Exception {
     final String CLASS_NAME = "com.datadog.debugger.CapturedSnapshot29";
     final String RECORD_NAME = "com.datadog.debugger.MyRecord1";
-    Config config = mock(Config.class);
+    Config config = mockConfig();
     when(config.isDebuggerCodeOriginEnabled()).thenReturn(false);
     when(config.isDebuggerExceptionEnabled()).thenReturn(false);
-    when(config.isDynamicInstrumentationEnabled()).thenReturn(false);
+    when(config.getDynamicInstrumentationConfig().enabled()).thenReturn(false);
     Instrumentation inst = mock(Instrumentation.class);
     Class<?> springClass = Class.forName("org.springframework.core.SpringVersion");
     when(inst.getAllLoadedClasses()).thenReturn(new Class[] {springClass});
@@ -3324,16 +3325,16 @@ public class CapturedSnapshotTest extends CapturingTestBase {
 
   private TestSnapshotListener setupInstrumentTheWorldTransformer(
       String excludeFileName, String includeFileName) {
-    Config config = mock(Config.class);
-    when(config.isDynamicInstrumentationEnabled()).thenReturn(true);
-    when(config.isDynamicInstrumentationClassFileDumpEnabled()).thenReturn(true);
-    when(config.getDynamicInstrumentationInstrumentTheWorld()).thenReturn("log_method");
-    when(config.getDynamicInstrumentationExcludeFiles()).thenReturn(excludeFileName);
-    when(config.getDynamicInstrumentationIncludeFiles()).thenReturn(includeFileName);
+    Config config = mockConfig();
+    when(config.getDynamicInstrumentationConfig().enabled()).thenReturn(true);
+    when(config.getDynamicInstrumentationConfig().classFileDumpEnabled()).thenReturn(true);
+    when(config.getDynamicInstrumentationConfig().instrumentTheWorld()).thenReturn("log_method");
+    when(config.getDynamicInstrumentationConfig().excludeFiles()).thenReturn(excludeFileName);
+    when(config.getDynamicInstrumentationConfig().includeFiles()).thenReturn(includeFileName);
     when(config.getFinalDebuggerSnapshotUrl())
         .thenReturn("http://localhost:8126/debugger/v1/input");
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
-    when(config.getDynamicInstrumentationUploadBatchSize()).thenReturn(100);
+    when(config.getDynamicInstrumentationConfig().uploadBatchSize()).thenReturn(100);
     TestSnapshotListener listener = new TestSnapshotListener(config, mock(ProbeStatusSink.class));
     DebuggerAgentHelper.injectSink(listener);
     currentTransformer =

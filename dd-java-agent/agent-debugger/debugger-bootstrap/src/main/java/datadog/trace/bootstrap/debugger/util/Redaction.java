@@ -109,23 +109,23 @@ public class Redaction {
   private static List<String> redactedPackages;
 
   static {
-    initKeywords();
+    initKeywords(Config.get());
   }
 
-  static void initKeywords() {
+  static void initKeywords(Config config) {
     /*
      * based on sentry list: https://github.com/getsentry/sentry-python/blob/fefb454287b771ac31db4e30fa459d9be2f977b8/sentry_sdk/scrubber.py#L17-L58
      */
     KEYWORDS.addAll(PREDEFINED_KEYWORDS);
     // Exclude user defined keywords
-    for (String keyword : Config.get().getDynamicInstrumentationRedactionExcludedIdentifiers()) {
+    for (String keyword : config.getDynamicInstrumentationConfig().redactionExcludedIdentifiers()) {
       KEYWORDS.remove(normalize(keyword));
     }
   }
 
   public static void addUserDefinedKeywords(Config config) {
-    String redactedIdentifiers = config.getDynamicInstrumentationRedactedIdentifiers();
-    if (redactedIdentifiers == null) {
+    String redactedIdentifiers = config.getDynamicInstrumentationConfig().redactedIdentifiers();
+    if (redactedIdentifiers.isEmpty()) {
       return;
     }
     String[] identifiers = COMMA_PATTERN.split(redactedIdentifiers);
@@ -135,8 +135,8 @@ public class Redaction {
   }
 
   public static void addUserDefinedTypes(Config config) {
-    String redactedTypes = config.getDynamicInstrumentationRedactedTypes();
-    if (redactedTypes == null) {
+    String redactedTypes = config.getDynamicInstrumentationConfig().redactedTypes();
+    if (redactedTypes.isEmpty()) {
       return;
     }
     List<String> packages = null;

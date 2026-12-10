@@ -21,6 +21,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static utils.InstrumentationTestHelper.compileAndLoadClass;
 import static utils.InstrumentationTestHelper.getLineForLineProbe;
+import static utils.TestHelper.mockConfig;
 
 import com.datadog.debugger.el.DSL;
 import com.datadog.debugger.el.ProbeCondition;
@@ -517,8 +518,8 @@ public class SpanDecorationProbeInstrumentationTest extends ProbeInstrumentation
   @Test
   public void typeRedaction() throws IOException, URISyntaxException {
     final String CLASS_NAME = "com.datadog.debugger.CapturedSnapshot28";
-    Config config = mock(Config.class);
-    when(config.getDynamicInstrumentationRedactedTypes())
+    Config config = mockConfig();
+    when(config.getDynamicInstrumentationConfig().redactedTypes())
         .thenReturn("com.datadog.debugger.CapturedSnapshot28$Creds");
     Redaction.addUserDefinedTypes(config);
     SpanDecorationProbe.Decoration decoration1 = createDecoration("tag1", "{creds}");
@@ -552,8 +553,8 @@ public class SpanDecorationProbeInstrumentationTest extends ProbeInstrumentation
   @Test
   public void typeRedactionConditions() throws IOException, URISyntaxException {
     final String CLASS_NAME = "com.datadog.debugger.CapturedSnapshot28";
-    Config config = mock(Config.class);
-    when(config.getDynamicInstrumentationRedactedTypes())
+    Config config = mockConfig();
+    when(config.getDynamicInstrumentationConfig().redactedTypes())
         .thenReturn("com.datadog.debugger.CapturedSnapshot28$Creds");
     Redaction.addUserDefinedTypes(config);
     SpanDecorationProbe.Decoration decoration1 =
@@ -756,9 +757,9 @@ public class SpanDecorationProbeInstrumentationTest extends ProbeInstrumentation
   }
 
   private void installSpanDecorationProbes(String expectedClassName, Configuration configuration) {
-    Config config = mock(Config.class);
-    when(config.isDynamicInstrumentationEnabled()).thenReturn(true);
-    when(config.isDynamicInstrumentationClassFileDumpEnabled()).thenReturn(true);
+    Config config = mockConfig();
+    when(config.getDynamicInstrumentationConfig().enabled()).thenReturn(true);
+    when(config.getDynamicInstrumentationConfig().classFileDumpEnabled()).thenReturn(true);
     when(config.getFinalDebuggerSnapshotUrl())
         .thenReturn("http://localhost:8126/debugger/v1/input");
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");

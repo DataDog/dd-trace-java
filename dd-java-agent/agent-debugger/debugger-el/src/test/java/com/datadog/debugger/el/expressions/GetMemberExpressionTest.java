@@ -2,7 +2,7 @@ package com.datadog.debugger.el.expressions;
 
 import static com.datadog.debugger.el.EvalContextHelper.createEvalContext;
 import static com.datadog.debugger.el.PrettyPrintVisitor.print;
-import static com.datadog.debugger.el.TestHelper.setFieldInConfig;
+import static com.datadog.debugger.el.TestHelper.configWithRedactedTypes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.datadog.debugger.el.RedactedException;
 import com.datadog.debugger.el.Value;
-import datadog.trace.api.Config;
 import datadog.trace.bootstrap.debugger.util.Redaction;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -80,13 +79,9 @@ class GetMemberExpressionTest {
 
   @Test
   void redactedType() {
-    Config config = Config.get();
-    setFieldInConfig(
-        config,
-        "dynamicInstrumentationRedactedTypes",
-        "com.datadog.debugger.el.expressions.GetMemberExpressionTest*");
     try {
-      Redaction.addUserDefinedTypes(Config.get());
+      Redaction.addUserDefinedTypes(
+          configWithRedactedTypes("com.datadog.debugger.el.expressions.GetMemberExpressionTest*"));
       GetMemberExpression expr = new GetMemberExpression(new ValueRefExpression("store"), "str");
       Holder instance = new Holder(new StoreSecret("secret123"));
       RedactedException redactedException =

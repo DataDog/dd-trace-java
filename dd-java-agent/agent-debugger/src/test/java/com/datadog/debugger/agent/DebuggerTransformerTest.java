@@ -11,6 +11,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static utils.TestClassFileHelper.getClassFileBytes;
+import static utils.TestHelper.mockConfig;
 
 import com.datadog.debugger.instrumentation.DiagnosticMessage;
 import com.datadog.debugger.instrumentation.InstrumentationResult;
@@ -141,7 +142,7 @@ public class DebuggerTransformerTest {
     Path initialTmpDir = DebuggerTransformer.DUMP_PATH;
     DebuggerTransformer.DUMP_PATH = Paths.get("/tmp/debugger");
     try {
-      when(config.isDynamicInstrumentationClassFileDumpEnabled()).thenReturn(true);
+      when(config.getDynamicInstrumentationConfig().classFileDumpEnabled()).thenReturn(true);
       File instrumentedClassFile = new File("/tmp/debugger/java.util.ArrayList.class");
       File origClassFile = new File("/tmp/debugger/java.util.ArrayList_orig.class");
       if (instrumentedClassFile.exists()) {
@@ -430,11 +431,11 @@ public class DebuggerTransformerTest {
   }
 
   private Config createConfig() {
-    Config config = mock(Config.class);
+    Config config = mockConfig();
     when(config.getFinalDebuggerSnapshotUrl())
         .thenReturn("http://localhost:8126/debugger/v1/input");
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
-    when(config.getDynamicInstrumentationUploadBatchSize()).thenReturn(100);
+    when(config.getDynamicInstrumentationConfig().uploadBatchSize()).thenReturn(100);
     return config;
   }
 
