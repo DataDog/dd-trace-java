@@ -7,6 +7,7 @@ import datadog.crashtracking.CrashUploader;
 import datadog.crashtracking.OOMENotifier;
 import datadog.trace.agent.tooling.bytebuddy.SharedTypePools;
 import datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers;
+import datadog.trace.agent.tooling.jit.stream.StreamFusionTransformer;
 import datadog.trace.agent.tooling.profiler.EnvironmentChecker;
 import datadog.trace.api.Config;
 import datadog.trace.bootstrap.Agent;
@@ -14,20 +15,31 @@ import datadog.trace.bootstrap.InitializationTelemetry;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PrintStream;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.jar.JarFile;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -161,6 +173,190 @@ public final class AgentCLI {
     }
 
     System.out.println("Scan finished");
+  }
+
+  /**
+   * Lists the stream pipelines that stream fusion would rewrite in the given jars, wars or class
+   * directories (including nested jars), and the stream terminal calls it would leave as they are,
+   * with why. Nothing runs or is rewritten.
+   */
+  @SuppressForbidden
+  public static void scanStreams(final String[] args) throws Exception {
+    String tsv = null;
+    List<File> roots = new ArrayList<>();
+    for (int i = 0; i < args.length; i++) {
+      if ("--tsv".equals(args[i]) && i + 1 < args.length) {
+        tsv = args[++i];
+      } else {
+        roots.add(new File(args[i]));
+      }
+    }
+    StreamScan scan = new StreamScan();
+    for (File root : roots) {
+      scan.scanFile(root, root.getName());
+    }
+    scan.report(System.out);
+    if (tsv != null) {
+      try (PrintStream out = new PrintStream(new FileOutputStream(tsv), false, "UTF-8")) {
+        scan.writeTsv(out);
+      }
+      System.out.println("Wrote every finding to " + tsv);
+    }
+  }
+
+  /** Collects {@link StreamFusionTransformer#scan} findings across class files and archives. */
+  static final class StreamScan {
+    int classes;
+    int archives;
+    final List<StreamFusionTransformer.Finding> findings = new ArrayList<>();
+    final List<String> origins = new ArrayList<>();
+
+    void scanFile(File file, String origin) throws IOException {
+      if (file.isDirectory()) {
+        File[] children = file.listFiles();
+        if (children != null) {
+          for (File child : children) {
+            scanFile(child, origin);
+          }
+        }
+      } else if (isArchive(file.getName())) {
+        try (InputStream in = new FileInputStream(file)) {
+          scanArchive(in, file.getName());
+        }
+      } else if (file.getName().endsWith(".class")) {
+        try (InputStream in = new FileInputStream(file)) {
+          scanClass(readAll(in), origin);
+        }
+      }
+    }
+
+    private void scanArchive(InputStream in, String origin) throws IOException {
+      archives++;
+      ZipInputStream zip = new ZipInputStream(in);
+      for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
+        String name = entry.getName();
+        if (name.endsWith(".class") && !name.endsWith("module-info.class")) {
+          scanClass(readAll(zip), origin);
+        } else if (isArchive(name)) {
+          scanArchive(new NonClosingInputStream(zip), origin + "!/" + name);
+        }
+      }
+    }
+
+    private void scanClass(byte[] bytes, String origin) {
+      classes++;
+      for (StreamFusionTransformer.Finding finding : StreamFusionTransformer.scan(bytes)) {
+        findings.add(finding);
+        origins.add(origin);
+      }
+    }
+
+    private static boolean isArchive(String name) {
+      return name.endsWith(".jar") || name.endsWith(".war") || name.endsWith(".zip");
+    }
+
+    void report(PrintStream out) {
+      int fusable = 0;
+      Map<String, Integer> shapes = new TreeMap<>();
+      Map<String, Integer> reasons = new TreeMap<>();
+      Map<String, Integer> unsupported = new TreeMap<>();
+      for (StreamFusionTransformer.Finding finding : findings) {
+        if (finding.fusable) {
+          fusable++;
+          shapes.merge(finding.detail, 1, Integer::sum);
+        } else {
+          reasons.merge(finding.reason, 1, Integer::sum);
+          for (String api : finding.unsupported) {
+            unsupported.merge(api, 1, Integer::sum);
+          }
+        }
+      }
+      out.println(
+          "Scanned "
+              + classes
+              + " classes in "
+              + archives
+              + " archives: "
+              + findings.size()
+              + " stream terminal calls, "
+              + fusable
+              + " fusable.");
+      out.println();
+      out.println("Fusable pipelines by shape:");
+      printCounts(out, shapes);
+      out.println();
+      out.println("Not fused, by reason:");
+      printCounts(out, reasons);
+      out.println();
+      out.println(
+          "Unsupported stream APIs in methods with unfused calls (the coverage to-do list):");
+      printCounts(out, unsupported);
+      out.println();
+      out.println("Fusable pipelines (class.method:line  shape):");
+      for (StreamFusionTransformer.Finding finding : findings) {
+        if (finding.fusable) {
+          out.println(
+              "  "
+                  + finding.className.replace('/', '.')
+                  + "."
+                  + finding.method
+                  + ":"
+                  + finding.line
+                  + "  "
+                  + finding.detail);
+        }
+      }
+    }
+
+    private static void printCounts(PrintStream out, Map<String, Integer> counts) {
+      List<Map.Entry<String, Integer>> entries = new ArrayList<>(counts.entrySet());
+      entries.sort((a, b) -> b.getValue() - a.getValue());
+      for (Map.Entry<String, Integer> entry : entries) {
+        out.println(String.format(Locale.ROOT, "  %6d  %s", entry.getValue(), entry.getKey()));
+      }
+    }
+
+    void writeTsv(PrintStream out) {
+      out.println("status\tclass\tmethod\tline\tdetail\treason\tunsupported\torigin");
+      for (int i = 0; i < findings.size(); i++) {
+        StreamFusionTransformer.Finding f = findings.get(i);
+        out.println(
+            (f.fusable ? "fusable" : "unfused")
+                + "\t"
+                + f.className.replace('/', '.')
+                + "\t"
+                + f.method
+                + "\t"
+                + f.line
+                + "\t"
+                + f.detail
+                + "\t"
+                + (f.reason == null ? "" : f.reason)
+                + "\t"
+                + String.join(",", f.unsupported)
+                + "\t"
+                + origins.get(i));
+      }
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+      ByteArrayOutputStream out = new ByteArrayOutputStream();
+      byte[] buffer = new byte[8192];
+      for (int n; (n = in.read(buffer)) > 0; ) {
+        out.write(buffer, 0, n);
+      }
+      return out.toByteArray();
+    }
+  }
+
+  /** Lets a nested archive be read entry by entry without closing the outer one. */
+  private static final class NonClosingInputStream extends FilterInputStream {
+    NonClosingInputStream(InputStream in) {
+      super(in);
+    }
+
+    @Override
+    public void close() {}
   }
 
   public static void checkProfilerEnv(String temp) {

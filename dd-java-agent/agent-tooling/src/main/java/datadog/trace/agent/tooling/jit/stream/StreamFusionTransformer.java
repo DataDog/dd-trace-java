@@ -16,11 +16,13 @@ import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -29,7 +31,10 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -349,6 +354,174 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
         }
         return out.toByteArray();
       }
+    }
+  }
+
+  /** One stream terminal call found by {@link #scan}: fusable, or left unfused and why. */
+  public static final class Finding {
+    public final String className;
+    public final String method;
+    public final int line;
+    public final boolean fusable;
+
+    /** The pipeline's shape when fusable, otherwise the terminal called. */
+    public final String detail;
+
+    /** Why it isn't fusable; null when it is. */
+    public final String reason;
+
+    /** Stream APIs the method calls that fusion doesn't support, such as {@code flatMap}. */
+    public final List<String> unsupported;
+
+    Finding(
+        String className,
+        String method,
+        int line,
+        boolean fusable,
+        String detail,
+        String reason,
+        List<String> unsupported) {
+      this.className = className;
+      this.method = method;
+      this.line = line;
+      this.fusable = fusable;
+      this.detail = detail;
+      this.reason = reason;
+      this.unsupported = unsupported;
+    }
+  }
+
+  static final String NO_SOURCE = "no Collection.stream() or String.chars() source in the method";
+  static final String NOT_MATCHED =
+      "the pipeline isn't a straight chain of supported operations from a supported source";
+
+  /**
+   * Static analysis for the {@code scanStreams} command: the stream terminal calls in a class file,
+   * each with whether the transformer would fuse it. Nothing is rewritten and no class loader is
+   * needed. Returns nothing for classes the transformer never rewrites.
+   */
+  public static List<Finding> scan(byte[] bytes) {
+    List<Finding> findings = new ArrayList<>();
+    ClassReader reader;
+    try {
+      reader = new ClassReader(bytes);
+    } catch (RuntimeException e) {
+      return findings; // not a class file the reader understands
+    }
+    String name = reader.getClassName();
+    if (isExcluded(name) || name.contains(SITE_MARKER) || !mayCallTerminal(bytes)) {
+      return findings;
+    }
+    ClassNode cn = new ClassNode();
+    try {
+      reader.accept(cn, ClassReader.SKIP_FRAMES);
+    } catch (RuntimeException e) {
+      return findings;
+    }
+    boolean versionOk = cn.version >= Opcodes.V1_7;
+    for (MethodNode method : cn.methods) {
+      List<MethodInsnNode> terminals = new ArrayList<>();
+      Set<String> unsupported = new TreeSet<>();
+      boolean source = false;
+      for (AbstractInsnNode in = method.instructions.getFirst(); in != null; in = in.getNext()) {
+        if (!(in instanceof MethodInsnNode)) {
+          continue;
+        }
+        MethodInsnNode m = (MethodInsnNode) in;
+        if (isTerminal(m.owner, m.name)) {
+          terminals.add(m);
+        }
+        String api = unsupportedStreamApi(m);
+        if (api != null) {
+          unsupported.add(api);
+        }
+        source |=
+            StreamPipelines.isCollectionStream(m.getOpcode(), m.owner, m.name, m.desc)
+                || StreamPipelines.isStringChars(m.owner, m.name, m.desc);
+      }
+      if (terminals.isEmpty()) {
+        continue;
+      }
+      Map<AbstractInsnNode, StreamPipelines.Match> fused = new HashMap<>();
+      if (versionOk && source) {
+        for (StreamPipelines.Match match : StreamPipelines.find(cn, method)) {
+          fused.put(match.terminal, match);
+        }
+      }
+      for (MethodInsnNode terminal : terminals) {
+        StreamPipelines.Match match = fused.get(terminal);
+        int line = StreamPipelines.lineOf(terminal);
+        if (match != null) {
+          findings.add(
+              new Finding(
+                  name,
+                  method.name,
+                  line,
+                  true,
+                  match.shape.toString(),
+                  null,
+                  Collections.<String>emptyList()));
+        } else {
+          String reason =
+              !versionOk ? "class file older than Java 7" : !source ? NO_SOURCE : NOT_MATCHED;
+          findings.add(
+              new Finding(
+                  name,
+                  method.name,
+                  line,
+                  false,
+                  terminal.owner.substring(terminal.owner.lastIndexOf('/') + 1)
+                      + "."
+                      + terminal.name,
+                  reason,
+                  new ArrayList<>(unsupported)));
+        }
+      }
+    }
+    return findings;
+  }
+
+  /**
+   * The name of a stream API call that fusion doesn't support, such as {@code Stream.flatMap} or
+   * {@code Collection.parallelStream}, or null for anything else.
+   */
+  static String unsupportedStreamApi(MethodInsnNode m) {
+    String simple = m.owner.substring(m.owner.lastIndexOf('/') + 1);
+    if (m.name.equals("parallelStream") && m.desc.equals("()Ljava/util/stream/Stream;")) {
+      return "Collection.parallelStream";
+    }
+    if (m.owner.equals("java/util/Arrays") && m.name.equals("stream")) {
+      return "Arrays.stream";
+    }
+    if (m.owner.equals("java/util/stream/Collectors")) {
+      boolean supported =
+          (m.desc.equals("()Ljava/util/stream/Collector;")
+                  && (m.name.equals("toList")
+                      || m.name.equals("toSet")
+                      || m.name.equals("joining")))
+              || (m.name.equals("groupingBy")
+                  && m.desc.equals("(Ljava/util/function/Function;)Ljava/util/stream/Collector;"))
+              || (m.name.equals("toMap")
+                  && m.desc.equals(
+                      "(Ljava/util/function/Function;Ljava/util/function/Function;)"
+                          + "Ljava/util/stream/Collector;"));
+      return supported ? null : "Collectors." + m.name + "/" + Type.getArgumentTypes(m.desc).length;
+    }
+    if (!m.owner.startsWith("java/util/stream/") || m.owner.equals("java/util/stream/Collector")) {
+      return null;
+    }
+    if (isTerminal(m.owner, m.name)) {
+      return null;
+    }
+    switch (m.name) {
+      case "filter":
+      case "map":
+      case "mapToInt":
+      case "mapToLong":
+      case "mapToObj":
+        return null;
+      default:
+        return simple + "." + m.name;
     }
   }
 

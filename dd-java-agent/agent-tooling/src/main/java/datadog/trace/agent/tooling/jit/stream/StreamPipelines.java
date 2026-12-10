@@ -22,6 +22,7 @@ import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.LineNumberNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
@@ -124,25 +125,43 @@ final class StreamPipelines {
 
   /** Returns the number of pipelines rewritten in this method; their site classes go to pending. */
   static int rewrite(ClassNode cn, MethodNode mn, List<String> log, List<PendingSite> pending) {
+    List<Match> matches = find(cn, mn);
+    for (Match m : matches) {
+      apply(cn, mn, m, pending);
+      log.add(cn.name + "." + mn.name + " " + m.shape);
+    }
+    return matches.size();
+  }
+
+  /**
+   * The pipelines in this method that would be fused, without changing it. Empty if the method
+   * can't be analyzed.
+   */
+  static List<Match> find(ClassNode cn, MethodNode mn) {
     Recorder rec = new Recorder();
     Frame<SourceValue>[] frames;
     try {
       frames = new Analyzer<>(rec).analyze(cn.name, mn);
     } catch (AnalyzerException e) {
-      return 0;
+      return Collections.emptyList();
     }
-
     List<Match> matches = new ArrayList<>();
     for (AbstractInsnNode in = mn.instructions.getFirst(); in != null; in = in.getNext()) {
       if (!(in instanceof MethodInsnNode)) continue;
       Match m = match(mn, frames, rec, (MethodInsnNode) in);
       if (m != null) matches.add(m);
     }
-    for (Match m : matches) {
-      apply(cn, mn, m, pending);
-      log.add(cn.name + "." + mn.name + " " + m.shape);
+    return matches;
+  }
+
+  /** The source line of an instruction, from the nearest preceding line number, or -1. */
+  static int lineOf(AbstractInsnNode insn) {
+    for (AbstractInsnNode in = insn; in != null; in = in.getPrevious()) {
+      if (in instanceof LineNumberNode) {
+        return ((LineNumberNode) in).line;
+      }
     }
-    return matches.size();
+    return -1;
   }
 
   private static Match match(

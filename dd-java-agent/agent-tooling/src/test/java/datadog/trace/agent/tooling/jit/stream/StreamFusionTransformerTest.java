@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import net.bytebuddy.agent.ByteBuddyAgent;
@@ -136,6 +137,26 @@ class StreamFusionTransformerTest {
         StreamFusionTransformer.FUSED_PIPELINES.get() - fusedBefore >= 20, "pipelines were fused");
     assertTrue(definedSites(loader) > 0, "fused sites were linked and ran");
     assertLinesEqual(expected, actual);
+  }
+
+  @Test
+  void theScanReportsExactlyThePipelinesTheTransformerRewrites() throws Exception {
+    TransformingClassLoader loader = new TransformingClassLoader();
+    byte[] bytes = loader.read(FIXTURES + "Cases");
+    long before = StreamFusionTransformer.FUSED_PIPELINES.get();
+    assertTrue(
+        loader.transformer.transform(loader, "streamfusion/fixtures/Cases", null, null, bytes)
+            != null);
+    long rewritten = StreamFusionTransformer.FUSED_PIPELINES.get() - before;
+
+    List<StreamFusionTransformer.Finding> findings = StreamFusionTransformer.scan(bytes);
+    long fusable = findings.stream().filter(f -> f.fusable).count();
+
+    assertEquals(rewritten, fusable, "fusable findings match the pipelines rewritten");
+    for (StreamFusionTransformer.Finding finding : findings) {
+      assertTrue(finding.line > 0, "each finding has a line: " + finding.method);
+      assertEquals(finding.fusable, finding.reason == null, "only unfused findings have a reason");
+    }
   }
 
   @Test
