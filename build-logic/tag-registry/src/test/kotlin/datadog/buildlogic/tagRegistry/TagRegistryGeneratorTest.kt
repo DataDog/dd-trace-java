@@ -392,23 +392,23 @@ class TagRegistryGeneratorTest {
     """
     concepts:
       - { concept: server.port,      type: int, dd-name: server.port, otel-name: server.port }
-      - { concept: peer.server.port, type: int, dd-name: peer.port,   otel-name: server.port }
-      - { concept: peer.client.port, type: int, dd-name: peer.port,   otel-name: client.port }
+      - { concept: network.destination.port, type: int, dd-name: peer.port,   otel-name: server.port }
+      - { concept: client.port, type: int, dd-name: peer.port,   otel-name: client.port }
     span_types:
       http.client: {span-kind: client, include: [outbound_peer]}
       http.server: {span-kind: server, include: [inbound_peer], tags: [{concept-ref: server.port}]}
-      messaging.producer: {span-kind: producer, tags: [{concept-ref: peer.server.port}]}
-      messaging.consumer: {span-kind: consumer, tags: [{concept-ref: peer.server.port}]}
+      messaging.producer: {span-kind: producer, tags: [{concept-ref: network.destination.port}]}
+      messaging.consumer: {span-kind: consumer, tags: [{concept-ref: network.destination.port}]}
     mixins:
-      outbound_peer: {span-kind: client, tags: [{concept-ref: peer.server.port}]}
-      inbound_peer: {span-kind: server, tags: [{concept-ref: peer.client.port}]}
+      outbound_peer: {span-kind: client, tags: [{concept-ref: network.destination.port}]}
+      inbound_peer: {span-kind: server, tags: [{concept-ref: client.port}]}
     """
 
   @Test
   fun `a concept has fixed names and resolves on the kinds of the span types that carry it`() {
     val conventions = tagConventions(portConcepts)
-    val declared = conventions.allDeclaredTags().single { it.name == "peer.server.port" }
-    val peerServerPort = TagRegistry.build(conventions).tags.single { it.name == "peer.server.port" }
+    val declared = conventions.allDeclaredTags().single { it.name == "network.destination.port" }
+    val peerServerPort = TagRegistry.build(conventions).tags.single { it.name == "network.destination.port" }
 
     assertThat(declared.concept).isTrue()
     assertThat(peerServerPort.datadogName).isEqualTo("peer.port")
@@ -418,8 +418,8 @@ class TagRegistryGeneratorTest {
       TagConventions.SpanKind.PRODUCER,
       TagConventions.SpanKind.CONSUMER,
     )
-    assertThat(conventions.resolve("http.server").map { it.name }).contains("server.port", "peer.client.port")
-    assertThat(conventions.resolve("http.client").map { it.name }).contains("peer.server.port")
+    assertThat(conventions.resolve("http.server").map { it.name }).contains("server.port", "client.port")
+    assertThat(conventions.resolve("http.client").map { it.name }).contains("network.destination.port")
   }
 
   @Test
@@ -431,17 +431,17 @@ class TagRegistryGeneratorTest {
     val source = contents(output).getValue("java/datadog/trace/api/KnownTags.java")
     // Id to name is a constant: both share peer.port.
     assertThat(source).contains(
-      "PEER_SERVER_PORT_NAME = \"peer.port\"",
-      "PEER_CLIENT_PORT_NAME = \"peer.port\"",
+      "NETWORK_DESTINATION_PORT_NAME = \"peer.port\"",
+      "CLIENT_PORT_NAME = \"peer.port\"",
       "SERVER_PORT_NAME = \"server.port\"",
-      "CONCEPTS_NAMED_PEER_PORT = {PEER_CLIENT_PORT, PEER_SERVER_PORT};",
+      "CONCEPTS_NAMED_PEER_PORT = {CLIENT_PORT, NETWORK_DESTINATION_PORT};",
     )
     assertThat(source.substringAfter("IDOF_NAMES = {").substringBefore("};"))
-      .doesNotContain("SERVER_PORT_NAME", "PEER_CLIENT_PORT_NAME")
+      .doesNotContain("SERVER_PORT_NAME", "CLIENT_PORT_NAME")
     val byName = source.substringAfter("public long datadogIdOf(String name, int spanKind)").substringBefore("@Override")
     assertThat(byName.substringAfter("case \"peer.port\":").substringBefore("default:")).contains(
-      "case KnownTagCodec.KIND_SERVER:\n            return PEER_CLIENT_PORT;",
-      "case KnownTagCodec.KIND_CLIENT:\n            return PEER_SERVER_PORT;",
+      "case KnownTagCodec.KIND_SERVER:\n            return CLIENT_PORT;",
+      "case KnownTagCodec.KIND_CLIENT:\n            return NETWORK_DESTINATION_PORT;",
     )
   }
 
@@ -500,9 +500,9 @@ class TagRegistryGeneratorTest {
           tagConventions(
             """
             concepts:
-              - { concept: peer.server.port, type: int, dd-name: peer.port, otel-name: server.port }
+              - { concept: network.destination.port, type: int, dd-name: peer.port, otel-name: server.port }
             span_types:
-              http.client: {span-kind: client, tags: [{concept-ref: peer.server.port}]}
+              http.client: {span-kind: client, tags: [{concept-ref: network.destination.port}]}
             mixins:
               other: {tags: [{ dd-name: peer.port, type: int }]}
             """
@@ -602,9 +602,9 @@ class TagRegistryGeneratorTest {
 
     val report = contents(output).getValue("tag-assignment.txt").substringAfter("# CONCEPTS")
     assertThat(report.lines().map { it.trim().replace(Regex("\\s+"), " ") }).contains(
-      "server.port datadog server.port otel server.port resolves on server",
-      "peer.server.port datadog peer.port otel server.port resolves on client, producer, consumer",
-      "peer.client.port datadog peer.port otel client.port resolves on server",
+      "server.port datadog server.port canonical server.port otel server.port resolves on server",
+      "network.destination.port datadog peer.port canonical peer.port otel server.port resolves on client, producer, consumer",
+      "client.port datadog peer.port canonical peer.port otel client.port resolves on server",
     )
   }
 
