@@ -224,8 +224,8 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
       longs = {
         Long.MIN_VALUE,
         Integer.MIN_VALUE,
-        -32769,
-        -32768,
+        Short.MIN_VALUE - 1L,
+        Short.MIN_VALUE,
         -1,
         0,
         100,
@@ -237,8 +237,8 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
         503,
         599,
         600,
-        32767,
-        32768,
+        Short.MAX_VALUE,
+        Short.MAX_VALUE + 1L,
         Integer.MAX_VALUE,
         Long.MAX_VALUE
       })

@@ -15,6 +15,7 @@ import static datadog.trace.api.sampling.PrioritySampling.USER_KEEP;
 import static datadog.trace.api.sampling.SamplingMechanism.DEFAULT;
 import static datadog.trace.api.sampling.SamplingMechanism.MANUAL;
 import static datadog.trace.api.sampling.SamplingMechanism.SPAN_SAMPLING_RATE;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_STATUS;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND;
 import static datadog.trace.core.DDSpanContext.SPAN_KIND_VALUES;
 import static datadog.trace.core.DDSpanContext.SPAN_SAMPLING_MAX_PER_SECOND_TAG;
@@ -24,6 +25,7 @@ import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -65,6 +67,8 @@ import org.tabletest.junit.TypeConverterSources;
 
 @TypeConverterSources(TableTestTypeConverters.class)
 public class DDSpanContextTest extends DDCoreJavaSpecification {
+  private static final int STATUS_READ_TIMEOUT_SECONDS = 5;
+  private static final int STATUS_UPDATE_TIMEOUT_SECONDS = 10;
 
   private ListWriter writer;
   private CoreTracer tracer;
@@ -84,25 +88,25 @@ public class DDSpanContextTest extends DDCoreJavaSpecification {
   @Test
   void statusReadRacingWithReplacementDoesNotLookUnset() throws Exception {
     DDSpan span = (DDSpan) tracer.buildSpan("test", "status").start();
-    span.setTag(Tags.HTTP_STATUS, "0");
+    span.setTag(HTTP_STATUS, "0");
     Field field = DDSpanContext.class.getDeclaredField("knownTags");
     field.setAccessible(true);
     Object tagsLock = field.get(span.spanContext());
     AtomicReference<Object> observed = new AtomicReference<>();
-    Thread reader = new Thread(() -> observed.set(span.getTag(Tags.HTTP_STATUS)));
+    Thread reader = new Thread(() -> observed.set(span.getTag(HTTP_STATUS)));
     try {
       synchronized (tagsLock) {
         reader.start();
-        new PollingConditions(5)
+        new PollingConditions(STATUS_READ_TIMEOUT_SECONDS)
             .eventually(() -> assertEquals(Thread.State.BLOCKED, reader.getState()));
         span.setHttpStatusCode(200);
       }
-      reader.join(5000);
+      reader.join(TimeUnit.SECONDS.toMillis(STATUS_READ_TIMEOUT_SECONDS));
       assertFalse(reader.isAlive());
       assertEquals(200, observed.get());
     } finally {
       reader.interrupt();
-      reader.join(5000);
+      reader.join(TimeUnit.SECONDS.toMillis(STATUS_READ_TIMEOUT_SECONDS));
       span.finish();
     }
   }
@@ -118,23 +122,28 @@ public class DDSpanContextTest extends DDCoreJavaSpecification {
     try {
       for (int i = 0; i < rounds; i++) {
         span.setHttpStatusCode(204);
-        barrier.await(10, TimeUnit.SECONDS);
-        barrier.await(10, TimeUnit.SECONDS);
-        String expected = span.getTag(Tags.HTTP_STATUS).toString();
+        barrier.await(STATUS_UPDATE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        barrier.await(STATUS_UPDATE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        String expected = span.getTag(HTTP_STATUS).toString();
         span.processTagsAndBaggage(
             metadata -> {
-              Object raw = metadata.getTags().get(Tags.HTTP_STATUS);
+              Object raw = metadata.getTags().get(HTTP_STATUS);
               int cached = metadata.getHttpStatusCode();
-              assertFalse(cached != 0 && raw != null, "Status must have only one representation");
-              assertEquals(expected, cached == 0 ? raw.toString() : Integer.toString(cached));
+              if (cached == 0) {
+                assertNotNull(raw);
+                assertEquals(expected, raw.toString());
+              } else {
+                assertNull(raw);
+                assertEquals(expected, Integer.toString(cached));
+              }
             },
             0);
       }
-      zero.get(10, TimeUnit.SECONDS);
-      normal.get(10, TimeUnit.SECONDS);
+      zero.get(STATUS_UPDATE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+      normal.get(STATUS_UPDATE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
     } finally {
       writers.shutdownNow();
-      assertTrue(writers.awaitTermination(10, TimeUnit.SECONDS));
+      assertTrue(writers.awaitTermination(STATUS_UPDATE_TIMEOUT_SECONDS, TimeUnit.SECONDS));
       span.finish();
     }
   }
@@ -142,9 +151,9 @@ public class DDSpanContextTest extends DDCoreJavaSpecification {
   private static void writeStatuses(DDSpan span, CyclicBarrier barrier, int rounds, String status) {
     try {
       for (int i = 0; i < rounds; i++) {
-        barrier.await(10, TimeUnit.SECONDS);
-        span.setTag(Tags.HTTP_STATUS, status);
-        barrier.await(10, TimeUnit.SECONDS);
+        barrier.await(STATUS_UPDATE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        span.setTag(HTTP_STATUS, status);
+        barrier.await(STATUS_UPDATE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
       }
     } catch (Exception failure) {
       throw new AssertionError(failure);
