@@ -162,7 +162,7 @@ class TagsAssert {
   }
 
   static void codeOriginTags(ListWriter writer) {
-    if (Config.get().isDebuggerCodeOriginEnabled()) {
+    if (Config.get().getCodeOriginConfig().enabled()) {
       def traces = new ArrayList<>(writer) //as List<List<DDSpan>>
 
       def spans = []

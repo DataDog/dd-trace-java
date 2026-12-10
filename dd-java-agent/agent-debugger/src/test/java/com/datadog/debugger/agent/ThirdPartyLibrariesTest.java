@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static utils.TestHelper.mockConfig;
 
 import datadog.trace.api.Config;
 import java.util.Collections;
@@ -15,13 +15,14 @@ import org.junit.jupiter.api.Test;
 
 class ThirdPartyLibrariesTest {
 
-  private final Config mockConfig = mock(Config.class);
+  private final Config mockConfig = mockConfig();
 
   @BeforeEach
   void setUp() {
-    when(mockConfig.getThirdPartyIncludes()).thenReturn(Collections.emptySet());
-    when(mockConfig.getThirdPartyExcludes()).thenReturn(Collections.emptySet());
-    when(mockConfig.getThirdPartyShadingIdentifiers()).thenReturn(Collections.emptySet());
+    when(mockConfig.getThirdPartyLibrariesConfig().includes()).thenReturn(Collections.emptySet());
+    when(mockConfig.getThirdPartyLibrariesConfig().excludes()).thenReturn(Collections.emptySet());
+    when(mockConfig.getThirdPartyLibrariesConfig().shadingIdentifiers())
+        .thenReturn(Collections.emptySet());
   }
 
   @Test
@@ -31,7 +32,7 @@ class ThirdPartyLibrariesTest {
 
   @Test
   void testGetExcludesWithExplicitExclude() {
-    when(mockConfig.getThirdPartyIncludes())
+    when(mockConfig.getThirdPartyLibrariesConfig().includes())
         .thenReturn(Collections.singleton("com.datadog.debugger"));
     assertTrue(
         ThirdPartyLibraries.INSTANCE
@@ -41,9 +42,9 @@ class ThirdPartyLibrariesTest {
 
   @Test
   void testGetExcludesWithExplicitExcludeAndExplicitInclude() {
-    when(mockConfig.getThirdPartyIncludes())
+    when(mockConfig.getThirdPartyLibrariesConfig().includes())
         .thenReturn(Collections.singleton("com.datadog.debugger"));
-    when(mockConfig.getThirdPartyExcludes())
+    when(mockConfig.getThirdPartyLibrariesConfig().excludes())
         .thenReturn(Collections.singleton("com.datadog.debugger"));
     assertTrue(
         ThirdPartyLibraries.INSTANCE
@@ -63,7 +64,8 @@ class ThirdPartyLibrariesTest {
 
   @Test
   void testGetExcludesWithIncludeOverridingDefaultExclude() {
-    when(mockConfig.getThirdPartyExcludes()).thenReturn(Collections.singleton("java."));
+    when(mockConfig.getThirdPartyLibrariesConfig().excludes())
+        .thenReturn(Collections.singleton("java."));
     assertTrue(ThirdPartyLibraries.INSTANCE.getThirdPartyLibraries(mockConfig).contains("java."));
     assertTrue(ThirdPartyLibraries.INSTANCE.getThirdPartyExcludes(mockConfig).contains("java."));
   }
@@ -80,9 +82,12 @@ class ThirdPartyLibrariesTest {
         ThirdPartyLibraries.INSTANCE.getThirdPartyLibraries(mockConfig).size();
     int expectedShadingDefaultSize =
         ThirdPartyLibraries.INSTANCE.getShadingIdentifiers(mockConfig).size();
-    when(mockConfig.getThirdPartyIncludes()).thenReturn(Collections.singleton(""));
-    when(mockConfig.getThirdPartyExcludes()).thenReturn(Collections.singleton(""));
-    when(mockConfig.getThirdPartyShadingIdentifiers()).thenReturn(Collections.singleton(""));
+    when(mockConfig.getThirdPartyLibrariesConfig().includes())
+        .thenReturn(Collections.singleton(""));
+    when(mockConfig.getThirdPartyLibrariesConfig().excludes())
+        .thenReturn(Collections.singleton(""));
+    when(mockConfig.getThirdPartyLibrariesConfig().shadingIdentifiers())
+        .thenReturn(Collections.singleton(""));
     assertEquals(
         expectedIncludeDefaultSize,
         ThirdPartyLibraries.INSTANCE.getThirdPartyLibraries(mockConfig).size());
