@@ -10,6 +10,7 @@ import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.communication.http.HttpRetryPolicy;
 import datadog.communication.http.OkHttpUtils;
 import datadog.trace.api.Config;
+import datadog.trace.api.llmobs.LLMObsConfig;
 import datadog.trace.util.AgentThreadFactory.AgentThread;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,10 +58,12 @@ public class LLMObsIntakeWorker<T> implements AutoCloseable {
       final TimeUnit timeUnit,
       final SharedCommunicationObjects sco,
       final Config config,
+      final LLMObsConfig llmObs,
       final BatchSerializer<T> serializer) {
     this.queue = Queues.mpscBlockingConsumerArrayQueue(capacity);
 
-    boolean isAgentless = config.isLlmObsAgentlessEnabled();
+    boolean isAgentless = llmObs.agentlessEnabled();
+    // TODO(CFG-17) Receive the intake settings as a config group.
     if (isAgentless && (config.getApiKey() == null || config.getApiKey().isEmpty())) {
       log.error("Agentless {} submission requires an API key", payloadDescription);
     }

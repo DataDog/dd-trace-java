@@ -1,6 +1,5 @@
 package datadog.trace.api.llmobs;
 
-import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
 
 /**
@@ -18,8 +17,14 @@ public final class LLMObsSampler {
   private final long threshold;
   private final String formattedRate;
 
-  public static LLMObsSampler fromConfig() {
-    return new LLMObsSampler(Config.get().getLlmObsSampleRate());
+  /**
+   * Creates the sampler of the configured rate.
+   *
+   * @param config the LLM Observability settings
+   * @return the sampler
+   */
+  public static LLMObsSampler fromConfig(final LLMObsConfig config) {
+    return new LLMObsSampler(config.sampleRate());
   }
 
   public LLMObsSampler(final double rate) {

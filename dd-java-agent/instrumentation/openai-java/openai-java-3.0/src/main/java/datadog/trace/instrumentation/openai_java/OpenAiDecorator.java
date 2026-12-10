@@ -50,7 +50,9 @@ public class OpenAiDecorator extends ClientDecorator {
 
   private final boolean llmObsEnabled = Config.get().isLlmObsEnabled();
   private final WellKnownTags wellKnownTags = Config.get().getWellKnownTags();
-  private final LLMObsSampler sampler = LLMObsSampler.fromConfig();
+  // Created on first use: the decorator initializes at native image build, which cannot read the
+  // sample rate
+  private volatile LLMObsSampler sampler;
 
   public AgentSpan startSpan(ClientOptions clientOptions) {
     AgentSpan span = AgentTracer.startSpan(INTEGRATION, SPAN_NAME);
@@ -111,7 +113,7 @@ public class OpenAiDecorator extends ClientDecorator {
       span.setTag(CommonTags.VERSION, wellKnownTags.getVersion());
       span.setTag(CommonTags.DDTRACE_VERSION, DDTraceApiInfo.VERSION);
 
-      span.setTag(CommonTags.ML_APP, Config.get().getLlmObsMlApp());
+      span.setTag(CommonTags.ML_APP, mlApp());
       span.setTag(CommonTags.SOURCE, "integration");
       span.setTag(CommonTags.INTEGRATION, INTEGRATION);
 
@@ -145,6 +147,7 @@ public class OpenAiDecorator extends ClientDecorator {
       String sampleRate = parent.sampleRate;
       String samplingDecision = parent.samplingDecision;
       if (parent.isRoot()) {
+        LLMObsSampler sampler = sampler();
         sampleRate = sampler.formattedRate();
         samplingDecision = sampler.decide(span.getTraceId());
       }
@@ -174,10 +177,23 @@ public class OpenAiDecorator extends ClientDecorator {
       }
     } else if (span != null) {
       // Tracing still runs with LLM Observability off, where these remain resolvable.
-      GenAiApmTags.apply(
-          span, operationName(span), requestedModel(span), Config.get().getLlmObsMlApp());
+      GenAiApmTags.apply(span, operationName(span), requestedModel(span), mlApp());
     }
     super.doBeforeFinish(context);
+  }
+
+  private LLMObsSampler sampler() {
+    LLMObsSampler sampler = this.sampler;
+    if (sampler == null) {
+      sampler = LLMObsSampler.fromConfig(Config.get().getLlmObsConfig());
+      this.sampler = sampler;
+    }
+    return sampler;
+  }
+
+  private static String mlApp() {
+    Config config = Config.get();
+    return config.getLlmObsConfig().mlApp(config.getServiceName());
   }
 
   private static String operationName(AgentSpan span) {

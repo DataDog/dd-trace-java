@@ -14,6 +14,7 @@ import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.llmobs.LLMObsContext;
 import datadog.trace.api.llmobs.LLMObsInternal;
 import datadog.trace.api.llmobs.LLMObsPropagationValues;
+import datadog.trace.api.llmobs.LLMObsSampler;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
@@ -60,7 +61,8 @@ class LLMObsContextPropagationSourceTest {
   private static DDLLMObsSpan newSpan(String kind, String name, String mlApp, String sessionId) {
     WellKnownTags tags =
         new WellKnownTags("runtime-id", "hostname", "test", "service", "version", "java");
-    return new DDLLMObsSpan(kind, name, mlApp, sessionId, "service", tags);
+    return new DDLLMObsSpan(
+        kind, name, mlApp, sessionId, "service", tags, null, "service", new LLMObsSampler(1.0));
   }
 
   private static ContextScope startRootApmScope() {

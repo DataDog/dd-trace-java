@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.api.WellKnownTags;
+import datadog.trace.api.llmobs.LLMObsSampler;
 import datadog.trace.api.llmobs.LLMObsTags;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -197,7 +198,16 @@ class DDLLMObsSpanAgentVersionTest {
   private static DDLLMObsSpan llmObsSpan(String kind, String name, String agentVersion) {
     WellKnownTags tags =
         new WellKnownTags("runtime-id", "hostname", "test", "service", "version", "java");
-    return new DDLLMObsSpan(kind, name, "test-ml-app", null, "service", tags, agentVersion);
+    return new DDLLMObsSpan(
+        kind,
+        name,
+        "test-ml-app",
+        null,
+        "service",
+        tags,
+        agentVersion,
+        "service",
+        new LLMObsSampler(1.0));
   }
 
   private static AgentSpan spanOf(DDLLMObsSpan llmObsSpan) {
