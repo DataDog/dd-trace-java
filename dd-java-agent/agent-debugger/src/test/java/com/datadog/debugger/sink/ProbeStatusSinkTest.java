@@ -2,10 +2,13 @@ package com.datadog.debugger.sink;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -13,10 +16,12 @@ import com.datadog.debugger.agent.ProbeStatus;
 import com.datadog.debugger.agent.ProbeStatus.Builder;
 import com.datadog.debugger.uploader.BatchUploader;
 import com.datadog.debugger.util.MoshiHelper;
+import com.datadog.debugger.util.ProbeBudget;
 import com.squareup.moshi.JsonAdapter;
 import datadog.trace.api.Config;
 import datadog.trace.bootstrap.debugger.ProbeId;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -25,9 +30,11 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -97,6 +104,121 @@ class ProbeStatusSinkTest {
     assertEquals(
         Arrays.asList(builder.emittingMessage(PROBE_ID.getEncodedId())),
         probeStatusSink.getDiagnostics());
+  }
+
+  @Test
+  void installedThenEmitting() {
+    probeStatusSink.addInstalled(PROBE_ID);
+    probeStatusSink.addEmitting(PROBE_ID);
+    // repeated events do not build the message again
+    probeStatusSink.addEmitting(PROBE_ID);
+    assertEquals(
+        Arrays.asList(
+            builder.installedMessage(PROBE_ID), builder.emittingMessage(PROBE_ID.getEncodedId())),
+        probeStatusSink.getDiagnostics());
+  }
+
+  @Test
+  void addBudgetExceeded() {
+    probeStatusSink.addBudgetExceeded(PROBE_ID, hourBudget(100));
+    assertEquals(
+        Collections.singletonList(builder.budgetExceededMessage(PROBE_ID, 100, "HOUR")),
+        probeStatusSink.getDiagnostics());
+  }
+
+  @Test
+  void emittingDoesNotOverrideBudgetExceeded() {
+    probeStatusSink.addEmitting(PROBE_ID);
+    probeStatusSink.addBudgetExceeded(PROBE_ID, hourBudget(100));
+    // events let through by the rolling window must not flip the status back
+    probeStatusSink.addEmitting(PROBE_ID);
+    assertEquals(
+        Arrays.asList(
+            builder.emittingMessage(PROBE_ID.getEncodedId()),
+            builder.budgetExceededMessage(PROBE_ID, 100, "HOUR")),
+        probeStatusSink.getDiagnostics());
+    probeStatusSink.addBudgetEmitting(PROBE_ID);
+    assertEquals(
+        Collections.singletonList(builder.emittingMessage(PROBE_ID.getEncodedId())),
+        probeStatusSink.getDiagnostics());
+  }
+
+  @Test
+  void flushReportsBudgetRecoveryWithoutTraffic() {
+    BatchUploader uploader = mock(BatchUploader.class);
+    ProbeStatusSink sink = new ProbeStatusSink(config, uploader, false);
+    AtomicLong now = new AtomicLong(0);
+    ProbeBudget.Listener listener =
+        new ProbeBudget.Listener() {
+          @Override
+          public void onBudgetExceeded(ProbeBudget budget) {
+            sink.addBudgetExceeded(PROBE_ID, budget);
+          }
+
+          @Override
+          public void onEmitting(ProbeBudget budget) {
+            sink.addBudgetEmitting(PROBE_ID);
+          }
+        };
+    ProbeBudget budget = ProbeBudget.create(1, ProbeBudget.Unit.HOUR, listener, now::get, 1024, 0L);
+    assertTrue(budget.tryAcquire());
+    assertFalse(budget.tryAcquire());
+    sink.flush("tags");
+    // window elapsed, no probe hit: only polling the budget can report the recovery
+    now.set(Duration.ofHours(1).toMillis());
+    assertEquals(
+        Collections.emptyList(), sink.getDiagnostics(), "recovery is only polled on flush");
+    sink.flush("tags");
+    ArgumentCaptor<byte[]> batches = ArgumentCaptor.forClass(byte[].class);
+    verify(uploader, times(2)).upload(batches.capture(), eq("tags"));
+    String exceeded = new String(batches.getAllValues().get(0), StandardCharsets.UTF_8);
+    String recovered = new String(batches.getAllValues().get(1), StandardCharsets.UTF_8);
+    assertTrue(exceeded.contains("\"BUDGET_EXCEEDED\""), exceeded);
+    assertTrue(recovered.contains("\"EMITTING\""), recovered);
+    assertFalse(recovered.contains("\"BUDGET_EXCEEDED\""), recovered);
+  }
+
+  @Test
+  void flushReportsExhaustionAfterRecoveryWithoutTraffic() {
+    BatchUploader uploader = mock(BatchUploader.class);
+    ProbeStatusSink sink = new ProbeStatusSink(config, uploader, false);
+    AtomicLong now = new AtomicLong(0);
+    ProbeBudget.Listener listener =
+        new ProbeBudget.Listener() {
+          @Override
+          public void onBudgetExceeded(ProbeBudget budget) {
+            sink.addBudgetExceeded(PROBE_ID, budget);
+          }
+
+          @Override
+          public void onEmitting(ProbeBudget budget) {
+            sink.addBudgetEmitting(PROBE_ID);
+          }
+        };
+    long hour = Duration.ofHours(1).toMillis();
+    ProbeBudget budget =
+        ProbeBudget.create(1, ProbeBudget.Unit.HOUR, listener, now::get, 1024, 60_000L);
+    assertTrue(budget.tryAcquire());
+    assertFalse(budget.tryAcquire());
+    sink.flush("tags");
+    now.set(hour);
+    assertTrue(budget.tryAcquire());
+    sink.flush("tags");
+    // denied right after the recovery: exhaustion throttled, then traffic stops
+    now.set(hour + 1_000L);
+    assertFalse(budget.tryAcquire());
+    now.set(hour + 61_000L);
+    sink.flush("tags");
+    ArgumentCaptor<byte[]> batches = ArgumentCaptor.forClass(byte[].class);
+    verify(uploader, times(3)).upload(batches.capture(), eq("tags"));
+    String recovered = new String(batches.getAllValues().get(1), StandardCharsets.UTF_8);
+    String exceededAgain = new String(batches.getAllValues().get(2), StandardCharsets.UTF_8);
+    assertTrue(recovered.contains("\"EMITTING\""), recovered);
+    assertTrue(exceededAgain.contains("\"BUDGET_EXCEEDED\""), exceededAgain);
+  }
+
+  private static ProbeBudget hourBudget(long limit) {
+    return ProbeBudget.create(limit, ProbeBudget.Unit.HOUR, null);
   }
 
   @Test

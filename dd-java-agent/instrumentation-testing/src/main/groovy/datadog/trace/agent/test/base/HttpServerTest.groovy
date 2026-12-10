@@ -2792,12 +2792,8 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         if (endpoint.query) {
           tag(otelSemantics ? KnownTags.URL_QUERY_NAME : DDTags.HTTP_QUERY, expectedQueryTag)
         }
-        if ({
-          isDataStreamsEnabled()
-        }) {
-          "$DDTags.PATHWAY_HASH" {
-            String
-          }
+        if (this.isDataStreamsEnabled()) {
+          "$DDTags.PATHWAY_HASH" String
         }
         if (expectedIntegrationName != null) {
           withCustomIntegrationName(expectedIntegrationName)

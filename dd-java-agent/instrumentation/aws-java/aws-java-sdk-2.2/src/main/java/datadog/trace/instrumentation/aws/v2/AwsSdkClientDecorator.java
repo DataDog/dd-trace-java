@@ -19,6 +19,7 @@ import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.datastreams.AgentDataStreamsMonitoring;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.api.datastreams.PathwayContext;
+import datadog.trace.api.datastreams.SnsTopicNames;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.bootstrap.InstanceStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -233,15 +234,18 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
       } else if (snsTopicName.isPresent()
           && "sns".equalsIgnoreCase(awsServiceName)
           && SNS_PUBLISH_OPERATION_NAMES.contains(awsOperationName)) {
-        List entries =
-            request
-                .getValueForField("PublishBatchRequestEntries", List.class)
-                .orElse(Collections.singletonList(request));
+        // Unlike the span tags, the DSM topic of an endpoint is its application, not the endpoint
+        // id
+        String dsmTopicName = SnsTopicNames.fromTopicName(snsTopicName.get());
+        if (dsmTopicName != null) {
+          List entries =
+              request
+                  .getValueForField("PublishBatchRequestEntries", List.class)
+                  .orElse(Collections.singletonList(request));
 
-        for (Object ignored : entries) {
-          AgentTracer.get()
-              .getDataStreamsMonitoring()
-              .setProduceCheckpoint("sns", snsTopicName.get());
+          for (Object ignored : entries) {
+            AgentTracer.get().getDataStreamsMonitoring().setProduceCheckpoint("sns", dsmTopicName);
+          }
         }
       }
     }

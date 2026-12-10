@@ -29,6 +29,7 @@ import datadog.instrument.utils.ClassLoaderValue;
 import datadog.metrics.api.statsd.StatsDClientManager;
 import datadog.trace.api.Config;
 import datadog.trace.api.Platform;
+import datadog.trace.api.ProductActivation;
 import datadog.trace.api.WithGlobalTracer;
 import datadog.trace.api.appsec.AppSecEventTracker;
 import datadog.trace.api.config.AppSecConfig;
@@ -183,8 +184,6 @@ public class Agent {
   private static boolean jmxFetchEnabled = true;
   private static boolean profilingEnabled = false;
   private static boolean crashTrackingEnabled = false;
-  private static boolean appSecEnabled;
-  private static boolean appSecFullyDisabled;
   private static boolean remoteConfigEnabled = true;
   private static boolean iastEnabled = false;
   private static boolean iastFullyDisabled;
@@ -281,10 +280,8 @@ public class Agent {
     profilingEnabled = isFeatureEnabled(AgentFeature.PROFILING);
     crashTrackingEnabled = isFeatureEnabled(AgentFeature.CRASH_TRACKING);
     usmEnabled = isFeatureEnabled(AgentFeature.USM);
-    appSecEnabled = isFeatureEnabled(AgentFeature.APPSEC);
-    appSecFullyDisabled = isFullyDisabled(AgentFeature.APPSEC);
     iastEnabled = isFeatureEnabled(AgentFeature.IAST);
-    iastFullyDisabled = isIastFullyDisabled(appSecEnabled);
+    iastFullyDisabled = isIastFullyDisabled(isFeatureEnabled(AgentFeature.APPSEC));
     remoteConfigEnabled = isRemoteConfigEnabled();
     cwsEnabled = isFeatureEnabled(AgentFeature.CWS);
     telemetryEnabled = isFeatureEnabled(AgentFeature.TELEMETRY);
@@ -706,6 +703,7 @@ public class Agent {
       // included in the first poll.
       maybeStartDebugger(instrumentation, scoClass, sco);
       maybeStartFeatureFlagging(scoClass, sco);
+      maybeStartProfilingRemoteConfig(scoClass, sco);
       maybeStartRemoteConfig(scoClass, sco);
       maybeStartAiGuard();
 
@@ -1160,7 +1158,7 @@ public class Agent {
       log.debug("Error starting AppSec Event Tracker", e);
     }
 
-    if (!(appSecEnabled || (remoteConfigEnabled && !appSecFullyDisabled))) {
+    if (!shouldStartAppSec(remoteConfigEnabled)) {
       return;
     }
 
@@ -1174,6 +1172,22 @@ public class Agent {
     }
 
     StaticEventLogger.end("AppSec");
+  }
+
+  static boolean shouldStartAppSec(boolean remoteConfigEnabled) {
+    Config config = Config.get();
+    ProductActivation activation = config.getAppSecActivation();
+    // Both checks concern DD_REMOTE_CONFIGURATION_ENABLED (legacy: DD_REMOTE_CONFIG_ENABLED).
+    // remoteConfigEnabled is Agent's bootstrap decision: it ignores DD_TRACE_CONFIG and
+    // controls poller startup in maybeStartRemoteConfig().
+    // config.isRemoteConfigEnabled() is the effective setting, including DD_TRACE_CONFIG,
+    // and controls poller creation in SharedCommunicationObjects.configurationPoller().
+    // Inactive AppSec needs both creation and startup to be allowed. A config file can
+    // disable polling even when remoteConfigEnabled is true, so both checks are required.
+    return activation == ProductActivation.FULLY_ENABLED
+        || (activation == ProductActivation.ENABLED_INACTIVE
+            && remoteConfigEnabled
+            && config.isRemoteConfigEnabled());
   }
 
   private static void startAppSec(SubscriptionService ss, Class<?> scoClass, Object sco) {
@@ -1642,6 +1656,30 @@ public class Agent {
 
   private static boolean isAwsLambdaRuntime() {
     return !EnvironmentVariables.getOrDefault("AWS_LAMBDA_FUNCTION_NAME", "").isEmpty();
+  }
+
+  private static void maybeStartProfilingRemoteConfig(final Class<?> scoClass, final Object sco) {
+    // only armed profiling is driven by remote config: checked before calling into the profiling
+    // agent, whose lock its initialization holds
+    if (!profilingEnabled
+        || isAwsLambdaRuntime()
+        || Config.get().getProfilingEnablement() != ProfilingEnablement.ARMED) {
+      return;
+    }
+
+    StaticEventLogger.begin("Profiling Remote Config");
+
+    try {
+      final Class<?> profilingAgentClass =
+          AGENT_CLASSLOADER.loadClass("com.datadog.profiling.agent.ProfilingAgent");
+      final Method startRemoteConfigMethod =
+          profilingAgentClass.getMethod("startRemoteConfig", scoClass);
+      startRemoteConfigMethod.invoke(null, sco);
+    } catch (final Throwable e) {
+      log.warn("Not starting profiling remote config", e);
+    }
+
+    StaticEventLogger.end("Profiling Remote Config");
   }
 
   /**

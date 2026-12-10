@@ -1,6 +1,7 @@
 package datadog.trace.core.monitor;
 
 import datadog.trace.common.writer.RemoteApi;
+import datadog.trace.common.writer.ddagent.SpanBudget;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.propagation.opg.OrgGuard;
 import java.util.List;
@@ -40,6 +41,13 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   public void onStart(final int queueCapacity) {
     for (HealthMetrics delegate : delegates) {
       delegate.onStart(queueCapacity);
+    }
+  }
+
+  @Override
+  public void onSpanBudget(final SpanBudget spanBudget) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onSpanBudget(spanBudget);
     }
   }
 
@@ -221,6 +229,16 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   }
 
   @Override
+  public boolean recordsExports() {
+    for (HealthMetrics delegate : delegates) {
+      if (delegate.recordsExports()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @Override
   public void onExportStart(final OtelExporterId exporter, final long itemCount) {
     for (HealthMetrics delegate : delegates) {
       delegate.onExportStart(exporter, itemCount);
@@ -236,6 +254,35 @@ public final class CompositeHealthMetrics extends HealthMetrics {
       final Throwable error) {
     for (HealthMetrics delegate : delegates) {
       delegate.onExportEnd(exporter, itemCount, durationNanos, response, error);
+    }
+  }
+
+  @Override
+  public void onMetricCollection(
+      final OtelComponentId reader, final long durationNanos, final Throwable error) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onMetricCollection(reader, durationNanos, error);
+    }
+  }
+
+  @Override
+  public void onProcessorQueueStart(final int queueCapacity) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onProcessorQueueStart(queueCapacity);
+    }
+  }
+
+  @Override
+  public void onProcessorQueueStop() {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onProcessorQueueStop();
+    }
+  }
+
+  @Override
+  public void onProcessorSpans(final int spanCount, final ProcessorDropReason dropReason) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onProcessorSpans(spanCount, dropReason);
     }
   }
 

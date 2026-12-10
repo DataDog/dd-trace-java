@@ -3,8 +3,9 @@ package datadog.trace.instrumentation.netty41;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.NettyChannelPipelineInstrumentation.ADDITIONAL_INSTRUMENTATION_NAMES;
@@ -13,10 +14,12 @@ import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 
 import com.google.auto.service.AutoService;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.instrumentation.netty41.client.HttpClientResponseTracingHandler;
 import datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator;
 import datadog.trace.instrumentation.netty41.server.NettyHttpServerDecorator;
 import io.netty.channel.ChannelHandlerContext;
@@ -48,6 +51,7 @@ public class NettyChannelHandlerContextInstrumentation extends InstrumenterModul
       packageName + ".AttributeKeys",
       packageName + ".ServerRequestContext",
       packageName + ".client.NettyHttpClientDecorator",
+      packageName + ".client.HttpClientResponseTracingHandler",
       packageName + ".server.ResponseExtractAdapter",
       packageName + ".server.NettyHttpServerDecorator",
       packageName + ".server.NettyHttpServerDecorator$NettyBlockResponseFunction",
@@ -71,13 +75,24 @@ public class NettyChannelHandlerContextInstrumentation extends InstrumenterModul
   public static class FireAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope scopeSpan(@Advice.This final ChannelHandlerContext ctx) {
-      final AgentSpan channelSpan =
-          spanFromContext(ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).get());
-      if (channelSpan == null || channelSpan == activeSpan()) {
+      final Context channelContext = ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).get();
+      final AgentSpan channelSpan = spanFromContext(channelContext);
+      if (channelSpan == null) {
+        return null;
+      }
+      final Context current = currentContext();
+      if (channelSpan == spanFromContext(current)
+          || HttpClientResponseTracingHandler.isCallbackSpan(channelSpan)) {
         // don't modify the scope
         return null;
       }
-      return activateSpan(channelSpan);
+      // Restore captured context for empty client callers such as TLS completion callbacks.
+      // Otherwise preserve live context, including baggage added by server or forwarding handlers.
+      if ((current == rootContext() || current == noopSpan())
+          && ServerRequestContext.currentRequest(ctx.channel()) == null) {
+        return channelContext.attach();
+      }
+      return channelSpan.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

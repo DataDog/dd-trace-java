@@ -252,7 +252,8 @@ public class ProbeStatus {
     INSTALLED,
     EMITTING,
     BLOCKED,
-    ERROR
+    ERROR,
+    BUDGET_EXCEEDED
   }
 
   public static class Builder {
@@ -285,6 +286,13 @@ public class ProbeStatus {
           this.serviceName,
           "Probe " + probeId + " is emitting.",
           new Diagnostics(probeId, runtimeId, Status.EMITTING, null));
+    }
+
+    public ProbeStatus budgetExceededMessage(ProbeId probeId, long limit, String unit) {
+      return new ProbeStatus(
+          this.serviceName,
+          "Probe " + probeId + " has exceeded its budget of " + limit + " events (" + unit + ").",
+          new Diagnostics(probeId, runtimeId, Status.BUDGET_EXCEEDED, null));
     }
 
     public ProbeStatus blockedMessage(ProbeId probeId) {

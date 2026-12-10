@@ -1,7 +1,9 @@
 package datadog.json;
 
+import static datadog.json.SafeJsonStructure.MAX_DEPTH;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
+import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -14,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -105,9 +108,40 @@ class JsonMapperTest {
   }
 
   @ParameterizedTest(name = "test mapping to Map from non-object JSON: {0}")
-  @ValueSource(strings = {"1", "[1, 2]"})
+  @ValueSource(strings = {"1", "[1, 2]", " null", "nope"})
   void testMappingToMapFromNonObjectJson(String json) {
     assertThrows(IOException.class, () -> JsonMapper.fromJsonToMap(json));
+  }
+
+  @ParameterizedTest(name = "test mapping to Map from an object followed by other content: {0}")
+  @ValueSource(
+      strings = {
+        "{\"a\":1} x",
+        "{\"a\":1}}",
+        "{\"a\":1}]",
+        "{\"a\":1},",
+        "{\"a\":1}{\"b\":2}",
+        "{\"a\":1} \u0000"
+      })
+  void testMappingToMapFromAnObjectFollowedByOtherContent(String json) {
+    assertThrows(IOException.class, () -> JsonMapper.fromJsonToMap(json));
+  }
+
+  /** Rejected rather than read recursively until the stack overflows. */
+  @Test
+  void testMappingToMapFromDeeplyNestedJson() throws IOException {
+    String deep = "{\"ignored\":" + nestedArrays(20_000) + "}";
+    assertThrows(IllegalStateException.class, () -> JsonMapper.fromJsonToMap(deep));
+
+    // the object itself is one level
+    String deepest = "{\"a\":" + nestedArrays(MAX_DEPTH - 1) + "}";
+    assertEquals(1, JsonMapper.fromJsonToMap(deepest).size());
+  }
+
+  @ParameterizedTest(name = "test mapping to Map from an object surrounded by whitespace: {0}")
+  @ValueSource(strings = {" {\"a\":1}", "{\"a\":1} ", "\n{\"a\":1}\r\n\t"})
+  void testMappingToMapFromAnObjectSurroundedByWhitespace(String json) throws IOException {
+    assertEquals(singletonMap("a", 1), JsonMapper.fromJsonToMap(json));
   }
 
   @TableTest({
@@ -220,5 +254,17 @@ class JsonMapperTest {
     public String toString() {
       return "toString";
     }
+  }
+
+  /** {@code depth} arrays nested in each other, e.g. {@code [[]]} for 2. */
+  private static String nestedArrays(int depth) {
+    StringBuilder json = new StringBuilder(2 * depth);
+    for (int i = 0; i < depth; i++) {
+      json.append('[');
+    }
+    for (int i = 0; i < depth; i++) {
+      json.append(']');
+    }
+    return json.toString();
   }
 }
