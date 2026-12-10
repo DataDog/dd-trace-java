@@ -3,6 +3,7 @@ name: jetty-client
 display_name: Jetty Client
 description: Instruments outbound HTTP requests made with the Jetty HTTP client.
 packages:
+- name: org.eclipse.jetty.websocket:jetty-websocket-core-client
 - name: org.eclipse.jetty:jetty-client
 category:
 - http.client
