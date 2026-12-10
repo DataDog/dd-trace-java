@@ -6,6 +6,9 @@ import java.util.Arrays;
  * Open-addressing hash map from a fixed number of long key components to an int value, avoiding
  * boxing in the profile conversion hot path. Any long value is a legal key component (occupancy is
  * tracked in a separate array, so there are no sentinel keys).
+ *
+ * <p>Only arity 1 ({@link #get1}/{@link #put1}) and arity 3 ({@link #get3}/{@link #put3}) are
+ * supported; each accessor rejects a map of the other arity.
  */
 public final class LongKeyIntMap {
   private final int arity;
@@ -17,8 +20,8 @@ public final class LongKeyIntMap {
   private int size;
 
   public LongKeyIntMap(int arity, int initialCapacity) {
-    if (arity < 1) {
-      throw new IllegalArgumentException("arity must be positive: " + arity);
+    if (arity != 1 && arity != 3) {
+      throw new IllegalArgumentException("arity must be 1 or 3: " + arity);
     }
     int cap = Integer.highestOneBit(Math.max(initialCapacity * 2, 16) - 1) << 1;
     this.arity = arity;
@@ -30,6 +33,7 @@ public final class LongKeyIntMap {
 
   /** Lookup with a single key component. Returns -1 when absent. */
   public int get1(long k1) {
+    checkArity(1);
     int slot = (int) (mix(k1) & mask);
     while (used[slot] != 0) {
       if (keys[slot] == k1) {
@@ -42,6 +46,7 @@ public final class LongKeyIntMap {
 
   /** Insert or replace with a single key component. */
   public void put1(long k1, int value) {
+    checkArity(1);
     if (size * 2 > mask) {
       resize();
     }
@@ -61,6 +66,7 @@ public final class LongKeyIntMap {
 
   /** Lookup with three key components. Returns -1 when absent. */
   public int get3(long k1, long k2, long k3) {
+    checkArity(3);
     int slot = (int) (mix3(k1, k2, k3) & mask);
     int base = slot * arity;
     while (used[slot] != 0) {
@@ -75,6 +81,7 @@ public final class LongKeyIntMap {
 
   /** Insert or replace with three key components. */
   public void put3(long k1, long k2, long k3, int value) {
+    checkArity(3);
     if (size * 2 > mask) {
       resize();
     }
@@ -103,6 +110,13 @@ public final class LongKeyIntMap {
 
   public int size() {
     return size;
+  }
+
+  private void checkArity(int expected) {
+    if (arity != expected) {
+      throw new IllegalStateException(
+          "arity-" + expected + " accessor used on an arity-" + arity + " map");
+    }
   }
 
   private void resize() {

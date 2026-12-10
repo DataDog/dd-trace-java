@@ -42,8 +42,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class JfrToOtlpConverter {
+
+  private static final Logger log = LoggerFactory.getLogger(JfrToOtlpConverter.class);
 
   public enum Kind {
     PROTO,
@@ -92,11 +96,12 @@ public final class JfrToOtlpConverter {
   private final LinkTable linkTable = new LinkTable();
   private final AttributeTable attributeTable = new AttributeTable();
 
-  // Stack trace cache: maps (stackTraceId + chunkId) → stack index
-  private final LongKeyIntMap stackTraceCache = new LongKeyIntMap(1, 1024);
+  // Stack trace cache: maps (stackTraceId, chunkOrdinal) → stack index; the key components are
+  // compared exactly (the third component is unused), so distinct keys can never alias
+  private final LongKeyIntMap stackTraceCache = new LongKeyIntMap(3, 1024);
 
-  // Frame cache: maps (methodId + chunkId + lineNumber) → locationIndex
-  private final LongKeyIntMap frameCache = new LongKeyIntMap(1, 1024);
+  // Frame cache: maps (methodId, chunkOrdinal, lineNumber) → locationIndex, compared exactly
+  private final LongKeyIntMap frameCache = new LongKeyIntMap(3, 1024);
 
   // Per-type attribute index arrays, lazily initialized once per conversion session and shared
   // across all samples of the same type to avoid per-sample allocation.
@@ -112,6 +117,7 @@ public final class JfrToOtlpConverter {
   // so allocProbeChunkOrdinal tracks which chunk the cached result belongs to.
   private int allocProbeChunkOrdinal = -1;
   private boolean allocHasSizeWeight;
+  private boolean allocHasAllocationSize;
 
   // Cached attribute indices per alloc class name, avoiding per-sample int[] allocation.
   private final java.util.Map<String, int[]> allocAttrCache = new java.util.HashMap<>();
@@ -204,11 +210,12 @@ public final class JfrToOtlpConverter {
    * @throws IllegalStateException if the recording has already been fully released
    */
   public JfrToOtlpConverter addRecording(RecordingData recordingData) throws IOException {
+    // resolved before retaining, so a failing getPath() cannot leave the recording retained
+    Path file = recordingData.getPath();
     // keep the recording (and its backing file) alive until convert() consumes it — the caller
     // may release its own reference in the meantime
     recordingData.retain();
     retainedRecordings.add(recordingData);
-    Path file = recordingData.getPath();
     if (file != null) {
       try {
         return addFile(file, recordingData.getStart(), recordingData.getEnd());
@@ -236,22 +243,25 @@ public final class JfrToOtlpConverter {
     return addPathEntry(new PathEntry(jfrFile, false), start, end);
   }
 
-  // the parser requires file access, so the stream is copied to a temporary file;
-  // the copy is reclaimed by reset() in convert()'s finally. deleteOnExit is a safety net for
-  // the window where the converter is abandoned before convert() runs.
+  /**
+   * Registers a JFR stream for conversion. The parser requires file access, so the stream is copied
+   * to a temporary file which is deleted by {@link #reset()} (called at the end of {@link
+   * #convert(Kind)}). A converter abandoned without {@code convert()} or {@code reset()} leaves the
+   * copy behind.
+   */
   public JfrToOtlpConverter addStream(InputStream jfrStream, Instant start, Instant end)
       throws IOException {
+    // no deleteOnExit(): it keeps every registered path in a JVM-global list until exit, which
+    // grows without bound in a long-running process converting a recording per upload
     Path tempFile = Files.createTempFile("jfr-convert-", ".jfr");
-    tempFile.toFile().deleteOnExit();
     try {
       Files.copy(jfrStream, tempFile, StandardCopyOption.REPLACE_EXISTING);
     } catch (IOException | RuntimeException e) {
-      // the copy failed before the entry was registered — reclaim the temp file here;
-      // deleteOnExit only covers abandonment after successful registration
+      // the copy failed before the entry was registered — reclaim the temp file here
       try {
         Files.deleteIfExists(tempFile);
-      } catch (IOException ignored) {
-        // best effort; deleteOnExit still reclaims the file at JVM exit
+      } catch (IOException deleteFailure) {
+        e.addSuppressed(deleteFailure);
       }
       throw e;
     }
@@ -297,23 +307,58 @@ public final class JfrToOtlpConverter {
     return convert(Kind.PROTO);
   }
 
+  /**
+   * Releases the retained recordings, deletes the temporary stream copies and clears all
+   * per-conversion state. A failure to release one recording or delete one file is logged and does
+   * not prevent the remaining cleanup.
+   */
   public void reset() {
-    // release the recordings retained by addRecording(RecordingData)
-    for (RecordingData recording : retainedRecordings) {
-      recording.release();
+    try {
+      releaseRetainedRecordings();
+    } finally {
+      try {
+        deleteEphemeralFiles();
+      } finally {
+        resetConversionState();
+      }
     }
-    retainedRecordings.clear();
-    // remove any ephemeral files even in case of exception
-    pathEntries.stream()
-        .filter(e -> e.ephemeral)
-        .forEach(
-            e -> {
-              try {
-                Files.deleteIfExists(e.path);
-              } catch (IOException ignored) {
-              }
-            });
-    pathEntries.clear();
+  }
+
+  // releases the recordings retained by addRecording(RecordingData)
+  private void releaseRetainedRecordings() {
+    try {
+      for (RecordingData recording : retainedRecordings) {
+        try {
+          recording.release();
+        } catch (RuntimeException e) {
+          log.warn("Failed to release recording {}", recording, e);
+        }
+      }
+    } finally {
+      retainedRecordings.clear();
+    }
+  }
+
+  // deletes the temporary copies made by addStream; caller-owned files added via addFile are
+  // never touched
+  private void deleteEphemeralFiles() {
+    try {
+      for (PathEntry entry : pathEntries) {
+        if (!entry.ephemeral) {
+          continue;
+        }
+        try {
+          Files.deleteIfExists(entry.path);
+        } catch (IOException | RuntimeException e) {
+          log.debug("Failed to delete temporary JFR copy {}", entry.path, e);
+        }
+      }
+    } finally {
+      pathEntries.clear();
+    }
+  }
+
+  private void resetConversionState() {
     stringTable.reset();
     functionTable.reset();
     locationTable.reset();
@@ -381,14 +426,16 @@ public final class JfrToOtlpConverter {
     long endNanos = end.getEpochSecond() * 1_000_000_000L + end.getNano();
 
     // 0 is a legitimate timestamp (Instant.EPOCH), so track the unset state explicitly for both
-    // bounds — an end at/before the epoch would otherwise leave the end bound at 0
-    if (!timeRangeInitialized || startNanos < startTimeNanos) {
+    // bounds — an end at/before the epoch would otherwise leave the end bound at 0. The state is
+    // read once, before either bound is updated, so the first range initializes both bounds.
+    boolean first = !timeRangeInitialized;
+    if (first || startNanos < startTimeNanos) {
       startTimeNanos = startNanos;
-      timeRangeInitialized = true;
     }
-    if (!timeRangeInitialized || endNanos > endTimeNanos) {
+    if (first || endNanos > endTimeNanos) {
       endTimeNanos = endNanos;
     }
+    timeRangeInitialized = true;
   }
 
   private void parseJfrEvents(Path jfrFile) throws IOException {
@@ -477,34 +524,23 @@ public final class JfrToOtlpConverter {
     long timestamp = convertTimestamp(event.startTime(), ctl);
     int chunkOrdinal = getChunkOrdinal(ctl);
 
-    // Probe size/weight field availability per chunk (field layout can differ between chunks),
-    // reusing the result within the chunk to avoid per-sample exception overhead
-    long size;
-    float weight;
+    // Probe size/weight and allocationSize field availability per chunk (field layout can differ
+    // between chunks), reusing the result within the chunk to avoid per-sample exception overhead
     if (chunkOrdinal != allocProbeChunkOrdinal) {
       allocProbeChunkOrdinal = chunkOrdinal;
-      try {
-        size = event.size();
-        weight = event.weight();
-        if (size == 0 && weight == 0) {
-          size = event.allocationSize();
-          weight = 1;
-        }
-        allocHasSizeWeight = true;
-      } catch (Exception e) {
-        size = event.allocationSize();
-        weight = 1;
-        allocHasSizeWeight = false;
-      }
-    } else if (allocHasSizeWeight) {
+      allocHasSizeWeight = probeSizeWeight(event);
+      allocHasAllocationSize = probeAllocationSize(event);
+    }
+    long size = 0;
+    float weight = 0;
+    if (allocHasSizeWeight) {
       size = event.size();
       weight = event.weight();
-      if (size == 0 && weight == 0) {
-        size = event.allocationSize();
-        weight = 1;
-      }
-    } else {
-      size = event.allocationSize();
+    }
+    if (size == 0 && weight == 0) {
+      // no usable size/weight: fall back to the raw allocation size, or record a zero-sized
+      // sample when this chunk's events carry no size field at all
+      size = allocHasAllocationSize ? event.allocationSize() : 0;
       weight = 1;
     }
 
@@ -540,6 +576,25 @@ public final class JfrToOtlpConverter {
 
     allocSamples.add(
         new SampleData(stackIndex, linkIndex, upscaledSize, timestamp, attributeIndices));
+  }
+
+  private static boolean probeSizeWeight(ObjectSample event) {
+    try {
+      event.size();
+      event.weight();
+      return true;
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  private static boolean probeAllocationSize(ObjectSample event) {
+    try {
+      event.allocationSize();
+      return true;
+    } catch (Exception e) {
+      return false;
+    }
   }
 
   private void handleMonitorEnter(JavaMonitorEnter event, Control ctl) {
@@ -596,24 +651,23 @@ public final class JfrToOtlpConverter {
       java.util.function.Supplier<JfrStackTrace> stackTraceSupplier,
       long stackTraceId,
       Control ctl) {
-    // tag the cache key with the chunk ordinal so per-chunk ids don't collide across chunks
+    // key on the chunk ordinal too so per-chunk ids don't collide across chunks
     int chunkOrdinal = getChunkOrdinal(ctl);
-    long cacheKey = mixKey(stackTraceId, chunkOrdinal);
 
-    int cachedIndex = stackTraceCache.get1(cacheKey);
+    int cachedIndex = stackTraceCache.get3(stackTraceId, chunkOrdinal, 0);
     if (cachedIndex != -1) {
       return cachedIndex;
     }
 
     JfrStackTrace stackTrace = safeGetStackTrace(stackTraceSupplier);
     if (stackTrace == null) {
-      stackTraceCache.put1(cacheKey, 0);
+      stackTraceCache.put3(stackTraceId, chunkOrdinal, 0, 0);
       return 0;
     }
 
     JfrStackFrame[] frames = stackTrace.frames();
     if (frames == null || frames.length == 0) {
-      stackTraceCache.put1(cacheKey, 0);
+      stackTraceCache.put3(stackTraceId, chunkOrdinal, 0, 0);
       return 0;
     }
 
@@ -623,7 +677,7 @@ public final class JfrToOtlpConverter {
     }
 
     int stackIndex = stackTable.intern(locationIndices);
-    stackTraceCache.put1(cacheKey, stackIndex);
+    stackTraceCache.put3(stackTraceId, chunkOrdinal, 0, stackIndex);
     return stackIndex;
   }
 
@@ -640,11 +694,10 @@ public final class JfrToOtlpConverter {
     int lineNumber = frame.lineNumber();
     long methodId = frame.methodId();
 
-    // Cache key mirrors the stackTraceCache pattern: tag methodId with the chunk ordinal
-    // so per-chunk CP indices don't collide across chunks; line numbers fit well below 2^32
+    // keyed on the chunk ordinal too so per-chunk CP indices don't collide across chunks; all
+    // three components are compared exactly, so distinct frames can never share a cache entry
     int chunkOrdinal = getChunkOrdinal(ctl);
-    long cacheKey = mixKey(methodId, ((long) chunkOrdinal << 32) ^ lineNumber);
-    int cached = frameCache.get1(cacheKey);
+    int cached = frameCache.get3(methodId, chunkOrdinal, lineNumber);
     if (cached != -1) {
       return cached;
     }
@@ -663,25 +716,18 @@ public final class JfrToOtlpConverter {
     }
 
     int nameIndex = stringTable.intern(fullName);
-    int classNameIndex = stringTable.intern(className);
-    int methodNameIndex = stringTable.intern(methodName);
-    int functionIndex = functionTable.intern(nameIndex, methodNameIndex, classNameIndex, 0);
+    // the fully qualified name doubles as the system name; JFR frames carry no source file
+    // name, so filename stays unset (0)
+    int functionIndex = functionTable.intern(nameIndex, nameIndex, 0, 0);
     int locationIndex = locationTable.intern(0, 0, functionIndex, line, 0);
 
-    frameCache.put1(cacheKey, locationIndex);
+    frameCache.put3(methodId, chunkOrdinal, lineNumber, locationIndex);
     return locationIndex;
   }
 
-  private static long mixKey(long primary, long secondary) {
-    long h = primary * 0x9E3779B97F4A7C15L;
-    h ^= (h >>> 31) ^ secondary;
-    h *= 0xff51afd7ed558ccdL;
-    h ^= h >>> 33;
-    return h;
-  }
-
   private int extractLinkIndex(long spanId, long localRootSpanId) {
-    if (spanId == 0) {
+    // a link needs both ids: a span without its local root cannot be correlated with a trace
+    if (spanId == 0 || localRootSpanId == 0) {
       return 0;
     }
     // the datadog.ExecutionSample JFR events only carry spanId/localRootSpanId, so the link's
@@ -852,19 +898,30 @@ public final class JfrToOtlpConverter {
     encoder.writeBytesField(OtlpProtoFields.Profile.PROFILE_ID, profileId);
 
     // Fields 9 & 10: original_payload_format and original_payload (if enabled)
+    encodeOriginalPayload(encoder);
+  }
+
+  /**
+   * Writes the original_payload_format and original_payload fields of a Profile message, if
+   * enabled. Package-private for tests: the zero-byte payload case cannot be reached through {@link
+   * #convert(Kind)}, since any parsed sample implies a non-empty recording.
+   */
+  void encodeOriginalPayload(ProtobufEncoder encoder) throws IOException {
     // embedded only once per ProfilesData — the recording is shared by every emitted profile,
     // and repeating it per sample kind would multiply the payload by the profile count
     if (includeOriginalPayload && !pathEntries.isEmpty() && !originalPayloadWritten) {
-      originalPayloadWritten = true;
-      encoder.writeStringField(OtlpProtoFields.Profile.ORIGINAL_PAYLOAD_FORMAT, "jfr");
-
       long totalSize = 0;
       for (PathEntry entry : pathEntries) {
         totalSize += Files.size(entry.path);
       }
 
-      encoder.writeBytesField(
-          OtlpProtoFields.Profile.ORIGINAL_PAYLOAD, createJfrPayloadStream(), totalSize);
+      // the format is only meaningful next to payload bytes — skip both when there are none
+      if (totalSize > 0) {
+        encoder.writeStringField(OtlpProtoFields.Profile.ORIGINAL_PAYLOAD_FORMAT, "jfr");
+        encoder.writeBytesField(
+            OtlpProtoFields.Profile.ORIGINAL_PAYLOAD, createJfrPayloadStream(), totalSize);
+        originalPayloadWritten = true;
+      }
     }
   }
 
