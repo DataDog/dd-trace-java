@@ -220,8 +220,29 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
   }
 
   @ParameterizedTest
-  @ValueSource(ints = {100, 200, 399, 404, 499, 500, 503, 599, 600})
-  void genericStatusPreservesResponseBytesAndFunctionResource(int status) {
+  @ValueSource(
+      longs = {
+        Long.MIN_VALUE,
+        Integer.MIN_VALUE,
+        -32769,
+        -32768,
+        -1,
+        0,
+        100,
+        200,
+        399,
+        404,
+        499,
+        500,
+        503,
+        599,
+        600,
+        32767,
+        32768,
+        Integer.MAX_VALUE,
+        Long.MAX_VALUE
+      })
+  void genericStatusPreservesResponseBytesAndFunctionResource(long status) {
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
     try {
       LambdaInvocationHelper invocation = invocation(tracer, "{\"custom\":true}");
@@ -234,7 +255,7 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
       } finally {
         invocation.finish();
       }
-      assertEquals(Integer.toString(status), invocation.span().getTag(HTTP_STATUS).toString());
+      assertEquals(Long.toString(status), invocation.span().getTag(HTTP_STATUS).toString());
       assertEquals(status >= 500 && status <= 599, invocation.span().isError());
       assertEquals("function", invocation.span().getResourceName().toString());
       assertArrayEquals(original, response.toByteArray());
