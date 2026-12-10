@@ -143,7 +143,10 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
       started = true;
       Context active = current();
       if (active != root() && active != noopSpan()) {
-        requestParent = parent = active;
+        requestParent = active;
+        if (Context.isCaptureEnabled()) {
+          parent = active;
+        }
       }
       try {
         if (grpcOwned) {
