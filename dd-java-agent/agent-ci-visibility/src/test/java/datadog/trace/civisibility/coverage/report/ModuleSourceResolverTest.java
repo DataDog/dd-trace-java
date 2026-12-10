@@ -60,6 +60,35 @@ class ModuleSourceResolverTest {
   }
 
   @Test
+  void doesNotResolveAmbiguousFileAcrossMultipleSourceRoots() throws IOException {
+    write("module-a/src/main/java/com/example/Support.java", "package com.example;");
+    write("module-a/src/extra/java/com/example/Support.java", "package com.example;");
+
+    assertNull(
+        resolver("module-a/src/main/java", "module-a/src/extra/java")
+            .resolve("com/example", "Support.java"));
+  }
+
+  @Test
+  void resolvesFileWhenDuplicateOrEquivalentSourceRootsPointToSameFile() throws IOException {
+    write("module-a/src/main/java/com/example/Support.java", "package com.example;");
+    write("module-a/src/main/kotlin/Util.kt", "package com.example.util\n");
+
+    ModuleSourceResolver resolver =
+        resolver(
+            "module-a/src/main/java",
+            "module-a/src/main/java",
+            "module-a/src/main/../main/java",
+            "module-a/src/main/kotlin",
+            "module-a/src/main/../main/kotlin");
+    assertEquals(
+        "module-a/src/main/java/com/example/Support.java",
+        resolver.resolve("com/example", "Support.java"));
+    assertEquals(
+        "module-a/src/main/kotlin/Util.kt", resolver.resolve("com/example/util", "Util.kt"));
+  }
+
+  @Test
   void doesNotResolveFilesOfOtherModules() throws IOException {
     // e.g. a generated source, whose name matches a file in another module
     write("module-a/src/main/java/com/example/Generated.java", "package com.example;");

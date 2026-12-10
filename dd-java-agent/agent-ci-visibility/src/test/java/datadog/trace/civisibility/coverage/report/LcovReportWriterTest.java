@@ -161,6 +161,16 @@ class LcovReportWriterTest {
   }
 
   @Test
+  void partlyCoveredLineWithoutBranchesEmitsBranchTotals() throws IOException {
+    LinesCoverage linesCoverage = linesCoverage(bitset(1), bitset(1));
+    linesCoverage.partiallyCoveredLines.set(1);
+
+    assertEquals(
+        expectedReport("partly-covered-exception-block-only.lcov"),
+        LcovReportWriter.toString(singletonMap("E.java", linesCoverage)));
+  }
+
+  @Test
   void mergeOrsLinesAndKeepsTheLargerBranchCount() {
     LinesCoverage first = linesCoverage(bitset(1, 2, 3), bitset(1, 2));
     first.partiallyCoveredLines.set(2);

@@ -11,8 +11,10 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import org.slf4j.Logger;
@@ -40,12 +42,13 @@ final class ModuleSourceResolver {
 
   ModuleSourceResolver(
       Collection<File> sourceRoots, @Nullable String repoRoot, PackageResolver packageResolver) {
-    this.sourceRoots = new ArrayList<>(sourceRoots.size());
+    Set<Path> uniqueRoots = new LinkedHashSet<>(sourceRoots.size());
     for (File sourceRoot : sourceRoots) {
       if (sourceRoot.isDirectory()) {
-        this.sourceRoots.add(normalize(sourceRoot.toPath()));
+        uniqueRoots.add(normalize(sourceRoot.toPath()));
       }
     }
+    this.sourceRoots = new ArrayList<>(uniqueRoots);
     this.repoRoot = repoRoot != null ? normalize(new File(repoRoot).toPath()) : null;
     this.packageResolver = packageResolver;
   }
@@ -63,14 +66,28 @@ final class ModuleSourceResolver {
       return null;
     }
 
+    Path directMatch = null;
     for (Path sourceRoot : sourceRoots) {
       Path candidate =
           packagePath.isEmpty()
               ? sourceRoot.resolve(fileName)
               : sourceRoot.resolve(packagePath).resolve(fileName);
       if (Files.isRegularFile(candidate)) {
-        return relativize(candidate);
+        Path normalizedCandidate = normalize(candidate);
+        if (directMatch != null && !directMatch.equals(normalizedCandidate)) {
+          LOGGER.debug(
+              "Source file {}/{} matches several files: {}, {}",
+              packagePath,
+              fileName,
+              directMatch,
+              normalizedCandidate);
+          return null;
+        }
+        directMatch = normalizedCandidate;
       }
+    }
+    if (directMatch != null) {
+      return relativize(directMatch);
     }
 
     // fallback for files that are not in their package folder
@@ -81,7 +98,7 @@ final class ModuleSourceResolver {
     Path match = null;
     for (Path candidate : sameName) {
       if (declaresPackage(candidate, packagePath)) {
-        if (match != null) {
+        if (match != null && !match.equals(candidate)) {
           LOGGER.debug(
               "Source file {}/{} matches several files: {}, {}",
               packagePath,

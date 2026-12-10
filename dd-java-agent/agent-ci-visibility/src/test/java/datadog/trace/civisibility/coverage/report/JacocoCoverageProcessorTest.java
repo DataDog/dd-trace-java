@@ -267,14 +267,14 @@ class JacocoCoverageProcessorTest {
     h2.run(moduleId, "com.example.Shared", "hello");
     h3.run(moduleId, "com.example.Shared", "hello");
 
-    assertNotNull(module.processCoverageData());
-    assertNotNull(session.processCoverageData());
+    // 1 of 3 lines in Util + 1 of 2 lines in the kept copy of Shared (clashing copy is skipped)
+    assertEquals(40L, module.processCoverageData());
+    assertEquals(40L, session.processCoverageData());
     assertEquals(1, uploadedReports.size());
     String report = uploadedReports.get(0);
     assertTrue(report.contains("SF:module-h/src/main/java/com/example/Util.java\n"), report);
-    // one of the two copies of Shared is kept, the other one is skipped with a warning
-    int sharedRecords = report.split("/com/example/Shared.java\n", -1).length - 1;
-    assertEquals(1, sharedRecords, report);
+    // both h2 and h3 declare com/example/Shared.java, so the ambiguous source is left out of LCOV
+    assertFalse(report.contains("/com/example/Shared.java\n"), report);
   }
 
   @Test

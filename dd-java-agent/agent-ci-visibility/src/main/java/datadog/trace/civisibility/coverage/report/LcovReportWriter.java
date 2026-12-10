@@ -57,6 +57,8 @@ public final class LcovReportWriter {
           // one not-taken branch keeps such lines partly covered, as in JaCoCo's XML report.
           out.write("BRDA:" + line + ",e0,0,1\n");
           out.write("BRDA:" + line + ",e0,1,0\n");
+          brf += 2;
+          brh += 1;
         }
       }
       if (brf > 0) {
