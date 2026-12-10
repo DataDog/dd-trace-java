@@ -335,7 +335,9 @@ public final class CdnConfigurationSource implements ConfigurationService {
       return false;
     }
     this.listener.accept(configuration);
-    // Recorded only once the listener has accepted it, so a failed parse or dispatch is retried.
+    // Recorded only once the listener has returned, so a parse failure, or an exception that
+    // escapes the listener, is retried on the next poll. The runtime isolates the failures of its
+    // own listeners, so those are not retried, as with an endpoint that answers 304.
     this.appliedBodyHash = bodyHash;
     recordEtag(response);
     LOGGER.debug("Feature Flags agentless configuration applied: etag={}", this.etag);

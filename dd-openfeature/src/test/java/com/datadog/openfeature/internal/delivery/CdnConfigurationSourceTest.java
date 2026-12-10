@@ -811,4 +811,32 @@ class CdnConfigurationSourceTest {
     assertEquals(1, this.server.requests().size());
     return this.server.requests().get(0);
   }
+
+  @Test
+  void neverSkipsABodyThatCarriedNoConfiguration() {
+    this.server
+        .enqueue(200, RAW_UFC)
+        .enqueue(200, RAW_UFC)
+        .enqueue(200, "{not json")
+        .enqueue(200, "{not json");
+    final CdnConfigurationSource source = source();
+
+    for (int i = 0; i < 4; i++) {
+      assertFalse(source.pollOnce());
+    }
+
+    assertEquals(0, this.dispatched.size());
+  }
+
+  @Test
+  void keepsTheAppliedBodyCurrentAcrossABodyWithoutFlagData() {
+    this.server.enqueue(200, CONFIG).enqueue(200, RAW_UFC).enqueue(200, CONFIG);
+    final CdnConfigurationSource source = source();
+
+    assertTrue(source.pollOnce());
+    assertFalse(source.pollOnce());
+    assertTrue(source.pollOnce());
+
+    assertEquals(1, this.dispatched.size());
+  }
 }
