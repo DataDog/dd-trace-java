@@ -93,6 +93,47 @@ class VertxHttpClientTracingTest extends AbstractVertxHttpClientTracingTest {
   }
 
   @Test
+  void keepsTheParentAndClientSpanInOneTraceWhenTheParentFinishesBeforeTheWrite() throws Exception {
+    startServer(true);
+    HttpClient client = client(HttpVersion.HTTP_2);
+    DDSpan parent = (DDSpan) startSpan("test", "outbound");
+    Future<HttpClientRequest> acquiring;
+    try (ContextScope ignored = activateSpan(parent)) {
+      acquiring = client.request(requestOptions("/delayed-write"));
+    } finally {
+      parent.finish();
+    }
+
+    HttpClientRequest request = await(acquiring);
+    String receivedHeaders =
+        await(request.send().compose(HttpClientResponse::body).map(Buffer::toString));
+
+    assertClientSpan(parent, clientSpan(parent), "/delayed-write", receivedHeaders);
+    assertEquals(1, writer.size(), "The root and HTTP client span must be reported together");
+  }
+
+  @Test
+  void releasesTheParentTraceWhenTheRequestIsResetBeforeWriting() throws Exception {
+    startServer(true);
+    HttpClient client = client(HttpVersion.HTTP_2);
+    DDSpan parent = (DDSpan) startSpan("test", "outbound");
+    Future<HttpClientRequest> acquiring;
+    try (ContextScope ignored = activateSpan(parent)) {
+      acquiring = client.request(requestOptions("/unsent"));
+    } finally {
+      parent.finish();
+    }
+
+    HttpClientRequest request = await(acquiring);
+    assertTrue(writer.isEmpty(), "The parent trace must stay pending until reset");
+    await(request.reset());
+    assertThrows(ExecutionException.class, () -> await(request.response()));
+
+    writer.waitUntilReported(parent, TRACE_REPORT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    assertEquals(List.of(parent), writer.firstTrace());
+  }
+
+  @Test
   void reportsFirstH2cRequestWhileTheConnectionIsOpen() throws Exception {
     startServer(false);
     HttpClient client = h2cClient();
