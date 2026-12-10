@@ -1,6 +1,7 @@
 package datadog.trace.core.monitor;
 
 import datadog.trace.common.writer.RemoteApi;
+import datadog.trace.common.writer.ddagent.SpanBudget;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.propagation.opg.OrgGuard;
 import java.util.List;
@@ -40,6 +41,13 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   public void onStart(final int queueCapacity) {
     for (HealthMetrics delegate : delegates) {
       delegate.onStart(queueCapacity);
+    }
+  }
+
+  @Override
+  public void onSpanBudget(final SpanBudget spanBudget) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onSpanBudget(spanBudget);
     }
   }
 

@@ -31,10 +31,10 @@ import org.slf4j.LoggerFactory;
  * the others. The hooks share this hook's {@link HookContext}, including its hook data, so any hook
  * data keys they use must be distinct.
  *
- * <p>It also gates the evaluation telemetry hooks on the {@code dd_evaluation_telemetry_opt_out}
- * context parameter, deciding once per evaluation for all of them. If reading that parameter throws
- * at the final stage, the telemetry hooks are skipped and the others still run, as they did when
- * each telemetry hook was gated separately.
+ * <p>It also gates the identifiable evaluation telemetry hooks on the {@code
+ * dd_evaluation_telemetry_opt_out} context parameter, deciding once per evaluation for all of them.
+ * If reading that parameter throws while the decision is captured, those hooks are skipped and the
+ * others still run, as they did when each identifiable telemetry hook was gated separately.
  */
 final class CompositeProviderHook implements Hook<Object> {
   private static final Logger log = LoggerFactory.getLogger(CompositeProviderHook.class);
@@ -44,17 +44,19 @@ final class CompositeProviderHook implements Hook<Object> {
 
   private final Hook<Object>[] hooks;
 
-  /** Parallel to {@link #hooks}: whether the evaluation telemetry opt-out skips the hook. */
-  private final boolean[] telemetry;
+  /** Parallel to {@link #hooks}: whether the identifiable telemetry opt-out skips the hook. */
+  private final boolean[] identifiableTelemetry;
 
   private final boolean optOutEnabled;
 
   private final AtomicBoolean warnedOptOutLookup = new AtomicBoolean();
 
   private CompositeProviderHook(
-      final Hook<Object>[] hooks, final boolean[] telemetry, final boolean optOutEnabled) {
+      final Hook<Object>[] hooks,
+      final boolean[] identifiableTelemetry,
+      final boolean optOutEnabled) {
     this.hooks = hooks;
-    this.telemetry = telemetry;
+    this.identifiableTelemetry = identifiableTelemetry;
     this.optOutEnabled = optOutEnabled;
   }
 
@@ -67,11 +69,11 @@ final class CompositeProviderHook implements Hook<Object> {
    */
   static final class Builder {
     private final List<Hook<?>> hooks = new ArrayList<>(5);
-    private final List<Boolean> telemetry = new ArrayList<>(5);
+    private final List<Boolean> identifiableTelemetry = new ArrayList<>(5);
     private boolean optOutEnabled;
 
-    /** Adds an evaluation telemetry hook, which the opt-out skips when it is enabled. */
-    Builder addTelemetry(final Hook<?> hook) {
+    /** Adds an identifiable evaluation telemetry hook, which the opt-out skips when enabled. */
+    Builder addIdentifiableTelemetry(final Hook<?> hook) {
       return add(hook, true);
     }
 
@@ -86,9 +88,9 @@ final class CompositeProviderHook implements Hook<Object> {
       return this;
     }
 
-    private Builder add(final Hook<?> hook, final boolean isTelemetry) {
+    private Builder add(final Hook<?> hook, final boolean isIdentifiableTelemetry) {
       this.hooks.add(hook);
-      this.telemetry.add(isTelemetry);
+      this.identifiableTelemetry.add(isIdentifiableTelemetry);
       return this;
     }
 
@@ -98,16 +100,18 @@ final class CompositeProviderHook implements Hook<Object> {
       if (this.hooks.isEmpty()) {
         return emptyList();
       }
-      final boolean[] telemetry = new boolean[this.telemetry.size()];
-      boolean anyTelemetry = false;
-      for (int i = 0; i < telemetry.length; i++) {
-        telemetry[i] = this.telemetry.get(i);
-        anyTelemetry |= telemetry[i];
+      final boolean[] identifiableTelemetry = new boolean[this.identifiableTelemetry.size()];
+      boolean anyIdentifiableTelemetry = false;
+      for (int i = 0; i < identifiableTelemetry.length; i++) {
+        identifiableTelemetry[i] = this.identifiableTelemetry.get(i);
+        anyIdentifiableTelemetry |= identifiableTelemetry[i];
       }
       // Without telemetry hooks, the opt-out has nothing to skip: don't read its parameter.
       return singletonList(
           new CompositeProviderHook(
-              this.hooks.toArray(new Hook[0]), telemetry, this.optOutEnabled && anyTelemetry));
+              this.hooks.toArray(new Hook[0]),
+              identifiableTelemetry,
+              this.optOutEnabled && anyIdentifiableTelemetry));
     }
   }
 
@@ -122,7 +126,7 @@ final class CompositeProviderHook implements Hook<Object> {
     if (this.optOutEnabled) {
       // Provider before hooks see the merged context, including application before hooks.
       // Hook data belongs to this evaluation, including nested and concurrent calls.
-      context.getHookData().set(OPT_OUT_DECISION, isOptedOut(context.getCtx()));
+      captureOptOutDecision(context);
     }
     return Optional.empty();
   }
@@ -133,7 +137,7 @@ final class CompositeProviderHook implements Hook<Object> {
     // A failing application before hook can prevent our before hook from running. Preserve its
     // decision before application error hooks can change the context.
     if (this.optOutEnabled && context.getHookData().get(OPT_OUT_DECISION) == null) {
-      context.getHookData().set(OPT_OUT_DECISION, isOptedOut(context.getCtx()));
+      captureOptOutDecision(context);
     }
   }
 
@@ -142,11 +146,17 @@ final class CompositeProviderHook implements Hook<Object> {
       final HookContext<Object> context,
       final FlagEvaluationDetails<Object> details,
       final Map<String, Object> hints) {
-    final boolean optedOut = this.optOutEnabled && optedOutAtFinal(context);
+    // In normal evaluations before (or error when before was skipped) has already captured this.
+    // Capture here only for SDK paths that invoke finally without either earlier stage.
+    if (this.optOutEnabled && context.getHookData().get(OPT_OUT_DECISION) == null) {
+      captureOptOutDecision(context);
+    }
+    final boolean optedOut = this.optOutEnabled && optedOutDecision(context);
     final Hook<Object>[] hooks = this.hooks;
     for (int i = 0; i < hooks.length; i++) {
       final Hook<Object> hook = hooks[i];
-      if ((optedOut && this.telemetry[i]) || !hook.supportsFlagValueType(context.getType())) {
+      if ((optedOut && this.identifiableTelemetry[i])
+          || !hook.supportsFlagValueType(context.getType())) {
         continue;
       }
       try {
@@ -158,30 +168,29 @@ final class CompositeProviderHook implements Hook<Object> {
     }
   }
 
-  /**
-   * Whether this evaluation opted out of telemetry, as decided before or recomputed now. The lookup
-   * runs ahead of every hook, so a context that throws on it must not stop the exposure and debug
-   * hooks: the failure is logged and only telemetry is skipped.
-   */
-  private boolean optedOutAtFinal(final HookContext<Object> context) {
-    if (Boolean.TRUE.equals(context.getHookData().get(OPT_OUT_DECISION))) {
-      return true;
-    }
+  /** Whether the composite's final effective decision opted this evaluation out. */
+  static boolean optedOutDecision(final HookContext<?> context) {
+    return context != null && Boolean.TRUE.equals(context.getHookData().get(OPT_OUT_DECISION));
+  }
+
+  /** Captures the decision once; a failed lookup opts out without failing flag evaluation. */
+  private void captureOptOutDecision(final HookContext<Object> context) {
+    boolean optedOut = true;
     try {
-      return isOptedOut(context.getCtx());
+      optedOut = isOptedOut(context.getCtx());
     } catch (final Exception e) {
-      // A context that throws here can throw on every evaluation, so warn once, then log at debug.
+      // A context that throws can do so on every evaluation, so warn once, then log at debug.
       if (this.warnedOptOutLookup.compareAndSet(false, true)) {
         log.warn(
-            "Could not read the {} context parameter; skipping evaluation telemetry for this"
+            "Could not read the {} context parameter; skipping identifiable evaluation telemetry for this"
                 + " evaluation. Later failures are logged at debug level",
             OPT_OUT_PARAMETER,
             e);
       } else {
         log.debug("Could not read the {} context parameter", OPT_OUT_PARAMETER, e);
       }
-      return true;
     }
+    context.getHookData().set(OPT_OUT_DECISION, optedOut);
   }
 
   private static boolean isOptedOut(final EvaluationContext context) {
