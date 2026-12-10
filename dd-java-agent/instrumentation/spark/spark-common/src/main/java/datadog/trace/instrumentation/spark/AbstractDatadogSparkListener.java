@@ -107,9 +107,9 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   private final AgentTracer.TracerAPI tracer;
 
-  // This is created by constructor, and used if we're not in other known
-  // parent context like Databricks, OpenLineage
+  // Reserves the application trace identity without materializing its span.
   private final PredeterminedTraceIdContext predeterminedTraceIdContext;
+  private final boolean spanLinksEnabled;
 
   private AgentSpan applicationSpan;
   private SparkListenerApplicationStart applicationStart;
@@ -166,8 +166,15 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     databricksClusterName = sparkConf.get("spark.databricks.clusterUsageTags.clusterName", null);
     databricksServiceName = getDatabricksServiceName(sparkConf, databricksClusterName);
     sparkServiceName = getSparkServiceName(sparkConf, isRunningOnDatabricks);
+    Config config = Config.get();
+    // Databricks keeps the legacy topology for now: one shared driver runs many task runs, so a
+    // single independent application root would misrepresent them. Task-level traces for
+    // Databricks are introduced separately.
+    spanLinksEnabled =
+        (config.isDataJobsSparkSpanLinksEnabled() || config.isDataJobsExperimentalFeaturesEnabled())
+            && !isRunningOnDatabricks;
     predeterminedTraceIdContext =
-        new PredeterminedTraceIdContext(Config.get().getIdGenerationStrategy().generateTraceId());
+        new PredeterminedTraceIdContext(config.getIdGenerationStrategy().generateTraceId());
 
     // If JVM exiting with System.exit(code), it bypass the code closing the application span
     //
@@ -251,6 +258,16 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
    */
   protected abstract List<AccumulatorV2> getExternalAccumulators(TaskMetrics metrics);
 
+  /** Returns the forwarding identity without materializing the application span. */
+  public DDTraceId getTraceIdForOpenLineage() {
+    if (spanLinksEnabled) {
+      return predeterminedTraceIdContext.getTraceId();
+    }
+    return OpenlineageParentContext.from(sparkConf)
+        .map(context -> context.getTraceId())
+        .orElse(predeterminedTraceIdContext.getTraceId());
+  }
+
   @Override
   public synchronized void onApplicationStart(SparkListenerApplicationStart applicationStart) {
     this.applicationStart = applicationStart;
@@ -262,10 +279,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     }
 
     if (openLineageSparkListener != null) {
-      setupOpenLineage(
-          OpenlineageParentContext.from(sparkConf)
-              .map(context -> context.getTraceId())
-              .orElse(predeterminedTraceIdContext.getTraceId()));
+      setupOpenLineage(getTraceIdForOpenLineage());
     }
     notifyOl(x -> openLineageSparkListener.onApplicationStart(x), applicationStart);
   }
@@ -278,6 +292,9 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     log.debug("Starting tracer application span.");
 
     AgentTracer.SpanBuilder builder = buildSparkSpan("spark.application", null);
+    if (spanLinksEnabled) {
+      builder.ignoreActiveSpan().asChildOf(predeterminedTraceIdContext);
+    }
 
     if (applicationStart != null) {
       String ddTags =
@@ -302,11 +319,10 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     captureOpenlineageJobInfo(builder);
 
     Optional<OpenlineageParentContext> openlineageParentContext =
-        OpenlineageParentContext.from(sparkConf);
-    // We know we're not in Databricks context
+        spanLinksEnabled ? validOpenlineageLinkContext() : OpenlineageParentContext.from(sparkConf);
     if (openlineageParentContext.isPresent()) {
       captureOpenlineageContextIfPresent(builder, openlineageParentContext.get());
-    } else {
+    } else if (!spanLinksEnabled) {
       builder.asChildOf(predeterminedTraceIdContext);
     }
 
@@ -324,7 +340,11 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   private void captureOpenlineageContextIfPresent(
       AgentTracer.SpanBuilder builder, OpenlineageParentContext context) {
-    builder.asChildOf(context);
+    if (spanLinksEnabled) {
+      builder.withLink(SpanLink.from(context));
+    } else {
+      builder.asChildOf(context);
+    }
 
     log.debug("Captured Openlineage context: {}, with trace_id: {}", context, context.getTraceId());
 
@@ -334,6 +354,32 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     builder.withTag("openlineage_root_parent_job_namespace", context.getRootParentJobNamespace());
     builder.withTag("openlineage_root_parent_job_name", context.getRootParentJobName());
     builder.withTag("openlineage_root_parent_run_id", context.getRootParentRunId());
+  }
+
+  /**
+   * Returns a complete, nonzero OpenLineage context suitable for an external link.
+   *
+   * <p>The legacy parent factory intentionally keeps its historical validation behavior. The
+   * enabled topology is stricter because a partial external context must never prevent the local
+   * application root from being emitted or produce a zero-id link.
+   */
+  private Optional<OpenlineageParentContext> validOpenlineageLinkContext() {
+    if (!sparkConf.contains(OpenlineageParentContext.OPENLINEAGE_PARENT_JOB_NAMESPACE)
+        || !sparkConf.contains(OpenlineageParentContext.OPENLINEAGE_PARENT_JOB_NAME)
+        || !sparkConf.contains(OpenlineageParentContext.OPENLINEAGE_PARENT_RUN_ID)
+        || !sparkConf.contains(OpenlineageParentContext.OPENLINEAGE_ROOT_PARENT_JOB_NAMESPACE)
+        || !sparkConf.contains(OpenlineageParentContext.OPENLINEAGE_ROOT_PARENT_JOB_NAME)
+        || !sparkConf.contains(OpenlineageParentContext.OPENLINEAGE_ROOT_PARENT_RUN_ID)) {
+      return Optional.empty();
+    }
+
+    Optional<OpenlineageParentContext> context = OpenlineageParentContext.from(sparkConf);
+    if (!context.isPresent()
+        || context.get().getTraceId() == DDTraceId.ZERO
+        || context.get().getSpanId() == 0) {
+      return Optional.empty();
+    }
+    return context;
   }
 
   /**
