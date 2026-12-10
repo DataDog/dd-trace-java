@@ -24,6 +24,7 @@ import datadog.trace.agent.test.server.http.JavaTestHttpServer;
 import datadog.trace.api.Config;
 import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.api.intake.TrackType;
+import datadog.trace.api.llmobs.LLMObsConfig;
 import datadog.trace.common.metrics.ClientStatsAggregator;
 import datadog.trace.common.metrics.MetricsAggregator;
 import datadog.trace.common.metrics.MetricsAggregatorFactory;
@@ -175,7 +176,9 @@ class WriterFactoryTest extends DDJavaSpecification {
             any(Prioritization.class));
     when(config.isTracerMetricsEnabled()).thenReturn(true);
     when(config.isLlmObsEnabled()).thenReturn(true);
-    when(config.isLlmObsAgentlessEnabled()).thenReturn(isLlmObsAgentlessEnabled);
+    LLMObsConfig llmObs = mock(LLMObsConfig.class);
+    when(llmObs.agentlessEnabled()).thenReturn(isLlmObsAgentlessEnabled);
+    when(config.getLlmObsConfig()).thenReturn(llmObs);
 
     // Mock agent info response
     Response response;

@@ -115,8 +115,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_JAX_RS_EXCEPTION_AS_ERROR
 import static datadog.trace.api.ConfigDefaults.DEFAULT_JMX_FETCH_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_JMX_FETCH_MULTIPLE_RUNTIME_SERVICES_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_JMX_FETCH_MULTIPLE_RUNTIME_SERVICES_LIMIT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_LLM_OBS_AGENTLESS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_LLM_OBS_SAMPLE_RATE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_INJECTION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_BATCH_SIZE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_INTERVAL;
@@ -457,9 +455,6 @@ import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_START_DELAY;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_STATSD_HOST;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_STATSD_PORT;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_TAGS;
-import static datadog.trace.api.config.LlmObsConfig.LLMOBS_AGENTLESS_ENABLED;
-import static datadog.trace.api.config.LlmObsConfig.LLMOBS_ML_APP;
-import static datadog.trace.api.config.LlmObsConfig.LLMOBS_SAMPLE_RATE;
 import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_BATCH_SIZE;
 import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_EXPORTER;
 import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_INTERVAL;
@@ -670,6 +665,7 @@ import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING
 import static datadog.trace.api.ddagent.AgentConnectionConfig.AGENT_CONNECTION_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static datadog.trace.api.intake.IntakeConfig.INTAKE_CONFIG_DESC;
+import static datadog.trace.api.llmobs.LLMObsConfig.LLM_OBS_CONFIG_DESC;
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC;
@@ -705,6 +701,7 @@ import datadog.trace.api.iast.IastDetectionMode;
 import datadog.trace.api.iast.telemetry.Verbosity;
 import datadog.trace.api.intake.Intake;
 import datadog.trace.api.intake.IntakeConfig;
+import datadog.trace.api.llmobs.LLMObsConfig;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.api.profiling.DatadogProfilerEnvironment;
@@ -1093,10 +1090,8 @@ public class Config {
   private final String iastSecurityControlsConfiguration;
   private final int iastDbRowsToTaint;
 
-  private final boolean llmObsAgentlessEnabled;
+  private final LLMObsConfig llmObs;
   private final String llmObsAgentlessUrl;
-  private final String llmObsMlApp;
-  private final double llmObsSampleRate;
 
   private final boolean ciVisibilityTraceSanitationEnabled;
   private final boolean ciVisibilityAgentlessEnabled;
@@ -2533,22 +2528,7 @@ public class Config {
     iastDbRowsToTaint =
         configProvider.getInteger(IAST_DB_ROWS_TO_TAINT, DEFAULT_IAST_DB_ROWS_TO_TAINT);
 
-    llmObsAgentlessEnabled =
-        configProvider.getBoolean(LLMOBS_AGENTLESS_ENABLED, DEFAULT_LLM_OBS_AGENTLESS_ENABLED);
-    final String tempLlmObsMlApp = configProvider.getString(LLMOBS_ML_APP);
-    llmObsMlApp = tempLlmObsMlApp == null || tempLlmObsMlApp.isEmpty() ? null : tempLlmObsMlApp;
-    // Fall back to "sample everything" rather than clamping
-    final double configuredLlmObsSampleRate =
-        configProvider.getDouble(LLMOBS_SAMPLE_RATE, DEFAULT_LLM_OBS_SAMPLE_RATE);
-    if (configuredLlmObsSampleRate >= 0.0 && configuredLlmObsSampleRate <= 1.0) {
-      llmObsSampleRate = configuredLlmObsSampleRate;
-    } else {
-      log.warn(
-          "Invalid value {} for {}: expected a rate between 0.0 and 1.0, falling back to 1.0.",
-          configuredLlmObsSampleRate,
-          LLMOBS_SAMPLE_RATE);
-      llmObsSampleRate = 1.0;
-    }
+    this.llmObs = source.load(LLM_OBS_CONFIG_DESC);
 
     final String llmObsAgentlessUrlStr = isNativeImageBuilder() ? null : getFinalLLMObsUrl();
     URI parsedLLMObsUri = null;
@@ -3107,8 +3087,8 @@ public class Config {
     if (isLlmObsEnabled() && !isNativeImageBuilder()) {
       log.debug(
           "LLM Observability enabled for ML app {}, agentless mode {}",
-          getLlmObsMlApp(),
-          llmObsAgentlessEnabled);
+          this.llmObs.mlApp(getServiceName()),
+          this.llmObs.agentlessEnabled());
     }
 
     // if API key is not provided, check if any products are using agentless mode and require it
@@ -3131,7 +3111,7 @@ public class Config {
       }
 
       // LLM Observability
-      if (isLlmObsEnabled() && llmObsAgentlessEnabled) {
+      if (isLlmObsEnabled() && this.llmObs.agentlessEnabled()) {
         throw new FatalAgentMisconfigurationError(
             "Attempt to start LLM Observability in Agentless mode without API key. "
                 + "Please ensure that either an API key is configured, or the tracer is set up to work with the Agent");
@@ -4559,26 +4539,50 @@ public class Config {
     return instrumenterConfig.isLlmObsEnabled();
   }
 
+  /**
+   * Returns the LLM Observability settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public LLMObsConfig getLlmObsConfig() {
+    return this.llmObs;
+  }
+
+  /**
+   * Tells whether the LLM Observability data is sent to the intake directly.
+   *
+   * @return whether agentless mode is enabled
+   * @deprecated Use {@link LLMObsConfig#agentlessEnabled()}.
+   */
+  @Deprecated
   public boolean isLlmObsAgentlessEnabled() {
-    return llmObsAgentlessEnabled;
+    return this.llmObs.agentlessEnabled();
   }
 
   public String getLlMObsAgentlessUrl() {
     return llmObsAgentlessUrl;
   }
 
+  /**
+   * Returns the ML application of the LLM Observability spans that name none.
+   *
+   * @return the configured ML application, or the service name
+   * @deprecated Use {@link LLMObsConfig#mlApp(String)}.
+   */
+  @Deprecated
   public String getLlmObsMlApp() {
-    return llmObsMlApp != null ? llmObsMlApp : getServiceName();
+    return this.llmObs.mlApp(getServiceName());
   }
 
   /**
-   * The fraction of LLM Observability traces retained by the backend, in {@code [0.0, 1.0]}.
+   * Returns the fraction of LLM Observability traces retained by the backend.
    *
-   * <p>Independent of APM sampling: the decision made with this rate never affects an APM sampling
-   * priority, and an APM decision never affects it.
+   * @return the rate, in {@code [0.0, 1.0]}
+   * @deprecated Use {@link LLMObsConfig#sampleRate()}.
    */
+  @Deprecated
   public double getLlmObsSampleRate() {
-    return llmObsSampleRate;
+    return this.llmObs.sampleRate();
   }
 
   public boolean isCiVisibilityEnabled() {
@@ -5952,7 +5956,7 @@ public class Config {
   }
 
   public String getFinalLLMObsUrl() {
-    if (llmObsAgentlessEnabled) {
+    if (this.llmObs.agentlessEnabled()) {
       return "https://llmobs-intake." + getSite() + "/api/v2/llmobs";
     }
     return null;

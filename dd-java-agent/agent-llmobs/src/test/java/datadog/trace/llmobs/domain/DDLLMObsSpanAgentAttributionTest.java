@@ -8,6 +8,7 @@ import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.llmobs.LLMObs;
+import datadog.trace.api.llmobs.LLMObsSampler;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
@@ -49,7 +50,8 @@ class DDLLMObsSpanAgentAttributionTest {
   private static DDLLMObsSpan newSpan(String kind, String name) {
     WellKnownTags tags =
         new WellKnownTags("runtime-id", "hostname", "test", "service", "version", "java");
-    return new DDLLMObsSpan(kind, name, "test-ml-app", null, "service", tags);
+    return new DDLLMObsSpan(
+        kind, name, "test-ml-app", null, "service", tags, null, "service", new LLMObsSampler(1.0));
   }
 
   private static AgentSpan innerSpan(DDLLMObsSpan llmObsSpan) throws IllegalAccessException {

@@ -18,6 +18,7 @@ import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.config.BazelMode;
 import datadog.trace.api.intake.TrackType;
+import datadog.trace.api.llmobs.LLMObsConfig;
 import datadog.trace.common.sampling.RateByServiceTraceSampler;
 import datadog.trace.common.sampling.Sampler;
 import datadog.trace.common.sampling.SingleSpanSampler;
@@ -99,6 +100,7 @@ public class WriterFactory {
     }
 
     DDAgentFeaturesDiscovery featuresDiscovery = commObjects.featuresDiscovery(config);
+    LLMObsConfig llmObs = config.getLlmObsConfig();
 
     // CI Visibility payload-files mode writes traces to local files instead of the agent.
     if (config.isCiVisibilityEnabled() && BazelMode.get().isPayloadFilesEnabled()) {
@@ -147,7 +149,7 @@ public class WriterFactory {
     if (DD_INTAKE_WRITER_TYPE.equals(configuredType)) {
       final TrackType trackType = DDIntakeTrackTypeResolver.resolve(config);
       final RemoteApi remoteApi =
-          createDDIntakeRemoteApi(config, commObjects, featuresDiscovery, trackType);
+          createDDIntakeRemoteApi(config, llmObs, commObjects, featuresDiscovery, trackType);
 
       DDIntakeWriter.DDIntakeWriterBuilder builder =
           DDIntakeWriter.builder()
@@ -165,12 +167,14 @@ public class WriterFactory {
 
       if (config.isCiVisibilityCodeCoverageEnabled()) {
         final RemoteApi coverageApi =
-            createDDIntakeRemoteApi(config, commObjects, featuresDiscovery, TrackType.CITESTCOV);
+            createDDIntakeRemoteApi(
+                config, llmObs, commObjects, featuresDiscovery, TrackType.CITESTCOV);
         builder.addTrack(TrackType.CITESTCOV, coverageApi);
       }
       if (config.isLlmObsEnabled()) {
         final RemoteApi llmobsApi =
-            createDDIntakeRemoteApi(config, commObjects, featuresDiscovery, TrackType.LLMOBS);
+            createDDIntakeRemoteApi(
+                config, llmObs, commObjects, featuresDiscovery, TrackType.LLMOBS);
         builder.addTrack(TrackType.LLMOBS, llmobsApi);
       }
       remoteWriter = builder.build();
@@ -252,6 +256,7 @@ public class WriterFactory {
 
   private static RemoteApi createDDIntakeRemoteApi(
       Config config,
+      LLMObsConfig llmObs,
       SharedCommunicationObjects commObjects,
       DDAgentFeaturesDiscovery featuresDiscovery,
       TrackType trackType) {
@@ -260,8 +265,8 @@ public class WriterFactory {
     boolean useProxyApi = false;
 
     if (TrackType.LLMOBS == trackType) {
-      useProxyApi = evpProxySupported && !config.isLlmObsAgentlessEnabled();
-      if (!evpProxySupported && !config.isLlmObsAgentlessEnabled()) {
+      useProxyApi = evpProxySupported && !llmObs.agentlessEnabled();
+      if (!evpProxySupported && !llmObs.agentlessEnabled()) {
         // Agentless is forced due to lack of evp proxy support
         boolean agentRunning = null != featuresDiscovery.getTraceEndpoint();
         if (agentRunning) {
@@ -294,7 +299,7 @@ public class WriterFactory {
         hostUrl = HttpUrl.get(config.getCiVisibilityAgentlessUrl());
         log.info("Using host URL '{}' to report CI Visibility traces in Agentless mode.", hostUrl);
       } else if (config.isLlmObsEnabled()
-          && config.isLlmObsAgentlessEnabled()
+          && llmObs.agentlessEnabled()
           && llmObsAgentlessUrl != null
           && !llmObsAgentlessUrl.isEmpty()) {
         hostUrl = HttpUrl.get(llmObsAgentlessUrl);
