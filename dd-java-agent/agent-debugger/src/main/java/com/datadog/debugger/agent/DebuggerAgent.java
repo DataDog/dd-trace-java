@@ -31,6 +31,7 @@ import datadog.trace.api.config.DebuggerConfig;
 import datadog.trace.api.config.TraceInstrumentationConfig;
 import datadog.trace.api.debugger.DebuggerConfigBridge;
 import datadog.trace.api.debugger.DebuggerMetricCollector;
+import datadog.trace.api.debugger.DynamicInstrumentationConfig;
 import datadog.trace.api.flare.TracerFlare;
 import datadog.trace.api.git.GitInfo;
 import datadog.trace.api.git.GitInfoProvider;
@@ -86,7 +87,7 @@ public class DebuggerAgent {
     instrumentation = inst;
     sharedCommunicationObjects = sco;
     classesToRetransformFinder = new ClassesToRetransformFinder();
-    setupSourceFileTracking(instrumentation, classesToRetransformFinder);
+    setupSourceFileTracking(config, instrumentation, classesToRetransformFinder);
     // set config updater after setup is done, as some deferred updates might be immediately called
     DebuggerConfigBridge.setUpdater(new DefaultDebuggerConfigUpdater(config));
     if (config.isDebuggerCodeOriginEnabled()) {
@@ -95,19 +96,20 @@ public class DebuggerAgent {
     if (config.isDebuggerExceptionEnabled()) {
       startExceptionReplay(config);
     }
-    if (config.isDynamicInstrumentationEnabled()) {
+    if (config.getDynamicInstrumentationConfig().enabled()) {
       startDynamicInstrumentation(config);
       if (!Config.isExplicitlyDisabled(TraceInstrumentationConfig.CODE_ORIGIN_FOR_SPANS_ENABLED)) {
         startCodeOriginForSpans(config);
       }
+      // TODO(CFG-26) Tell from the config group whether the switch is explicitly disabled.
       if (!Config.isExplicitlyDisabled(DebuggerConfig.SYMBOL_DATABASE_ENABLED)) {
         startSymbolDatabase(config);
       }
-      if (config.getDynamicInstrumentationInstrumentTheWorld() != null) {
+      if (config.getDynamicInstrumentationConfig().instrumentTheWorld() != null) {
         setupInstrumentTheWorldTransformer(config, instrumentation, sink);
       }
     }
-    if (config.isSymbolDatabaseEnabled()) {
+    if (config.getSymbolDatabaseConfig().enabled()) {
       startSymbolDatabase(config);
     }
     try {
@@ -180,13 +182,13 @@ public class DebuggerAgent {
       dynamicInstrumentationEnabled.set(false);
       return;
     }
-    String probeFileLocation = config.getDynamicInstrumentationProbeFile();
+    String probeFileLocation = config.getDynamicInstrumentationConfig().probeFile();
     if (probeFileLocation != null) {
       Path probeFilePath = Paths.get(probeFileLocation);
       Configuration configuration =
           ConfigurationFileLoader.from(
               probeFilePath,
-              config.getDynamicInstrumentationMaxPayloadSize(),
+              config.getDynamicInstrumentationConfig().maxPayloadSizeBytes(),
               (probeId, ex) -> sink.getProbeStatusSink().addError(probeId, ex));
       if (configuration != null) {
         LOGGER.debug("Probe definitions loaded from file {}", probeFilePath);
@@ -243,11 +245,11 @@ public class DebuggerAgent {
             classNameFilter,
             scopeFilters,
             sink.getSymbolSink(),
-            config.getSymbolDatabaseFlushThreshold());
+            config.getSymbolDatabaseConfig().flushThreshold());
     symbolAggregator.start();
     symDBEnablement =
         new SymDBEnablement(instrumentation, config, symbolAggregator, classNameFilter);
-    if (config.isSymbolDatabaseForceUpload()) {
+    if (config.getSymbolDatabaseConfig().forceUpload()) {
       symDBEnablement.startSymbolExtraction();
     }
     subscribeSymDB(symDBEnablement);
@@ -435,13 +437,14 @@ public class DebuggerAgent {
   }
 
   private static void setupSourceFileTracking(
-      Instrumentation instrumentation, ClassesToRetransformFinder finder) {
-    if (!Config.get().isDebuggerSourceFileTrackingEnabled()) {
+      Config config, Instrumentation instrumentation, ClassesToRetransformFinder finder) {
+    DynamicInstrumentationConfig dynamicInstrumentation = config.getDynamicInstrumentationConfig();
+    if (!dynamicInstrumentation.sourceFileTrackingEnabled()) {
       LOGGER.debug("Source file tracking is disabled");
       return;
     }
     SourceFileTrackingTransformer sourceFileTrackingTransformer;
-    if (Config.get().isDebuggerSynchronousSourceFileTrackingEnabled()) {
+    if (dynamicInstrumentation.synchronousSourceFileTrackingEnabled()) {
       class SynchronousSourceFileTrackingTransformer extends SourceFileTrackingTransformer {
         public SynchronousSourceFileTrackingTransformer(ClassesToRetransformFinder finder) {
           super(finder);

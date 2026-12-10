@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static utils.InstrumentationTestHelper.compileAndLoadClass;
+import static utils.TestHelper.mockConfig;
 
 import com.datadog.debugger.agent.CapturedSnapshotTest;
 import com.datadog.debugger.agent.KotlinHelper;
@@ -40,7 +41,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIf;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.JRE;
-import org.mockito.Mockito;
 
 class SymbolExtractionTransformerTest {
   private static final String SYMBOL_PACKAGE = "com.datadog.debugger.symboltest.";
@@ -66,7 +66,7 @@ class SymbolExtractionTransformerTest {
 
   @BeforeEach
   public void setUp() {
-    config = Mockito.mock(Config.class);
+    config = mockConfig();
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
   }
 
@@ -1061,7 +1061,7 @@ class SymbolExtractionTransformerTest {
 
   @Test
   public void filterOutClassesFromExcludedPackages() throws IOException, URISyntaxException {
-    config = Mockito.mock(Config.class);
+    config = mockConfig();
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
     final String CLASS_NAME = EXCLUDED_PACKAGE + "SymbolExtraction16";
     SymbolSinkMock symbolSinkMock = new SymbolSinkMock(config);

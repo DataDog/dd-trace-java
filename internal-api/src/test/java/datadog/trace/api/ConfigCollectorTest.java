@@ -24,6 +24,7 @@ import static datadog.trace.api.config.TracerConfig.TRACE_SPAN_ATTRIBUTE_SCHEMA;
 import static datadog.trace.api.naming.SpanNaming.SCHEMA_MIN_VERSION;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectEnvConfig;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
+import static datadog.trace.util.ConfigStrings.toCanonicalEnvVar;
 import static datadog.trace.util.ConfigStrings.toEnvVar;
 import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -84,7 +85,7 @@ class ConfigCollectorTest {
     injectEnvConfig(toEnvVar(configKey), configValue);
 
     Map<String, ConfigSetting> envConfigByKey = ConfigCollector.get().collect().get(ENV);
-    ConfigSetting config = envConfigByKey.get(configKey);
+    ConfigSetting config = envConfigByKey.get(toCanonicalEnvVar(configKey));
     assertEquals(configValue, config.stringValue());
     assertEquals(ENV, config.origin);
   }
@@ -107,11 +108,11 @@ class ConfigCollectorTest {
 
     Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
 
-    ConfigSetting envConfig = collected.get(ENV).get(configKey);
+    ConfigSetting envConfig = collected.get(ENV).get(toCanonicalEnvVar(configKey));
     assertEquals(envConfigValue, envConfig.stringValue());
     assertEquals(ENV, envConfig.origin);
     if (jvmConfigValue != null) {
-      ConfigSetting jvmConfig = collected.get(JVM_PROP).get(configKey);
+      ConfigSetting jvmConfig = collected.get(JVM_PROP).get(toCanonicalEnvVar(configKey));
       assertEquals(
           new HashSet<>(asList(jvmConfigValue.split(","))),
           new HashSet<>(asList(jvmConfig.stringValue().split(","))));
@@ -125,7 +126,7 @@ class ConfigCollectorTest {
   @MethodSource("defaultNotNullConfigSettingsAreCollectedArguments")
   void defaultNotNullConfigSettingsAreCollected(String configKey, String defaultValue) {
     Map<String, ConfigSetting> defaultConfigByKey = ConfigCollector.get().collect().get(DEFAULT);
-    ConfigSetting setting = defaultConfigByKey.get(configKey);
+    ConfigSetting setting = defaultConfigByKey.get(toCanonicalEnvVar(configKey));
     assertEquals(DEFAULT, setting.origin);
     assertEquals(defaultValue, setting.stringValue());
   }
@@ -155,7 +156,7 @@ class ConfigCollectorTest {
       })
   void defaultNullConfigSettingsAreAlsoCollected(String configKey) {
     Map<String, ConfigSetting> defaultConfigByKey = ConfigCollector.get().collect().get(DEFAULT);
-    ConfigSetting setting = defaultConfigByKey.get(configKey);
+    ConfigSetting setting = defaultConfigByKey.get(toCanonicalEnvVar(configKey));
 
     assertNull(setting.stringValue());
     assertEquals(DEFAULT, setting.origin);
@@ -170,7 +171,7 @@ class ConfigCollectorTest {
       })
   void defaultEmptyMapsAndListConfigSettingsAreCollectedAsEmptyStrings(String configKey) {
     Map<String, ConfigSetting> defaultConfigByKey = ConfigCollector.get().collect().get(DEFAULT);
-    ConfigSetting setting = defaultConfigByKey.get(configKey);
+    ConfigSetting setting = defaultConfigByKey.get(toCanonicalEnvVar(configKey));
 
     assertEquals("", setting.stringValue());
     assertEquals(DEFAULT, setting.origin);
@@ -186,10 +187,17 @@ class ConfigCollectorTest {
     ConfigCollector.get().put("key3", "value3", JVM_PROP, ABSENT_SEQ_ID);
 
     Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
-    assertEquals(ConfigSetting.of("key1", "value4", REMOTE), collected.get(REMOTE).get("key1"));
-    assertEquals(ConfigSetting.of("key2", "value2", ENV), collected.get(ENV).get("key2"));
-    assertEquals(ConfigSetting.of("key3", "value3", JVM_PROP), collected.get(JVM_PROP).get("key3"));
-    assertEquals(ConfigSetting.of("key1", "value1", DEFAULT), collected.get(DEFAULT).get("key1"));
+    assertEquals(
+        ConfigSetting.of("key1", "value4", REMOTE),
+        collected.get(REMOTE).get(toCanonicalEnvVar("key1")));
+    assertEquals(
+        ConfigSetting.of("key2", "value2", ENV), collected.get(ENV).get(toCanonicalEnvVar("key2")));
+    assertEquals(
+        ConfigSetting.of("key3", "value3", JVM_PROP),
+        collected.get(JVM_PROP).get(toCanonicalEnvVar("key3")));
+    assertEquals(
+        ConfigSetting.of("key1", "value1", DEFAULT),
+        collected.get(DEFAULT).get(toCanonicalEnvVar("key1")));
   }
 
   @ParameterizedTest(name = "{0}")
@@ -200,7 +208,7 @@ class ConfigCollectorTest {
     ConfigCollector.get().put(configKey, "sensitive data", ENV, ABSENT_SEQ_ID);
 
     Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
-    assertEquals("<hidden>", collected.get(ENV).get(configKey).stringValue());
+    assertEquals("<hidden>", collected.get(ENV).get(toCanonicalEnvVar(configKey)).stringValue());
   }
 
   @TableTest({
@@ -219,7 +227,7 @@ class ConfigCollectorTest {
   void collectsCommonSettingDefaultValues(String key, String value) {
     Map<String, ConfigSetting> defaultConfigByKey = ConfigCollector.get().collect().get(DEFAULT);
 
-    ConfigSetting setting = defaultConfigByKey.get(key);
+    ConfigSetting setting = defaultConfigByKey.get(toCanonicalEnvVar(key));
     assertEquals(value, setting.stringValue());
     assertEquals(DEFAULT, setting.origin);
   }
@@ -252,7 +260,7 @@ class ConfigCollectorTest {
   void collectsCommonSettingOverriddenValues(String key, String value) {
     Map<String, ConfigSetting> envConfigByKey = ConfigCollector.get().collect().get(ENV);
 
-    ConfigSetting setting = envConfigByKey.get(key);
+    ConfigSetting setting = envConfigByKey.get(toCanonicalEnvVar(key));
     assertEquals(value, setting.stringValue());
     assertEquals(ENV, setting.origin);
   }
@@ -268,10 +276,10 @@ class ConfigCollectorTest {
     ConfigCollector.get().put(TEST_KEY, "remote", REMOTE, 4);
 
     Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
-    ConfigSetting defaultSetting = collected.get(DEFAULT).get(TEST_KEY);
-    ConfigSetting envSetting = collected.get(ENV).get(TEST_KEY);
-    ConfigSetting jvmSetting = collected.get(JVM_PROP).get(TEST_KEY);
-    ConfigSetting remoteSetting = collected.get(REMOTE).get(TEST_KEY);
+    ConfigSetting defaultSetting = collected.get(DEFAULT).get(toCanonicalEnvVar(TEST_KEY));
+    ConfigSetting envSetting = collected.get(ENV).get(toCanonicalEnvVar(TEST_KEY));
+    ConfigSetting jvmSetting = collected.get(JVM_PROP).get(toCanonicalEnvVar(TEST_KEY));
+    ConfigSetting remoteSetting = collected.get(REMOTE).get(toCanonicalEnvVar(TEST_KEY));
 
     assertEquals(DEFAULT_SEQ_ID, defaultSetting.seqId);
     // Higher precedence = higher seqId
@@ -291,7 +299,7 @@ class ConfigCollectorTest {
       Map<ConfigOrigin, Map<String, ConfigSetting>> settings = ConfigCollector.get().collect();
 
       // Verify the config was collected but without a config ID
-      ConfigSetting setting = settings.get(JVM_PROP).get(TEST_KEY);
+      ConfigSetting setting = settings.get(JVM_PROP).get(toCanonicalEnvVar(TEST_KEY));
       assertNotNull(setting);
       assertNull(setting.configId);
       assertEquals(TEST_VALUE, setting.value);
@@ -302,6 +310,34 @@ class ConfigCollectorTest {
   }
 
   @Test
+  void collectsPropertyAndEnvironmentNamesOfOneSettingTogether() {
+    ConfigCollector.get().collect();
+
+    ConfigCollector.get().putDefault("DD_SOME_FEATURE_ENABLED", false);
+    ConfigCollector.get().putDefault("some.feature.enabled", null);
+    ConfigCollector.get().put("DD_SOME_FEATURE_ENABLED", "true", ENV, 2);
+    ConfigCollector.get().put("some.feature.enabled", "false", ENV, 3);
+
+    Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
+    assertEquals(1, collected.get(DEFAULT).size());
+    assertEquals(false, collected.get(DEFAULT).get("DD_SOME_FEATURE_ENABLED").value);
+    assertEquals(1, collected.get(ENV).size());
+    assertEquals("false", collected.get(ENV).get("DD_SOME_FEATURE_ENABLED").value);
+  }
+
+  @Test
+  void nonNullDefaultReplacesNullDefault() {
+    ConfigCollector.get().collect();
+
+    ConfigCollector.get().putDefault("some.feature.enabled", null);
+    ConfigCollector.get().putDefault("DD_SOME_FEATURE_ENABLED", false);
+
+    Map<String, ConfigSetting> defaults = ConfigCollector.get().collect().get(DEFAULT);
+    assertEquals(1, defaults.size());
+    assertEquals(false, defaults.get("DD_SOME_FEATURE_ENABLED").value);
+  }
+
+  @Test
   void defaultSourcesCannotBeOverridden() {
     String overrideValue = "override-value";
 
@@ -309,7 +345,7 @@ class ConfigCollectorTest {
     ConfigCollector.get().putDefault(TEST_KEY, TEST_VALUE);
     ConfigCollector.get().putDefault(TEST_KEY, overrideValue);
     Map<String, ConfigSetting> defaultConfigByKey = ConfigCollector.get().collect().get(DEFAULT);
-    ConfigSetting setting = defaultConfigByKey.get(TEST_KEY);
+    ConfigSetting setting = defaultConfigByKey.get(toCanonicalEnvVar(TEST_KEY));
 
     assertEquals(TEST_VALUE, setting.stringValue());
     assertEquals(DEFAULT, setting.origin);
@@ -327,10 +363,10 @@ class ConfigCollectorTest {
     ConfigCollector.get().report("DD_TEST_KEY", "env", ENV, 3, "config-1", false);
     Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
 
-    ConfigSetting reportedDefault = collected.get(DEFAULT).get("DD_TEST_KEY");
+    ConfigSetting reportedDefault = collected.get(DEFAULT).get(toCanonicalEnvVar("DD_TEST_KEY"));
     assertEquals("default", reportedDefault.value);
     assertEquals(DEFAULT_SEQ_ID, reportedDefault.seqId);
-    ConfigSetting reportedEnv = collected.get(ENV).get("DD_TEST_KEY");
+    ConfigSetting reportedEnv = collected.get(ENV).get(toCanonicalEnvVar("DD_TEST_KEY"));
     assertEquals("env", reportedEnv.value);
     assertEquals(3, reportedEnv.seqId);
     assertEquals("config-1", reportedEnv.configId);
@@ -345,10 +381,10 @@ class ConfigCollectorTest {
     ConfigCollector.get().report("DD_TEST_KEY", "default", DEFAULT, 3, null, false);
     Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
 
-    ConfigSetting reportedDefault = collected.get(DEFAULT).get("DD_TEST_KEY");
+    ConfigSetting reportedDefault = collected.get(DEFAULT).get(toCanonicalEnvVar("DD_TEST_KEY"));
     assertEquals("default", reportedDefault.value);
     assertEquals(3, reportedDefault.seqId);
-    assertEquals(2, collected.get(ENV).get("DD_TEST_KEY").seqId);
+    assertEquals(2, collected.get(ENV).get(toCanonicalEnvVar("DD_TEST_KEY")).seqId);
   }
 
   @Test
@@ -359,8 +395,9 @@ class ConfigCollectorTest {
     ConfigCollector.get().report("DD_TEST_UNSET_SECRET", null, DEFAULT, DEFAULT_SEQ_ID, null, true);
     Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
 
-    assertEquals("<hidden>", collected.get(JVM_PROP).get("DD_TEST_SECRET").value);
-    assertNull(collected.get(DEFAULT).get("DD_TEST_UNSET_SECRET").value);
+    assertEquals(
+        "<hidden>", collected.get(JVM_PROP).get(toCanonicalEnvVar("DD_TEST_SECRET")).value);
+    assertNull(collected.get(DEFAULT).get(toCanonicalEnvVar("DD_TEST_UNSET_SECRET")).value);
   }
 
   /**

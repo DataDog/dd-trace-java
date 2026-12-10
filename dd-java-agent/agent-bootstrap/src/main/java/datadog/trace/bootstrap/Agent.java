@@ -1732,6 +1732,7 @@ public class Agent {
   }
 
   private static void maybeStartDebugger(Instrumentation inst, Class<?> scoClass, Object sco) {
+    // TODO(CFG-26) Tell from the config groups whether these switches are explicitly disabled.
     if (isExplicitlyDisabled(DebuggerConfig.DYNAMIC_INSTRUMENTATION_ENABLED)
         && isExplicitlyDisabled(DebuggerConfig.EXCEPTION_REPLAY_ENABLED)
         && isExplicitlyDisabled(TraceInstrumentationConfig.CODE_ORIGIN_FOR_SPANS_ENABLED)

@@ -4,6 +4,7 @@ import static datadog.trace.api.DDTags.DD_CODE_ORIGIN_FRAME_LINE;
 import static datadog.trace.api.DDTags.DD_CODE_ORIGIN_FRAME_METHOD;
 import static datadog.trace.api.DDTags.DD_CODE_ORIGIN_FRAME_SNAPSHOT_ID;
 import static datadog.trace.api.DDTags.DD_CODE_ORIGIN_PREFIX;
+import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED;
 import static datadog.trace.util.AgentThreadFactory.AgentThread.TASK_SCHEDULER;
 import static java.lang.String.format;
 import static java.util.Arrays.asList;
@@ -18,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static utils.InstrumentationTestHelper.compileAndLoadClass;
 import static utils.InstrumentationTestHelper.getLineForLineProbe;
+import static utils.TestHelper.overrideConfig;
 import static utils.TestHelper.setFieldInConfig;
 
 import com.datadog.debugger.agent.CapturingTestBase;
@@ -102,7 +104,7 @@ public class CodeOriginTest extends CapturingTestBase {
 
     setFieldInConfig(Config.get(), "debuggerCodeOriginEnabled", true);
     setFieldInConfig(Config.get(), "distributedDebuggerEnabled", true);
-    setFieldInConfig(Config.get(), "dynamicInstrumentationClassFileDumpEnabled", true);
+    overrideConfig(DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED, "true");
     setFieldInConfig(InstrumenterConfig.get(), "codeOriginEnabled", true);
 
     new AgentBuilder.Default()

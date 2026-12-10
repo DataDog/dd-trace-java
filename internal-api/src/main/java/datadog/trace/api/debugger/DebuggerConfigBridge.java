@@ -34,10 +34,11 @@ public final class DebuggerConfigBridge {
       Config config = Config.get();
       applyUpdate(
           new DebuggerConfigUpdate(
-              config.isDynamicInstrumentationEnabled(),
+              config.getDynamicInstrumentationConfig().enabled(),
               config.isDebuggerExceptionEnabled(),
               // if DI is enabled it enables also CodeOrigin, so we check both for initial state
-              config.isDebuggerCodeOriginEnabled() || config.isDynamicInstrumentationEnabled(),
+              config.isDebuggerCodeOriginEnabled()
+                  || config.getDynamicInstrumentationConfig().enabled(),
               config.isDistributedDebuggerEnabled()));
     }
   }
@@ -74,7 +75,7 @@ public final class DebuggerConfigBridge {
     if (updater != null) {
       return updater.isDynamicInstrumentationEnabled();
     }
-    return Config.get().isDynamicInstrumentationEnabled();
+    return Config.get().getDynamicInstrumentationConfig().enabled();
   }
 
   public static boolean isExceptionReplayEnabled() {

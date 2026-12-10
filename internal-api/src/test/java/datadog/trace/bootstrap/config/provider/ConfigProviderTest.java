@@ -10,6 +10,7 @@ import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_HTTP_SERVER_PATH_RESOURCE_NAME_MAPPING;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectEnvConfig;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
+import static datadog.trace.util.ConfigStrings.toCanonicalEnvVar;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
@@ -109,16 +110,16 @@ class ConfigProviderTest {
     Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
 
     // Check the default
-    ConfigSetting defaultSetting = collected.get(DEFAULT).get("test.key");
+    ConfigSetting defaultSetting = collected.get(DEFAULT).get(toCanonicalEnvVar("test.key"));
     assertEquals("defaultValue", defaultSetting.stringValue());
     assertEquals(DEFAULT, defaultSetting.origin);
     assertEquals(DEFAULT_SEQ_ID, defaultSetting.seqId);
 
-    ConfigSetting envSetting = collected.get(ENV).get("test.key");
+    ConfigSetting envSetting = collected.get(ENV).get(toCanonicalEnvVar("test.key"));
     assertEquals("envValue", envSetting.stringValue());
     assertEquals(ENV, envSetting.origin);
 
-    ConfigSetting jvmSetting = collected.get(JVM_PROP).get("test.key");
+    ConfigSetting jvmSetting = collected.get(JVM_PROP).get(toCanonicalEnvVar("test.key"));
     assertEquals("jvmValue", jvmSetting.stringValue());
     assertEquals(JVM_PROP, jvmSetting.origin);
 
@@ -154,18 +155,18 @@ class ConfigProviderTest {
     Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
 
     // Default
-    ConfigSetting defaultSetting = collected.get(DEFAULT).get(configKey);
+    ConfigSetting defaultSetting = collected.get(DEFAULT).get(toCanonicalEnvVar(configKey));
     assertEquals(String.valueOf(defaultValue), defaultSetting.stringValue());
     assertEquals(DEFAULT, defaultSetting.origin);
     assertEquals(DEFAULT_SEQ_ID, defaultSetting.seqId);
 
     // ENV (valid)
-    ConfigSetting envSetting = collected.get(ENV).get(configKey);
+    ConfigSetting envSetting = collected.get(ENV).get(toCanonicalEnvVar(configKey));
     assertEquals(validValue, envSetting.stringValue());
     assertEquals(ENV, envSetting.origin);
 
     // JVM_PROP (invalid, should still be reported)
-    ConfigSetting jvmSetting = collected.get(JVM_PROP).get(configKey);
+    ConfigSetting jvmSetting = collected.get(JVM_PROP).get(toCanonicalEnvVar(configKey));
     assertEquals(invalidValue, jvmSetting.stringValue());
     assertEquals(JVM_PROP, jvmSetting.origin);
 
@@ -242,23 +243,23 @@ class ConfigProviderTest {
     Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
 
     // Default
-    ConfigSetting defaultSetting = collected.get(DEFAULT).get(configKey);
+    ConfigSetting defaultSetting = collected.get(DEFAULT).get(toCanonicalEnvVar(configKey));
     assertEquals(String.valueOf(defaultValue), defaultSetting.stringValue());
     assertEquals(DEFAULT, defaultSetting.origin);
     assertEquals(DEFAULT_SEQ_ID, defaultSetting.seqId);
 
     // ENV (valid)
-    ConfigSetting envSetting = collected.get(ENV).get(configKey);
+    ConfigSetting envSetting = collected.get(ENV).get(toCanonicalEnvVar(configKey));
     assertEquals(envValue, envSetting.stringValue());
     assertEquals(ENV, envSetting.origin);
 
     // JVM_PROP (invalid, should still be reported)
-    ConfigSetting jvmSetting = collected.get(JVM_PROP).get(configKey);
+    ConfigSetting jvmSetting = collected.get(JVM_PROP).get(toCanonicalEnvVar(configKey));
     assertEquals(propValue, jvmSetting.stringValue());
     assertEquals(JVM_PROP, jvmSetting.origin);
 
     // Config was evaluated to false and reported with CALCULATED origin
-    ConfigSetting calcSetting = collected.get(CALCULATED).get(configKey);
+    ConfigSetting calcSetting = collected.get(CALCULATED).get(toCanonicalEnvVar(configKey));
     assertEquals("false", calcSetting.stringValue());
     assertEquals(CALCULATED, calcSetting.origin);
 
@@ -284,7 +285,7 @@ class ConfigProviderTest {
     Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
 
     // Should have attempted to use the highest precedence value (JVM_PROP)
-    ConfigSetting jvmSetting = collected.get(JVM_PROP).get("test.enum2");
+    ConfigSetting jvmSetting = collected.get(JVM_PROP).get(toCanonicalEnvVar("test.enum2"));
     assertEquals("ALSO_INVALID", jvmSetting.stringValue());
 
     // But since conversion failed, should return the default
@@ -303,18 +304,18 @@ class ConfigProviderTest {
     Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
 
     // Default
-    ConfigSetting defaultSetting = collected.get(DEFAULT).get("test.string");
+    ConfigSetting defaultSetting = collected.get(DEFAULT).get(toCanonicalEnvVar("test.string"));
     assertEquals("defaultValue", defaultSetting.stringValue());
     assertEquals(DEFAULT, defaultSetting.origin);
     assertEquals(DEFAULT_SEQ_ID, defaultSetting.seqId);
 
     // ENV
-    ConfigSetting envSetting = collected.get(ENV).get("test.string");
+    ConfigSetting envSetting = collected.get(ENV).get(toCanonicalEnvVar("test.string"));
     assertEquals("envValue", envSetting.stringValue());
     assertEquals(ENV, envSetting.origin);
 
     // JVM_PROP (highest precedence)
-    ConfigSetting jvmSetting = collected.get(JVM_PROP).get("test.string");
+    ConfigSetting jvmSetting = collected.get(JVM_PROP).get(toCanonicalEnvVar("test.string"));
     assertEquals("jvmValue", jvmSetting.stringValue());
     assertEquals(JVM_PROP, jvmSetting.origin);
 
@@ -376,10 +377,10 @@ class ConfigProviderTest {
         "https://user:secret@collector:4318",
         provider.getOtelSetting("otel.exporter.otlp.endpoint"));
     Map<String, ConfigSetting> collected = ConfigCollector.get().collect().get(ENV);
-    assertEquals("grpc", collected.get("otel.exporter.otlp.protocol").stringValue());
+    assertEquals("grpc", collected.get("OTEL_EXPORTER_OTLP_PROTOCOL").stringValue());
     // sensitive settings, which may hold credentials
-    assertEquals("<hidden>", collected.get("otel.exporter.otlp.headers").stringValue());
-    assertEquals("<hidden>", collected.get("otel.exporter.otlp.endpoint").stringValue());
+    assertEquals("<hidden>", collected.get("OTEL_EXPORTER_OTLP_HEADERS").stringValue());
+    assertEquals("<hidden>", collected.get("OTEL_EXPORTER_OTLP_ENDPOINT").stringValue());
   }
 
   @Test
@@ -394,16 +395,18 @@ class ConfigProviderTest {
     Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
 
     // Default
-    ConfigSetting defaultSetting = collected.get(DEFAULT).get("test.string.not.empty");
+    ConfigSetting defaultSetting =
+        collected.get(DEFAULT).get(toCanonicalEnvVar("test.string.not.empty"));
     assertEquals("defaultValue", defaultSetting.stringValue());
 
     // ENV (blank, should be skipped for return value but still reported)
-    ConfigSetting envSetting = collected.get(ENV).get("test.string.not.empty");
+    ConfigSetting envSetting = collected.get(ENV).get(toCanonicalEnvVar("test.string.not.empty"));
     assertEquals("  ", envSetting.stringValue());
     assertEquals(ENV, envSetting.origin);
 
     // JVM_PROP setting - should have highest seqId
-    ConfigSetting jvmSetting = collected.get(JVM_PROP).get("test.string.not.empty");
+    ConfigSetting jvmSetting =
+        collected.get(JVM_PROP).get(toCanonicalEnvVar("test.string.not.empty"));
     assertEquals("  jvmValue  ", jvmSetting.stringValue());
     assertEquals(JVM_PROP, jvmSetting.origin);
 
@@ -427,11 +430,12 @@ class ConfigProviderTest {
     Map<ConfigOrigin, Map<String, ConfigSetting>> collected = ConfigCollector.get().collect();
 
     // Default
-    ConfigSetting defaultSetting = collected.get(DEFAULT).get("test.string.exclude");
+    ConfigSetting defaultSetting =
+        collected.get(DEFAULT).get(toCanonicalEnvVar("test.string.exclude"));
     assertEquals("defaultValue", defaultSetting.stringValue());
 
     // ENV (should be used since JVM is excluded)
-    ConfigSetting envSetting = collected.get(ENV).get("test.string.exclude");
+    ConfigSetting envSetting = collected.get(ENV).get(toCanonicalEnvVar("test.string.exclude"));
     assertEquals("envValue", envSetting.stringValue());
     assertEquals(ENV, envSetting.origin);
 
@@ -460,22 +464,22 @@ class ConfigProviderTest {
         result);
 
     // Default should be reported as empty
-    ConfigSetting defaultSetting = collected.get(DEFAULT).get("test.map");
+    ConfigSetting defaultSetting = collected.get(DEFAULT).get(toCanonicalEnvVar("test.map"));
     assertEquals(emptyMap(), defaultSetting.value);
     assertEquals(DEFAULT, defaultSetting.origin);
 
     // ENV map should be reported
-    ConfigSetting envSetting = collected.get(ENV).get("test.map");
+    ConfigSetting envSetting = collected.get(ENV).get(toCanonicalEnvVar("test.map"));
     assertEquals(mapOf("env_key", "env_value", "shared", "from_env"), envSetting.value);
     assertEquals(ENV, envSetting.origin);
 
     // JVM map should be reported
-    ConfigSetting jvmSetting = collected.get(JVM_PROP).get("test.map");
+    ConfigSetting jvmSetting = collected.get(JVM_PROP).get(toCanonicalEnvVar("test.map"));
     assertEquals(mapOf("jvm_key", "jvm_value", "shared", "from_jvm"), jvmSetting.value);
     assertEquals(JVM_PROP, jvmSetting.origin);
 
     // Final calculated result should be reported with highest seqId
-    ConfigSetting calculatedSetting = collected.get(CALCULATED).get("test.map");
+    ConfigSetting calculatedSetting = collected.get(CALCULATED).get(toCanonicalEnvVar("test.map"));
     assertEquals(result, calculatedSetting.value);
     assertEquals(CALCULATED, calculatedSetting.origin);
 
@@ -507,13 +511,13 @@ class ConfigProviderTest {
         result);
 
     // Should report individual sources and calculated result
-    ConfigSetting envSetting = collected.get(ENV).get("test.tags");
+    ConfigSetting envSetting = collected.get(ENV).get(toCanonicalEnvVar("test.tags"));
     assertEquals(mapOf("service", "web", "version", "1.0"), envSetting.value);
 
-    ConfigSetting jvmSetting = collected.get(JVM_PROP).get("test.tags");
+    ConfigSetting jvmSetting = collected.get(JVM_PROP).get(toCanonicalEnvVar("test.tags"));
     assertEquals(mapOf("env", "prod", "team", "backend"), jvmSetting.value);
 
-    ConfigSetting calculatedSetting = collected.get(CALCULATED).get("test.tags");
+    ConfigSetting calculatedSetting = collected.get(CALCULATED).get(toCanonicalEnvVar("test.tags"));
     assertEquals(result, calculatedSetting.value);
   }
 
@@ -538,7 +542,7 @@ class ConfigProviderTest {
 
     // Should report sources and calculated result
     ConfigSetting calculatedSetting =
-        collected.get(CALCULATED).get("header.2"); // Last key processed
+        collected.get(CALCULATED).get(toCanonicalEnvVar("header.2")); // Last key processed
     assertNotNull(calculatedSetting);
     assertEquals(CALCULATED, calculatedSetting.origin);
   }
@@ -575,26 +579,28 @@ class ConfigProviderTest {
     assertEquals(asList("first", "second", "third", "fourth"), keys);
 
     // Default should be reported as empty
-    ConfigSetting defaultSetting = collected.get(DEFAULT).get("test.ordered.map");
+    ConfigSetting defaultSetting =
+        collected.get(DEFAULT).get(toCanonicalEnvVar("test.ordered.map"));
     assertEquals(emptyMap(), defaultSetting.value);
     assertEquals(DEFAULT, defaultSetting.origin);
 
     // ENV ordered map should be reported
-    ConfigSetting envSetting = collected.get(ENV).get("test.ordered.map");
+    ConfigSetting envSetting = collected.get(ENV).get(toCanonicalEnvVar("test.ordered.map"));
     assertEquals(
         mapOf("first", "env_first", "second", "env_second", "third", "env_third"),
         envSetting.value);
     assertEquals(ENV, envSetting.origin);
 
     // JVM ordered map should be reported
-    ConfigSetting jvmSetting = collected.get(JVM_PROP).get("test.ordered.map");
+    ConfigSetting jvmSetting = collected.get(JVM_PROP).get(toCanonicalEnvVar("test.ordered.map"));
     assertEquals(
         mapOf("second", "jvm_second", "fourth", "jvm_fourth", "first", "jvm_first"),
         jvmSetting.value);
     assertEquals(JVM_PROP, jvmSetting.origin);
 
     // Final calculated result should be reported with highest seqId
-    ConfigSetting calculatedSetting = collected.get(CALCULATED).get("test.ordered.map");
+    ConfigSetting calculatedSetting =
+        collected.get(CALCULATED).get(toCanonicalEnvVar("test.ordered.map"));
     assertEquals(result, calculatedSetting.value);
     assertEquals(CALCULATED, calculatedSetting.origin);
 
@@ -621,22 +627,22 @@ class ConfigProviderTest {
 
     // Each method should have reported its own default, not getString's null default
 
-    ConfigSetting enumDefault = collected.get(DEFAULT).get("test.enum");
+    ConfigSetting enumDefault = collected.get(DEFAULT).get(toCanonicalEnvVar("test.enum"));
     assertEquals("CODE", enumDefault.stringValue()); // ConfigOrigin.CODE.name()
     assertEquals(DEFAULT, enumDefault.origin);
     assertEquals(DEFAULT_SEQ_ID, enumDefault.seqId);
 
-    ConfigSetting listDefault = collected.get(DEFAULT).get("test.list");
+    ConfigSetting listDefault = collected.get(DEFAULT).get(toCanonicalEnvVar("test.list"));
     assertEquals(defaultList, listDefault.value);
     assertEquals(DEFAULT, listDefault.origin);
     assertEquals(DEFAULT_SEQ_ID, listDefault.seqId);
 
-    ConfigSetting setDefault = collected.get(DEFAULT).get("test.set");
+    ConfigSetting setDefault = collected.get(DEFAULT).get(toCanonicalEnvVar("test.set"));
     assertEquals(defaultSet, setDefault.value);
     assertEquals(DEFAULT, setDefault.origin);
     assertEquals(DEFAULT_SEQ_ID, setDefault.seqId);
 
-    ConfigSetting rangeDefault = collected.get(DEFAULT).get("test.range");
+    ConfigSetting rangeDefault = collected.get(DEFAULT).get(toCanonicalEnvVar("test.range"));
     assertEquals(new BitSet(), rangeDefault.value);
     assertEquals(DEFAULT, rangeDefault.origin);
     assertEquals(DEFAULT_SEQ_ID, rangeDefault.seqId);
@@ -679,11 +685,13 @@ class ConfigProviderTest {
     assertEquals(mapOf("key1", "value1", "key2", "value2"), singleSourceResult);
 
     // Should have DEFAULT for default value
-    ConfigSetting singleDefault = singleSourceCollected.get(DEFAULT).get("single.source.map");
+    ConfigSetting singleDefault =
+        singleSourceCollected.get(DEFAULT).get(toCanonicalEnvVar("single.source.map"));
     assertEquals(emptyMap(), singleDefault.value);
 
     // Should have ENV for the actual value (not CALCULATED)
-    ConfigSetting singleEnv = singleSourceCollected.get(ENV).get("single.source.map");
+    ConfigSetting singleEnv =
+        singleSourceCollected.get(ENV).get(toCanonicalEnvVar("single.source.map"));
     assertEquals(mapOf("key1", "value1", "key2", "value2"), singleEnv.value);
     assertEquals(ENV, singleEnv.origin);
 
@@ -707,7 +715,8 @@ class ConfigProviderTest {
         multiSourceResult);
 
     // Should have CALCULATED for the final merged result
-    ConfigSetting multiCalculated = multiSourceCollected.get(CALCULATED).get("multi.source.map");
+    ConfigSetting multiCalculated =
+        multiSourceCollected.get(CALCULATED).get(toCanonicalEnvVar("multi.source.map"));
     assertEquals(multiSourceResult, multiCalculated.value);
     assertEquals(CALCULATED, multiCalculated.origin);
   }

@@ -13,7 +13,7 @@ public interface TimeoutChecker {
   Duration getTimeOut();
 
   static TimeoutChecker create(Config config, Duration timeout) {
-    if (config.getDynamicInstrumentationTimeoutCheckerMode().equals(CPU)) {
+    if (config.getDynamicInstrumentationConfig().timeoutCheckerMode().equals(CPU)) {
       return new CpuTimeoutChecker(timeout);
     }
     return new WallTimeoutChecker(timeout);

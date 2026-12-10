@@ -22,6 +22,7 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_ULTRA_MINIMAL;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ENABLED;
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
+import static datadog.trace.util.ConfigStrings.toCanonicalEnvVar;
 import static java.lang.Boolean.TRUE;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
@@ -420,13 +421,16 @@ class ProfilingRemoteConfigHandlerTest {
     handler().onConfigsChanged(stackOf("\"cpuTime\":true,\"wallTime\":false,\"heapSize\":false"));
 
     Map<String, ConfigSetting> reported = ConfigCollector.get().collect().get(ConfigOrigin.REMOTE);
-    assertEquals(true, reported.get(DDPROF_CPU_ENABLED).value);
-    assertEquals(false, reported.get(DDPROF_WALL_ENABLED).value);
-    assertEquals(false, reported.get(DDPROF_LIVEHEAP_TRACK_SIZE_ENABLED).value);
+    assertEquals(true, reported.get(toCanonicalEnvVar(DDPROF_CPU_ENABLED)).value);
+    assertEquals(false, reported.get(toCanonicalEnvVar(DDPROF_WALL_ENABLED)).value);
+    assertEquals(false, reported.get(toCanonicalEnvVar(DDPROF_LIVEHEAP_TRACK_SIZE_ENABLED)).value);
     // the settings it doesn't override are reported with their local value
     assertEquals(
-        getAllocationProfilingSetting(profiling), reported.get(PROFILING_ALLOCATION_ENABLED).value);
-    assertEquals(getHeapProfilingSetting(profiling), reported.get(PROFILING_HEAP_ENABLED).value);
+        getAllocationProfilingSetting(profiling),
+        reported.get(toCanonicalEnvVar(PROFILING_ALLOCATION_ENABLED)).value);
+    assertEquals(
+        getHeapProfilingSetting(profiling),
+        reported.get(toCanonicalEnvVar(PROFILING_HEAP_ENABLED)).value);
     assertEquals(5, reported.size(), String.valueOf(reported));
   }
 
@@ -448,10 +452,10 @@ class ProfilingRemoteConfigHandlerTest {
     handler.onConfigsChanged(stackOf("\"cpuTime\":true"));
 
     Map<String, ConfigSetting> reported = ConfigCollector.get().collect().get(ConfigOrigin.REMOTE);
-    assertEquals(true, reported.get(DDPROF_CPU_ENABLED).value);
+    assertEquals(true, reported.get(toCanonicalEnvVar(DDPROF_CPU_ENABLED)).value);
     assertEquals(
         isWallClockProfilerEnabled(profiling, ddprof, localConfig),
-        reported.get(DDPROF_WALL_ENABLED).value);
+        reported.get(toCanonicalEnvVar(DDPROF_WALL_ENABLED)).value);
   }
 
   @Test
@@ -465,7 +469,9 @@ class ProfilingRemoteConfigHandlerTest {
 
     Map<String, ConfigSetting> reported = ConfigCollector.get().collect().get(ConfigOrigin.REMOTE);
     assertEquals(
-        ProfilingRemoteConfigHandler.telemetryValues(emptyMap(), profiling, ddprof, localConfig),
+        canonical(
+            ProfilingRemoteConfigHandler.telemetryValues(
+                emptyMap(), profiling, ddprof, localConfig)),
         valuesOf(reported));
   }
 
@@ -510,6 +516,12 @@ class ProfilingRemoteConfigHandlerTest {
     assertEquals(true, values.get(PROFILING_HEAP_ENABLED));
   }
 
+  private static Map<String, Object> canonical(Map<String, ?> values) {
+    Map<String, Object> canonical = new HashMap<>();
+    values.forEach((name, value) -> canonical.put(toCanonicalEnvVar(name), value));
+    return canonical;
+  }
+
   private static Map<String, Object> valuesOf(Map<String, ConfigSetting> settings) {
     Map<String, Object> values = new HashMap<>();
     settings.forEach((name, setting) -> values.put(name, setting.value));
@@ -523,9 +535,9 @@ class ProfilingRemoteConfigHandlerTest {
     handler().onConfigsChanged(stackOf(ALL_FEATURES_DISABLED));
 
     Map<String, ConfigSetting> reported = ConfigCollector.get().collect().get(ConfigOrigin.REMOTE);
-    assertEquals(false, reported.get(DDPROF_CPU_ENABLED).value);
-    assertEquals(false, reported.get(PROFILING_HEAP_ENABLED).value);
-    assertEquals(false, reported.get(PROFILING_ALLOCATION_ENABLED).value);
+    assertEquals(false, reported.get(toCanonicalEnvVar(DDPROF_CPU_ENABLED)).value);
+    assertEquals(false, reported.get(toCanonicalEnvVar(PROFILING_HEAP_ENABLED)).value);
+    assertEquals(false, reported.get(toCanonicalEnvVar(PROFILING_ALLOCATION_ENABLED)).value);
     assertEquals(5, reported.size(), String.valueOf(reported));
   }
 

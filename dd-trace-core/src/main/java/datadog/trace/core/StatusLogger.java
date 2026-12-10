@@ -133,7 +133,7 @@ public final class StatusLogger extends JsonAdapter<Config>
     writer.name("remote_config_enabled");
     writer.value(this.remoteConfig.enabled());
     writer.name("debugger_enabled");
-    writer.value(config.isDynamicInstrumentationEnabled());
+    writer.value(config.getDynamicInstrumentationConfig().enabled());
     writer.name("debugger_exception_enabled");
     writer.value(config.isDebuggerExceptionEnabled());
     writer.name("debugger_span_origin_enabled");

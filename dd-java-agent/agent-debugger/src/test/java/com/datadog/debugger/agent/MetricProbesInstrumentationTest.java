@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 import static utils.InstrumentationTestHelper.compileAndLoadClass;
 import static utils.InstrumentationTestHelper.getLineForLineProbe;
 import static utils.InstrumentationTestHelper.installTracerInstrumentation;
+import static utils.TestHelper.mockConfig;
 
 import com.datadog.debugger.el.DSL;
 import com.datadog.debugger.el.ValueScript;
@@ -1466,10 +1467,10 @@ public class MetricProbesInstrumentationTest {
   }
 
   private MetricForwarderListener installMetricProbes(Configuration configuration) {
-    Config config = mock(Config.class);
-    when(config.isDynamicInstrumentationEnabled()).thenReturn(true);
-    when(config.isDynamicInstrumentationClassFileDumpEnabled()).thenReturn(true);
-    when(config.isDynamicInstrumentationVerifyByteCode()).thenReturn(true);
+    Config config = mockConfig();
+    when(config.getDynamicInstrumentationConfig().enabled()).thenReturn(true);
+    when(config.getDynamicInstrumentationConfig().classFileDumpEnabled()).thenReturn(true);
+    when(config.getDynamicInstrumentationConfig().verifyByteCode()).thenReturn(true);
     when(config.getFinalDebuggerSnapshotUrl())
         .thenReturn("http://localhost:8126/debugger/v1/input");
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");

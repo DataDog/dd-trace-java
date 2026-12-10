@@ -69,10 +69,12 @@ public class ProbeStatusSink {
     this.diagnosticUploader = diagnosticUploader;
     this.useMultiPart = useMultiPart;
     this.messageBuilder = new Builder(config);
-    this.interval = Duration.ofSeconds(config.getDynamicInstrumentationDiagnosticsInterval());
-    this.batchSize = config.getDynamicInstrumentationUploadBatchSize();
+    this.interval =
+        Duration.ofSeconds(config.getDynamicInstrumentationConfig().diagnosticsInterval());
+    this.batchSize = config.getDynamicInstrumentationConfig().uploadBatchSize();
     this.queue = new ArrayBlockingQueue<>(2 * this.batchSize);
-    this.isInstrumentTheWorld = config.getDynamicInstrumentationInstrumentTheWorld() != null;
+    this.isInstrumentTheWorld =
+        config.getDynamicInstrumentationConfig().instrumentTheWorld() != null;
   }
 
   public void stop() {

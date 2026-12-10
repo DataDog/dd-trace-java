@@ -5,12 +5,15 @@ import static com.datadog.debugger.exception.DefaultExceptionDebugger.DD_DEBUG_E
 import static com.datadog.debugger.exception.DefaultExceptionDebugger.DD_DEBUG_ERROR_EXCEPTION_ID;
 import static com.datadog.debugger.exception.DefaultExceptionDebugger.SNAPSHOT_ID_TAG_FMT;
 import static com.datadog.debugger.util.MoshiSnapshotTestHelper.getValue;
+import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static utils.InstrumentationTestHelper.compileAndLoadClass;
 import static utils.TestHelper.assertWithTimeout;
+import static utils.TestHelper.mockConfig;
+import static utils.TestHelper.overrideConfig;
 import static utils.TestHelper.setFieldInConfig;
 
 import com.datadog.debugger.agent.ClassesToRetransformFinder;
@@ -106,7 +109,7 @@ public class ExceptionProbeInstrumentationTest {
     when(mockProductConfigUpdater.isExceptionReplayEnabled()).thenReturn(true);
     DebuggerConfigBridge.setUpdater(mockProductConfigUpdater);
     setFieldInConfig(Config.get(), "debuggerExceptionEnabled", true);
-    setFieldInConfig(Config.get(), "dynamicInstrumentationClassFileDumpEnabled", true);
+    overrideConfig(DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED, "true");
   }
 
   @AfterEach
@@ -430,14 +433,14 @@ public class ExceptionProbeInstrumentationTest {
   }
 
   private static Config createConfig() {
-    Config config = mock(Config.class);
-    when(config.isDynamicInstrumentationEnabled()).thenReturn(true);
-    when(config.isDynamicInstrumentationClassFileDumpEnabled()).thenReturn(true);
-    when(config.isDynamicInstrumentationVerifyByteCode()).thenReturn(true);
+    Config config = mockConfig();
+    when(config.getDynamicInstrumentationConfig().enabled()).thenReturn(true);
+    when(config.getDynamicInstrumentationConfig().classFileDumpEnabled()).thenReturn(true);
+    when(config.getDynamicInstrumentationConfig().verifyByteCode()).thenReturn(true);
     when(config.getFinalDebuggerSnapshotUrl())
         .thenReturn("http://localhost:8126/debugger/v1/input");
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
-    when(config.getDynamicInstrumentationUploadBatchSize()).thenReturn(100);
+    when(config.getDynamicInstrumentationConfig().uploadBatchSize()).thenReturn(100);
     return config;
   }
 

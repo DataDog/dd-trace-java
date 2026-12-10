@@ -2,7 +2,7 @@ package com.datadog.debugger.el.expressions;
 
 import static com.datadog.debugger.el.EvalContextHelper.createEvalContext;
 import static com.datadog.debugger.el.PrettyPrintVisitor.print;
-import static com.datadog.debugger.el.TestHelper.setFieldInConfig;
+import static com.datadog.debugger.el.TestHelper.configWithRedactedTypes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -18,7 +18,6 @@ import com.datadog.debugger.el.values.MapValue;
 import com.datadog.debugger.el.values.NumericValue;
 import com.datadog.debugger.el.values.SetValue;
 import com.datadog.debugger.el.values.StringValue;
-import datadog.trace.api.Config;
 import datadog.trace.bootstrap.debugger.util.Redaction;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -158,13 +157,9 @@ class IndexExpressionTest {
 
   @Test
   void redactedType() {
-    Config config = Config.get();
-    setFieldInConfig(
-        config,
-        "dynamicInstrumentationRedactedTypes",
-        "com.datadog.debugger.el.expressions.IndexExpressionTest*");
     try {
-      Redaction.addUserDefinedTypes(Config.get());
+      Redaction.addUserDefinedTypes(
+          configWithRedactedTypes("com.datadog.debugger.el.expressions.IndexExpressionTest*"));
       IndexExpression exprArray =
           new IndexExpression(
               new ValueRefExpression("secretArray"), new NumericValue(0, ValueType.INT));

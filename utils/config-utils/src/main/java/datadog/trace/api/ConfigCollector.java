@@ -9,7 +9,9 @@ import static datadog.trace.api.ConfigSetting.HIDDEN_VALUE;
 import datadog.config.ConfigOrigin;
 import datadog.config.ConfigReporter;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import java.util.function.Function;
@@ -19,6 +21,9 @@ import javax.annotation.Nullable;
  * Collects system properties and environment variables set by the user and used by the tracer. Puts
  * to this map will happen in Config and ConfigProvider classes, which can run concurrently with
  * consumers. So this is based on a ConcurrentHashMap to deal with it.
+ *
+ * <p>Settings are keyed by their canonical name, so the same setting reported under its property
+ * name and its environment variable name is collected once per origin.
  */
 public class ConfigCollector implements ConfigReporter {
   private static final ConfigCollector INSTANCE = new ConfigCollector();
@@ -45,15 +50,24 @@ public class ConfigCollector implements ConfigReporter {
   public void put(String key, Object value, ConfigOrigin origin, int seqId, String configId) {
     ConfigSetting setting = ConfigSetting.of(key, value, origin, seqId, configId);
     Map<String, ConfigSetting> configMap = collected.computeIfAbsent(origin, NEW_SUB_MAP);
-    configMap.put(key, setting); // replaces any previous value for this key at origin
+    configMap.put(setting.key, setting); // replaces any previous value for this key at origin
   }
 
-  // put method specifically for DEFAULT origins. We don't allow overrides for configs from DEFAULT
-  // origins
+  /**
+   * Reports the default of a setting. It does not replace a previous default of the setting, unless
+   * the previous default is null and this one is not.
+   *
+   * @param key the setting name
+   * @param value the default value
+   */
   public void putDefault(String key, Object value) {
     ConfigSetting setting = ConfigSetting.of(key, value, DEFAULT, DEFAULT_SEQ_ID);
     Map<String, ConfigSetting> configMap = collected.computeIfAbsent(DEFAULT, NEW_SUB_MAP);
-    configMap.putIfAbsent(key, setting); // don't replace previous default for this key
+    configMap.merge(
+        setting.key,
+        setting,
+        (previous, current) ->
+            previous.value == null && current.value != null ? current : previous);
   }
 
   /**
@@ -102,8 +116,9 @@ public class ConfigCollector implements ConfigReporter {
     for (Map.Entry<String, Object> entry : configMap.entrySet()) {
       ConfigSetting setting =
           ConfigSetting.of(entry.getKey(), entry.getValue(), REMOTE, ABSENT_SEQ_ID);
-      merged.put(entry.getKey(), setting);
+      merged.put(setting.key, setting);
     }
+    Set<String> updatedKeys = new HashSet<>(merged.keySet());
 
     while (true) {
       // first try adding our update to the map
@@ -117,7 +132,7 @@ public class ConfigCollector implements ConfigReporter {
         break; // success, atomically swapped in merged map
       }
       // roll back to original update before next attempt
-      merged.keySet().retainAll(configMap.keySet());
+      merged.keySet().retainAll(updatedKeys);
     }
   }
 

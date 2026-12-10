@@ -294,7 +294,7 @@ public class DebuggerContext {
       // snapshot
       if (needFreeze) {
         Duration timeout =
-            Duration.ofMillis(Config.get().getDynamicInstrumentationCaptureTimeout());
+            Duration.ofMillis(Config.get().getDynamicInstrumentationConfig().captureTimeout());
         context.freeze(TimeoutChecker.create(Config.get(), timeout));
       }
     } catch (Exception ex) {
@@ -329,7 +329,7 @@ public class DebuggerContext {
       // snapshot
       if (needFreeze) {
         Duration timeout =
-            Duration.ofMillis(Config.get().getDynamicInstrumentationCaptureTimeout());
+            Duration.ofMillis(Config.get().getDynamicInstrumentationConfig().captureTimeout());
         context.freeze(TimeoutChecker.create(Config.get(), timeout));
       }
     } catch (Exception ex) {
