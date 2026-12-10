@@ -38,8 +38,9 @@ public final class GatewayRoute {
   private static final boolean ENABLED = Config.get().isSpringCloudGatewayHttpRouteEnabled();
 
   /**
-   * {@code Route.getId()}, resolved once. No anonymous class or lambda here: every class of a
-   * helper must be listed in {@code helperClassNames()} or muzzle skips the whole instrumentation.
+   * {@code Route.getId()}, cached and refreshed for incompatible route classes. No anonymous class
+   * or lambda here: every class of a helper must be listed in {@code helperClassNames()} or muzzle
+   * skips the whole instrumentation.
    */
   private static volatile Method getId;
 
@@ -93,7 +94,7 @@ public final class GatewayRoute {
         method = route.getClass().getMethod("getId");
         getId = method;
       }
-      final Object id = method.invoke(route);
+      final Object id = method.invoke(route, (Object[]) null);
       return id instanceof String ? (String) id : null;
     } catch (final ReflectiveOperationException ignored) {
       return null;

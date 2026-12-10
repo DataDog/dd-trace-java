@@ -1,18 +1,15 @@
 package dd.trace.instrumentation.springwebflux.gateway;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.TestInstance.Lifecycle.PER_CLASS;
 
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.utils.OkHttpUtils;
 import datadog.trace.core.DDSpan;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -110,22 +107,19 @@ abstract class AbstractGatewayRouteTest extends AbstractInstrumentationTest {
     try (Response response = client.newCall(request.get().build()).execute()) {
       assertEquals(200, response.code());
     }
-    // the gateway span is flushed in its own chunk, possibly after the backend's
-    DDSpan serverSpan = null;
-    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-    while (serverSpan == null && System.nanoTime() < deadline) {
-      for (List<DDSpan> trace : new ArrayList<>(writer)) {
-        for (DDSpan span : trace) {
-          if ("netty.request".contentEquals(span.getOperationName()) && span.getParentId() == 0) {
-            serverSpan = span;
-          }
+    // The gateway span is flushed in its own chunk, possibly after the backend's.
+    blockUntilTracesMatch(traces -> findGatewayServerSpan(traces) != null);
+    return findGatewayServerSpan(writer);
+  }
+
+  private static DDSpan findGatewayServerSpan(List<List<DDSpan>> traces) {
+    for (List<DDSpan> trace : traces) {
+      for (DDSpan span : trace) {
+        if ("netty.request".contentEquals(span.getOperationName()) && span.getParentId() == 0) {
+          return span;
         }
       }
-      if (serverSpan == null) {
-        Thread.sleep(50);
-      }
     }
-    assertNotNull(serverSpan, "root netty.request span");
-    return serverSpan;
+    return null;
   }
 }

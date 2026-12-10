@@ -3,6 +3,7 @@ package dd.trace.instrumentation.springwebflux.gateway;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_ROUTE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.api.config.TraceInstrumentationConfig;
 import datadog.trace.core.DDSpan;
@@ -54,6 +55,15 @@ class GatewayHttpRouteEnabledForkedTest extends AbstractGatewayRouteTest {
 
     assertEquals("/fwd/**", String.valueOf(span.getTag(HTTP_ROUTE)));
     assertEquals("GET /fwd/**", span.getResourceName().toString());
+  }
+
+  @Test
+  void nonGatewayCatchAllKeepsItsExistingRoute() throws Exception {
+    DDSpan span = gatewayServerSpan("/forwarded-target");
+
+    String route = String.valueOf(span.getTag(HTTP_ROUTE));
+    assertTrue(route.startsWith("/** "));
+    assertEquals("GET " + route, span.getResourceName().toString());
   }
 
   @Test
