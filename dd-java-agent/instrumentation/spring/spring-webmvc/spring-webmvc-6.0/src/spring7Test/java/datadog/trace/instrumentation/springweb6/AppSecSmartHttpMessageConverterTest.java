@@ -81,6 +81,17 @@ class AppSecSmartHttpMessageConverterTest extends AbstractInstrumentationTest {
     assertEquals(1, gateway.requestBodies.size(), "requestBodyProcessed publications");
   }
 
+  /**
+   * A custom converter returning the raw {@code String} (not inspectable) after parsing the body
+   * through another advised converter: the delegate's parsed body is published, once.
+   */
+  @Test
+  void delegatingConverterPublishesParsedBodyOnce() throws Exception {
+    assertEquals(JSON, Spring7ConverterCalls.delegatingStringRead(JSON));
+    assertEquals(1, gateway.requestBodies.size(), "requestBodyProcessed publications");
+    assertEquals(EXPECTED, gateway.requestBodies.get(0));
+  }
+
   /** The nesting guard must not swallow later, separate reads on the same thread. */
   @Test
   void consecutiveReadsEachPublishRequestBody() throws Exception {

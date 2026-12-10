@@ -43,6 +43,8 @@ tasks.named("spring7Test", Test) {
   testJvmConstraints {
     minJavaVersion = JavaVersion.VERSION_17
   }
+  // Not a test: scanning it would load its Spring superclass before the agent is installed.
+  exclude '**/DelegatingStringConverter*'
 }
 
 tasks.withType(GroovyCompile).configureEach {

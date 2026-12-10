@@ -28,6 +28,7 @@ import java.util.function.BiFunction;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.matcher.ElementMatcher;
+import org.springframework.http.HttpInputMessage;
 import org.springframework.http.converter.HttpMessageConverter;
 
 @AutoService(InstrumenterModule.class)
@@ -130,9 +131,13 @@ public class HttpMessageConverterInstrumentation extends InstrumenterModule.AppS
   @RequiresRequestContext(RequestContextSlot.APPSEC)
   public static class HttpMessageConverterReadAdvice {
 
-    // Only the outermost read publishes the body: a read overload can delegate to another advised
-    // one (Spring 7's AbstractSmartHttpMessageConverter.readInternal(Class, HttpInputMessage)
-    // calls read(ResolvableType, HttpInputMessage, Map)), which would run the WAF twice.
+    // A body is published once per outermost read, from the first read returning an inspectable
+    // result. A read overload can delegate to another advised one (Spring 7's
+    // AbstractSmartHttpMessageConverter.readInternal(Class, HttpInputMessage) calls
+    // read(ResolvableType, HttpInputMessage, Map)), which would run the WAF twice; and a custom
+    // converter can parse through a delegate converter but return the raw String, which only the
+    // delegate's result makes inspectable. The HttpInputMessage call depth flags that a nested read
+    // already published.
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static int before() {
       return CallDepthThreadLocalMap.incrementCallDepth(HttpMessageConverter.class);
@@ -144,10 +149,15 @@ public class HttpMessageConverterInstrumentation extends InstrumenterModule.AppS
         @Advice.Return final Object obj,
         @ActiveRequestContext RequestContext reqCtx,
         @Advice.Thrown(readOnly = false) Throwable t) {
-      if (depth > 0) {
+      if (depth == 0) {
+        CallDepthThreadLocalMap.reset(HttpMessageConverter.class);
+        if (CallDepthThreadLocalMap.getCallDepth(HttpInputMessage.class) > 0) {
+          CallDepthThreadLocalMap.reset(HttpInputMessage.class);
+          return;
+        }
+      } else if (CallDepthThreadLocalMap.getCallDepth(HttpInputMessage.class) > 0) {
         return;
       }
-      CallDepthThreadLocalMap.reset(HttpMessageConverter.class);
       if (obj == null || t != null) {
         return;
       }
@@ -168,6 +178,9 @@ public class HttpMessageConverterInstrumentation extends InstrumenterModule.AppS
           cbp.getCallback(EVENTS.requestBodyProcessed());
       if (callback == null) {
         return;
+      }
+      if (depth > 0) {
+        CallDepthThreadLocalMap.incrementCallDepth(HttpInputMessage.class);
       }
       Flow<Void> flow = callback.apply(reqCtx, obj);
       Flow.Action action = flow.getAction();

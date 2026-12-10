@@ -44,6 +44,14 @@ final class Spring7ConverterCalls {
         .read(JsonElement.class, jsonInput(json));
   }
 
+  /**
+   * {@code read(Class, HttpInputMessage)} on a custom converter that parses the body through the
+   * Jackson 3 converter, then returns the raw JSON string.
+   */
+  static Object delegatingStringRead(String json) throws Exception {
+    return new DelegatingStringConverter().read(String.class, jsonInput(json));
+  }
+
   /** Smart {@code read(ResolvableType, HttpInputMessage, Map)} on the Jackson 3 converter. */
   static Object smartRead(String json) throws Exception {
     return new JacksonJsonHttpMessageConverter()
@@ -87,7 +95,7 @@ final class Spring7ConverterCalls {
     return controller.received;
   }
 
-  private static MockHttpInputMessage jsonInput(String json) {
+  static MockHttpInputMessage jsonInput(String json) {
     MockHttpInputMessage message = new MockHttpInputMessage(json.getBytes(StandardCharsets.UTF_8));
     message.getHeaders().setContentType(MediaType.APPLICATION_JSON);
     return message;
