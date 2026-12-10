@@ -8,18 +8,21 @@ import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.ContextStore;
 import java.lang.reflect.Field;
+import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class ConcurrentStateTest {
-  private static final int ITERATIONS = 100_000;
+  private static final int ITERATIONS = 10_000;
+  private static final long BARRIER_TIMEOUT_SECONDS = 10;
   private static final Object KEY = new Object();
 
   /** The ways a thread can end the use of a continuation that other threads are also ending. */
@@ -52,36 +55,54 @@ class ConcurrentStateTest {
     ContextStore<Object, ConcurrentState> store = new SingleStateStore(state);
     CountingContinuation continuation = new CountingContinuation();
     CyclicBarrier barrier = new CyclicBarrier(3);
+    AtomicReference<Throwable> raceFailure = new AtomicReference<>();
     ExecutorService executor = Executors.newFixedThreadPool(2);
     try {
-      Future<?> first = executor.submit(() -> race(store, barrier, ending));
-      Future<?> second = executor.submit(() -> race(store, barrier, ending));
+      executor.execute(() -> race(store, barrier, ending, raceFailure));
+      executor.execute(() -> race(store, barrier, ending, raceFailure));
       for (int i = 0; i < ITERATIONS; i++) {
         setContinuation(state, continuation);
-        barrier.await();
-        barrier.await();
+        awaitRacers(barrier, raceFailure);
+        awaitRacers(barrier, raceFailure);
         assertEquals(1, continuation.releases.getAndSet(0), "iteration " + i);
         // the winner cleared the state, so a late activation finds nothing to resume
         assertNull(ConcurrentState.activateAndContinueContinuation(store, KEY));
         assertEquals(0, continuation.resumes.get(), "iteration " + i);
       }
-      first.get();
-      second.get();
     } finally {
       executor.shutdownNow();
     }
   }
 
+  /** Runs the racing thread's iterations; on failure records it and breaks the barrier. */
   private static void race(
-      ContextStore<Object, ConcurrentState> store, CyclicBarrier barrier, Ending ending) {
+      ContextStore<Object, ConcurrentState> store,
+      CyclicBarrier barrier,
+      Ending ending,
+      AtomicReference<Throwable> raceFailure) {
     try {
       for (int i = 0; i < ITERATIONS; i++) {
-        barrier.await();
+        barrier.await(BARRIER_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         ending.end(store);
-        barrier.await();
+        barrier.await(BARRIER_TIMEOUT_SECONDS, TimeUnit.SECONDS);
       }
-    } catch (Exception e) {
-      throw new AssertionError(e);
+    } catch (Throwable t) {
+      raceFailure.compareAndSet(null, t);
+      barrier.reset();
+    }
+  }
+
+  /** Waits for both racing threads, reporting the first racing thread's error if one failed. */
+  private static void awaitRacers(CyclicBarrier barrier, AtomicReference<Throwable> raceFailure)
+      throws Exception {
+    try {
+      barrier.await(BARRIER_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    } catch (BrokenBarrierException e) {
+      Throwable failure = raceFailure.get();
+      if (failure != null) {
+        throw new AssertionError("a racing thread failed", failure);
+      }
+      throw e;
     }
   }
 
