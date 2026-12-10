@@ -66,10 +66,16 @@ public final class PreparedStatementInstrumentation extends AbstractPreparedStat
     "org.mariadb.jdbc.BasePrepareStatement",
     "org.mariadb.jdbc.ServerSidePreparedStatement",
     "org.mariadb.jdbc.ClientSidePreparedStatement",
+    // MariaDB Connector/J v1.x and v2.x callable bases, which declare registerOutParameter
+    "org.mariadb.jdbc.CallableProcedureStatement",
+    "org.mariadb.jdbc.CallableFunctionStatement",
     // MariaDB Connector/J v3.x, which declares the setters and batches on BasePreparedStatement
     "org.mariadb.jdbc.BasePreparedStatement",
     "org.mariadb.jdbc.ServerPreparedStatement",
     "org.mariadb.jdbc.ClientPreparedStatement",
+    // MariaDB Connector/J v3.x callables, which declare clearParameters and registerOutParameter
+    "org.mariadb.jdbc.BaseCallableStatement",
+    "org.mariadb.jdbc.FunctionStatement",
     // should completely cover postgresql
     "org.postgresql.jdbc1.PreparedStatement",
     "org.postgresql.jdbc1.CallableStatement",
