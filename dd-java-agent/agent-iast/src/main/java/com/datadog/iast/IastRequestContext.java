@@ -55,7 +55,7 @@ public class IastRequestContext implements IastContext, HasMetricCollector {
   public IastRequestContext(final TaintedObjects taintedObjects, boolean isGlobal) {
     this.vulnerabilityBatch = new VulnerabilityBatch();
     this.overheadContext =
-        new OverheadContext(Config.get().getIastVulnerabilitiesPerRequest(), isGlobal);
+        new OverheadContext(Config.get().getIastConfig().vulnerabilitiesPerRequest(), isGlobal);
     this.taintedObjects = taintedObjects;
   }
 
@@ -172,7 +172,8 @@ public class IastRequestContext implements IastContext, HasMetricCollector {
     private final Queue<TaintedObjects> pool =
         new ArrayBlockingQueue<>(
             Math.max(
-                Config.get().getIastMaxConcurrentRequests(), DEFAULT_IAST_MAX_CONCURRENT_REQUESTS));
+                Config.get().getIastConfig().maxConcurrentRequests(),
+                DEFAULT_IAST_MAX_CONCURRENT_REQUESTS));
 
     @Nullable
     @Override

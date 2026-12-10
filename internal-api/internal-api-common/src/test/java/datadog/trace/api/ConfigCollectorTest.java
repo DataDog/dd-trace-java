@@ -4,7 +4,6 @@ import static datadog.config.ConfigOrigin.DEFAULT;
 import static datadog.config.ConfigOrigin.ENV;
 import static datadog.config.ConfigOrigin.JVM_PROP;
 import static datadog.config.ConfigOrigin.REMOTE;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_WEAK_HASH_ALGORITHMS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_HEARTBEAT_INTERVAL;
 import static datadog.trace.api.ConfigSetting.ABSENT_SEQ_ID;
 import static datadog.trace.api.ConfigSetting.DEFAULT_SEQ_ID;
@@ -64,16 +63,15 @@ class ConfigCollectorTest {
 
   @TableTest({
     "scenario                                        | configKey                                                  | configValue                                   ",
-    "ConfigProvider.getEnum                          | IastConfig.IAST_TELEMETRY_VERBOSITY                        | DEBUG                                         ",
+    "ConfigProvider.getEnum                          | OtlpConfig.OTLP_TRACES_COMPRESSION                         | GZIP                                          ",
     "ConfigProvider.getString                        | TracerConfig.TRACE_SPAN_ATTRIBUTE_SCHEMA                   | v1                                            ",
-    "ConfigProvider.getStringNotEmpty                | IastConfig.IAST_ENABLED                                    | inactive                                      ",
     "ConfigProvider.getBoolean                       | TraceInstrumentationConfig.TRACE_RESOURCE_RENAMING_ENABLED | true                                          ",
     "ConfigProvider.getInteger                       | GeneralConfig.HEALTH_METRICS_STATSD_PORT                   | 60                                            ",
     "ConfigProvider.getLong                          | CiVisibilityConfig.CIVISIBILITY_GIT_COMMAND_TIMEOUT_MILLIS | 450273                                        ",
     "ConfigProvider.getFloat                         | GeneralConfig.TELEMETRY_HEARTBEAT_INTERVAL                 | 1.5                                           ",
     "ConfigProvider.getDouble                        | TracerConfig.TRACE_SAMPLE_RATE                             | 2.2                                           ",
     "ConfigProvider.getList                          | TraceInstrumentationConfig.JMS_PROPAGATION_DISABLED_TOPICS | 'someTopic,otherTopic'                        ",
-    "ConfigProvider.getSet                           | IastConfig.IAST_WEAK_HASH_ALGORITHMS                       | 'SHA1,SHA-1'                                  ",
+    "ConfigProvider.getSet                           | TracerConfig.TRACE_CLOUD_PAYLOAD_TAGGING_SERVICES          | 'ApiGateway,Lambda'                           ",
     "ConfigProvider.getSpacedList                    | TracerConfig.PROXY_NO_PROXY                                | 'a b c'                                       ",
     "ConfigProvider.getMergedMap                     | TracerConfig.TRACE_PEER_SERVICE_MAPPING                    | 'service1:best_service,userService:my_service'",
     "ConfigProvider.getOrderedMap                    | TracerConfig.TRACE_HTTP_SERVER_PATH_RESOURCE_NAME_MAPPING  | '/asdf/*:/test'                               ",
@@ -139,7 +137,10 @@ class ConfigCollectorTest {
             TELEMETRY_HEARTBEAT_INTERVAL,
             Float.valueOf(DEFAULT_TELEMETRY_HEARTBEAT_INTERVAL).toString()),
         arguments(CIVISIBILITY_GRADLE_SOURCE_SETS, "main,test"),
-        arguments(IAST_WEAK_HASH_ALGORITHMS, String.join(",", DEFAULT_IAST_WEAK_HASH_ALGORITHMS)),
+        arguments(
+            IAST_WEAK_HASH_ALGORITHMS,
+            String.join(
+                ",", new HashSet<>(asList("SHA1", "SHA-1", "MD2", "MD5", "RIPEMD128", "MD4")))),
         arguments(TRACE_HTTP_CLIENT_ERROR_STATUSES, "400-500"));
   }
 

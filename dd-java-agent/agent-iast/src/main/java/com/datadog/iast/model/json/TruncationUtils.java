@@ -7,7 +7,8 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 public final class TruncationUtils {
-  private static final int VALUE_MAX_LENGTH = Config.get().getIastTruncationMaxValueLength();
+  private static final int VALUE_MAX_LENGTH =
+      Config.get().getIastConfig().truncationMaxValueLength();
   private static final String TRUNCATED = "truncated";
   private static final String RIGHT = "right";
 

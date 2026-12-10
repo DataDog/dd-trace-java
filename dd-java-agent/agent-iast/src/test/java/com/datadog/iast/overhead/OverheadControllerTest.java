@@ -14,9 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import com.datadog.iast.IastRequestContext;
@@ -77,9 +75,9 @@ class OverheadControllerTest extends DDJavaSpecification {
       int requests,
       int expectedSampledRequests) {
     // given: Set the request sampling percentage
-    Config config = spy(Config.get());
-    doReturn(samplingPct).when(config).getIastRequestSampling();
-    OverheadController overheadController = OverheadController.build(config, taskScheduler());
+    int maxRequests = Config.get().getIastConfig().maxConcurrentRequests();
+    OverheadController overheadController =
+        OverheadController.build(samplingPct, maxRequests, false, taskScheduler());
 
     // when:
     int sampledRequests = 0;
@@ -97,10 +95,9 @@ class OverheadControllerTest extends DDJavaSpecification {
   @Test
   void noMoreThanTwoRequestCanBeAcquiredConcurrently() {
     // given: Set sampling to 100%
-    Config config = spy(Config.get());
-    doReturn(100f).when(config).getIastRequestSampling();
-    int maxRequests = config.getIastMaxConcurrentRequests();
-    OverheadController overheadController = OverheadController.build(config, taskScheduler());
+    int maxRequests = Config.get().getIastConfig().maxConcurrentRequests();
+    OverheadController overheadController =
+        OverheadController.build(100, maxRequests, false, taskScheduler());
 
     // when: Acquire max concurrent requests
     assertTrue(maxRequests > 0);
@@ -119,10 +116,8 @@ class OverheadControllerTest extends DDJavaSpecification {
   @Test
   void unlimitedConcurrentRequests() {
     // given: Set sampling to 100%
-    Config config = spy(Config.get());
-    doReturn(100f).when(config).getIastRequestSampling();
-    doReturn(UNLIMITED).when(config).getIastMaxConcurrentRequests();
-    OverheadController overheadController = OverheadController.build(config, taskScheduler());
+    OverheadController overheadController =
+        OverheadController.build(100, UNLIMITED, false, taskScheduler());
 
     // when: Acquire max concurrent requests
     int acquired = acquireRequests(overheadController, 1_000_000);
@@ -237,7 +232,7 @@ class OverheadControllerTest extends DDJavaSpecification {
     ExecutorService executorService = Executors.newFixedThreadPool(threadCount);
     try {
       CountDownLatch startLatch = new CountDownLatch(threadCount);
-      Semaphore semaphore = new Semaphore(Config.get().getIastMaxConcurrentRequests());
+      Semaphore semaphore = new Semaphore(Config.get().getIastConfig().maxConcurrentRequests());
 
       // when:
       List<Future<boolean[]>> futures = new ArrayList<>();
@@ -276,7 +271,7 @@ class OverheadControllerTest extends DDJavaSpecification {
       assertTrue(anyNotRan);
       // In the final state, there is no consumed available request.
       assertEquals(
-          Config.get().getIastMaxConcurrentRequests(),
+          Config.get().getIastConfig().maxConcurrentRequests(),
           overheadController.availableRequests.available());
     } finally {
       // cleanup:
@@ -288,7 +283,7 @@ class OverheadControllerTest extends DDJavaSpecification {
   @WithConfig(key = IAST_REQUEST_SAMPLING, value = "100")
   void acquireRequestNeverExceedsMaxConcurrentRequestsEvenAfterReset() {
     // setup:
-    int maxConcurrentRequests = Config.get().getIastMaxConcurrentRequests();
+    int maxConcurrentRequests = Config.get().getIastConfig().maxConcurrentRequests();
     int releaseCount = maxConcurrentRequests - 1;
     OverheadController overheadController = OverheadController.build(Config.get(), taskScheduler());
 
@@ -357,7 +352,8 @@ class OverheadControllerTest extends DDJavaSpecification {
   @Test
   void maybeSkipVulnerabilityReturnsTrueWhenGlobalCountIsHigher() {
     // given:
-    OverheadContext ctx = new OverheadContext(Config.get().getIastVulnerabilitiesPerRequest());
+    OverheadContext ctx =
+        new OverheadContext(Config.get().getIastConfig().vulnerabilitiesPerRequest());
     OverheadControllerImpl controller = new OverheadControllerImpl(100f, 10, true, null);
     // Simulate that in a previous request, GLOBAL has counted 3 SQL_INJECTION for "GET /bar"
     AtomicIntegerArray array = newCounters();
@@ -466,7 +462,7 @@ class OverheadControllerTest extends DDJavaSpecification {
         throws ArgumentConversionException {
       String value = source.toString();
       return "DEFAULT".equals(value)
-          ? Config.get().getIastRequestSampling()
+          ? Config.get().getIastConfig().requestSampling()
           : Float.parseFloat(value);
     }
   }
@@ -515,7 +511,7 @@ class OverheadControllerTest extends DDJavaSpecification {
   private static AgentSpan spanWithOverheadContext() {
     IastRequestContext iastRequestContext = mock(IastRequestContext.class);
     when(iastRequestContext.getOverheadContext())
-        .thenReturn(new OverheadContext(Config.get().getIastVulnerabilitiesPerRequest()));
+        .thenReturn(new OverheadContext(Config.get().getIastConfig().vulnerabilitiesPerRequest()));
     AgentSpan span = spanWithIastRequestContext(iastRequestContext);
     // Spock stubs answered with a dummy root span without tags
     AgentSpan rootSpan = mock(AgentSpan.class);

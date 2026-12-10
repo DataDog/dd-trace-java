@@ -102,20 +102,20 @@ public class IastSystem {
       LOGGER.debug("IAST is disabled: iast={}, appSec={}", iast, appSec);
       return;
     }
-    DEBUG = config.isIastDebugEnabled();
+    DEBUG = config.getIastConfig().debugEnabled();
     VERBOSITY = config.getIastTelemetryVerbosity();
     LOGGER.debug("IAST is starting: debug={}, verbosity={}", DEBUG, VERBOSITY);
     if (VERBOSITY != Verbosity.OFF) {
       IastMetricCollector.register(new IastMetricCollector());
     }
     final Reporter reporter = new Reporter(config, AgentTaskScheduler.get());
-    final boolean globalContext = config.getIastContextMode() == GLOBAL;
+    final boolean globalContext = config.getIastConfig().contextMode() == GLOBAL;
     final IastContext.Provider contextProvider = contextProvider(iast, globalContext);
     if (overheadController == null) {
       overheadController =
           OverheadController.build(
-              globalContext ? UNLIMITED : config.getIastRequestSampling(),
-              config.getIastMaxConcurrentRequests(),
+              globalContext ? UNLIMITED : config.getIastConfig().requestSampling(),
+              config.getIastConfig().maxConcurrentRequests(),
               globalContext,
               AgentTaskScheduler.get());
     }
@@ -135,11 +135,13 @@ public class IastSystem {
   }
 
   private static void maybeApplySecurityControls(@Nullable Instrumentation instrumentation) {
-    if (Config.get().getIastSecurityControlsConfiguration() == null || instrumentation == null) {
+    if (Config.get().getIastConfig().securityControlsConfiguration() == null
+        || instrumentation == null) {
       return;
     }
     Map<String, List<SecurityControl>> securityControls =
-        SecurityControlFormatter.format(Config.get().getIastSecurityControlsConfiguration());
+        SecurityControlFormatter.format(
+            Config.get().getIastConfig().securityControlsConfiguration());
     if (securityControls == null) {
       LOGGER.warn("No security controls to apply");
       return;

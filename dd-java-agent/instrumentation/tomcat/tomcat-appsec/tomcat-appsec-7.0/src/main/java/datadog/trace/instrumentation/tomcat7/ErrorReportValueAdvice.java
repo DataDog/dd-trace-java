@@ -44,7 +44,7 @@ public class ErrorReportValueAdvice {
     // If IAST is opt-out or we don't need to suppress stacktrace leak
     final Config config = Config.get();
     if (config.getIastActivation() != ProductActivation.FULLY_ENABLED
-        || !config.isIastStacktraceLeakSuppress()) {
+        || !config.getIastConfig().stackTraceLeakSuppress()) {
       return;
     }
 

@@ -20,7 +20,7 @@ class EvidenceAdapterTest {
 
   @Test
   void repeatedSensitiveLiteralsRedactToTheSamePattern() throws Exception {
-    assumeTrue(Config.get().isIastRedactionEnabled(), "redaction must be enabled");
+    assumeTrue(Config.get().getIastConfig().redactionEnabled(), "redaction must be enabled");
 
     // The two 'abc' string literals are detected as sensitive ranges within the same tainted value.
     // Both must map to the first occurrence of "abc" in the source (index 8 -> "ijk"), so they
