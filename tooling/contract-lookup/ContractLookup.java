@@ -83,12 +83,24 @@ public final class ContractLookup {
   static final String SUPPRESS = "SuppressPerfContract";
 
   static final List<String> PACKAGES = List.of("datadog.contract", "datadog.trace.api.function");
+  // any module's main sources: the annotations live in components/annotations, and lived in
+  // internal-api before the toolbox split, so older revisions still work
   static final List<String> ANNOTATION_DIRS =
       PACKAGES.stream()
-          .map(p -> "internal-api/src/main/java/" + p.replace('.', '/') + "/")
+          .map(p -> ":(glob)**/src/main/java/" + p.replace('.', '/') + "/*.java")
           .toList();
-  // tooling/ is excluded so this tool's own test fixtures don't count as main code
-  static final List<String> MAIN = List.of("*.java", ":!*/test/*", ":!*/jmh/*", ":!tooling/*");
+  // test source sets only (src/test, src/latestDepTest, src/testFixtures, ...), not a production
+  // package that happens to be named test; tooling/ is excluded so this tool's own test fixtures
+  // don't count as main code
+  // (glob: unlike a plain pathspec's, * stays within one path segment)
+  static final List<String> MAIN =
+      List.of(
+          "*.java",
+          ":(exclude,glob)**/src/*[Tt]est/**",
+          ":(exclude,glob)**/src/*[Tt]est_*/**",
+          ":(exclude,glob)**/src/testFixtures/**",
+          ":(exclude,glob)**/src/jmh/**",
+          ":(exclude)tooling/*");
 
   private static final String ANNOTATION_NAMES = String.join("|", new TreeSet<>(ANNOTATIONS));
   private static final String PKG =
@@ -121,7 +133,9 @@ public final class ContractLookup {
     /** {@code git grep -l -E} over the snapshot: the paths with a line matching pattern. */
     List<String> grepFiles(String pattern, List<String> pathspecs) {
       List<String> cmd =
-          new ArrayList<>(List.of("git", "grep", "-I", "-z", "-l", "-E", "-e", pattern));
+          // --no-color: a user's color.grep=always would put escapes in the file names
+          new ArrayList<>(
+              List.of("git", "grep", "--no-color", "-I", "-z", "-l", "-E", "-e", pattern));
       if (rev != null) {
         cmd.add(rev);
       }
@@ -150,7 +164,12 @@ public final class ContractLookup {
         return result.code == 0 ? result.out : "";
       }
       try {
-        return new String(Files.readAllBytes(top.resolve(path)), StandardCharsets.UTF_8);
+        // a symlink must not lead the lookup to read files outside the checkout
+        Path file = top.resolve(path).toRealPath();
+        if (!file.startsWith(top.toRealPath())) {
+          return "";
+        }
+        return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
       } catch (IOException e) {
         return "";
       }
@@ -168,6 +187,8 @@ public final class ContractLookup {
                   "--no-ext-diff",
                   "--src-prefix=a/",
                   "--dst-prefix=b/",
+                  // a user's diff.interHunkContext would merge hunks and insert context lines
+                  "--inter-hunk-context=0",
                   namesOnly ? "--name-only" : "-U0",
                   base));
       if (rev != null) {
@@ -480,7 +501,10 @@ public final class ContractLookup {
 
   /**
    * The lines list 3 checks: every line of paths; or each added line of the diff, and every line of
-   * a file whose diff removes a contract annotation or a suppression.
+   * a file whose diff adds or removes a contract annotation or a suppression, or edits a contract
+   * named in a suppression's value. Adding an annotation above an unchanged declaration puts that
+   * declaration under a check, and removing one takes away an exemption, so the whole file is
+   * scanned in both cases.
    */
   static List<Line> linesToCheck(Source source, String base, List<String> paths) {
     List<Line> lines = new ArrayList<>();
@@ -493,9 +517,19 @@ public final class ContractLookup {
     Set<String> triggers = new TreeSet<>(ANNOTATIONS);
     triggers.add(SUPPRESS);
     triggers.addAll(findNamedSuppressions(source));
-    Pattern removal = Pattern.compile("@(?:[\\w.]+\\.)?(" + alternation(triggers) + ")\\b");
+    // a named suppression deleted along with its last use only exists in the base
+    triggers.addAll(findNamedSuppressions(new Source(source.top, base)));
+    // an annotation, or a contract named as a suppression's value (ForegroundSafe.class), which can
+    // sit on its own line inside a multi-line value array
+    Pattern trigger =
+        Pattern.compile(
+            "@(?:[\\w.]+\\.)?("
+                + alternation(triggers)
+                + ")\\b|\\b("
+                + alternation(triggers)
+                + ")\\.class\\b");
     Map<String, List<Line>> added = new LinkedHashMap<>();
-    Set<String> removedContract = new LinkedHashSet<>();
+    Set<String> rescanned = new LinkedHashSet<>();
     String path = null;
     int number = 0;
     for (String line : source.diff(base, false).split("\n", -1)) {
@@ -511,14 +545,22 @@ public final class ContractLookup {
         number = Integer.parseInt(range[0]);
       } else if (line.startsWith("+") && path != null) {
         added.get(path).add(new Line(path, number, line.substring(1)));
+        if (trigger.matcher(line).find()) {
+          rescanned.add(path);
+        }
         number++;
-      } else if (line.startsWith("-") && path != null && removal.matcher(line).find()) {
-        removedContract.add(path);
+      } else if (line.startsWith("-") && path != null) {
+        if (trigger.matcher(line).find()) {
+          rescanned.add(path);
+        }
+      } else if (line.startsWith(" ")) {
+        // a context line, in case Git merged hunks despite --inter-hunk-context=0
+        number++;
       }
     }
     for (Map.Entry<String, List<Line>> entry : added.entrySet()) {
       lines.addAll(
-          removedContract.contains(entry.getKey())
+          rescanned.contains(entry.getKey())
               ? allLines(source, entry.getKey())
               : entry.getValue());
     }
@@ -681,11 +723,20 @@ public final class ContractLookup {
       List<String> paths = new ArrayList<>();
       for (String raw : rawPaths) {
         Path file = cwd.resolve(raw).normalize();
-        // with --rev the file is read from the commit, so it need not exist on disk
-        if (rev == null && !Files.isRegularFile(file)) {
-          throw new LookupException("No such file: " + raw);
+        if (!file.startsWith(root)) {
+          throw new LookupException("Not in the repository: " + raw);
         }
-        paths.add(root.relativize(file).toString());
+        String path = root.relativize(file).toString();
+        if (rev == null) {
+          if (!Files.isRegularFile(file) || !file.toRealPath().startsWith(root)) {
+            throw new LookupException("No such file in the repository: " + raw);
+          }
+        } else if (run(root, List.of("git", "cat-file", "-e", rev + ":" + path)).code() != 0) {
+          // with --rev the file is read from the commit, so it need not exist on disk, but it must
+          // exist there: a missing one would read as empty and look like a file with no hits
+          throw new LookupException("No such file in " + rev + ": " + raw);
+        }
+        paths.add(path);
       }
       if (paths.isEmpty() && base == null) {
         base = defaultBase(root, rev);

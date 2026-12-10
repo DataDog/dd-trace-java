@@ -100,11 +100,21 @@ independent review, except to find performance claims.
 ### Step 1b — Find code that uses the performance contracts
 
 The contract checks (#8–#10) fire on code that never names the annotation, so don't rely on
-spotting it while reading. Run the lookup, passing the merge base from Step 1:
+spotting it while reading. Run the lookup, passing the merge base from Step 1. Take the lookup
+itself from upstream `master`, not from the checkout under review: the branch may change it, and
+running a branch's script runs its code. Stay in the reviewed checkout so the lookup scans it:
 
 ```bash
-tooling/contract-lookup/contract-lookup --diff-base <merge base>
+LOOKUP=$(mktemp -d)
+for f in contract-lookup ContractLookup.java; do
+  git show "${UPSTREAM}/master:tooling/contract-lookup/$f" > "$LOOKUP/$f" || break
+done
+chmod +x "$LOOKUP/contract-lookup"
+"$LOOKUP/contract-lookup" --diff-base "$MERGE_BASE"
 ```
+
+If upstream `master` doesn't have the lookup yet, don't fall back to the branch's copy; say in
+**Scope reviewed** that the contract checks ran without it.
 
 The script runs the lookup as a Java source launcher, with no build step, and finds a JDK 17 or
 later itself even when an older `java` is first on the path.

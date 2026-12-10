@@ -23,9 +23,10 @@ for var in JAVA_25_HOME JAVA_21_HOME JAVA_17_HOME JAVA_HOME; do
     candidates+=("${!var}/bin/java")
   fi
 done
-if command -v java >/dev/null 2>&1; then
-  candidates+=("$(command -v java)")
-fi
+# every java on the PATH, not just the first: an old JDK first shouldn't hide a newer one later
+while IFS= read -r java; do
+  candidates+=("$java")
+done < <(type -ap java || true)
 if [[ -x /usr/libexec/java_home ]]; then
   home=$(/usr/libexec/java_home -v "$min+" 2>/dev/null) && candidates+=("$home/bin/java")
 fi

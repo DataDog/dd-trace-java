@@ -358,6 +358,84 @@ public final class ContractLookupTest {
         hits());
   }
 
+  // --- review regressions (#13382, second round) ---
+
+  /** A user's color.grep=always doesn't put escapes in the file names the lookup reads. */
+  void testAColorGrepConfigDoesNotHideAnnotations() throws IOException {
+    git("config", "color.grep", "always");
+    git("config", "color.ui", "always");
+    addToHolder("private final Names names = null;");
+    assertEquals(
+        List.of(LIB + "/Holder.java:3: [Names]   private final Names names = null;"), hits());
+  }
+
+  /** Git merging nearby hunks (diff.interHunkContext) doesn't shift the reported line numbers. */
+  void testMergedHunksKeepLineNumbers() throws IOException {
+    addToHolder("int a;", "int b;", "int c;");
+    commit();
+    base = head();
+    git("config", "diff.interHunkContext", "5");
+    addToHolder(
+        "private final Names first = null;",
+        "int a;",
+        "int b;",
+        "int c;",
+        "private final Names second = null;");
+    assertEquals(
+        List.of(
+            LIB + "/Holder.java:3: [Names]   private final Names first = null;",
+            LIB + "/Holder.java:7: [Names]   private final Names second = null;"),
+        hits());
+  }
+
+  /** Adding an annotation on its own line puts the unchanged declaration below it under a check. */
+  void testAddingAContractAnnotationScansTheWholeFile() throws IOException {
+    write(
+        LIB + "/Registry.java",
+        "package lib;\n"
+            + "import datadog.contract.StaticLifetime;\n"
+            + "class Registry {\n"
+            + "  private final Names names = new Names();\n"
+            + "}\n");
+    commit();
+    base = head();
+    write(
+        LIB + "/Registry.java",
+        "package lib;\n"
+            + "import datadog.contract.StaticLifetime;\n"
+            + "class Registry {\n"
+            + "  @StaticLifetime\n"
+            + "  private final Names names = new Names();\n"
+            + "}\n");
+    assertEquals(
+        List.of(LIB + "/Registry.java:5: [Names]   private final Names names = new Names();"),
+        hits());
+  }
+
+  /** The annotations live in components/annotations now; their implied types are still found. */
+  void testAnnotationsInTheAnnotationsModuleAreFound() throws IOException {
+    String moved = "components/annotations/src/main/java/datadog/contract";
+    Files.createDirectories(repo.resolve(moved));
+    for (String name : List.of("ImpliedFor", "StaticLifetime", "Singleton", "SuppressPerfContract")) {
+      git("mv", CONTRACT + "/" + name + ".java", moved + "/" + name + ".java");
+    }
+    commit();
+    base = head();
+    addToHolder("private final Names names = null;");
+    assertEquals(
+        List.of(LIB + "/Holder.java:3: [Names]   private final Names names = null;"), hits());
+  }
+
+  /** A production package named test is main code, unlike a test source set. */
+  void testAProductionPackageNamedTestIsScanned() throws IOException {
+    write(
+        "lib/src/main/java/lib/test/Probe.java",
+        "package lib.test;\nclass Probe {\n  lib.Names names;\n}\n");
+    git("add", "lib/src/main/java/lib/test/Probe.java"); // a new file reaches the diff once added
+    assertEquals(
+        List.of("lib/src/main/java/lib/test/Probe.java:3: [Names]   lib.Names names;"), hits());
+  }
+
   // --- a minimal runner ---
 
   static void assertEquals(Object expected, Object actual) {
