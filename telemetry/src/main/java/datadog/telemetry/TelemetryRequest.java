@@ -258,7 +258,7 @@ public class TelemetryRequest {
       log.debug("Writing endpoints");
       requestBody.beginEndpoints();
       boolean first = false;
-      int remaining = Config.get().getApiSecurityEndpointCollectionMessageLimit();
+      int remaining = Config.get().getApiSecurityConfig().endpointCollectionMessageLimit();
       while (eventSource.hasEndpoint() && remaining > 0) {
         final Endpoint event = eventSource.nextEndpoint();
         remaining--;

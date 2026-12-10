@@ -81,7 +81,7 @@ public class TelemetrySystem {
       }
     }
     if (null != dependencyService) {
-      if (Config.get().isAppSecScaEnabled()) {
+      if (Config.get().getScaConfig().enabled()) {
         // ScaReachabilityPeriodicAction takes over all dep reporting when SCA is enabled:
         // it merges DependencyService drains with CVE registry state into one entry per dep.
         // DependencyPeriodicAction is skipped to avoid duplicate app-dependencies-loaded entries.

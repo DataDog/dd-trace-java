@@ -35,7 +35,14 @@ final class LambdaEventParser {
   private static final JsonAdapter<Map> MAP_ADAPTER = MOSHI.adapter(Map.class);
   private static final JsonAdapter<Object> OBJECT_ADAPTER = MOSHI.adapter(Object.class);
 
-  static final int MAX_EVENT_SIZE = Config.get().getAppSecBodyParsingSizeLimit();
+  /**
+   * Returns the largest size of an event that AppSec parses.
+   *
+   * @return the size, in bytes
+   */
+  static int maxEventSize() {
+    return Config.get().getAppSecConfig().bodyParsingSizeLimit();
+  }
 
   private LambdaEventParser() {}
 
@@ -51,11 +58,12 @@ final class LambdaEventParser {
     try {
       int availableBytes = inputStream.available();
 
-      if (availableBytes <= 0 || availableBytes > MAX_EVENT_SIZE) {
+      int maxEventSize = maxEventSize();
+      if (availableBytes <= 0 || availableBytes > maxEventSize) {
         log.debug(
             "Event size {} exceeds limit {} or is invalid, skipping AppSec processing",
             availableBytes,
-            MAX_EVENT_SIZE);
+            maxEventSize);
         return LambdaRequestData.EMPTY;
       }
 

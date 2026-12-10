@@ -46,8 +46,8 @@ class RoutingContextFilenamesAdvice {
       return;
     }
 
-    int maxFiles = Config.get().getAppSecMaxFileContentCount();
-    int maxBytes = Config.get().getAppSecMaxFileContentBytes();
+    int maxFiles = Config.get().getAppSecConfig().maxFileContentCount();
+    int maxBytes = Config.get().getAppSecConfig().maxFileContentBytes();
     List<String> filenames = null;
     List<String> filesContent = null;
 

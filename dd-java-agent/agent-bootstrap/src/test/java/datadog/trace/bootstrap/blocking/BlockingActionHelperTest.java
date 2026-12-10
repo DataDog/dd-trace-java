@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.trace.api.Config;
+import datadog.trace.api.appsec.AppSecConfig;
 import datadog.trace.bootstrap.blocking.BlockingActionHelper.TemplateType;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.io.File;
@@ -109,11 +110,13 @@ class BlockingActionHelperTest extends DDJavaSpecification {
   void getTemplateReturningCustomTemplate(
       TemplateType templateType, String fileName, String templateContent) throws IOException {
     Config config = mock(Config.class);
+    AppSecConfig appSec = mock(AppSecConfig.class);
+    when(config.getAppSecConfig()).thenReturn(appSec);
     File tempFile = new File(tempDir, fileName);
     writeFile(tempFile, templateContent.getBytes(UTF_8));
-    when(config.getAppSecHttpBlockedTemplateHtml())
+    when(appSec.httpBlockedTemplateHtml())
         .thenReturn(templateType == HTML ? tempFile.toString() : null);
-    when(config.getAppSecHttpBlockedTemplateJson())
+    when(appSec.httpBlockedTemplateJson())
         .thenReturn(templateType == JSON ? tempFile.toString() : null);
 
     try {
@@ -121,8 +124,8 @@ class BlockingActionHelperTest extends DDJavaSpecification {
       reset(config);
 
       // then
-      verify(config, times(1)).getAppSecHttpBlockedTemplateHtml();
-      verify(config, times(1)).getAppSecHttpBlockedTemplateJson();
+      verify(appSec, times(1)).httpBlockedTemplateHtml();
+      verify(appSec, times(1)).httpBlockedTemplateJson();
       assertTrue(templateAsString(templateType).contains(templateContent));
     } finally {
       // cleanup
@@ -145,6 +148,8 @@ class BlockingActionHelperTest extends DDJavaSpecification {
   void willUseDefaultTemplate(TemplateType templateType, boolean tooBigFile, String expectedContent)
       throws IOException {
     Config config = mock(Config.class);
+    AppSecConfig appSec = mock(AppSecConfig.class);
+    when(config.getAppSecConfig()).thenReturn(appSec);
     String htmlConfigValue = "/bad/file.html";
     String jsonConfigValue = "/bad/file.json";
     if (tooBigFile) {
@@ -155,16 +160,16 @@ class BlockingActionHelperTest extends DDJavaSpecification {
       htmlConfigValue = template.toString();
       jsonConfigValue = template.toString();
     }
-    when(config.getAppSecHttpBlockedTemplateHtml()).thenReturn(htmlConfigValue);
-    when(config.getAppSecHttpBlockedTemplateJson()).thenReturn(jsonConfigValue);
+    when(appSec.httpBlockedTemplateHtml()).thenReturn(htmlConfigValue);
+    when(appSec.httpBlockedTemplateJson()).thenReturn(jsonConfigValue);
 
     try {
       // when
       reset(config);
 
       // then
-      verify(config, times(1)).getAppSecHttpBlockedTemplateHtml();
-      verify(config, times(1)).getAppSecHttpBlockedTemplateJson();
+      verify(appSec, times(1)).httpBlockedTemplateHtml();
+      verify(appSec, times(1)).httpBlockedTemplateJson();
       assertTrue(templateAsString(templateType).contains(expectedContent));
     } finally {
       // cleanup
@@ -227,12 +232,14 @@ class BlockingActionHelperTest extends DDJavaSpecification {
       TemplateType templateType, String fileName, String templateContent, String expectedContent)
       throws IOException {
     Config config = mock(Config.class);
+    AppSecConfig appSec = mock(AppSecConfig.class);
+    when(config.getAppSecConfig()).thenReturn(appSec);
     File tempFile = new File(tempDir, fileName);
     writeFile(tempFile, templateContent.getBytes(UTF_8));
     String securityResponseId = "test-block-id-123";
-    when(config.getAppSecHttpBlockedTemplateHtml())
+    when(appSec.httpBlockedTemplateHtml())
         .thenReturn(templateType == HTML ? tempFile.toString() : null);
-    when(config.getAppSecHttpBlockedTemplateJson())
+    when(appSec.httpBlockedTemplateJson())
         .thenReturn(templateType == JSON ? tempFile.toString() : null);
 
     try {
@@ -241,8 +248,8 @@ class BlockingActionHelperTest extends DDJavaSpecification {
       String templateStr = templateAsString(templateType, securityResponseId);
 
       // then
-      verify(config, times(1)).getAppSecHttpBlockedTemplateHtml();
-      verify(config, times(1)).getAppSecHttpBlockedTemplateJson();
+      verify(appSec, times(1)).httpBlockedTemplateHtml();
+      verify(appSec, times(1)).httpBlockedTemplateJson();
       assertTrue(templateStr.contains(expectedContent.replace("[id]", securityResponseId)));
       assertFalse(templateStr.contains(SECURITY_RESPONSE_ID_PLACEHOLDER));
     } finally {

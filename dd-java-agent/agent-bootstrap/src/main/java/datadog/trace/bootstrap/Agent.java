@@ -7,6 +7,7 @@ import static datadog.environment.JavaVirtualMachine.isOracleJDK8;
 import static datadog.trace.api.Config.isExplicitlyDisabled;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_STARTUP_LOGS_ENABLED;
 import static datadog.trace.api.aiguard.AIGuardConfig.AI_GUARD_CONFIG_DESC;
+import static datadog.trace.api.appsec.AppSecConfig.APP_SEC_CONFIG_DESC;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_COMMAND_PATTERN;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING_CONFIG_DESC;
@@ -131,7 +132,6 @@ public class Agent {
     TRACING(TraceInstrumentationConfig.TRACE_ENABLED, true),
     JMXFETCH(JmxFetchConfig.JMX_FETCH_ENABLED, true),
     STARTUP_LOGS(GeneralConfig.STARTUP_LOGS_ENABLED, DEFAULT_STARTUP_LOGS_ENABLED),
-    APPSEC(AppSecConfig.APPSEC_ENABLED, false),
     IAST(IastConfig.IAST_ENABLED, false),
     // Off by default in AWS Lambda: the Datadog Lambda extension serves no Remote Configuration
     REMOTE_CONFIG(RemoteConfigConfig.REMOTE_CONFIGURATION_ENABLED, !isAwsLambdaRuntime()),
@@ -281,13 +281,13 @@ public class Agent {
           "OS and architecture ({}/{}) not supported by AppSec, dd.appsec.enabled will default to false",
           SystemProperties.get("os.name"),
           SystemProperties.get("os.arch"));
-      setSystemPropertyDefault(AgentFeature.APPSEC.getSystemProp(), "false");
+      setSystemPropertyDefault(
+          propertyNameToSystemPropertyName(AppSecConfig.APPSEC_ENABLED), "false");
     }
 
     jmxFetchEnabled = isFeatureEnabled(AgentFeature.JMXFETCH);
     usmEnabled = isFeatureEnabled(AgentFeature.USM);
     iastEnabled = isFeatureEnabled(AgentFeature.IAST);
-    iastFullyDisabled = isIastFullyDisabled(isFeatureEnabled(AgentFeature.APPSEC));
     remoteConfigEnabled = isRemoteConfigEnabled();
     cwsEnabled = isFeatureEnabled(AgentFeature.CWS);
     telemetryEnabled = isFeatureEnabled(AgentFeature.TELEMETRY);
@@ -321,6 +321,9 @@ public class Agent {
     GlobalConfig.tryInstallDefault();
     crashTrackingEnabled = GlobalConfig.load(CRASH_TRACKING_CONFIG_DESC).enabled();
     profilingEnabled = GlobalConfig.load(PROFILING_CONFIG_DESC).enablement().isActive();
+    iastFullyDisabled =
+        isIastFullyDisabled(
+            GlobalConfig.load(APP_SEC_CONFIG_DESC).activation() == ProductActivation.FULLY_ENABLED);
 
     boolean retryProfilerStart = false;
     if (profilingEnabled) {
@@ -512,7 +515,8 @@ public class Agent {
       setSystemPropertyDefault(AgentFeature.JMXFETCH.getSystemProp(), "false");
       setSystemPropertyDefault(
           propertyNameToSystemPropertyName(ProfilingConfig.PROFILING_ENABLED), "false");
-      setSystemPropertyDefault(AgentFeature.APPSEC.getSystemProp(), "false");
+      setSystemPropertyDefault(
+          propertyNameToSystemPropertyName(AppSecConfig.APPSEC_ENABLED), "false");
       setSystemPropertyDefault(AgentFeature.IAST.getSystemProp(), "false");
       setSystemPropertyDefault(AgentFeature.REMOTE_CONFIG.getSystemProp(), "false");
       setSystemPropertyDefault(AgentFeature.CWS.getSystemProp(), "false");
@@ -1237,7 +1241,7 @@ public class Agent {
   }
 
   private static void maybeStartScaReachability(Instrumentation instrumentation) {
-    if (!Config.get().isAppSecScaEnabled()) {
+    if (!Config.get().getScaConfig().enabled()) {
       return;
     }
     if (!telemetryEnabled || !Config.get().isTelemetryDependencyServiceEnabled()) {

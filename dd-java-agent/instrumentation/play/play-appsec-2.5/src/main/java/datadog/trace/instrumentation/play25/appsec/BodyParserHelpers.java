@@ -66,8 +66,9 @@ public class BodyParserHelpers {
   private static final Method FILE_PART_REF;
   private static final Method TEMP_FILE_FILE;
 
-  public static final int MAX_CONTENT_BYTES = Config.get().getAppSecMaxFileContentBytes();
-  public static final int MAX_FILES_TO_INSPECT = Config.get().getAppSecMaxFileContentCount();
+  public static final int MAX_CONTENT_BYTES = Config.get().getAppSecConfig().maxFileContentBytes();
+  public static final int MAX_FILES_TO_INSPECT =
+      Config.get().getAppSecConfig().maxFileContentCount();
 
   static {
     Method m = null;

@@ -1,8 +1,5 @@
 package datadog.trace.api;
 
-import static datadog.trace.api.ConfigDefaults.DEFAULT_API_SECURITY_ENDPOINT_COLLECTION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_RASP_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_APP_LOGS_COLLECTION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_ENABLED;
@@ -24,9 +21,8 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_WEBSOCKET_MESSAGES_ENABLE
 import static datadog.trace.api.FeatureFlaggingSource.INVALID;
 import static datadog.trace.api.FeatureFlaggingSource.REMOTE_CONFIG;
 import static datadog.trace.api.FeatureFlaggingSource.UNSET;
-import static datadog.trace.api.config.AppSecConfig.API_SECURITY_ENDPOINT_COLLECTION_ENABLED;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_ENABLED;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_RASP_ENABLED;
+import static datadog.trace.api.appsec.ApiSecurityConfig.API_SECURITY_CONFIG_DESC;
+import static datadog.trace.api.appsec.AppSecConfig.APP_SEC_CONFIG_DESC;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_ENABLED;
 import static datadog.trace.api.config.FeatureFlaggingConfig.EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED;
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_CONFIGURATION_SOURCE;
@@ -80,6 +76,7 @@ import static datadog.trace.util.CollectionUtils.tryMakeImmutableSet;
 import static java.util.Collections.singletonList;
 
 import datadog.config.ConfigGroupKey;
+import datadog.trace.api.appsec.AppSecConfig;
 import datadog.trace.api.debugger.CodeOriginConfig;
 import datadog.trace.api.featureflag.FeatureFlaggingConfig;
 import datadog.trace.api.instrumentation.InstrumentationConfig;
@@ -312,14 +309,13 @@ public class InstrumenterConfig {
     rumEnabled = configProvider.getBoolean(RUM_ENABLED, DEFAULT_RUM_ENABLED);
     dataJobsEnabled = configProvider.getBoolean(DATA_JOBS_ENABLED, DEFAULT_DATA_JOBS_ENABLED);
 
-    appSecRaspEnabled = configProvider.getBoolean(APPSEC_RASP_ENABLED, DEFAULT_APPSEC_RASP_ENABLED);
+    final AppSecConfig appSec = load(APP_SEC_CONFIG_DESC);
+    appSecRaspEnabled = appSec.raspEnabled();
 
     if (!Platform.isNativeImageBuilder()) {
       ciVisibilityEnabled =
           configProvider.getBoolean(CIVISIBILITY_ENABLED, DEFAULT_CIVISIBILITY_ENABLED);
-      appSecActivation =
-          ProductActivation.fromString(
-              configProvider.getStringNotEmpty(APPSEC_ENABLED, DEFAULT_APPSEC_ENABLED));
+      appSecActivation = appSec.activation();
       iastActivation =
           ProductActivation.fromString(
               configProvider.getStringNotEmpty(IAST_ENABLED, DEFAULT_IAST_ENABLED));
@@ -415,9 +411,7 @@ public class InstrumenterConfig {
         configProvider.getBoolean(AGENTLESS_LOG_SUBMISSION_ENABLED, false);
 
     apiSecurityEndpointCollectionEnabled =
-        configProvider.getBoolean(
-            API_SECURITY_ENDPOINT_COLLECTION_ENABLED,
-            DEFAULT_API_SECURITY_ENDPOINT_COLLECTION_ENABLED);
+        load(API_SECURITY_CONFIG_DESC).endpointCollectionEnabled();
 
     appLogsCollectionEnabled =
         configProvider.getBoolean(APP_LOGS_COLLECTION_ENABLED, DEFAULT_APP_LOGS_COLLECTION_ENABLED);

@@ -97,7 +97,7 @@ class PlayAsyncServerRoutesScalaWithErrorHandlerTest extends AbstractPlayServer2
 
   /** Expected {@code _dd.appsec.normalized_route} for the route of the endpoint, or null. */
   private String normalizedRouteFor(HttpServerTest.ServerEndpoint endpoint) {
-    if (!Config.get().isApiSecurityEnabled()) {
+    if (!Config.get().getApiSecurityConfig().enabled()) {
       return null
     }
     switch (endpoint) {
@@ -188,7 +188,7 @@ class PlayAsyncServerRoutesScalaWithErrorHandlerTest extends AbstractPlayServer2
     TEST_WRITER.clear()
     def request = getRequest(path)
     def otelSemantics = Config.get().isTraceOtelSemanticsEnabled()
-    def expectedTag = Config.get().isApiSecurityEnabled() ? normalized : null
+    def expectedTag = Config.get().getApiSecurityConfig().enabled() ? normalized : null
 
     when:
     def response = client.newCall(request).execute()
@@ -251,7 +251,7 @@ class PlayAsyncServerRoutesApiSecurityDisabledForkedTest extends Instrumentation
   def "no normalized route for #path"() {
     setup:
     // the assertions below only prove something when the tag would otherwise be set
-    assert !Config.get().isApiSecurityEnabled()
+    assert !Config.get().getApiSecurityConfig().enabled()
     def request = new Request.Builder().url(server.address().resolve(path.substring(1)).toURL()).get().build()
 
     when:

@@ -11,7 +11,7 @@ public class ApiSecurityDownstreamSamplerImpl implements ApiSecurityDownstreamSa
   private final double threshold;
 
   public ApiSecurityDownstreamSamplerImpl() {
-    this(Config.get().getApiSecurityDownstreamRequestBodyAnalysisSampleRate());
+    this(Config.get().getApiSecurityConfig().downstreamRequestBodyAnalysisSampleRate());
   }
 
   public ApiSecurityDownstreamSamplerImpl(final double rate) {

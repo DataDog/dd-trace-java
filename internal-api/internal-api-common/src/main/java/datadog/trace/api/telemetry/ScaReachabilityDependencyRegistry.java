@@ -36,7 +36,7 @@ public final class ScaReachabilityDependencyRegistry {
   public static final ScaReachabilityDependencyRegistry INSTANCE =
       new ScaReachabilityDependencyRegistry();
 
-  private final int maxTrackedDependencies = Config.get().getAppSecScaMaxTrackedDependencies();
+  private final int maxTrackedDependencies = Config.get().getScaConfig().maxTrackedDependencies();
   private final AtomicBoolean capWarningLogged = new AtomicBoolean(false);
 
   /** Keyed by {@link #depKey(String, String)}. */

@@ -24,8 +24,10 @@ public final class GlassFishBlockingHelper {
 
   private static final Logger log = LoggerFactory.getLogger(GlassFishBlockingHelper.class);
 
-  public static final int MAX_FILE_CONTENT_COUNT = Config.get().getAppSecMaxFileContentCount();
-  public static final int MAX_FILE_CONTENT_BYTES = Config.get().getAppSecMaxFileContentBytes();
+  public static final int MAX_FILE_CONTENT_COUNT =
+      Config.get().getAppSecConfig().maxFileContentCount();
+  public static final int MAX_FILE_CONTENT_BYTES =
+      Config.get().getAppSecConfig().maxFileContentBytes();
 
   /**
    * Attempts to commit a blocking response via the registered {@link BlockResponseFunction} or via
