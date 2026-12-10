@@ -114,6 +114,12 @@ public final class NativeImageGeneratorRunnerInstrumentation
               // TODO(CFG-11) Derive these entries from the config groups, not two lines per group.
               + "datadog.trace.api.aiguard.AIGuardConfig:rerun,"
               + "datadog.trace.api.aiguard.AIGuardConfigDescriptor:rerun,"
+              + "datadog.trace.api.appsec.ApiSecurityConfig:rerun,"
+              + "datadog.trace.api.appsec.ApiSecurityConfigDescriptor:rerun,"
+              + "datadog.trace.api.appsec.AppSecConfig:rerun,"
+              + "datadog.trace.api.appsec.AppSecConfigDescriptor:rerun,"
+              + "datadog.trace.api.appsec.ScaConfig:rerun,"
+              + "datadog.trace.api.appsec.ScaConfigDescriptor:rerun,"
               + "datadog.trace.api.crashtracking.CrashTrackingConfig:rerun,"
               + "datadog.trace.api.crashtracking.CrashTrackingConfigDescriptor:rerun,"
               + "datadog.trace.api.ddagent.AgentConnectionConfig:rerun,"

@@ -47,7 +47,7 @@ public class ApiSecuritySamplerImpl implements ApiSecuritySampler {
   public ApiSecuritySamplerImpl() {
     this(
         MAX_SIZE,
-        (long) (Config.get().getApiSecuritySampleDelay() * 1_000),
+        (long) (Config.get().getApiSecurityConfig().sampleDelay() * 1_000),
         SystemTimeSource.INSTANCE);
   }
 

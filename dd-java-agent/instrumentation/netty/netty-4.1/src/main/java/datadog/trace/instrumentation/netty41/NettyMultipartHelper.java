@@ -19,8 +19,9 @@ import java.util.List;
 import java.util.Map;
 
 public final class NettyMultipartHelper {
-  public static final int MAX_CONTENT_BYTES = Config.get().getAppSecMaxFileContentBytes();
-  public static final int MAX_FILES_TO_INSPECT = Config.get().getAppSecMaxFileContentCount();
+  public static final int MAX_CONTENT_BYTES = Config.get().getAppSecConfig().maxFileContentBytes();
+  public static final int MAX_FILES_TO_INSPECT =
+      Config.get().getAppSecConfig().maxFileContentCount();
 
   /**
    * Iterates multipart body parts populating the provided output collections. Pass {@code null} for

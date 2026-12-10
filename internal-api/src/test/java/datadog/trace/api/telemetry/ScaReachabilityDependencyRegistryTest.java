@@ -207,7 +207,7 @@ class ScaReachabilityDependencyRegistryTest {
 
   @Test
   void registerCve_atCap_newKeysRejected() {
-    int cap = Config.get().getAppSecScaMaxTrackedDependencies();
+    int cap = Config.get().getScaConfig().maxTrackedDependencies();
 
     // Fill registry to cap
     for (int i = 0; i < cap; i++) {
@@ -226,7 +226,7 @@ class ScaReachabilityDependencyRegistryTest {
 
   @Test
   void registerCve_atCap_existingKeyStillUpdated() {
-    int cap = Config.get().getAppSecScaMaxTrackedDependencies();
+    int cap = Config.get().getScaConfig().maxTrackedDependencies();
 
     // Fill registry to cap
     for (int i = 0; i < cap; i++) {
@@ -246,7 +246,7 @@ class ScaReachabilityDependencyRegistryTest {
 
   @Test
   void recordHit_atCap_newKeysRejectedButExistingKeyStillUpdated() {
-    int cap = Config.get().getAppSecScaMaxTrackedDependencies();
+    int cap = Config.get().getScaConfig().maxTrackedDependencies();
 
     for (int i = 0; i < cap; i++) {
       ScaReachabilityDependencyRegistry.INSTANCE.registerCve("art" + i, "1.0", "GHSA-" + i);

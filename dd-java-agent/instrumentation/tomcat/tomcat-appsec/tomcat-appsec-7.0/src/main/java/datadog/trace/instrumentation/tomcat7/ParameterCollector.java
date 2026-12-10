@@ -59,8 +59,10 @@ public interface ParameterCollector {
   }
 
   class ParameterCollectorImpl implements ParameterCollector {
-    private static final int MAX_CONTENT_BYTES = Config.get().getAppSecMaxFileContentBytes();
-    private static final int MAX_FILES_TO_INSPECT = Config.get().getAppSecMaxFileContentCount();
+    private static final int MAX_CONTENT_BYTES =
+        Config.get().getAppSecConfig().maxFileContentBytes();
+    private static final int MAX_FILES_TO_INSPECT =
+        Config.get().getAppSecConfig().maxFileContentCount();
 
     private final boolean inspectContent;
     private Map<String, List<String>> map;

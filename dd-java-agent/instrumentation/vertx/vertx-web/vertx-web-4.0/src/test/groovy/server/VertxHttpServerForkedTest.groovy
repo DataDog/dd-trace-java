@@ -106,7 +106,7 @@ class VertxHttpServerForkedTest extends HttpServerTest<Vertx> {
   def 'test instrumentation gateway file upload content max files limit count'() {
     setup:
     assumeTrue(testBodyFilesContent())
-    def maxFilesToInspect = Config.get().getAppSecMaxFileContentCount()
+    def maxFilesToInspect = Config.get().getAppSecConfig().maxFileContentCount()
     def bodyBuilder = new MultipartBody.Builder().setType(MultipartBody.FORM)
     (1..maxFilesToInspect + 1).each { i ->
       bodyBuilder.addFormDataPart("file${i}", "file${i}.bin",

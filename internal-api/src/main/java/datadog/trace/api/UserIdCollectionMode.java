@@ -1,6 +1,7 @@
 package datadog.trace.api;
 
 import java.util.concurrent.atomic.AtomicReference;
+import javax.annotation.Nullable;
 
 public enum UserIdCollectionMode {
   IDENTIFICATION("identification", "ident"),
@@ -18,20 +19,40 @@ public enum UserIdCollectionMode {
   }
 
   public static UserIdCollectionMode fromString(String collectionMode, String trackingMode) {
-    return CURRENT_MODE.updateAndGet(current -> {
-      if (collectionMode == null && trackingMode != null) {
-        return fromTracking(trackingMode);
-      } else {
-        return fromMode(collectionMode);
-      }
-    });
+    return CURRENT_MODE.updateAndGet(current -> of(collectionMode, trackingMode));
+  }
+
+  /**
+   * Returns the mode that the settings select, without changing the current mode.
+   *
+   * @param collectionMode the configured collection mode, or {@code null} if unset
+   * @param trackingMode the configured deprecated tracking mode, or {@code null} if unset
+   * @return the collection mode if set, else the mode of the tracking mode if set, else {@link
+   *     #IDENTIFICATION}
+   */
+  public static UserIdCollectionMode of(
+      @Nullable String collectionMode, @Nullable String trackingMode) {
+    if (collectionMode == null && trackingMode != null) {
+      return fromTracking(trackingMode);
+    } else {
+      return fromMode(collectionMode);
+    }
+  }
+
+  /**
+   * Makes a mode the current one.
+   *
+   * @param mode the mode
+   */
+  static void setCurrent(UserIdCollectionMode mode) {
+    CURRENT_MODE.set(mode);
   }
 
   public static UserIdCollectionMode fromRemoteConfig(final String mode) {
     return CURRENT_MODE.updateAndGet(current -> {
       if (mode == null) {
         // use locally configured value
-        return Config.get().getAppSecUserIdCollectionMode();
+        return Config.get().getAppSecConfig().userIdCollectionMode();
       } else {
         return fromMode(mode);
       }

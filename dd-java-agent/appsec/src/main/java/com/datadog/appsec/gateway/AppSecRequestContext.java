@@ -336,7 +336,7 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
         return true;
       }
       if (sampledHttpClientRequests.size()
-          < Config.get().getApiSecurityMaxDownstreamRequestBodyAnalysis()) {
+          < Config.get().getApiSecurityConfig().maxDownstreamRequestBodyAnalysis()) {
         sampledHttpClientRequests.add(id);
         return true;
       }
@@ -845,7 +845,7 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
         }
       }
     }
-    if (stackTraceEvents.size() <= Config.get().getAppSecMaxStackTraces()) {
+    if (stackTraceEvents.size() <= Config.get().getAppSecConfig().maxStackTraces()) {
       this.stackTraceEvents.add(stackTraceEvent);
     }
   }

@@ -135,7 +135,7 @@ class LambdaAppSecHandlerTest extends DDCoreJavaSpecification {
 
   @Test
   void processRequestStartReturnsNullForOversizedEvent() {
-    int maxSize = Config.get().getAppSecBodyParsingSizeLimit();
+    int maxSize = Config.get().getAppSecConfig().bodyParsingSizeLimit();
     char[] chars = new char[maxSize + 1];
     java.util.Arrays.fill(chars, 'x');
     ByteArrayInputStream event = createInputStream(new String(chars));
@@ -1904,7 +1904,7 @@ class LambdaAppSecHandlerTest extends DDCoreJavaSpecification {
 
   @Test
   void processResponseDataDoesNothingForOversizedResponse() {
-    int maxSize = Config.get().getAppSecBodyParsingSizeLimit();
+    int maxSize = Config.get().getAppSecConfig().bodyParsingSizeLimit();
     char[] chars = new char[maxSize + 1];
     java.util.Arrays.fill(chars, 'x');
     ByteArrayOutputStream result = createOutputStream(new String(chars));

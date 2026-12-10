@@ -431,7 +431,7 @@ class AppSecRequestContextTest {
 
   @Test
   void testSamplingOfRequests() {
-    int maxRequests = Config.get().getApiSecurityMaxDownstreamRequestBodyAnalysis();
+    int maxRequests = Config.get().getApiSecurityConfig().maxDownstreamRequestBodyAnalysis();
     AppSecRequestContext context = new AppSecRequestContext();
     Random random = new Random();
     Map<Long, Boolean> sampledByRequestId = new HashMap<>();

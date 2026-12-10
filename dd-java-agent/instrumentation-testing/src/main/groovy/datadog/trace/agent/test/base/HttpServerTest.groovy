@@ -1807,7 +1807,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
   def 'test instrumentation gateway file upload content truncated at max size'() {
     setup:
     assumeTrue(testBodyFilesContent())
-    def maxContentBytes = Config.get().getAppSecMaxFileContentBytes()
+    def maxContentBytes = Config.get().getAppSecConfig().maxFileContentBytes()
     def body = new MultipartBody.Builder()
     .setType(MultipartBody.FORM)
     .addFormDataPart('file', 'large.bin',
@@ -1832,7 +1832,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
   def 'test instrumentation gateway file upload content max files limit'() {
     setup:
     assumeTrue(testBodyFilesContent() && testBodyFilesContentOrdering())
-    def maxFilesToInspect = Config.get().getAppSecMaxFileContentCount()
+    def maxFilesToInspect = Config.get().getAppSecConfig().maxFileContentCount()
     def bodyBuilder = new MultipartBody.Builder().setType(MultipartBody.FORM)
     (1..maxFilesToInspect + 1).each {
       i ->

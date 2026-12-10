@@ -435,7 +435,7 @@ class PartHelperTest {
 
   @Test
   void extractFormFieldsTruncatesFieldExceedingMaxContentBytes() throws IOException {
-    int maxBytes = Config.get().getAppSecMaxFileContentBytes();
+    int maxBytes = Config.get().getAppSecConfig().maxFileContentBytes();
     // ASCII value larger than the cap so byte length == char length and truncation is exact.
     char[] chars = new char[maxBytes * 2 + 123];
     fill(chars, 'a');
@@ -449,7 +449,7 @@ class PartHelperTest {
 
   @Test
   void extractFormFieldsCapsAtMaxFileContentCount() throws IOException {
-    int maxFields = Config.get().getAppSecMaxFileContentCount();
+    int maxFields = Config.get().getAppSecConfig().maxFileContentCount();
     int count = maxFields + 1;
     Part[] parts = new Part[count];
     for (int i = 0; i < count; i++) {

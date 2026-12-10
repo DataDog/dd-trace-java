@@ -24,7 +24,7 @@ public final class NormalizedRouteHelper {
 
   /** True when AppSec is active and API Security is enabled. */
   public static boolean isEnabled() {
-    return ActiveSubsystems.APPSEC_ACTIVE && Config.get().isApiSecurityEnabled();
+    return ActiveSubsystems.APPSEC_ACTIVE && Config.get().getApiSecurityConfig().enabled();
   }
 
   /**

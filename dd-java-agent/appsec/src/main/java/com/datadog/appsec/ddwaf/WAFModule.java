@@ -135,11 +135,11 @@ public class WAFModule implements AppSecModule {
             /* set effectively infinite budgets. Don't use Long.MAX_VALUE, because
              * traditionally ddwaf has had problems with too large budgets */
             ((long) Integer.MAX_VALUE) * 1000,
-            Config.get().getAppSecWafTimeout());
+            Config.get().getAppSecConfig().wafTimeout());
   }
 
   private final boolean wafMetricsEnabled =
-      Config.get().isAppSecWafMetrics(); // could be static if not for tests
+      Config.get().getAppSecConfig().wafMetrics(); // could be static if not for tests
 
   private final AtomicReference<CtxAndAddresses> ctxAndAddresses = new AtomicReference<>();
 
@@ -237,7 +237,7 @@ public class WAFModule implements AppSecModule {
       return null;
     }
     RateLimiter rateLimiter = null;
-    int appSecTraceRateLimit = Config.get().getAppSecTraceRateLimit();
+    int appSecTraceRateLimit = Config.get().getAppSecConfig().traceRateLimit();
     if (appSecTraceRateLimit > 0) {
       Counter counter = monitoring.newCounter("_dd.java.appsec.rate_limit.dropped_traces");
       rateLimiter =
@@ -417,7 +417,7 @@ public class WAFModule implements AppSecModule {
               flow.setAction(rba);
             }
           } else if ("generate_stack".equals(actionInfo.type)) {
-            if (Config.get().isAppSecStackTraceEnabled()) {
+            if (Config.get().getAppSecConfig().stackTraceEnabled()) {
               String stackId = (String) actionInfo.parameters.get("stack_id");
               StackTraceEvent stackTraceEvent = createExploitStackTraceEvent(stackId);
               reqCtx.reportStackTrace(stackTraceEvent);

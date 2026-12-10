@@ -24,8 +24,9 @@ import org.slf4j.LoggerFactory;
 
 public class MultipartHelper {
 
-  public static final int MAX_CONTENT_BYTES = Config.get().getAppSecMaxFileContentBytes();
-  public static final int MAX_FILES_TO_INSPECT = Config.get().getAppSecMaxFileContentCount();
+  public static final int MAX_CONTENT_BYTES = Config.get().getAppSecConfig().maxFileContentBytes();
+  public static final int MAX_FILES_TO_INSPECT =
+      Config.get().getAppSecConfig().maxFileContentCount();
 
   private static final Logger log = LoggerFactory.getLogger(MultipartHelper.class);
 

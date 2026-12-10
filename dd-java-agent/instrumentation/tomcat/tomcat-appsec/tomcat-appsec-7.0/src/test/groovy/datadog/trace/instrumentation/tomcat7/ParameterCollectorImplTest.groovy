@@ -63,7 +63,7 @@ class ParameterCollectorImplTest extends Specification {
 
   void 'addPart truncates content at MAX_CONTENT_BYTES'() {
     given:
-    def maxBytes = Config.get().getAppSecMaxFileContentBytes()
+    def maxBytes = Config.get().getAppSecConfig().maxFileContentBytes()
     def collector = new ParameterCollector.ParameterCollectorImpl(true)
     def longContent = 'X' * (maxBytes + 500)
 
@@ -76,7 +76,7 @@ class ParameterCollectorImplTest extends Specification {
 
   void 'addPart reads exactly MAX_CONTENT_BYTES when content is exactly that size'() {
     given:
-    def maxBytes = Config.get().getAppSecMaxFileContentBytes()
+    def maxBytes = Config.get().getAppSecConfig().maxFileContentBytes()
     def collector = new ParameterCollector.ParameterCollectorImpl(true)
     def content = 'Y' * maxBytes
 
@@ -89,7 +89,7 @@ class ParameterCollectorImplTest extends Specification {
 
   void 'addPart stops collecting content after MAX_FILES_TO_INSPECT files but still collects filenames'() {
     given:
-    def maxFiles = Config.get().getAppSecMaxFileContentCount()
+    def maxFiles = Config.get().getAppSecConfig().maxFileContentCount()
     def collector = new ParameterCollector.ParameterCollectorImpl(true)
 
     when:

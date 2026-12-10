@@ -47,8 +47,8 @@ import scala.concurrent.Future;
 public class UnmarshallerHelpers {
 
   public static final int MAX_CONVERSION_DEPTH = 10;
-  static final int MAX_CONTENT_BYTES = Config.get().getAppSecMaxFileContentBytes();
-  static final int MAX_FILES_TO_INSPECT = Config.get().getAppSecMaxFileContentCount();
+  static final int MAX_CONTENT_BYTES = Config.get().getAppSecConfig().maxFileContentBytes();
+  static final int MAX_FILES_TO_INSPECT = Config.get().getAppSecConfig().maxFileContentCount();
   private static final Logger log = LoggerFactory.getLogger(UnmarshallerHelpers.class);
 
   private static final MediaType APPLICATION_X_WWW_FORM_URLENCODED;

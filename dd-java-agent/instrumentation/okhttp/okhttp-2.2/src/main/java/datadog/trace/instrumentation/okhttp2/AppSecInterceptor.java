@@ -43,7 +43,8 @@ import org.slf4j.LoggerFactory;
 
 public class AppSecInterceptor implements Interceptor {
 
-  private static final int BODY_PARSING_SIZE_LIMIT = Config.get().getAppSecBodyParsingSizeLimit();
+  private static final int BODY_PARSING_SIZE_LIMIT =
+      Config.get().getAppSecConfig().bodyParsingSizeLimit();
 
   private static final Logger LOGGER = LoggerFactory.getLogger(AppSecInterceptor.class);
 

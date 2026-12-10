@@ -226,7 +226,7 @@ public class AppSecSystem {
   }
 
   private static void maybeInitializeApiSecurity() {
-    if (!Config.get().isApiSecurityEnabled()) {
+    if (!Config.get().getApiSecurityConfig().enabled()) {
       return;
     }
     if (!ActiveSubsystems.APPSEC_ACTIVE) {
