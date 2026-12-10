@@ -5,13 +5,6 @@ plugins {
 
 description = "otlp-exporter"
 
-extra["excludedClassesCoverage"] = listOf(
-  "datadog.communication.otlp.OtlpGrpcSender",
-  "datadog.communication.otlp.OtlpHttpSender",
-  "datadog.communication.otlp.OtlpResponse",
-  "datadog.communication.otlp.OtlpSenderSupport"
-)
-
 dependencies {
   api(project(":dd-trace-api"))
   api(project(":communication"))
