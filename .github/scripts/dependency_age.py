@@ -33,10 +33,17 @@ BUMP_TABLE_EMPTY = "No latest-dependency version changed."
 BUMP_TABLE_MAX_CHARS = 45000
 # configurations resolving the latest versions of a library (latestDepTest, latest7DepForkedTest, boot2LatestDepTest, latest10Test, ...)
 LATEST_CONFIGURATION = re.compile(r"latest", re.IGNORECASE)
-# configurations an instrumentation compiles against; they pin the oldest supported version of the instrumented library
-MAIN_COMPILE_CONFIGURATION = re.compile(r"^(compileClasspath|main_java\d+CompileClasspath)$")
-# internal Datadog artifacts are not third-party libraries under test
-EXCLUDED_BUMP_GROUP_PREFIXES = ("com.datadoghq",)
+# muzzle `pass { group = "..."; module = "..." }` blocks name the artifacts an instrumentation targets
+MUZZLE_PASS_BLOCK = re.compile(r"\bpass\s*\{(.*?)\}", re.DOTALL)
+MUZZLE_GROUP = re.compile(r"\bgroup\s*=\s*['\"]([^'\"]+)['\"]")
+MUZZLE_MODULE = re.compile(r"\bmodule\s*=\s*['\"]([^'\"]+)['\"]")
+# Groovy interpolation in muzzle modules, e.g. akka-actor_$scalaVersion or spark-sql_${scalaVersion}
+GROOVY_INTERPOLATION = re.compile(r"\$\{?\w+\}?")
+# fallback for modules without muzzle: artifacts declared on a latest configuration, e.g.
+# latestDepTestImplementation group: 'org.foo', name: 'bar', version: '+'  or  latestDepTestImplementation 'org.foo:bar:+'
+LATEST_DECLARATION = re.compile(r"^\s*\w*[lL]atest\w*(?:Implementation|RuntimeOnly|CompileOnly)\b(.*)$", re.MULTILINE)
+DECLARED_MAP_NOTATION = re.compile(r"group:\s*['\"]([^'\"]+)['\"]\s*,\s*name:\s*['\"]([^'\"]+)['\"]")
+DECLARED_STRING_NOTATION = re.compile(r"['\"]([\w.\-]+):([\w.\-]+):[^'\"]*['\"]")
 
 
 @dataclass(frozen=True)
@@ -436,13 +443,11 @@ def validate_lockfiles(args: argparse.Namespace) -> int:
     changed = changed_lockfile_coordinates(baseline_dir=baseline_dir, current_dir=current_dir)
     if not changed:
         print("No dependency version changes detected across Gradle lockfiles.")
-        empty_table = render_bump_table(bumps=[], published_at={})
         emit_outputs(
             {
                 "cutoff_at": format_datetime(cutoff),
                 "reverted_files": 0,
-                "bumps_core": empty_table,
-                "bumps_instrumentation": empty_table,
+                "bumps_instrumentation": render_bump_table(bumps=[], published_at={}),
             },
             args.github_output,
         )
@@ -509,11 +514,7 @@ def validate_lockfiles(args: argparse.Namespace) -> int:
     # built from the lockfiles after downgrades and reverts so the table matches what is committed
     published_at = {gav: timestamp for gav, (timestamp, _) in timestamp_cache.items() if timestamp is not None}
     bumps_instrumentation = render_bump_table(
-        bumps=collect_latest_dependency_bumps(baseline_dir=baseline_dir, current_dir=current_dir, path_filter=is_instrumentation_path),
-        published_at=published_at,
-    )
-    bumps_core = render_bump_table(
-        bumps=collect_latest_dependency_bumps(baseline_dir=baseline_dir, current_dir=current_dir, path_filter=lambda path: not is_instrumentation_path(path)),
+        bumps=collect_latest_dependency_bumps(baseline_dir=baseline_dir, current_dir=current_dir),
         published_at=published_at,
     )
     emit_outputs(
@@ -522,7 +523,6 @@ def validate_lockfiles(args: argparse.Namespace) -> int:
             "reverted_files": reverted_files,
             "summary_core": summary_core,
             "summary_instrumentation": summary_instrumentation,
-            "bumps_core": bumps_core,
             "bumps_instrumentation": bumps_instrumentation,
         },
         args.github_output,
@@ -617,52 +617,47 @@ def build_validation_summary(
     return "## Dependency age policy\n\n" + "\n\n".join(blocks)
 
 
-# list the latest-dependency versions changed between baseline and current lockfiles, one entry per
-# (module, group:artifact, previous, new). Only "primary" libraries are kept: those the module compiles
-# against (compileClasspath) at a version that did not change. This keeps the instrumented libraries and
-# drops both their transitive dependencies (not on compileClasspath) and build tooling (bumped on
-# compileClasspath too, e.g. forbiddenapis or dd-instrument-java).
-def collect_latest_dependency_bumps(
-    *,
-    baseline_dir: Path,
-    current_dir: Path,
-    path_filter: Callable[[str], bool],
-) -> list[DependencyBump]:
+# list the latest-dependency versions changed between baseline and current instrumentation lockfiles, one
+# entry per (module, group:artifact, previous, new), keeping only the artifacts the module instruments
+def collect_latest_dependency_bumps(*, baseline_dir: Path, current_dir: Path) -> list[DependencyBump]:
     baseline_entries = collect_lockfile_entries(baseline_dir)
     current_entries = collect_lockfile_entries(current_dir)
     bumps: set[DependencyBump] = set()
     for relative_path in sorted(set(baseline_entries) | set(current_entries)):
-        if not path_filter(relative_path):
+        if not is_instrumentation_path(relative_path):
             continue
-        before = baseline_entries.get(relative_path)
-        after = current_entries.get(relative_path, {})
-        integration = Path(relative_path).parent.name
-        pinned_after = _versions_by_artifact(after, MAIN_COMPILE_CONFIGURATION)
-        # a brand-new lockfile has no baseline to compare the pinned version with
-        pinned_before = pinned_after if before is None else _versions_by_artifact(before, MAIN_COMPILE_CONFIGURATION)
-        latest_before = _latest_versions_by_configuration(before or {})
-        latest_after = _latest_versions_by_configuration(after)
-        for package, configurations in latest_after.items():
-            if package.startswith(EXCLUDED_BUMP_GROUP_PREFIXES):
-                continue
-            if not pinned_after.get(package) or pinned_before.get(package) != pinned_after.get(package):
-                continue
+        latest_before = _latest_versions_by_configuration(baseline_entries.get(relative_path, {}))
+        latest_after = _latest_versions_by_configuration(current_entries.get(relative_path, {}))
+        module_dir = (current_dir / relative_path).parent
+        for package in instrumented_packages(module_dir, set(latest_after)):
             previous_configurations = latest_before.get(package, {})
-            for configuration, new_version in configurations.items():
+            for configuration, new_version in latest_after[package].items():
                 previous_version = previous_configurations.get(configuration)
                 if previous_version != new_version:
-                    bumps.add(DependencyBump(package, integration, previous_version, new_version))
+                    bumps.add(DependencyBump(package, module_dir.name, previous_version, new_version))
     return sorted(bumps, key=lambda bump: (bump.integration, bump.package, _version_sort_key(bump.new), bump.previous or ""))
 
 
-# group:artifact -> versions of entries resolved in a configuration matching the pattern
-def _versions_by_artifact(entries: dict[str, set[str]], pattern: re.Pattern[str]) -> dict[str, set[str]]:
-    versions: dict[str, set[str]] = {}
-    for gav, configurations in entries.items():
-        if any(pattern.match(configuration) for configuration in configurations):
-            group_id, artifact_id, version = gav.split(":", 2)
-            versions.setdefault(f"{group_id}:{artifact_id}", set()).add(version)
-    return versions
+# group:artifact the module instruments, among the packages resolved in its latest configurations: its muzzle
+# pass targets, or, for modules without muzzle, the artifacts its build file declares on a latest configuration
+def instrumented_packages(module_dir: Path, latest_packages: set[str]) -> set[str]:
+    build_file = next((module_dir / name for name in ("build.gradle", "build.gradle.kts") if (module_dir / name).is_file()), None)
+    if build_file is None:
+        return set()
+    text = build_file.read_text(encoding="utf-8")
+    muzzle_patterns = []
+    for block in MUZZLE_PASS_BLOCK.findall(text):
+        group, module = MUZZLE_GROUP.search(block), MUZZLE_MODULE.search(block)
+        if group and module:
+            artifact = ".+".join(re.escape(part) for part in GROOVY_INTERPOLATION.split(module.group(1)))
+            muzzle_patterns.append(re.compile(f"{re.escape(group.group(1))}:{artifact}"))
+    if muzzle_patterns:
+        return {package for package in latest_packages if any(pattern.fullmatch(package) for pattern in muzzle_patterns)}
+    declared = set()
+    for declaration in LATEST_DECLARATION.findall(text):
+        if match := DECLARED_MAP_NOTATION.search(declaration) or DECLARED_STRING_NOTATION.search(declaration):
+            declared.add(f"{match.group(1)}:{match.group(2)}")
+    return declared & latest_packages
 
 
 # group:artifact -> {latest configuration -> version}; annotation processors are tooling, not the library under test
