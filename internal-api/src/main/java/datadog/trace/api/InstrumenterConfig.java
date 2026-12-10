@@ -3,7 +3,6 @@ package datadog.trace.api;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_APP_LOGS_COLLECTION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_MEASURE_METHODS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_MEASURE_NATIVE_METHODS;
@@ -67,6 +66,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.VISITOR_CLASS_
 import static datadog.trace.api.config.UsmConfig.USM_ENABLED;
 import static datadog.trace.api.debugger.CodeOriginConfig.CODE_ORIGIN_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
+import static datadog.trace.api.iast.IastConfig.IAST_CONFIG_DESC;
 import static datadog.trace.api.instrumentation.InstrumentationConfig.INSTRUMENTATION_CONFIG_DESC;
 import static datadog.trace.api.llmobs.LLMObsConfig.LLM_OBS_CONFIG_DESC;
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
@@ -316,9 +316,8 @@ public class InstrumenterConfig {
       ciVisibilityEnabled =
           configProvider.getBoolean(CIVISIBILITY_ENABLED, DEFAULT_CIVISIBILITY_ENABLED);
       appSecActivation = appSec.activation();
-      iastActivation =
-          ProductActivation.fromString(
-              configProvider.getStringNotEmpty(IAST_ENABLED, DEFAULT_IAST_ENABLED));
+      iastActivation = load(IAST_CONFIG_DESC).activation();
+      // TODO(CFG-26) Tell from the IAST group whether the switch is explicitly disabled.
       final Boolean iastEnabled = configProvider.getBoolean(IAST_ENABLED);
       iastFullyDisabled = iastEnabled != null && !iastEnabled;
       usmEnabled = configProvider.getBoolean(USM_ENABLED, DEFAULT_USM_ENABLED);

@@ -15,7 +15,7 @@ public class TaintedObject extends WeakReference<Object> {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(TaintedObject.class);
 
-  public static final int MAX_RANGE_COUNT = Config.get().getIastMaxRangeCount();
+  public static final int MAX_RANGE_COUNT = Config.get().getIastConfig().maxRangeCount();
 
   final int positiveHashCode;
   @Nullable TaintedObject next;

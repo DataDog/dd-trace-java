@@ -138,7 +138,7 @@ class IastSystemTest extends DDSpecification {
     setSysConfig('iast.enabled', iast)
     setSysConfig('appsec.enabled', appsec)
     Agent.appSecEnabled = Config.get().getAppSecConfig().activation() == ProductActivation.FULLY_ENABLED
-    Agent.iastEnabled = Agent.isFeatureEnabled(Agent.AgentFeature.IAST)
+    Agent.iastEnabled = Config.get().getIastConfig().activation() == ProductActivation.FULLY_ENABLED
     Agent.iastFullyDisabled = Agent.isIastFullyDisabled(Agent.appSecEnabled)
 
     and:

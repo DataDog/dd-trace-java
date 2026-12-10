@@ -35,7 +35,9 @@ public class RangeBuilder {
   public RangeBuilder(final int maxSize) {
     this(
         maxSize,
-        Math.min(ConfigDefaults.DEFAULT_IAST_MAX_RANGE_COUNT, Config.get().getIastMaxRangeCount()));
+        Math.min(
+            ConfigDefaults.DEFAULT_IAST_MAX_RANGE_COUNT,
+            Config.get().getIastConfig().maxRangeCount()));
   }
 
   public RangeBuilder(final int maxSize, final int arrayChunkSize) {

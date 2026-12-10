@@ -96,7 +96,7 @@ public class IastResultSetInstrumentation extends InstrumenterModule.Iast
       }
       ContextStore<ResultSet, Integer> contextStore =
           InstrumentationContext.get(ResultSet.class, Integer.class);
-      if (contextStore.get(resultSet) > Config.get().getIastDbRowsToTaint()) {
+      if (contextStore.get(resultSet) > Config.get().getIastConfig().dbRowsToTaint()) {
         return;
       }
       if (value == null) {

@@ -12,6 +12,7 @@ import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_COMMAND_PATTERN;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
+import static datadog.trace.api.iast.IastConfig.IAST_CONFIG_DESC;
 import static datadog.trace.api.jmx.JmxFetchConfig.JMX_FETCH_CONFIG_DESC;
 import static datadog.trace.api.llmobs.LLMObsConfig.LLM_OBS_CONFIG_DESC;
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
@@ -289,7 +290,6 @@ public class Agent {
 
     jmxFetchEnabled = isFeatureEnabled(AgentFeature.JMXFETCH);
     usmEnabled = isFeatureEnabled(AgentFeature.USM);
-    iastEnabled = isFeatureEnabled(AgentFeature.IAST);
     remoteConfigEnabled = isRemoteConfigEnabled();
     cwsEnabled = isFeatureEnabled(AgentFeature.CWS);
     telemetryEnabled = isFeatureEnabled(AgentFeature.TELEMETRY);
@@ -326,6 +326,8 @@ public class Agent {
     final ProductActivation appSecActivation = GlobalConfig.load(APP_SEC_CONFIG_DESC).activation();
     appSecEnabled = appSecActivation == ProductActivation.FULLY_ENABLED;
     appSecFullyDisabled = appSecActivation == ProductActivation.FULLY_DISABLED;
+    iastEnabled =
+        GlobalConfig.load(IAST_CONFIG_DESC).activation() == ProductActivation.FULLY_ENABLED;
     iastFullyDisabled = isIastFullyDisabled(appSecEnabled);
 
     boolean retryProfilerStart = false;
@@ -1902,6 +1904,7 @@ public class Agent {
 
   /** IAST will be enabled in opt-out if it's not actively disabled and AppSec is enabled */
   private static boolean isIastFullyDisabled(final boolean isAppSecEnabled) {
+    // TODO(CFG-26) Tell from the IAST group whether the switch is explicitly disabled.
     if (isFullyDisabled(AgentFeature.IAST)) {
       return true;
     }

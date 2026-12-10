@@ -56,7 +56,7 @@ public class EvidenceAdapter extends FormattingAdapter<Evidence> {
       writer.nullValue();
       return;
     }
-    if (Config.get().isIastRedactionEnabled()) {
+    if (Config.get().getIastConfig().redactionEnabled()) {
       redactedAdapter.toJson(writer, evidence);
     } else {
       defaultAdapter.toJson(writer, evidence);

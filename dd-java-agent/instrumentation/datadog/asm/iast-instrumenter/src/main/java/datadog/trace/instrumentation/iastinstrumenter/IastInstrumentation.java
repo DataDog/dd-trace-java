@@ -55,12 +55,12 @@ public class IastInstrumentation extends CallSiteInstrumentation {
     final boolean iastActive =
         InstrumenterConfig.get().getIastActivation() == ProductActivation.FULLY_ENABLED;
     if (iastActive) {
-      if (Config.get().isIastHardcodedSecretEnabled()) {
+      if (Config.get().getIastConfig().hardcodedSecretEnabled()) {
         listeners.add(IastHardcodedSecretListener.INSTANCE);
       }
       StratumManager stratumManager =
           StratumManager.init(
-              Config.get().getIastSourceMappingMaxSize(),
+              Config.get().getIastConfig().sourceMappingMaxSize(),
               IastInstrumentation::onSourceMappingLimitReached);
       listeners.add(new StratumListener(stratumManager));
     }
@@ -103,7 +103,7 @@ public class IastInstrumentation extends CallSiteInstrumentation {
         };
 
     static {
-      if (Config.get().isIastAnonymousClassesEnabled()) {
+      if (Config.get().getIastConfig().anonymousClassesEnabled()) {
         INSTANCE = TRIE_MATCHER;
       } else {
         INSTANCE = TRIE_MATCHER.and(not(ANONYMOUS_TYPE_MATCHER));

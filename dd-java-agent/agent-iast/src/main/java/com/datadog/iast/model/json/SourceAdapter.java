@@ -31,7 +31,7 @@ public class SourceAdapter extends FormattingAdapter<Source> {
       writer.nullValue();
       return;
     }
-    if (Config.get().isIastRedactionEnabled()) {
+    if (Config.get().getIastConfig().redactionEnabled()) {
       redactedAdapter.toJson(writer, source);
     } else {
       defaultAdapter.toJson(writer, source);

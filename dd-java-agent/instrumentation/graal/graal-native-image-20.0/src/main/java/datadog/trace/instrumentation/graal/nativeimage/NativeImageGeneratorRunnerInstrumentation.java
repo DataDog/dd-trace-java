@@ -138,6 +138,8 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "datadog.trace.api.debugger.ThirdPartyLibrariesConfigDescriptor:rerun,"
               + "datadog.trace.api.featureflag.FeatureFlaggingConfig:rerun,"
               + "datadog.trace.api.featureflag.FeatureFlaggingConfigDescriptor:rerun,"
+              + "datadog.trace.api.iast.IastConfig:rerun,"
+              + "datadog.trace.api.iast.IastConfigDescriptor:rerun,"
               + "datadog.trace.api.instrumentation.InstrumentationConfig:rerun,"
               + "datadog.trace.api.instrumentation.InstrumentationConfigDescriptor:rerun,"
               + "datadog.trace.api.intake.IntakeConfig:rerun,"
