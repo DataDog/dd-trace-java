@@ -1,9 +1,13 @@
 package datadog.trace.civisibility;
 
-import java.io.ByteArrayOutputStream;
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+import datadog.communication.util.IOUtils;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import java.net.URISyntaxException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.HashMap;
@@ -51,24 +55,15 @@ public final class TestUtils {
     return NULL_TOKEN.equals(value) ? null : value;
   }
 
-  /** Reads a UTF-8 classpath resource relative to {@code owner}, normalizing CRLF to LF. */
-  public static String readResource(Class<?> owner, String name) throws IOException {
-    try (InputStream in = owner.getResourceAsStream(name)) {
-      if (in == null) {
-        throw new IOException("Resource not found: " + name + " relative to " + owner.getName());
-      }
-      return readFully(in).replace("\r\n", "\n");
+  /** Reads a classpath resource as a UTF-8 string, keeping its exact content. */
+  public static String readResource(String resourceName) throws IOException {
+    try (InputStream input = TestUtils.class.getClassLoader().getResourceAsStream(resourceName)) {
+      return IOUtils.readFully(input, UTF_8);
     }
   }
 
-  /** Reads all bytes from {@code in} as a UTF-8 string. */
-  public static String readFully(InputStream in) throws IOException {
-    ByteArrayOutputStream out = new ByteArrayOutputStream();
-    byte[] buffer = new byte[8192];
-    int n;
-    while ((n = in.read(buffer)) != -1) {
-      out.write(buffer, 0, n);
-    }
-    return new String(out.toByteArray(), StandardCharsets.UTF_8);
+  /** Resolves a classpath resource to its absolute file system path. */
+  public static Path resourcePath(String resourceName) throws URISyntaxException {
+    return Paths.get(TestUtils.class.getClassLoader().getResource(resourceName).toURI());
   }
 }
