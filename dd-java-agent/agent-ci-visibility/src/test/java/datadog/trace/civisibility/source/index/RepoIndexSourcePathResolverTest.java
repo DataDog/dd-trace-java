@@ -22,6 +22,10 @@ import org.junit.jupiter.api.Test;
 
 class RepoIndexSourcePathResolverTest {
 
+  /** KotlinClass is a public class declared in KotlinFixtures.kt. */
+  private static final String KOTLIN_FIXTURES_NAME =
+      KotlinClass.class.getPackage().getName() + ".KotlinFixtures";
+
   private final Config config = mock(Config.class);
   private final PackageResolver packageResolver = mock(PackageResolver.class);
   private final ResourceResolver resourceResolver = mock(ResourceResolver.class);
@@ -118,9 +122,8 @@ class RepoIndexSourcePathResolverTest {
   @Test
   void testSourcePathResolutionForNonJavaClassWhoseFileNameIsDifferentFromClassName()
       throws IOException {
-    // KotlinClass is a public class declared in KotlinFixtures.kt
-    String kotlinFileName = KotlinClass.class.getPackage().getName() + ".KotlinFixtures";
-    String expectedSourcePath = givenSourceFile(kotlinFileName, repoRoot + "/src", Language.KOTLIN);
+    String expectedSourcePath =
+        givenSourceFile(KOTLIN_FIXTURES_NAME, repoRoot + "/src", Language.KOTLIN);
 
     // when
     RepoIndexSourcePathResolver sourcePathResolver = newSourcePathResolver();
@@ -171,7 +174,7 @@ class RepoIndexSourcePathResolverTest {
     String expectedSourcePathOne =
         givenSourceFile(RepoIndexSourcePathResolverTest.class, repoRoot + "/src");
     String expectedSourcePathTwo =
-        givenSourceFile(RepoIndexSourcePathResolver.class, repoRoot + "/src");
+        givenSourceFile(KOTLIN_FIXTURES_NAME, repoRoot + "/src", Language.KOTLIN);
 
     givenRepoFile(fileSystem.getPath(repoRoot, "README.md"));
 
@@ -180,8 +183,7 @@ class RepoIndexSourcePathResolverTest {
     Collection<String> sourcePathsOne =
         sourcePathResolver.getSourcePaths(RepoIndexSourcePathResolverTest.class);
     Collection<String> sourcePathsTwo = sourcePathResolver.getSourcePaths(InnerClass.class);
-    Collection<String> sourcePathsThree =
-        sourcePathResolver.getSourcePaths(RepoIndexSourcePathResolver.class);
+    Collection<String> sourcePathsThree = sourcePathResolver.getSourcePaths(KotlinClass.class);
 
     // then
     assertEquals(singletonList(expectedSourcePathOne), new ArrayList<>(sourcePathsOne));
