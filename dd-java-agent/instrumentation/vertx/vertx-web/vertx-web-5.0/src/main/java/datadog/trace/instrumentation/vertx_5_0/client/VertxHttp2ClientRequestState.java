@@ -31,6 +31,7 @@ import io.vertx.core.http.HttpConnection;
 import io.vertx.core.http.HttpVersion;
 import io.vertx.core.http.impl.HttpClientRequestBase;
 import io.vertx.core.net.impl.ConnectionBase;
+import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -87,13 +88,16 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
       ContextStore<HttpClientRequestBase, VertxHttp2ClientRequestState> store) {
     try {
       if (request instanceof HttpClientRequestBase && request.version() == HttpVersion.HTTP_2) {
+        // Release the connect continuation even if the request store has no room.
+        releaseConnectContinuation(request.connection(), false);
+        HttpClientRequestBase key = (HttpClientRequestBase) request;
         boolean hasPendingParent = pendingParent != null;
-        if (store.getOrCompute((HttpClientRequestBase) request, ignored -> this) == this) {
+        // A full weak store can return the new state without saving it.
+        if (store.getOrPut(key, this) == this && store.get(key) == this) {
           if (hasPendingParent) {
             // Failure may already have reached the response future before we stored the state.
             request.response().onFailure(this);
           }
-          releaseConnectContinuation(request.connection(), false);
           return;
         }
       }
@@ -103,10 +107,20 @@ public final class VertxHttp2ClientRequestState implements Handler<Throwable> {
     releasePendingParent();
   }
 
+  @Nullable
   public static VertxHttp2ClientRequestState stateFor(
       ContextStore<HttpClientRequestBase, VertxHttp2ClientRequestState> store,
       HttpClientRequestBase request) {
-    return store.getOrCompute(request, ignored -> new VertxHttp2ClientRequestState(root(), false));
+    VertxHttp2ClientRequestState state = store.get(request);
+    if (state == null) {
+      store.getOrCompute(request, ignored -> new VertxHttp2ClientRequestState(root(), false));
+      // Start a span only when response callbacks can retrieve its state.
+      state = store.get(request);
+      if (state == null) {
+        releaseConnectContinuation(request.connection(), false);
+      }
+    }
+    return state;
   }
 
   public static VertxHttp2ClientRequestState takeUpgradeSpan(Channel channel) {

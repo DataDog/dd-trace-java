@@ -192,7 +192,7 @@ public final class VertxHttp2ClientInstrumentation extends InstrumenterModule.Tr
       ContextStore<HttpClientRequestBase, VertxHttp2ClientRequestState> store =
           get(HttpClientRequestBase.class, VertxHttp2ClientRequestState.class);
       VertxHttp2ClientRequestState state = VertxHttp2ClientRequestState.stateFor(store, request);
-      return state.start(request) ? state : null;
+      return state != null && state.start(request) ? state : null;
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
