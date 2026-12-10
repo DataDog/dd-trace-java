@@ -101,6 +101,19 @@ class ExperimentationOptOutProviderTest {
     assertEquals("experiment", result.getFlagMetadata().getString("allocationKey"));
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"disabled", "immediate", "future_experiments_only"})
+  void disabledFlagWithoutBooleanDoLogReportsParseError(final String mode) throws Exception {
+    final String json =
+        configuration(null, null, false).replaceFirst("\"enabled\":true", "\"enabled\":false");
+    final ProviderEvaluation<String> result = evaluate(json, mode, "valid", "target");
+    assertEquals(ErrorCode.PARSE_ERROR, result.getErrorCode());
+    assertEquals("default", result.getValue());
+    final String valid =
+        configuration(null, "false", false).replaceFirst("\"enabled\":true", "\"enabled\":false");
+    assertEquals("DISABLED", evaluate(valid, mode, "valid", "target").getReason());
+  }
+
   @Test
   void unreachableInvalidActivationFailsOnlyOptedOutFutureMode() throws Exception {
     final String json = configuration("\"bad\"", "true", true);
