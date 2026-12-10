@@ -1,6 +1,8 @@
 package datadog.trace.civisibility.coverage.report;
 
 import static datadog.trace.civisibility.TestUtils.bitset;
+import static datadog.trace.civisibility.TestUtils.readFully;
+import static datadog.trace.civisibility.TestUtils.readResource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -92,29 +94,6 @@ class JacocoCoverageProcessorTest {
           + "  }\n"
           + "}\n";
 
-  private static final String SHARED_A_LCOV =
-      "SF:module-a/src/main/java/com/example/Shared.java\n"
-          + "DA:3,0\n"
-          + "DA:5,1\n"
-          + "LH:1\n"
-          + "LF:2\n"
-          + "end_of_record\n";
-
-  private static final String SHARED_B_LCOV =
-      "SF:module-b/src/main/java/com/example/Shared.java\n"
-          + "BRDA:9,0,0,1\n"
-          + "BRDA:9,0,1,0\n"
-          + "BRF:2\n"
-          + "BRH:1\n"
-          + "DA:3,0\n"
-          + "DA:5,1\n"
-          + "DA:9,1\n"
-          + "DA:10,1\n"
-          + "DA:12,0\n"
-          + "LH:3\n"
-          + "LF:5\n"
-          + "end_of_record\n";
-
   @TempDir Path repoRoot;
 
   private final ModuleSignalRouter moduleSignalRouter = new ModuleSignalRouter();
@@ -173,8 +152,9 @@ class JacocoCoverageProcessorTest {
     assertEquals(60L, moduleB.processCoverageData()); // 3 of 5 lines
     assertEquals(57L, session.processCoverageData()); // 4 of 7 lines
 
+    String expectedReport = expectedReport("same-class-in-two-modules.lcov");
     assertEquals(Collections.singletonList("lcov"), uploadedFormats);
-    assertEquals(Collections.singletonList(SHARED_A_LCOV + SHARED_B_LCOV), uploadedReports);
+    assertEquals(Collections.singletonList(expectedReport), uploadedReports);
 
     // the debug dump has one group per module and the uploaded LCOV
     Path sessionDump = dumpDir.resolve("session-0").resolve("aggregated");
@@ -182,8 +162,7 @@ class JacocoCoverageProcessorTest {
     assertTrue(xml.contains("<group name=\"module-a/target/classes\">"), xml);
     assertTrue(xml.contains("<group name=\"module-b/target/classes\">"), xml);
     assertEquals(
-        SHARED_A_LCOV + SHARED_B_LCOV,
-        new String(Files.readAllBytes(sessionDump.resolve("lcov.info")), "UTF-8"));
+        expectedReport, new String(Files.readAllBytes(sessionDump.resolve("lcov.info")), "UTF-8"));
   }
 
   @Test
@@ -204,14 +183,7 @@ class JacocoCoverageProcessorTest {
 
     assertEquals(67L, session.processCoverageData()); // 2 of 3 lines, not 2 of 6
     assertEquals(
-        Collections.singletonList(
-            "SF:shared/src/main/java/com/example/Util.java\n"
-                + "DA:3,0\n"
-                + "DA:5,1\n"
-                + "DA:9,1\n"
-                + "LH:2\n"
-                + "LF:3\n"
-                + "end_of_record\n"),
+        Collections.singletonList(expectedReport("same-source-in-two-modules.lcov")),
         uploadedReports);
   }
 
@@ -251,7 +223,8 @@ class JacocoCoverageProcessorTest {
     // 1 of 2 lines in Shared, 1 of 2 in Gen (its constructor is not run)
     assertEquals(50L, session.processCoverageData());
     assertEquals(
-        Collections.singletonList(SHARED_A_LCOV.replace("module-a", "module-f")), uploadedReports);
+        Collections.singletonList(expectedReport("sources-outside-module-source-roots.lcov")),
+        uploadedReports);
   }
 
   @Test
@@ -325,9 +298,7 @@ class JacocoCoverageProcessorTest {
 
     assertEquals(71L, session.processCoverageData()); // 5 of 7 lines
     assertEquals(
-        Collections.singletonList(
-            SHARED_A_LCOV + SHARED_B_LCOV.replace("DA:12,0", "DA:12,1").replace("LH:3", "LH:4")),
-        uploadedReports);
+        Collections.singletonList(expectedReport("skipped-tests-coverage.lcov")), uploadedReports);
   }
 
   @Test
@@ -494,13 +465,8 @@ class JacocoCoverageProcessorTest {
     Files.write(file, content.getBytes(StandardCharsets.UTF_8));
   }
 
-  private static String readFully(InputStream in) throws IOException {
-    ByteArrayOutputStream out = new ByteArrayOutputStream();
-    byte[] buffer = new byte[8192];
-    int n;
-    while ((n = in.read(buffer)) > 0) {
-      out.write(buffer, 0, n);
-    }
-    return new String(out.toByteArray(), StandardCharsets.UTF_8);
+  private static String expectedReport(String fixtureName) throws IOException {
+    return readResource(
+        JacocoCoverageProcessorTest.class, "jacoco-coverage-processor/" + fixtureName);
   }
 }

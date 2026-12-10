@@ -1,12 +1,14 @@
 package datadog.trace.civisibility.coverage.report;
 
 import static datadog.trace.civisibility.TestUtils.bitset;
+import static datadog.trace.civisibility.TestUtils.readResource;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -122,7 +124,7 @@ class LcovReportWriterTest {
   }
 
   @Test
-  void writesBranchDataForLinesWithBranches() {
+  void writesBranchDataForLinesWithBranches() throws IOException {
     // given: line 2 has 2 of 4 branches taken, line 3 has 2 branches and was never executed
     LinesCoverage linesCoverage = linesCoverage(bitset(1, 2, 3), bitset(1, 2));
     linesCoverage.partiallyCoveredLines.set(2);
@@ -131,37 +133,21 @@ class LcovReportWriterTest {
     Map<String, LinesCoverage> coverage = singletonMap("B.java", linesCoverage);
 
     // expect
-    assertEquals(
-        "SF:B.java\n"
-            + "BRDA:2,0,0,1\n"
-            + "BRDA:2,0,1,1\n"
-            + "BRDA:2,0,2,0\n"
-            + "BRDA:2,0,3,0\n"
-            + "BRDA:3,0,0,-\n"
-            + "BRDA:3,0,1,-\n"
-            + "BRF:6\n"
-            + "BRH:2\n"
-            + "DA:1,1\n"
-            + "DA:2,1\n"
-            + "DA:3,0\n"
-            + "LH:2\n"
-            + "LF:3\n"
-            + "end_of_record\n",
-        LcovReportWriter.toString(coverage));
+    assertEquals(expectedReport("branches.lcov"), LcovReportWriter.toString(coverage));
   }
 
   @Test
-  void fullyTakenBranchesAreNotPartial() {
+  void fullyTakenBranchesAreNotPartial() throws IOException {
     LinesCoverage linesCoverage = linesCoverage(bitset(1), bitset(1));
     linesCoverage.branches.put(1, new LinesCoverage.Branches(2, 2));
 
     assertEquals(
-        "SF:C.java\nBRDA:1,0,0,1\nBRDA:1,0,1,1\nBRF:2\nBRH:2\nDA:1,1\nLH:1\nLF:1\nend_of_record\n",
+        expectedReport("fully-taken-branches.lcov"),
         LcovReportWriter.toString(singletonMap("C.java", linesCoverage)));
   }
 
   @Test
-  void partlyCoveredLineWithoutMixedBranchesGetsAnExceptionBlock() {
+  void partlyCoveredLineWithoutMixedBranchesGetsAnExceptionBlock() throws IOException {
     // line 1: some instructions missed, no branches; line 2: all branches taken, but some
     // instructions missed; line 3: executed, its branches none taken
     LinesCoverage linesCoverage = linesCoverage(bitset(1, 2, 3), bitset(1, 2, 3));
@@ -170,25 +156,7 @@ class LcovReportWriterTest {
     linesCoverage.branches.put(3, new LinesCoverage.Branches(2, 0));
 
     assertEquals(
-        "SF:D.java\n"
-            + "BRDA:1,e0,0,1\n"
-            + "BRDA:1,e0,1,0\n"
-            + "BRDA:2,0,0,1\n"
-            + "BRDA:2,0,1,1\n"
-            + "BRDA:2,e0,0,1\n"
-            + "BRDA:2,e0,1,0\n"
-            + "BRDA:3,0,0,0\n"
-            + "BRDA:3,0,1,0\n"
-            + "BRDA:3,e0,0,1\n"
-            + "BRDA:3,e0,1,0\n"
-            + "BRF:4\n"
-            + "BRH:2\n"
-            + "DA:1,1\n"
-            + "DA:2,1\n"
-            + "DA:3,1\n"
-            + "LH:3\n"
-            + "LF:3\n"
-            + "end_of_record\n",
+        expectedReport("partly-covered-exception-block.lcov"),
         LcovReportWriter.toString(singletonMap("D.java", linesCoverage)));
   }
 
@@ -214,5 +182,9 @@ class LcovReportWriterTest {
     linesCoverage.executableLines.or(executableLines);
     linesCoverage.coveredLines.or(coveredLines);
     return linesCoverage;
+  }
+
+  private static String expectedReport(String fixtureName) throws IOException {
+    return readResource(LcovReportWriterTest.class, "lcov-report-writer/" + fixtureName);
   }
 }

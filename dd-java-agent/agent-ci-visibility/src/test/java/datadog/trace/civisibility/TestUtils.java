@@ -1,5 +1,9 @@
 package datadog.trace.civisibility;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.HashMap;
@@ -45,5 +49,26 @@ public final class TestUtils {
   /** Returns null when the value is the {@link #NULL_TOKEN}, the value itself otherwise. */
   public static String nullIfToken(String value) {
     return NULL_TOKEN.equals(value) ? null : value;
+  }
+
+  /** Reads a UTF-8 classpath resource relative to {@code owner}, normalizing CRLF to LF. */
+  public static String readResource(Class<?> owner, String name) throws IOException {
+    try (InputStream in = owner.getResourceAsStream(name)) {
+      if (in == null) {
+        throw new IOException("Resource not found: " + name + " relative to " + owner.getName());
+      }
+      return readFully(in).replace("\r\n", "\n");
+    }
+  }
+
+  /** Reads all bytes from {@code in} as a UTF-8 string. */
+  public static String readFully(InputStream in) throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    byte[] buffer = new byte[8192];
+    int n;
+    while ((n = in.read(buffer)) != -1) {
+      out.write(buffer, 0, n);
+    }
+    return new String(out.toByteArray(), StandardCharsets.UTF_8);
   }
 }
