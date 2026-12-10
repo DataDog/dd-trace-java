@@ -23,6 +23,7 @@ import com.datadog.profiling.otel.proto.dictionary.StackTable;
 import com.datadog.profiling.otel.proto.dictionary.StringTable;
 import datadog.json.JsonWriter;
 import datadog.trace.api.profiling.RecordingData;
+import datadog.trace.util.Strings;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.jafar.parser.api.Control;
 import io.jafar.parser.api.ParsingContext;
@@ -1308,11 +1309,7 @@ public final class JfrToOtlpConverter {
 
     // profile_id (as hex string for readability)
     byte[] profileId = generateProfileId();
-    StringBuilder hexId = new StringBuilder(32);
-    for (byte b : profileId) {
-      hexId.append(String.format("%02x", b));
-    }
-    json.name("profile_id").value(hexId.toString());
+    json.name("profile_id").value(Strings.toHexString(profileId));
 
     json.endObject();
   }
@@ -1464,17 +1461,8 @@ public final class JfrToOtlpConverter {
     LinkTable.LinkEntry entry = linkTable.get(index);
 
     // Encode trace_id and span_id as hex strings for readability
-    StringBuilder traceIdHex = new StringBuilder(32);
-    for (byte b : entry.traceId) {
-      traceIdHex.append(String.format("%02x", b));
-    }
-    json.name("trace_id").value(traceIdHex.toString());
-
-    StringBuilder spanIdHex = new StringBuilder(16);
-    for (byte b : entry.spanId) {
-      spanIdHex.append(String.format("%02x", b));
-    }
-    json.name("span_id").value(spanIdHex.toString());
+    json.name("trace_id").value(Strings.toHexString(entry.traceId));
+    json.name("span_id").value(Strings.toHexString(entry.spanId));
 
     json.endObject();
   }
