@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.server.http.JavaTestHttpServer;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -131,6 +132,58 @@ class VertxHttpClientTracingTest extends AbstractVertxHttpClientTracingTest {
 
     writer.waitUntilReported(parent, TRACE_REPORT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
     assertEquals(List.of(parent), writer.firstTrace());
+  }
+
+  @TableTest({
+    "Scenario                    | captureOnAcquire",
+    "no prior context            | false           ",
+    "context captured on acquire | true            "
+  })
+  void doesNotCaptureTheWriteContextForCallbacksWhenCaptureIsDisabled(boolean captureOnAcquire)
+      throws Exception {
+    CompletableFuture<HttpServerRequest> receivedRequest = new CompletableFuture<>();
+    startServer(true, receivedRequest::complete);
+    HttpClient client = client(HttpVersion.HTTP_2);
+    DDSpan acquisitionParent = captureOnAcquire ? (DDSpan) startSpan("test", "acquire") : null;
+    DDSpan writeParent = (DDSpan) startSpan("test", "write");
+    String path = "/capture-disabled";
+    String receivedHeaders;
+    try {
+      Future<HttpClientRequest> acquiring;
+      try (ContextScope ignored =
+          acquisitionParent == null ? null : activateSpan(acquisitionParent)) {
+        acquiring = client.request(requestOptions(path));
+      }
+      HttpClientRequest request = await(acquiring);
+      Future<String> responseBody;
+      try (ContextScope ignored = activateSpan(writeParent)) {
+        boolean captureEnabled = Context.isCaptureEnabled();
+        Context.setCaptureEnabled(false);
+        try {
+          responseBody =
+              request
+                  .send()
+                  .compose(response -> {
+                    assertSame(acquisitionParent, activeSpan(), "Response headers callback span");
+                    return response.body();
+                  })
+                  .map(body -> {
+                    assertSame(acquisitionParent, activeSpan(), "Response body callback span");
+                    return body.toString();
+                  });
+        } finally {
+          Context.setCaptureEnabled(captureEnabled);
+        }
+      }
+      respondWithTraceHeaders(await(receivedRequest));
+      receivedHeaders = await(responseBody);
+    } finally {
+      writeParent.finish();
+      if (acquisitionParent != null) {
+        acquisitionParent.finish();
+      }
+    }
+    assertClientSpan(writeParent, clientSpan(writeParent), path, receivedHeaders);
   }
 
   @Test
