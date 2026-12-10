@@ -22,6 +22,7 @@ import datadog.trace.config.inversion.ConfigHelper;
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
@@ -188,10 +189,11 @@ public final class LambdaInvocationHelper {
     final long status;
     try {
       String response = ((ByteArrayOutputStream) result).toString(StandardCharsets.UTF_8.name());
-      if (!StripInjectedContext.isJsonObject(response)) {
+      if (!StripInjectedContext.isJsonObject(response, MAX_RESPONSE_DEPTH)) {
         return;
       }
-      try (JsonReader reader = new JsonReader(response, MAX_RESPONSE_DEPTH)) {
+      // Strict validation above enforces our depth budget; the reader's safe mode caps it at 64.
+      try (JsonReader reader = new JsonReader(new StringReader(response), false)) {
         Map<?, ?> payload = (Map<?, ?>) reader.nextValue();
         Object value = payload.get("statusCode");
         // Bottlecap accepts signed integer JSON values, not strings or floating-point numbers.

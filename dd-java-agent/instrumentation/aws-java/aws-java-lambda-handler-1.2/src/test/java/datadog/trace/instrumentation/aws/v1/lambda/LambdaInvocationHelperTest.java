@@ -397,42 +397,39 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
     }
   }
 
-  @ParameterizedTest
-  @ValueSource(ints = {64, 100, 126})
-  void statusSurvivesAnUnrelatedDeeplyNestedResponseBody(int depth) {
+  @TableTest({
+    "Scenario                   | Depth | Leaf | Supported",
+    "deep array                 | 64    | 0    | true     ",
+    "deeper array               | 100   | 0    | true     ",
+    "last supported array level | 126   | 0    | true     ",
+    "first rejected array level | 127   | 0    | false    ",
+    "128 nested arrays          | 128   | 0    | false    ",
+    "256 nested arrays          | 256   | 0    | false    ",
+    "empty array at limit       | 125   | '[]' | true     ",
+    "empty array beyond limit   | 126   | '[]' | false    ",
+    "empty object at limit      | 125   | '{}' | true     ",
+    "empty object beyond limit  | 126   | '{}' | false    "
+  })
+  void responseNestingRespectsTheExtensionBudget(int depth, String leaf, boolean supported) {
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
     try {
       LambdaInvocationHelper invocation = invocation(tracer, "{}");
-      invocation.onExit(nestedResponse(depth), null);
+      invocation.onExit(nestedResponse(depth, leaf), null);
       invocation.finish();
-      assertEquals("503", invocation.span().getTag(HTTP_STATUS).toString());
-      assertTrue(invocation.span().isError());
+      Object status = invocation.span().getTag(HTTP_STATUS);
+      assertEquals(supported ? "503" : null, status == null ? null : status.toString());
+      assertEquals(supported, invocation.span().isError());
     } finally {
       tracer.close();
     }
   }
 
-  @ParameterizedTest
-  @ValueSource(ints = {127, 128, 256})
-  void responseNestingBeyondTheExtensionBudgetIsIgnored(int depth) {
-    CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
-    try {
-      LambdaInvocationHelper invocation = invocation(tracer, "{}");
-      invocation.onExit(nestedResponse(depth), null);
-      invocation.finish();
-      assertNull(invocation.span().getTag(HTTP_STATUS));
-      assertFalse(invocation.span().isError());
-    } finally {
-      tracer.close();
-    }
-  }
-
-  private ByteArrayOutputStream nestedResponse(int depth) {
+  private ByteArrayOutputStream nestedResponse(int depth, String leaf) {
     StringBuilder json = new StringBuilder("{\"statusCode\":503,\"body\":");
     for (int i = 0; i < depth; i++) {
       json.append('[');
     }
-    json.append('0');
+    json.append(leaf);
     for (int i = 0; i < depth; i++) {
       json.append(']');
     }

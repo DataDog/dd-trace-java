@@ -189,23 +189,27 @@ public final class StripInjectedContext {
     return stripped.equals(decoded) ? null : JsonMapper.toJson(stripped);
   }
 
-  /** Returns whether the text contains exactly one valid JSON object. */
-  static boolean isJsonObject(String text) {
+  private static boolean isJsonObject(String text) {
+    return isJsonObject(text, MAX_NESTING);
+  }
+
+  /** Returns whether the text contains one valid JSON object within the nesting limit. */
+  static boolean isJsonObject(String text, int maxNesting) {
     int first = skipWhitespace(text, 0);
     if (first >= text.length() || text.charAt(first) != '{') {
       return false;
     }
-    return isStrictJson(text, first);
+    return isStrictJson(text, first, maxNesting);
   }
 
   /**
    * Strict RFC 8259 check of the value at {@code start}, followed only by whitespace. Same grammar
-   * as json.Valid in Go and Utf8JsonReader in .NET. JsonReader is not used because it accepts
-   * missing and trailing commas and recurses once per nesting level. Strings are only scanned here,
-   * never decoded, so decoding still goes through {@link JsonReader#nextString()}.
+   * as json.Valid in Go and Utf8JsonReader in .NET. Validation uses an explicit stack to bound
+   * nesting without recursive parsing. Strings are only scanned here, never decoded, so decoding
+   * still goes through {@link JsonReader#nextString()}.
    */
-  private static boolean isStrictJson(String text, int start) {
-    boolean[] inArray = new boolean[MAX_NESTING];
+  private static boolean isStrictJson(String text, int start, int maxNesting) {
+    boolean[] inArray = new boolean[maxNesting];
     int depth = 0;
     int i = start;
     boolean afterValue = false;
@@ -236,8 +240,8 @@ public final class StripInjectedContext {
           return false;
         }
       } else if (c == '{' || c == '[') {
-        if (depth == MAX_NESTING) {
-          log.debug("Skipping Lambda payload: JSON nesting exceeds {}", MAX_NESTING);
+        if (depth == maxNesting) {
+          log.debug("Skipping Lambda payload: JSON nesting exceeds {}", maxNesting);
           return false;
         }
         boolean array = c == '[';
