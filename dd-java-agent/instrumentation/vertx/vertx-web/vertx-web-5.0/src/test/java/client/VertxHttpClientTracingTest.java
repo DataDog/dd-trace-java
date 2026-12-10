@@ -84,6 +84,15 @@ class VertxHttpClientTracingTest extends AbstractVertxHttpClientTracingTest {
   }
 
   @Test
+  void tracesGrpcWebContentSentThroughTheHttpClient() throws Exception {
+    startServer(true);
+    HttpClient client = client(HttpVersion.HTTP_2);
+    assertTracedRequest(
+        HttpVersion.HTTP_2,
+        options -> client.request(options.addHeader("content-type", "application/grpc-web+proto")));
+  }
+
+  @Test
   void reportsFirstH2cRequestWhileTheConnectionIsOpen() throws Exception {
     startServer(false);
     HttpClient client = h2cClient();
