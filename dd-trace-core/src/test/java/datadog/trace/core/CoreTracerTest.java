@@ -1,5 +1,7 @@
 package datadog.trace.core;
 
+import static datadog.trace.api.config.TracerConfig.TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED;
+import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.DSM_CONCERN;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,6 +21,8 @@ import static org.mockito.Mockito.verify;
 
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.SharedCommunicationObjects;
+import datadog.context.propagation.Propagator;
+import datadog.context.propagation.Propagators;
 import datadog.environment.JavaVirtualMachine;
 import datadog.metrics.api.Monitoring;
 import datadog.remoteconfig.ConfigurationPoller;
@@ -44,6 +48,9 @@ import datadog.trace.common.writer.DDAgentWriter;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.common.writer.LoggingWriter;
 import datadog.trace.core.CoreTracer.ConfigSnapshot;
+import datadog.trace.core.datastreams.DataStreamsMonitoring;
+import datadog.trace.core.monitor.HealthMetrics;
+import datadog.trace.core.monitor.TracerHealthMetrics;
 import datadog.trace.core.tagprocessor.TagsPostProcessorFactory;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.lang.reflect.Field;
@@ -118,7 +125,7 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
   }
 
   @Test
-  @WithConfig(key = TracerConfig.TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED, value = "true")
+  @WithConfig(key = TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED, value = "true")
   void
       maybeResyncClockForLambdaInvocation_whenEnabledAndCalledAfterSimulatedRestore_thenTimestampReflectsPostRestoreTime() {
     SnapStartTimeSource timeSource = new SnapStartTimeSource(SNAPSTART_CONSTRUCTION_TIME_NANOS);
@@ -141,7 +148,7 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
   }
 
   @Test
-  @WithConfig(key = TracerConfig.TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED, value = "true")
+  @WithConfig(key = TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED, value = "true")
   void notifyLambdaStart_whenExplicitlyEnabled_thenResyncsClockToCurrentTime() {
     // notifyLambdaStart runs once per Lambda invocation, before any span for that invocation is
     // created - the actual trigger point for the resync in production, not just the extracted
@@ -156,6 +163,23 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
 
       // Same near-frozen-nanoTicks check as above: proves notifyLambdaStart's resync corrected
       // the drift, rather than the assertion re-deriving the answer independently.
+      assertEquals(postRestoreNanos, tracer.getTimeWithNanoTicks(timeSource.getNanoTicks()));
+    } finally {
+      tracer.close();
+    }
+  }
+
+  @Test
+  @WithConfig(key = TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED, value = "true")
+  void notifyLambdaRequestStartResyncsTheClockBeforeHelperSpanCreation() {
+    SnapStartTimeSource timeSource = new SnapStartTimeSource(SNAPSTART_CONSTRUCTION_TIME_NANOS);
+    CoreTracer tracer = tracerBuilder().writer(new ListWriter()).timeSource(timeSource).build();
+    try {
+      timeSource.simulateSnapStartRestore(TimeUnit.HOURS.toNanos(2));
+      long postRestoreNanos = timeSource.getCurrentTimeNanos();
+
+      tracer.notifyLambdaRequestStart(new Object());
+
       assertEquals(postRestoreNanos, tracer.getTimeWithNanoTicks(timeSource.getNanoTicks()));
     } finally {
       tracer.close();
@@ -228,6 +252,28 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
     CoreTracer tracer = tracerBuilder().build();
     try {
       assertInstanceOf(AllSampler.class, tracer.initialSampler);
+    } finally {
+      tracer.close();
+    }
+  }
+
+  @Test
+  @WithConfig(key = GeneralConfig.HEALTH_METRICS_ENABLED, value = "false")
+  void healthMetricsAreNoOpWhenNoSinkIsEnabled() {
+    CoreTracer tracer = tracerBuilder().build();
+    try {
+      assertSame(HealthMetrics.NO_OP, tracer.healthMetrics);
+    } finally {
+      tracer.close();
+    }
+  }
+
+  // the cases with the OTel SDK self-monitoring sink are in CoreTracerOtelHealthMetricsForkedTest
+  @Test
+  void healthMetricsAreTheDatadogSinkWhenOnlyItIsEnabled() {
+    CoreTracer tracer = tracerBuilder().build();
+    try {
+      assertInstanceOf(TracerHealthMetrics.class, tracer.healthMetrics);
     } finally {
       tracer.close();
     }
@@ -639,6 +685,98 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
       capturedUpdater[0].commit(null);
 
       assertFalse(tracer.captureTraceConfig().mergedTracerTags.containsKey(DDTags.DSM_ENABLED));
+    } finally {
+      tracer.close();
+    }
+  }
+
+  /**
+   * Data Streams Monitoring off at startup and enabled by remote config must register its
+   * propagator, which instrumentations such as Kafka look up per message.
+   */
+  @Test
+  void remoteConfigDataStreamsEnableRegistersPropagator() throws Exception {
+    ParsedConfigKey key = ParsedConfigKey.parse("datadog/2/APM_TRACING/config_overrides/config");
+    ConfigurationPoller poller = mock(ConfigurationPoller.class);
+    SharedCommunicationObjects sco = createScoWithPoller(poller);
+
+    ProductListener[] capturedUpdater = {null};
+    doAnswer(
+            inv -> {
+              capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
+              return null;
+            })
+        .when(poller)
+        .addListener(eq(Product.APM_TRACING), any(ProductListener.class));
+
+    CoreTracer tracer =
+        CoreTracer.builder().sharedCommunicationObjects(sco).pollForTracingConfiguration().build();
+    unclosedTracers.add(tracer);
+
+    try {
+      Propagator dsmPropagator =
+          ((DataStreamsMonitoring) tracer.getDataStreamsMonitoring()).propagator();
+      assertNotSame(dsmPropagator, Propagators.forConcern(DSM_CONCERN));
+
+      String json = "{\"lib_config\":{\"data_streams_enabled\": true}}";
+      capturedUpdater[0].accept(key, json.getBytes(StandardCharsets.UTF_8), null);
+      capturedUpdater[0].commit(null);
+
+      assertSame(dsmPropagator, Propagators.forConcern(DSM_CONCERN));
+
+      // Stays registered once disabled: the propagator checks the live config itself
+      capturedUpdater[0].remove(key, null);
+      capturedUpdater[0].commit(null);
+
+      assertFalse(tracer.captureTraceConfig().isDataStreamsEnabled());
+      assertSame(dsmPropagator, Propagators.forConcern(DSM_CONCERN));
+    } finally {
+      tracer.close();
+    }
+  }
+
+  /** A remote config DSM enable applied while the tracer is still being constructed is kept. */
+  @Test
+  void remoteConfigDataStreamsEnableDuringConstructionRegistersPropagator() throws Exception {
+    ParsedConfigKey key = ParsedConfigKey.parse("datadog/2/APM_TRACING/config_overrides/config");
+    ConfigurationPoller poller = mock(ConfigurationPoller.class);
+    SharedCommunicationObjects sco = createScoWithPoller(poller);
+
+    // Applied when the poller starts, before the constructor creates Data Streams Monitoring
+    doAnswer(
+            inv -> {
+              ProductListener updater = inv.getArgument(1, ProductListener.class);
+              String json = "{\"lib_config\":{\"data_streams_enabled\": true}}";
+              updater.accept(key, json.getBytes(StandardCharsets.UTF_8), null);
+              updater.commit(null);
+              return null;
+            })
+        .when(poller)
+        .addListener(eq(Product.APM_TRACING), any(ProductListener.class));
+
+    CoreTracer tracer =
+        CoreTracer.builder().sharedCommunicationObjects(sco).pollForTracingConfiguration().build();
+    unclosedTracers.add(tracer);
+
+    try {
+      assertTrue(tracer.captureTraceConfig().isDataStreamsEnabled());
+      Propagator dsmPropagator =
+          ((DataStreamsMonitoring) tracer.getDataStreamsMonitoring()).propagator();
+      assertSame(dsmPropagator, Propagators.forConcern(DSM_CONCERN));
+    } finally {
+      tracer.close();
+    }
+  }
+
+  @Test
+  void dataStreamsEnabledAtStartupRegistersPropagator() {
+    injectSysConfig(GeneralConfig.DATA_STREAMS_ENABLED, "true");
+    CoreTracer tracer = tracerBuilder().build();
+
+    try {
+      Propagator dsmPropagator =
+          ((DataStreamsMonitoring) tracer.getDataStreamsMonitoring()).propagator();
+      assertSame(dsmPropagator, Propagators.forConcern(DSM_CONCERN));
     } finally {
       tracer.close();
     }

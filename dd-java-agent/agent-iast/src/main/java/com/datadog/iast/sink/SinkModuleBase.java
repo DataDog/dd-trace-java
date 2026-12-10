@@ -29,6 +29,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.instrumentation.iastinstrumenter.IastExclusionTrie;
 import datadog.trace.instrumentation.iastinstrumenter.SourceMapperImpl;
+import datadog.trace.util.Strings;
 import datadog.trace.util.stacktrace.StackWalker;
 import java.util.Iterator;
 import java.util.function.Predicate;
@@ -74,6 +75,23 @@ public abstract class SinkModuleBase {
     if (!overheadController.consumeQuota(Operations.REPORT_VULNERABILITY, span, type)) {
       return;
     }
+    reportWithQuota(span, type, evidence);
+  }
+
+  /**
+   * Same as {@link #report(VulnerabilityType, Evidence)} for evidence that is a plain value, but
+   * the evidence is only built once there is quota to report it.
+   */
+  protected void report(final VulnerabilityType type, final String evidenceValue) {
+    final AgentSpan span = AgentTracer.activeSpan();
+    if (!overheadController.consumeQuota(Operations.REPORT_VULNERABILITY, span, type)) {
+      return;
+    }
+    reportWithQuota(span, type, new Evidence(evidenceValue));
+  }
+
+  private void reportWithQuota(
+      @Nullable final AgentSpan span, final VulnerabilityType type, final Evidence evidence) {
     final Vulnerability vulnerability =
         new Vulnerability(type, buildLocation(span, null), evidence);
     reporter.report(span, vulnerability);
@@ -134,7 +152,7 @@ public abstract class SinkModuleBase {
         value = origin;
       } else {
         valueRanges = Ranges.forObject((Source) taintable.$$DD$getSource(), type.mark());
-        value = String.format("Tainted reference detected in " + value.getClass());
+        value = Strings.format("Tainted reference detected in " + value.getClass());
       }
     } else {
       final TaintedObject tainted = to.get(value);
@@ -387,13 +405,12 @@ public abstract class SinkModuleBase {
       @Nonnull final Stream<StackTraceElement> stream) {
     final StackTraceElement[] first = new StackTraceElement[1];
     return stream
-        .filter(
-            stack -> {
-              if (first[0] == null) {
-                first[0] = stack;
-              }
-              return IastExclusionTrie.apply(stack.getClassName()) < 1;
-            })
+        .filter(stack -> {
+          if (first[0] == null) {
+            first[0] = stack;
+          }
+          return IastExclusionTrie.apply(stack.getClassName()) < 1;
+        })
         .findFirst()
         .orElse(first[0]);
   }

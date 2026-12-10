@@ -1,5 +1,9 @@
 # CODEOWNERS syntax: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners#codeowners-syntax
 # Note that the apm-java team co-owns some product paths to help with reviews.
+# Explicit file entries should change the owners inherited from preceding rules.
+# CI checks tracked, rooted literal file entries with: python3 tooling/check_codeowners.py
+# Directory and wildcard entries are excluded because they can cover future files.
+# See CONTRIBUTING.md#codeowners-changes for scope and failure recovery.
 
 # Shared core with product overrides below
 /dd-trace-core/                @DataDog/apm-java
@@ -20,6 +24,7 @@
 # Shared documentation
 /.agents/                   @DataDog/apm-java
 /.claude/                   @DataDog/apm-java
+/.llm-validation/           @DataDog/apm-java
 /AGENTS.md                  @DataDog/apm-java
 /ARCHITECTURE.md            @DataDog/apm-java
 /CONTRIBUTING.md            @DataDog/apm-java
@@ -111,6 +116,7 @@
 /dd-java-agent/instrumentation/**/*InferredProxy*                     @DataDog/apm-java @DataDog/apm-serverless
 /dd-java-agent/instrumentation/aws-java/                              @DataDog/apm-java @DataDog/apm-serverless
 /dd-java-agent/instrumentation/aws-java/aws-java-lambda-handler-1.2/  @DataDog/apm-java @DataDog/apm-serverless
+/dd-java-agent/instrumentation/azure-cosmos/                          @DataDog/apm-java @DataDog/apm-serverless
 /dd-java-agent/instrumentation/azure-functions/                       @DataDog/apm-java @DataDog/apm-serverless
 /dd-java-agent/instrumentation/azure-functions-1.2.2/                 @DataDog/apm-java @DataDog/apm-serverless
 /dd-java-agent/instrumentation/azure-functions-worker-2.7/            @DataDog/apm-java @DataDog/apm-serverless
@@ -143,7 +149,6 @@
 /setup.sh                                  @DataDog/apm-java @DataDog/apm-lang-platform-java
 /static-analysis.datadog.yml               @DataDog/apm-java @DataDog/apm-lang-platform-java
 /tooling/                                  @DataDog/apm-java @DataDog/apm-lang-platform-java
-/gradle/java_no_deps.gradle                @DataDog/apm-java @DataDog/apm-lang-platform-java
 /gradle/wrapper/                           @DataDog/apm-java @DataDog/apm-lang-platform-java
 /repository.datadog.yaml                   @DataDog/apm-java @DataDog/apm-lang-platform-java
 /utils/test-junit-converter-utils/         @DataDog/apm-java @DataDog/apm-lang-platform-java
@@ -228,6 +233,7 @@
 # /dd-java-agent/instrumentation/**/*appsec* patterns above to win last-match-wins)
 
 # vertx-web (3.4 / 4.0 / 5.0)
+/dd-java-agent/instrumentation/vertx/vertx-grpcio/vertx-grpcio-server-5.0/**/VertxGrpcAppSecDeadlineForkedTest.java        @DataDog/apm-java @DataDog/asm-java
 /dd-java-agent/instrumentation/vertx/vertx-web/*/src/main/java/**/RoutingContext*Advice.java              @DataDog/apm-java @DataDog/asm-java
 /dd-java-agent/instrumentation/vertx/vertx-web/*/src/main/java/**/FileUploadHelper.java                   @DataDog/apm-java @DataDog/asm-java
 /dd-java-agent/instrumentation/vertx/vertx-web/*/src/main/java/**/PathParameterPublishingHelper.java      @DataDog/apm-java @DataDog/asm-java
@@ -235,6 +241,7 @@
 /dd-java-agent/instrumentation/vertx/vertx-web/vertx-web-3.4/src/main/java/**/Vertx*Instrumentation.java  @DataDog/apm-java @DataDog/asm-java
 /dd-java-agent/instrumentation/vertx/vertx-web/vertx-web-4.0/src/main/java/**/Vertx*Instrumentation.java  @DataDog/apm-java @DataDog/asm-java
 /dd-java-agent/instrumentation/vertx/vertx-web/vertx-web-5.0/src/main/java/**/Vertx*Instrumentation.java  @DataDog/apm-java @DataDog/asm-java
+/dd-java-agent/instrumentation/vertx/vertx-web/vertx-web-common/                                         @DataDog/apm-java @DataDog/asm-java
 
 # ratpack-1.5 (flat package, no appsec/ subpackage)
 /dd-java-agent/instrumentation/ratpack-1.5/src/main/java/**/ContextParseAdvice.java              @DataDog/apm-java @DataDog/asm-java
@@ -307,7 +314,6 @@
 /dd-java-agent/instrumentation-testing/src/main/groovy/datadog/trace/agent/test/datastreams  @DataDog/apm-java @DataDog/data-streams-monitoring
 /dd-trace-core/src/*/*/datadog/trace/core/datastreams                                        @DataDog/apm-java @DataDog/data-streams-monitoring
 /internal-api/src/*/*/datadog/trace/api/datastreams                                          @DataDog/apm-java @DataDog/data-streams-monitoring
-/dd-smoke-tests/datastreams/                                                                 @DataDog/apm-java @DataDog/data-streams-monitoring
 **/datastreams/                                                                              @DataDog/apm-java @DataDog/data-streams-monitoring
 **/DataStreams*                                                                              @DataDog/apm-java @DataDog/data-streams-monitoring
 **/dsmTest/**                                                                                @DataDog/apm-java @DataDog/data-streams-monitoring
@@ -374,13 +380,20 @@
 /dd-java-agent/agent-bootstrap/src/*/*/datadog/trace/bootstrap/instrumentation/dbm/  @DataDog/apm-java @DataDog/database-monitoring @DataDog/apm-idm-java
 
 # @DataDog/rum
-/internal-api/src/*/*/datadog/trace/api/rum/  @DataDog/apm-java @DataDog/rum
-/dd-smoke-tests/rum/                          @DataDog/apm-java @DataDog/rum
-/telemetry/src/*/*/datadog/telemetry/rum/     @DataDog/apm-java @DataDog/rum
-/dd-trace-api/**/config/RumConfig*            @DataDog/apm-java @DataDog/rum
+/internal-api/src/*/*/datadog/trace/api/rum/  @DataDog/apm-java @DataDog/rum @DataDog/injection-platform
+/dd-smoke-tests/rum/                          @DataDog/apm-java @DataDog/rum @DataDog/injection-platform
+/telemetry/src/*/*/datadog/telemetry/rum/     @DataDog/apm-java @DataDog/rum @DataDog/injection-platform
+/dd-trace-api/**/config/RumConfig*            @DataDog/apm-java @DataDog/rum @DataDog/injection-platform
+/dd-java-agent/agent-bootstrap/src/*/*/datadog/trace/bootstrap/instrumentation/rum/  @DataDog/apm-lang-platform-java @DataDog/injection-platform
+/dd-java-agent/instrumentation/**/Rum*  @DataDog/apm-java @DataDog/apm-idm-java @DataDog/injection-platform
 
 # Build configuration
 **/build.gradle                                    @DataDog/apm-java @DataDog/apm-lang-platform-java
 **/build.gradle.kts                                @DataDog/apm-java @DataDog/apm-lang-platform-java
 **/gradle.lockfile                                 @DataDog/apm-java @DataDog/apm-lang-platform-java
 /dd-java-agent/instrumentation/**/gradle.lockfile  @DataDog/apm-java @DataDog/apm-idm-java
+
+# Instrumentation manifests
+**/*.manifest.yaml                                 @DataDog/apm-idm-java
+
+/dd-smoke-tests/**/gradle.lockfile                 @DataDog/apm-java @DataDog/apm-idm-java

@@ -1,6 +1,9 @@
 package datadog.trace.instrumentation.kafka_common;
 
+import datadog.context.Context;
 import datadog.trace.api.datastreams.DataStreamsTransactionTracker;
+import datadog.trace.bootstrap.instrumentation.api.Baggage;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.header.Header;
@@ -13,11 +16,48 @@ public final class Utils {
       DSM_TRANSACTION_SOURCE_READER =
           (source, headerName) -> {
             try {
-              return new String(((Headers) source).lastHeader(headerName).value());
+              // Kafka headers declare no charset. Keep the existing JVM default for application
+              // transaction IDs so changing the decoder does not change checkpoint correlation.
+              return new String(
+                  ((Headers) source).lastHeader(headerName).value(), Charset.defaultCharset());
             } catch (Throwable ignored) {
               return null;
             }
           };
+
+  /**
+   * Reads the produce time a producer wrote to its header, as 8 big-endian bytes.
+   *
+   * @throws IllegalArgumentException if {@code bytes} isn't 8 bytes long
+   */
+  public static long readProducedTime(byte[] bytes) {
+    if (bytes.length != Long.BYTES) {
+      throw new IllegalArgumentException("Expected 8 bytes, got " + bytes.length);
+    }
+    long time = 0;
+    for (byte b : bytes) {
+      time = (time << 8) | (b & 0xff);
+    }
+    return time;
+  }
+
+  /**
+   * Whether {@code headers} holds any header. {@link Headers#toArray()} would copy the headers of
+   * every record that has some, just to check.
+   */
+  public static boolean hasHeaders(Headers headers) {
+    return headers.iterator().hasNext();
+  }
+
+  /**
+   * Uses the record's baggage when present, otherwise retaining the caller's baggage.
+   *
+   * <p>Record baggage replaces the caller's baggage as a whole, matching trace-context precedence.
+   */
+  public static Context withExtractedBaggage(Context context, Context extracted) {
+    Baggage baggage = Baggage.fromContext(extracted);
+    return baggage == null ? context : context.with(baggage);
+  }
 
   // this method is used in kafka-clients and kafka-streams instrumentations
   public static long computePayloadSizeBytes(ConsumerRecord<?, ?> val) {

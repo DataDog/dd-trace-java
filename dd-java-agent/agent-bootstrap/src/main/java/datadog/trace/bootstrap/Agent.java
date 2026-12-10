@@ -1,6 +1,7 @@
 package datadog.trace.bootstrap;
 
 import static datadog.environment.JavaVirtualMachine.isHotspot;
+import static datadog.environment.JavaVirtualMachine.isIbm8;
 import static datadog.environment.JavaVirtualMachine.isJavaVersionAtLeast;
 import static datadog.environment.JavaVirtualMachine.isOracleJDK8;
 import static datadog.trace.api.Config.isExplicitlyDisabled;
@@ -28,6 +29,7 @@ import datadog.instrument.utils.ClassLoaderValue;
 import datadog.metrics.api.statsd.StatsDClientManager;
 import datadog.trace.api.Config;
 import datadog.trace.api.Platform;
+import datadog.trace.api.ProductActivation;
 import datadog.trace.api.WithGlobalTracer;
 import datadog.trace.api.appsec.AppSecEventTracker;
 import datadog.trace.api.config.AppSecConfig;
@@ -73,6 +75,9 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.security.CodeSource;
 import java.util.EnumSet;
+import java.util.GregorianCalendar;
+import java.util.Locale;
+import java.util.SimpleTimeZone;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.PatternSyntaxException;
@@ -121,8 +126,9 @@ public class Agent {
     PROFILING(ProfilingConfig.PROFILING_ENABLED, false),
     APPSEC(AppSecConfig.APPSEC_ENABLED, false),
     IAST(IastConfig.IAST_ENABLED, false),
-    REMOTE_CONFIG(RemoteConfigConfig.REMOTE_CONFIGURATION_ENABLED, true),
-    DEPRECATED_REMOTE_CONFIG(RemoteConfigConfig.REMOTE_CONFIG_ENABLED, true),
+    // Off by default in AWS Lambda: the Datadog Lambda extension serves no Remote Configuration
+    REMOTE_CONFIG(RemoteConfigConfig.REMOTE_CONFIGURATION_ENABLED, !isAwsLambdaRuntime()),
+    DEPRECATED_REMOTE_CONFIG(RemoteConfigConfig.REMOTE_CONFIG_ENABLED, !isAwsLambdaRuntime()),
     CWS(CwsConfig.CWS_ENABLED, false),
     CIVISIBILITY(CiVisibilityConfig.CIVISIBILITY_ENABLED, false),
     CIVISIBILITY_AGENTLESS(CiVisibilityConfig.CIVISIBILITY_AGENTLESS_ENABLED, false),
@@ -178,8 +184,6 @@ public class Agent {
   private static boolean jmxFetchEnabled = true;
   private static boolean profilingEnabled = false;
   private static boolean crashTrackingEnabled = false;
-  private static boolean appSecEnabled;
-  private static boolean appSecFullyDisabled;
   private static boolean remoteConfigEnabled = true;
   private static boolean iastEnabled = false;
   private static boolean iastFullyDisabled;
@@ -258,6 +262,12 @@ public class Agent {
       return;
     }
 
+    if (isIbm8()) {
+      // Signed JAR verification can look up calendar data while holding the SignerInfo lock.
+      // Initialize the locale provider lookup before an agent thread can lock a provider JAR.
+      new GregorianCalendar(new SimpleTimeZone(0, "GMT"), Locale.ROOT);
+    }
+
     if (!isSupportedAppSecArch()) {
       log.debug(
           "OS and architecture ({}/{}) not supported by AppSec, dd.appsec.enabled will default to false",
@@ -270,13 +280,9 @@ public class Agent {
     profilingEnabled = isFeatureEnabled(AgentFeature.PROFILING);
     crashTrackingEnabled = isFeatureEnabled(AgentFeature.CRASH_TRACKING);
     usmEnabled = isFeatureEnabled(AgentFeature.USM);
-    appSecEnabled = isFeatureEnabled(AgentFeature.APPSEC);
-    appSecFullyDisabled = isFullyDisabled(AgentFeature.APPSEC);
     iastEnabled = isFeatureEnabled(AgentFeature.IAST);
-    iastFullyDisabled = isIastFullyDisabled(appSecEnabled);
-    remoteConfigEnabled =
-        isFeatureEnabled(AgentFeature.REMOTE_CONFIG)
-            || isFeatureEnabled(AgentFeature.DEPRECATED_REMOTE_CONFIG);
+    iastFullyDisabled = isIastFullyDisabled(isFeatureEnabled(AgentFeature.APPSEC));
+    remoteConfigEnabled = isRemoteConfigEnabled();
     cwsEnabled = isFeatureEnabled(AgentFeature.CWS);
     telemetryEnabled = isFeatureEnabled(AgentFeature.TELEMETRY);
     dynamicInstrumentationEnabled = isFeatureEnabled(AgentFeature.DYNAMIC_INSTRUMENTATION);
@@ -697,6 +703,7 @@ public class Agent {
       // included in the first poll.
       maybeStartDebugger(instrumentation, scoClass, sco);
       maybeStartFeatureFlagging(scoClass, sco);
+      maybeStartProfilingRemoteConfig(scoClass, sco);
       maybeStartRemoteConfig(scoClass, sco);
       maybeStartAiGuard();
 
@@ -1151,7 +1158,7 @@ public class Agent {
       log.debug("Error starting AppSec Event Tracker", e);
     }
 
-    if (!(appSecEnabled || (remoteConfigEnabled && !appSecFullyDisabled))) {
+    if (!shouldStartAppSec(remoteConfigEnabled)) {
       return;
     }
 
@@ -1165,6 +1172,22 @@ public class Agent {
     }
 
     StaticEventLogger.end("AppSec");
+  }
+
+  static boolean shouldStartAppSec(boolean remoteConfigEnabled) {
+    Config config = Config.get();
+    ProductActivation activation = config.getAppSecActivation();
+    // Both checks concern DD_REMOTE_CONFIGURATION_ENABLED (legacy: DD_REMOTE_CONFIG_ENABLED).
+    // remoteConfigEnabled is Agent's bootstrap decision: it ignores DD_TRACE_CONFIG and
+    // controls poller startup in maybeStartRemoteConfig().
+    // config.isRemoteConfigEnabled() is the effective setting, including DD_TRACE_CONFIG,
+    // and controls poller creation in SharedCommunicationObjects.configurationPoller().
+    // Inactive AppSec needs both creation and startup to be allowed. A config file can
+    // disable polling even when remoteConfigEnabled is true, so both checks are required.
+    return activation == ProductActivation.FULLY_ENABLED
+        || (activation == ProductActivation.ENABLED_INACTIVE
+            && remoteConfigEnabled
+            && config.isRemoteConfigEnabled());
   }
 
   private static void startAppSec(SubscriptionService ss, Class<?> scoClass, Object sco) {
@@ -1625,15 +1648,48 @@ public class Agent {
 
   private static void initProfilerContext() {
     log.debug("Scheduling profiler context initialization");
-    WithGlobalTracer.registerOrExecute(
-        tracer -> {
-          log.debug("Initializing profiler context integration");
-          tracer.getProfilingContext().onStart();
-        });
+    WithGlobalTracer.registerOrExecute(tracer -> {
+      log.debug("Initializing profiler context integration");
+      tracer.getProfilingContext().onStart();
+    });
   }
 
   private static boolean isAwsLambdaRuntime() {
     return !EnvironmentVariables.getOrDefault("AWS_LAMBDA_FUNCTION_NAME", "").isEmpty();
+  }
+
+  private static void maybeStartProfilingRemoteConfig(final Class<?> scoClass, final Object sco) {
+    // only armed profiling is driven by remote config: checked before calling into the profiling
+    // agent, whose lock its initialization holds
+    if (!profilingEnabled
+        || isAwsLambdaRuntime()
+        || Config.get().getProfilingEnablement() != ProfilingEnablement.ARMED) {
+      return;
+    }
+
+    StaticEventLogger.begin("Profiling Remote Config");
+
+    try {
+      final Class<?> profilingAgentClass =
+          AGENT_CLASSLOADER.loadClass("com.datadog.profiling.agent.ProfilingAgent");
+      final Method startRemoteConfigMethod =
+          profilingAgentClass.getMethod("startRemoteConfig", scoClass);
+      startRemoteConfigMethod.invoke(null, sco);
+    } catch (final Throwable e) {
+      log.warn("Not starting profiling remote config", e);
+    }
+
+    StaticEventLogger.end("Profiling Remote Config");
+  }
+
+  /**
+   * Returns whether Remote Configuration is enabled under either setting name. Like the other
+   * startup checks, this ignores the {@code DD_TRACE_CONFIG} properties file. Must be kept in sync
+   * with Config.
+   */
+  static boolean isRemoteConfigEnabled() {
+    return isFeatureEnabled(AgentFeature.REMOTE_CONFIG)
+        || isFeatureEnabled(AgentFeature.DEPRECATED_REMOTE_CONFIG);
   }
 
   private static void shutdownProfilingAgent(final boolean sync) {

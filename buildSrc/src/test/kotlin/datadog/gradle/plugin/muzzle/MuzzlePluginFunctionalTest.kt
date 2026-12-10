@@ -29,7 +29,8 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
       """
     )
     writeNoopScanPlugin()
-    writeFile("dd-java-agent/build.gradle.kts",
+    writeFile(
+      "dd-java-agent/build.gradle.kts",
       """
       tasks.register("runMuzzle") { dependsOn(":dd-java-agent:instrumentation:demo:muzzle") }
       """
@@ -65,10 +66,11 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
     assertThat(result.task(":dd-java-agent:instrumentation:demo:muzzle-AssertPass-core-jdk")?.outcome).isEqualTo(SUCCESS)
   }
 
-  @Test
-  fun `matching modules share Maven metadata within each build`() {
+  @ParameterizedTest
+  @ValueSource(strings = ["--no-configuration-cache", "--configuration-cache"])
+  fun `matching modules share Maven metadata within each build`(cacheFlag: String) {
     val repository = createMavenRepoFixture()
-    repository.publishVersions("com.example.test", "shared-lib", listOf("1.0.0", "2.0.0"))
+    repository.publishVersions("com.example.test", "shared-lib", listOf("1.0.0", "2.0.0", "3.0.0"))
     val metadataRequests = AtomicInteger()
     MockWebServer().use { server ->
       server.setDispatcher(object : Dispatcher() {
@@ -88,28 +90,104 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
       server.start(InetAddress.getByName("127.0.0.1"), 0)
       val script = """
         plugins { id("java"); id("dd-trace-java.muzzle") }
+        repositories { maven { url = uri("${repository.repoUrl}") } }
         muzzle {
           pass { group = "com.example.test"; module = "shared-lib"; versions = "[1.0,3.0)" }
         }
       """
       writeProject(script)
-      addSubproject("dd-java-agent:instrumentation:other", script)
+      addSubproject("dd-java-agent:instrumentation:other", script.replace("[1.0,3.0)", "[1.0,4.0)"))
       val env = mapOf("MAVEN_REPOSITORY_PROXY" to "http://127.0.0.1:${server.port}/")
 
       val unrelated = run(":dd-java-agent:instrumentation:demo:tasks", "--all", env = env)
       assertThat(unrelated.output).contains("BUILD SUCCESSFUL").doesNotContain("muzzle-end")
       assertThat(metadataRequests.get()).isZero()
 
-      repeat(2) { build ->
-        val result = run("muzzle", "--dry-run", "--parallel", env = env)
-        assertThat(result.output).contains("BUILD SUCCESSFUL")
+      fun assertChecks(output: String, versions: List<String>) {
         for (module in listOf("demo", "other")) {
-          for (version in listOf("1.0.0", "2.0.0")) {
-            assertThat(result.output)
+          for (version in versions) {
+            assertThat(output)
               .contains(":dd-java-agent:instrumentation:$module:muzzle-AssertPass-com.example.test-shared-lib-$version SKIPPED")
           }
         }
+        assertThat(output)
+          .contains(":dd-java-agent:instrumentation:other:muzzle-AssertPass-com.example.test-shared-lib-3.0.0 SKIPPED")
+          .doesNotContain(":dd-java-agent:instrumentation:demo:muzzle-AssertPass-com.example.test-shared-lib-3.0.0")
+      }
+
+      repeat(2) { build ->
+        val result = run("muzzle", "--dry-run", "--parallel", cacheFlag, "--configuration-cache-problems=fail", env = env)
+        assertThat(result.output).contains("BUILD SUCCESSFUL")
+        assertChecks(result.output, listOf("1.0.0", "2.0.0"))
         assertThat(metadataRequests.get()).isEqualTo(build + 1)
+        if (cacheFlag == "--configuration-cache" && build == 1) {
+          assertThat(result.output).contains("Reusing configuration cache")
+        }
+      }
+      repository.publishVersions("com.example.test", "shared-lib", listOf("2.1.0"))
+      val refreshed = run("muzzle", "--dry-run", "--parallel", cacheFlag, "--configuration-cache-problems=fail", env = env)
+      assertThat(refreshed.output).contains("BUILD SUCCESSFUL").doesNotContain("Reusing configuration cache")
+      assertChecks(refreshed.output, listOf("1.0.0", "2.0.0", "2.1.0"))
+      // A cache miss revalidates the old input and then obtains a fresh provider for the new graph.
+      assertThat(metadataRequests.get()).isEqualTo(if (cacheFlag == "--configuration-cache") 4 else 3)
+    }
+  }
+
+  @Test
+  fun `cached planning retries missing ranges and uses refreshed metadata for inverse checks`() {
+    val repository = createMavenRepoFixture()
+    val metadataPath = "com/example/test/shared-lib/maven-metadata.xml"
+    val metadata = repository.repoDir.resolve(metadataPath)
+    repository.publishVersions("com.example.test", "shared-lib", listOf("1.0.0"))
+    val staleMetadata = metadata.readText()
+    repository.publishVersions("com.example.test", "shared-lib", listOf("2.0.0", "3.0.0"))
+
+    val metadataRequests = AtomicInteger()
+    MockWebServer().use { server ->
+      server.setDispatcher(object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+          if (request.path != "/$metadataPath") {
+            return MockResponse().setResponseCode(404)
+          }
+          // Return stale metadata for the shared lookup and the first range lookup.
+          val requestNumber = metadataRequests.incrementAndGet()
+          return MockResponse().setBody(if (requestNumber % 3 == 0) metadata.readText() else staleMetadata)
+        }
+      })
+      server.start(InetAddress.getByName("127.0.0.1"), 0)
+      val script = """
+        plugins { id("java"); id("dd-trace-java.muzzle") }
+        repositories { maven { url = uri("${repository.repoUrl}") } }
+        muzzle {
+          pass { group = "com.example.test"; module = "shared-lib"; versions = "[2.0,3.0)"; assertInverse = true }
+        }
+      """
+      writeProject(script)
+      addSubproject("dd-java-agent:instrumentation:other", script)
+      val environment = mapOf("MAVEN_REPOSITORY_PROXY" to "http://127.0.0.1:${server.port}/")
+      val args = arrayOf("muzzle", "--dry-run", "--parallel", "--configuration-cache")
+
+      listOf("Configuration cache entry stored", "Reusing configuration cache").forEachIndexed { build, cacheStatus ->
+        val result = run(*args, env = environment)
+        assertThat(result.output).contains(cacheStatus, "BUILD SUCCESSFUL")
+        for (module in listOf("demo", "other")) {
+          val path = ":dd-java-agent:instrumentation:$module:muzzle"
+          assertThat(result.output).contains(
+            "$path-AssertPass-com.example.test-shared-lib-2.0.0 SKIPPED",
+            "$path-AssertFail-com.example.test-shared-lib-1.0.0 SKIPPED",
+            "$path-AssertFail-com.example.test-shared-lib-3.0.0 SKIPPED"
+          )
+        }
+        assertThat(metadataRequests.get()).isEqualTo((build + 1) * 3)
+      }
+
+      // Only the recovered list changes when a new version outside the pass range appears.
+      repository.publishVersions("com.example.test", "shared-lib", listOf("4.0.0"))
+      val refreshed = run(*args, env = environment)
+      assertThat(refreshed.output).contains("BUILD SUCCESSFUL").doesNotContain("Reusing configuration cache")
+      for (module in listOf("demo", "other")) {
+        assertThat(refreshed.output)
+          .contains(":dd-java-agent:instrumentation:$module:muzzle-AssertFail-com.example.test-shared-lib-4.0.0 SKIPPED")
       }
     }
   }
@@ -133,14 +211,123 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
     addSubproject("dd-java-agent:instrumentation:other", script(second.repoUrl))
     writeNoopScanPlugin()
 
-    val result = run("muzzle", env = mapOf("MAVEN_REPOSITORY_PROXY" to empty.repoUrl))
+    val environment = mapOf("MAVEN_REPOSITORY_PROXY" to empty.repoUrl)
+    val firstRun = run("muzzle", "--configuration-cache", "--rerun-tasks", env = environment)
+    assertThat(firstRun.output).contains("BUILD SUCCESSFUL", "Configuration cache entry stored")
+    val result = run("muzzle", "--configuration-cache", "--rerun-tasks", env = environment)
 
-    assertThat(result.output).contains("BUILD SUCCESSFUL")
+    assertThat(result.output).contains("BUILD SUCCESSFUL", "Reusing configuration cache")
     for ((module, version) in listOf("demo" to "1.0.0", "other" to "2.0.0")) {
       val prefix = ":dd-java-agent:instrumentation:$module:muzzle-AssertPass-com.example.test-shared-lib-"
       assertThat(result.task("$prefix$version")?.outcome).isEqualTo(SUCCESS)
       assertThat(result.tasks.filter { it.path.startsWith(prefix) }).hasSize(1)
     }
+  }
+
+  @Test
+  fun `cached custom aggregate plans only selected modules and revalidates versions`() {
+    val repository = createMavenRepoFixture()
+    repository.publishVersions("com.example.test", "cache-lib", listOf("1.0.0"))
+    writeProject(
+      """
+      plugins { id("java"); id("dd-trace-java.muzzle") }
+      repositories { maven { url = uri("${repository.repoUrl}") } }
+      muzzle {
+        pass { group = "com.example.test"; module = "cache-lib"; versions = "[1.0,2.0)" }
+      }
+      """
+    )
+    addSubproject(
+      "dd-java-agent:instrumentation:other",
+      """
+      plugins { id("java"); id("dd-trace-java.muzzle") }
+      muzzle {
+        pass { group = "does.not.exist"; module = "must-not-resolve"; versions = "[1.0,2.0)" }
+      }
+      """
+    )
+    writeRootProject(
+      """
+      tasks.register("verifyCompatibility") { dependsOn(":dd-java-agent:instrumentation:demo:muzzle") }
+      """
+    )
+    writeNoopScanPlugin()
+    val arguments = arrayOf("verifyCompatibility", "--configuration-cache", "--stacktrace")
+    val environment = mapOf("MAVEN_REPOSITORY_PROXY" to repository.repoUrl)
+    val first = run(*arguments, env = environment)
+    assertThat(first.output).contains("BUILD SUCCESSFUL", "Configuration cache entry stored")
+    assertThat(first.tasks).noneMatch { it.path.startsWith(":dd-java-agent:instrumentation:other:") }
+    val second = run(*arguments, env = environment)
+    assertThat(second.output).contains("BUILD SUCCESSFUL", "Reusing configuration cache")
+    repository.publishVersions("com.example.test", "cache-lib", listOf("1.1.0"))
+    val third = run(*arguments, env = environment)
+    assertThat(third.output).contains("BUILD SUCCESSFUL").doesNotContain("Reusing configuration cache")
+    assertThat(third.task(":dd-java-agent:instrumentation:demo:muzzle-AssertPass-com.example.test-cache-lib-1.1.0")?.outcome).isEqualTo(SUCCESS)
+    assertThat(third.tasks).noneMatch { it.path.startsWith(":dd-java-agent:instrumentation:other:") }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = [false, true])
+  fun `cached graph is reused and replanned when a version is published`(largeRange: Boolean) {
+    val repository = createMavenRepoFixture()
+    val versions = if (largeRange) (0..30).flatMap { listOf("1.$it.0", "1.$it.1") } else listOf("1.0.0")
+    repository.publishVersions("com.example.test", "cache-lib", versions)
+    writeProject(
+      """
+      plugins {
+        id("java")
+        id("dd-trace-java.muzzle")
+      }
+      repositories { maven { url = uri("${repository.repoUrl}") } }
+      muzzle {
+        pass {
+          group = "com.example.test"
+          module = "cache-lib"
+          versions = "[1.0.0,2.0.0)"
+        }
+      }
+      """
+    )
+    writeNoopScanPlugin()
+    val arguments = arrayOf(":dd-java-agent:instrumentation:demo:muzzle", "--configuration-cache", "--stacktrace")
+    val environment = mapOf("MAVEN_REPOSITORY_PROXY" to repository.repoUrl)
+    val first = run(*arguments, env = environment)
+    assertThat(first.output).contains("BUILD SUCCESSFUL", "Configuration cache entry stored")
+    val second = run(*arguments, env = environment)
+    assertThat(second.output).contains("BUILD SUCCESSFUL", "Reusing configuration cache")
+    assertThat(second.task(":dd-java-agent:instrumentation:demo:muzzle-end")?.outcome).isEqualTo(SUCCESS)
+    val published = if (largeRange) "1.31.0" else "1.1.0"
+    repository.publishVersions("com.example.test", "cache-lib", listOf(published))
+    val third = run(*arguments, env = environment)
+    assertThat(third.output).contains("BUILD SUCCESSFUL").doesNotContain("Reusing configuration cache")
+    assertThat(third.task(":dd-java-agent:instrumentation:demo:muzzle-AssertPass-com.example.test-cache-lib-$published")?.outcome).isEqualTo(SUCCESS)
+  }
+
+  @Test
+  fun `late main source sets are compiled and available to muzzle workers`() {
+    writeProject(
+      """
+      plugins {
+        id("java")
+        id("dd-trace-java.muzzle")
+      }
+      muzzle { pass { coreJdk() } }
+      tasks.named("muzzle").get()
+      afterEvaluate { sourceSets.create("main_extra") }
+      """
+    )
+    writeFile("dd-java-agent/instrumentation/demo/src/main_extra/resources/late.txt", "late source set")
+    writeScanPlugin(
+      """
+      if (instrumentationClassLoader.getResource("late.txt") == null) {
+        throw new IllegalStateException("Missing late main source set");
+      }
+      """
+    )
+    val result = run(":dd-java-agent:instrumentation:demo:muzzle", "--configuration-cache")
+    assertThat(result.output).contains("BUILD SUCCESSFUL", "Configuration cache entry stored")
+    assertThat(result.task(":dd-java-agent:instrumentation:demo:processMain_extraResources")?.outcome).isEqualTo(SUCCESS)
+    assertThat(result.task(":dd-java-agent:instrumentation:demo:muzzle-AssertPass-core-jdk")?.outcome).isEqualTo(SUCCESS)
   }
 
   @ParameterizedTest
@@ -890,8 +1077,9 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
       )
   }
 
-  @Test
-  fun `assertInverse creates pass and fail tasks for in-range and out-of-range versions`() {
+  @ParameterizedTest
+  @ValueSource(strings = ["--no-configuration-cache", "--configuration-cache"])
+  fun `assertInverse creates pass and fail tasks for in-range and out-of-range versions`(cacheFlag: String) {
     val mavenRepoFixture = createMavenRepoFixture()
 
     mavenRepoFixture.publishVersions(
@@ -935,6 +1123,7 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
 
     val result = run(
       ":dd-java-agent:instrumentation:demo:muzzle",
+      cacheFlag,
       "--stacktrace",
       env = mapOf("MAVEN_REPOSITORY_PROXY" to mavenRepoFixture.repoUrl)
     )
@@ -981,8 +1170,7 @@ class MuzzlePluginFunctionalTest : MuzzlePluginTestFixture() {
     findTestCase(report, "muzzle-AssertFail-com.example.test-inverse-lib-4.0.0")
   }
 
-  private fun findTestCase(document: org.w3c.dom.Document, name: String): org.w3c.dom.Element =
-    (0 until document.getElementsByTagName("testcase").length)
-      .map { document.getElementsByTagName("testcase").item(it) as org.w3c.dom.Element }
-      .first { it.getAttribute("name") == name }
+  private fun findTestCase(document: org.w3c.dom.Document, name: String): org.w3c.dom.Element = (0 until document.getElementsByTagName("testcase").length)
+    .map { document.getElementsByTagName("testcase").item(it) as org.w3c.dom.Element }
+    .first { it.getAttribute("name") == name }
 }

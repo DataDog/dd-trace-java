@@ -1,0 +1,69 @@
+plugins {
+  id 'com.google.protobuf' version '0.10.0'
+  id 'dd-trace-java.module.instrumentation'
+  id 'dd-trace-java.instrumentation.netty-concurrent-tests'
+}
+
+testJvmConstraints {
+  minJavaVersion = JavaVersion.VERSION_11
+}
+
+muzzle {
+  pass {
+    group = 'io.vertx'
+    module = 'vertx-grpcio-client'
+    versions = '[5.0.0,)'
+    javaVersion = '11'
+    // Muzzle also discovers other instrumenters in the shared gRPC module.
+    extraDependency 'io.grpc:grpc-core:1.70.0'
+  }
+}
+
+final vertxVersion = '5.0.0'
+final grpcVersion = '1.70.0'
+final protobufVersion = '4.29.3'
+
+sourceSets.test.proto.srcDir(rootProject.layout.projectDirectory.dir('dd-java-agent/instrumentation/grpc-1.5/src/grpcTestMessages/proto'))
+
+protobuf {
+  protoc {
+    artifact = "com.google.protobuf:protoc:${protobufVersion}"
+  }
+  plugins {
+    grpc { artifact = "io.grpc:protoc-gen-grpc-java:${grpcVersion}" }
+  }
+  generateProtoTasks {
+    ofSourceSet('test').configureEach {
+      plugins {
+        grpc { option '@generated=omit' }
+      }
+    }
+  }
+}
+
+dependencies {
+  implementation project(':dd-java-agent:instrumentation:grpc-1.5')
+
+  compileOnly "io.vertx:vertx-grpcio-client:${vertxVersion}"
+
+  testImplementation platform("io.vertx:vertx-dependencies:${vertxVersion}")
+  testImplementation "io.vertx:vertx-grpcio-client:${vertxVersion}"
+  testImplementation platform("io.grpc:grpc-bom:${grpcVersion}")
+  testImplementation 'io.grpc:grpc-protobuf'
+  testImplementation 'io.grpc:grpc-stub'
+  testImplementation 'io.grpc:grpc-netty-shaded'
+  testImplementation "com.google.protobuf:protobuf-java:${protobufVersion}"
+  testImplementation testFixtures(project(':dd-java-agent:instrumentation:grpc-1.5'))
+}
+
+addTestSuiteForDir('latestDepTest', 'test')
+
+sourceSets.named('latestDepTest') {
+  java.srcDirs(tasks.named('generateTestProto').map { it.outputSourceDirectorySet.srcDirs })
+}
+
+dependencies {
+  latestDepTestImplementation platform('io.vertx:vertx-dependencies:+')
+  latestDepTestImplementation 'io.vertx:vertx-grpcio-client:+'
+  latestDepTestImplementation platform('io.grpc:grpc-bom:1.+')
+}

@@ -3,6 +3,8 @@ import com.amazonaws.auth.BasicAWSCredentials
 import com.amazonaws.client.builder.AwsClientBuilder
 import com.amazonaws.services.sns.AmazonSNSClient
 import com.amazonaws.services.sns.AmazonSNSClientBuilder
+import com.amazonaws.services.sns.model.CreatePlatformApplicationRequest
+import com.amazonaws.services.sns.model.CreatePlatformEndpointRequest
 import com.amazonaws.services.sns.model.MessageAttributeValue
 import com.amazonaws.services.sns.model.PublishRequest
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
@@ -22,6 +24,7 @@ import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.sqs.SqsClient
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName
 import spock.lang.Shared
+import spock.util.concurrent.PollingConditions
 
 abstract class SnsClientTest extends VersionedNamingTestBase {
 
@@ -127,9 +130,7 @@ abstract class SnsClientTest extends VersionedNamingTestBase {
           resourceName "parent"
           errored false
           tags {
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
-            }
+            // The SNS publish span carries the pathway hash.
             defaultTags()
           }
         }
@@ -158,8 +159,8 @@ abstract class SnsClientTest extends VersionedNamingTestBase {
             "aws.topic.name" "testtopic"
             "topicname" "testtopic"
             "aws.topic.arn" testTopicARN
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags()
           }
@@ -227,6 +228,34 @@ abstract class SnsClientTest extends VersionedNamingTestBase {
     then:
     assert messageBody["Message"] == "sometext"
     assert messageBody["MessageAttributes"] == null
+  }
+
+  def "publishes to mobile platform endpoints share the platform application's DSM topic"() {
+    setup:
+    def appArn = snsClient.createPlatformApplication(new CreatePlatformApplicationRequest()
+      .withName("test-mobile-app").withPlatform("GCM").withAttributes(["PlatformCredential": "test-key"])).platformApplicationArn
+    def endpointArns = (1..3).collect { idx ->
+      snsClient.createPlatformEndpoint(new CreatePlatformEndpointRequest()
+        .withPlatformApplicationArn(appArn).withToken("device-token-" + idx)).endpointArn
+    }
+    TEST_WRITER.clear()
+    TEST_DATA_STREAMS_WRITER.clear()
+
+    when:
+    endpointArns.each { arn -> snsClient.publish(new PublishRequest().withMessage("sometext").withTargetArn(arn)) }
+    TEST_WRITER.waitForTraces(3)
+
+    then:
+    endpointArns.every { it.contains("endpoint/GCM/test-mobile-app/") }
+    if (isDataStreamsEnabled()) {
+      new PollingConditions(timeout: 3).eventually {
+        List<StatsGroup> roots = TEST_DATA_STREAMS_WRITER.groups.findAll { it.parentHash == 0 }
+        assert roots.sum { it.pathwayLatency.count } == 3
+        assert TEST_DATA_STREAMS_WRITER.groups.every { it.tags.hasAllTags("direction:out", "topic:test-mobile-app", "type:sns") }
+        // one edge for the application, not one per device endpoint
+        assert roots*.hash.toSet().size() == 1
+      }
+    }
   }
 
   def "SNS message to phone number doesn't leak exception"() {

@@ -9,12 +9,14 @@ muzzle {
     group = "com.google.cloud"
     module = "google-cloud-pubsub"
     versions = "[1.116.0,)"
+    // Remove once the missing 1.162.0 transitive artifacts are published:
+    // https://github.com/googleapis/google-cloud-java/issues/15458
+    skipVersions += '1.162.0'
     excludeDependency 'com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava'
   }
 }
 
 addTestSuiteForDir('latestDepTest', 'test')
-addTestSuiteExtendingForDir('latestDepForkedTest', 'latestDepTest', 'test')
 
 // This non-Docker-Hub image has a separate mirror in CI.
 def pubSubEmulatorImage = providers.environmentVariable('CI').isPresent()
@@ -30,7 +32,14 @@ dependencies {
   testImplementation project(":dd-java-agent:instrumentation:grpc-1.5")
   testImplementation project(":dd-java-agent:instrumentation:guava-10.0")
   testImplementation project(":dd-java-agent:instrumentation:gax-1.4")
-  latestDepTestImplementation group: 'com.google.cloud', name: 'google-cloud-pubsub', version: '+'
+  // TODO: Once Maven Central has all Pub/Sub 1.162.0 transitive artifacts, restore the
+  // plain '+' dependency and remove the Muzzle skip. See googleapis/google-cloud-java#15458.
+  latestDepTestImplementation('com.google.cloud:google-cloud-pubsub:+') {
+    version {
+      reject '1.162.0'
+    }
+    because 'Pub/Sub 1.162.0 has missing transitive artifacts on Maven Central'
+  }
 }
 
 tasks.withType(Test).configureEach {

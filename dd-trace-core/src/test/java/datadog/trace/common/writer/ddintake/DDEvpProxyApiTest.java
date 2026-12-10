@@ -2,12 +2,15 @@ package datadog.trace.common.writer.ddintake;
 
 import static datadog.communication.ddagent.DDAgentFeaturesDiscovery.V2_EVP_PROXY_ENDPOINT;
 import static datadog.communication.ddagent.DDAgentFeaturesDiscovery.V4_EVP_PROXY_ENDPOINT;
+import static datadog.communication.http.OkHttpUtils.buildHttpClient;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -71,22 +74,19 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
     String evpProxyEndpoint = V2_EVP_PROXY_ENDPOINT;
     String path = buildAgentEvpProxyPath(evpProxyEndpoint, trackType, apiVersion);
     JavaTestHttpServer agentEvpProxy =
-        JavaTestHttpServer.httpServer(
-            s ->
-                s.handlers(
-                    h ->
-                        h.post(
-                            path,
-                            api -> {
-                              if (!"application/msgpack"
-                                  .equals(api.getRequest().getContentType())) {
-                                api.getResponse()
-                                    .status(400)
-                                    .send("wrong type: " + api.getRequest().getContentType());
-                              } else {
-                                api.getResponse().status(200).send();
-                              }
-                            })));
+        JavaTestHttpServer.httpServer(s ->
+            s.handlers(h ->
+                h.post(
+                    path,
+                    api -> {
+                      if (!"application/msgpack".equals(api.getRequest().getContentType())) {
+                        api.getResponse()
+                            .status(400)
+                            .send("wrong type: " + api.getRequest().getContentType());
+                      } else {
+                        api.getResponse().status(200).send();
+                      }
+                    })));
     DDEvpProxyApi client =
         createEvpProxyApi(
             agentEvpProxy.getAddress().toString(), evpProxyEndpoint, trackType, false);
@@ -106,27 +106,25 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
   }
 
   @Test
-  void testRetriesWhenBackendReturns5xx() {
+  void testRetriesWhenBackendReturns5xx() throws IOException {
     TrackType trackType = TrackType.CITESTCYCLE;
     String apiVersion = "v2";
     String evpProxyEndpoint = V2_EVP_PROXY_ENDPOINT;
     String path = buildAgentEvpProxyPath(evpProxyEndpoint, trackType, apiVersion);
     int[] retry = {1};
     JavaTestHttpServer agentEvpProxy =
-        JavaTestHttpServer.httpServer(
-            s ->
-                s.handlers(
-                    h ->
-                        h.post(
-                            path,
-                            api -> {
-                              if (retry[0] < 5) {
-                                api.getResponse().status(503).send();
-                                retry[0]++;
-                              } else {
-                                api.getResponse().status(200).send();
-                              }
-                            })));
+        JavaTestHttpServer.httpServer(s ->
+            s.handlers(h ->
+                h.post(
+                    path,
+                    api -> {
+                      if (retry[0] < 5) {
+                        api.getResponse().status(503).send();
+                        retry[0]++;
+                      } else {
+                        api.getResponse().status(200).send();
+                      }
+                    })));
     DDEvpProxyApi client =
         createEvpProxyApi(
             agentEvpProxy.getAddress().toString(), evpProxyEndpoint, trackType, false);
@@ -140,9 +138,58 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
       assertEquals(path, agentEvpProxy.getLastRequest().getPath());
       assertEquals(
           INTAKE_SUBDOMAIN, agentEvpProxy.getLastRequest().getHeader(DD_EVP_SUBDOMAIN_HEADER));
+      assertDeepEquals(emptyMap(), convertMap(agentEvpProxy.getLastRequest().getBody(), false));
     } finally {
       agentEvpProxy.close();
     }
+  }
+
+  @Test
+  void testClientErrorIsReportedAsFailure() {
+    TrackType trackType = TrackType.CITESTCYCLE;
+    String evpProxyEndpoint = V2_EVP_PROXY_ENDPOINT;
+    String path = buildAgentEvpProxyPath(evpProxyEndpoint, trackType, "v2");
+    JavaTestHttpServer agentEvpProxy =
+        JavaTestHttpServer.httpServer(
+            s -> s.handlers(h -> h.post(path, api -> api.getResponse().status(400).send())));
+    DDEvpProxyApi client =
+        createEvpProxyApi(
+            agentEvpProxy.getAddress().toString(), evpProxyEndpoint, trackType, false);
+    Payload payload = prepareTraces(trackType, false, Collections.emptyList());
+
+    try {
+      RemoteApi.Response clientResponse = client.sendSerializedTraces(payload);
+      assertFalse(clientResponse.success());
+      assertEquals(400, clientResponse.status().getAsInt());
+    } finally {
+      agentEvpProxy.close();
+    }
+  }
+
+  @Test
+  void testDestinationIsTheProxiedApiUrl() {
+    DDEvpProxyApi client =
+        createEvpProxyApi(
+            "http://agent-host:8126", V2_EVP_PROXY_ENDPOINT, TrackType.CITESTCYCLE, false);
+
+    assertEquals(
+        HttpUrl.get("http://agent-host:8126/" + V2_EVP_PROXY_ENDPOINT + "api/v2/citestcycle"),
+        client.destination());
+  }
+
+  /** The agent URL is only a placeholder over a unix domain socket. */
+  @Test
+  void testDestinationIsUnknownOverUnixDomainSocket() {
+    HttpUrl agentUrl = HttpUrl.get("http://agent-host:8126");
+    DDEvpProxyApi client =
+        DDEvpProxyApi.builder()
+            .agentUrl(agentUrl)
+            .evpProxyEndpoint(V2_EVP_PROXY_ENDPOINT)
+            .trackType(TrackType.CITESTCYCLE)
+            .httpClient(buildHttpClient(true, "/nonexistent/apm.socket", null, 1_000))
+            .build();
+
+    assertNull(client.destination());
   }
 
   @Test

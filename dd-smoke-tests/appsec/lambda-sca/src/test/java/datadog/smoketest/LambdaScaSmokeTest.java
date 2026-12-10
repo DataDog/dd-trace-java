@@ -6,15 +6,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.test.util.PollingConditions;
 import groovy.json.JsonSlurper;
+import java.net.URI;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
- * Verifies SCA reachability inside a Lambda handler with AppSec enabled and disabled. The disabled
+ * Verifies file-based AppSec startup and SCA reachability in a Lambda process. The disabled
  * configuration also verifies that SCA initializes independently of AppSec.
  */
 class LambdaScaSmokeTest {
@@ -22,17 +25,44 @@ class LambdaScaSmokeTest {
 
   @RegisterExtension static final SmokeServerApp appsecApp = createApp(true);
 
+  private static boolean appSecWafLoaded;
+
   private static SmokeServerApp createApp(boolean appsecEnabled) {
-    return SmokeServerApp.named(appsecEnabled ? "lambda-sca-appsec" : "lambda-sca-only")
-        .mainClass(
-            "datadog.smoketest.lambda.LambdaScaApplication",
-            System.getProperty("datadog.smoketest.lambda.classpath"))
-        .args("${app.httpPort}")
-        .env("AWS_LAMBDA_FUNCTION_NAME", "sca-smoke")
-        .env("_HANDLER", "datadog.smoketest.lambda.LambdaScaHandler::handleRequest")
-        .jvmArgs("-Ddd.appsec.sca.enabled=true", "-Ddd.appsec.enabled=" + appsecEnabled)
-        .backend(testAgent())
-        .build();
+    SmokeServerApp.Builder app =
+        SmokeServerApp.named(appsecEnabled ? "lambda-sca-appsec" : "lambda-sca-only")
+            .mainClass(
+                "datadog.smoketest.lambda.LambdaScaApplication",
+                System.getProperty("datadog.smoketest.lambda.classpath"))
+            .args("${app.httpPort}")
+            .env("AWS_LAMBDA_FUNCTION_NAME", "sca-smoke")
+            .env("_HANDLER", "datadog.smoketest.lambda.LambdaScaHandler::handleRequest")
+            .env("DD_REMOTE_CONFIGURATION_ENABLED", "false")
+            .env("DD_REMOTE_CONFIG_ENABLED", "false")
+            .jvmArgs("-Ddd.appsec.sca.enabled=true")
+            .backend(testAgent());
+    if (appsecEnabled) {
+      URI configFile =
+          URI.create(
+              LambdaScaSmokeTest.class.getResource("/lambda-appsec.properties").toExternalForm());
+      app.env("DD_APPSEC_ENABLED", "").env("DD_TRACE_CONFIG", Paths.get(configFile).toString());
+    } else {
+      app.jvmArgs("-Ddd.appsec.enabled=false");
+    }
+    return app.build();
+  }
+
+  @BeforeAll
+  static void captureAppSecStartup() {
+    // The server extension starts the packaged agent before this hook and clears logs per test.
+    appSecWafLoaded =
+        appsecApp.waitForLogLine(line ->
+            line.contains("AppSec is FULLY_ENABLED with ddwaf(libddwaf: ")
+                && line.contains(") loaded"));
+  }
+
+  @Test
+  void loadsWafRulesWithFileBasedEnablementAndPollingDisabled() {
+    assertTrue(appSecWafLoaded, "AppSec should load WAF rules during startup");
   }
 
   @Test
@@ -51,30 +81,26 @@ class LambdaScaSmokeTest {
     // method has executed yet, so this establishes readiness without a sleep or a warm-up call.
     app.backend()
         .telemetry()
-        .waitForFlat(
-            event ->
-                advisories(event).stream()
-                    .anyMatch(advisory -> Collections.emptyList().equals(advisory.get("reached"))));
+        .waitForFlat(event ->
+            advisories(event).stream()
+                .anyMatch(advisory -> Collections.emptyList().equals(advisory.get("reached"))));
 
     assertEquals(200, app.get("/invoke/warm"));
     new PollingConditions(30)
-        .eventually(
-            () ->
-                assertTrue(
-                    app.backend().traces().getTraces().stream()
-                        .flatMap(trace -> trace.getSpans().stream())
-                        .anyMatch(
-                            span ->
-                                "dd-tracer-serverless-span".equals(span.getName())
-                                    && "serverless".equals(span.getType())
-                                    && "warm".equals(span.getMeta().get("request_id"))),
-                    "expected serverless invocation span for request warm"));
+        .eventually(() ->
+            assertTrue(
+                app.backend().traces().getTraces().stream()
+                    .flatMap(trace -> trace.getSpans().stream())
+                    .anyMatch(span ->
+                        "dd-tracer-serverless-span".equals(span.getName())
+                            && "serverless".equals(span.getType())
+                            && "warm".equals(span.getMeta().get("request_id"))),
+                "expected serverless invocation span for request warm"));
     app.backend()
         .telemetry()
-        .waitForFlat(
-            event ->
-                reachedCallsites(event).stream()
-                    .anyMatch(hit -> "warmInvocation".equals(hit.get("symbol"))));
+        .waitForFlat(event ->
+            reachedCallsites(event).stream()
+                .anyMatch(hit -> "warmInvocation".equals(hit.get("symbol"))));
 
     Map<String, Object> caller =
         app.backend().telemetry().getFlatMessages().stream()

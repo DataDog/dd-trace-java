@@ -107,10 +107,20 @@ public interface TestEventsHandler<SuiteKey, TestKey> extends Closeable {
   @Nullable
   SkipReason skipReason(TestIdentifier test);
 
+  @Nullable
+  SkipReason skipReason(TestIdentifier test, TestSourceData source, Collection<String> tags);
+
   @Override
   void close();
 
   interface Factory {
+    /**
+     * Creates a handler using optional stores for associations with framework objects. Without a
+     * store, the handler tracks that association in its own strong map using descriptor equality.
+     *
+     * @param suiteStore injected suite associations, or {@code null} for a handler-owned map
+     * @param testStore injected test associations, or {@code null} for a handler-owned map
+     */
     <SuiteKey, TestKey> TestEventsHandler<SuiteKey, TestKey> create(
         String component,
         @Nullable ContextStore<SuiteKey, DDTestSuite> suiteStore,
