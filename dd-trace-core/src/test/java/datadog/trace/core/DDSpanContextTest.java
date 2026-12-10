@@ -44,8 +44,16 @@ import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.propagation.ExtractedContext;
 import datadog.trace.core.util.TagsMatcher;
 import datadog.trace.test.junit.utils.tabletest.TableTestTypeConverters;
+import datadog.trace.test.util.PollingConditions;
+import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -71,6 +79,76 @@ public class DDSpanContextTest extends DDCoreJavaSpecification {
             .writer(writer)
             .profilingContextIntegration(profilingContextIntegration)
             .build();
+  }
+
+  @Test
+  void statusReadRacingWithReplacementDoesNotLookUnset() throws Exception {
+    DDSpan span = (DDSpan) tracer.buildSpan("test", "status").start();
+    span.setTag(Tags.HTTP_STATUS, "0");
+    Field field = DDSpanContext.class.getDeclaredField("knownTags");
+    field.setAccessible(true);
+    Object tagsLock = field.get(span.spanContext());
+    AtomicReference<Object> observed = new AtomicReference<>();
+    Thread reader = new Thread(() -> observed.set(span.getTag(Tags.HTTP_STATUS)));
+    try {
+      synchronized (tagsLock) {
+        reader.start();
+        new PollingConditions(5)
+            .eventually(() -> assertEquals(Thread.State.BLOCKED, reader.getState()));
+        span.setHttpStatusCode(200);
+      }
+      reader.join(5000);
+      assertFalse(reader.isAlive());
+      assertEquals(200, observed.get());
+    } finally {
+      reader.interrupt();
+      reader.join(5000);
+      span.finish();
+    }
+  }
+
+  @Test
+  void concurrentStatusUpdatesKeepLookupAndMetadataConsistent() throws Exception {
+    DDSpan span = (DDSpan) tracer.buildSpan("test", "status").start();
+    ExecutorService writers = Executors.newFixedThreadPool(2);
+    CyclicBarrier barrier = new CyclicBarrier(3);
+    int rounds = 1000;
+    Future<?> zero = writers.submit(() -> writeStatuses(span, barrier, rounds, "0"));
+    Future<?> normal = writers.submit(() -> writeStatuses(span, barrier, rounds, "200"));
+    try {
+      for (int i = 0; i < rounds; i++) {
+        span.setHttpStatusCode(204);
+        barrier.await(10, TimeUnit.SECONDS);
+        barrier.await(10, TimeUnit.SECONDS);
+        String expected = span.getTag(Tags.HTTP_STATUS).toString();
+        span.processTagsAndBaggage(
+            metadata -> {
+              Object raw = metadata.getTags().get(Tags.HTTP_STATUS);
+              int cached = metadata.getHttpStatusCode();
+              assertFalse(cached != 0 && raw != null, "Status must have only one representation");
+              assertEquals(expected, cached == 0 ? raw.toString() : Integer.toString(cached));
+            },
+            0);
+      }
+      zero.get(10, TimeUnit.SECONDS);
+      normal.get(10, TimeUnit.SECONDS);
+    } finally {
+      writers.shutdownNow();
+      assertTrue(writers.awaitTermination(10, TimeUnit.SECONDS));
+      span.finish();
+    }
+  }
+
+  private static void writeStatuses(DDSpan span, CyclicBarrier barrier, int rounds, String status) {
+    try {
+      for (int i = 0; i < rounds; i++) {
+        barrier.await(10, TimeUnit.SECONDS);
+        span.setTag(Tags.HTTP_STATUS, status);
+        barrier.await(10, TimeUnit.SECONDS);
+      }
+    } catch (Exception failure) {
+      throw new AssertionError(failure);
+    }
   }
 
   @ParameterizedTest
