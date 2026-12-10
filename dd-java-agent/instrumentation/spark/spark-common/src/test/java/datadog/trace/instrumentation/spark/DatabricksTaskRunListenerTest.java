@@ -38,6 +38,7 @@ import org.apache.spark.executor.TaskMetrics;
 import org.apache.spark.scheduler.AccumulableInfo;
 import org.apache.spark.scheduler.JobFailed;
 import org.apache.spark.scheduler.JobSucceeded$;
+import org.apache.spark.scheduler.SparkListenerApplicationStart;
 import org.apache.spark.scheduler.SparkListenerExecutorAdded;
 import org.apache.spark.scheduler.SparkListenerExecutorMetricsUpdate;
 import org.apache.spark.scheduler.SparkListenerJobEnd;
@@ -126,6 +127,55 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     assertTrue(app.getLinks().size() == 1 && job.getLinks().isEmpty());
 
     listener.finishApplication(200_000, null, 0, null);
+  }
+
+  @Test
+  void everyTaskRunCarriesTheApplicationTags() throws Exception {
+    SparkConf conf =
+        new SparkConf(false)
+            .set("spark.databricks.sparkContextId", "ctx")
+            .set("spark.master", "local[2]")
+            .set("spark.my.password", "hunter2");
+    TestListener listener = new TestListener(conf, clock.source);
+    listener.onApplicationStart(applicationStart("databricks-app"));
+    runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, "1"));
+    runJob(listener, 2, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, "2"));
+
+    listener.sweepIdleDatabricksTaskRuns(101_000 + TIMEOUT_MS);
+    writer.waitForTraces(4);
+
+    List<DDSpan> apps = spans(allReportedSpans(), "spark.application");
+    assertEquals(2, apps.size());
+    for (DDSpan app : apps) {
+      Object taskRun = app.getTag("databricks_task_run_id");
+      assertEquals("databricks-app", app.getTag("application_name"), "run " + taskRun);
+      assertEquals("some_user", app.getTag("spark_user"), "run " + taskRun);
+      assertEquals("local[2]", app.getTag("config.spark_master"), "run " + taskRun);
+      assertEquals("[redacted]", app.getTag("config.spark_my_password"), "run " + taskRun);
+    }
+
+    listener.finishApplication(200_000, null, 0, null);
+  }
+
+  @Test
+  void applicationTagsPickUpAnApplicationStartAfterTheFirstRun() throws Exception {
+    TestListener listener = databricksListener(clock);
+    runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, "1"));
+    listener.sweepIdleDatabricksTaskRuns(101_000 + TIMEOUT_MS);
+
+    listener.onApplicationStart(applicationStart("late-start"));
+    runJob(listener, 2, 200_000, 201_000, taskProps(JOB_ID, JOB_RUN_ID, "2"));
+    listener.sweepIdleDatabricksTaskRuns(201_000 + TIMEOUT_MS);
+    writer.waitForTraces(4);
+
+    List<DDSpan> apps = spans(allReportedSpans(), "spark.application");
+    assertEquals(2, apps.size());
+    for (DDSpan app : apps) {
+      Object expected = "2".equals(app.getTag("databricks_task_run_id")) ? "late-start" : null;
+      assertEquals(expected, app.getTag("application_name"));
+    }
+
+    listener.finishApplication(300_000, null, 0, null);
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -914,6 +964,12 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     // `false`: do not load spark.* system properties
     SparkConf conf = new SparkConf(false).set("spark.databricks.sparkContextId", "ctx");
     return new TestListener(conf, clock.source);
+  }
+
+  /** The Spark 2.4 constructor: spark-common compiles its tests against Spark 2.4. */
+  private static SparkListenerApplicationStart applicationStart(String appName) {
+    return new SparkListenerApplicationStart(
+        appName, Option.apply("app-id"), 50_000L, "some_user", Option.empty(), Option.empty());
   }
 
   private static final String[] SQL_EXECUTION_MAPS = {

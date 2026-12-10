@@ -128,6 +128,10 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   private AgentSpan applicationSpan;
   private SparkListenerApplicationStart applicationStart;
+  // Application tags depend only on the SparkConf copy, the tracer config and applicationStart, but
+  // a Databricks driver applies them to every task run, so they are computed once per start event
+  private Map<String, String> applicationTags;
+  private SparkListenerApplicationStart applicationTagsStart;
   private final HashMap<String, AgentSpan> streamingBatchSpans = new HashMap<>();
   // Per-SQL-execution maps (also sqlMetrics, sqlQueries, sqlPlans, sqlToDatabricksTaskRun) drop
   // their oldest entry at the cap: a lost SQLExecutionEnd would otherwise keep its entries forever.
@@ -357,33 +361,46 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   /** Adds the application-level tags, without a start timestamp or parent. */
   private void addApplicationTags(AgentTracer.SpanBuilder builder) {
+    if (applicationTags == null || applicationTagsStart != applicationStart) {
+      applicationTags = computeApplicationTags();
+      applicationTagsStart = applicationStart;
+    }
+    for (Map.Entry<String, String> tag : applicationTags.entrySet()) {
+      builder.withTag(tag.getKey(), tag.getValue());
+    }
+  }
+
+  private Map<String, String> computeApplicationTags() {
+    Map<String, String> tags = new LinkedHashMap<>();
     if (applicationStart != null) {
-      String ddTags =
+      tags.put("application_name", applicationStart.appName());
+      tags.put(
+          "djm.tags",
           Config.get().getGlobalTags().entrySet().stream()
               .sorted(Map.Entry.comparingByKey())
               .map(e -> e.getKey() + ":" + e.getValue())
-              .collect(Collectors.joining(","));
-
-      builder
-          .withTag("application_name", applicationStart.appName())
-          .withTag("djm.tags", ddTags)
-          .withTag("spark_user", applicationStart.sparkUser());
-
+              .collect(Collectors.joining(",")));
+      tags.put("spark_user", applicationStart.sparkUser());
       if (applicationStart.appAttemptId().isDefined()) {
-        builder.withTag("app_attempt_id", applicationStart.appAttemptId().get());
+        tags.put("app_attempt_id", applicationStart.appAttemptId().get());
       }
     }
 
-    captureApplicationParameters(builder);
-    captureEmrStepId(builder);
-    captureOpenlineageJobInfo(builder);
-  }
+    for (Map.Entry<String, String> entry : SparkConfAllowList.getRedactedSparkConf(sparkConf)) {
+      tags.put("config." + entry.getKey().replace(".", "_"), entry.getValue());
+    }
+    tags.put("config.spark_version", sparkVersion);
+    tags.put("config.spark_serializer", serializer);
 
-  private void captureOpenlineageJobInfo(AgentTracer.SpanBuilder builder) {
+    String stepId = EmrUtils.getEmrStepId();
+    if (stepId != null) {
+      tags.put("emr_step_id", stepId);
+    }
     String olAppName = sparkConf.get("spark.openlineage.appName", null);
     if (olAppName != null) {
-      builder.withTag("spark.openlineage.appName", olAppName);
+      tags.put("spark.openlineage.appName", olAppName);
     }
+    return tags;
   }
 
   private void captureOpenlineageContextIfPresent(
@@ -1659,21 +1676,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     }
 
     return currentAvailableExecutorTime;
-  }
-
-  private void captureApplicationParameters(AgentTracer.SpanBuilder builder) {
-    for (Map.Entry<String, String> entry : SparkConfAllowList.getRedactedSparkConf(sparkConf)) {
-      builder.withTag("config." + entry.getKey().replace(".", "_"), entry.getValue());
-    }
-    builder.withTag("config.spark_version", sparkVersion);
-    builder.withTag("config.spark_serializer", serializer);
-  }
-
-  private static void captureEmrStepId(AgentTracer.SpanBuilder builder) {
-    String stepId = EmrUtils.getEmrStepId();
-    if (stepId != null) {
-      builder.withTag("emr_step_id", stepId);
-    }
   }
 
   private void captureJobParameters(AgentTracer.SpanBuilder builder, Properties properties) {
