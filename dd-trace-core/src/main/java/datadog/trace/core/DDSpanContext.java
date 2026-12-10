@@ -1020,13 +1020,13 @@ public class DDSpanContext
   public void setHttpStatusCode(short statusCode) {
     if (statusCode == HTTP_STATUS_IN_TAGS) {
       setHttpStatusCodeTag(statusCode);
-    } else if (httpStatusCode == HTTP_STATUS_IN_TAGS) {
+    } else {
       synchronized (knownTags) {
-        knownTags.remove(KnownTags.HTTP_STATUS_CODE);
+        if (httpStatusCode == HTTP_STATUS_IN_TAGS) {
+          knownTags.remove(KnownTags.HTTP_STATUS_CODE);
+        }
         this.httpStatusCode = statusCode;
       }
-    } else {
-      this.httpStatusCode = statusCode;
     }
   }
 
@@ -1706,7 +1706,10 @@ public class DDSpanContext
         short statusCode = httpStatusCode;
         if (statusCode == HTTP_STATUS_IN_TAGS) {
           synchronized (knownTags) {
-            return unsafeGetTag(key);
+            statusCode = httpStatusCode;
+            if (statusCode == HTTP_STATUS_IN_TAGS) {
+              return unsafeGetTag(key);
+            }
           }
         }
         return 0 == statusCode ? null : (int) statusCode;
