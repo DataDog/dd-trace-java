@@ -22,7 +22,10 @@ apt_install() {
 }
 
 apt_has_candidate() {
-  apt-cache policy "$1" | awk '/Candidate:/ { exit ($2 == "(none)") }'
+  apt-cache policy "$1" | awk '
+    $1 == "Candidate:" && $2 != "" && $2 != "(none)" { found = 1 }
+    END { exit !found }
+  '
 }
 
 apt_update() {

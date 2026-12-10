@@ -25,7 +25,7 @@ if [ -n "${snapshot_sha}" ] && git cat-file -e "${snapshot_sha}^{commit}" 2>/dev
   if ! git diff --quiet "${snapshot_sha}" HEAD -- \
     .gitmodules \
     dd-java-agent/agent-jmxfetch/integrations-core \
-    dd-smoke-tests/openfeature/src/test/resources/ffe-system-test-data; then
+    dd-openfeature/src/test/fixtures/ffe-system-test-data; then
     refresh_submodules=true
   fi
 
@@ -48,7 +48,7 @@ else
     if ! git diff --quiet "${snapshot_sha}" HEAD -- \
       .gitmodules \
       dd-java-agent/agent-jmxfetch/integrations-core \
-      dd-smoke-tests/openfeature/src/test/resources/ffe-system-test-data; then
+      dd-openfeature/src/test/fixtures/ffe-system-test-data; then
       refresh_submodules=true
     fi
 
