@@ -53,10 +53,11 @@ public final class LcovReportWriter {
           // JaCoCo calls a line partly covered when some of its instructions were missed too
           // (e.g. an exception left it half-way), not only its branches. LCOV has no line status,
           // and readers infer partial lines from BRDA records with both taken and not-taken
-          // branches. Writing an exception block ("e" prefix, as lcov 2 does) with one taken and
-          // one not-taken branch keeps such lines partly covered, as in JaCoCo's XML report.
-          out.write("BRDA:" + line + ",e0,0,1\n");
-          out.write("BRDA:" + line + ",e0,1,0\n");
+          // branches. Writing an exception block ("e" prefix, as lcov 2 does, using block 1 so
+          // it stays distinct from real branches in block 0) with one taken and one not-taken
+          // branch keeps such lines partly covered, as in JaCoCo's XML report.
+          out.write("BRDA:" + line + ",e1,0,1\n");
+          out.write("BRDA:" + line + ",e1,1,0\n");
           brf += 2;
           brh += 1;
         }

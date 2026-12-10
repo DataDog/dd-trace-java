@@ -5,10 +5,6 @@ LH:1
 LF:2
 end_of_record
 SF:submodule-b/src/main/java/datadog/smoke/Shared.java
-BRDA:9,0,0,0
-BRDA:9,0,1,0
-BRF:2
-BRH:0
 DA:3,0
 DA:5,1
 DA:9,1

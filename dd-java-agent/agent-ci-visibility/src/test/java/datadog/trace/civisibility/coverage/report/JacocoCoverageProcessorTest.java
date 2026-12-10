@@ -94,6 +94,39 @@ class JacocoCoverageProcessorTest {
           + "  }\n"
           + "}\n";
 
+  private static final String BRANCHES =
+      "package com.example;\n"
+          + "\n"
+          + "public class Branches {\n"
+          + "  public static int uncoveredBranch(int x) {\n"
+          + "    if (x > 0) {\n"
+          + "      return 1;\n"
+          + "    }\n"
+          + "    return 0;\n"
+          + "  }\n"
+          + "\n"
+          + "  public static int partialBranch(int x) {\n"
+          + "    if (x > 0) {\n"
+          + "      return 1;\n"
+          + "    }\n"
+          + "    return 0;\n"
+          + "  }\n"
+          + "\n"
+          + "  public static int fullBranch(int x) {\n"
+          + "    if (x > 0) {\n"
+          + "      return 1;\n"
+          + "    }\n"
+          + "    return 0;\n"
+          + "  }\n"
+          + "\n"
+          + "  public static int untouchedPartialBranch(int x) {\n"
+          + "    if (x > 0) {\n"
+          + "      return 1;\n"
+          + "    }\n"
+          + "    return 0;\n"
+          + "  }\n"
+          + "}\n";
+
   @TempDir Path repoRoot;
 
   private final ModuleSignalRouter moduleSignalRouter = new ModuleSignalRouter();
@@ -299,6 +332,59 @@ class JacocoCoverageProcessorTest {
     assertEquals(71L, session.processCoverageData()); // 5 of 7 lines
     assertEquals(
         Collections.singletonList(expectedReport("skipped-tests-coverage.lcov")), uploadedReports);
+  }
+
+  @Test
+  void classesWithoutSourceFileNameAreCountedInCoveragePercentage() throws Exception {
+    // javac -g:lines keeps LineNumberTable without a SourceFile attribute
+    Module a = module("module-a").source("com/example/Shared.java", SHARED_A).compile("-g:lines");
+
+    JacocoCoverageProcessor session = factory.sessionCoverage(0);
+    JacocoCoverageProcessor moduleA = moduleCoverage(session, a, noSkipping());
+    a.run(moduleA, "com.example.Shared", "hello");
+
+    // 1 of 2 lines in Shared (hello ran, default constructor did not)
+    assertEquals(50L, moduleA.processCoverageData());
+    assertEquals(50L, session.processCoverageData());
+    assertTrue(uploadedReports.isEmpty());
+  }
+
+  @Test
+  void skippedTestsCoverageDropsUnknownBranchesOnBackfilledLines() throws Exception {
+    Module a = module("module-a").source("com/example/Branches.java", BRANCHES).compile();
+
+    // ITR backfills:
+    // - line 5 (uncoveredBranch: 0/2 local branches -> dropped)
+    // - line 12 (partialBranch: 1/2 local branches -> dropped)
+    // - line 19 (fullBranch: 2/2 local branches -> kept)
+    // Line 26 (untouchedPartialBranch: 1/2 local branches) is NOT backfilled -> kept.
+    ExecutionSettings skipping = mock(ExecutionSettings.class);
+    when(skipping.isTestSkippingEnabled()).thenReturn(true);
+    when(skipping.getSkippableTestsCoverage())
+        .thenReturn(
+            Collections.singletonMap(
+                "module-a/src/main/java/com/example/Branches.java", bitset(5, 6, 12, 19)));
+
+    JacocoCoverageProcessor session = factory.sessionCoverage(0);
+    JacocoCoverageProcessor moduleA = moduleCoverage(session, a, skipping);
+
+    a.run(moduleA, "com.example.Branches", "partialBranch", 1);
+    a.run(moduleA, "com.example.Branches", "fullBranch", 1);
+    a.run(moduleA, "com.example.Branches", "fullBranch", -1);
+    a.run(moduleA, "com.example.Branches", "untouchedPartialBranch", 1);
+
+    assertNotNull(session.processCoverageData());
+    assertEquals(1, uploadedReports.size());
+    String report = uploadedReports.get(0);
+    assertFalse(report.contains("BRDA:5,"), report);
+    assertFalse(report.contains("BRDA:12,"), report);
+    assertTrue(report.contains("BRDA:19,0,0,1\nBRDA:19,0,1,1\n"), report);
+    assertTrue(report.contains("BRDA:26,0,0,1\nBRDA:26,0,1,0\n"), report);
+    assertTrue(report.contains("BRF:4\nBRH:3\n"), report);
+    assertTrue(report.contains("DA:5,1\n"), report);
+    assertTrue(report.contains("DA:12,1\n"), report);
+    assertTrue(report.contains("DA:19,1\n"), report);
+    assertTrue(report.contains("DA:26,1\n"), report);
   }
 
   @Test

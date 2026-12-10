@@ -24,14 +24,18 @@ import org.apache.maven.execution.MavenExecutionRequest;
 import org.apache.maven.execution.MavenExecutionResult;
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.model.Build;
+import org.apache.maven.model.Plugin;
+import org.apache.maven.model.PluginExecution;
 import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.project.MavenProject;
+import org.codehaus.plexus.util.xml.Xpp3Dom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class MavenExecutionListener extends AbstractExecutionListener {
 
   private static final Logger log = LoggerFactory.getLogger(MavenExecutionListener.class);
+  private static final String KOTLIN_MAVEN_PLUGIN_KEY = "org.jetbrains.kotlin:kotlin-maven-plugin";
   private static final String TESTS_SKIPPED_BY_CONFIGURATION_REASON =
       "Tests were skipped by Maven configuration";
 
@@ -92,18 +96,15 @@ public class MavenExecutionListener extends AbstractExecutionListener {
 
     Build build = project.getBuild();
     SourceSet classes =
-        getSourceSet(
-            SourceSet.Type.CODE,
-            getSourceRoots(
-                build.getSourceDirectory(), project.getCompileSourceRoots(), build.getDirectory()),
-            build.getOutputDirectory());
+        getSourceSet(SourceSet.Type.CODE, getCodeSourceRoots(project), build.getOutputDirectory());
     SourceSet tests =
         getSourceSet(
             SourceSet.Type.TEST,
             getSourceRoots(
                 build.getTestSourceDirectory(),
                 project.getTestCompileSourceRoots(),
-                build.getDirectory()),
+                build.getDirectory(),
+                project.getBasedir()),
             build.getTestOutputDirectory());
     BuildModuleLayout moduleLayout = new BuildModuleLayout(Arrays.asList(classes, tests));
 
@@ -150,6 +151,60 @@ public class MavenExecutionListener extends AbstractExecutionListener {
   }
 
   /**
+   * Returns the main source roots of a Maven project, including {@code <sourceDirs>} configured on
+   * {@code org.jetbrains.kotlin:kotlin-maven-plugin} (which are not added to {@link
+   * MavenProject#getCompileSourceRoots()} in mixed Java+Kotlin Maven setups).
+   */
+  static List<File> getCodeSourceRoots(MavenProject project) {
+    Build build = project.getBuild();
+    List<String> compileSourceRoots = new ArrayList<>();
+    if (project.getCompileSourceRoots() != null) {
+      compileSourceRoots.addAll(project.getCompileSourceRoots());
+    }
+    compileSourceRoots.addAll(getKotlinCompileSourceRoots(project));
+    return getSourceRoots(
+        build.getSourceDirectory(), compileSourceRoots, build.getDirectory(), project.getBasedir());
+  }
+
+  private static List<String> getKotlinCompileSourceRoots(MavenProject project) {
+    Plugin kotlinPlugin = project.getPlugin(KOTLIN_MAVEN_PLUGIN_KEY);
+    if (kotlinPlugin == null) {
+      return Collections.emptyList();
+    }
+    List<String> sourceDirs = new ArrayList<>();
+    collectSourceDirs(kotlinPlugin.getConfiguration(), sourceDirs);
+    List<PluginExecution> executions = kotlinPlugin.getExecutions();
+    if (executions != null) {
+      for (PluginExecution execution : executions) {
+        List<String> goals = execution.getGoals();
+        if (goals != null && goals.contains("compile")) {
+          collectSourceDirs(execution.getConfiguration(), sourceDirs);
+        }
+      }
+    }
+    return sourceDirs;
+  }
+
+  private static void collectSourceDirs(@Nullable Object configuration, List<String> target) {
+    if (!(configuration instanceof Xpp3Dom)) {
+      return;
+    }
+    Xpp3Dom sourceDirs = ((Xpp3Dom) configuration).getChild("sourceDirs");
+    if (sourceDirs == null) {
+      return;
+    }
+    for (Xpp3Dom child : sourceDirs.getChildren()) {
+      String value = child.getValue();
+      if (value != null) {
+        String trimmed = value.trim();
+        if (!trimmed.isEmpty()) {
+          target.add(trimmed);
+        }
+      }
+    }
+  }
+
+  /**
    * Returns the source roots of a module that are checked in: the configured source directory and
    * the source roots added by plugins (e.g. Kotlin or build-helper), except the ones inside the
    * build directory (generated sources).
@@ -157,22 +212,37 @@ public class MavenExecutionListener extends AbstractExecutionListener {
   private static List<File> getSourceRoots(
       @Nullable String sourceDirectory,
       @Nullable List<String> compileSourceRoots,
-      @Nullable String buildDirectory) {
+      @Nullable String buildDirectory,
+      @Nullable File basedir) {
     Set<File> sourceRoots = new LinkedHashSet<>();
     if (sourceDirectory != null) {
-      sourceRoots.add(new File(sourceDirectory));
+      sourceRoots.add(resolveFile(sourceDirectory, basedir));
     }
     if (compileSourceRoots != null) {
       Path buildPath =
-          buildDirectory != null ? new File(buildDirectory).toPath().normalize() : null;
+          buildDirectory != null
+              ? resolveFile(buildDirectory, basedir).toPath().toAbsolutePath().normalize()
+              : null;
       for (String compileSourceRoot : compileSourceRoots) {
-        File sourceRoot = new File(compileSourceRoot);
-        if (buildPath == null || !sourceRoot.toPath().normalize().startsWith(buildPath)) {
+        if (compileSourceRoot == null || compileSourceRoot.isEmpty()) {
+          continue;
+        }
+        File sourceRoot = resolveFile(compileSourceRoot, basedir);
+        if (buildPath == null
+            || !sourceRoot.toPath().toAbsolutePath().normalize().startsWith(buildPath)) {
           sourceRoots.add(sourceRoot);
         }
       }
     }
     return new ArrayList<>(sourceRoots);
+  }
+
+  private static File resolveFile(String path, @Nullable File basedir) {
+    File file = new File(path);
+    if (!file.isAbsolute() && basedir != null) {
+      file = new File(basedir, path);
+    }
+    return file.toPath().normalize().toFile();
   }
 
   @Override

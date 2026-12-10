@@ -447,6 +447,11 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
       ModuleSourceResolver sourceResolver =
           new ModuleSourceResolver(moduleBundle.sourceDirs, repoRoot, packageResolver);
       for (IPackageCoverage packageCoverage : moduleBundle.bundle.getPackages()) {
+        for (IClassCoverage classCoverage : packageCoverage.getClasses()) {
+          if (classCoverage.getSourceFileName() == null) {
+            merged.unresolved.add(getLinesCoverage(classCoverage));
+          }
+        }
         for (ISourceFileCoverage sourceFile : packageCoverage.getSourceFiles()) {
           LinesCoverage linesCoverage = getLinesCoverage(sourceFile);
           String packageName = sourceFile.getPackageName();
@@ -483,7 +488,23 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
       for (Map.Entry<String, LinesCoverage> e : merged.byRepoPath.entrySet()) {
         BitSet skippedTestsCoverage = backendCoverage.get(e.getKey());
         if (skippedTestsCoverage != null) {
-          e.getValue().coveredLines.or(skippedTestsCoverage);
+          LinesCoverage linesCoverage = e.getValue();
+          linesCoverage.coveredLines.or(skippedTestsCoverage);
+          // Backend ITR coverage carries line hits only, not branch or instruction outcomes.
+          // Clear partial-line flags and drop incomplete local branch counts on backfilled lines
+          // so Datadog does not classify a backfilled line as partially covered.
+          for (int line = skippedTestsCoverage.nextSetBit(0);
+              line >= 0;
+              line = skippedTestsCoverage.nextSetBit(line + 1)) {
+            linesCoverage.partiallyCoveredLines.clear(line);
+            LinesCoverage.Branches branches = linesCoverage.branches.get(line);
+            if (branches != null && branches.covered < branches.total) {
+              linesCoverage.branches.remove(line);
+            }
+            if (line == Integer.MAX_VALUE) {
+              break;
+            }
+          }
         }
       }
     }
