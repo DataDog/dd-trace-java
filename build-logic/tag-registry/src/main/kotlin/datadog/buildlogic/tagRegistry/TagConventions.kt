@@ -19,11 +19,11 @@ class TagConventions private constructor(
   /**
    * The shared conventions' name for each tag or concept whose Datadog name this tracer replaces with
    * a legacy name, keyed by the name this tracer uses as its identity: its legacy name for a plain
-   * tag, its id for a concept. Empty without `legacy-names:`.
+   * tag, its id for a concept. Empty without `legacy_names:`.
    */
   val canonicalNames: Map<String, String> = emptyMap(),
   /**
-   * The conventions under their shared, canonical names, before this tracer's `legacy-names:` are
+   * The conventions under their shared, canonical names, before this tracer's `legacy_names:` are
    * applied; null when there are none, since then the two are the same. Kept so the canonical names
    * are validated as well as this tracer's.
    */
@@ -277,9 +277,19 @@ class TagConventions private constructor(
    * which names are checked, canonical or legacy, so a writer never needs a runtime guard.
    */
   fun validateUniqueNamesPerType(scheme: String) {
-    val namings: List<Pair<String, (Tag) -> String>> =
-      listOf("Datadog" to { t -> t.emittedName }, "OpenTelemetry" to { t -> t.otelName ?: t.emittedName })
+    val mappings = otelMappings().groupBy { it.tag }
     for (type in concreteTypes()) {
+      // a rename scoped to one direction doesn't apply on spans of the other
+      val direction = directionOf(spanTypes, spanTypes.getValue(type))
+      val namings: List<Pair<String, (Tag) -> String>> =
+        listOf(
+          "Datadog" to { t -> t.emittedName },
+          "OpenTelemetry" to { t ->
+            mappings[t.identity]
+              ?.firstOrNull { it.direction == null || it.direction == direction }
+              ?.otelName ?: t.emittedName
+          },
+        )
       val tags = resolve(type)
       for ((label, nameOf) in namings) {
         val owners = HashMap<String, String>()
@@ -413,8 +423,8 @@ class TagConventions private constructor(
     /** What a java_names entry must be: an upper-case Java identifier, used as a constant base. */
     private val JAVA_CONSTANT_BASE = Regex("[A-Z][A-Z0-9_]*")
 
-    /** The tracer overlay section mapping concepts to this tracer's legacy Datadog names. */
-    const val LEGACY_NAMES = "legacy-names"
+    /** The tracer overlay section mapping tags and concepts to this tracer's legacy Datadog names. */
+    const val LEGACY_NAMES = "legacy_names"
 
     /**
      * Parses [root], the language-agnostic conventions, plus [overlay], this tracer's own additions:
@@ -423,10 +433,10 @@ class TagConventions private constructor(
      * (e.g. servlet's request extends http.server); `mixins` declares this tracer's cross-cutting
      * tags, each mixin pushed onto span types with `applies`; `intercepted` adds the declared tags
      * the tracer also routes; `java_names` gives a tag or OpenTelemetry name its own KnownTags
-     * constant base; and `legacy-names` maps concepts to this tracer's Datadog names. `intercepted`
+     * constant base; and `legacy_names` maps tags and concepts to this tracer's Datadog names. `intercepted`
      * and `java_names` use this tracer's names.
      *
-     * A `legacy-names` key is a concept's id, or a plain tag's shared Datadog name; its value is the
+     * A `legacy_names` key is a concept's id, or a plain tag's shared Datadog name; its value is the
      * Datadog name this tracer emits instead of the shared, canonical one. The returned conventions
      * use the legacy names throughout, as if the shared file had declared them, so ids, serials,
      * constants and name tables are what they would be without the mapping. [canonical] keeps the
@@ -464,7 +474,7 @@ class TagConventions private constructor(
       }
       // Only concepts may share a Datadog name, kept apart by span kind (which TagRegistry checks).
       // Later checks would also reject these collisions; this one runs first so the error names
-      // legacy-names as the cause.
+      // legacy_names as the cause.
       for ((name, owners) in declared.values.groupBy { legacy[it.ddName] ?: it.emittedName }) {
         if (owners.size < 2 || owners.all { it.concept }) continue
         throw IllegalArgumentException(
@@ -495,10 +505,10 @@ class TagConventions private constructor(
       )
     }
 
-    /** Reads `legacy-names:`, a mapping of concepts to nonblank Datadog names. */
+    /** Reads `legacy_names:`, a mapping of tags and concepts to nonblank Datadog names. */
     private fun parseLegacyNames(raw: Any?): Map<String, String> {
       if (raw == null) return emptyMap()
-      require(raw is Map<*, *>) { "$LEGACY_NAMES must be a mapping of concepts to this tracer's Datadog names" }
+      require(raw is Map<*, *>) { "$LEGACY_NAMES must be a mapping of tags and concepts to this tracer's Datadog names" }
       return raw.entries.associate { (key, name) ->
         require(key is String && name is String && name.isNotBlank()) {
           "$LEGACY_NAMES maps '$key' to '$name', not to a Datadog name"

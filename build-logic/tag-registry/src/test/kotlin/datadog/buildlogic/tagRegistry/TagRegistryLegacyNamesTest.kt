@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/** A tracer overlay's `legacy-names:` keeps that tracer's Datadog names over the canonical ones. */
+/** A tracer overlay's `legacy_names:` keeps that tracer's Datadog names over the canonical ones. */
 class TagRegistryLegacyNamesTest {
   @TempDir
   lateinit var directory: File
@@ -53,7 +53,7 @@ class TagRegistryLegacyNamesTest {
 
   private val legacyNames =
     """
-    legacy-names:
+    legacy_names:
       network.destination.port: peer.port
       client.port: peer.port
       network.destination.name: peer.hostname
@@ -146,28 +146,28 @@ class TagRegistryLegacyNamesTest {
   @Test
   fun `a legacy name must be keyed by a concept or tag`() {
     assertThatIllegalArgumentException()
-      .isThrownBy { parse(canonical, "legacy-names: {peer.hostname: out.host}") }
+      .isThrownBy { parse(canonical, "legacy_names: {peer.hostname: out.host}") }
       .withMessageContaining("maps 'peer.hostname', which is neither a concept nor a tag")
   }
 
   @Test
   fun `a legacy name that repeats the canonical name is rejected`() {
     assertThatIllegalArgumentException()
-      .isThrownBy { parse(canonical, "legacy-names: {kafka.partition: kafka.partition}") }
+      .isThrownBy { parse(canonical, "legacy_names: {kafka.partition: kafka.partition}") }
       .withMessageContaining("which is already its Datadog name")
   }
 
   @Test
   fun `a legacy name may not be another tag's name`() {
     assertThatIllegalArgumentException()
-      .isThrownBy { parse(canonical, "legacy-names: {kafka.partition: error.msg}") }
+      .isThrownBy { parse(canonical, "legacy_names: {kafka.partition: error.msg}") }
       .withMessageContaining("Datadog name 'error.msg' would name both")
       .withMessageContaining("Only concepts may share a name")
   }
 
   @Test
   fun `concepts may share a legacy name on spans of different kinds`() {
-    val conv = parse(canonical, "legacy-names: {network.destination.port: server.port}")
+    val conv = parse(canonical, "legacy_names: {network.destination.port: server.port}")
 
     val byName = TagRegistry.build(conv).tags.filter { it.datadogName == "server.port" }
     assertThat(byName.map { it.ddName }).containsExactlyInAnyOrder("server.port", "network.destination.port")
@@ -190,7 +190,7 @@ class TagRegistryLegacyNamesTest {
         TagRegistryGenerator.generate(
           directory.conventionsFile(twoClientConcepts),
           File(directory, "generated"),
-          directory.writeFile("overlay.yaml", "legacy-names: {a.port: x.port, b.port: x.port}"),
+          directory.writeFile("overlay.yaml", "legacy_names: {a.port: x.port, b.port: x.port}"),
         )
       }
       .withMessageContaining("Datadog name 'x.port' resolves to both 'a.port' and 'b.port' on client spans")
@@ -199,14 +199,14 @@ class TagRegistryLegacyNamesTest {
   @Test
   fun `a span type may not carry a legacy name twice`() {
     assertThatIllegalArgumentException()
-      .isThrownBy { parse(canonical, "legacy-names: {client.port: server.port}") }
+      .isThrownBy { parse(canonical, "legacy_names: {client.port: server.port}") }
       .withMessageContaining("span type 'http.server' would carry Datadog name 'server.port' twice under the legacy names")
   }
 
   @Test
   fun `a legacy name may not pass through as another tag's OpenTelemetry name`() {
     assertThatIllegalArgumentException()
-      .isThrownBy { parse(canonical, "legacy-names: {error.msg: server.address}") }
+      .isThrownBy { parse(canonical, "legacy_names: {error.msg: server.address}") }
       .withMessageContaining("span type 'http.client' would carry OpenTelemetry name 'server.address' twice under the legacy names")
   }
 
@@ -226,10 +226,25 @@ class TagRegistryLegacyNamesTest {
   }
 
   @Test
-  fun `legacy-names must be a mapping of names`() {
+  fun `a rename scoped to the other direction doesn't count toward a span type's names`() {
+    val crossDirection =
+      """
+      span_types:
+        http.server: {span-kind: server, tags: [{dd-name: http.hostname, otel-name: server.address}]}
+        http.client:
+          span-kind: client
+          tags: [{dd-name: peer.hostname, otel-name: server.address}, {ref: http.hostname}]
+      """
+
+    // on client spans http.hostname keeps its own name; its inbound rename doesn't apply
+    parse(crossDirection)
+  }
+
+  @Test
+  fun `legacy_names must be a mapping of names`() {
     assertThatIllegalArgumentException()
-      .isThrownBy { parse(canonical, "legacy-names: [peer.port]") }
-      .withMessageContaining("legacy-names must be a mapping")
+      .isThrownBy { parse(canonical, "legacy_names: [peer.port]") }
+      .withMessageContaining("legacy_names must be a mapping")
   }
 
   private fun knownTags(output: File) = File(output, "java/datadog/trace/api/KnownTags.java").readText()

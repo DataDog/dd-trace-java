@@ -59,7 +59,7 @@ class TagRegistry private constructor(
     val resolvesOn: Set<TagConventions.SpanKind> = emptySet(),
     /**
      * The shared conventions' Datadog name. Differs from [datadogName] only when the tracer overlay
-     * gives the concept a legacy name, which is then what this tracer emits. Not resolved by name.
+     * gives the tag or concept a legacy name, which is then what this tracer emits. Not resolved by name.
      */
     val canonicalName: String = datadogName,
   ) {

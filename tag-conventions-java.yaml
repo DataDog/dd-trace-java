@@ -21,7 +21,7 @@
 #               (aws.service, aws_service) would generate the same constants, as would a tag x.name
 #               (id X_NAME) and a tag x (name X_NAME). Generation fails on such a clash until one is
 #               renamed here.
-# legacy-names — the Datadog name this tracer emits for a concept whose canonical name in
+# legacy_names — the Datadog name this tracer emits for a concept whose canonical name in
 #               tag-conventions.yaml differs. Keyed by a concept's id, or a plain tag's canonical name.
 #               Java keeps emitting, resolving and naming constants by these names; the canonical
 #               spellings are not resolved by name (setting one by name is a custom tag). intercepted
@@ -415,7 +415,7 @@ java_names:
   aws_service: TOP_LEVEL_AWS_SERVICE  # as InstrumentationTags names it; aws.service keeps AWS_SERVICE
   service_name: SPARK_SERVICE_NAME    # Spark's service_name; service's name constant is SERVICE_NAME
 
-legacy-names:
+legacy_names:
   # peer.port is one Java name for two concepts; the span's kind picks which one a by-name write means.
   network.destination.port: peer.port      # ruled canonical
   client.port:              peer.port      # no ruling yet; the canonical name is the OTel name

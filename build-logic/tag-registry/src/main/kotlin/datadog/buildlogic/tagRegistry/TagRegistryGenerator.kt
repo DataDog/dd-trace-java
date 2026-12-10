@@ -142,7 +142,7 @@ object TagRegistryGenerator {
       """
 
       # LEGACY NAMES. This tracer emits these Datadog names in place of the shared conventions'
-      # canonical ones (tracer overlay `legacy-names:`). Only the emitted name resolves to the id.
+      # canonical ones (tracer overlay `legacy_names:`). Only the emitted name resolves to the id.
       #   concept                    canonical                  emitted
       """.trimIndent()
     )

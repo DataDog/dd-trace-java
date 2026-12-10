@@ -47,7 +47,7 @@
 # won't guess: an ambiguous name declared any other way fails generation.
 # CANONICAL AND LEGACY NAMES. The Datadog names here are the canonical ones, following the
 # apm-tag-registry rulings where one exists. A tracer that emits a different name for a concept maps
-# it in its overlay's `legacy-names:` (keyed by a concept's id, or a plain tag's name here), and keeps
+# it in its overlay's `legacy_names:` (keyed by a concept's id, or a plain tag's name here), and keeps
 # emitting that name. A tracer's legacy names may share one name between concepts only where span
 # kinds keep them apart, as Java's peer.port does.
 # The tracer core resolves names without a direction, so only renames that apply in every direction
