@@ -76,7 +76,9 @@ public class ApacheHttpAsyncClientInstrumentation extends InstrumenterModule.Tra
   public Map<String, String> contextStore() {
     return singletonMap(
         "org.apache.hc.core5.http.nio.AsyncResponseConsumer",
-        TraceContinuedFutureCallback.class.getName());
+        // a name, not a class literal: loading the helper here would need HttpClient on our
+        // classpath
+        packageName + ".TraceContinuedFutureCallback");
   }
 
   @Override
