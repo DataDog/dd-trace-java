@@ -1,6 +1,7 @@
 plugins {
   id 'dd-trace-java.module.instrumentation'
   id 'dd-trace-java.call-site-instrumentation'
+  id 'dd-trace-java.memory-footprint-fixture'
 }
 
 muzzle {
@@ -12,7 +13,14 @@ muzzle {
   }
 }
 
+memoryFootprintFixture {
+  integrationIds.addAll('spring-web', 'servlet')
+}
+
 dependencies {
+  memoryFootprintCompileOnly 'org.springframework:spring-webmvc:5.3.39'
+  memoryFootprintCompileOnly 'javax.servlet:javax.servlet-api:4.0.1'
+
   compileOnly group: 'org.springframework', name: 'spring-webmvc', version: '5.3.23'
   compileOnly group: 'javax.servlet', name: 'javax.servlet-api', version: '4.0.1'
 

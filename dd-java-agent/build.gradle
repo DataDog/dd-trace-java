@@ -9,6 +9,7 @@ plugins {
   id 'com.gradleup.shadow'
   id 'dd-trace-java.conventions.java'
   id 'dd-trace-java.conventions.testing.groovy'
+  id 'dd-trace-java.memory-footprint'
 }
 
 description = 'dd-java-agent'
@@ -643,6 +644,14 @@ tasks.register('verifyAgentJarContents') {
     marker.parentFile.mkdirs()
     marker.text = 'verified'
   }
+}
+
+memoryFootprint {
+  agentJar.set(tasks.named('shadowJar', ShadowJar).flatMap { it.archiveFile })
+}
+
+dependencies {
+  memoryFootprintFixtures project(':dd-java-agent:instrumentation')
 }
 
 tasks.register('verifyAgentJarIntegrations', JavaExec) {
