@@ -142,6 +142,13 @@ public class CiVisibilitySystem {
       includedPackages =
           Config.convertJacocoExclusionFormatToPackagePrefixes(repoIndex.getRootPackages());
     }
+    if (includedPackages.length == 0) {
+      LOGGER.warn(
+          "No packages to instrument for per-test code coverage were found, so only classes in the default package are instrumented. "
+              + "This can happen when the repository has more than {} top-level packages: "
+              + "raise the limit with DD_CIVISIBILITY_CODE_COVERAGE_ROOT_PACKAGES_LIMIT or list the packages with DD_CIVISIBILITY_CODE_COVERAGE_INCLUDES",
+          services.config.getCiVisibilityCoverageRootPackagesLimit());
+    }
     String[] excludedPackages = services.config.getCiVisibilityCodeCoverageExcludedPackages();
     return new CoverageInstrumentationFilter(includedPackages, excludedPackages);
   }
