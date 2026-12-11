@@ -35,20 +35,6 @@ public class DDOpenFeatureInstrumentation extends InstrumenterModule
   }
 
   @Override
-  public String[] helperClassNames() {
-    // Helpers are compiled in the java11 source set, out of reach of helper discovery.
-    return new String[] {
-      packageName + ".AgentConfigurationSource",
-      packageName + ".AgentEventProxy",
-      packageName + ".AgentHealthMetrics",
-      packageName + ".AgentShutdownSource",
-      packageName + ".AgentSpanEnricher",
-      packageName + ".DisabledAgentBridge",
-      packageName + ".JavaAgentBridge",
-    };
-  }
-
-  @Override
   public void methodAdvice(final MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod().and(isStatic()).and(named("detect")).and(takesNoArguments()),
