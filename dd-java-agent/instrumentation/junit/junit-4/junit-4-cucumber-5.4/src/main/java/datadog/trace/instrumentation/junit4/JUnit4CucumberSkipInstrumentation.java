@@ -51,17 +51,6 @@ public class JUnit4CucumberSkipInstrumentation extends InstrumenterModule.CiVisi
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".CucumberUtils",
-      packageName + ".TestEventsHandlerHolder",
-      packageName + ".SkippedByDatadog",
-      packageName + ".JUnit4Utils",
-      packageName + ".TracingListener",
-    };
-  }
-
-  @Override
   public Reference[] additionalMuzzleReferences() {
     return CucumberUtils.MuzzleHelper.additionalMuzzleReferences();
   }

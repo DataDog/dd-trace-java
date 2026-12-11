@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.testng7.order;
 
-import static datadog.trace.instrumentation.testng.TestNGInstrumentation.TESTNG_INST_PACKAGE;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -48,16 +46,6 @@ public class TestNGOrderInstrumentation extends InstrumenterModule.CiVisibility
     transformer.applyAdvice(
         MethodDescription::isConstructor,
         TestNGOrderInstrumentation.class.getName() + "$InsertInterceptorAdvice");
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      TESTNG_INST_PACKAGE + ".TestNGClassListener",
-      TESTNG_INST_PACKAGE + ".TestNGUtils",
-      TESTNG_INST_PACKAGE + ".TestEventsHandlerHolder",
-      packageName + ".FailFastOrderInterceptor",
-    };
   }
 
   public static class InsertInterceptorAdvice {

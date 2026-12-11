@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.junit5.order;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.instrumentation.junit5.JUnit5Instrumentation.JUNIT5_INST_PACKAGE;
 
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -41,18 +40,6 @@ public class JUnit5TestOrderInstrumentation extends InstrumenterModule.CiVisibil
   @Override
   public ElementMatcher<TypeDescription> hierarchyMatcher() {
     return implementsInterface(named(hierarchyMarkerType()));
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      JUNIT5_INST_PACKAGE + ".JUnitPlatformUtils",
-      JUNIT5_INST_PACKAGE + ".TestDataFactory",
-      JUNIT5_INST_PACKAGE + ".TestEventsHandlerHolder",
-      packageName + ".JUnit5OrderUtils",
-      packageName + ".FailFastClassOrderer",
-      packageName + ".FailFastMethodOrderer",
-    };
   }
 
   @Override
