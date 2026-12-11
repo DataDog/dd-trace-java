@@ -92,12 +92,16 @@ class GatewayHttpRouteEnabledForkedTest extends AbstractGatewayRouteTest {
     assertEquals("GET /fwd/**", span.getResourceName().toString());
   }
 
-  @Test
-  void gatewayForwardKeepsTheIngressPath() throws Exception {
-    DDSpan span = gatewayServerSpan("/public/orders/42");
+  @TableTest({
+    "Scenario           | path              | route     ",
+    "Gateway redispatch | /public/orders/42 | /public/**",
+    "method rewrite     | /method/orders/42 | /method/**"
+  })
+  void gatewayForwardKeepsIngressRouteAndMethod(String path, String route) throws Exception {
+    DDSpan span = gatewayServerSpan(path);
 
-    assertEquals("/public/**", String.valueOf(span.getTag(HTTP_ROUTE)));
-    assertEquals("GET /public/**", span.getResourceName().toString());
+    assertEquals(route, String.valueOf(span.getTag(HTTP_ROUTE)));
+    assertEquals("GET " + route, span.getResourceName().toString());
   }
 
   @TableTest({
@@ -111,14 +115,6 @@ class GatewayHttpRouteEnabledForkedTest extends AbstractGatewayRouteTest {
 
     assertNull(span.getTag(HTTP_ROUTE));
     assertEquals("GET " + path, span.getResourceName().toString());
-  }
-
-  @Test
-  void gatewayForwardKeepsTheIngressMethod() throws Exception {
-    DDSpan span = gatewayServerSpan("/method/orders/42");
-
-    assertEquals("/method/**", String.valueOf(span.getTag(HTTP_ROUTE)));
-    assertEquals("GET /method/**", span.getResourceName().toString());
   }
 
   @Test
