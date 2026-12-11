@@ -376,21 +376,8 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
     if ("last".equals(statusPosition)) {
       json.append(",\"statusCode\":503");
     }
-    ByteArrayOutputStream response = response(json.append('}').toString());
-    byte[] original = response.toByteArray();
-    CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
-    try {
-      LambdaInvocationHelper invocation = invocation(tracer, "{}");
-      invocation.onExit(response, null);
-      invocation.finish();
-      Object status = invocation.span().getTag(HTTP_STATUS);
-      boolean hasStatus = !"missing".equals(statusPosition);
-      assertEquals(hasStatus ? "503" : null, status == null ? null : status.toString());
-      assertEquals(hasStatus, invocation.span().isError());
-      assertArrayEquals(original, response.toByteArray());
-    } finally {
-      tracer.close();
-    }
+    assertResponseStatus(
+        json.append('}').toString(), "missing".equals(statusPosition) ? null : 503L);
   }
 
   private void assertResponseStatus(String json, Long expectedStatus) {
