@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import datadog.instrument.utils.ClassNameFilter;
+import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.FileSystems;
@@ -134,6 +135,20 @@ class NoMatchFilterTest {
     try (OutputStream ignored = Files.newOutputStream(reference)) {}
     assertEquals(
         Files.getPosixFilePermissions(reference), Files.getPosixFilePermissions(noMatchFile));
+  }
+
+  @Test
+  void emptyCacheDirMeansWorkingDirectory() {
+    File workingDir = new File("").getAbsoluteFile();
+    assertEquals(
+        new File(workingDir, FILTER_NAME), NoMatchFilter.resolveNoMatchFile("", FILTER_NAME));
+  }
+
+  @Test
+  void relativeCacheDirIsResolvedAgainstWorkingDirectory() {
+    File noMatchFile = NoMatchFilter.resolveNoMatchFile("cache", FILTER_NAME);
+    assertTrue(noMatchFile.isAbsolute());
+    assertEquals(new File(new File("cache").getAbsoluteFile(), FILTER_NAME), noMatchFile);
   }
 
   private static boolean isPosix() {

@@ -1,6 +1,8 @@
 package datadog.trace.agent.tooling.bytebuddy.memoize;
 
 import static datadog.trace.util.AgentThreadFactory.AGENT_THREAD_GROUP;
+import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
+import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 
 import datadog.instrument.utils.ClassNameFilter;
 import datadog.trace.api.Config;
@@ -16,6 +18,8 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
@@ -24,8 +28,9 @@ import org.slf4j.LoggerFactory;
 /**
  * Builds a persistable compact filter that records uninteresting types.
  *
- * <p>Only uses {@code java.io} for file access, because this runs during premain where {@code
- * java.nio.file} must be avoided (see docs/bootstrap_design_guidelines.md).
+ * <p>Uses {@code java.io} for file access that can happen during premain, where {@code
+ * java.nio.file} must be avoided (see docs/bootstrap_design_guidelines.md). Only the shutdown hook
+ * uses {@code java.nio.file}, through {@link ShutdownPublisher}.
  */
 final class NoMatchFilter {
   private static final Logger log = LoggerFactory.getLogger(NoMatchFilter.class);
@@ -97,7 +102,21 @@ final class NoMatchFilter {
     String noMatchFilterName =
         UUID.nameUUIDFromBytes(filterKey.getBytes(StandardCharsets.UTF_8)) + "-nomatch.filter";
 
-    return new File(cacheDir, noMatchFilterName);
+    return resolveNoMatchFile(cacheDir, noMatchFilterName);
+  }
+
+  /**
+   * Resolves the filter file against the absolute cache directory, so reads, writes and temporary
+   * files all agree on it. An empty directory setting means the working directory.
+   */
+  @VisibleForTesting
+  static File resolveNoMatchFile(String cacheDir, String noMatchFilterName) {
+    try {
+      return new File(new File(cacheDir).getAbsoluteFile(), noMatchFilterName);
+    } catch (SecurityException e) {
+      log.debug("Unable to resolve NoMatchFilter directory {}", cacheDir, e);
+      return null;
+    }
   }
 
   private static ClassNameFilter emptyNoMatchFilter() {
@@ -150,7 +169,7 @@ final class NoMatchFilter {
     log.debug("Persisting NoMatchFilter to {}", noMatchFile);
     File tempFile =
         new File(
-            noMatchFile.getAbsoluteFile().getParentFile(),
+            noMatchFile.getParentFile(),
             noMatchFile.getName()
                 + "."
                 + Long.toHexString(ThreadLocalRandom.current().nextLong())
@@ -179,19 +198,39 @@ final class NoMatchFilter {
 
   private static void publish(File tempFile, File noMatchFile, boolean replaceExisting)
       throws IOException {
-    if (!replaceExisting && noMatchFile.exists()) {
+    if (replaceExisting) {
+      ShutdownPublisher.replace(tempFile, noMatchFile);
+      return;
+    }
+    if (noMatchFile.exists()) {
       // another JVM sharing the cache directory got there first, keep its (fuller) filter
       return;
     }
-    // atomically replaces any existing file on POSIX systems
-    if (tempFile.renameTo(noMatchFile)) {
-      return;
+    // java.io has no rename that atomically fails when the target exists on POSIX, so another JVM
+    // could publish its complete filter just after the check above; we would then replace it with
+    // this snapshot, which is less complete but still correct, and our shutdown hook replaces it
+    // again with our complete filter
+    if (!tempFile.renameTo(noMatchFile) && !noMatchFile.exists()) {
+      throw new IOException("unable to rename " + tempFile + " to " + noMatchFile);
     }
-    // some platforms such as Windows refuse to rename over an existing file
-    if (replaceExisting && noMatchFile.delete() && tempFile.renameTo(noMatchFile)) {
-      return;
+  }
+
+  /**
+   * Replaces the published filter at shutdown, when {@code java.nio.file} is safe to use. Kept in
+   * its own class so {@code java.nio.file} is only loaded if the shutdown hook runs.
+   */
+  private static final class ShutdownPublisher {
+    static void replace(File tempFile, File noMatchFile) throws IOException {
+      Path source = tempFile.toPath();
+      Path target = noMatchFile.toPath();
+      try {
+        // atomically replaces any existing filter, so readers never find the file missing
+        Files.move(source, target, ATOMIC_MOVE);
+      } catch (IOException e) {
+        // atomic moves are optional, and some providers refuse them when the target exists
+        Files.move(source, target, REPLACE_EXISTING);
+      }
     }
-    throw new IOException("unable to rename " + tempFile + " to " + noMatchFile);
   }
 
   /** Persists the filter collected by this run; writes are serialized. */
@@ -205,7 +244,12 @@ final class NoMatchFilter {
     }
 
     synchronized void persist(boolean replaceExisting) {
-      persistNoMatchFilter(noMatchFile, filter, replaceExisting);
+      try {
+        persistNoMatchFilter(noMatchFile, filter, replaceExisting);
+      } catch (Throwable e) {
+        // persisting is optional, e.g. a security policy may deny writing to the cache directory
+        log.debug("Unable to persist NoMatchFilter to {}", noMatchFile, e);
+      }
     }
 
     /** Shutdown hook: persists the complete filter. */
