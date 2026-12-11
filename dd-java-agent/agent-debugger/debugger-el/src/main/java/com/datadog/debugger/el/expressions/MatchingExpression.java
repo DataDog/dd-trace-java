@@ -1,6 +1,6 @@
 package com.datadog.debugger.el.expressions;
 
-import com.datadog.debugger.el.Generated;
+import datadog.trace.api.internal.Generated;
 import java.util.Objects;
 
 /** Abstract super class for expressions performing matching of a value against a predicate. */

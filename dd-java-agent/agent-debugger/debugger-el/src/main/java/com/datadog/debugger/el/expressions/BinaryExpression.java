@@ -1,8 +1,8 @@
 package com.datadog.debugger.el.expressions;
 
 import com.datadog.debugger.el.EvalContext;
-import com.datadog.debugger.el.Generated;
 import com.datadog.debugger.el.Visitor;
+import datadog.trace.api.internal.Generated;
 import java.util.Objects;
 
 /**

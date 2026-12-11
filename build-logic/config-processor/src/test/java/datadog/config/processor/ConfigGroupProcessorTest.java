@@ -295,7 +295,7 @@ class ConfigGroupProcessorTest {
     String descriptor = compilation.source("test.KitchenSinkConfigDescriptor");
     assertThat(descriptor)
         .contains(
-            "import datadog.config.internal.Generated;",
+            "import datadog.trace.api.internal.Generated;",
             ".defaultValue(10000L)",
             ".defaultValue(1.0f)",
             ".defaultValue(0.5)",

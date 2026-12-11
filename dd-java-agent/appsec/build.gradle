@@ -21,6 +21,7 @@ dependencies {
   implementation group: 'io.sqreen', name: 'libsqreen', version: '17.7.1'
   implementation libs.moshi
 
+  compileOnly project(':components:annotations')
   compileOnly project(':dd-java-agent:agent-bootstrap')
   compileOnly libs.bytebuddy // for net.bytebuddy.jar.asm.* used by ScaReachabilityTransformer
   testImplementation project(':dd-java-agent:agent-bootstrap')
