@@ -187,10 +187,11 @@ public class ChunkedBuffer {
   /**
    * Releases chunks an idle buffer no longer needs, halving the surplus as {@link #reset()} does,
    * so repeated calls drain it to a single chunk. Does nothing while the buffer holds any data,
-   * completed or not, so it's safe to call whenever there was nothing to flush.
+   * completed or not, or a failed message that {@link #mark()} hasn't reported yet, so it's safe to
+   * call whenever there was nothing to flush.
    */
   public final void trim() {
-    if (messageCount == 0 && current < 0) {
+    if (messageCount == 0 && current < 0 && !failed) {
       reset();
     }
   }

@@ -406,6 +406,15 @@ class ChunkedBufferTest {
   }
 
   @Test
+  void trimKeepsAFailedMessageForMarkToReport() {
+    // an oversized first write fails before it selects a chunk, so the buffer still looks empty
+    ChunkedBuffer buffer = new ChunkedBuffer(4);
+    buffer.putLong(1L);
+    buffer.trim();
+    assertFalse(buffer.mark());
+  }
+
+  @Test
   void trimBeforeFirstWriteAllocatesNothing() {
     ChunkedBuffer buffer = new ChunkedBuffer(5 * CHUNK_SIZE, CHUNK_SIZE);
     buffer.trim();
