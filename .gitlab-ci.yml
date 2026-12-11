@@ -574,6 +574,15 @@ check-codeowners:
     - python3 -m unittest discover -s tooling/tests -p 'test_check_codeowners.py'
     - python3 tooling/check_codeowners.py
 
+test-perf-review-tooling:
+  # The base image has Git and the CI tooling JDK; the tests run as a Java source launcher.
+  image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}base
+  stage: tests
+  needs: []
+  script:
+    - source .gitlab/java-utils.sh
+    - '"$(resolve_java)" tooling/contract-lookup/ContractLookupTest.java'
+
 config-inversion-linter:
   extends: .gradle_build
   stage: tests

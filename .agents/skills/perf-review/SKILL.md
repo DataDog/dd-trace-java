@@ -50,7 +50,7 @@ Then read the check files that apply to the diff:
 | `references/checks/startup.md` | premain-reachable startup cost | always |
 | `references/checks/product-off.md` | J14 work for an optional product that's off | always |
 | `references/checks/dispatch.md` | #5 polymorphic dispatch, J2 megamorphic (**parked**) | always |
-| `references/checks/contracts.md` | #8 `@NoEscape`, #9 `@StaticLifetime`, #10 `@BackgroundOnly` | always — these fire on code that doesn't name the annotation |
+| `references/checks/contracts.md` | #8 `@NoEscape`, #9 `@StaticLifetime`, #10 `@BackgroundOnly` | always — these fire on code that doesn't name the annotation; check every line Step 1b lists |
 | `references/checks/advice.md` | ByteBuddy Advice idioms | diff touches `dd-java-agent/` or uses `@Advice` |
 | `references/checks/benchmarks.md` | J12 benchmark validity, EA claims over I/O | diff touches `src/jmh/`, or PR text / commits cite benchmark results |
 | `references/remedies.md` | J7, J9, J10, J11 fix routes + toolkit availability; also holds the J7 retention trap and the J9 trigger | always |
@@ -64,8 +64,9 @@ Apply a check only when its Flag line holds and no Not-when line does.
 ### Step 1 — Get the code to review
 
 **If the user points you at specific files or pasted code** ("review this class / this
-method for perf"), review those directly — skip the diff and go to Step 2 with the same
-hot-path mapping and checks.
+method for perf"), review those directly: skip the diff, run Step 1b with `--paths` set to the
+files, then go on to Step 2 with the same hot-path mapping and checks. Pasted code can't go
+through Step 1b, so say so in **Scope reviewed**.
 
 **Otherwise, review the branch changes.** Find the merge-base against the DataDog
 upstream `master` and diff against it:
@@ -95,6 +96,67 @@ content of the modified source files** (not just the hunks) — the interprocedu
 condition (who calls this, what a helper does, where a hook's sink lands) lives
 outside the diff window. Ignore the PR description if the user asks for an
 independent review, except to find performance claims.
+
+### Step 1b — Find code that uses the performance contracts
+
+The contract checks (#8–#10) fire on code that never names the annotation, so don't rely on
+spotting it while reading. Take the lookup itself from upstream `master`, not from the checkout
+under review: the branch may change it, and running a branch's script runs its code. Resolve the
+DataDog remote's `master` to one commit, extract the lookup from it, and stay in the reviewed
+checkout so the lookup scans it:
+
+```bash
+TRUSTED_REMOTE=$(git remote -v | awk 'tolower($2) ~ /[:\/]datadog\/dd-trace-java(\.git)?$/ { print $1; exit }')
+TRUSTED=$([ -n "$TRUSTED_REMOTE" ] &&
+  git rev-parse --verify -q "refs/remotes/$TRUSTED_REMOTE/master^{commit}")
+LOOKUP=$(mktemp -d)
+[ -n "$TRUSTED" ] &&
+  git show "$TRUSTED:tooling/contract-lookup/contract-lookup" > "$LOOKUP/contract-lookup" &&
+  git show "$TRUSTED:tooling/contract-lookup/ContractLookup.java" > "$LOOKUP/ContractLookup.java" &&
+  chmod +x "$LOOKUP/contract-lookup" &&
+  echo "contract lookup ready from $TRUSTED"
+```
+
+Then, in the same shell (so `LOOKUP` and Step 1's `MERGE_BASE` stay defined), run it with the merge
+base, or with `--paths` for a direct review of files:
+
+```bash
+"$LOOKUP/contract-lookup" --diff-base "$MERGE_BASE"
+"$LOOKUP/contract-lookup" --paths <file> ...
+```
+
+If the setup doesn't print `contract lookup ready` (no DataDog remote, or its `master` doesn't
+have the lookup yet), don't fall back to the branch's copy; say in **Scope reviewed** that the
+contract checks ran without it.
+
+The script runs the lookup as a Java source launcher, with no build step, and finds a JDK 17 or
+later itself even when an older `java` is first on the path.
+
+It reads the working tree, including uncommitted edits, so it sees the same code as Step 1. Pass
+`--rev <commit>` to scan a commit instead, or `--paths <file> ...` for a direct review of files.
+
+It prints three lists:
+
+1. **Marked elements:** each contract annotation and the type, field or method it marks, plus the
+   types `@ImpliedFor` lists on `StaticLifetime` and their subtypes. A mark on a class covers its
+   methods.
+2. **One hop:** class-level fields and methods declared with a marked type, such as a
+   `static final` cache field.
+3. **Lines that use either list**, tagged with the name that matched: the diff's added lines, or
+   every line of `--paths`. In those files, a call through a local or parameter of a marked type
+   (`cache.getUtf8(...)`) counts too. A file whose diff removes a contract annotation or a
+   `@SuppressPerfContract` exemption is scanned in full, since its existing lines may now fall under
+   a check; effects on other files, such as callers of a method that lost `@ForegroundSafe`, are
+   not followed. Comment lines are skipped.
+
+Check every line in list 3 against `checks/contracts.md`, however large the diff is. A hit is a
+place to look, not a finding: it still has to pass the check's Flag line, and short names can match
+by accident. The lookup follows one hop only, so also apply the checks to anything else you notice
+while reading. Only files that import the contract annotations count, so other annotations with the
+same simple name (for example `javax.inject.Singleton`) are left out.
+
+If you can't run it (for example, you only have a diff), say in **Scope reviewed** that the contract
+checks ran without it.
 
 ### Step 2 — Map the changed code onto hot paths
 

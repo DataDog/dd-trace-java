@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Runs ContractLookup.java with a JDK new enough for it (17 or later), so the perf-review skill
+# works whatever `java` is first on the PATH. Arguments are passed through unchanged.
+set -euo pipefail
+
+min=17
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+major() {
+  # The major version a java binary reports, e.g. 8 for 1.8.0_382 and 25 for 25.0.1; 0 if unknown.
+  local version
+  version=$("$1" -version 2>&1 | awk -F'"' '/version/ { print $2; exit }') || true
+  case "$version" in
+    1.*) echo "${version#1.}" | cut -d. -f1 ;;
+    "") echo 0 ;;
+    *) echo "$version" | cut -d. -f1 | cut -d- -f1 ;;
+  esac
+}
+
+candidates=()
+for var in JAVA_25_HOME JAVA_21_HOME JAVA_17_HOME JAVA_HOME; do
+  if [[ -n "${!var:-}" ]]; then
+    candidates+=("${!var}/bin/java")
+  fi
+done
+# every java on the PATH, not just the first: an old JDK first shouldn't hide a newer one later
+while IFS= read -r java; do
+  candidates+=("$java")
+done < <(type -ap java || true)
+if [[ -x /usr/libexec/java_home ]]; then
+  home=$(/usr/libexec/java_home -v "$min+" 2>/dev/null) && candidates+=("$home/bin/java")
+fi
+
+for java in "${candidates[@]}"; do
+  if [[ -x "$java" ]] && (($(major "$java") >= min)); then
+    exec "$java" "$here/ContractLookup.java" "$@"
+  fi
+done
+
+echo "contract-lookup needs Java $min or later; set JAVA_HOME (or JAVA_25_HOME) to one." >&2
+exit 1
