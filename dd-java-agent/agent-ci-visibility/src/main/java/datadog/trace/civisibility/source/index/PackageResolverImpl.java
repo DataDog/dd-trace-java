@@ -30,8 +30,9 @@ public class PackageResolverImpl implements PackageResolver {
    * does it build an AST.
    *
    * <p>It simply looks for a line, that contains the <code>package</code> keyword and extracts the
-   * part that goes after it and until the first character that cannot be part of a package name,
-   * then verifies that the extracted part looks plausible by checking the actual file path.
+   * part that goes after it and until the nearest <code>;</code> character (for non-Java files,
+   * until the first character that cannot be part of a package name), then verifies that the
+   * extracted part looks plausible by checking the actual file path.
    *
    * @return the package path or <code>null</code> if the file is in the default package
    */
@@ -62,15 +63,29 @@ public class PackageResolverImpl implements PackageResolver {
           packageNameStart++;
         }
 
-        // the name can be followed by ';', by '{' (Scala packaging) or by a comment
-        int packageNameEnd = packageNameStart;
-        while (packageNameEnd < lineLength && isPackageNameChar(line.charAt(packageNameEnd))) {
-          packageNameEnd++;
+        int packageNameEnd;
+        if (language == Language.JAVA) {
+          // the folder check below relies on comments yielding a name that cannot match
+          int semicolon = line.indexOf(';', packageNameStart);
+          packageNameEnd = semicolon == -1 ? lineLength : semicolon;
+        } else {
+          // the name can be followed by ';', by '{' (Scala packaging) or by a comment
+          packageNameEnd = packageNameStart;
+          while (packageNameEnd < lineLength) {
+            int codePoint = line.codePointAt(packageNameEnd);
+            if (!isPackageNameChar(codePoint)) {
+              break;
+            }
+            packageNameEnd += Character.charCount(codePoint);
+          }
         }
 
         String packageName = line.substring(packageNameStart, packageNameEnd);
-        if (packageName.isEmpty() || (language == Language.SCALA && "object".equals(packageName))) {
-          // a Scala package object (package object foo) does not declare the package of the file
+        if (packageName.isEmpty()
+            // a leading dot would resolve to an absolute path
+            || packageName.charAt(0) == '.'
+            // a Scala package object (package object foo) does not declare the package of the file
+            || (language == Language.SCALA && "object".equals(packageName))) {
           continue;
         }
 
@@ -94,7 +109,7 @@ public class PackageResolverImpl implements PackageResolver {
     return null;
   }
 
-  private static boolean isPackageNameChar(char c) {
-    return c == '.' || Character.isJavaIdentifierPart(c);
+  private static boolean isPackageNameChar(int codePoint) {
+    return codePoint == '.' || Character.isJavaIdentifierPart(codePoint);
   }
 }
