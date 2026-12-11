@@ -6,6 +6,7 @@ import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.ro
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
 import static datadog.trace.instrumentation.liberty23.HttpInboundServiceContextImplInstrumentation.REQUEST_MSG_TYPE;
+import static datadog.trace.instrumentation.liberty23.LibertyDecorator.DD_LIBERTY_CONTEXT_ATTRIBUTE;
 import static datadog.trace.instrumentation.liberty23.LibertyDecorator.DD_PARENT_CONTEXT_ATTRIBUTE;
 import static datadog.trace.instrumentation.liberty23.LibertyDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -159,6 +160,7 @@ public final class LibertyServerInstrumentation extends InstrumenterModule.Traci
       DECORATE.afterStart(span);
       DECORATE.onRequest(span, request, request, parentContext);
       request.setAttribute(DD_CONTEXT_ATTRIBUTE, context);
+      request.setAttribute(DD_LIBERTY_CONTEXT_ATTRIBUTE, context);
       request.setAttribute(
           CorrelationIdentifier.getTraceIdKey(), CorrelationIdentifier.getTraceId());
       request.setAttribute(CorrelationIdentifier.getSpanIdKey(), CorrelationIdentifier.getSpanId());
