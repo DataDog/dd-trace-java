@@ -10,4 +10,12 @@ repositories {
 
 dependencies {
   compileOnly gradleApi()
+
+  testImplementation gradleApi()
+}
+
+// gradleApi() comes from the build's Gradle 9.x distribution (compiled for Java 17),
+// so test execution requires at least Java 17 even though main classes target Java 8.
+testJvmConstraints {
+  minJavaVersion = JavaVersion.VERSION_17
 }

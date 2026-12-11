@@ -196,6 +196,48 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
   }
 
   @TableTest({
+    "scenario                  | testsSkipping | expectedReport",
+    "duplicate-classes         | false         | no-skipping   ",
+    "duplicate-classes-skipped | true          | skipping      "
+  })
+  void testDuplicateClassesInTwoModules(boolean testsSkipping, String expectedReport)
+      throws Exception {
+    // two modules with a datadog.smoke.Shared class each, with different bytes
+    String projectName = "test_successful_maven_run_duplicate_classes";
+    String mavenVersion = "3.9.9";
+    givenWrapperPropertiesFile(mavenVersion);
+    givenMavenProjectFiles(projectName);
+    givenMavenDependenciesAreLoaded(projectName, mavenVersion);
+
+    mockBackend.givenCodeCoverageReportUpload(true);
+    mockBackend.givenTestsSkipping(testsSkipping);
+    // the backend says the skipped test covers lines 9 and 10 of module B's copy
+    mockBackend.givenSkippableTest(
+        "Module B maven-surefire-plugin default-test",
+        "datadog.smoke.TestB",
+        "test_extra",
+        Collections.singletonMap("module-b/src/main/java/datadog/smoke/Shared.java", bits(9, 10)));
+
+    int exitCode =
+        whenRunningMavenBuild(
+            Collections.singletonMap(
+                CiVisibilityConfig.CIVISIBILITY_JACOCO_PLUGIN_VERSION, JACOCO_PLUGIN_VERSION),
+            Collections.emptyList(),
+            Collections.emptyMap(),
+            true);
+    assertEquals(0, exitCode);
+
+    // one LCOV report with both copies of Shared.java under their own paths, with branch data
+    List<datadog.trace.civisibility.CiVisibilityTestUtils.CoverageReport> reports =
+        mockBackend.waitForCoverageReports(1);
+    String realProjectHome = projectHome.toRealPath().toString();
+    verifyCoverageReports(
+        projectName + "/" + expectedReport,
+        reports,
+        Collections.singletonMap("ci_workspace_path", realProjectHome));
+  }
+
+  @TableTest({
     "scenario        | projectName                               | mavenVersion",
     "test-management | test_successful_maven_run_test_management | 3.9.9       "
   })

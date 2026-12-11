@@ -12,10 +12,12 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import datadog.metrics.api.statsd.StatsDClient;
 import datadog.trace.api.cache.RadixTreeCache;
 import datadog.trace.common.writer.RemoteApi;
+import datadog.trace.common.writer.ddagent.SpanBudget;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.propagation.opg.OrgGuard;
 import datadog.trace.util.AgentTaskScheduler;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -108,6 +110,13 @@ public class TracerHealthMetrics extends HealthMetrics implements AutoCloseable 
 
   private final StatsDClient statsd;
   private final long interval;
+
+  /**
+   * The writers' span budgets, one per writer that uses one. Read on flush, so queue.spans keeps
+   * moving while a serializer is stuck in a send; the gauges report their sum.
+   */
+  private volatile SpanBudget[] spanBudgets = new SpanBudget[0];
+
   private final TimeUnit units;
 
   @Override
@@ -132,6 +141,22 @@ public class TracerHealthMetrics extends HealthMetrics implements AutoCloseable 
   @Override
   public void onStart(final int queueCapacity) {
     statsd.gauge("queue.max_length", queueCapacity, NO_TAGS);
+  }
+
+  /** Reports queue.span_limit as the sum of the limits registered so far. */
+  @Override
+  public synchronized void onSpanBudget(final SpanBudget spanBudget) {
+    if (spanBudget.isUnlimited()) {
+      return;
+    }
+    SpanBudget[] budgets = Arrays.copyOf(spanBudgets, spanBudgets.length + 1);
+    budgets[budgets.length - 1] = spanBudget;
+    spanBudgets = budgets;
+    long limit = 0;
+    for (SpanBudget budget : budgets) {
+      limit += budget.limit();
+    }
+    statsd.gauge("queue.span_limit", limit, NO_TAGS);
   }
 
   @Override
@@ -486,6 +511,14 @@ public class TracerHealthMetrics extends HealthMetrics implements AutoCloseable 
             target.statsd, "queue.dropped.spans", target.unsetPriorityDroppedSpans, UNSET_TAG);
 
         reportIfChanged(target.statsd, "queue.enqueued.spans", target.enqueuedSpans, NO_TAGS);
+        SpanBudget[] budgets = target.spanBudgets;
+        if (budgets.length > 0) {
+          long used = 0;
+          for (SpanBudget budget : budgets) {
+            used += budget.used();
+          }
+          target.statsd.gauge("queue.spans", used, NO_TAGS);
+        }
         reportIfChanged(target.statsd, "queue.enqueued.bytes", target.enqueuedBytes, NO_TAGS);
         reportIfChanged(target.statsd, "trace.pending.created", target.createdTraces, NO_TAGS);
         reportIfChanged(target.statsd, "span.pending.created", target.createdSpans, NO_TAGS);
