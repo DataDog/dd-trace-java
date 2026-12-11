@@ -47,15 +47,19 @@ internal data class ReleaseLine(val major: Long, val minor: Long) {
  *   `vX.Y.Z` tag, where `N` is the number of commits since that tag.
  * - Other `release/v*` branches build the next patch `-rc.N` version of the last tag.
  * - Master and feature branches build the next development `-SNAPSHOT` version: the higher of the
- *   recorded next development version and the next minor version of the last tag.
- * - A build checked out on a release tag builds that exact version.
+ *   recorded next development version and the next minor version of the last tag, or the recorded
+ *   next development version alone when no version tag is reachable, as in shallow clones.
+ * - A build checked out on a release tag builds that exact version. The tag of a CI tag pipeline
+ *   decides when several version tags point at HEAD.
+ *
+ * Only plain `X.Y.Z` version tags count: prerelease tags like `v1.69.0-RC1` are ignored.
  *
  * The branch-cut automation records two inputs as Gradle properties, so the version never depends
  * on the refs of the clone or on the network:
- * - [RELEASE_CUT_PROPERTY], written to `gradle.properties` on the release branch: the commit SHA
- *   the branch was cut from. Until it is recorded, as on the cut commit itself, or when it is not
- *   on the first-parent history of HEAD, the release branch counts its commits since its merge
- *   base with master instead, with a warning.
+ * - [RELEASE_CUT_PROPERTY], written to `gradle.properties` on the release branch: the full commit
+ *   SHA the branch was cut from. Until it is recorded, as on the cut commit itself, or when it is
+ *   not a full commit SHA or not on the first-parent history of HEAD, the release branch counts
+ *   its commits since its merge base with master instead, with a warning.
  * - [NEXT_DEVELOPMENT_PROPERTY], bumped on master: the next development version, like `1.70.0`.
  *   It only raises the version, so a stale or missing value falls back to the next minor version
  *   of the last tag.
@@ -76,6 +80,8 @@ internal class BranchFirstVersioning(
    *     use it as the release version
    * @param releaseCut the [RELEASE_CUT_PROPERTY] value, if any
    * @param nextDevelopment the [NEXT_DEVELOPMENT_PROPERTY] value, if any
+   * @param ciCommitTag the tag of a CI tag pipeline (`CI_COMMIT_TAG`), if any: when it is a version
+   *     tag pointing at HEAD, it decides the version over the other tags of HEAD
    */
   fun version(
     branch: String,
@@ -83,7 +89,16 @@ internal class BranchFirstVersioning(
     isReleaseTag: (String) -> Boolean,
     releaseCut: String?,
     nextDevelopment: String?,
+    ciCommitTag: String? = null,
   ): String {
+    val tagPrefix = extension.tagVersionPrefix.get()
+    if (ciCommitTag != null && Regex("${Regex.escape(tagPrefix)}\\d+\\.\\d+\\.\\d+").matches(ciCommitTag)) {
+      // Blank unless the CI tag points at HEAD
+      val ciTagDescribe = describe(extension, firstParent = false, match = ciCommitTag, exactMatch = true)
+      if (ciTagDescribe.isNotBlank()) {
+        return tagVersion(ciTagDescribe, extension, isReleaseBranch = false, isReleaseTag, nextDevelopment)
+      }
+    }
     val releaseLine = ReleaseLine.fromBranch(branch)
     if (releaseLine != null) {
       return releaseLineVersion(releaseLine, extension, isReleaseTag, releaseCut?.trim()?.ifBlank { null })
@@ -91,7 +106,8 @@ internal class BranchFirstVersioning(
     val isReleaseBranch = branch.startsWith(RELEASE_BRANCH_PREFIX)
     // Use --first-parent only on release branches so they stay anchored to their own version
     // line; feature branches pick up newer tags merged in from master.
-    val describeString = describe(extension, firstParent = isReleaseBranch)
+    // --always prints the commit hash, with the dirtiness, when no version tag is reachable
+    val describeString = describe(extension, firstParent = isReleaseBranch, always = true)
     return tagVersion(describeString, extension, isReleaseBranch, isReleaseTag, nextDevelopment)
   }
 
@@ -140,6 +156,9 @@ internal class BranchFirstVersioning(
    * Builds with commits after the last tag get the next development `-SNAPSHOT` version, except on
    * release branches, which get the next patch `-rc.N` version, where `N` is the number of commits
    * since the last tag.
+   *
+   * Without a version tag, master and feature branches build the recorded next development
+   * `-SNAPSHOT` version, if any, and other branches the default version.
    */
   private fun tagVersion(
     describeString: String,
@@ -152,7 +171,24 @@ internal class BranchFirstVersioning(
 
     val tagPrefix = extension.tagVersionPrefix.get()
     val matchResult = tagRegex(tagPrefix).find(describeString)
-      ?: return extension.defaultVersion.get()
+    if (matchResult == null) {
+      val recorded = nextDevelopment?.trim()?.ifBlank { null }
+      if (isReleaseBranch || recorded == null) {
+        return extension.defaultVersion.get()
+      }
+      LOGGER.info("No version tag: using the recorded next development version")
+      return buildString {
+        append(parseNextDevelopment(recorded).toString())
+        val qualifier = extension.versionQualifier.orNull
+        if (!qualifier.isNullOrBlank()) {
+          append("-").append(qualifier)
+        }
+        append("-SNAPSHOT")
+        if (describeString.endsWith("-dirty")) {
+          append(if (extension.useSnapshot.get()) "-DIRTY" else "-dirty")
+        }
+      }
+    }
 
     val (lastTagVersion, describeTrailer) = matchResult.destructured
     val hasLaterCommits = describeTrailer.isNotBlank() || !isReleaseTag("$tagPrefix$lastTagVersion")
@@ -200,10 +236,18 @@ internal class BranchFirstVersioning(
   /**
    * Counts the first-parent commits of HEAD since the recorded release cut.
    *
-   * @return the commit count, or `null`, with a warning, when the cut is not on the first-parent
-   *     history of HEAD
+   * @return the commit count, or `null`, with a warning, when the cut is not a full commit SHA or
+   *     not on the first-parent history of HEAD
    */
   private fun commitsSinceRecordedCut(releaseLine: ReleaseLine, releaseCut: String): Int? {
+    // A ref or a short SHA would resolve to a moving or ambiguous commit, like HEAD always at rc.0
+    if (!FULL_SHA_REGEX.matches(releaseCut)) {
+      warn(
+        "The recorded release cut $releaseCut ($RELEASE_CUT_PROPERTY) must be a full commit SHA: " +
+          "rc.N counts its commits since its merge base with master instead"
+      )
+      return null
+    }
     val cut = git("rev-parse", "--verify", "--quiet", "$releaseCut^{commit}", ignoreFailure = true)
     if (cut.isNotBlank()) {
       val count = git("rev-list", "--count", "--first-parent", "$cut..HEAD").toInt()
@@ -267,23 +311,42 @@ internal class BranchFirstVersioning(
     return count
   }
 
+  /**
+   * Runs `git describe` on the plain version tags, excluding prerelease tags like `v1.69.0-RC1`.
+   *
+   * Returns a blank output, logged, instead of failing, for instance on shallow clones without tags.
+   */
   private fun describe(
     extension: TracerVersionExtension,
     firstParent: Boolean,
     match: String = "${extension.tagVersionPrefix.get()}[0-9].[0-9]*.[0-9]*",
     always: Boolean = false,
+    exactMatch: Boolean = false,
   ): String {
-    val args = mutableListOf("describe", "--abbrev=8", "--tags", "--match=$match")
+    val args = mutableListOf(
+      "describe",
+      "--abbrev=8",
+      "--tags",
+      "--match=$match",
+      "--exclude=${extension.tagVersionPrefix.get()}*-*",
+    )
     if (firstParent) {
       args += "--first-parent"
     }
     if (always) {
       args += "--always"
     }
+    if (exactMatch) {
+      args += "--exact-match"
+    }
     if (extension.detectDirty.getOrElse(false)) {
       args += "--dirty"
     }
-    return git(*args.toTypedArray())
+    return git(*args.toTypedArray(), ignoreFailure = true).also {
+      if (it.isBlank()) {
+        LOGGER.info("No tag found by: git {}", args.joinToString(" "))
+      }
+    }
   }
 
   private fun git(vararg args: String, ignoreFailure: Boolean = false): String = providerFactory.of(BranchFirstGitValueSource::class.java) {
@@ -318,6 +381,9 @@ internal class BranchFirstVersioning(
 
     private val COMMITS_SINCE_TAG_REGEX = Regex("^-(\\d+)-g[0-9a-f]+")
 
+    /** Matches a full SHA-1 or SHA-256 commit SHA. */
+    private val FULL_SHA_REGEX = Regex("[0-9a-f]{40}([0-9a-f]{24})?", RegexOption.IGNORE_CASE)
+
     /**
      * Returns the next development version of master and feature branches: the higher of the
      * recorded next development version and the next minor version of the last tag, so a stale or
@@ -328,12 +394,13 @@ internal class BranchFirstVersioning(
     fun nextDevelopmentVersion(lastTagVersion: Version, nextDevelopment: String?): Version {
       val nextMinor = lastTagVersion.nextMinorVersion()
       val recorded = nextDevelopment?.trim()?.ifBlank { null } ?: return nextMinor
-      val recordedVersion = try {
-        Version.parse(recorded)
-      } catch (e: RuntimeException) {
-        throw GradleException("Invalid $NEXT_DEVELOPMENT_PROPERTY version: $recorded", e)
-      }
-      return maxOf(nextMinor, recordedVersion)
+      return maxOf(nextMinor, parseNextDevelopment(recorded))
+    }
+
+    private fun parseNextDevelopment(recorded: String): Version = try {
+      Version.parse(recorded)
+    } catch (e: RuntimeException) {
+      throw GradleException("Invalid $NEXT_DEVELOPMENT_PROPERTY version: $recorded", e)
     }
 
     /**
@@ -402,8 +469,7 @@ internal abstract class BranchFirstGitValueSource @Inject constructor(
       parameters.ignoreFailure.getOrElse(false) -> ""
 
       // Behaves as if not a git repository
-      result.exitValue == 128 &&
-        (error.startsWith("fatal: not a git repository") || error.startsWith("fatal: No names found")) -> ""
+      result.exitValue == 128 && error.startsWith("fatal: not a git repository") -> ""
 
       else -> throw GradleException(
         """

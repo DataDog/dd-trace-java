@@ -242,6 +242,106 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
   }
 
   @Test
+  fun `should use exact version on release branch commit in GitLab tag pipeline without CI_COMMIT_BRANCH`() {
+    initReleaseBranchWithLineTag()
+    commit("backport")
+    exec("git", "tag", "v1.69.1", "-m", "")
+    exec("git", "switch", "--detach", "v1.69.1")
+
+    // GitLab tag pipelines leave CI_COMMIT_BRANCH unset, so the plugin keeps the detached HEAD
+    assertVersion("1.69.1", branch = "HEAD", env = mapOf("GITLAB_CI" to "true", "CI_COMMIT_TAG" to "v1.69.1"))
+  }
+
+  @Test
+  fun `should use CI tag among two version tags on the same commit`() {
+    initReleaseBranchWithLineTag()
+    exec("git", "tag", "v1.69.1", "-m", "")
+    exec("git", "switch", "--detach", "v1.69.0")
+
+    for (tag in listOf("v1.69.0", "v1.69.1")) {
+      assertVersion(tag.removePrefix("v"), branch = "HEAD", env = mapOf("GITLAB_CI" to "true", "CI_COMMIT_TAG" to tag))
+    }
+  }
+
+  @Test
+  fun `should use CI tag over prerelease tag on the same commit`() {
+    initReleaseBranchWithLineTag()
+    exec("git", "tag", "v1.69.0-RC1", "v1.69.0", "-m", "")
+    exec("git", "switch", "--detach", "v1.69.0")
+
+    assertVersion(
+      "1.69.0-ddprof",
+      branch = "HEAD",
+      env = mapOf("GITLAB_CI" to "true", "CI_COMMIT_TAG" to "v1.69.0"),
+      qualifier = "ddprof",
+    )
+  }
+
+  @Test
+  fun `should ignore CI tag not pointing at HEAD`() {
+    initReleaseBranchWithLineTag()
+    commit("backport")
+
+    assertVersion("1.69.1-rc.1", env = mapOf("GITLAB_CI" to "true", "CI_COMMIT_TAG" to "v1.69.0"))
+  }
+
+  @Test
+  fun `should ignore prerelease tag on release branch before line tag`() {
+    initMasterWithOrigin()
+    val cut = cutReleaseBranch()
+    commit("pin-system-tests")
+    exec("git", "tag", "v1.69.0-RC1", "-m", "")
+    commit("fix")
+
+    assertVersion("1.69.0-rc.2", releaseCut = cut)
+    assertThat(warnings).isEmpty()
+  }
+
+  @Test
+  fun `should ignore prerelease tag as last tag on master`() {
+    initMasterWithOrigin()
+    exec("git", "tag", "v1.69.0-RC1", "-m", "")
+    commit("master-after-rc")
+
+    assertVersion("1.69.0-SNAPSHOT")
+  }
+
+  @Test
+  fun `should warn and fall back to master merge base when recorded release cut is not a full commit SHA`() {
+    initMasterWithOrigin()
+    cutReleaseBranch()
+    commit("pin-system-tests")
+
+    for (releaseCut in listOf("HEAD", "release/v1.69.x", gitOutput("rev-parse", "--short", "HEAD~1"))) {
+      warnings.clear()
+      assertVersion("1.69.0-rc.1", releaseCut = releaseCut)
+      assertThat(warnings).singleElement().asString()
+        .startsWith("The recorded release cut $releaseCut (tracerVersion.releaseCut) must be a full commit SHA")
+    }
+  }
+
+  @Test
+  fun `should count from merge base on release branch without any tag`() {
+    initRepo()
+    exec("git", "branch", "-m", "master")
+    cutReleaseBranch()
+    commit("pin-system-tests")
+
+    assertVersion("1.69.0-rc.1")
+  }
+
+  @Test
+  fun `should not fail on release branch without any tag nor master`() {
+    initRepo()
+    cutReleaseBranch()
+    commit("pin-system-tests")
+
+    // No cut to count from: rc.0, with warnings
+    assertVersion("1.69.0-rc.0")
+    assertThat(warnings).hasSize(2)
+  }
+
+  @Test
   fun `should ignore older line tag on release branch`() {
     initMasterWithOrigin()
     val cut = cutReleaseBranch()
@@ -350,6 +450,28 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
     assertVersion("1.70.0-ddprof-SNAPSHOT-DIRTY", detectDirty = true, qualifier = "ddprof", nextDevelopment = "1.70.0")
   }
 
+  @Test
+  fun `should use next development version on shallow clone without tags`(@TempDir cloneDir: File) {
+    initMasterWithOrigin()
+    commit("master-after-cut")
+    exec("git", "push", "origin", "master")
+    exec(cloneDir, "git", "clone", "--depth", "1", "file://${originDir.absolutePath}", ".")
+
+    assertVersion("1.70.0-SNAPSHOT", branch = "master", nextDevelopment = "1.70.0", repoDir = cloneDir)
+    assertVersion("1.70.0-ddprof-SNAPSHOT", branch = "master", qualifier = "ddprof", nextDevelopment = "1.70.0", repoDir = cloneDir)
+    assertVersion("0.1.0-SNAPSHOT", branch = "master", repoDir = cloneDir)
+  }
+
+  @Test
+  fun `should mark dirtiness with next development version on master without tags`() {
+    initRepo()
+    exec("git", "branch", "-m", "master")
+    writeFile("README.md", "An uncommitted modification", append = true)
+
+    assertVersion("1.70.0-SNAPSHOT-DIRTY", detectDirty = true, nextDevelopment = "1.70.0")
+    assertVersion("0.1.0-SNAPSHOT", detectDirty = true)
+  }
+
   /** Initializes a repository on main with a first commit. */
   private fun initRepo() {
     writeFile("README.md", "test repository")
@@ -420,6 +542,7 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
    * @param env the GitLab variables deciding whether the checked out tag is the release version
    * @param releaseCut the `tracerVersion.releaseCut` property value
    * @param nextDevelopment the `tracerVersion.nextDevelopment` property value
+   * @param repoDir the repository, defaults to [projectDir]
    */
   private fun assertVersion(
     expectedVersion: String,
@@ -430,6 +553,7 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
     releaseCut: String? = null,
     nextDevelopment: String? = null,
     tagPrefix: String = "v",
+    repoDir: File = projectDir,
   ) {
     // A project outside the repository, so its files never make the repository dirty
     val project = ProjectBuilder.builder().withProjectDir(gradleProjectDir).build()
@@ -440,8 +564,9 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
     }
     val isReleaseTag = { tag: String -> "GITLAB_CI" !in env || tag == env["CI_COMMIT_TAG"] }
 
-    val version = BranchFirstVersioning(project.providers, projectDir) { warnings += it }
-      .version(branch, extension, isReleaseTag, releaseCut, nextDevelopment)
+    // Like the plugin, which passes CI_COMMIT_TAG
+    val version = BranchFirstVersioning(project.providers, repoDir) { warnings += it }
+      .version(branch, extension, isReleaseTag, releaseCut, nextDevelopment, env["CI_COMMIT_TAG"])
 
     assertThat(version).isEqualTo(expectedVersion)
   }
