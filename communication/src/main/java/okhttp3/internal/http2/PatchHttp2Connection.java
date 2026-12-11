@@ -20,6 +20,7 @@ import static okhttp3.internal.http2.ErrorCode.REFUSED_STREAM;
 import static okhttp3.internal.http2.Settings.DEFAULT_INITIAL_WINDOW_SIZE;
 import static okhttp3.internal.platform.Platform.INFO;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -65,6 +66,15 @@ import okio.Okio;
  * The casts through Object allow compilation against Http2Stream; shadowing relocates
  * Http2Connection to this class, making the connection types identical at runtime.
  */
+@SuppressFBWarnings(
+    value = {
+      "AT_NONATOMIC_64BIT_PRIMITIVE",
+      "AT_STALE_THREAD_WRITE_OF_PRIMITIVE",
+      "USO_UNSAFE_OBJECT_SYNCHRONIZATION"
+    },
+    justification =
+        "Vendored OkHttp intentionally shares connection/writer monitors; synthetic counter"
+            + " accessors are called with the connection lock held.")
 public final class PatchHttp2Connection implements Closeable {
 
   // Internal state of this connection is guarded by 'this'. No blocking
@@ -262,6 +272,9 @@ public final class PatchHttp2Connection implements Closeable {
     return newStream(0, requestHeaders, out);
   }
 
+  @SuppressFBWarnings(
+      value = "BC_IMPOSSIBLE_CAST",
+      justification = "Shadowing relocates Http2Connection to this class.")
   private Http2Stream newStream(int associatedStreamId, List<Header> requestHeaders, boolean out)
       throws IOException {
     boolean outFinished = !out;
@@ -752,6 +765,9 @@ public final class PatchHttp2Connection implements Closeable {
     }
 
     @Override
+    @SuppressFBWarnings(
+        value = "BC_IMPOSSIBLE_CAST",
+        justification = "Shadowing relocates Http2Connection to PatchHttp2Connection.")
     public void headers(
         boolean inFinished, int streamId, int associatedStreamId, List<Header> headerBlock) {
       if (pushedStream(streamId)) {
