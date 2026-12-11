@@ -4,6 +4,7 @@ import com.datadog.profiling.controller.ControllerContext;
 import com.datadog.profiling.controller.OngoingRecording;
 import com.datadog.profiling.utils.ProfilingMode;
 import datadog.trace.api.internal.VisibleForTesting;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.ProfilingSnapshot;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
@@ -29,23 +30,7 @@ public class OpenJdkOngoingRecording implements OngoingRecording {
       Map<String, String> settings,
       int maxSize,
       Duration maxAge,
-      ControllerContext.Snapshot context,
-      boolean jfrStackDepthSettingApplied) {
-    this(
-        recordingName,
-        settings,
-        maxSize,
-        maxAge,
-        ConfigProvider.getInstance(),
-        context,
-        jfrStackDepthSettingApplied);
-  }
-
-  OpenJdkOngoingRecording(
-      String recordingName,
-      Map<String, String> settings,
-      int maxSize,
-      Duration maxAge,
+      ProfilingConfig profiling,
       ConfigProvider configProvider,
       ControllerContext.Snapshot context,
       boolean jfrStackDepthSettingApplied) {
@@ -61,11 +46,12 @@ public class OpenJdkOngoingRecording implements OngoingRecording {
     recording.start();
     log.debug("Recording {} started", recordingName);
     this.configMemento =
-        new JfrProfilerSettings(configProvider, context, jfrStackDepthSettingApplied);
+        new JfrProfilerSettings(profiling, configProvider, context, jfrStackDepthSettingApplied);
   }
 
   OpenJdkOngoingRecording(
       Recording recording,
+      ProfilingConfig profiling,
       ControllerContext.Snapshot context,
       boolean jfrStackDepthSettingApplied) {
     this.recording = recording;
@@ -75,7 +61,8 @@ public class OpenJdkOngoingRecording implements OngoingRecording {
     recording.start();
     log.debug("Recording {} started", recording.getName());
     this.configMemento =
-        new JfrProfilerSettings(ConfigProvider.getInstance(), context, jfrStackDepthSettingApplied);
+        new JfrProfilerSettings(
+            profiling, ConfigProvider.getInstance(), context, jfrStackDepthSettingApplied);
   }
 
   private void disableOverriddenEvents(ControllerContext.Snapshot context) {

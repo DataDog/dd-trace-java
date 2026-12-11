@@ -207,7 +207,7 @@ class ConfigCollectorTest {
   @TableTest({
     "scenario               | key                    | value   ",
     "trace enabled          | trace.enabled          | true    ",
-    "profiling enabled      | profiling.enabled      | false   ",
+    "profiling enabled      | DD_PROFILING_ENABLED   | false   ",
     "appsec enabled         | appsec.enabled         | inactive",
     "data streams enabled   | data.streams.enabled   | false   ",
     "trace tags             | DD_TRACE_TAGS          | ''      ",
@@ -228,7 +228,7 @@ class ConfigCollectorTest {
   @TableTest({
     "scenario               | key                    | value                                                    ",
     "trace enabled          | trace.enabled          | false                                                    ",
-    "profiling enabled      | profiling.enabled      | true                                                     ",
+    "profiling enabled      | DD_PROFILING_ENABLED   | true                                                     ",
     "appsec enabled         | appsec.enabled         | false                                                    ",
     "data streams enabled   | data.streams.enabled   | true                                                     ",
     // doesn't preserve ordering for some maps

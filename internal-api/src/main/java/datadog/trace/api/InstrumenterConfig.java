@@ -45,10 +45,6 @@ import static datadog.trace.api.config.LlmObsConfig.LLMOBS_ENABLED;
 import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_ENABLED;
 import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_ENABLED;
 import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_ENABLED;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_DIRECT_ALLOCATION_ENABLED;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_DIRECT_ALLOCATION_ENABLED_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_ENABLED;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_ENABLED_DEFAULT;
 import static datadog.trace.api.config.RumConfig.RUM_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.AKKA_FORK_JOIN_EXECUTOR_TASK_NAME;
 import static datadog.trace.api.config.TraceInstrumentationConfig.AKKA_FORK_JOIN_POOL_NAME;
@@ -80,6 +76,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.VISITOR_CLASS_
 import static datadog.trace.api.config.UsmConfig.USM_ENABLED;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static datadog.trace.api.instrumentation.InstrumentationConfig.INSTRUMENTATION_CONFIG_DESC;
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableList;
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableSet;
 import static java.util.Collections.singletonList;
@@ -88,6 +85,7 @@ import datadog.config.ConfigGroupKey;
 import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.featureflag.FeatureFlaggingConfig;
 import datadog.trace.api.instrumentation.InstrumentationConfig;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.ProfilingEnablement;
 import datadog.trace.api.telemetry.ConfigInversionMetricCollectorImpl;
 import datadog.trace.api.telemetry.ConfigInversionMetricCollectorProvider;
@@ -312,9 +310,8 @@ public class InstrumenterConfig {
     logsOtelEnabled =
         configProvider.getBoolean(LOGS_OTEL_ENABLED, DEFAULT_LOGS_OTEL_ENABLED) && otelSdkEnabled;
 
-    profilingEnabled =
-        ProfilingEnablement.of(
-            configProvider.getString(PROFILING_ENABLED, String.valueOf(PROFILING_ENABLED_DEFAULT)));
+    final ProfilingConfig profiling = load(PROFILING_CONFIG_DESC);
+    profilingEnabled = profiling.enablement();
     rumEnabled = configProvider.getBoolean(RUM_ENABLED, DEFAULT_RUM_ENABLED);
     dataJobsEnabled = configProvider.getBoolean(DATA_JOBS_ENABLED, DEFAULT_DATA_JOBS_ENABLED);
 
@@ -364,9 +361,7 @@ public class InstrumenterConfig {
     akkaForkJoinExecutorTaskName = configProvider.getString(AKKA_FORK_JOIN_EXECUTOR_TASK_NAME, "");
     akkaForkJoinPoolName = configProvider.getString(AKKA_FORK_JOIN_POOL_NAME, "");
 
-    directAllocationProfilingEnabled =
-        configProvider.getBoolean(
-            PROFILING_DIRECT_ALLOCATION_ENABLED, PROFILING_DIRECT_ALLOCATION_ENABLED_DEFAULT);
+    directAllocationProfilingEnabled = profiling.directAllocationEnabled();
 
     excludedClasses = instrumentation.excludedClasses();
     excludedClassesFile = instrumentation.excludedClassesFile();

@@ -5,12 +5,22 @@ import datadog.trace.bootstrap.instrumentation.api.TaskWrapper;
 
 public final class BackpressureProfiling {
 
-  private static final class Holder {
-    static final BackpressureProfiling INSTANCE = new BackpressureProfiling(Config.get());
-  }
+  // Created on first use rather than at class initialization, which a native image can run at
+  // build time, before the runtime settings are known
+  private static volatile BackpressureProfiling instance;
 
   public static BackpressureProfiling getInstance() {
-    return Holder.INSTANCE;
+    BackpressureProfiling profiling = instance;
+    if (profiling == null) {
+      synchronized (BackpressureProfiling.class) {
+        profiling = instance;
+        if (profiling == null) {
+          profiling = new BackpressureProfiling(Config.get());
+          instance = profiling;
+        }
+      }
+    }
+    return profiling;
   }
 
   private final BackpressureSampler sampler;

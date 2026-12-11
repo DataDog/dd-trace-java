@@ -6,6 +6,7 @@ import com.datadog.profiling.controller.openjdk.events.ProfilerSettingEvent;
 import datadog.common.version.VersionInfo;
 import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.Platform;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.util.Locale;
 
@@ -20,10 +21,15 @@ final class JfrProfilerSettings extends ProfilerSettingsSupport {
   private final boolean isDdprofActive;
 
   public JfrProfilerSettings(
+      ProfilingConfig profiling,
       ConfigProvider configProvider,
       ControllerContext.Snapshot context,
       boolean hasJfrStackDepthApplied) {
-    super(configProvider, context.getDatadogProfilerUnavailableReason(), hasJfrStackDepthApplied);
+    super(
+        profiling,
+        configProvider,
+        context.getDatadogProfilerUnavailableReason(),
+        hasJfrStackDepthApplied);
     this.jfrImplementation =
         Platform.isNativeImage()
             ? "native-image"

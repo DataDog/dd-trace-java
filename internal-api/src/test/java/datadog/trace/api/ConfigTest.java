@@ -2529,7 +2529,7 @@ class ConfigTest {
     Config config = newConfig();
 
     String configString = config.toString();
-    assertTrue(configString.contains("profilingProxyPassword=null"));
+    assertTrue(configString.startsWith("Config{"));
   }
 
   @Test
@@ -2541,7 +2541,6 @@ class ConfigTest {
 
     String configString = config.toString();
     assertFalse(configString.contains("test-secret-api-key"));
-    assertTrue(configString.contains("profilingProxyPassword=****"));
     assertFalse(configString.contains("test-secret-proxy-password"));
     assertEquals("test-secret-api-key", config.getApiKey());
     assertEquals("test-secret-proxy-password", config.getProfilingProxyPassword());

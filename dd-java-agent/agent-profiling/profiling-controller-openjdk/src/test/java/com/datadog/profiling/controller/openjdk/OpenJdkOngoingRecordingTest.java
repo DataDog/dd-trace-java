@@ -1,5 +1,6 @@
 package com.datadog.profiling.controller.openjdk;
 
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.datadog.profiling.controller.ControllerContext;
+import datadog.config.test.TestConfigs;
 import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.profiling.RecordingData;
 import java.time.Instant;
@@ -44,7 +46,11 @@ public class OpenJdkOngoingRecordingTest {
     when(recording.getName()).thenReturn(TEST_NAME);
 
     ongoingRecording =
-        new OpenJdkOngoingRecording(recording, new ControllerContext().snapshot(), true);
+        new OpenJdkOngoingRecording(
+            recording,
+            TestConfigs.create(PROFILING_CONFIG_DESC),
+            new ControllerContext().snapshot(),
+            true);
   }
 
   @Test
