@@ -26,9 +26,11 @@ The [techdebt skill](../../techdebt/SKILL.md) is a separate, refactor-only revie
 - ✅ `addHeaderIfPresent(builder, NAME, value);`
 
 ### MAINT-1.3: Replace a repeated or unexplained literal with one named constant
-- Flag: the same literal repeated across call sites (`depth < 5`, `Context.class.getName()` in every `contextStore()` entry, a `5000` timeout), or a magic value (`0x9e3775cd`) with no name or comment.
+- Flag: the same literal repeated across call sites (`depth < 5`, `Context.class.getName()` in every `contextStore()` entry, a `5000` timeout), a magic value (`0x9e3775cd`) with no name or comment, or a position or offset into a fixed layout written as a bare number (`case 9:` in a switch over field positions, `tags[12]`), where reordering the layout would silently break it.
 - ❌ `for (int depth = 0; current != null && depth < 5; depth++)` in six files
 - ✅ `depth < MAX_CAUSE_CHAIN_DEPTH`
+- ❌ `case 9: return manual;`
+- ✅ `case MANUAL_INDEX: return manual;`
 
 ### MAINT-1.4: Keep one source of truth for lists and policies that must stay in sync
 - Flag: the diff adds a list, resource file, matcher or check that must be kept in step with another by hand, with nothing deriving one from the other. Signals: a comment or test that talks about keeping two things "in sync" or catching "drift"; two matchers that each start from the same base expression; the same condition recomputed at several call sites.
@@ -80,6 +82,12 @@ The [techdebt skill](../../techdebt/SKILL.md) is a separate, refactor-only revie
 ### MAINT-3.4: Carry comments over when migrating or rewriting code
 - Flag: a deleted `.groovy` test with a new `.java` counterpart where `//` comments, or Spock block descriptions (`expect: "..."`, `when: "..."`), in the deleted file have no equivalent in the new one; or a rewrite that deletes Javadoc naming which code uses a class. Compare the removed and added versions of each migrated test.
 
+### MAINT-3.5: Name the scheme behind non-obvious bit manipulation or encoding
+- Flag: new shifts, masks or byte-level encoding (a hand-rolled UTF-8 or varint encoder, a bit-packed id, a hash mix) with no comment saying what scheme it implements, and, where one exists, a link to its spec (an RFC section, a format document). A reader can't check the arithmetic without knowing what it should compute.
+- Not when: the operation is self-explanatory at that site (`x & 0xff` to read one byte, `>>> 1` to halve), or a helper's name and Javadoc already say it.
+- Keep it short, per MAINT-3.1: a line or two naming the scheme and the link, not a walkthrough.
+- ✅ `// UTF-8 (RFC 3629 §3): 1 to 4 bytes per code point, continuation bytes are 10xxxxxx`
+
 ## 4. Naming and code shape
 
 ### MAINT-4.1: Rename variables when the method or type they hold is renamed
@@ -118,7 +126,8 @@ The [techdebt skill](../../techdebt/SKILL.md) is a separate, refactor-only revie
 - ✅ `// set and restore the locale inside the one test that checks it`
 
 ### MAINT-5.4: Use named constants and expressions in test data, not resolved literals
-- Flag: `2147483647` instead of `Integer.MAX_VALUE`, resolved ordinals instead of the constant references, `20480` instead of `20 << 10`, a bare timeout repeated across `eventually` calls, or different timeouts with no reason.
+- Flag: `2147483647` instead of `Integer.MAX_VALUE`, resolved ordinals instead of the constant references, `20480` instead of `20 << 10`, a bare timeout repeated across `eventually` calls, different timeouts with no reason, or a boundary that production code defines (a range start, a tier or bucket edge) restated as a literal in the test. Reference the production constant, so the test can't drift from it.
+- Not when: the test checks an external contract's limit (a spec or protocol bound, such as W3C's 32 tracestate members). Keep the contract's value there, derived from the contract, so a change to the production constant can't silently change what the test expects.
 - ❌ `eventually(() -> assertFalse(REQUESTS.isEmpty()), 5000);`
 - ✅ `eventually(() -> assertFalse(REQUESTS.isEmpty()), POLL_TIMEOUT_MS);`
 
