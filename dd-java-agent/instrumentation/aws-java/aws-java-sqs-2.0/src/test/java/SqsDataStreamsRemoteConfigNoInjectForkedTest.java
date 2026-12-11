@@ -33,6 +33,7 @@ import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 @WithConfig(key = "sqs.inject.datadog.attribute.enabled", value = "false")
 class SqsDataStreamsRemoteConfigNoInjectForkedTest extends AbstractInstrumentationTest {
   private static final String QUEUE = "dsmnoinject";
+  private static final String OFF_QUEUE = "dsmnoinjectoff";
 
   private static DataStreamsRemoteConfigTracer dataStreams;
 
@@ -79,7 +80,7 @@ class SqsDataStreamsRemoteConfigNoInjectForkedTest extends AbstractInstrumentati
             .credentialsProvider(AnonymousCredentialsProvider.create())
             .build()) {
       String queueUrl =
-          client.createQueue(CreateQueueRequest.builder().queueName(QUEUE).build()).queueUrl();
+          client.createQueue(CreateQueueRequest.builder().queueName(OFF_QUEUE).build()).queueUrl();
 
       assertFalse(sendAndReceive(client, queueUrl, "off"));
       assertEquals(0, dataStreams.settledGroupCount());

@@ -38,8 +38,9 @@ public class SqsInterceptor extends RequestHandler2 {
   @Override
   public AmazonWebServiceRequest beforeMarshalling(AmazonWebServiceRequest request) {
     // The interceptor is always installed; with both DSM and attribute injection off, do nothing.
-    if (!traceConfig().isDataStreamsEnabled()
-        && !Config.get().isSqsInjectDatadogAttributeEnabled()) {
+    // Static flag first: the interceptor runs for every AWS client's requests
+    if (!Config.get().isSqsInjectDatadogAttributeEnabled()
+        && !traceConfig().isDataStreamsEnabled()) {
       return request;
     }
     if (request instanceof SendMessageRequest) {

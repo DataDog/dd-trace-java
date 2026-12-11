@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test;
 @WithConfig(key = "sqs.inject.datadog.attribute.enabled", value = "false")
 class SqsDataStreamsRemoteConfigNoInjectForkedTest extends AbstractInstrumentationTest {
   private static final String QUEUE = "dsmnoinject";
+  private static final String OFF_QUEUE = "dsmnoinjectoff";
 
   private static DataStreamsRemoteConfigTracer dataStreams;
 
@@ -76,7 +77,7 @@ class SqsDataStreamsRemoteConfigNoInjectForkedTest extends AbstractInstrumentati
             .withCredentials(new AWSStaticCredentialsProvider(new AnonymousAWSCredentials()))
             .build();
     try {
-      String queueUrl = client.createQueue(QUEUE).getQueueUrl();
+      String queueUrl = client.createQueue(OFF_QUEUE).getQueueUrl();
 
       assertFalse(sendAndReceive(client, queueUrl, "off"));
       assertEquals(0, dataStreams.settledGroupCount());
