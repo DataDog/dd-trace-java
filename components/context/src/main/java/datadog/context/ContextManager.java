@@ -20,6 +20,16 @@ public interface ContextManager {
   ContextScope attach(Context context);
 
   /**
+   * Manually attaches the given context to the current execution unit.
+   *
+   * <p>Use this when implementing APIs that leave scope closure to the user.
+   *
+   * @param context the context to attach.
+   * @return a scope to be closed when the context is invalid.
+   */
+  ContextScope manualAttach(Context context);
+
+  /**
    * Saves the given context and the current execution unit's flags for a later {@link #swap}.
    *
    * <p>The current context and flags stay unchanged. A checkpoint does not keep a trace open. If
@@ -69,12 +79,11 @@ public interface ContextManager {
   /**
    * Enables or disables context capture for asynchronous propagation in the current execution unit.
    *
-   * <p>Attaching a different context enables capture. Closing that scope restores the previous
-   * flag. Attaching the current context leaves the flag unchanged, and closing that scope does not
-   * restore it.
+   * <p>Attaching a different context re-enables capture, unless it's a manual attach which inherits
+   * the current setting. Closing that scope restores the previous setting.
    *
-   * <p>To disable capture outside an attached scope, save the previous flag and restore it in
-   * {@code finally}.
+   * <p>To disable capture outside an attached scope, save the previous flag and restore it in a
+   * {@code finally} block.
    *
    * <p>See {@link #swap(ContextHandle)} for capture flag behavior across swaps.
    *
