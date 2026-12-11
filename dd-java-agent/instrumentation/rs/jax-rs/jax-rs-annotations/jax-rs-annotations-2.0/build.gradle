@@ -32,6 +32,7 @@ dependencies {
 
   testImplementation project(':dd-java-agent:instrumentation:servlet:javax-servlet:javax-servlet-3.0')
   testImplementation project(':dd-java-agent:instrumentation:jersey:jersey-filter-2.0')
+  testRuntimeOnly project(':dd-java-agent:instrumentation:hk2-locator-2.1')
   testImplementation project(':dd-java-agent:instrumentation:resteasy:filter-resteasy:filter-resteasy-3.0')
   testImplementation project(':dd-java-agent:instrumentation:resteasy:filter-resteasy:filter-resteasy-3.1')
 

@@ -18,6 +18,7 @@ dependencies {
   // Without these, the server span is owned by Servlet3Decorator.
   testImplementation project(':dd-java-agent:instrumentation:jetty:jetty-server:jetty-server-9.0')
   testImplementation project(':dd-java-agent:instrumentation:jetty:jetty-server:jetty-server-9.0.4')
+  testRuntimeOnly project(':dd-java-agent:instrumentation:hk2-locator-2.1')
 
   // First version with DropwizardTestSupport:
   testImplementation group: 'io.dropwizard', name: 'dropwizard-testing', version: '0.8.0'
