@@ -10,7 +10,6 @@ import static java.util.Collections.singleton;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.ExcludeType;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -21,14 +20,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class ExcludeFilterTest {
-
   @ParameterizedTest(name = "test empty ExcludeFilter {0}")
   @EnumSource(ExcludeType.class)
   void testEmptyExcludeFilter(ExcludeType type) {
     // setup
     One one = new One();
     String oneName = One.class.getName();
-
     // expect
     assertFalse(exclude(type, one));
     assertFalse(exclude(type, oneName));
@@ -49,7 +46,6 @@ class ExcludeFilterTest {
     add(excludedTypes);
     boolean anotherExcluded = type == RUNNABLE || type == RUNNABLE_FUTURE;
     boolean yetAnotherExcluded = type == EXECUTOR || type == RUNNABLE_FUTURE;
-
     // expect
     assertEquals(anotherExcluded, exclude(type, another));
     assertEquals(anotherExcluded, exclude(type, anotherName));
@@ -60,7 +56,6 @@ class ExcludeFilterTest {
   @Test
   void excludeOkHttpTaskRunnerWorkerFromRunnablePropagation() {
     String taskRunnerWorker = "okhttp3.internal.concurrent.TaskRunner$runnable$1";
-
     // expect
     assertTrue(exclude(RUNNABLE, taskRunnerWorker));
     assertFalse(exclude(EXECUTOR, taskRunnerWorker));
@@ -75,9 +70,12 @@ class ExcludeFilterTest {
     assertFalse(exclude(RUNNABLE, entropyDaemon + "Task"));
   }
 
-  static class One {}
+  static class One {
+  }
 
-  static class Another {}
+  static class Another {
+  }
 
-  static class YetAnother {}
+  static class YetAnother {
+  }
 }

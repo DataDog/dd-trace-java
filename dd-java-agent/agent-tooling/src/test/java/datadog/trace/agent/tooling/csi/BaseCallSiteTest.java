@@ -4,7 +4,6 @@ import static datadog.trace.agent.tooling.csi.CallSiteAdvice.AdviceType.BEFORE;
 import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.any;
 import static net.bytebuddy.matcher.ElementMatchers.named;
-
 import datadog.instrument.classinject.ClassInjector;
 import datadog.trace.agent.tooling.bytebuddy.csi.Advices;
 import datadog.trace.agent.tooling.bytebuddy.csi.CallSiteInstrumentation;
@@ -35,9 +34,10 @@ import org.junit.jupiter.api.extension.ParameterContext;
 import org.junit.jupiter.params.converter.ArgumentConversionException;
 import org.junit.jupiter.params.converter.ArgumentConverter;
 
-/** Shared helpers for call site instrumentation tests. */
+/**
+ * Shared helpers for call site instrumentation tests.
+ */
 abstract class BaseCallSiteTest extends DDJavaSpecification {
-
   private static StrictnessPolicy previousStrictnessPolicy;
 
   @BeforeAll
@@ -54,12 +54,19 @@ abstract class BaseCallSiteTest extends DDJavaSpecification {
   }
 
   protected static CallSites mockCallSites(
-      CallSiteAdvice advice, Pointcut target, String... helpers) {
+      CallSiteAdvice advice,
+      Pointcut target,
+      String... helpers
+  ) {
     return mockCallSites(BEFORE, advice, target, helpers);
   }
 
   protected static CallSites mockCallSites(
-      byte type, CallSiteAdvice advice, Pointcut target, String... helpers) {
+      byte type,
+      CallSiteAdvice advice,
+      Pointcut target,
+      String... helpers
+  ) {
     return container -> {
       container.addHelpers(helpers);
       container.addAdvice(type, target.type, target.method, target.descriptor, advice);
@@ -72,7 +79,9 @@ abstract class BaseCallSiteTest extends DDJavaSpecification {
    */
   protected static Advices buildAdvices(Iterable<CallSites> callSites) {
     return Advices.fromCallSites(
-        callSites, Advices.AdviceIntrospector.NoOpAdviceInstrospector.INSTANCE);
+        callSites,
+        Advices.AdviceIntrospector.NoOpAdviceInstrospector.INSTANCE
+    );
   }
 
   protected static Pointcut stringConcatPointcut() throws NoSuchMethodException {
@@ -88,9 +97,9 @@ abstract class BaseCallSiteTest extends DDJavaSpecification {
   }
 
   protected static Pointcut stringBuilderInsertPointcut() throws NoSuchMethodException {
-    return buildPointcut(
-        StringBuilder.class.getDeclaredMethod(
-            "insert", int.class, char[].class, int.class, int.class));
+    return buildPointcut(StringBuilder.class
+      .getDeclaredMethod("insert", int.class, char[].class, int.class, int.class)
+    );
   }
 
   protected static Pointcut stringReaderPointcut() throws NoSuchMethodException {
@@ -101,21 +110,26 @@ abstract class BaseCallSiteTest extends DDJavaSpecification {
     return buildPointcut(
         "java/lang/invoke/StringConcatFactory",
         "makeConcatWithConstants",
-        "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/invoke/CallSite;");
+        "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;"
+        + "Ljava/lang/invoke/MethodType;Ljava/lang/String;[Ljava/lang/Object;)"
+        + "Ljava/lang/invoke/CallSite;"
+    );
   }
 
   protected static Pointcut buildPointcut(Method executable) {
     return buildPointcut(
         Type.getType(executable.getDeclaringClass()).getInternalName(),
         executable.getName(),
-        Type.getType(executable).getDescriptor());
+        Type.getType(executable).getDescriptor()
+    );
   }
 
   protected static Pointcut buildPointcut(Constructor<?> executable) {
     return buildPointcut(
         Type.getType(executable.getDeclaringClass()).getInternalName(),
         "<init>",
-        Type.getType(executable).getDescriptor());
+        Type.getType(executable).getDescriptor()
+    );
   }
 
   protected static Pointcut buildPointcut(String type, String method, String descriptor) {
@@ -127,7 +141,9 @@ abstract class BaseCallSiteTest extends DDJavaSpecification {
   }
 
   protected static CallSiteInstrumentation buildInstrumentation(
-      Iterable<CallSites> callSites, ElementMatcher<TypeDescription> callerType) {
+      Iterable<CallSites> callSites,
+      ElementMatcher<TypeDescription> callerType
+  ) {
     return new CallSiteInstrumentation("csi") {
       @Override
       public ElementMatcher<TypeDescription> callerType() {
@@ -147,7 +163,9 @@ abstract class BaseCallSiteTest extends DDJavaSpecification {
 
   @SuppressWarnings("unchecked")
   protected static CallSiteInstrumentation buildInstrumentation(
-      Class<?> spiClass, ElementMatcher<TypeDescription> callerType) {
+      Class<?> spiClass,
+      ElementMatcher<TypeDescription> callerType
+  ) {
     return new CallSiteInstrumentation("csi") {
       @Override
       public ElementMatcher<TypeDescription> callerType() {
@@ -184,21 +202,29 @@ abstract class BaseCallSiteTest extends DDJavaSpecification {
   }
 
   protected static byte[] transformType(Type source, Type target, CallSiteTransformer transformer)
-      throws IOException, IllegalClassFormatException {
+      throws IOException,
+      IllegalClassFormatException {
     ClassLoader loader = Thread.currentThread().getContextClassLoader();
     byte[] classContent;
-    try (InputStream classStream =
-        loader.getResourceAsStream(source.getInternalName() + ".class")) {
+    try (InputStream classStream = loader.getResourceAsStream(source.getInternalName() + ".class")) {
       classContent = IOUtils.toByteArray(classStream);
     }
     return transformType(source, classContent, target, transformer, loader);
   }
 
   protected static byte[] transformType(
-      Type source, byte[] classContent, Type target, CallSiteTransformer transformer)
-      throws IllegalClassFormatException {
+      Type source,
+      byte[] classContent,
+      Type target,
+      CallSiteTransformer transformer
+  ) throws IllegalClassFormatException {
     return transformType(
-        source, classContent, target, transformer, Thread.currentThread().getContextClassLoader());
+        source,
+        classContent,
+        target,
+        transformer,
+        Thread.currentThread().getContextClassLoader()
+    );
   }
 
   protected static byte[] transformType(
@@ -206,16 +232,14 @@ abstract class BaseCallSiteTest extends DDJavaSpecification {
       byte[] classContent,
       Type target,
       CallSiteTransformer transformer,
-      ClassLoader loader)
-      throws IllegalClassFormatException {
-    ClassFileTransformer classFileTransformer =
-        new AgentBuilder.Default()
-            .type(named(source.getClassName()))
-            .transform((builder, typeDescription, classLoader, module, protectionDomain) ->
-                transformer
-                    .transform(builder, typeDescription, classLoader, module, protectionDomain)
-                    .name(target.getClassName()))
-            .makeRaw();
+      ClassLoader loader
+  ) throws IllegalClassFormatException {
+    ClassFileTransformer classFileTransformer = new AgentBuilder.Default()
+      .type(named(source.getClassName()))
+      .transform((builder, typeDescription, classLoader, module, protectionDomain) -> transformer
+        .transform(builder, typeDescription, classLoader, module, protectionDomain)
+        .name(target.getClassName()))
+      .makeRaw();
     return classFileTransformer.transform(loader, source.getClassName(), null, null, classContent);
   }
 
@@ -236,7 +260,9 @@ abstract class BaseCallSiteTest extends DDJavaSpecification {
     }
   }
 
-  /** Converts a pointcut name (e.g. {@code stringConcat}) to the matching {@link Pointcut}. */
+  /**
+   * Converts a pointcut name (e.g. {@code stringConcat}) to the matching {@link Pointcut}.
+   */
   static final class PointcutConverter implements ArgumentConverter {
     @Override
     public Object convert(Object source, ParameterContext context)

@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.RestController;
 @SuppressForbidden // Class.forName is needed to test Reflection Injection
 @RestController
 public class ReflectionController {
-
   private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
   @GetMapping("/reflection_injection/class")

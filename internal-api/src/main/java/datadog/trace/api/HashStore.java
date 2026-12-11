@@ -32,13 +32,14 @@ import javax.annotation.Nullable;
 @Restricted(allowedIn = {"datadog.trace.core"})
 public final class HashStore {
   final Object[] buckets;
-
-  /** Local entries. */
+  /**
+   * Local entries.
+   */
   int count;
-
-  /** The frozen parent's custom store, or null. */
+  /**
+   * The frozen parent's custom store, or null.
+   */
   final HashStore parent;
-
   /**
    * Parent keys removed locally (read-through tombstones): a tombstone stops read-through for its
    * key. Allocated on the first such removal, so while it is {@code null} the hot paths skip the
@@ -81,7 +82,9 @@ public final class HashStore {
     return this.parent == null ? this.count : this.count + this.visibleParentCount();
   }
 
-  /** Ancestor entries not shadowed or tombstoned by a nearer level, nearest-level-wins. */
+  /**
+   * Ancestor entries not shadowed or tombstoned by a nearer level, nearest-level-wins.
+   */
   private int visibleParentCount() {
     // a plain loop, not forEachParent: counting through a lambda would allocate a counter
     int count = 0;
@@ -118,7 +121,8 @@ public final class HashStore {
       return true;
     }
     if (this.removedFromParent == null) {
-      return parent.isEmpty(); // nothing hidden: the parent's tags are all visible
+      // nothing hidden: the parent's tags are all visible
+      return parent.isEmpty();
     }
     return this.visibleParentCount() == 0;
   }
@@ -170,7 +174,8 @@ public final class HashStore {
         return local;
       }
       if (level.removedFromParent != null && level.removedFromParent.contains(tag)) {
-        return null; // tombstoned: removed locally, do not read through
+        // tombstoned: removed locally, do not read through
+        return null;
       }
     }
     return null;
@@ -187,32 +192,44 @@ public final class HashStore {
     this.put(Entry.newAnyEntry(tag, value));
   }
 
-  /** {@link #store(String, Object)} for a {@link CharSequence}. */
+  /**
+   * {@link #store(String, Object)} for a {@link CharSequence}.
+   */
   public void store(String tag, @Nonnull CharSequence value) {
     this.put(Entry.newObjectEntry(tag, value));
   }
 
-  /** {@link #store(String, Object)} for a {@code boolean}, kept unboxed. */
+  /**
+   * {@link #store(String, Object)} for a {@code boolean}, kept unboxed.
+   */
   public void store(String tag, boolean value) {
     this.put(Entry.newBooleanEntry(tag, value));
   }
 
-  /** {@link #store(String, Object)} for an {@code int}, kept unboxed. */
+  /**
+   * {@link #store(String, Object)} for an {@code int}, kept unboxed.
+   */
   public void store(String tag, int value) {
     this.put(Entry.newIntEntry(tag, value));
   }
 
-  /** {@link #store(String, Object)} for a {@code long}, kept unboxed. */
+  /**
+   * {@link #store(String, Object)} for a {@code long}, kept unboxed.
+   */
   public void store(String tag, long value) {
     this.put(Entry.newLongEntry(tag, value));
   }
 
-  /** {@link #store(String, Object)} for a {@code float}, kept unboxed. */
+  /**
+   * {@link #store(String, Object)} for a {@code float}, kept unboxed.
+   */
   public void store(String tag, float value) {
     this.put(Entry.newFloatEntry(tag, value));
   }
 
-  /** {@link #store(String, Object)} for a {@code double}, kept unboxed. */
+  /**
+   * {@link #store(String, Object)} for a {@code double}, kept unboxed.
+   */
   public void store(String tag, double value) {
     this.put(Entry.newDoubleEntry(tag, value));
   }
@@ -355,7 +372,10 @@ public final class HashStore {
   }
 
   private <T, U> void forEachParent(
-      T thisObj, U otherObj, TriConsumer<T, U, ? super EntryReader> consumer) {
+      T thisObj,
+      U otherObj,
+      TriConsumer<T, U, ? super EntryReader> consumer
+  ) {
     for (HashStore ancestor = this.parent; ancestor != null; ancestor = ancestor.parent) {
       Object[] parentBuckets = ancestor.buckets;
       for (int i = 0; i < parentBuckets.length; ++i) {

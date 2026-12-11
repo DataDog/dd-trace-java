@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.amazonaws.services.lambda.runtime.Context;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -39,88 +38,88 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 @WithConfig(key = "_HANDLER", value = "Handler", env = true, addPrefix = false)
 class LambdaNativeHandlerForkedTest extends AbstractInstrumentationTest {
-  /** Exercise native advice only in this isolated test JVM; the production gate stays false. */
+  /**
+   * Exercise native advice only in this isolated test JVM; the production gate stays false.
+   */
   @BeforeAll
   static void enableNativeTracingForTest() {
     new ByteBuddy()
-        .redefine(LambdaInvocationHelper.class)
-        .method(named("isNativeLambdaTracingEnabled"))
-        .intercept(FixedValue.value(true))
-        .make()
-        .load(
-            LambdaInvocationHelper.class.getClassLoader(),
-            ClassReloadingStrategy.of(ByteBuddyAgent.getInstrumentation()));
+      .redefine(LambdaInvocationHelper.class)
+      .method(named("isNativeLambdaTracingEnabled"))
+      .intercept(FixedValue.value(true))
+      .make()
+      .load(
+          LambdaInvocationHelper.class.getClassLoader(),
+          ClassReloadingStrategy.of(ByteBuddyAgent.getInstrumentation())
+      );
   }
 
   @AfterAll
   static void restoreDevelopmentGate() throws Exception {
-    ClassReloadingStrategy.of(ByteBuddyAgent.getInstrumentation())
-        .reset(LambdaInvocationHelper.class);
+    ClassReloadingStrategy.of(ByteBuddyAgent.getInstrumentation()).reset(
+        LambdaInvocationHelper.class
+    );
   }
 
   private Context context() {
-    return (Context)
-        java.lang.reflect.Proxy.newProxyInstance(
-            Context.class.getClassLoader(),
-            new Class<?>[] {Context.class},
-            (proxy, method, args) -> {
-              switch (method.getName()) {
-                case "getAwsRequestId":
-                  return "native-request";
-                case "getFunctionName":
-                  return "MyFunction";
-                case "getFunctionVersion":
-                  return "1";
-                default:
-                  return method.getReturnType() == int.class ? 0 : null;
-              }
-            });
+    return (Context) java.lang.reflect.Proxy.newProxyInstance(Context.class.getClassLoader(), new Class<?>[] {
+        Context.class
+    }, (proxy, method, args) -> {
+      switch (method.getName()) {
+        case "getAwsRequestId":
+          return "native-request";
+        case "getFunctionName":
+          return "MyFunction";
+        case "getFunctionVersion":
+          return "1";
+        default:
+          return method.getReturnType() == int.class ? 0 : null;
+      }
+    });
   }
 
   @Test
   void nativeHandlerPreservesInputAndParentsChildrenAcrossNestedAdapters() throws Exception {
     new HandlerStreamingWithChild()
-        .handleRequest(
-            new ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8)),
-            new ByteArrayOutputStream(),
-            context());
+      .handleRequest(
+          new ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8)),
+          new ByteArrayOutputStream(),
+          context()
+      );
     assertNull(AgentTracer.activeSpan());
     assertTrue(InstrumentationErrors.noErrors());
     assertTraces(
         trace(
-            span()
-                .operationName("aws.lambda")
-                .resourceName("MyFunction")
-                .type(DDSpanTypes.SERVERLESS),
-            span().operationName("handler.work").childOfPrevious()));
+            span().operationName("aws.lambda").resourceName("MyFunction").type(
+                DDSpanTypes.SERVERLESS
+            ),
+            span().operationName("handler.work").childOfPrevious()
+        )
+    );
   }
 
   @Test
   void throwingHandlerCleansUpForTheNextInvocation() throws Exception {
-    assertThrows(
-        Error.class,
-        () ->
-            new HandlerStreamingWithError()
-                .handleRequest(
-                    new ByteArrayInputStream(new byte[0]), new ByteArrayOutputStream(), context()));
+    assertThrows(Error.class, () -> new HandlerStreamingWithError()
+      .handleRequest(new ByteArrayInputStream(new byte[0]), new ByteArrayOutputStream(), context()));
     assertNull(AgentTracer.activeSpan());
     new HandlerStreamingNested()
-        .handleRequest(
-            new ByteArrayInputStream(new byte[0]), new ByteArrayOutputStream(), context());
+      .handleRequest(new ByteArrayInputStream(new byte[0]), new ByteArrayOutputStream(), context());
     assertTrue(InstrumentationErrors.noErrors());
     assertTraces(
-        trace(
-            span()
-                .operationName("aws.lambda")
-                .resourceName("MyFunction")
-                .type(DDSpanTypes.SERVERLESS)
-                .error(true)),
-        trace(
-            span()
-                .operationName("aws.lambda")
-                .resourceName("MyFunction")
-                .type(DDSpanTypes.SERVERLESS)
-                .error(false)));
+        trace(span()
+          .operationName("aws.lambda")
+          .resourceName("MyFunction")
+          .type(DDSpanTypes.SERVERLESS)
+          .error(true)
+        ),
+        trace(span()
+          .operationName("aws.lambda")
+          .resourceName("MyFunction")
+          .type(DDSpanTypes.SERVERLESS)
+          .error(false)
+        )
+    );
   }
 
   @Test
@@ -132,17 +131,21 @@ class LambdaNativeHandlerForkedTest extends AbstractInstrumentationTest {
     handler.handleRequest(
         new ByteArrayInputStream(event.getBytes(StandardCharsets.UTF_8)),
         new ByteArrayOutputStream(),
-        context());
+        context()
+    );
     ObjectMapper mapper = new ObjectMapper();
     assertEquals(
-        mapper.readTree("{\"detail\":{\"orderId\":42}}"), mapper.readTree(handler.capturedBody));
+        mapper.readTree("{\"detail\":{\"orderId\":42}}"),
+        mapper.readTree(handler.capturedBody)
+    );
     assertNull(AgentTracer.activeSpan());
     assertTraces(
-        trace(
-            span()
-                .operationName("aws.lambda")
-                .resourceName("MyFunction")
-                .type(DDSpanTypes.SERVERLESS)));
+        trace(span()
+          .operationName("aws.lambda")
+          .resourceName("MyFunction")
+          .type(DDSpanTypes.SERVERLESS)
+        )
+    );
   }
 
   @Test
@@ -156,11 +159,12 @@ class LambdaNativeHandlerForkedTest extends AbstractInstrumentationTest {
     assertEquals(event, handler.capturedBody);
     assertNull(AgentTracer.activeSpan());
     assertTraces(
-        trace(
-            span()
-                .operationName("aws.lambda")
-                .resourceName("MyFunction")
-                .type(DDSpanTypes.SERVERLESS)));
+        trace(span()
+          .operationName("aws.lambda")
+          .resourceName("MyFunction")
+          .type(DDSpanTypes.SERVERLESS)
+        )
+    );
   }
 
   @ParameterizedTest
@@ -168,22 +172,16 @@ class LambdaNativeHandlerForkedTest extends AbstractInstrumentationTest {
   void helperRunsAppSecWithoutLifecycleHttp(boolean handlerFails) throws Exception {
     AtomicInteger lifecycleRequests = new AtomicInteger();
     AppSecCallbacks callbacks = new AppSecCallbacks();
-    JavaTestHttpServer extension =
-        JavaTestHttpServer.httpServer(s ->
-            s.handlers(h -> {
-              h.post(
-                  "/lambda/start-invocation",
-                  api -> {
-                    lifecycleRequests.incrementAndGet();
-                    api.getResponse().status(200).send();
-                  });
-              h.post(
-                  "/lambda/end-invocation",
-                  api -> {
-                    lifecycleRequests.incrementAndGet();
-                    api.getResponse().status(200).send();
-                  });
-            }));
+    JavaTestHttpServer extension = JavaTestHttpServer.httpServer(s -> s.handlers(h -> {
+      h.post("/lambda/start-invocation", api -> {
+        lifecycleRequests.incrementAndGet();
+        api.getResponse().status(200).send();
+      });
+      h.post("/lambda/end-invocation", api -> {
+        lifecycleRequests.incrementAndGet();
+        api.getResponse().status(200).send();
+      });
+    }));
     SubscriptionService subscriptions =
         AgentTracer.get().getSubscriptionService(RequestContextSlot.APPSEC);
     boolean previousAppSec = ActiveSubsystems.APPSEC_ACTIVE;
@@ -192,15 +190,13 @@ class LambdaNativeHandlerForkedTest extends AbstractInstrumentationTest {
       ActiveSubsystems.APPSEC_ACTIVE = true;
       callbacks.register(subscriptions);
       String event =
-          "{\"version\":\"2.0\",\"rawPath\":\"/\",\"headers\":{\"host\":\"api.example.com\"},\"requestContext\":{\"http\":{\"method\":\"GET\",\"path\":\"/\"}}}";
+          "{\"version\":\"2.0\",\"rawPath\":\"/\",\"headers\":{\"host\":\"api.example.com\"},"
+          + "\"requestContext\":{\"http\":{\"method\":\"GET\",\"path\":\"/\"}}}";
       ByteArrayInputStream input = new ByteArrayInputStream(event.getBytes(StandardCharsets.UTF_8));
       ByteArrayOutputStream output = new ByteArrayOutputStream();
       if (handlerFails) {
-        assertThrows(
-            Error.class,
-            () ->
-                new HandlerStreamingWritesResponseThenThrows()
-                    .handleRequest(input, output, context()));
+        assertThrows(Error.class, () -> new HandlerStreamingWritesResponseThenThrows()
+          .handleRequest(input, output, context()));
       } else {
         new HandlerStreamingWithApiGwResponse().handleRequest(input, output, context());
       }
@@ -211,12 +207,13 @@ class LambdaNativeHandlerForkedTest extends AbstractInstrumentationTest {
       assertNull(AgentTracer.activeSpan());
       assertTrue(InstrumentationErrors.noErrors());
       assertTraces(
-          trace(
-              span()
-                  .operationName("aws.lambda")
-                  .resourceName("MyFunction")
-                  .type(DDSpanTypes.SERVERLESS)
-                  .error(handlerFails)));
+          trace(span()
+            .operationName("aws.lambda")
+            .resourceName("MyFunction")
+            .type(DDSpanTypes.SERVERLESS)
+            .error(handlerFails)
+          )
+      );
     } finally {
       subscriptions.reset();
       ActiveSubsystems.APPSEC_ACTIVE = previousAppSec;
@@ -232,25 +229,19 @@ class LambdaNativeHandlerForkedTest extends AbstractInstrumentationTest {
     final AtomicInteger requestEnds = new AtomicInteger();
 
     void register(SubscriptionService subscriptions) {
-      subscriptions.registerCallback(
-          EVENTS.requestStarted(),
-          () -> {
-            requestStarts.incrementAndGet();
-            return new Flow.ResultFlow<>(new Object());
-          });
-      subscriptions.registerCallback(
-          EVENTS.responseStarted(),
-          (request, status) -> {
-            responseStarts.incrementAndGet();
-            return Flow.ResultFlow.empty();
-          });
-      subscriptions.registerCallback(
-          EVENTS.requestEnded(),
-          (request, spanInfo) -> {
-            assertSame(spanInfo, AgentTracer.activeSpan());
-            requestEnds.incrementAndGet();
-            return Flow.ResultFlow.empty();
-          });
+      subscriptions.registerCallback(EVENTS.requestStarted(), () -> {
+        requestStarts.incrementAndGet();
+        return new Flow.ResultFlow<>(new Object());
+      });
+      subscriptions.registerCallback(EVENTS.responseStarted(), (request, status) -> {
+        responseStarts.incrementAndGet();
+        return Flow.ResultFlow.empty();
+      });
+      subscriptions.registerCallback(EVENTS.requestEnded(), (request, spanInfo) -> {
+        assertSame(spanInfo, AgentTracer.activeSpan());
+        requestEnds.incrementAndGet();
+        return Flow.ResultFlow.empty();
+      });
     }
   }
 }

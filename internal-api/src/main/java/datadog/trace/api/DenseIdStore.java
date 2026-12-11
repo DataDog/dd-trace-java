@@ -27,12 +27,14 @@ import java.util.function.Consumer;
  * its slot in the tombstone mask. A tombstone is never counted, iterated or returned.
  */
 final class DenseIdStore extends IdStore {
-  /** A value hiding an inherited tag. Never escapes the store. */
+  /**
+   * A value hiding an inherited tag. Never escapes the store.
+   */
   private static final Object TOMBSTONE = new Object();
-
-  /** First capacity, on a store's first tag. */
+  /**
+   * First capacity, on a store's first tag.
+   */
   static final int INIT_CAP = 12;
-
   private static final char[] NO_SERIALS = new char[0];
   private static final Object[] NO_VALUES = new Object[0];
 
@@ -43,7 +45,8 @@ final class DenseIdStore extends IdStore {
   static class DenseReader implements EntryReader {
     private long tagId;
     private Object value;
-    private String tag; // resolved lazily via nameOf on first tag() access
+    // resolved lazily via nameOf on first tag() access
+    private String tag;
 
     void set(long tagId, Object value) {
       this.tagId = tagId;
@@ -168,17 +171,19 @@ final class DenseIdStore extends IdStore {
     }
   }
 
-  /** The serial of each local tag or tombstone, in the first {@link #used} slots. */
+  /**
+   * The serial of each local tag or tombstone, in the first {@link #used} slots.
+   */
   private char[] serials = NO_SERIALS;
-
   private Object[] values = NO_VALUES;
-
-  /** Slots in use, tombstones included. */
+  /**
+   * Slots in use, tombstones included.
+   */
   private int used;
-
-  /** Live local tags, not counting tombstones. */
+  /**
+   * Live local tags, not counting tombstones.
+   */
   private int count;
-
   /*
    * The slot masks: a tag's slot (KnownTagCodec.slotOf) maps it to one bit of a long. A bit is a
    * may-be-present hint -- tags that don't usually co-occur share a slot -- so a clear bit is a
@@ -191,36 +196,38 @@ final class DenseIdStore extends IdStore {
    * consults the slot bits only for a level that is present: in a store holding one level the word
    * is exact, and a store holding both still works, with a cross-level collision costing a scan.
    */
-
   /**
    * Slots that may hold a live local span-level entry. Span-level and trace-level tags are colored
    * independently, so their slot numbers overlap; a local root span holds both, so each level keeps
    * its own word and a span-level miss isn't defeated by a trace-level tag in the same slot.
    */
   long spanOccupancy;
-
-  /** Slots that may hold a live local trace-level entry; see {@link #spanOccupancy}. */
+  /**
+   * Slots that may hold a live local trace-level entry; see {@link #spanOccupancy}.
+   */
   long traceOccupancy;
-
-  /** Slots that may hold a local tombstone, hiding an inherited entry. */
+  /**
+   * Slots that may hold a local tombstone, hiding an inherited entry.
+   */
   long tombstoneMask;
-
   /**
    * Slots an ancestor may hold, fixed at construction: ancestors are frozen. A clear bit lets a
    * local miss skip read-through.
    */
   final long inheritedMask;
-
-  /** The levels ({@link #SPAN_LEVEL}, {@link #TRACE_LEVEL}) of the local tombstones. */
+  /**
+   * The levels ({@link #SPAN_LEVEL}, {@link #TRACE_LEVEL}) of the local tombstones.
+   */
   byte tombstoneLevels;
-
-  /** The levels an ancestor may hold, fixed at construction like {@link #inheritedMask}. */
+  /**
+   * The levels an ancestor may hold, fixed at construction like {@link #inheritedMask}.
+   */
   final byte inheritedLevels;
-
   static final int SPAN_LEVEL = 1;
   static final int TRACE_LEVEL = 2;
-
-  /** The frozen parent's id store, or null. */
+  /**
+   * The frozen parent's id store, or null.
+   */
   final DenseIdStore parent;
 
   DenseIdStore(IdStore parent) {
@@ -235,40 +242,54 @@ final class DenseIdStore extends IdStore {
     }
   }
 
-  /** {@code tagId}'s slot bit. */
+  /**
+   * {@code tagId}'s slot bit.
+   */
   static long slotBit(long tagId) {
     return 1L << KnownTagCodec.slotOf(tagId);
   }
 
-  /** {@code tagId}'s level: {@link #SPAN_LEVEL} or {@link #TRACE_LEVEL}, without a branch. */
+  /**
+   * {@code tagId}'s level: {@link #SPAN_LEVEL} or {@link #TRACE_LEVEL}, without a branch.
+   */
   static int levelOf(long tagId) {
     return 1 << (int) ((tagId & KnownTagCodec.LEVEL_TRACE) >>> 2);
   }
 
-  /** The occupancy word of {@code level}: a select that folds when the level is constant. */
+  /**
+   * The occupancy word of {@code level}: a select that folds when the level is constant.
+   */
   long occupancy(int level) {
     return level == TRACE_LEVEL ? this.traceOccupancy : this.spanOccupancy;
   }
 
-  /** The levels of the local entries and tombstones. */
+  /**
+   * The levels of the local entries and tombstones.
+   */
   int localLevels() {
     return (this.spanOccupancy != 0L ? SPAN_LEVEL : 0)
         | (this.traceOccupancy != 0L ? TRACE_LEVEL : 0)
         | this.tombstoneLevels;
   }
 
-  /** Whether the slot {@code bit} may hold a local entry or tombstone of {@code level}. */
+  /**
+   * Whether the slot {@code bit} may hold a local entry or tombstone of {@code level}.
+   */
   boolean mayHaveLocal(long bit, int level) {
     return (occupancy(level) & bit) != 0L
         || ((tombstoneLevels & level) != 0 && (tombstoneMask & bit) != 0L);
   }
 
-  /** Whether an ancestor may hold a tag of {@code level} in the slot {@code bit}. */
+  /**
+   * Whether an ancestor may hold a tag of {@code level} in the slot {@code bit}.
+   */
   boolean mayInherit(long bit, int level) {
     return (inheritedLevels & level) != 0 && (inheritedMask & bit) != 0L;
   }
 
-  /** Records a live local entry in the slot {@code bit} of {@code level}. */
+  /**
+   * Records a live local entry in the slot {@code bit} of {@code level}.
+   */
   void markLocal(long bit, int level) {
     if (level == TRACE_LEVEL) {
       this.traceOccupancy |= bit;
@@ -277,13 +298,17 @@ final class DenseIdStore extends IdStore {
     }
   }
 
-  /** Records a local tombstone in the slot {@code bit} of {@code level}. */
+  /**
+   * Records a local tombstone in the slot {@code bit} of {@code level}.
+   */
   void markTombstone(long bit, int level) {
     this.tombstoneMask |= bit;
     this.tombstoneLevels |= (byte) level;
   }
 
-  /** Grows the arrays to hold at least {@code minCapacity} slots. Rare, so kept out of line. */
+  /**
+   * Grows the arrays to hold at least {@code minCapacity} slots. Rare, so kept out of line.
+   */
   private void growTo(int minCapacity) {
     int newCap =
         Math.max(minCapacity, Math.min(this.serials.length << 1, KnownTagCodec.serialLimit()));
@@ -343,7 +368,8 @@ final class DenseIdStore extends IdStore {
   @Override
   public void store(long tagId, Object value) {
     if (value == null) {
-      this.remove(tagId); // a null value removes the tag
+      // a null value removes the tag
+      this.remove(tagId);
       return;
     }
     this.storeLocal(tagId, value);
@@ -352,7 +378,8 @@ final class DenseIdStore extends IdStore {
   @Override
   public void store(long tagId, CharSequence value) {
     if (value == null) {
-      this.remove(tagId); // a null value removes the tag
+      // a null value removes the tag
+      this.remove(tagId);
       return;
     }
     this.storeLocal(tagId, value);
@@ -387,7 +414,8 @@ final class DenseIdStore extends IdStore {
   public void put(EntryReader entryReader) {
     Object value = entryReader.objectValue();
     if (value == null) {
-      return; // a reader with nothing to store is a no-op, as for TagMap.set
+      // a reader with nothing to store is a no-op, as for TagMap.set
+      return;
     }
     this.storeLocal(entryReader.tagId(), value);
   }
@@ -398,7 +426,8 @@ final class DenseIdStore extends IdStore {
     // leave a counted slot with no value.
     Object value = entryReader.objectValue();
     if (value == null) {
-      return null; // a reader with nothing to store is a no-op
+      // a reader with nothing to store is a no-op
+      return null;
     }
     long tagId = entryReader.tagId();
     char serial = (char) KnownTagCodec.serialNum(tagId);
@@ -409,7 +438,8 @@ final class DenseIdStore extends IdStore {
     if (i >= 0) {
       prior = this.values[i];
       if (prior == TOMBSTONE) {
-        prior = null; // tombstoned, so not visible
+        // tombstoned, so not visible
+        prior = null;
         this.markLocal(bit, level);
         this.count++;
       }
@@ -417,7 +447,8 @@ final class DenseIdStore extends IdStore {
       prior = this.mayInherit(bit, level) ? this.parent.getVisible(serial, bit, level) : null;
       i = this.appendSlot(serial, bit, level);
     }
-    this.values[i] = value; // the one reference store; see store
+    // the one reference store; see store
+    this.values[i] = value;
     return readerOf(tagId, prior);
   }
 
@@ -431,7 +462,9 @@ final class DenseIdStore extends IdStore {
     return readerOf(tagId, this.removeLocal(tagId));
   }
 
-  /** Removes a known tag, returning its prior visible value, or null. Builds no reader. */
+  /**
+   * Removes a known tag, returning its prior visible value, or null. Builds no reader.
+   */
   private Object removeLocal(long tagId) {
     if (!KnownTagCodec.isKnown(tagId)) {
       throw notKnown(tagId);
@@ -445,7 +478,8 @@ final class DenseIdStore extends IdStore {
     if (i >= 0) {
       local = this.values[i];
       if (local == TOMBSTONE) {
-        return null; // already removed
+        // already removed
+        return null;
       }
     }
     if (this.mayInherit(bit, level)) {
@@ -457,7 +491,8 @@ final class DenseIdStore extends IdStore {
           this.values[i] = TOMBSTONE;
           this.count--;
         } else {
-          int slot = this.reserveSlot(serial); // first: it may replace this.values
+          // first: it may replace this.values
+          int slot = this.reserveSlot(serial);
           this.values[slot] = TOMBSTONE;
         }
         this.markTombstone(bit, level);
@@ -471,7 +506,9 @@ final class DenseIdStore extends IdStore {
     return local;
   }
 
-  /** Stores a known tag's value, returning the prior local value, or null. Builds no Entry. */
+  /**
+   * Stores a known tag's value, returning the prior local value, or null. Builds no Entry.
+   */
   private Object storeLocal(long tagId, Object value) {
     char serial = (char) KnownTagCodec.serialNum(tagId);
     long bit = slotBit(tagId);
@@ -481,7 +518,8 @@ final class DenseIdStore extends IdStore {
     if (i >= 0) {
       prior = this.values[i];
       if (prior == TOMBSTONE) {
-        prior = null; // a tombstone replaced is a removal undone: no prior local value
+        // a tombstone replaced is a removal undone: no prior local value
+        prior = null;
         this.markLocal(bit, level);
         this.count++;
       }
@@ -497,7 +535,9 @@ final class DenseIdStore extends IdStore {
     return prior;
   }
 
-  /** Reserves a slot for a new live local tag, returning its index; the caller stores the value. */
+  /**
+   * Reserves a slot for a new live local tag, returning its index; the caller stores the value.
+   */
   private int appendSlot(char serial, long bit, int level) {
     int i = this.reserveSlot(serial);
     this.markLocal(bit, level);
@@ -505,7 +545,9 @@ final class DenseIdStore extends IdStore {
     return i;
   }
 
-  /** Reserves the next slot for {@code serial}, returning its index; its value is left unset. */
+  /**
+   * Reserves the next slot for {@code serial}, returning its index; its value is left unset.
+   */
   private int reserveSlot(char serial) {
     int i = this.used;
     if (i == this.serials.length) {
@@ -516,7 +558,9 @@ final class DenseIdStore extends IdStore {
     return i;
   }
 
-  /** Removes slot {@code i}, swapping the last slot into its place. The masks stay as they were. */
+  /**
+   * Removes slot {@code i}, swapping the last slot into its place. The masks stay as they were.
+   */
   private void removeAt(int i) {
     int last = --this.used;
     this.serials[i] = this.serials[last];
@@ -525,11 +569,15 @@ final class DenseIdStore extends IdStore {
     this.values[last] = null;
   }
 
-  /** Index of {@code serial} among the used slots, or -1. */
+  /**
+   * Index of {@code serial} among the used slots, or -1.
+   */
   private int indexOf(char serial) {
     char[] serials = this.serials;
     for (int i = 0; i < this.used; ++i) {
-      if (serials[i] == serial) return i;
+      if (serials[i] == serial) {
+        return i;
+      }
     }
     return -1;
   }
@@ -545,7 +593,8 @@ final class DenseIdStore extends IdStore {
       this.serials = new char[INIT_CAP];
       this.values = new Object[INIT_CAP];
     } else {
-      this.growTo(length + 1); // doubles, bounded by the serial limit
+      // doubles, bounded by the serial limit
+      this.growTo(length + 1);
     }
   }
 
@@ -568,7 +617,9 @@ final class DenseIdStore extends IdStore {
     return this.parent == null ? this.count : this.count + this.visibleParentCount();
   }
 
-  /** Ancestor tags not shadowed or tombstoned by a nearer level, nearest-level-wins. */
+  /**
+   * Ancestor tags not shadowed or tombstoned by a nearer level, nearest-level-wins.
+   */
   private int visibleParentCount() {
     int count = 0;
     for (DenseIdStore ancestor = this.parent; ancestor != null; ancestor = ancestor.parent) {
@@ -591,7 +642,8 @@ final class DenseIdStore extends IdStore {
       return true;
     }
     if (this.tombstoneMask == 0L) {
-      return parent.isEmpty(); // nothing hidden: the parent's tags are all visible
+      // nothing hidden: the parent's tags are all visible
+      return parent.isEmpty();
     }
     return this.visibleParentCount() == 0;
   }
@@ -638,7 +690,9 @@ final class DenseIdStore extends IdStore {
     return true;
   }
 
-  /** Points {@code reader} at slot {@code i} of {@code level}, if it holds a visible tag. */
+  /**
+   * Points {@code reader} at slot {@code i} of {@code level}, if it holds a visible tag.
+   */
   private boolean readIfVisible(DenseIdStore level, int i, DenseReader reader) {
     Object value = level.values[i];
     if (value == TOMBSTONE || (level != this && !this.visibleFrom(level, i))) {
@@ -676,7 +730,8 @@ final class DenseIdStore extends IdStore {
   <T> void forEachLocal(T thisObj, BiConsumer<T, ? super EntryReader> consumer) {
     DenseReader reader = new DenseReader();
     for (int i = 0; i < this.used; ++i) {
-      if (this.readIfVisible(this, i, reader)) { // at this level, only a tombstone is skipped
+      if (this.readIfVisible(this, i, reader)) {
+        // at this level, only a tombstone is skipped
         consumer.accept(thisObj, reader);
       }
     }
@@ -800,7 +855,9 @@ final class DenseIdStore extends IdStore {
   int computeSize() {
     int live = 0;
     for (int i = 0; i < this.used; ++i) {
-      if (this.values[i] != TOMBSTONE) live++;
+      if (this.values[i] != TOMBSTONE) {
+        live++;
+      }
     }
     return live;
   }
@@ -811,13 +868,13 @@ final class DenseIdStore extends IdStore {
     for (int i = 0; i < this.used; ++i) {
       Object value = this.values[i];
       builder
-          .append('[')
-          .append(i)
-          .append("]: ")
-          .append(nameAt(i))
-          .append('=')
-          .append(value == TOMBSTONE ? "<tombstone>" : value)
-          .append('\n');
+        .append('[')
+        .append(i)
+        .append("]: ")
+        .append(nameAt(i))
+        .append('=')
+        .append(value == TOMBSTONE ? "<tombstone>" : value)
+        .append('\n');
     }
     return builder.toString();
   }

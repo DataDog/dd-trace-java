@@ -4,22 +4,32 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** RFC-1125 parameter names: sanitization and de-duplication. */
+/**
+ * RFC-1125 parameter names: sanitization and de-duplication.
+ */
 final class RouteNames {
-
-  /** Name prefix of unnamed parameters: {@code param1}, {@code param2}, ... */
+  /**
+   * Name prefix of unnamed parameters: {@code param1}, {@code param2}, ...
+   */
   static final String UNNAMED_PREFIX = "param";
-
-  /** Separator of the {@code _N} suffix given to colliding sanitized names. */
+  /**
+   * Separator of the {@code _N} suffix given to colliding sanitized names.
+   */
   static final String DEDUP_SEPARATOR = "_";
 
-  private RouteNames() {}
-
-  private static boolean isNameChar(int c) {
-    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+  private RouteNames() {
   }
 
-  /** Replaces each code point outside {@code [A-Za-z0-9_]} with {@code _}. */
+  private static boolean isNameChar(int c) {
+    return (c >= 'A' && c <= 'Z')
+        || (c >= 'a' && c <= 'z')
+        || (c >= '0' && c <= '9')
+        || c == '_';
+  }
+
+  /**
+   * Replaces each code point outside {@code [A-Za-z0-9_]} with {@code _}.
+   */
   static String sanitizeName(String name) {
     int len = name.length();
     int i = 0;
@@ -74,7 +84,9 @@ final class RouteNames {
     return names;
   }
 
-  /** Smallest {@code n >= from} such that {@code prefix + n} is not used. */
+  /**
+   * Smallest {@code n >= from} such that {@code prefix + n} is not used.
+   */
   private static int firstUnused(String prefix, int from, Set<String> used) {
     int n = from;
     while (used.contains(prefix + n)) {

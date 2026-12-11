@@ -6,24 +6,28 @@ package datadog.trace.api.appsec.route;
  * inside an absent group are not asked about.
  */
 public interface PresenceResolver {
+  /**
+   * Every optional part is unknown: the fallback removes all of them.
+   */
+  PresenceResolver UNKNOWN = new PresenceResolver() {
+    @Override
+    public RoutePresence presenceOf(RoutePart.Param param) {
+      return RoutePresence.UNKNOWN;
+    }
 
-  /** Every optional part is unknown: the fallback removes all of them. */
-  PresenceResolver UNKNOWN =
-      new PresenceResolver() {
-        @Override
-        public RoutePresence presenceOf(RoutePart.Param param) {
-          return RoutePresence.UNKNOWN;
-        }
+    @Override
+    public RoutePresence presenceOf(RoutePart.Group group) {
+      return RoutePresence.UNKNOWN;
+    }
+  };
 
-        @Override
-        public RoutePresence presenceOf(RoutePart.Group group) {
-          return RoutePresence.UNKNOWN;
-        }
-      };
-
-  /** Presence of an optional parameter or a catch-all. */
+  /**
+   * Presence of an optional parameter or a catch-all.
+   */
   RoutePresence presenceOf(RoutePart.Param param);
 
-  /** Presence of an optional group (optional static text, optional segment, etc.). */
+  /**
+   * Presence of an optional group (optional static text, optional segment, etc.).
+   */
   RoutePresence presenceOf(RoutePart.Group group);
 }

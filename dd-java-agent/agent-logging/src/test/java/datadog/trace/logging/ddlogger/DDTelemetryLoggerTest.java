@@ -5,7 +5,6 @@ import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
-
 import datadog.trace.api.telemetry.LogCollector;
 import datadog.trace.api.telemetry.LogCollector.RawLogMessage;
 import datadog.trace.logging.simplelogger.SLCompatFactory;
@@ -20,7 +19,6 @@ import org.slf4j.Logger;
 import org.slf4j.Marker;
 
 class DDTelemetryLoggerTest {
-
   @BeforeEach
   void setup() {
     LogCollector.get().drain();
@@ -48,11 +46,9 @@ class DDTelemetryLoggerTest {
     String format = "msg {}";
     Object arg = 42;
     Logger logger = createLogger(level);
-
     // when
     log(logger, level, format, arg);
     Collection<RawLogMessage> collection = LogCollector.get().drain();
-
     // then
     assertTrue(collection.isEmpty());
   }
@@ -64,11 +60,9 @@ class DDTelemetryLoggerTest {
     String format = "msg {} {} {}";
     Object arg = 42;
     Logger logger = createLogger(level);
-
     // when
     logVarargs(logger, level, format, arg, arg, arg);
     Collection<RawLogMessage> collection = LogCollector.get().drain();
-
     // then
     assertTrue(collection.isEmpty());
   }
@@ -80,11 +74,9 @@ class DDTelemetryLoggerTest {
     String format = "msg {}";
     Object arg = 42;
     Logger logger = createLogger(level);
-
     // when
     log(logger, level, SEND_TELEMETRY, format, arg);
     Collection<RawLogMessage> collection = LogCollector.get().drain();
-
     // then
     assertSingleMessage(format, collection);
   }
@@ -96,11 +88,9 @@ class DDTelemetryLoggerTest {
     String format = "msg";
     Exception throwable = new Exception();
     Logger logger = createLogger(level);
-
     // when
     log(logger, level, format, throwable);
     Collection<RawLogMessage> collection = LogCollector.get().drain();
-
     // then
     assertSingleMessage(format, collection);
   }
@@ -113,11 +103,9 @@ class DDTelemetryLoggerTest {
     Object arg = 42;
     Exception throwable = new Exception();
     Logger logger = createLogger(level);
-
     // when
     log(logger, level, format, arg, throwable);
     Collection<RawLogMessage> collection = LogCollector.get().drain();
-
     // then
     assertSingleMessage(format, collection);
   }
@@ -130,11 +118,9 @@ class DDTelemetryLoggerTest {
     Object arg = 42;
     Exception throwable = new Exception();
     Logger logger = createLogger(level);
-
     // when
     logVarargs(logger, level, format, arg, arg, throwable);
     Collection<RawLogMessage> collection = LogCollector.get().drain();
-
     // then
     assertSingleMessage(format, collection);
   }
@@ -146,22 +132,24 @@ class DDTelemetryLoggerTest {
     String format = "msg";
     Exception throwable = new Exception();
     Logger logger = createLogger(level);
-
     // when
     log(logger, level, EXCLUDE_TELEMETRY, format, throwable);
     Collection<RawLogMessage> collection = LogCollector.get().drain();
-
     // then
     assertTrue(collection.isEmpty());
   }
 
   private static void assertSingleMessage(
-      String expectedMessage, Collection<RawLogMessage> collection) {
+      String expectedMessage,
+      Collection<RawLogMessage> collection
+  ) {
     assertEquals(1, collection.size());
     assertEquals(expectedMessage, collection.iterator().next().message);
   }
 
-  /** Calls {@code logger.<level>(String, Object)}. */
+  /**
+   * Calls {@code logger.<level>(String, Object)}.
+   */
   private static void log(Logger logger, String level, String format, Object arg) {
     switch (level) {
       case "debug":
@@ -181,7 +169,9 @@ class DDTelemetryLoggerTest {
     }
   }
 
-  /** Calls {@code logger.<level>(String, Object, Object)}. */
+  /**
+   * Calls {@code logger.<level>(String, Object, Object)}.
+   */
   private static void log(Logger logger, String level, String format, Object arg1, Object arg2) {
     switch (level) {
       case "debug":
@@ -201,7 +191,9 @@ class DDTelemetryLoggerTest {
     }
   }
 
-  /** Calls {@code logger.<level>(String, Object...)}. */
+  /**
+   * Calls {@code logger.<level>(String, Object...)}.
+   */
   private static void logVarargs(Logger logger, String level, String format, Object... args) {
     switch (level) {
       case "debug":
@@ -221,7 +213,9 @@ class DDTelemetryLoggerTest {
     }
   }
 
-  /** Calls {@code logger.<level>(String, Throwable)}. */
+  /**
+   * Calls {@code logger.<level>(String, Throwable)}.
+   */
   private static void log(Logger logger, String level, String msg, Throwable throwable) {
     switch (level) {
       case "debug":
@@ -241,7 +235,9 @@ class DDTelemetryLoggerTest {
     }
   }
 
-  /** Calls {@code logger.<level>(Marker, String, Object)}. */
+  /**
+   * Calls {@code logger.<level>(Marker, String, Object)}.
+   */
   private static void log(Logger logger, String level, Marker marker, String format, Object arg) {
     switch (level) {
       case "debug":
@@ -261,9 +257,16 @@ class DDTelemetryLoggerTest {
     }
   }
 
-  /** Calls {@code logger.<level>(Marker, String, Throwable)}. */
+  /**
+   * Calls {@code logger.<level>(Marker, String, Throwable)}.
+   */
   private static void log(
-      Logger logger, String level, Marker marker, String msg, Throwable throwable) {
+      Logger logger,
+      String level,
+      Marker marker,
+      String msg,
+      Throwable throwable
+  ) {
     switch (level) {
       case "debug":
         logger.debug(marker, msg, throwable);

@@ -1,13 +1,11 @@
 package datadog.trace.civisibility.ci.env;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class CompositeCiEnvironmentTest {
-
   @Test
   void testUsesDelegate() {
     Map<String, String> environmentVariables =
@@ -17,7 +15,9 @@ class CompositeCiEnvironmentTest {
 
     assertEquals("MY_VALUE", environment.get("MY_ENV_VAR"));
     assertEquals(
-        map("MY_ENV_VAR", "MY_VALUE", "MY_OTHER_ENV_VAR", "MY_OTHER_VALUE"), environment.get());
+        map("MY_ENV_VAR", "MY_VALUE", "MY_OTHER_ENV_VAR", "MY_OTHER_VALUE"),
+        environment.get()
+    );
   }
 
   @Test

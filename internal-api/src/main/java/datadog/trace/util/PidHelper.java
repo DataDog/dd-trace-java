@@ -23,27 +23,31 @@ import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Get PID in reasonably cross-platform way. */
+/**
+ * Get PID in reasonably cross-platform way.
+ */
 @SuppressForbidden
 public final class PidHelper {
   private static final Logger log = LoggerFactory.getLogger(PidHelper.class);
-
   private static final String PID = findPid();
-
   private static final long PID_AS_LONG = parsePid();
 
   public static String getPid() {
     return PID;
   }
 
-  /** Returns 0 if the PID is not a number. */
+  /**
+   * Returns 0 if the PID is not a number.
+   */
   public static long getPidAsLong() {
     return PID_AS_LONG;
   }
 
   private static final MethodHandle PROCESS_PID = findProcessPid();
 
-  /** Returns the PID of a child process, or an empty string when the JVM cannot provide it. */
+  /**
+   * Returns the PID of a child process, or an empty string when the JVM cannot provide it.
+   */
   public static String getPid(Process process) {
     if (process != null && PROCESS_PID != null) {
       try {
@@ -58,8 +62,9 @@ public final class PidHelper {
   private static MethodHandle findProcessPid() {
     if (JavaVirtualMachine.isJavaVersionAtLeast(9)) {
       try {
-        return MethodHandles.publicLookup()
-            .findVirtual(Process.class, "pid", MethodType.methodType(long.class));
+        return MethodHandles
+          .publicLookup()
+          .findVirtual(Process.class, "pid", MethodType.methodType(long.class));
       } catch (Throwable e) {
         log.debug("Process.pid() not available", e);
       }
@@ -72,13 +77,12 @@ public final class PidHelper {
     String pid = "";
     if (JavaVirtualMachine.isJavaVersionAtLeast(9)) {
       try {
-        pid =
-            ((Supplier<String>)
-                    Class.forName("datadog.trace.util.JDK9PidSupplier")
-                        .getDeclaredConstructor()
-                        .newInstance())
-                .get()
-                .trim();
+        pid = ((Supplier<String>) Class
+          .forName("datadog.trace.util.JDK9PidSupplier")
+          .getDeclaredConstructor()
+          .newInstance())
+          .get()
+          .trim();
       } catch (Throwable e) {
         log.debug("JDK9PidSupplier not available", e);
       }
@@ -108,12 +112,13 @@ public final class PidHelper {
       if (OperatingSystem.isLinux()) {
         return "/tmp";
       } else if (OperatingSystem.isWindows()) {
-        return Stream.of("TMP", "TEMP", "USERPROFILE")
-            .map(ConfigHelper::env)
-            .filter(Objects::nonNull)
-            .filter(((Predicate<String>) String::isEmpty).negate())
-            .findFirst()
-            .orElse("C:\\Windows");
+        return Stream
+          .of("TMP", "TEMP", "USERPROFILE")
+          .map(ConfigHelper::env)
+          .filter(Objects::nonNull)
+          .filter(((Predicate<String>) String::isEmpty).negate())
+          .findFirst()
+          .orElse("C:\\Windows");
       } else if (OperatingSystem.isMacOs()) {
         return ConfigHelper.env("TMPDIR");
       } else {
@@ -121,11 +126,11 @@ public final class PidHelper {
       }
     } else {
       try {
-        https: // github.com/eclipse-openj9/openj9/blob/196082df056a990756a5571bfac29585fbbfbb42/jcl/src/java.base/share/classes/openj9/internal/tools/attach/target/IPC.java#L351
-        return (String)
-            Class.forName("openj9.internal.tools.attach.target.IPC")
-                .getDeclaredMethod("getTmpDir")
-                .invoke(null);
+        // github.com/eclipse-openj9/openj9/blob/196082df056a990756a5571bfac29585fbbfbb42/jcl/src/java.base/share/classes/openj9/internal/tools/attach/target/IPC.java#L351
+        https: return (String) Class
+          .forName("openj9.internal.tools.attach.target.IPC")
+          .getDeclaredMethod("getTmpDir")
+          .invoke(null);
       } catch (Throwable t) {
         // Fall back to constants based on J9 source code, may not have perfect coverage
         String tmpDir = SystemProperties.get("java.io.tmpdir");
@@ -156,31 +161,31 @@ public final class PidHelper {
   public static Set<String> getJavaPids() {
     try (Stream<Path> stream = Files.list(getJavaProcessesDir())) {
       return stream
-          .map(Path::getFileName)
-          .map(Path::toString)
-          .filter(name -> {
-            // On J9, additional metadata files are present alongside files named $PID.
-            // Additionally, the contents of the ps dir are files with process ID files for
-            // Hotspot,
-            // but they are directories for J9.
-            // This also makes sense as defensive programming.
-            if (name.isEmpty()) {
-              return false;
-            }
-            char c = name.charAt(0);
-            if (c < '0' || c > '9') {
-              // Short-circuit - let's not parse as long something that is definitely not a long
-              // number
-              return false;
-            }
-            long pid = -1;
-            try {
-              pid = Long.parseLong(name);
-            } catch (NumberFormatException ignored) {
-            }
-            return pid != -1;
-          })
-          .collect(Collectors.toSet());
+        .map(Path::getFileName)
+        .map(Path::toString)
+        .filter(name -> {
+          // On J9, additional metadata files are present alongside files named $PID.
+          // Additionally, the contents of the ps dir are files with process ID files for
+          // Hotspot,
+          // but they are directories for J9.
+          // This also makes sense as defensive programming.
+          if (name.isEmpty()) {
+            return false;
+          }
+          char c = name.charAt(0);
+          if (c < '0' || c > '9') {
+            // Short-circuit - let's not parse as long something that is definitely not a long
+            // number
+            return false;
+          }
+          long pid = -1;
+          try {
+            pid = Long.parseLong(name);
+          } catch (NumberFormatException ignored) {
+          }
+          return pid != -1;
+        })
+        .collect(Collectors.toSet());
     } catch (IOException e) {
       log.debug("Unable to obtain Java PIDs", e);
     }

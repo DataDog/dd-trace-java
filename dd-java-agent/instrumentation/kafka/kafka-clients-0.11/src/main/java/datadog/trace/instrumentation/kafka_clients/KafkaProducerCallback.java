@@ -5,7 +5,6 @@ import static datadog.trace.api.KnownTags.OFFSET;
 import static datadog.trace.api.KnownTags.PARTITION;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.PRODUCER_DECORATE;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.datastreams.DataStreamsTags;
@@ -20,15 +19,18 @@ public class KafkaProducerCallback implements Callback {
   private final Callback callback;
   private final Context parent;
   private final AgentSpan span;
-  @Nullable private final MetadataState metadataState;
-  @Nullable private String clusterId;
+  @Nullable
+  private final MetadataState metadataState;
+  @Nullable
+  private String clusterId;
 
   public KafkaProducerCallback(
       final Callback callback,
       final Context parent,
       final AgentSpan span,
       @Nullable final String clusterId,
-      @Nullable final MetadataState metadataState) {
+      @Nullable final MetadataState metadataState
+  ) {
     this.callback = callback;
     this.parent = parent;
     this.span = span;
@@ -71,13 +73,13 @@ public class KafkaProducerCallback implements Callback {
       return;
     }
 
-    DataStreamsTags tags =
-        DataStreamsTags.createWithPartition(
-            "kafka_produce",
-            metadata.topic(),
-            String.valueOf(metadata.partition()),
-            clusterId,
-            null);
+    DataStreamsTags tags = DataStreamsTags.createWithPartition(
+        "kafka_produce",
+        metadata.topic(),
+        String.valueOf(metadata.partition()),
+        clusterId,
+        null
+    );
     AgentTracer.get().getDataStreamsMonitoring().trackBacklog(tags, metadata.offset());
   }
 }

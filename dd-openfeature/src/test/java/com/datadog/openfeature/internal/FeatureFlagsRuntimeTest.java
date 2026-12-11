@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-
 import com.datadog.openfeature.internal.FeatureFlagsRuntime.RemoteConfigurationUnavailableException;
 import com.datadog.openfeature.internal.bridge.v1.AgentBridge;
 import com.datadog.openfeature.internal.bridge.v1.ConfigurationSource;
@@ -61,70 +60,63 @@ class FeatureFlagsRuntimeTest {
 
   @Test
   void disabledProductIsRejected() {
-    final IllegalStateException error =
-        assertThrows(
-            IllegalStateException.class,
-            () ->
-                FeatureFlagsRuntime.create(
-                    AgentBridge.NONE, TestSettings.of("feature.flags.enabled", "false")));
+    final IllegalStateException error = assertThrows(IllegalStateException.class, () -> FeatureFlagsRuntime.create(
+        AgentBridge.NONE,
+        TestSettings.of("feature.flags.enabled", "false")
+    ));
 
     assertEquals("Feature Flags is disabled", error.getMessage());
   }
 
   @Test
   void remoteConfigurationRequiresTheJavaAgent() {
-    final IllegalStateException error =
-        assertThrows(
-            IllegalStateException.class,
-            () ->
-                FeatureFlagsRuntime.create(
-                    AgentBridge.NONE,
-                    TestSettings.of("feature.flags.configuration.source", "remote_config")));
+    final IllegalStateException error = assertThrows(IllegalStateException.class, () -> FeatureFlagsRuntime.create(
+        AgentBridge.NONE,
+        TestSettings.of("feature.flags.configuration.source", "remote_config")
+    ));
 
     assertTrue(error.getMessage().contains("requires a compatible Datadog Java agent"));
   }
 
   @Test
   void managedEndpointRequiresAnApiKey() {
-    final FeatureFlagsRuntime.MissingApiKeyException error =
-        assertThrows(
-            FeatureFlagsRuntime.MissingApiKeyException.class,
-            () ->
-                FeatureFlagsRuntime.create(
-                    new TestAgentBridge(null, (route, json) -> {}), TestSettings.of()));
+    final FeatureFlagsRuntime.MissingApiKeyException error = assertThrows(FeatureFlagsRuntime.MissingApiKeyException.class, () -> FeatureFlagsRuntime.create(
+        new TestAgentBridge(null, (route, json) -> {}),
+        TestSettings.of()
+    ));
 
     assertEquals(
         "DD_API_KEY is required for the default Datadog Feature Flagging endpoint; set DD_API_KEY,"
-            + " set DD_FEATURE_FLAGS_CONFIGURATION_SOURCE_AGENTLESS_BASE_URL, or attach"
-            + " dd-java-agent and set DD_FEATURE_FLAGS_CONFIGURATION_SOURCE=remote_config to load"
-            + " flags through the Datadog Agent",
-        error.getMessage());
+        + " set DD_FEATURE_FLAGS_CONFIGURATION_SOURCE_AGENTLESS_BASE_URL, or attach"
+        + " dd-java-agent and set DD_FEATURE_FLAGS_CONFIGURATION_SOURCE=remote_config to load"
+        + " flags through the Datadog Agent",
+        error.getMessage()
+    );
   }
 
   @Test
   void blankCustomEndpointRequiresAnApiKey() {
-    assertThrows(
-        FeatureFlagsRuntime.MissingApiKeyException.class,
-        () ->
-            FeatureFlagsRuntime.create(
-                AgentBridge.NONE, TestSettings.of(AGENTLESS_BASE_URL, "  ")));
+    assertThrows(FeatureFlagsRuntime.MissingApiKeyException.class, () -> FeatureFlagsRuntime.create(
+        AgentBridge.NONE,
+        TestSettings.of(AGENTLESS_BASE_URL, "  ")
+    ));
   }
 
   @Test
   void managedEndpointRejectsABlankApiKey() {
-    assertThrows(
-        FeatureFlagsRuntime.MissingApiKeyException.class,
-        () -> FeatureFlagsRuntime.create(AgentBridge.NONE, TestSettings.of("api-key", "  ")));
+    assertThrows(FeatureFlagsRuntime.MissingApiKeyException.class, () -> FeatureFlagsRuntime.create(
+        AgentBridge.NONE,
+        TestSettings.of("api-key", "  ")
+    ));
   }
 
   @Test
   void managedEndpointChecksTheApiKeyBeforeBuildingTheSource() {
     // The CDN source rejects this site when it is built, so a check below that fails here.
-    assertThrows(
-        FeatureFlagsRuntime.MissingApiKeyException.class,
-        () ->
-            FeatureFlagsRuntime.create(
-                AgentBridge.NONE, TestSettings.of("site", "datadoghq.com@other.example")));
+    assertThrows(FeatureFlagsRuntime.MissingApiKeyException.class, () -> FeatureFlagsRuntime.create(
+        AgentBridge.NONE,
+        TestSettings.of("site", "datadoghq.com@other.example")
+    ));
   }
 
   @Test
@@ -137,37 +129,40 @@ class FeatureFlagsRuntimeTest {
 
   @Test
   void agentlessWithoutApiKeyOrProxyDisablesEventDelivery() {
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.create(
-            AgentBridge.NONE, TestSettings.of(AGENTLESS_BASE_URL, CUSTOM_ENDPOINT));
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.create(
+        AgentBridge.NONE,
+        TestSettings.of(AGENTLESS_BASE_URL, CUSTOM_ENDPOINT)
+    );
 
     assertNull(runtime.evaluations());
   }
 
   @Test
   void evaluationCountsKillSwitchDisablesTheEvaluationPipeline() {
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.create(
-            new TestAgentBridge(null, (route, json) -> {}),
-            TestSettings.of(
-                AGENTLESS_BASE_URL,
-                CUSTOM_ENDPOINT,
-                "flagging.evaluation.counts.enabled",
-                "false"));
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.create(
+        new TestAgentBridge(null, (route, json) -> {}),
+        TestSettings.of(
+            AGENTLESS_BASE_URL,
+            CUSTOM_ENDPOINT,
+            "flagging.evaluation.counts.enabled",
+            "false"
+        )
+    );
 
     assertNull(runtime.evaluations());
   }
 
   @Test
   void exposuresDatadogLoggingKillSwitchDisablesTheExposurePipelineButKeepsTheCache() {
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.create(
-            new TestAgentBridge(null, (route, json) -> {}),
-            TestSettings.of(
-                AGENTLESS_BASE_URL,
-                CUSTOM_ENDPOINT,
-                "feature.flags.exposures.datadog.logging.enabled",
-                "false"));
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.create(
+        new TestAgentBridge(null, (route, json) -> {}),
+        TestSettings.of(
+            AGENTLESS_BASE_URL,
+            CUSTOM_ENDPOINT,
+            "feature.flags.exposures.datadog.logging.enabled",
+            "false"
+        )
+    );
 
     assertFalse(runtime.isExposureDeliveryEnabled());
     assertNotNull(runtime.exposureCache());
@@ -176,9 +171,10 @@ class FeatureFlagsRuntimeTest {
 
   @Test
   void agentlessWithoutApiKeyOrProxyKeepsTheExposureCache() {
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.create(
-            AgentBridge.NONE, TestSettings.of(AGENTLESS_BASE_URL, CUSTOM_ENDPOINT));
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.create(
+        AgentBridge.NONE,
+        TestSettings.of(AGENTLESS_BASE_URL, CUSTOM_ENDPOINT)
+    );
 
     assertFalse(runtime.isExposureDeliveryEnabled());
     assertNotNull(runtime.exposureCache());
@@ -186,10 +182,10 @@ class FeatureFlagsRuntimeTest {
 
   @Test
   void eventProxyEnablesBothPipelines() {
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.create(
-            new TestAgentBridge(null, (route, json) -> {}),
-            TestSettings.of(AGENTLESS_BASE_URL, CUSTOM_ENDPOINT));
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.create(
+        new TestAgentBridge(null, (route, json) -> {}),
+        TestSettings.of(AGENTLESS_BASE_URL, CUSTOM_ENDPOINT)
+    );
 
     assertNotNull(runtime.evaluations());
     assertTrue(runtime.isExposureDeliveryEnabled());
@@ -198,18 +194,18 @@ class FeatureFlagsRuntimeTest {
   @Test
   void remoteConfigurationDeliversParsedConfigurationsAndReplaysToLateListeners() {
     final TestConfigurationSource source = new TestConfigurationSource();
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.create(
-            new TestAgentBridge(source, null),
-            TestSettings.of("feature.flags.configuration.source", "remote_config"));
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.create(
+        new TestAgentBridge(source, null),
+        TestSettings.of("feature.flags.configuration.source", "remote_config")
+    );
     final List<ServerConfiguration> early = new CopyOnWriteArrayList<>();
     runtime.addConfigurationListener(early::add);
     runtime.start();
     try {
       source.listener.accept(EMPTY_UFC);
-      assertThrows(
-          IllegalArgumentException.class,
-          () -> source.listener.accept("{not json".getBytes(StandardCharsets.UTF_8)));
+      assertThrows(IllegalArgumentException.class, () -> source.listener.accept("{not json"
+        .getBytes(StandardCharsets.UTF_8)
+      ));
       final List<ServerConfiguration> late = new CopyOnWriteArrayList<>();
       runtime.addConfigurationListener(late::add);
 
@@ -237,10 +233,10 @@ class FeatureFlagsRuntimeTest {
     CapturingServiceProvider.enable("com.datadog.openfeature", Level.DEBUG);
     CapturingServiceProvider.failOn("Feature Flags runtime stopped");
     final TestConfigurationSource source = new TestConfigurationSource();
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.create(
-            new TestAgentBridge(source, null),
-            TestSettings.of("feature.flags.configuration.source", "remote_config"));
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.create(
+        new TestAgentBridge(source, null),
+        TestSettings.of("feature.flags.configuration.source", "remote_config")
+    );
     runtime.start();
 
     assertThrows(IllegalStateException.class, runtime::stop);
@@ -253,10 +249,10 @@ class FeatureFlagsRuntimeTest {
     CapturingServiceProvider.enable("com.datadog.openfeature", Level.DEBUG);
     CapturingServiceProvider.failOn("Feature Flags configuration");
     final TestConfigurationSource source = new TestConfigurationSource();
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.create(
-            new TestAgentBridge(source, null),
-            TestSettings.of("feature.flags.configuration.source", "remote_config"));
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.create(
+        new TestAgentBridge(source, null),
+        TestSettings.of("feature.flags.configuration.source", "remote_config")
+    );
     final List<ServerConfiguration> received = new CopyOnWriteArrayList<>();
     runtime.addConfigurationListener(received::add);
     runtime.start();
@@ -280,10 +276,10 @@ class FeatureFlagsRuntimeTest {
   void reportsAppliedAndRemovedConfigurations() {
     CapturingServiceProvider.enable("com.datadog.openfeature", Level.DEBUG);
     final TestConfigurationSource source = new TestConfigurationSource();
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.create(
-            new TestAgentBridge(source, null),
-            TestSettings.of("feature.flags.configuration.source", "remote_config"));
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.create(
+        new TestAgentBridge(source, null),
+        TestSettings.of("feature.flags.configuration.source", "remote_config")
+    );
     runtime.start();
     try {
       source.listener.accept(EMPTY_UFC);
@@ -293,11 +289,18 @@ class FeatureFlagsRuntimeTest {
     }
 
     final List<String> messages =
-        CapturingServiceProvider.events().stream().map(e -> e.message).collect(Collectors.toList());
+        CapturingServiceProvider
+      .events()
+      .stream()
+      .map(e -> e.message)
+      .collect(Collectors.toList());
     assertTrue(
         messages.contains(
-            "Feature Flags configuration applied: flags=0, invalidFlags=0, configurationEnv=Test, createdAt=null"),
-        messages.toString());
+            "Feature Flags configuration applied: flags=0, invalidFlags=0, "
+            + "configurationEnv=Test, createdAt=null"
+        ),
+        messages.toString()
+    );
     assertTrue(messages.contains("Feature Flags configuration removed"), messages.toString());
     assertTrue(messages.contains("Feature Flags runtime stopped"), messages.toString());
   }
@@ -305,10 +308,10 @@ class FeatureFlagsRuntimeTest {
   @Test
   void concurrentRemovalIsDeliveredAfterTheInitialReplay() throws Exception {
     final TestConfigurationSource source = new TestConfigurationSource();
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.create(
-            new TestAgentBridge(source, null),
-            TestSettings.of("feature.flags.configuration.source", "remote_config"));
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.create(
+        new TestAgentBridge(source, null),
+        TestSettings.of("feature.flags.configuration.source", "remote_config")
+    );
     runtime.start();
     source.listener.accept(EMPTY_UFC);
     final List<ServerConfiguration> received = new CopyOnWriteArrayList<>();
@@ -318,25 +321,23 @@ class FeatureFlagsRuntimeTest {
     final ExecutorService executor = Executors.newFixedThreadPool(2);
     try {
       final Future<?> registration =
-          executor.submit(() ->
-              runtime.addConfigurationListener(configuration -> {
-                if (configuration != null) {
-                  replayStarted.countDown();
-                  try {
-                    assertTrue(finishReplay.await(5, SECONDS));
-                  } catch (final InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new AssertionError(e);
-                  }
-                }
-                received.add(configuration);
-              }));
+          executor.submit(() -> runtime.addConfigurationListener(configuration -> {
+        if (configuration != null) {
+          replayStarted.countDown();
+          try {
+            assertTrue(finishReplay.await(5, SECONDS));
+          } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+          }
+        }
+        received.add(configuration);
+      }));
       assertTrue(replayStarted.await(5, SECONDS));
-      final Future<?> removal =
-          executor.submit(() -> {
-            removalStarted.countDown();
-            source.listener.accept(null);
-          });
+      final Future<?> removal = executor.submit(() -> {
+        removalStarted.countDown();
+        source.listener.accept(null);
+      });
       assertTrue(removalStarted.await(5, SECONDS));
       assertThrows(TimeoutException.class, () -> removal.get(100, MILLISECONDS));
 
@@ -357,10 +358,10 @@ class FeatureFlagsRuntimeTest {
   @Test
   void removedListenersAreNotNotified() {
     final TestConfigurationSource source = new TestConfigurationSource();
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.create(
-            new TestAgentBridge(source, null),
-            TestSettings.of("feature.flags.configuration.source", "remote_config"));
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.create(
+        new TestAgentBridge(source, null),
+        TestSettings.of("feature.flags.configuration.source", "remote_config")
+    );
     @SuppressWarnings("unchecked")
     final Consumer<ServerConfiguration> listener = mock(Consumer.class);
     runtime.addConfigurationListener(listener);
@@ -378,10 +379,10 @@ class FeatureFlagsRuntimeTest {
   @Test
   void failingListenerDoesNotStarveOtherListeners() {
     final TestConfigurationSource source = new TestConfigurationSource();
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.create(
-            new TestAgentBridge(source, null),
-            TestSettings.of("feature.flags.configuration.source", "remote_config"));
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.create(
+        new TestAgentBridge(source, null),
+        TestSettings.of("feature.flags.configuration.source", "remote_config")
+    );
     final List<ServerConfiguration> received = new CopyOnWriteArrayList<>();
     runtime.addConfigurationListener(configuration -> {
       throw new IllegalStateException("listener failure");
@@ -401,9 +402,10 @@ class FeatureFlagsRuntimeTest {
   void sharedRuntimeIsReferenceCounted() {
     final TestConfigurationSource source = new TestConfigurationSource();
     final AgentBridge bridge = new TestAgentBridge(source, null);
-    final FeatureFlagsRuntime first =
-        FeatureFlagsRuntime.acquire(
-            bridge, TestSettings.of("feature.flags.configuration.source", "remote_config"));
+    final FeatureFlagsRuntime first = FeatureFlagsRuntime.acquire(
+        bridge,
+        TestSettings.of("feature.flags.configuration.source", "remote_config")
+    );
     final FeatureFlagsRuntime second = FeatureFlagsRuntime.acquire(bridge, TestSettings.of());
     try {
       assertSame(first, second);
@@ -421,19 +423,19 @@ class FeatureFlagsRuntimeTest {
   void lastReleaseFlushesPendingExposures() {
     final TestConfigurationSource source = new TestConfigurationSource();
     final List<Map<String, Object>> requests = new CopyOnWriteArrayList<>();
-    final AgentBridge bridge =
-        new TestAgentBridge(
-            source,
-            (route, json) -> {
-              assertEquals("exposures", route);
-              requests.add(JsonReading.readObject(json));
-            });
-    final FeatureFlagsRuntime first =
-        FeatureFlagsRuntime.acquire(
-            bridge,
-            TestSettings.of(
-                "feature.flags.configuration.source", "remote_config",
-                "flagging.evaluation.counts.enabled", "false"));
+    final AgentBridge bridge = new TestAgentBridge(source, (route, json) -> {
+      assertEquals("exposures", route);
+      requests.add(JsonReading.readObject(json));
+    });
+    final FeatureFlagsRuntime first = FeatureFlagsRuntime.acquire(
+        bridge,
+        TestSettings.of(
+            "feature.flags.configuration.source",
+            "remote_config",
+            "flagging.evaluation.counts.enabled",
+            "false"
+        )
+    );
     try {
       final FeatureFlagsRuntime second = FeatureFlagsRuntime.acquire(bridge, TestSettings.of());
       try {
@@ -449,7 +451,9 @@ class FeatureFlagsRuntimeTest {
               new com.datadog.openfeature.internal.exposure.Flag("f"),
               new com.datadog.openfeature.internal.exposure.Variant("v"),
               new com.datadog.openfeature.internal.exposure.Subject("s", emptyMap()),
-              null));
+              null
+          )
+      );
     } finally {
       FeatureFlagsRuntime.release();
     }
@@ -463,15 +467,19 @@ class FeatureFlagsRuntimeTest {
   void agentShutdownFlushesPendingExposuresOnce() {
     final TestConfigurationSource source = new TestConfigurationSource();
     final List<Map<String, Object>> requests = new CopyOnWriteArrayList<>();
-    final TestAgentBridge bridge =
-        new TestAgentBridge(source, (route, json) -> requests.add(JsonReading.readObject(json)))
-            .withAgentShutdown();
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.acquire(
-            bridge,
-            TestSettings.of(
-                "feature.flags.configuration.source", "remote_config",
-                "flagging.evaluation.counts.enabled", "false"));
+    final TestAgentBridge bridge = new TestAgentBridge(source, (route, json) -> requests.add(JsonReading.readObject(
+        json
+    )))
+      .withAgentShutdown();
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.acquire(
+        bridge,
+        TestSettings.of(
+            "feature.flags.configuration.source",
+            "remote_config",
+            "flagging.evaluation.counts.enabled",
+            "false"
+        )
+    );
     try {
       assertNotNull(bridge.shutdownFlush, "the runtime registers its flush with the agent");
       runtime.recordExposure(exposure());
@@ -492,7 +500,9 @@ class FeatureFlagsRuntimeTest {
     final TestAgentBridge bridge =
         new TestAgentBridge(new TestConfigurationSource(), null).withAgentShutdown();
     FeatureFlagsRuntime.acquire(
-        bridge, TestSettings.of("feature.flags.configuration.source", "remote_config"));
+        bridge,
+        TestSettings.of("feature.flags.configuration.source", "remote_config")
+    );
 
     FeatureFlagsRuntime.release();
 
@@ -506,17 +516,17 @@ class FeatureFlagsRuntimeTest {
     final CountDownLatch releasePosts = new CountDownLatch(1);
     final EventTransport stalledTransport =
         (route, json) -> {
-          ("exposures".equals(route) ? exposuresPosted : evaluationsPosted).countDown();
-          try {
-            releasePosts.await(10, SECONDS);
-          } catch (final InterruptedException e) {
-            Thread.currentThread().interrupt();
-          }
-        };
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.create(
-            new TestAgentBridge(new TestConfigurationSource(), stalledTransport),
-            TestSettings.of("feature.flags.configuration.source", "remote_config"));
+      ("exposures".equals(route) ? exposuresPosted : evaluationsPosted).countDown();
+      try {
+        releasePosts.await(10, SECONDS);
+      } catch (final InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    };
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.create(
+        new TestAgentBridge(new TestConfigurationSource(), stalledTransport),
+        TestSettings.of("feature.flags.configuration.source", "remote_config")
+    );
     runtime.start();
     try {
       runtime.recordExposure(exposure());
@@ -537,13 +547,13 @@ class FeatureFlagsRuntimeTest {
   @Test
   void failingAgentShutdownSubscriptionFallsBackToTheJvmShutdownHook() {
     final TestConfigurationSource source = new TestConfigurationSource();
-    final TestAgentBridge bridge =
-        new TestAgentBridge(source, null)
-            .withFailingAgentShutdown(new IllegalStateException("Shutdown in progress"));
+    final TestAgentBridge bridge = new TestAgentBridge(source, null)
+      .withFailingAgentShutdown(new IllegalStateException("Shutdown in progress"));
 
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.acquire(
-            bridge, TestSettings.of("feature.flags.configuration.source", "remote_config"));
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.acquire(
+        bridge,
+        TestSettings.of("feature.flags.configuration.source", "remote_config")
+    );
     assertNotNull(runtime);
     FeatureFlagsRuntime.release();
 
@@ -554,20 +564,18 @@ class FeatureFlagsRuntimeTest {
   void failedStartDoesNotCacheTheSharedRuntime() {
     final ConfigurationSource failing =
         listener -> {
-          throw new IllegalStateException("subscription failed");
-        };
-    assertThrows(
-        IllegalStateException.class,
-        () ->
-            FeatureFlagsRuntime.acquire(
-                new TestAgentBridge(failing, null),
-                TestSettings.of("feature.flags.configuration.source", "remote_config")));
+      throw new IllegalStateException("subscription failed");
+    };
+    assertThrows(IllegalStateException.class, () -> FeatureFlagsRuntime.acquire(
+        new TestAgentBridge(failing, null),
+        TestSettings.of("feature.flags.configuration.source", "remote_config")
+    ));
 
     final TestConfigurationSource source = new TestConfigurationSource();
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.acquire(
-            new TestAgentBridge(source, null),
-            TestSettings.of("feature.flags.configuration.source", "remote_config"));
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.acquire(
+        new TestAgentBridge(source, null),
+        TestSettings.of("feature.flags.configuration.source", "remote_config")
+    );
     try {
       assertNotNull(runtime);
       assertNotNull(source.listener, "a later acquisition starts a new runtime");
@@ -578,9 +586,10 @@ class FeatureFlagsRuntimeTest {
 
   @Test
   void recordsExposuresOnlyWhenDeliveryIsEnabled() {
-    final FeatureFlagsRuntime runtime =
-        FeatureFlagsRuntime.create(
-            AgentBridge.NONE, TestSettings.of(AGENTLESS_BASE_URL, CUSTOM_ENDPOINT));
+    final FeatureFlagsRuntime runtime = FeatureFlagsRuntime.create(
+        AgentBridge.NONE,
+        TestSettings.of(AGENTLESS_BASE_URL, CUSTOM_ENDPOINT)
+    );
     // Must not throw without an exposure pipeline.
     runtime.recordExposure(
         new com.datadog.openfeature.internal.exposure.ExposureEvent(
@@ -589,7 +598,9 @@ class FeatureFlagsRuntimeTest {
             new com.datadog.openfeature.internal.exposure.Flag("f"),
             new com.datadog.openfeature.internal.exposure.Variant("v"),
             new com.datadog.openfeature.internal.exposure.Subject("s", emptyMap()),
-            null));
+            null
+        )
+    );
   }
 
   @Test
@@ -643,7 +654,7 @@ class FeatureFlagsRuntimeTest {
 
       final String notSent =
           "ERROR flagSelection was not sent (too_many_values: each list accepts at most 31"
-              + " values). Loading the full flag configuration.";
+          + " values). Loading the full flag configuration.";
       assertEquals(asList(notSent, notSent), scope.messages());
       assertEquals(singletonList("flag_selection.dropped|1|too_many_values"), scope.metrics.counts);
       assertNull(scope.cdn.requests().get(0).uri.getRawQuery());
@@ -661,7 +672,7 @@ class FeatureFlagsRuntimeTest {
 
       final String notSent =
           "ERROR flagSelection was not sent (too_many_values: the request URL is at most 8192"
-              + " bytes). Loading the full flag configuration.";
+          + " bytes). Loading the full flag configuration.";
       assertEquals(asList(notSent, notSent), scope.messages());
       assertEquals(singletonList("flag_selection.dropped|1|too_many_values"), scope.metrics.counts);
       assertEquals("pad=" + new String(padding), scope.cdn.requests().get(0).uri.getRawQuery());
@@ -690,7 +701,10 @@ class FeatureFlagsRuntimeTest {
       FeatureFlagsRuntime.release();
       FeatureFlagsRuntime.release();
       assertEquals(
-          singletonList(REMOTE_CONFIG_WARNING), flagSelectionMessages(), "an invalid selection");
+          singletonList(REMOTE_CONFIG_WARNING),
+          flagSelectionMessages(),
+          "an invalid selection"
+      );
       FeatureFlagsRuntime.acquire(bridge, remoteConfig, AREA_CHECKOUT);
       FeatureFlagsRuntime.release();
 
@@ -729,13 +743,11 @@ class FeatureFlagsRuntimeTest {
     FlagSelectionTestSupport.resetReported();
     CapturingServiceProvider.enable("com.datadog.openfeature", Level.WARN);
     try {
-      assertThrows(
-          RemoteConfigurationUnavailableException.class,
-          () ->
-              FeatureFlagsRuntime.create(
-                  AgentBridge.NONE,
-                  TestSettings.of("feature.flags.configuration.source", "remote_config"),
-                  AREA_CHECKOUT));
+      assertThrows(RemoteConfigurationUnavailableException.class, () -> FeatureFlagsRuntime.create(
+          AgentBridge.NONE,
+          TestSettings.of("feature.flags.configuration.source", "remote_config"),
+          AREA_CHECKOUT
+      ));
 
       assertEquals(singletonList(REMOTE_CONFIG_WARNING), flagSelectionMessages());
     } finally {
@@ -765,9 +777,11 @@ class FeatureFlagsRuntimeTest {
       assertEquals(
           asList(
               "ERROR flagSelection was not sent (too_many_values: each list accepts at most 31"
-                  + " values). Loading the full flag configuration.",
-              SECOND_SELECTION_WARNING),
-          scope.messages());
+              + " values). Loading the full flag configuration.",
+              SECOND_SELECTION_WARNING
+          ),
+          scope.messages()
+      );
       assertEquals(singletonList("flag_selection.dropped|1|too_many_values"), scope.metrics.counts);
     }
   }
@@ -782,11 +796,15 @@ class FeatureFlagsRuntimeTest {
       assertEquals(
           singletonList(
               "ERROR flagSelection was not sent (malformed_selection: flagSelection must be an"
-                  + " object with optional tags and keyPatterns string lists). Loading the full flag"
-                  + " configuration."),
-          scope.messages());
+              + " object with optional tags and keyPatterns string lists). Loading the full flag"
+              + " configuration."
+          ),
+          scope.messages()
+      );
       assertEquals(
-          singletonList("flag_selection.dropped|1|malformed_selection"), scope.metrics.counts);
+          singletonList("flag_selection.dropped|1|malformed_selection"),
+          scope.metrics.counts
+      );
     }
   }
 
@@ -799,8 +817,10 @@ class FeatureFlagsRuntimeTest {
       assertEquals(
           singletonList(
               "ERROR flagSelection was not sent (too_many_values: each list accepts at most 31"
-                  + " values). Loading the full flag configuration."),
-          scope.messages());
+              + " values). Loading the full flag configuration."
+          ),
+          scope.messages()
+      );
     }
   }
 
@@ -809,10 +829,10 @@ class FeatureFlagsRuntimeTest {
   private static final String AREA_CHECKOUT_QUERY = "selected_flag_tags=area%3Acheckout";
   private static final String SECOND_SELECTION_WARNING =
       "WARN flagSelection differs from the flag selection already in use in this process. Using"
-          + " the first selection.";
+      + " the first selection.";
   private static final String REMOTE_CONFIG_WARNING =
       "WARN flagSelection is not supported when flags are delivered through Remote Config. Loading"
-          + " the full flag configuration.";
+      + " the full flag configuration.";
 
   private static List<String> values(final int count) {
     final List<String> values = new ArrayList<>();
@@ -823,13 +843,17 @@ class FeatureFlagsRuntimeTest {
   }
 
   private static List<String> flagSelectionMessages() {
-    return CapturingServiceProvider.events().stream()
-        .filter(e -> e.message.startsWith("flagSelection"))
-        .map(e -> e.level + " " + e.message)
-        .collect(Collectors.toList());
+    return CapturingServiceProvider
+      .events()
+      .stream()
+      .filter(e -> e.message.startsWith("flagSelection"))
+      .map(e -> e.level + " " + e.message)
+      .collect(Collectors.toList());
   }
 
-  /** Acquires agentless runtimes polling a local CDN, and releases them all when closed. */
+  /**
+   * Acquires agentless runtimes polling a local CDN, and releases them all when closed.
+   */
   private static final class FlagSelectionScope implements AutoCloseable {
     final LocalHttpServer cdn = new LocalHttpServer();
     final RecordingHealthMetrics metrics = new RecordingHealthMetrics();
@@ -843,10 +867,10 @@ class FeatureFlagsRuntimeTest {
 
     FlagSelectionScope(final String path) throws IOException {
       this.cdn.otherwise(200, CDN_CONFIG);
-      this.settings =
-          TestSettings.of(
-              "feature.flags.configuration.source.agentless.base.url",
-              this.cdn.uri(path).toString());
+      this.settings = TestSettings.of(
+          "feature.flags.configuration.source.agentless.base.url",
+          this.cdn.uri(path).toString()
+      );
       FlagSelectionTestSupport.resetReported();
       CapturingServiceProvider.enable("com.datadog.openfeature", Level.WARN);
     }
@@ -883,7 +907,7 @@ class FeatureFlagsRuntimeTest {
 
   private static final String CDN_CONFIG =
       "{\"data\":{\"type\":\"universal-flag-configuration\",\"attributes\":"
-          + "{\"environment\":{\"name\":\"Test\"},\"flags\":{}}}}";
+      + "{\"environment\":{\"name\":\"Test\"},\"flags\":{}}}}";
 
   private static com.datadog.openfeature.internal.exposure.ExposureEvent exposure() {
     return new com.datadog.openfeature.internal.exposure.ExposureEvent(
@@ -892,7 +916,8 @@ class FeatureFlagsRuntimeTest {
         new com.datadog.openfeature.internal.exposure.Flag("f"),
         new com.datadog.openfeature.internal.exposure.Variant("v"),
         new com.datadog.openfeature.internal.exposure.Subject("s", emptyMap()),
-        null);
+        null
+    );
   }
 
   private static final class TestConfigurationSource implements ConfigurationSource {
@@ -915,8 +940,7 @@ class FeatureFlagsRuntimeTest {
     volatile Runnable shutdownFlush;
     volatile boolean shutdownUnregistered;
 
-    TestAgentBridge(
-        final ConfigurationSource remoteConfiguration, final EventTransport eventProxy) {
+    TestAgentBridge(final ConfigurationSource remoteConfiguration, final EventTransport eventProxy) {
       this.remoteConfiguration = remoteConfiguration;
       this.eventProxy = eventProxy;
     }

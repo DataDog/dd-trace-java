@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import javax.annotation.Nonnull;
 import org.junit.jupiter.api.Test;
 
@@ -20,32 +19,28 @@ class ContextProvidersForkedTest {
     assertNotEquals(root(), context);
 
     Object carrier = new Object();
-
     // should delegate to the default binder
     context.attachTo(carrier);
     assertSame(context, Context.from(carrier));
     assertSame(context, Context.detachFrom(carrier));
     assertSame(root(), Context.from(carrier));
-
     // now register a NOOP context binder
-    ContextBinder.register(
-        new ContextBinder() {
-          @Override
-          public Context from(@Nonnull Object carrier) {
-            return root();
-          }
+    ContextBinder.register(new ContextBinder() {
+      @Override
+      public Context from(@Nonnull Object carrier) {
+        return root();
+      }
 
-          @Override
-          public void attachTo(@Nonnull Object carrier, @Nonnull Context context) {
-            // no-op
-          }
+      @Override
+      public void attachTo(@Nonnull Object carrier, @Nonnull Context context) {
+        // no-op
+      }
 
-          @Override
-          public Context detachFrom(@Nonnull Object carrier) {
-            return root();
-          }
-        });
-
+      @Override
+      public Context detachFrom(@Nonnull Object carrier) {
+        return root();
+      }
+    });
     // NOOP binder, context will always be root
     context.attachTo(carrier);
     assertSame(root(), Context.from(carrier));
@@ -59,7 +54,6 @@ class ContextProvidersForkedTest {
 
     Context context = root().with(STRING_KEY, "value");
     assertNotEquals(root(), context);
-
     // should delegate flag changes and suppression to the default manager
     ContextManager manager = ContextProviders.manager();
     assertTrue(manager.isCaptureEnabled());
@@ -69,7 +63,6 @@ class ContextProvidersForkedTest {
     assertSame(root().capture(), context.capture());
     manager.setCaptureEnabled(true);
     assertTrue(manager.isCaptureEnabled());
-
     // should delegate to the default manager
     try (ContextScope scope = context.attach()) {
       assertSame(context, scope.context());
@@ -84,50 +77,47 @@ class ContextProvidersForkedTest {
     assertSame(context, Context.current());
     assertSame(context, swapped.swap());
     assertSame(root(), Context.current());
-
     // now register a NOOP context manager
-    ContextManager.register(
-        new ContextManager() {
-          @Override
-          public Context current() {
-            return root();
-          }
+    ContextManager.register(new ContextManager() {
+      @Override
+      public Context current() {
+        return root();
+      }
 
-          @Override
-          public ContextScope attach(@Nonnull Context context) {
-            return new NoopContextScope(root());
-          }
+      @Override
+      public ContextScope attach(@Nonnull Context context) {
+        return new NoopContextScope(root());
+      }
 
-          @Override
-          public ContextHandle checkpoint(@Nonnull Context context) {
-            return context;
-          }
+      @Override
+      public ContextHandle checkpoint(@Nonnull Context context) {
+        return context;
+      }
 
-          @Override
-          public ContextHandle swap(@Nonnull ContextHandle context) {
-            return root();
-          }
+      @Override
+      public ContextHandle swap(@Nonnull ContextHandle context) {
+        return root();
+      }
 
-          @Override
-          public ContextContinuation capture(@Nonnull Context context) {
-            return new NoopContextContinuation(root());
-          }
+      @Override
+      public ContextContinuation capture(@Nonnull Context context) {
+        return new NoopContextContinuation(root());
+      }
 
-          @Override
-          public boolean isCaptureEnabled() {
-            return true;
-          }
+      @Override
+      public boolean isCaptureEnabled() {
+        return true;
+      }
 
-          @Override
-          public void setCaptureEnabled(boolean enabled) {}
+      @Override
+      public void setCaptureEnabled(boolean enabled) {}
 
-          @Override
-          public void addListener(@Nonnull ContextListener listener) {}
-        });
+      @Override
+      public void addListener(@Nonnull ContextListener listener) {}
+    });
 
     ContextTestBase.TrackingListener listener = trackingListener();
     ContextManager.register(listener);
-
     // NOOP manager, context will always be root
     try (ContextScope scope = context.attach()) {
       assertSame(root(), scope.context());
@@ -136,10 +126,10 @@ class ContextProvidersForkedTest {
       assertSame(root(), cont.context());
       cont.release();
     }
-
     // NOOP manager, context will always be root
     assertTrue(manager.isCaptureEnabled());
-    manager.setCaptureEnabled(false); // custom manager ignores the capture flag
+    // custom manager ignores the capture flag
+    manager.setCaptureEnabled(false);
     assertTrue(manager.isCaptureEnabled());
     assertSame(context, context.checkpoint());
 
@@ -148,7 +138,6 @@ class ContextProvidersForkedTest {
     assertSame(root(), Context.current());
     assertSame(root(), swapped.swap());
     assertSame(root(), Context.current());
-
     // NOOP manager, no events emitted
     listener.assertNoEvents();
   }

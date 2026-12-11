@@ -6,7 +6,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.http.HttpResourceDecorator.HTTP_RESOURCE_DECORATOR;
 import static datadog.trace.instrumentation.vertx_4_0.server.VertxDecorator.DECORATE;
 import static datadog.trace.instrumentation.vertx_4_0.server.VertxDecorator.INSTRUMENTATION_NAME;
-
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.context.ContextScope;
 import datadog.trace.api.appsec.route.NormalizedRouteHelper;
@@ -23,19 +22,20 @@ import org.slf4j.LoggerFactory;
 
 public class RouteHandlerWrapper implements Handler<RoutingContext> {
   private static final Logger log = LoggerFactory.getLogger(RouteHandlerWrapper.class);
-
   static final String PARENT_SPAN_CONTEXT_KEY = AgentSpan.class.getName() + ".parent";
   static final String HANDLER_SPAN_CONTEXT_KEY = AgentSpan.class.getName() + ".handler";
   static final String ROUTE_CONTEXT_KEY = "dd." + Tags.HTTP_ROUTE;
-
   private final Handler<RoutingContext> actual;
   private final boolean spanStarter;
-
-  /** Declared path of each route. */
+  /**
+   * Declared path of each route.
+   */
   private final ContextStore<Route, String> declaredPaths;
 
   public RouteHandlerWrapper(
-      final Handler<RoutingContext> handler, final ContextStore<Route, String> declaredPaths) {
+      final Handler<RoutingContext> handler,
+      final ContextStore<Route, String> declaredPaths
+  ) {
     actual = handler;
     this.declaredPaths = declaredPaths;
     // When mounting a sub router, the handler is a method reference to the routers handleContext
@@ -120,8 +120,8 @@ public class RouteHandlerWrapper implements Handler<RoutingContext> {
     if (mountPoint != null && path != null) {
       final String noBackslashhMountPoint =
           mountPoint.endsWith("/")
-              ? mountPoint.substring(0, mountPoint.lastIndexOf("/"))
-              : mountPoint;
+          ? mountPoint.substring(0, mountPoint.lastIndexOf("/"))
+          : mountPoint;
       path = noBackslashhMountPoint + path;
     }
     if (method != null && path != null && shouldUpdateRoute(routingContext, parentSpan, path)) {
@@ -143,14 +143,18 @@ public class RouteHandlerWrapper implements Handler<RoutingContext> {
           VertxNormalizedRoute.vertx4Grammar(),
           mountPoint,
           routingContext.normalizedPath(),
-          VertxNormalizedRoute.usesPathParams(mountPoint) ? routingContext.pathParams() : null);
+          VertxNormalizedRoute.usesPathParams(mountPoint) ? routingContext.pathParams() : null
+      );
     } catch (Throwable t) {
       log.debug("Failed to collect the Vert.x normalized route", t);
     }
   }
 
   static boolean shouldUpdateRoute(
-      final RoutingContext routingContext, final AgentSpan span, final String path) {
+      final RoutingContext routingContext,
+      final AgentSpan span,
+      final String path
+  ) {
     if (span == null) {
       return false;
     }

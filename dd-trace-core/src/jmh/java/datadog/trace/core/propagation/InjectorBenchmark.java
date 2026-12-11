@@ -2,7 +2,6 @@ package datadog.trace.core.propagation;
 
 import static java.util.concurrent.TimeUnit.MICROSECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
-
 import datadog.context.propagation.CarrierSetter;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDSpanId;
@@ -46,7 +45,9 @@ public class InjectorBenchmark {
 
   static String dup(String input) {
     return new String(
-        input.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+        input.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8),
+        StandardCharsets.UTF_8
+    );
   }
 
   Map<String, String> headers;
@@ -76,18 +77,20 @@ public class InjectorBenchmark {
         String feature = propagationAndFeatures[i];
         switch (feature) {
           case "x-dth":
-            propagationTags =
-                PropagationTags.factory()
-                    .fromHeaderValue(
-                        PropagationTags.HeaderType.DATADOG,
-                        "_dd.p.anytag=value,_dd.p.dm=934086a686-4");
+            propagationTags = PropagationTags
+              .factory()
+              .fromHeaderValue(
+                  PropagationTags.HeaderType.DATADOG,
+                  "_dd.p.anytag=value,_dd.p.dm=934086a686-4"
+              );
             break;
           case "x-dth-mod":
-            propagationTags =
-                PropagationTags.factory()
-                    .fromHeaderValue(
-                        PropagationTags.HeaderType.DATADOG,
-                        "_dd.p.anytag=value,_dd.p.dm=934086a686-4");
+            propagationTags = PropagationTags
+              .factory()
+              .fromHeaderValue(
+                  PropagationTags.HeaderType.DATADOG,
+                  "_dd.p.anytag=value,_dd.p.dm=934086a686-4"
+              );
             modifyPropagationTags = true;
             break;
           default:
@@ -97,39 +100,41 @@ public class InjectorBenchmark {
     }
 
     System.setProperty("dd.propagation.style.extract", propagations.toString());
-    injector =
-        HttpCodec.createInjector(
-            Config.get(), Config.get().getTracePropagationStylesToInject(), Collections.emptyMap());
+    injector = HttpCodec.createInjector(
+        Config.get(),
+        Config.get().getTracePropagationStylesToInject(),
+        Collections.emptyMap()
+    );
 
     traceId = DDTraceId.from("12345");
     spanId = DDSpanId.from("23456");
 
-    tracer =
-        CoreTracer.builder()
-            .writer(new BlackholeWriter(blackhole, new TraceCounters(), 0))
-            .strictTraceWrites(false)
-            .build();
+    tracer = CoreTracer
+      .builder()
+      .writer(new BlackholeWriter(blackhole, new TraceCounters(), 0))
+      .strictTraceWrites(false)
+      .build();
 
-    spanContext =
-        new DDSpanContext(
-            traceId,
-            spanId,
-            DDSpanId.ZERO,
-            "",
-            "service",
-            "operation",
-            "resource",
-            0,
-            "origin",
-            Collections.<String, String>emptyMap(),
-            false,
-            "type",
-            tracer.createTraceCollector(traceId),
-            null,
-            null,
-            null,
-            false,
-            propagationTags);
+    spanContext = new DDSpanContext(
+        traceId,
+        spanId,
+        DDSpanId.ZERO,
+        "",
+        "service",
+        "operation",
+        "resource",
+        0,
+        "origin",
+        Collections.<String, String>emptyMap(),
+        false,
+        "type",
+        tracer.createTraceCollector(traceId),
+        null,
+        null,
+        null,
+        false,
+        propagationTags
+    );
   }
 
   int mechanism = 0;
@@ -148,8 +153,8 @@ public class InjectorBenchmark {
       new MapContextVisitor<>();
 
   private static final class MapContextVisitor<T extends Map<String, String>>
-      implements AgentPropagation.ContextVisitor<T> {
-
+      implements AgentPropagation.ContextVisitor<T>
+  {
     @Override
     public void forEachKey(T carrier, AgentPropagation.KeyClassifier classifier) {
       for (Map.Entry<String, ?> entry : carrier.entrySet()) {
@@ -165,7 +170,8 @@ public class InjectorBenchmark {
 
   @ParametersAreNonnullByDefault
   private static final class MapContextSetter<T extends Map<String, String>>
-      implements CarrierSetter<T> {
+      implements CarrierSetter<T>
+  {
     @Override
     public void set(T carrier, String key, String value) {
       carrier.put(key, value);

@@ -2,7 +2,6 @@ package datadog.trace.agent.tooling;
 
 import static datadog.metrics.impl.statsd.DDAgentStatsDClientManager.statsDClientManager;
 import static java.util.concurrent.TimeUnit.SECONDS;
-
 import datadog.metrics.agent.AgentMeter;
 import datadog.metrics.api.Monitoring;
 import datadog.metrics.api.statsd.StatsDClient;
@@ -17,22 +16,23 @@ import java.util.List;
 import java.util.Map;
 
 public class MeterInstaller {
-  @VisibleForTesting static final String LANG_STATSD_TAG = "lang";
-  @VisibleForTesting static final String LANG_VERSION_STATSD_TAG = "lang_version";
-  @VisibleForTesting static final String LANG_INTERPRETER_STATSD_TAG = "lang_interpreter";
-
+  @VisibleForTesting
+  static final String LANG_STATSD_TAG = "lang";
+  @VisibleForTesting
+  static final String LANG_VERSION_STATSD_TAG = "lang_version";
+  @VisibleForTesting
+  static final String LANG_INTERPRETER_STATSD_TAG = "lang_interpreter";
   @VisibleForTesting
   static final String LANG_INTERPRETER_VENDOR_STATSD_TAG = "lang_interpreter_vendor";
-
-  @VisibleForTesting static final String TRACER_VERSION_STATSD_TAG = "tracer_version";
+  @VisibleForTesting
+  static final String TRACER_VERSION_STATSD_TAG = "tracer_version";
 
   public static void installMeter() {
     Config config = Config.get();
     StatsDClient statsDClient = createStatsDClient(config);
-    Monitoring monitoring =
-        config.isHealthMetricsEnabled()
-            ? new MonitoringImpl(statsDClient, 10, SECONDS)
-            : MonitoringImpl.DISABLED;
+    Monitoring monitoring = config.isHealthMetricsEnabled()
+        ? new MonitoringImpl(statsDClient, 10, SECONDS)
+        : MonitoringImpl.DISABLED;
     AgentMeter.registerIfAbsent(statsDClient, monitoring, DDSketchHistograms.FACTORY);
   }
 
@@ -41,13 +41,14 @@ public class MeterInstaller {
       return StatsDClient.NO_OP;
     }
     return statsDClientManager()
-        .statsDClient(
-            healthMetricsStatsdHost(config),
-            healthMetricsStatsdPort(config),
-            config.getDogStatsDNamedPipe(),
-            // use replace to stop string being changed to 'ddtrot.dd.tracer' in dd-trace-ot
-            "datadog:tracer".replace(':', '.'),
-            generateConstantTags(config));
+      .statsDClient(
+          healthMetricsStatsdHost(config),
+          healthMetricsStatsdPort(config),
+          config.getDogStatsDNamedPipe(),
+          // use replace to stop string being changed to 'ddtrot.dd.tracer' in dd-trace-ot
+          "datadog:tracer".replace(':', '.'),
+          generateConstantTags(config)
+      );
   }
 
   @VisibleForTesting
@@ -58,7 +59,9 @@ public class MeterInstaller {
     }
     host = config.getJmxFetchStatsdHost();
     // Only a socket endpoint conflicts with a health metrics port override.
-    return config.getHealthMetricsStatsdPort() != null && host != null && host.startsWith("unix://")
+    return config.getHealthMetricsStatsdPort() != null
+        && host != null
+        && host.startsWith("unix://")
         ? config.getStatsdHostWithoutDogStatsDUrl()
         : host;
   }

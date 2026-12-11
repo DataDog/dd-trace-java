@@ -1,12 +1,13 @@
 package datadog.trace.instrumentation.vertx_grpcio_client;
 
 import static datadog.trace.instrumentation.grpc.client.GrpcClientDecorator.DECORATE;
-
 import io.grpc.ClientCall;
 import io.grpc.MethodDescriptor;
 import io.grpc.Status;
 
-/** Bridges call creation to start and provides fallback span completion when the call fails. */
+/**
+ * Bridges call creation to start and provides fallback span completion when the call fails.
+ */
 public final class VertxGrpcClientState {
   private final MethodDescriptor<?, ?> method;
   private volatile VertxGrpcClientListener<?> listener;

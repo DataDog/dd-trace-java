@@ -4,7 +4,6 @@ import static datadog.trace.api.appsec.route.RoutePart.catchAll;
 import static datadog.trace.api.appsec.route.RoutePart.literal;
 import static datadog.trace.api.appsec.route.RoutePart.optionalParam;
 import static datadog.trace.api.appsec.route.RoutePart.param;
-
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.internal.VisibleForTesting;
@@ -36,18 +35,17 @@ import org.slf4j.LoggerFactory;
  * RouteTemplate#NOT_EXPRESSIBLE}. Empty segments are ignored; a trailing {@code /} is kept.
  */
 public final class PlayRouteParser {
-
   private static final Logger log = LoggerFactory.getLogger(PlayRouteParser.class);
-
-  /** Routes are declared in the routes file, so their cardinality is low; 256 bounds odd apps. */
+  /**
+   * Routes are declared in the routes file, so their cardinality is low; 256 bounds odd apps.
+   */
   private static final int CACHE_CAPACITY = 256;
-
   private static final DDCache<String, RouteTemplate> CACHE =
       DDCaches.newFixedSizeCache(CACHE_CAPACITY);
-
   private static final Function<String, RouteTemplate> SAFE_PARSE = safely(PlayRouteParser::parse);
 
-  private PlayRouteParser() {}
+  private PlayRouteParser() {
+  }
 
   /**
    * Same as {@link #parse(String)} but backed by a bounded cache keyed by the route path, for the
@@ -59,7 +57,10 @@ public final class PlayRouteParser {
 
   @VisibleForTesting
   static RouteTemplate cached(
-      DDCache<String, RouteTemplate> cache, String path, Function<String, RouteTemplate> producer) {
+      DDCache<String, RouteTemplate> cache,
+      String path,
+      Function<String, RouteTemplate> producer
+  ) {
     // null cannot be a cache key, and empty is not worth an entry
     if (path == null || path.isEmpty()) {
       return RouteTemplate.NOT_EXPRESSIBLE;
@@ -177,14 +178,22 @@ public final class PlayRouteParser {
     return i;
   }
 
-  /** How a dynamic part's regex renders. */
+  /**
+   * How a dynamic part's regex renders.
+   */
   @VisibleForTesting
   enum RegexKind {
-    /** Provably matches within one segment and never the empty string. */
+    /**
+     * Provably matches within one segment and never the empty string.
+     */
     PARAM,
-    /** Provably matches within one segment, possibly the empty string. */
+    /**
+     * Provably matches within one segment, possibly the empty string.
+     */
     OPTIONAL_PARAM,
-    /** Not provably single-segment: a catch-all at the tail, not expressible elsewhere. */
+    /**
+     * Not provably single-segment: a catch-all at the tail, not expressible elsewhere.
+     */
     MULTI_SEGMENT
   }
 
@@ -354,7 +363,9 @@ public final class PlayRouteParser {
     return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
   }
 
-  /** True when {@code path[from, to)} is empty or one greedy quantifier. */
+  /**
+   * True when {@code path[from, to)} is empty or one greedy quantifier.
+   */
   private static boolean isQuantifier(String path, int from, int to) {
     if (from == to) {
       return true;

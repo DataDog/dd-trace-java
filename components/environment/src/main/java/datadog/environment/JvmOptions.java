@@ -4,7 +4,6 @@ import static datadog.environment.OperatingSystem.isLinux;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
-
 import datadog.trace.api.internal.VisibleForTesting;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
 import java.io.BufferedReader;
@@ -18,7 +17,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.StringTokenizer;
 
-/** Fetches and captures the JVM options. */
+/**
+ * Fetches and captures the JVM options.
+ */
 class JvmOptions {
   static final String JAVA_TOOL_OPTIONS = "JAVA_TOOL_OPTIONS";
   static final String JDK_JAVA_OPTIONS = "JDK_JAVA_OPTIONS";
@@ -47,7 +48,6 @@ class JvmOptions {
     if (PROCFS_CMDLINE != null) {
       return findVmOptionsFromProcFs(PROCFS_CMDLINE);
     }
-
     // Try Oracle-based
     // IBM Semeru Runtime 1.8.0_345-b01 will throw UnsatisfiedLinkError here.
     try {
@@ -57,8 +57,9 @@ class JvmOptions {
 
       Object vmManagement;
       try {
-        vmManagement =
-            managementFactoryHelperClass.getDeclaredMethod("getVMManagement").invoke(null);
+        vmManagement = managementFactoryHelperClass
+          .getDeclaredMethod("getVMManagement")
+          .invoke(null);
       } catch (final Throwable e) {
         // Older vm before getVMManagement() existed
         final Field field = managementFactoryHelperClass.getDeclaredField("jvm");
@@ -71,7 +72,6 @@ class JvmOptions {
     } catch (final Throwable ignored) {
       // Ignored exception
     }
-
     // Try IBM-based.
     try {
       final Class<?> VMClass = Class.forName("com.ibm.oti.vm.VM");
@@ -80,7 +80,6 @@ class JvmOptions {
     } catch (final Throwable ignored) {
       // Ignored exception
     }
-
     // Fallback to default
     try {
       return ManagementFactory.getRuntimeMXBean().getInputArguments();

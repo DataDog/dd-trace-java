@@ -2,7 +2,6 @@ package normalizedroute;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.TestInstance.Lifecycle.PER_CLASS;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.utils.OkHttpUtils;
 import datadog.trace.bootstrap.ActiveSubsystems;
@@ -31,9 +30,7 @@ import org.junit.jupiter.api.TestInstance;
  */
 @TestInstance(PER_CLASS)
 abstract class AbstractJerseyNormalizedRouteTest extends AbstractInstrumentationTest {
-
   static final String PREFIX = "/ctx/api";
-
   private final OkHttpClient client = OkHttpUtils.client();
   private Server server;
   private int port;
@@ -49,7 +46,9 @@ abstract class AbstractJerseyNormalizedRouteTest extends AbstractInstrumentation
     context.setContextPath("/ctx");
     ServletHolder holder = new ServletHolder(new ServletContainer());
     holder.setInitParameter(
-        ServerProperties.PROVIDER_CLASSNAMES, NormalizedRouteResource.class.getName());
+        ServerProperties.PROVIDER_CLASSNAMES,
+        NormalizedRouteResource.class.getName()
+    );
     context.addServlet(holder, "/api/*");
     server.setHandler(context);
     server.start();
@@ -74,7 +73,9 @@ abstract class AbstractJerseyNormalizedRouteTest extends AbstractInstrumentation
     ActiveSubsystems.APPSEC_ACTIVE = appSecActiveBefore;
   }
 
-  /** Sends {@code GET PREFIX + path}, expects a 200 and returns the tags of the server span. */
+  /**
+   * Sends {@code GET PREFIX + path}, expects a 200 and returns the tags of the server span.
+   */
   Map<String, Object> serverSpanTags(String path) throws Exception {
     Request request =
         new Request.Builder().url("http://localhost:" + port + PREFIX + path).get().build();

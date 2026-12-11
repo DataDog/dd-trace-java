@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -25,8 +24,9 @@ import org.tabletest.junit.TableTest;
  * names resolve to the same ID, while output names remain namespace-specific.
  */
 class KnownTagsTest {
-
-  /** (name, id) pairs across the groups — keyOf returns the id verbatim. */
+  /**
+   * (name, id) pairs across the groups — keyOf returns the id verbatim.
+   */
   static Stream<Arguments> knownTags() {
     return Stream.of(
         Arguments.of(DDTags.PARENT_ID, KnownTags.DD_PARENT_ID),
@@ -42,7 +42,9 @@ class KnownTagsTest {
         Arguments.of(DDTags.PEER_SERVICE_REMAPPED_FROM, KnownTags.DD_PEER_SERVICE_REMAPPED_FROM),
         Arguments.of(Tags.HTTP_METHOD, KnownTags.HTTP_METHOD),
         Arguments.of(
-            KnownTags.HTTP_REQUEST_METHOD_ORIGINAL_NAME, KnownTags.HTTP_REQUEST_METHOD_ORIGINAL),
+            KnownTags.HTTP_REQUEST_METHOD_ORIGINAL_NAME,
+            KnownTags.HTTP_REQUEST_METHOD_ORIGINAL
+        ),
         Arguments.of(Tags.HTTP_ROUTE, KnownTags.HTTP_ROUTE),
         Arguments.of(Tags.HTTP_URL, KnownTags.HTTP_URL),
         Arguments.of(Tags.HTTP_HOSTNAME, KnownTags.HTTP_HOSTNAME),
@@ -62,7 +64,8 @@ class KnownTagsTest {
         Arguments.of(Tags.DB_INSTANCE, KnownTags.DB_INSTANCE),
         Arguments.of(Tags.DB_USER, KnownTags.DB_USER),
         Arguments.of(Tags.DB_OPERATION, KnownTags.DB_OPERATION),
-        Arguments.of(Tags.DB_POOL_NAME, KnownTags.DB_POOL_NAME));
+        Arguments.of(Tags.DB_POOL_NAME, KnownTags.DB_POOL_NAME)
+    );
   }
 
   /**
@@ -79,7 +82,8 @@ class KnownTagsTest {
         Arguments.of("db.system", KnownTags.DB_TYPE, "db.type"),
         Arguments.of("db.operation.name", KnownTags.DB_OPERATION, "db.operation"),
         Arguments.of("db.query.text", KnownTags.DB_STATEMENT, "db.statement"),
-        Arguments.of("service.name", KnownTags.SERVICE, "service"));
+        Arguments.of("service.name", KnownTags.SERVICE, "service")
+    );
   }
 
   /**
@@ -93,10 +97,13 @@ class KnownTagsTest {
         Arguments.of(KnownTags.LANGUAGE),
         Arguments.of(KnownTags.RUNTIME_ID),
         Arguments.of(KnownTags.DD_TRACER_HOST),
-        Arguments.of(KnownTags.DD_DJM_ENABLED));
+        Arguments.of(KnownTags.DD_DJM_ENABLED)
+    );
   }
 
-  /** Span-level tags — their id leaves the LEVEL_TRACE bit clear. */
+  /**
+   * Span-level tags — their id leaves the LEVEL_TRACE bit clear.
+   */
   static Stream<Arguments> spanLevelTags() {
     return Stream.of(
         Arguments.of(KnownTags.HTTP_METHOD),
@@ -104,7 +111,8 @@ class KnownTagsTest {
         Arguments.of(KnownTags.DB_TYPE),
         Arguments.of(KnownTags.COMPONENT),
         Arguments.of(KnownTags.SPAN_KIND),
-        Arguments.of(KnownTags.PEER_SERVICE));
+        Arguments.of(KnownTags.PEER_SERVICE)
+    );
   }
 
   @ParameterizedTest
@@ -149,7 +157,8 @@ class KnownTagsTest {
     assertEquals(
         KnownTagCodec.nameOf(KnownTags.HTTP_ROUTE),
         KnownTagCodec.openTelemetryTagOf(KnownTags.HTTP_ROUTE),
-        "pass-through falls back to the Datadog name");
+        "pass-through falls back to the Datadog name"
+    );
   }
 
   @Test
@@ -160,14 +169,17 @@ class KnownTagsTest {
 
   @Test
   void tagsWithoutOtelNameReturnNull() {
-    assertNull(KnownTagCodec.openTelemetryNameOf(KnownTags.HTTP_ROUTE)); // no OTel name declared
-    assertNull(KnownTagCodec.openTelemetryNameOf(0L)); // unknown id
+    // no OTel name declared
+    assertNull(KnownTagCodec.openTelemetryNameOf(KnownTags.HTTP_ROUTE));
+    // unknown id
+    assertNull(KnownTagCodec.openTelemetryNameOf(0L));
   }
 
   @Test
   void unknownNamesResolveToZero() {
     assertEquals(0L, KnownTagCodec.keyOf("definitely.not.a.known.tag"));
-    assertEquals(0L, KnownTagCodec.keyOf("http.statuscode")); // close-but-not-listed
+    // close-but-not-listed
+    assertEquals(0L, KnownTagCodec.keyOf("http.statuscode"));
     assertEquals(0L, KnownTagCodec.keyOf(""));
   }
 
@@ -190,7 +202,10 @@ class KnownTagsTest {
     assertEquals(
         expectedName,
         KnownTagCodec.openTelemetryTagOf(
-            KnownTags.NETWORK_CLIENT_IP, KnownTagCodec.directionOfKind(kind)));
+            KnownTags.NETWORK_CLIENT_IP,
+            KnownTagCodec.directionOfKind(kind)
+        )
+    );
   }
 
   /**
@@ -206,13 +221,16 @@ class KnownTagsTest {
     assertEquals(Tags.PEER_PORT, KnownTagCodec.openTelemetryTagOf(KnownTags.PEER_PORT));
     assertEquals(
         "client.port",
-        KnownTagCodec.openTelemetryTagOf(KnownTags.PEER_PORT, KnownTagCodec.DIRECTION_INBOUND));
+        KnownTagCodec.openTelemetryTagOf(KnownTags.PEER_PORT, KnownTagCodec.DIRECTION_INBOUND)
+    );
     assertEquals(
         "server.port",
-        KnownTagCodec.openTelemetryTagOf(KnownTags.PEER_PORT, KnownTagCodec.DIRECTION_OUTBOUND));
+        KnownTagCodec.openTelemetryTagOf(KnownTags.PEER_PORT, KnownTagCodec.DIRECTION_OUTBOUND)
+    );
     assertEquals(
         Tags.PEER_PORT,
-        KnownTagCodec.openTelemetryTagOf(KnownTags.PEER_PORT, KnownTagCodec.DIRECTION_NONE));
+        KnownTagCodec.openTelemetryTagOf(KnownTags.PEER_PORT, KnownTagCodec.DIRECTION_NONE)
+    );
   }
 
   @TableTest({
@@ -249,13 +267,16 @@ class KnownTagsTest {
     assertEquals(name, KnownTagCodec.nameOf(id), "nameOf(" + name + ")");
   }
 
-  /** Tags reachable only through a mixin whose {@code applies:} target is not modeled. */
+  /**
+   * Tags reachable only through a mixin whose {@code applies:} target is not modeled.
+   */
   static Stream<Arguments> declarationOnlyMixinTags() {
     return Stream.of(
         Arguments.of(KnownTags.TEST_NAME_NAME, KnownTags.TEST_NAME),
         Arguments.of(KnownTags.TEST_SUITE_NAME, KnownTags.TEST_SUITE),
         Arguments.of(KnownTags.TEST_STATUS_NAME, KnownTags.TEST_STATUS),
-        Arguments.of(KnownTags.TEST_FRAMEWORK_NAME, KnownTags.TEST_FRAMEWORK));
+        Arguments.of(KnownTags.TEST_FRAMEWORK_NAME, KnownTags.TEST_FRAMEWORK)
+    );
   }
 
   @Test
@@ -362,10 +383,13 @@ class KnownTagsTest {
     TagMap.Entry peerPort = TagMap.Entry.newAnyEntry(KnownTags.PEER_PORT, 443);
     assertEquals(
         KnownTagCodec.openTelemetryTagOf(KnownTags.PEER_PORT, KnownTagCodec.DIRECTION_OUTBOUND),
-        peerPort.openTelemetryTag(KnownTagCodec.DIRECTION_OUTBOUND));
+        peerPort.openTelemetryTag(KnownTagCodec.DIRECTION_OUTBOUND)
+    );
   }
 
-  /** OpenTelemetry names whose tag depends on the span's direction, resolved by that direction. */
+  /**
+   * OpenTelemetry names whose tag depends on the span's direction, resolved by that direction.
+   */
   @TableTest({
     "scenario                    | name                 | direction | expected         ",
     "server.address inbound      | server.address       | 0         | http.hostname    ",
@@ -406,9 +430,13 @@ class KnownTagsTest {
     assertEquals("server.port", KnownTagCodec.nameOf(KnownTags.SERVER_PORT));
     assertEquals(0L, KnownTagCodec.keyOf("server.address"));
     assertEquals(
-        "server.port", KnownTagCodec.openTelemetryTagOf(KnownTags.PEER_PORT, DIRECTION_OUTBOUND));
+        "server.port",
+        KnownTagCodec.openTelemetryTagOf(KnownTags.PEER_PORT, DIRECTION_OUTBOUND)
+    );
     assertEquals(
-        "server.port", KnownTagCodec.openTelemetryTagOf(KnownTags.SERVER_PORT, DIRECTION_INBOUND));
+        "server.port",
+        KnownTagCodec.openTelemetryTagOf(KnownTags.SERVER_PORT, DIRECTION_INBOUND)
+    );
   }
 
   @Test
@@ -421,15 +449,16 @@ class KnownTagsTest {
     assertEquals(KnownTags.HTTP_URL, KnownTags.Outbound.URL_FULL);
   }
 
-  /** Every per-direction alias names, in its direction, a tag emitted under that alias. */
+  /**
+   * Every per-direction alias names, in its direction, a tag emitted under that alias.
+   */
   @TableTest({
     "scenario | holder   | direction",
     "inbound  | Inbound  | 0        ",
     "outbound | Outbound | 1        ",
     "internal | Internal | 2        "
   })
-  void perDirectionAliasesAgreeWithTheDirectionalName(String holder, int direction)
-      throws Exception {
+  void perDirectionAliasesAgreeWithTheDirectionalName(String holder, int direction) throws Exception {
     Field[] fields = Class.forName(KnownTags.class.getName() + "$" + holder).getFields();
     assertTrue(fields.length > 0, holder);
     for (Field field : fields) {

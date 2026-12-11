@@ -3,7 +3,6 @@ package dd.trace.instrumentation.springwebflux.normalizedroute;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.TestInstance.Lifecycle.PER_CLASS;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.utils.OkHttpUtils;
 import datadog.trace.bootstrap.ActiveSubsystems;
@@ -30,10 +29,10 @@ import org.springframework.context.ConfigurableApplicationContext;
  */
 @TestInstance(PER_CLASS)
 abstract class AbstractNormalizedRouteTest extends AbstractInstrumentationTest {
-
-  /** {@code spring.webflux.base-path}: part of the request path, not of {@code http.route}. */
+  /**
+   * {@code spring.webflux.base-path}: part of the request path, not of {@code http.route}.
+   */
   static final String BASE_PATH = "/base";
-
   private final OkHttpClient client = OkHttpUtils.client();
   private ConfigurableApplicationContext context;
   private boolean appSecActiveBefore;
@@ -67,7 +66,9 @@ abstract class AbstractNormalizedRouteTest extends AbstractInstrumentationTest {
     ActiveSubsystems.APPSEC_ACTIVE = appSecActiveBefore;
   }
 
-  /** Sends {@code GET BASE_PATH + path}, expects a 200 and returns the tags of the server span. */
+  /**
+   * Sends {@code GET BASE_PATH + path}, expects a 200 and returns the tags of the server span.
+   */
   Map<String, Object> serverSpanTags(String path) throws Exception {
     int port = context.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
     Request request =

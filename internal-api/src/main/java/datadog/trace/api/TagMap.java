@@ -1,7 +1,6 @@
 package datadog.trace.api;
 
 import static datadog.contract.Confined.Extent.FRAME;
-
 import datadog.contract.Confined;
 import datadog.contract.Restricted;
 import datadog.trace.api.function.TriConsumer;
@@ -51,19 +50,25 @@ import javax.annotation.Nullable;
  * </ul>
  */
 public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryReader>, TagStore {
-  /** Immutable empty TagMap - similar to {@link Collections#emptyMap()} */
+  /**
+   * Immutable empty TagMap - similar to {@link Collections#emptyMap()}
+   */
   // Built from the JVM's chosen store's createEmpty(); IdStoreFactory explains why that is safe
   // during TagMap's <clinit>, whichever class initializes first.
   public static final TagMap EMPTY = new TagMap(IdStoreFactory.Default.INSTANCE.createEmpty());
 
-  /** Creates a new mutable TagMap that contains the contents of <code>map</code> */
+  /**
+   * Creates a new mutable TagMap that contains the contents of <code>map</code>
+   */
   public static final TagMap fromMap(@Nonnull Map<String, ?> map) {
     TagMap tagMap = TagMap.create(map.size());
     tagMap.putAll(map);
     return tagMap;
   }
 
-  /** Creates a new immutable TagMap that contains the contents of <code>map</code> */
+  /**
+   * Creates a new immutable TagMap that contains the contents of <code>map</code>
+   */
   public static final TagMap fromMapImmutable(@Nonnull Map<String, ?> map) {
     if (map.isEmpty()) {
       return TagMap.EMPTY;
@@ -98,12 +103,16 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     return new TagMap(readThroughParent(parent));
   }
 
-  /** Creates a new TagMap.Ledger */
+  /**
+   * Creates a new TagMap.Ledger
+   */
   public static final Ledger ledger() {
     return new Ledger();
   }
 
-  /** Creates a new TagMap.Ledger which handles <code>size</code> modifications before expansion */
+  /**
+   * Creates a new TagMap.Ledger which handles <code>size</code> modifications before expansion
+   */
   public static final Ledger ledger(int size) {
     return new Ledger(size);
   }
@@ -158,13 +167,11 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
   @Confined(FRAME)
   public interface EntryReader {
     public static final byte OBJECT = 1;
-
     /*
      * Non-numeric primitive types
      */
     public static final byte BOOLEAN = 2;
     static final byte CHAR_RESERVED = 3;
-
     /*
      * Numeric constants - deliberately arranged to allow for checking by using type >= BYTE
      */
@@ -177,7 +184,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
     String tag();
 
-    /** Returns the known ID for {@link #tag()}, or {@code 0L} for an unknown tag. */
+    /**
+     * Returns the known ID for {@link #tag()}, or {@code 0L} for an unknown tag.
+     */
     long tagId();
 
     /**
@@ -235,7 +244,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
   }
 
   public static final class Entry extends EntryChange
-      implements Map.Entry<String, Object>, EntryReader {
+      implements Map.Entry<String, Object>,
+      EntryReader
+  {
     /*
      * Special value used for Objects that haven't been type checked yet.
      * These objects might be primitive box objects.
@@ -263,7 +274,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       return isEmptyValue(value) ? null : TagMap.anyEntryFor(tag, value);
     }
 
-    /** If value is non-null, returns a new TagMap.Entry If value is null or empty, returns null */
+    /**
+     * If value is non-null, returns a new TagMap.Entry If value is null or empty, returns null
+     */
     @Nullable
     public static final Entry create(@Nonnull String tag, CharSequence value) {
       // NOTE: From the static typing, we know that value is not a primitive box
@@ -295,14 +308,17 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
      * null or empty value yields no entry), without the name lookup. An id that names no known tag
      * is rejected.
      */
-
-    /** Entry for a known tag id, or null when {@code value} is null or an empty CharSequence. */
+    /**
+     * Entry for a known tag id, or null when {@code value} is null or an empty CharSequence.
+     */
     @Nullable
     public static final Entry create(long tagId, Object value) {
       return isEmptyValue(value) ? null : TagMap.Entry.newAnyEntry(tagId, value);
     }
 
-    /** Entry for a known tag id, or null when {@code value} is null or empty. */
+    /**
+     * Entry for a known tag id, or null when {@code value} is null or empty.
+     */
     @Nullable
     public static final Entry create(long tagId, CharSequence value) {
       return isEmptyValue(value) ? null : TagMap.Entry.newObjectEntry(tagId, value);
@@ -335,7 +351,6 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     static Entry newAnyEntry(String tag, Object value) {
       // DQH - To keep entry creation (e.g. map changes) as fast as possible,
       // the entry construction is kept as simple as possible.
-
       // Prior versions of this code did type detection on value to
       // recognize box types but that proved expensive.  So now,
       // the type is recorded as an ANY which is an indicator to do
@@ -424,7 +439,6 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
      * tagId() is a field read. See tagHashOf.
      */
     final long tagHash;
-
     // To optimize construction of Entry around boxed primitives and Object entries,
     // no type checks are done during construction.
     // Any Object entries are initially marked as type ANY, prim set to 0, and the Object put into
@@ -432,27 +446,24 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     // If an ANY entry is later type checked or requested as a primitive, then the ANY will be
     // resolved
     // to the correct type.
-
     // From the outside perspective, this object remains functionally immutable.
     // However, internally, it is important to remember that this type must be thread safe.
     // That includes multiple threads racing to resolve an ANY entry at the same time.
-
     // Type and prim cannot use the same trick as hash because during ANY resolution the order of
     // writes is important
     volatile byte rawType;
     volatile long rawPrim;
     volatile Object rawObj;
-
     volatile String strCache = null;
-
     /**
      * True for a known tag's tombstone: the marker the hash id store puts in its own buckets to
      * hide an inherited entry it has removed. Never visible outside the store; see {@link
      * #tombstoneOf}.
      */
     final boolean tombstone;
-
-    /** The shared tombstone per known tag, by serial, created on first use. */
+    /**
+     * The shared tombstone per known tag, by serial, created on first use.
+     */
     private static final Entry[] TOMBSTONES = new Entry[KnownTagCodec.serialLimit()];
 
     /**
@@ -501,7 +512,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       this.rawObj = obj;
     }
 
-    /** {@code tagId} is a known id, or 0 for the custom tag {@code customTag}. */
+    /**
+     * {@code tagId} is a known id, or 0 for the custom tag {@code customTag}.
+     */
     Entry(long tagId, String customTag, byte type, long prim, Object obj) {
       super(tagId != 0 ? KnownTagCodec.nameOf(tagId) : customTag);
       this.tagHash = tagId != 0 ? tagId : customHash(customTag);
@@ -520,13 +533,17 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       return name;
     }
 
-    /** The tag hash a name maps to: its id when known, else its {@link #customHash}. */
+    /**
+     * The tag hash a name maps to: its id when known, else its {@link #customHash}.
+     */
     static long tagHashOf(String tag) {
       long tagId = KnownTagCodec.keyOf(tag);
       return tagId != 0 ? tagId : customHash(tag);
     }
 
-    /** A custom tag's hash: the name hash in the low 32 bits, never colliding with a tag id. */
+    /**
+     * A custom tag's hash: the name hash in the low 32 bits, never colliding with a tag id.
+     */
     static long customHash(String tag) {
       return _hash(tag) & 0xFFFFFFFFL;
     }
@@ -550,7 +567,8 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     static int bucketHash(long tagHash) {
       int slot = (int) (tagHash >>> 32) & 0xFFFF;
       if ((tagHash >>> 32) != 0 && slot != KnownTagCodec.NO_SLOT) {
-        int level = (int) (tagHash & KnownTagCodec.LEVEL_TRACE) << 1; // trace-level: flip bit 3
+        // trace-level: flip bit 3
+        int level = (int) (tagHash & KnownTagCodec.LEVEL_TRACE) << 1;
         return ((int) (tagHash >>> 48) << 16) | (slot ^ level);
       }
       int hash = (int) (tagHash >>> 48) ^ (int) tagHash;
@@ -618,7 +636,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
     private byte resolveAny() {
       byte curType = this.rawType;
-      if (curType != ANY) return curType;
+      if (curType != ANY) {
+        return curType;
+      }
 
       Object value = this.rawObj;
       long prim;
@@ -657,7 +677,6 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     private void _setPrim(byte type, long prim) {
       // Order is important here, the contract is that prim must be set properly *before*
       // type is set to a non-object type
-
       this.rawPrim = prim;
       this.rawType = type;
     }
@@ -676,31 +695,25 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       if (this.rawObj != null) {
         return this.rawObj;
       }
-
       // This code doesn't need to handle ANY-s.
       // An entry that starts as an ANY will always have this.obj set
       switch (this.rawType) {
         case BOOLEAN:
           this.rawObj = prim2Boolean(this.rawPrim);
           break;
-
         case INT:
           // Maybe use a wider cache that handles response code???
           this.rawObj = prim2Int(this.rawPrim);
           break;
-
         case LONG:
           this.rawObj = prim2Long(this.rawPrim);
           break;
-
         case FLOAT:
           this.rawObj = prim2Float(this.rawPrim);
           break;
-
         case DOUBLE:
           this.rawObj = prim2Double(this.rawPrim);
           break;
-
         default:
           // DQH - satisfy spot bugs
           break;
@@ -720,7 +733,6 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
         this._setPrim(BOOLEAN, boolean2Prim(boolValue));
         return boolValue;
       }
-
       // resolution will set prim if necessary
       byte resolvedType = this.resolveAny();
       long prim = this.rawPrim;
@@ -728,16 +740,12 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       switch (resolvedType) {
         case INT:
           return prim2Int(prim) != 0;
-
         case LONG:
           return prim2Long(prim) != 0L;
-
         case FLOAT:
           return prim2Float(prim) != 0F;
-
         case DOUBLE:
           return prim2Double(prim) != 0D;
-
         case OBJECT:
           return (this.rawObj != null);
       }
@@ -756,7 +764,6 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
         this._setPrim(INT, int2Prim(intValue));
         return intValue;
       }
-
       // resolution will set prim if necessary
       byte resolvedType = this.resolveAny();
       long prim = this.rawPrim;
@@ -764,16 +771,12 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       switch (resolvedType) {
         case BOOLEAN:
           return prim2Boolean(prim) ? 1 : 0;
-
         case LONG:
           return (int) prim2Long(prim);
-
         case FLOAT:
           return (int) prim2Float(prim);
-
         case DOUBLE:
           return (int) prim2Double(prim);
-
         case OBJECT:
           return 0;
       }
@@ -792,7 +795,6 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
         this._setPrim(LONG, long2Prim(longValue));
         return longValue;
       }
-
       // resolution will set prim if necessary
       byte resolvedType = this.resolveAny();
       long prim = this.rawPrim;
@@ -800,16 +802,12 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       switch (resolvedType) {
         case BOOLEAN:
           return prim2Boolean(prim) ? 1L : 0L;
-
         case INT:
           return prim2Int(prim);
-
         case FLOAT:
           return (long) prim2Float(prim);
-
         case DOUBLE:
           return (long) prim2Double(prim);
-
         case OBJECT:
           return 0;
       }
@@ -828,7 +826,6 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
         this._setPrim(FLOAT, float2Prim(floatValue));
         return floatValue;
       }
-
       // resolution will set prim if necessary
       byte resolvedType = this.resolveAny();
       long prim = this.rawPrim;
@@ -836,16 +833,12 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       switch (resolvedType) {
         case BOOLEAN:
           return prim2Boolean(prim) ? 1F : 0F;
-
         case INT:
           return (float) prim2Int(prim);
-
         case LONG:
           return (float) prim2Long(prim);
-
         case DOUBLE:
           return (float) prim2Double(prim);
-
         case OBJECT:
           return 0F;
       }
@@ -864,7 +857,6 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
         this._setPrim(DOUBLE, double2Prim(doubleValue));
         return doubleValue;
       }
-
       // resolution will set prim if necessary
       byte resolvedType = this.resolveAny();
       long prim = this.rawPrim;
@@ -872,16 +864,12 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       switch (resolvedType) {
         case BOOLEAN:
           return prim2Boolean(prim) ? 1D : 0D;
-
         case INT:
           return prim2Int(prim);
-
         case LONG:
           return (double) prim2Long(prim);
-
         case FLOAT:
           return prim2Float(prim);
-
         case OBJECT:
           return 0D;
       }
@@ -907,19 +895,14 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       switch (this.rawType) {
         case BOOLEAN:
           return Boolean.toString(prim2Boolean(this.rawPrim));
-
         case INT:
           return Integer.toString(prim2Int(this.rawPrim));
-
         case LONG:
           return Long.toString(prim2Long(this.rawPrim));
-
         case FLOAT:
           return Float.toString(prim2Float(this.rawPrim));
-
         case DOUBLE:
           return Double.toString(prim2Double(this.rawPrim));
-
         case OBJECT:
         case ANY:
           return this.rawObj.toString();
@@ -933,7 +916,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       return this.tag() + '=' + this.stringValue();
     }
 
-    /** Deprecated in favor of{@link Entry#tag()} */
+    /**
+     * Deprecated in favor of{@link Entry#tag()}
+     */
     @Deprecated
     @Override
     public String getKey() {
@@ -969,7 +954,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
     @Override
     public boolean equals(Object obj) {
-      if (!(obj instanceof TagMap.Entry)) return false;
+      if (!(obj instanceof TagMap.Entry)) {
+        return false;
+      }
 
       TagMap.Entry that = (TagMap.Entry) obj;
       return this.tag.equals(that.tag) && this.objectValue().equals(that.objectValue());
@@ -1126,11 +1113,12 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       String canonicalTag = KnownTagCodec.canonicalTagName(tag);
 
       EntryChange[] thisChanges = this.entryChanges;
-
       // min is to clamp, so bounds check elimination optimization works
       int lenClamp = Math.min(this.nextPos, thisChanges.length);
       for (int i = 0; i < lenClamp; ++i) {
-        if (thisChanges[i].matches(canonicalTag)) return true;
+        if (thisChanges[i].matches(canonicalTag)) {
+          return true;
+        }
       }
       return false;
     }
@@ -1141,12 +1129,13 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     Entry findLastEntry(String tag) {
       String canonicalTag = KnownTagCodec.canonicalTagName(tag);
       EntryChange[] thisChanges = this.entryChanges;
-
       // min is to clamp, so ArrayBoundsCheckElimination optimization works
       int clampLen = Math.min(this.nextPos, thisChanges.length) - 1;
       for (int i = clampLen; i >= 0; --i) {
         EntryChange thisChange = thisChanges[i];
-        if (!thisChange.isRemoval() && thisChange.matches(canonicalTag)) return (Entry) thisChange;
+        if (!thisChange.isRemoval() && thisChange.matches(canonicalTag)) {
+          return (Entry) thisChange;
+        }
       }
       return null;
     }
@@ -1193,7 +1182,6 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     static final class IteratorImpl implements Iterator<EntryChange> {
       private final EntryChange[] entryChanges;
       private final int size;
-
       private int pos;
 
       IteratorImpl(EntryChange[] entryChanges, int size) {
@@ -1210,7 +1198,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
       @Override
       public EntryChange next() {
-        if (!this.hasNext()) throw new NoSuchElementException("no next");
+        if (!this.hasNext()) {
+          throw new NoSuchElementException("no next");
+        }
 
         return this.entryChanges[++this.pos];
       }
@@ -1227,19 +1217,19 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
    * the parent's custom store, read-only (nameStoreBorrowed): the parent is frozen, so its store is
    * stable, and with no local custom state the borrowed store reads exactly as an own one would.
    */
-
-  /** The known tags, by id. Not final only so {@link #clear()} can replace it. */
+  /**
+   * The known tags, by id. Not final only so {@link #clear()} can replace it.
+   */
   IdStore knownStore;
-
   /**
    * The custom tags, by name: null until the first custom write, or the parent's custom store,
    * borrowed read-only while {@link #nameStoreBorrowed}.
    */
   HashStore nameStore;
-
-  /** True while {@link #nameStore} is the parent's custom store, borrowed until the first write. */
+  /**
+   * True while {@link #nameStore} is the parent's custom store, borrowed until the first write.
+   */
   boolean nameStoreBorrowed;
-
   private boolean frozen;
 
   public TagMap() {
@@ -1258,7 +1248,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     this.frozen = false;
   }
 
-  /** A map over {@code knownStore} and {@code nameStore}: a copy ({@link #copy()}) or a view. */
+  /**
+   * A map over {@code knownStore} and {@code nameStore}: a copy ({@link #copy()}) or a view.
+   */
   private TagMap(IdStore knownStore, HashStore nameStore, boolean nameStoreBorrowed) {
     this.knownStore = knownStore;
     this.nameStore = nameStore;
@@ -1266,7 +1258,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     this.frozen = false;
   }
 
-  /** A frozen map over the empty parentless store {@code knownStore}: {@link #EMPTY}. */
+  /**
+   * A frozen map over the empty parentless store {@code knownStore}: {@link #EMPTY}.
+   */
   private TagMap(IdStore knownStore) {
     this.knownStore = knownStore;
     this.nameStore = null;
@@ -1319,19 +1313,25 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     return reader == null ? null : reader.entry();
   }
 
-  /** This map's custom store: null, borrowed ({@link #isCustomStoreBorrowed}), or its own. */
+  /**
+   * This map's custom store: null, borrowed ({@link #isCustomStoreBorrowed}), or its own.
+   */
   @Restricted(allowedIn = {"datadog.trace.core"})
   public HashStore customStore() {
     return this.nameStore;
   }
 
-  /** Whether {@link #customStore} is the parent's, borrowed read-only. */
+  /**
+   * Whether {@link #customStore} is the parent's, borrowed read-only.
+   */
   @Restricted(allowedIn = {"datadog.trace.core"})
   public boolean isCustomStoreBorrowed() {
     return this.nameStoreBorrowed;
   }
 
-  /** The custom store to write to: created on the first write, ending any borrowing. */
+  /**
+   * The custom store to write to: created on the first write, ending any borrowing.
+   */
   HashStore nameStoreForWrite() {
     HashStore nameStore = this.nameStore;
     if (nameStore == null || this.nameStoreBorrowed) {
@@ -1343,7 +1343,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     return nameStore;
   }
 
-  /** Removes the custom tag {@code tag}, returning the prior visible entry. */
+  /**
+   * Removes the custom tag {@code tag}, returning the prior visible entry.
+   */
   Entry removeCustom(String tag) {
     HashStore nameStore = this.nameStore;
     if (nameStore == null) {
@@ -1351,14 +1353,18 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     }
     if (this.nameStoreBorrowed) {
       if (nameStore.getEntry(tag) == null) {
-        return null; // nothing to hide: keep borrowing
+        // nothing to hide: keep borrowing
+        return null;
       }
-      nameStore = this.nameStoreForWrite(); // hiding an inherited tag needs a tombstone of our own
+      // hiding an inherited tag needs a tombstone of our own
+      nameStore = this.nameStoreForWrite();
     }
     return nameStore.remove(tag);
   }
 
-  /** Whether either store reads through to a parent. */
+  /**
+   * Whether either store reads through to a parent.
+   */
   private boolean readsThrough() {
     HashStore nameStore = this.nameStore;
     return this.knownStore.hasParent()
@@ -1396,7 +1402,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
   @Deprecated
   @Override
   public Object get(Object tag) {
-    if (!(tag instanceof String)) return null;
+    if (!(tag instanceof String)) {
+      return null;
+    }
 
     return this.getObject((String) tag);
   }
@@ -1430,7 +1438,6 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
   }
 
   /* TagStore, for standalone maps handed to the pipeline: TagMap's own get and set. */
-
   @Override
   public Object load(String tag) {
     return this.getObject(tag);
@@ -1513,7 +1520,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
   @Override
   public boolean containsKey(Object key) {
-    if (!(key instanceof String)) return false;
+    if (!(key instanceof String)) {
+      return false;
+    }
 
     return (this.getEntryReader((String) key) != null);
   }
@@ -1522,7 +1531,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
   public boolean containsValue(Object value) {
     // This could be optimized - but probably isn't called enough to be worth it
     for (EntryReader entryReader : this) {
-      if (entryReader.objectValue().equals(value)) return true;
+      if (entryReader.objectValue().equals(value)) {
+        return true;
+      }
     }
     return false;
   }
@@ -1561,7 +1572,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     return nameStore == null ? null : nameStore.getEntry(tag);
   }
 
-  /** The entry for a known tag id, found by the id itself rather than by resolving a name. */
+  /**
+   * The entry for a known tag id, found by the id itself rather than by resolving a name.
+   */
   public Entry getEntry(long tagId) {
     return this.knownStore.getEntry(tagId);
   }
@@ -1580,7 +1593,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     return nameStore == null ? null : nameStore.getEntry(tag);
   }
 
-  /** {@link #getEntryReader(String)} for a known tag id. */
+  /**
+   * {@link #getEntryReader(String)} for a known tag id.
+   */
   public EntryReader getEntryReader(long tagId) {
     return this.knownStore.getEntryReader(tagId);
   }
@@ -1594,7 +1609,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     return entry == null ? null : entry.objectValue();
   }
 
-  /** A null reader (or a reader with no entry) is a no-op. */
+  /**
+   * A null reader (or a reader with no entry) is a no-op.
+   */
   public void set(@Nullable TagMap.EntryReader newEntryReader) {
     if (newEntryReader == null) {
       return;
@@ -1644,7 +1661,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     return key != 0 ? Entry.newDoubleEntry(key, value) : Entry.newDoubleEntry(tag, value);
   }
 
-  /** A null value removes the tag, as {@code setTag(tag, null)} does on a span. */
+  /**
+   * A null value removes the tag, as {@code setTag(tag, null)} does on a span.
+   */
   public void set(@Nonnull String tag, @Nullable Object value) {
     if (value == null) {
       this.getAndRemove(tag);
@@ -1658,7 +1677,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     }
   }
 
-  /** A null value removes the tag, as {@code setTag(tag, null)} does on a span. */
+  /**
+   * A null value removes the tag, as {@code setTag(tag, null)} does on a span.
+   */
   public void set(@Nonnull String tag, @Nullable CharSequence value) {
     if (value == null) {
       this.getAndRemove(tag);
@@ -1722,8 +1743,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
    * canonical name without the name lookup the String setters pay. The id must name a known tag;
    * custom tags have no id and use the String setters.
    */
-
-  /** A null value removes the tag, as {@code setTag(tag, null)} does on a span. */
+  /**
+   * A null value removes the tag, as {@code setTag(tag, null)} does on a span.
+   */
   public void set(long tagId, @Nullable Object value) {
     if (value == null) {
       this.getAndRemove(tagId);
@@ -1732,7 +1754,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     this.putKnown(Entry.newAnyEntry(tagId, value));
   }
 
-  /** A null value removes the tag, as {@code setTag(tag, null)} does on a span. */
+  /**
+   * A null value removes the tag, as {@code setTag(tag, null)} does on a span.
+   */
   public void set(long tagId, @Nullable CharSequence value) {
     if (value == null) {
       this.getAndRemove(tagId);
@@ -1795,14 +1819,18 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     }
   }
 
-  /** {@link #putEntry} for an entry known to be a known tag's. */
+  /**
+   * {@link #putEntry} for an entry known to be a known tag's.
+   */
   void putKnown(Entry knownEntry) {
     this.checkWriteAccess();
 
     this.knownStore.put(knownEntry);
   }
 
-  /** {@link #putEntry} for an entry known to be a custom tag's. */
+  /**
+   * {@link #putEntry} for an entry known to be a custom tag's.
+   */
   void putCustom(Entry customEntry) {
     this.checkWriteAccess();
 
@@ -1911,7 +1939,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
   @Override
   public Object remove(Object tag) {
-    if (!(tag instanceof String)) return null;
+    if (!(tag instanceof String)) {
+      return null;
+    }
 
     Entry entry = this.getAndRemove((String) tag);
     return entry == null ? null : entry.objectValue();
@@ -1923,14 +1953,15 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
   public Entry getAndRemove(String tag) {
     this.checkWriteAccess();
-
     // See getEntry: entries are stored under their canonical Datadog name, so a removal by an
     // OpenTelemetry rename must resolve to the id first to find (and tombstone) the right entry.
     long key = KnownTagCodec.keyOf(tag);
     return key != 0 ? entryOf(this.knownStore.getAndRemove(key)) : this.removeCustom(tag);
   }
 
-  /** Removes the entry for a known tag id; see {@link #getEntry(long)}. */
+  /**
+   * Removes the entry for a known tag id; see {@link #getEntry(long)}.
+   */
   public Entry getAndRemove(long tagId) {
     this.checkWriteAccess();
 
@@ -1946,7 +1977,8 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     return new TagMap(
         this.knownStore.copy(),
         nameStore == null || borrowed ? nameStore : nameStore.copy(),
-        borrowed);
+        borrowed
+    );
   }
 
   public TagMap immutableCopy() {
@@ -1957,7 +1989,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     }
   }
 
-  /** The tags as momentary readers (see {@link EntryReader}): read each one, don't keep it. */
+  /**
+   * The tags as momentary readers (see {@link EntryReader}): read each one, don't keep it.
+   */
   @Override
   public Iterator<EntryReader> iterator() {
     return new EntryReaderIterator(this);
@@ -1971,7 +2005,10 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
   @Override
   public Spliterator<EntryReader> spliterator() {
     return Spliterators.spliterator(
-        this.entryIterator(), this.size(), Spliterator.DISTINCT | Spliterator.NONNULL);
+        this.entryIterator(),
+        this.size(),
+        Spliterator.DISTINCT | Spliterator.NONNULL
+    );
   }
 
   /**
@@ -1982,8 +2019,12 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
   public Stream<Entry> stream() {
     return StreamSupport.stream(
         Spliterators.spliterator(
-            this.entryIterator(), this.size(), Spliterator.DISTINCT | Spliterator.NONNULL),
-        false);
+            this.entryIterator(),
+            this.size(),
+            Spliterator.DISTINCT | Spliterator.NONNULL
+        ),
+        false
+    );
   }
 
   private Iterator<Entry> entryIterator() {
@@ -2025,13 +2066,17 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
   public <T> void forEachLocal(T thisObj, BiConsumer<T, ? super TagMap.EntryReader> consumer) {
     this.knownStore.forEachLocal(thisObj, consumer);
     HashStore nameStore = this.nameStore;
-    if (nameStore != null && !this.nameStoreBorrowed) { // a borrowed store is the parent's
+    if (nameStore != null && !this.nameStoreBorrowed) {
+      // a borrowed store is the parent's
       nameStore.forEachLocal(thisObj, consumer);
     }
   }
 
   public <T, U> void forEach(
-      T thisObj, U otherObj, TriConsumer<T, U, ? super TagMap.EntryReader> consumer) {
+      T thisObj,
+      U otherObj,
+      TriConsumer<T, U, ? super TagMap.EntryReader> consumer
+  ) {
     this.knownStore.forEach(thisObj, otherObj, consumer);
     HashStore nameStore = this.nameStore;
     if (nameStore != null) {
@@ -2041,7 +2086,6 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
   public void clear() {
     this.checkWriteAccess();
-
     // clear() removes ALL mappings, including any inherited through read-through. Fresh parentless
     // stores (rather than tombstoning every inherited key) are simpler and cheaper, and leave an
     // empty, parent-less map. Detach is one-way -- the parent is never re-pointed.
@@ -2061,7 +2105,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
   }
 
   public void checkWriteAccess() {
-    if (this.frozen) throw new IllegalStateException("TagMap frozen");
+    if (this.frozen) {
+      throw new IllegalStateException("TagMap frozen");
+    }
   }
 
   void checkIntegrity() {
@@ -2071,7 +2117,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     }
   }
 
-  /** The local entries, recomputed from both stores' structure. */
+  /**
+   * The local entries, recomputed from both stores' structure.
+   */
   int computeSize() {
     HashStore nameStore = this.nameStore;
     return this.knownStore.computeSize()
@@ -2084,7 +2132,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
   @Override
   public Object compute(
-      String key, BiFunction<? super String, ? super Object, ? extends Object> remappingFunction) {
+      String key,
+      BiFunction<? super String, ? super Object, ? extends Object> remappingFunction
+  ) {
     this.checkWriteAccess();
 
     return Map.super.compute(key, remappingFunction);
@@ -2092,7 +2142,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
   @Override
   public Object computeIfAbsent(
-      String key, Function<? super String, ? extends Object> mappingFunction) {
+      String key,
+      Function<? super String, ? extends Object> mappingFunction
+  ) {
     this.checkWriteAccess();
 
     return Map.super.computeIfAbsent(key, mappingFunction);
@@ -2100,7 +2152,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
   @Override
   public Object computeIfPresent(
-      String key, BiFunction<? super String, ? super Object, ? extends Object> remappingFunction) {
+      String key,
+      BiFunction<? super String, ? super Object, ? extends Object> remappingFunction
+  ) {
     this.checkWriteAccess();
 
     return Map.super.computeIfPresent(key, remappingFunction);
@@ -2147,11 +2201,12 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
   abstract static class IteratorBase {
     // Two phases: the id store's visible entries, through its own cursor, then the custom store's
     // chain -- the leaf's buckets first, then each ancestor's in turn (read-through union).
-    private IdStore.Cursor knownCursor; // null once the id phase is done
+    // null once the id phase is done
+    private IdStore.Cursor knownCursor;
     private final HashStore nameLeaf;
-    private HashStore nameLevel; // the custom level being walked; null before and after
+    // the custom level being walked; null before and after
+    private HashStore nameLevel;
     private HashSupport.BucketWalker walker;
-
     private EntryReader nextEntry;
 
     IteratorBase(TagMap map) {
@@ -2160,7 +2215,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     }
 
     public final boolean hasNext() {
-      if (this.nextEntry != null) return true;
+      if (this.nextEntry != null) {
+        return true;
+      }
 
       this.nextEntry = this.advance();
       return this.nextEntry != null;
@@ -2239,7 +2296,6 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
    */
   static final class BucketGroup {
     static final int LEN = 4;
-
     /*
      * To make search operations on BucketGroups fast, the hashes for each entry are held inside
      * the BucketGroup.  This avoids pointer chasing to inspect each Entry object.
@@ -2255,17 +2311,18 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     int hash1 = 0;
     int hash2 = 0;
     int hash3 = 0;
-
     Entry entry0 = null;
     Entry entry1 = null;
     Entry entry2 = null;
     Entry entry3 = null;
-
     BucketGroup prev = null;
 
-    BucketGroup() {}
+    BucketGroup() {
+    }
 
-    /** New group with an entry pointing to existing BucketGroup */
+    /**
+     * New group with an entry pointing to existing BucketGroup
+     */
     BucketGroup(int hash0, Entry entry0, BucketGroup prev) {
       this.hash0 = hash0;
       this.entry0 = entry0;
@@ -2273,7 +2330,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       this.prev = prev;
     }
 
-    /** New group composed of two entries */
+    /**
+     * New group composed of two entries
+     */
     BucketGroup(int hash0, Entry entry0, int hash1, Entry entry1) {
       this.hash0 = hash0;
       this.entry0 = entry0;
@@ -2282,7 +2341,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       this.entry1 = entry1;
     }
 
-    /** New group composed of 4 entries - used for cloning */
+    /**
+     * New group composed of 4 entries - used for cloning
+     */
     BucketGroup(
         int hash0,
         Entry entry0,
@@ -2291,7 +2352,8 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
         int hash2,
         Entry entry2,
         int hash3,
-        Entry entry3) {
+        Entry entry3
+    ) {
       this.hash0 = hash0;
       this.entry0 = entry0;
 
@@ -2309,16 +2371,12 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       switch (index) {
         case 0:
           return this.entry0;
-
         case 1:
           return this.entry1;
-
         case 2:
           return this.entry2;
-
         case 3:
           return this.entry3;
-
           // Do not use default case, that creates a 5% cost on entry handling
       }
 
@@ -2329,16 +2387,12 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       switch (index) {
         case 0:
           return this.hash0;
-
         case 1:
           return this.hash1;
-
         case 2:
           return this.hash2;
-
         case 3:
           return this.hash3;
-
           // Do not use default case, that creates a 5% cost on entry handling
       }
 
@@ -2362,7 +2416,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
     boolean isEmptyChain() {
       for (BucketGroup curGroup = this; curGroup != null; curGroup = curGroup.prev) {
-        if (!curGroup._isEmpty()) return false;
+        if (!curGroup._isEmpty()) {
+          return false;
+        }
       }
       return true;
     }
@@ -2373,7 +2429,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
     BucketGroup findContainingGroupInChain(int hash, String tag) {
       for (BucketGroup curGroup = this; curGroup != null; curGroup = curGroup.prev) {
-        if (curGroup._find(hash, tag) != null) return curGroup;
+        if (curGroup._find(hash, tag) != null) {
+          return curGroup;
+        }
       }
       return null;
     }
@@ -2381,7 +2439,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     Entry findInChain(int hash, String tag) {
       for (BucketGroup curGroup = this; curGroup != null; curGroup = curGroup.prev) {
         Entry curEntry = curGroup._find(hash, tag);
-        if (curEntry != null) return curEntry;
+        if (curEntry != null) {
+          return curEntry;
+        }
       }
       return null;
     }
@@ -2393,7 +2453,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     Entry findInChainById(int hash, long tagId) {
       for (BucketGroup curGroup = this; curGroup != null; curGroup = curGroup.prev) {
         Entry curEntry = curGroup._findById(hash, tagId);
-        if (curEntry != null) return curEntry;
+        if (curEntry != null) {
+          return curEntry;
+        }
       }
       return null;
     }
@@ -2413,7 +2475,6 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
     Entry _find(int hash, String tag) {
       // if ( this._mayContain(hash) ) return null;
-
       if (this.hash0 == hash && this.entry0.matches(tag)) {
         return this.entry0;
       } else if (this.hash1 == hash && this.entry1.matches(tag)) {
@@ -2430,36 +2491,28 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       BucketGroup thisOrigHeadGroup = this;
       BucketGroup thisNewestHeadGroup = thisOrigHeadGroup;
 
-      for (BucketGroup thatCurGroup = thatHeadGroup;
+      for (
+          BucketGroup thatCurGroup = thatHeadGroup;
           thatCurGroup != null;
           thatCurGroup = thatCurGroup.prev) {
         // First phase - tries to replace or insert each entry in the existing bucket chain
         // Only need to search the original groups for replacements
         // The whole chain is eligible for insertions
-        boolean handled0 =
-            (thatCurGroup.hash0 == 0)
-                || (thisOrigHeadGroup.replaceInChain(thatCurGroup.hash0, thatCurGroup.entry0)
-                    != null)
-                || thisNewestHeadGroup.insertInChain(thatCurGroup.hash0, thatCurGroup.entry0);
+        boolean handled0 = (thatCurGroup.hash0 == 0)
+            || (thisOrigHeadGroup.replaceInChain(thatCurGroup.hash0, thatCurGroup.entry0) != null)
+            || thisNewestHeadGroup.insertInChain(thatCurGroup.hash0, thatCurGroup.entry0);
 
-        boolean handled1 =
-            (thatCurGroup.hash1 == 0)
-                || (thisOrigHeadGroup.replaceInChain(thatCurGroup.hash1, thatCurGroup.entry1)
-                    != null)
-                || thisNewestHeadGroup.insertInChain(thatCurGroup.hash1, thatCurGroup.entry1);
+        boolean handled1 = (thatCurGroup.hash1 == 0)
+            || (thisOrigHeadGroup.replaceInChain(thatCurGroup.hash1, thatCurGroup.entry1) != null)
+            || thisNewestHeadGroup.insertInChain(thatCurGroup.hash1, thatCurGroup.entry1);
 
-        boolean handled2 =
-            (thatCurGroup.hash2 == 0)
-                || (thisOrigHeadGroup.replaceInChain(thatCurGroup.hash2, thatCurGroup.entry2)
-                    != null)
-                || thisNewestHeadGroup.insertInChain(thatCurGroup.hash2, thatCurGroup.entry2);
+        boolean handled2 = (thatCurGroup.hash2 == 0)
+            || (thisOrigHeadGroup.replaceInChain(thatCurGroup.hash2, thatCurGroup.entry2) != null)
+            || thisNewestHeadGroup.insertInChain(thatCurGroup.hash2, thatCurGroup.entry2);
 
-        boolean handled3 =
-            (thatCurGroup.hash3 == 0)
-                || (thisOrigHeadGroup.replaceInChain(thatCurGroup.hash3, thatCurGroup.entry3)
-                    != null)
-                || thisNewestHeadGroup.insertInChain(thatCurGroup.hash3, thatCurGroup.entry3);
-
+        boolean handled3 = (thatCurGroup.hash3 == 0)
+            || (thisOrigHeadGroup.replaceInChain(thatCurGroup.hash3, thatCurGroup.entry3) != null)
+            || thisNewestHeadGroup.insertInChain(thatCurGroup.hash3, thatCurGroup.entry3);
         // Second phase - takes any entries that weren't handled by phase 1 and puts them
         // into a new BucketGroup.  Since BucketGroups are fixed size, we know that the
         // left over entries from one BucketGroup will fit in the new BucketGroup.
@@ -2498,14 +2551,15 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     Entry replaceInChain(int hash, Entry entry) {
       for (BucketGroup curGroup = this; curGroup != null; curGroup = curGroup.prev) {
         Entry prevEntry = curGroup._replace(hash, entry);
-        if (prevEntry != null) return prevEntry;
+        if (prevEntry != null) {
+          return prevEntry;
+        }
       }
       return null;
     }
 
     Entry _replace(int hash, Entry entry) {
       // if ( this._mayContain(hash) ) return null;
-
       // first check to see if the item is already present
       Entry prevEntry = null;
       if (this.hash0 == hash && this.entry0.matches(entry.tag)) {
@@ -2527,7 +2581,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
     boolean insertInChain(int hash, Entry entry) {
       for (BucketGroup curGroup = this; curGroup != null; curGroup = curGroup.prev) {
-        if (curGroup._insert(hash, entry)) return true;
+        if (curGroup._insert(hash, entry)) {
+          return true;
+        }
       }
       return false;
     }
@@ -2564,7 +2620,8 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
         return firstGroup.prev;
       }
 
-      for (BucketGroup priorGroup = firstGroup, curGroup = priorGroup.prev;
+      for (
+          BucketGroup priorGroup = firstGroup, curGroup = priorGroup.prev;
           curGroup != null;
           priorGroup = curGroup, curGroup = priorGroup.prev) {
         if (curGroup == removeGroup) {
@@ -2616,10 +2673,15 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
 
     BucketGroup _cloneEntries() {
       return new BucketGroup(
-          this.hash0, this.entry0,
-          this.hash1, this.entry1,
-          this.hash2, this.entry2,
-          this.hash3, this.entry3);
+          this.hash0,
+          this.entry0,
+          this.hash1,
+          this.entry1,
+          this.hash2,
+          this.entry2,
+          this.hash3,
+          this.entry3
+      );
     }
 
     void forEachInChain(Consumer<? super EntryReader> consumer) {
@@ -2629,10 +2691,18 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     }
 
     void _forEach(Consumer<? super EntryReader> consumer) {
-      if (this.entry0 != null) consumer.accept(this.entry0);
-      if (this.entry1 != null) consumer.accept(this.entry1);
-      if (this.entry2 != null) consumer.accept(this.entry2);
-      if (this.entry3 != null) consumer.accept(this.entry3);
+      if (this.entry0 != null) {
+        consumer.accept(this.entry0);
+      }
+      if (this.entry1 != null) {
+        consumer.accept(this.entry1);
+      }
+      if (this.entry2 != null) {
+        consumer.accept(this.entry2);
+      }
+      if (this.entry3 != null) {
+        consumer.accept(this.entry3);
+      }
     }
 
     <T> void forEachInChain(T thisObj, BiConsumer<T, ? super EntryReader> consumer) {
@@ -2642,24 +2712,43 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
     }
 
     <T> void _forEach(T thisObj, BiConsumer<T, ? super EntryReader> consumer) {
-      if (this.entry0 != null) consumer.accept(thisObj, this.entry0);
-      if (this.entry1 != null) consumer.accept(thisObj, this.entry1);
-      if (this.entry2 != null) consumer.accept(thisObj, this.entry2);
-      if (this.entry3 != null) consumer.accept(thisObj, this.entry3);
+      if (this.entry0 != null) {
+        consumer.accept(thisObj, this.entry0);
+      }
+      if (this.entry1 != null) {
+        consumer.accept(thisObj, this.entry1);
+      }
+      if (this.entry2 != null) {
+        consumer.accept(thisObj, this.entry2);
+      }
+      if (this.entry3 != null) {
+        consumer.accept(thisObj, this.entry3);
+      }
     }
 
     <T, U> void forEachInChain(
-        T thisObj, U otherObj, TriConsumer<T, U, ? super EntryReader> consumer) {
+        T thisObj,
+        U otherObj,
+        TriConsumer<T, U, ? super EntryReader> consumer
+    ) {
       for (BucketGroup curGroup = this; curGroup != null; curGroup = curGroup.prev) {
         curGroup._forEach(thisObj, otherObj, consumer);
       }
     }
 
     <T, U> void _forEach(T thisObj, U otherObj, TriConsumer<T, U, ? super EntryReader> consumer) {
-      if (this.entry0 != null) consumer.accept(thisObj, otherObj, this.entry0);
-      if (this.entry1 != null) consumer.accept(thisObj, otherObj, this.entry1);
-      if (this.entry2 != null) consumer.accept(thisObj, otherObj, this.entry2);
-      if (this.entry3 != null) consumer.accept(thisObj, otherObj, this.entry3);
+      if (this.entry0 != null) {
+        consumer.accept(thisObj, otherObj, this.entry0);
+      }
+      if (this.entry1 != null) {
+        consumer.accept(thisObj, otherObj, this.entry1);
+      }
+      if (this.entry2 != null) {
+        consumer.accept(thisObj, otherObj, this.entry2);
+      }
+      if (this.entry3 != null) {
+        consumer.accept(thisObj, otherObj, this.entry3);
+      }
     }
 
     @Override
@@ -2667,7 +2756,9 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       StringBuilder builder = new StringBuilder(32);
       builder.append('[');
       for (int i = 0; i < BucketGroup.LEN; ++i) {
-        if (i != 0) builder.append(", ");
+        if (i != 0) {
+          builder.append(", ");
+        }
 
         builder.append(this._entryAt(i));
       }
@@ -2704,7 +2795,8 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
    * store's) builds one, since a caller may keep it.
    */
   static final class EntriesIterator extends IteratorBase
-      implements Iterator<Map.Entry<String, Object>> {
+      implements Iterator<Map.Entry<String, Object>>
+  {
     EntriesIterator(TagMap map) {
       super(map);
     }
@@ -2802,7 +2894,8 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
  * present) and to 0.
  */
 final class TagValueConversions {
-  TagValueConversions() {}
+  TagValueConversions() {
+  }
 
   static byte typeOf(Object value) {
     if (value instanceof Boolean) {
@@ -2828,7 +2921,9 @@ final class TagValueConversions {
     return (value instanceof Number);
   }
 
-  /** Entry's typed numbers; any other Number (Short, BigDecimal, ...) is an OBJECT. */
+  /**
+   * Entry's typed numbers; any other Number (Short, BigDecimal, ...) is an OBJECT.
+   */
   static boolean isNumericPrimitive(Object value) {
     return (value instanceof Integer)
         || (value instanceof Long)

@@ -1,7 +1,6 @@
 package datadog.trace.api.appsec.route;
 
 import static java.util.Arrays.asList;
-
 import datadog.trace.api.internal.VisibleForTesting;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,26 +14,25 @@ import java.util.List;
  * whole-segment {@link RoutePart.Group} is optional and takes its leading {@code /} with it.
  */
 public final class RouteTemplate {
-
   /**
    * Marker for a route that cannot be expressed as segments and parameters: renders null. Callers
    * compare by identity; its {@link #staticRoute()} is null.
    */
   public static final RouteTemplate NOT_EXPRESSIBLE =
       new RouteTemplate(new RoutePart[0][], false, Collections.<RoutePart.Param>emptyList());
-
   private final RoutePart[][] segments;
   private final boolean trailingSlash;
   private final List<RoutePart.Param> params;
-
-  /** Pre-rendered body when the template has no optional part and renders non-empty. */
+  /**
+   * Pre-rendered body when the template has no optional part and renders non-empty.
+   */
   private final String staticRoute;
-
-  /** Unnamed catch-all that may take its presence from the matcher remainder; null otherwise. */
+  /**
+   * Unnamed catch-all that may take its presence from the matcher remainder; null otherwise.
+   */
   private final RoutePart.Param trailingUnnamedCatchAll;
 
-  private RouteTemplate(
-      RoutePart[][] segments, boolean trailingSlash, List<RoutePart.Param> params) {
+  private RouteTemplate(RoutePart[][] segments, boolean trailingSlash, List<RoutePart.Param> params) {
     this.segments = segments;
     this.trailingSlash = trailingSlash;
     this.params = params;
@@ -60,10 +58,9 @@ public final class RouteTemplate {
     if (this == NOT_EXPRESSIBLE) {
       return null;
     }
-    String body =
-        staticRoute != null
-            ? staticRoute
-            : renderBody(resolver == null ? PresenceResolver.UNKNOWN : resolver);
+    String body = staticRoute != null
+        ? staticRoute
+        : renderBody(resolver == null ? PresenceResolver.UNKNOWN : resolver);
     String normalizedPrefix = RouteEncoding.normalizePrefix(prefix);
     if (body.isEmpty()) {
       // every segment absent: "/ctx" under a prefix, "/" otherwise
@@ -107,7 +104,9 @@ public final class RouteTemplate {
     return trailingUnnamedCatchAll != null;
   }
 
-  /** Resolved parameters in path order. */
+  /**
+   * Resolved parameters in path order.
+   */
   @VisibleForTesting
   List<RoutePart.Param> params() {
     return params;
@@ -202,9 +201,13 @@ public final class RouteTemplate {
     return false;
   }
 
-  /** See {@link #needsUnnamedCatchAllRemainder()} for the rule. */
+  /**
+   * See {@link #needsUnnamedCatchAllRemainder()} for the rule.
+   */
   private static RoutePart.Param findTrailingUnnamedCatchAll(
-      RoutePart[][] segments, List<RoutePart.Param> params) {
+      RoutePart[][] segments,
+      List<RoutePart.Param> params
+  ) {
     // a declared trailing "/" is an empty segment for the matcher: "**" is still the last one
     if (segments.length == 0) {
       return null;
@@ -259,12 +262,15 @@ public final class RouteTemplate {
     return false;
   }
 
-  /** Builds a {@link RouteTemplate}. Not thread-safe. */
+  /**
+   * Builds a {@link RouteTemplate}. Not thread-safe.
+   */
   public static final class Builder {
     private final List<RoutePart[]> segments = new ArrayList<>();
     private boolean trailingSlash;
 
-    Builder() {}
+    Builder() {
+    }
 
     /**
      * Adds a segment (text between two {@code /}). Literals must not contain {@code /}: it is
@@ -286,12 +292,15 @@ public final class RouteTemplate {
       RoutePart[] copy = nonNull(parts);
       if (copy.length > 0) {
         segments.add(
-            new RoutePart[] {new RoutePart.Group(asList(copy), true, RoutePart.UNRESOLVED)});
+            new RoutePart[] {new RoutePart.Group(asList(copy), true, RoutePart.UNRESOLVED)}
+        );
       }
       return this;
     }
 
-    /** The declared route ends with {@code /}. */
+    /**
+     * The declared route ends with {@code /}.
+     */
     public Builder trailingSlash(boolean trailingSlash) {
       this.trailingSlash = trailingSlash;
       return this;
@@ -314,10 +323,15 @@ public final class RouteTemplate {
         }
       }
       return new RouteTemplate(
-          resolved, trailingSlash, Collections.unmodifiableList(resolver.params));
+          resolved,
+          trailingSlash,
+          Collections.unmodifiableList(resolver.params)
+      );
     }
 
-    /** Copy of {@code parts} without null elements; tokenizers must not make the build throw. */
+    /**
+     * Copy of {@code parts} without null elements; tokenizers must not make the build throw.
+     */
     private static RoutePart[] nonNull(RoutePart[] parts) {
       if (parts == null) {
         return new RoutePart[0];
@@ -349,7 +363,9 @@ public final class RouteTemplate {
     }
   }
 
-  /** Copies unresolved parts into resolved ones, assigning names and indexes in path order. */
+  /**
+   * Copies unresolved parts into resolved ones, assigning names and indexes in path order.
+   */
   private static final class Resolver {
     private final String[] names;
     final List<RoutePart.Param> params = new ArrayList<>();
@@ -367,14 +383,14 @@ public final class RouteTemplate {
       if (part instanceof RoutePart.Param) {
         RoutePart.Param p = (RoutePart.Param) part;
         int index = params.size();
-        RoutePart.Param resolved =
-            new RoutePart.Param(
-                p.frameworkName(),
-                p.isOptional(),
-                p.isCatchAll(),
-                p.hasRegexConstraint(),
-                index,
-                names[index]);
+        RoutePart.Param resolved = new RoutePart.Param(
+            p.frameworkName(),
+            p.isOptional(),
+            p.isCatchAll(),
+            p.hasRegexConstraint(),
+            index,
+            names[index]
+        );
         params.add(resolved);
         return resolved;
       }

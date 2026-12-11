@@ -14,16 +14,19 @@ import java.util.Map;
  * RouteTemplate#needsUnnamedCatchAllRemainder()}).
  */
 public final class BoundValuesPresenceResolver implements PresenceResolver {
-
-  /** Key prefix under which {@code AntPathMatcher} binds a {@code {*name}} declaration. */
+  /**
+   * Key prefix under which {@code AntPathMatcher} binds a {@code {*name}} declaration.
+   */
   private static final String ANT_CATCH_ALL_PREFIX = "*";
-
   private final RoutePart.Param remainderCatchAll;
   private final Map<String, ?> boundValues;
   private final String unnamedCatchAllRemainder;
 
   private BoundValuesPresenceResolver(
-      RoutePart.Param remainderCatchAll, Map<String, ?> boundValues, String remainder) {
+      RoutePart.Param remainderCatchAll,
+      Map<String, ?> boundValues,
+      String remainder
+  ) {
     this.remainderCatchAll = remainderCatchAll;
     this.boundValues = boundValues;
     this.unnamedCatchAllRemainder = remainder;
@@ -36,7 +39,10 @@ public final class BoundValuesPresenceResolver implements PresenceResolver {
    *     matched only {@code /}), or null when unknown
    */
   public static PresenceResolver of(
-      RouteTemplate template, Map<String, ?> boundValues, String unnamedCatchAllRemainder) {
+      RouteTemplate template,
+      Map<String, ?> boundValues,
+      String unnamedCatchAllRemainder
+  ) {
     if (template == null || template.staticRoute() != null) {
       // a pre-rendered template never asks for presence
       return PresenceResolver.UNKNOWN;
@@ -46,8 +52,7 @@ public final class BoundValuesPresenceResolver implements PresenceResolver {
     if (boundValues == null && remainderCatchAll == null) {
       return PresenceResolver.UNKNOWN;
     }
-    return new BoundValuesPresenceResolver(
-        remainderCatchAll, boundValues, unnamedCatchAllRemainder);
+    return new BoundValuesPresenceResolver(remainderCatchAll, boundValues, unnamedCatchAllRemainder);
   }
 
   /**
@@ -66,11 +71,12 @@ public final class BoundValuesPresenceResolver implements PresenceResolver {
       RouteTemplate template,
       Object rawVars,
       String rawRemainder,
-      boolean lookupPathEndsWithSlash) {
+      boolean lookupPathEndsWithSlash
+  ) {
     String remainder =
         rawRemainder != null && rawRemainder.isEmpty() && lookupPathEndsWithSlash
-            ? "/"
-            : rawRemainder;
+        ? "/"
+        : rawRemainder;
     return of(template, rawVars instanceof Map ? (Map<String, ?>) rawVars : null, remainder);
   }
 

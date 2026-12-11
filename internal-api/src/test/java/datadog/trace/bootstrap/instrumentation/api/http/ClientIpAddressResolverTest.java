@@ -7,7 +7,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.TracePropagationStyle;
 import datadog.trace.api.sampling.PrioritySampling;
@@ -21,30 +20,51 @@ import org.tabletest.junit.TableTest;
 
 class ClientIpAddressResolverTest {
   @TableTest({
-    "Scenario                      | Header                                | Peer            | Expected            ",
-    "no addresses                  |                                       |                 |                     ",
-    "public peer fallback          |                                       | 1.2.3.4         | 1.2.3.4             ",
-    "private peer fallback         |                                       | 10.0.0.5        | 10.0.0.5            ",
-    "invalid peer                  |                                       | invalid         |                     ",
-    "invalid header fallback       | invalid                               | 1.2.3.4         | 1.2.3.4             ",
-    "public header beats peer      | 1.2.3.4                               | 8.8.8.8         | 1.2.3.4             ",
-    "public header without peer    | 1.2.3.4                               |                 | 1.2.3.4             ",
-    "public peer beats private     | 10.0.0.2                              | 1.2.3.4         | 1.2.3.4             ",
-    "private header beats private  | 10.0.0.2                              | 10.0.0.5        | 10.0.0.2            ",
-    "private header without peer   | 10.0.0.2                              |                 | 10.0.0.2            ",
-    "invalid peer preserves header | 10.0.0.2                              | invalid         | 10.0.0.2            ",
-    "invalid numeric IPv4          | 999.999.999.999                       |                 |                     ",
-    "invalid numeric IPv6          | 2001:db8:::1                          |                 |                     ",
-    "skip invalid numeric chain    | '999.999.999.999, 300.1.2.3, 1.2.3.4' | 8.8.8.8         | 1.2.3.4             ",
-    "invalid numeric peer          | 10.0.0.2                              | 999.999.999.999 | 10.0.0.2            ",
-    "forwarded chain               | '10.0.0.2, 1.2.3.4'                   | 8.8.8.8         | 1.2.3.4             ",
-    "public IPv6 header            | 2001:4860:4860::8888                  | 1.2.3.4         | 2001:4860:4860::8888",
-    "public peer beats loopback    | ::1                                   | 1.2.3.4         | 1.2.3.4             "
+      "Scenario                      | Header                                | Peer      "
+      + "      | Expected            ",
+      "no addresses                  |                                       |           "
+      + "      |                     ",
+      "public peer fallback          |                                       | 1.2.3.4   "
+      + "      | 1.2.3.4             ",
+      "private peer fallback         |                                       | 10.0.0.5  "
+      + "      | 10.0.0.5            ",
+      "invalid peer                  |                                       | invalid   "
+      + "      |                     ",
+      "invalid header fallback       | invalid                               | 1.2.3.4   "
+      + "      | 1.2.3.4             ",
+      "public header beats peer      | 1.2.3.4                               | 8.8.8.8   "
+      + "      | 1.2.3.4             ",
+      "public header without peer    | 1.2.3.4                               |           "
+      + "      | 1.2.3.4             ",
+      "public peer beats private     | 10.0.0.2                              | 1.2.3.4   "
+      + "      | 1.2.3.4             ",
+      "private header beats private  | 10.0.0.2                              | 10.0.0.5  "
+      + "      | 10.0.0.2            ",
+      "private header without peer   | 10.0.0.2                              |           "
+      + "      | 10.0.0.2            ",
+      "invalid peer preserves header | 10.0.0.2                              | invalid   "
+      + "      | 10.0.0.2            ",
+      "invalid numeric IPv4          | 999.999.999.999                       |           "
+      + "      |                     ",
+      "invalid numeric IPv6          | 2001:db8:::1                          |           "
+      + "      |                     ",
+      "skip invalid numeric chain    | '999.999.999.999, 300.1.2.3, 1.2.3.4' | 8.8.8.8   "
+      + "      | 1.2.3.4             ",
+      "invalid numeric peer          | 10.0.0.2                              | 999.999."
+      + "999.999 | 10.0.0.2            ",
+      "forwarded chain               | '10.0.0.2, 1.2.3.4'                   | 8.8.8.8   "
+      + "      | 1.2.3.4             ",
+      "public IPv6 header            | 2001:4860:4860::8888                  | 1.2.3.4   "
+      + "      | 2001:4860:4860::8888",
+      "public peer beats loopback    | ::1                                   | 1.2.3.4   "
+      + "      | 1.2.3.4             "
   })
   void resolvesHeadersAndPeer(String header, String peer, String expected)
       throws UnknownHostException {
     assertEquals(
-        address(expected), ClientIpAddressResolver.resolve(context(header, null), null, peer));
+        address(expected),
+        ClientIpAddressResolver.resolve(context(header, null), null, peer)
+    );
   }
 
   @TableTest({
@@ -55,7 +75,9 @@ class ClientIpAddressResolverTest {
   })
   void honorsCustomHeader(String custom, String peer, String expected) throws UnknownHostException {
     assertEquals(
-        address(expected), ClientIpAddressResolver.resolve(context("9.9.9.9", custom), null, peer));
+        address(expected),
+        ClientIpAddressResolver.resolve(context("9.9.9.9", custom), null, peer)
+    );
   }
 
   @Test
@@ -77,48 +99,87 @@ class ClientIpAddressResolverTest {
   }
 
   @TableTest({
-    "Scenario | Header                | Value                                                              | Expected           ",
-    "case 1   | 'x-forwarded-for'     | '2001:0::1'                                                        | '2001::1'          ",
-    "case 2   | 'x-forwarded-for'     | '::1, febf::1, fc00::1, fd00::1,2001:0000::1'                      | '2001::1'          ",
-    "case 3   | 'x-forwarded-for'     | 'fec0::,feff::ffff,fd00::,fdff::ffff,2001::1'                      | '2001::1'          ",
-    "case 4   | 'x-forwarded-for'     | '172.16.0.1'                                                       | '172.16.0.1'       ",
-    "case 5   | 'x-forwarded-for'     | '172.16.0.1, 172.31.255.254, 172.32.255.1, 8.8.8.8'                | '172.32.255.1'     ",
-    "case 6   | 'x-forwarded-for'     | '169.254.0.1, 127.1.1.1, 10.255.255.254,'                          | '169.254.0.1'      ",
-    "case 7   | 'x-forwarded-for'     | '127.1.1.1,, '                                                     | '127.1.1.1'        ",
-    "case 8   | 'x-forwarded-for'     | 'bad_value, 1.1.1.1'                                               | '1.1.1.1'          ",
-    "case 9   | 'x-real-ip'           | '2.2.2.2'                                                          | '2.2.2.2'          ",
-    "case 10  | 'x-real-ip'           | '2.2.2.2, 3.3.3.3'                                                 | '2.2.2.2'          ",
-    "case 11  | 'x-real-ip'           | '127.0.0.1'                                                        | '127.0.0.1'        ",
-    "case 12  | 'x-real-ip'           | '::ffff:4.4.4.4'                                                   | '4.4.4.4'          ",
-    "case 13  | 'x-real-ip'           | '::ffff:127.0.0.1'                                                 | '127.0.0.1'        ",
-    "case 14  | 'x-real-ip'           | '42'                                                               | '0.0.0.42'         ",
-    "case 15  | 'x-client-ip'         | '2.2.2.2'                                                          | '2.2.2.2'          ",
-    "case 16  | 'x-cluster-client-ip' | '2.2.2.2'                                                          | '2.2.2.2'          ",
-    "case 17  | 'forwarded-for'       | '::1, 127.0.0.1, 2001::1'                                          | '2001::1'          ",
-    "case 18  | 'true-client-ip'      | '8.8.8.8'                                                          | '8.8.8.8'          ",
-    "case 19  | 'fastly-client-ip'    | '3.3.3.3'                                                          | '3.3.3.3'          ",
-    "case 20  | 'cf-connecting-ip'    | '4.4.4.4'                                                          | '4.4.4.4'          ",
-    "case 21  | 'cf-connecting-ipv6'  | '2001::2'                                                          | '2001::2'          ",
-    "case 22  | 'forwarded'           | 'for=\"[2001::1]:1111\"'                                           | '2001::1'          ",
-    "case 23  | 'forwarded'           | 'fOr=\"[2001::1]:1111\"'                                           | '2001::1'          ",
-    "case 24  | 'forwarded'           | 'for=some_host'                                                    |                    ",
-    "case 25  | 'forwarded'           | 'for=127.0.0.1, FOR=1.1.1.1'                                       | '1.1.1.1'          ",
-    "case 26  | 'forwarded'           | 'for=\"\"foobar\";proto=http,FOR=\"1.1.1.1\"'                      | '1.1.1.1'          ",
-    "case 27  | 'forwarded'           | 'for=\"8.8.8.8:2222\",'                                            | '8.8.8.8'          ",
-    "case 28  | 'forwarded'           | 'for=\"8.8.8.8'                                                    |                    ",
-    "case 29  | 'forwarded'           | 'far=\"8.8.8.8\",for=4.4.4.4;'                                     | '4.4.4.4'          ",
-    "case 30  | 'forwarded'           | '   for=127.0.0.1,for= for=,for=;\"for = for=\"\" ,; for=8.8.8.8;' | '8.8.8.8'          ",
-    "case 31  | 'forwarded'           | 'for=192.0.2.60;proto=http;by=203.0.113.43'                        | '192.0.2.60'       ",
-    "case 32  | 'forwarded'           | 'For=\"[2001:db8:cafe::17]:4711\"'                                 | '2001:db8:cafe::17'",
-    "case 33  | 'forwarded'           | 'for=192.0.2.43;proto=https;by=203.0.113.43'                       | '192.0.2.43'       ",
-    "case 34  | 'forwarded'           | 'for=\"_gazonk\"'                                                  |                    ",
-    "case 35  | 'forwarded'           | 'for=unknown, for=8.8.8.8'                                         | '8.8.8.8'          ",
-    "case 36  | 'forwarded'           | 'for=\"[::ffff:192.0.2.128]\";proto=http'                          | '192.0.2.128'      "
+      "Scenario | Header                | Value                                          "
+      + "                    | Expected           ",
+      "case 1   | 'x-forwarded-for'     | '2001:0::1'                                    "
+      + "                    | '2001::1'          ",
+      "case 2   | 'x-forwarded-for'     | '::1, febf::1, fc00::1, fd00::1,2001:0000::1'  "
+      + "                    | '2001::1'          ",
+      "case 3   | 'x-forwarded-for'     | 'fec0::,feff::ffff,fd00::,fdff::ffff,2001::1'  "
+      + "                    | '2001::1'          ",
+      "case 4   | 'x-forwarded-for'     | '172.16.0.1'                                   "
+      + "                    | '172.16.0.1'       ",
+      "case 5   | 'x-forwarded-for'     | '172.16.0.1, 172.31.255.254, 172.32.255.1, 8.8."
+      + "8.8'                | '172.32.255.1'     ",
+      "case 6   | 'x-forwarded-for'     | '169.254.0.1, 127.1.1.1, 10.255.255.254,'      "
+      + "                    | '169.254.0.1'      ",
+      "case 7   | 'x-forwarded-for'     | '127.1.1.1,, '                                 "
+      + "                    | '127.1.1.1'        ",
+      "case 8   | 'x-forwarded-for'     | 'bad_value, 1.1.1.1'                           "
+      + "                    | '1.1.1.1'          ",
+      "case 9   | 'x-real-ip'           | '2.2.2.2'                                      "
+      + "                    | '2.2.2.2'          ",
+      "case 10  | 'x-real-ip'           | '2.2.2.2, 3.3.3.3'                             "
+      + "                    | '2.2.2.2'          ",
+      "case 11  | 'x-real-ip'           | '127.0.0.1'                                    "
+      + "                    | '127.0.0.1'        ",
+      "case 12  | 'x-real-ip'           | '::ffff:4.4.4.4'                               "
+      + "                    | '4.4.4.4'          ",
+      "case 13  | 'x-real-ip'           | '::ffff:127.0.0.1'                             "
+      + "                    | '127.0.0.1'        ",
+      "case 14  | 'x-real-ip'           | '42'                                           "
+      + "                    | '0.0.0.42'         ",
+      "case 15  | 'x-client-ip'         | '2.2.2.2'                                      "
+      + "                    | '2.2.2.2'          ",
+      "case 16  | 'x-cluster-client-ip' | '2.2.2.2'                                      "
+      + "                    | '2.2.2.2'          ",
+      "case 17  | 'forwarded-for'       | '::1, 127.0.0.1, 2001::1'                      "
+      + "                    | '2001::1'          ",
+      "case 18  | 'true-client-ip'      | '8.8.8.8'                                      "
+      + "                    | '8.8.8.8'          ",
+      "case 19  | 'fastly-client-ip'    | '3.3.3.3'                                      "
+      + "                    | '3.3.3.3'          ",
+      "case 20  | 'cf-connecting-ip'    | '4.4.4.4'                                      "
+      + "                    | '4.4.4.4'          ",
+      "case 21  | 'cf-connecting-ipv6'  | '2001::2'                                      "
+      + "                    | '2001::2'          ",
+      "case 22  | 'forwarded'           | 'for=\"[2001::1]:1111\"'                       "
+      + "                    | '2001::1'          ",
+      "case 23  | 'forwarded'           | 'fOr=\"[2001::1]:1111\"'                       "
+      + "                    | '2001::1'          ",
+      "case 24  | 'forwarded'           | 'for=some_host'                                "
+      + "                    |                    ",
+      "case 25  | 'forwarded'           | 'for=127.0.0.1, FOR=1.1.1.1'                   "
+      + "                    | '1.1.1.1'          ",
+      "case 26  | 'forwarded'           | 'for=\"\"foobar\";proto=http,FOR=\"1.1.1.1\"'  "
+      + "                    | '1.1.1.1'          ",
+      "case 27  | 'forwarded'           | 'for=\"8.8.8.8:2222\",'                        "
+      + "                    | '8.8.8.8'          ",
+      "case 28  | 'forwarded'           | 'for=\"8.8.8.8'                                "
+      + "                    |                    ",
+      "case 29  | 'forwarded'           | 'far=\"8.8.8.8\",for=4.4.4.4;'                 "
+      + "                    | '4.4.4.4'          ",
+      "case 30  | 'forwarded'           | '   for=127.0.0.1,for= for=,for=;\"for = "
+      + "for=\"\" ,; for=8.8.8.8;' | '8.8.8.8'          ",
+      "case 31  | 'forwarded'           | 'for=192.0.2.60;proto=http;by=203.0.113.43'    "
+      + "                    | '192.0.2.60'       ",
+      "case 32  | 'forwarded'           | 'For=\"[2001:db8:cafe::17]:4711\"'             "
+      + "                    | '2001:db8:cafe::17'",
+      "case 33  | 'forwarded'           | 'for=192.0.2.43;proto=https;by=203.0.113.43'   "
+      + "                    | '192.0.2.43'       ",
+      "case 34  | 'forwarded'           | 'for=\"_gazonk\"'                              "
+      + "                    |                    ",
+      "case 35  | 'forwarded'           | 'for=unknown, for=8.8.8.8'                     "
+      + "                    | '8.8.8.8'          ",
+      "case 36  | 'forwarded'           | 'for=\"[::ffff:192.0.2.128]\";proto=http'      "
+      + "                    | '192.0.2.128'      "
   })
   void resolvesStandardHeaders(String header, String value, String expected)
       throws UnknownHostException {
     assertEquals(
-        address(expected), ClientIpAddressResolver.resolve(headerContext(header, value), null));
+        address(expected),
+        ClientIpAddressResolver.resolve(headerContext(header, value), null)
+    );
   }
 
   @Test
@@ -258,6 +319,7 @@ class ClientIpAddressResolverTest {
         PrioritySampling.UNSET,
         null,
         TracePropagationStyle.NONE,
-        DDTraceId.ZERO);
+        DDTraceId.ZERO
+    );
   }
 }

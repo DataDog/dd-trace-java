@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.core.datastreams.StatsGroup;
 import datadog.trace.test.junit.utils.config.WithConfig;
@@ -28,7 +27,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 @WithConfig(key = "jms.legacy.tracing.enabled", value = "false")
 public final class JmsTimeInQueueDataStreamsForkedTest extends AbstractInstrumentationTest {
   private static final long RECEIVE_TIMEOUT_MILLIS = TimeUnit.SECONDS.toMillis(10);
-
   private static EmbeddedActiveMQBroker broker;
   private static Connection connection;
 
@@ -142,8 +140,7 @@ public final class JmsTimeInQueueDataStreamsForkedTest extends AbstractInstrumen
     assertTrue(inboundParents.contains(forwarded.getHash()), "inbound parents " + inboundParents);
   }
 
-  private static List<StatsGroup> awaitGroups(int count, String... tags)
-      throws InterruptedException {
+  private static List<StatsGroup> awaitGroups(int count, String... tags) throws InterruptedException {
     long deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(10);
     List<StatsGroup> matching = new ArrayList<>();
     while (System.currentTimeMillis() < deadline) {
@@ -159,12 +156,8 @@ public final class JmsTimeInQueueDataStreamsForkedTest extends AbstractInstrumen
       Thread.sleep(20);
     }
     throw new AssertionError(
-        "Expected "
-            + count
-            + " stats groups with tags "
-            + String.join(", ", tags)
-            + ": "
-            + matching);
+        "Expected " + count + " stats groups with tags " + String.join(", ", tags) + ": " + matching
+    );
   }
 
   private static boolean contains(List<StatsGroup> groups, StatsGroup candidate) {

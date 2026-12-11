@@ -4,11 +4,9 @@ import static com.datadog.appsec.event.data.KnownAddresses.REQUEST_BODY_RAW;
 import static com.datadog.appsec.event.data.KnownAddresses.REQUEST_CLIENT_IP;
 import static com.datadog.appsec.event.data.KnownAddresses.REQUEST_URI_RAW;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import org.junit.jupiter.api.Test;
 
 class MapDataBundleTest {
-
   @Test
   void threePairsVariant() {
     MapDataBundle bundle =

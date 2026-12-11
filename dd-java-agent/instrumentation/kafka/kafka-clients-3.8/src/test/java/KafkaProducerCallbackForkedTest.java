@@ -11,7 +11,6 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -49,7 +48,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Tests callback context restoration and delayed cluster metadata. */
+/**
+ * Tests callback context restoration and delayed cluster metadata.
+ */
 @WithConfig(key = "data.streams.enabled", value = "true")
 class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
   private static final HealthMetrics healthMetrics = mock(HealthMetrics.class);
@@ -60,22 +61,22 @@ class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
   // streams monitoring records the payloads it flushes.
   @BeforeAll
   static void installDataStreamsTracer() {
-    DefaultDataStreamsMonitoring dataStreamsMonitoring =
-        new DefaultDataStreamsMonitoring(
-            new NoopSink(),
-            new MockFeaturesDiscovery(true),
-            SystemTimeSource.INSTANCE,
-            AgentTracer::traceConfig,
-            dataStreamsWriter,
-            TimeUnit.MILLISECONDS.toNanos(50));
-    CoreTracer coreTracer =
-        CoreTracer.builder()
-            .writer(writer)
-            .healthMetrics(healthMetrics)
-            .idGenerationStrategy(IdGenerationStrategy.fromName("SEQUENTIAL"))
-            .strictTraceWrites(true)
-            .dataStreamsMonitoring(dataStreamsMonitoring)
-            .build();
+    DefaultDataStreamsMonitoring dataStreamsMonitoring = new DefaultDataStreamsMonitoring(
+        new NoopSink(),
+        new MockFeaturesDiscovery(true),
+        SystemTimeSource.INSTANCE,
+        AgentTracer::traceConfig,
+        dataStreamsWriter,
+        TimeUnit.MILLISECONDS.toNanos(50)
+    );
+    CoreTracer coreTracer = CoreTracer
+      .builder()
+      .writer(writer)
+      .healthMetrics(healthMetrics)
+      .idGenerationStrategy(IdGenerationStrategy.fromName("SEQUENTIAL"))
+      .strictTraceWrites(true)
+      .dataStreamsMonitoring(dataStreamsMonitoring)
+      .build();
     TracerInstaller.forceInstallGlobalTracer(coreTracer);
     tracer = coreTracer;
   }
@@ -86,15 +87,20 @@ class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
     AgentSpan span = startSpan("kafka", "kafka.produce");
     // the send started before the first metadata update, so it has no cluster ID
     AtomicBoolean invoked = new AtomicBoolean();
-    KafkaProducerCallback callback =
-        new KafkaProducerCallback(
-            (metadata, error) -> invoked.set(true), Context.root(), span, null, metadataState);
+    KafkaProducerCallback callback = new KafkaProducerCallback(
+        (metadata, error) -> invoked.set(true),
+        Context.root(),
+        span,
+        null,
+        metadataState
+    );
     assertNull(span.getTag(InstrumentationTags.KAFKA_CLUSTER_ID));
-
     // the metadata update the send waited for records the cluster ID
     metadataState.clusterId = "test-cluster-id";
     callback.onCompletion(
-        new RecordMetadata(new TopicPartition("test-topic", 0), 100L, 0, 0L, 0, 0), null);
+        new RecordMetadata(new TopicPartition("test-topic", 0), 100L, 0, 0L, 0, 0),
+        null
+    );
 
     assertTrue(invoked.get());
     writer.waitForTraces(1);
@@ -103,8 +109,10 @@ class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
     assertEquals("test-cluster-id", trace.get(0).getTag(InstrumentationTags.KAFKA_CLUSTER_ID));
     assertEquals(
         Collections.singletonList(
-            "topic:test-topic partition:0 kafka_cluster_id:test-cluster-id offset:100"),
-        awaitProduceBacklogs());
+            "topic:test-topic partition:0 kafka_cluster_id:test-cluster-id offset:100"
+        ),
+        awaitProduceBacklogs()
+    );
   }
 
   @ParameterizedTest
@@ -119,25 +127,27 @@ class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
     IllegalStateException failure = new IllegalStateException("callback failed");
     KafkaProducerCallback callback =
         new KafkaProducerCallback(
-            (metadata, error) -> {
-              assertSame(Context.root(), Context.current());
-              assertNull(activeSpan());
-              assertNull(Baggage.fromContext(Context.current()));
-              invoked.set(true);
-              if (throwFromCallback) {
-                throw failure;
-              }
-            },
+              (metadata, error) -> {
+                assertSame(Context.root(), Context.current());
+                assertNull(activeSpan());
+                assertNull(Baggage.fromContext(Context.current()));
+                invoked.set(true);
+                if (throwFromCallback) {
+                  throw failure;
+                }
+              },
             Context.root(),
             producerSpan,
             null,
-            null);
+            null
+    );
 
     try (ContextScope ignored = callbackThreadContext.attach()) {
       if (throwFromCallback) {
         assertSame(
             failure,
-            assertThrows(IllegalStateException.class, () -> callback.onCompletion(null, null)));
+            assertThrows(IllegalStateException.class, () -> callback.onCompletion(null, null))
+        );
       } else {
         callback.onCompletion(null, null);
       }
@@ -158,24 +168,26 @@ class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
     IllegalStateException failure = new IllegalStateException("callback failed");
     KafkaProducerCallback callback =
         new KafkaProducerCallback(
-            (metadata, error) -> {
-              assertSame(Context.root(), Context.current());
-              invoked.set(true);
-              if (throwFromCallback) {
-                throw failure;
-              }
-            },
+              (metadata, error) -> {
+                assertSame(Context.root(), Context.current());
+                invoked.set(true);
+                if (throwFromCallback) {
+                  throw failure;
+                }
+              },
             Context.root(),
             producerSpan,
             null,
-            null);
+            null
+    );
     assertSame(Context.root(), Context.current());
     clearInvocations(healthMetrics);
 
     if (throwFromCallback) {
       assertSame(
           failure,
-          assertThrows(IllegalStateException.class, () -> callback.onCompletion(null, null)));
+          assertThrows(IllegalStateException.class, () -> callback.onCompletion(null, null))
+      );
     } else {
       callback.onCompletion(null, null);
     }
@@ -206,13 +218,14 @@ class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
         DataStreamsTags tags = backlog.getKey();
         if (tags.hasAllTags(new String[] {"type:kafka_produce"})) {
           backlogs.add(
-              tags.getTopic()
-                  + " "
-                  + tags.getPartition()
-                  + " "
-                  + tags.getKafkaClusterId()
-                  + " offset:"
-                  + backlog.getValue());
+                  tags.getTopic()
+              + " "
+              + tags.getPartition()
+              + " "
+              + tags.getKafkaClusterId()
+              + " offset:"
+              + backlog.getValue()
+          );
         }
       }
     }
@@ -229,4 +242,5 @@ class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
 }
 
 @WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
-class KafkaProducerCallbackSwapForkedTest extends KafkaProducerCallbackForkedTest {}
+class KafkaProducerCallbackSwapForkedTest extends KafkaProducerCallbackForkedTest {
+}

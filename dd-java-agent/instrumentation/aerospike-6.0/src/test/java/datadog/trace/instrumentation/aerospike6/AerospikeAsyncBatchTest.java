@@ -20,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.testcontainers.containers.wait.strategy.Wait.forLogMessage;
-
 import com.aerospike.client.AerospikeClient;
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.BatchRead;
@@ -74,19 +73,22 @@ abstract class AerospikeAsyncBatchTest extends AbstractInstrumentationTest {
 
   @BeforeAll
   static void startServer() {
-    aerospike =
-        new GenericContainer<>(DockerImageName.parse(System.getProperty("test.aerospike.image")))
-            .withExposedPorts(3000)
-            .withCreateContainerCmdModifier(cmd ->
-                cmd.getHostConfig()
-                    .withUlimits(new Ulimit[] {new Ulimit("nofile", 15000L, 15000L)}))
-            .waitingFor(forLogMessage(".*heartbeat-received.*\\n", 1));
+    aerospike = new GenericContainer<>(DockerImageName.parse(System.getProperty(
+        "test.aerospike.image"
+    )))
+      .withExposedPorts(3000)
+      .withCreateContainerCmdModifier(cmd -> cmd
+        .getHostConfig()
+        .withUlimits(new Ulimit[] {new Ulimit("nofile", 15000L, 15000L)}))
+      .waitingFor(forLogMessage(".*heartbeat-received.*\\n", 1));
     aerospike.start();
   }
 
   @AfterAll
   static void stopServer() {
-    if (aerospike != null) aerospike.stop();
+    if (aerospike != null) {
+      aerospike.stop();
+    }
   }
 
   @BeforeEach
@@ -100,9 +102,13 @@ abstract class AerospikeAsyncBatchTest extends AbstractInstrumentationTest {
   @AfterEach
   void closeClient() {
     try {
-      if (client != null) client.close();
+      if (client != null) {
+        client.close();
+      }
     } finally {
-      if (eventLoops != null) eventLoops.close();
+      if (eventLoops != null) {
+        eventLoops.close();
+      }
     }
   }
 
@@ -115,8 +121,8 @@ abstract class AerospikeAsyncBatchTest extends AbstractInstrumentationTest {
     client.put((WritePolicy) null, result.keys[0], new Bin("name", "value"));
     // Queue outside the caller trace so callbacks cannot borrow its active scope.
     eventLoops
-        .next()
-        .execute(() -> result.check(() -> assertTrue(result.callerClosed.await(10, SECONDS))));
+      .next()
+      .execute(() -> result.check(() -> assertTrue(result.callerClosed.await(10, SECONDS))));
     try {
       result.call("batch-caller", () -> submit(shape, result));
     } finally {
@@ -132,18 +138,19 @@ abstract class AerospikeAsyncBatchTest extends AbstractInstrumentationTest {
     assertEquals(shape.equals("sequence") ? 2 : 0, result.received.size());
     List<SpanMatcher> spans = new ArrayList<>();
     spans.add(span().root().operationName("batch-caller"));
-    spans.add(
-        aerospikeSpan("operate")
-            .childOfIndex(0)
-            .id(result.operationId.get())
-            .topLevel(!service().equals(Config.get().getServiceName())));
+    spans.add(aerospikeSpan("operate")
+      .childOfIndex(0)
+      .id(result.operationId.get())
+      .topLevel(!service().equals(Config.get().getServiceName()))
+    );
     for (int index : result.received) {
       spans.add(span().childOfIndex(1).operationName("batch-record-" + index));
     }
     spans.add(span().childOfIndex(1).operationName("batch-terminal"));
     assertTraces(
         trace(aerospikeSpan("put").root().topLevel()),
-        trace(SORT_BY_START_TIME, spans.toArray(new SpanMatcher[0])));
+        trace(SORT_BY_START_TIME, spans.toArray(new SpanMatcher[0]))
+    );
   }
 
   private void submit(String shape, Result result) {
@@ -154,7 +161,8 @@ abstract class AerospikeAsyncBatchTest extends AbstractInstrumentationTest {
           null,
           null,
           result.keys,
-          Operation.get("name"));
+          Operation.get("name")
+      );
     } else if (shape.equals("list")) {
       client.operate(eventLoops.next(), (BatchOperateListListener) result, null, result.records);
     } else {
@@ -165,25 +173,27 @@ abstract class AerospikeAsyncBatchTest extends AbstractInstrumentationTest {
   private SpanMatcher aerospikeSpan(String method) {
     boolean v1 = Config.get().getSpanAttributeSchemaVersion() == 1;
     return span()
-        .serviceName(service())
-        .operationName(Pattern.compile(Pattern.quote("aerospike.query")))
-        .resourceName(Pattern.compile(Pattern.quote("AerospikeClient." + method)))
-        .type(DDSpanTypes.AEROSPIKE)
-        .error(false)
-        .tags(
-            defaultTags(),
-            tag(Tags.COMPONENT, matches(Pattern.compile(Pattern.quote("java-aerospike")))),
-            tag(Tags.SPAN_KIND, matches(Pattern.compile(Pattern.quote(Tags.SPAN_KIND_CLIENT)))),
-            tag(Tags.PEER_HOSTNAME, matches(Pattern.compile(Pattern.quote("localhost")))),
-            tag(Tags.PEER_HOST_IPV4, matches(Pattern.compile(Pattern.quote("127.0.0.1")))),
-            tag(Tags.PEER_PORT, is(aerospike.getMappedPort(3000))),
-            tag(Tags.DB_TYPE, matches(Pattern.compile(Pattern.quote("aerospike")))),
-            tag(Tags.DB_INSTANCE, matches(Pattern.compile(Pattern.quote("test")))),
-            tag(DDTags.DD_SVC_SRC, v1 ? isNull() : isNonNull()),
-            tag(Tags.PEER_SERVICE, v1 ? matches(Pattern.compile(Pattern.quote("test"))) : isNull()),
-            tag(
-                DDTags.PEER_SERVICE_SOURCE,
-                v1 ? matches(Pattern.compile(Pattern.quote(Tags.DB_INSTANCE))) : isNull()));
+      .serviceName(service())
+      .operationName(Pattern.compile(Pattern.quote("aerospike.query")))
+      .resourceName(Pattern.compile(Pattern.quote("AerospikeClient." + method)))
+      .type(DDSpanTypes.AEROSPIKE)
+      .error(false)
+      .tags(
+          defaultTags(),
+          tag(Tags.COMPONENT, matches(Pattern.compile(Pattern.quote("java-aerospike")))),
+          tag(Tags.SPAN_KIND, matches(Pattern.compile(Pattern.quote(Tags.SPAN_KIND_CLIENT)))),
+          tag(Tags.PEER_HOSTNAME, matches(Pattern.compile(Pattern.quote("localhost")))),
+          tag(Tags.PEER_HOST_IPV4, matches(Pattern.compile(Pattern.quote("127.0.0.1")))),
+          tag(Tags.PEER_PORT, is(aerospike.getMappedPort(3000))),
+          tag(Tags.DB_TYPE, matches(Pattern.compile(Pattern.quote("aerospike")))),
+          tag(Tags.DB_INSTANCE, matches(Pattern.compile(Pattern.quote("test")))),
+          tag(DDTags.DD_SVC_SRC, v1 ? isNull() : isNonNull()),
+          tag(Tags.PEER_SERVICE, v1 ? matches(Pattern.compile(Pattern.quote("test"))) : isNull()),
+          tag(
+              DDTags.PEER_SERVICE_SOURCE,
+              v1 ? matches(Pattern.compile(Pattern.quote(Tags.DB_INSTANCE))) : isNull()
+          )
+      );
   }
 
   @FunctionalInterface
@@ -192,7 +202,10 @@ abstract class AerospikeAsyncBatchTest extends AbstractInstrumentationTest {
   }
 
   private static class Result
-      implements BatchRecordArrayListener, BatchOperateListListener, BatchRecordSequenceListener {
+      implements BatchRecordArrayListener,
+      BatchOperateListListener,
+      BatchRecordSequenceListener
+  {
     private static final ContextKey<String> MARKER = ContextKey.named("aerospike-batch-runtime");
     final Key[] keys;
     final List<BatchRecord> records = new ArrayList<>();
@@ -206,7 +219,9 @@ abstract class AerospikeAsyncBatchTest extends AbstractInstrumentationTest {
     Result() {
       String set = "batch_" + UUID.randomUUID().toString().replace("-", "");
       keys = new Key[] {new Key("test", set, "present"), new Key("test", set, "missing")};
-      for (Key key : keys) records.add(new BatchRead(key, new String[] {"name"}));
+      for (Key key : keys) {
+        records.add(new BatchRead(key, new String[] {"name"}));
+      }
     }
 
     @Override
@@ -264,7 +279,8 @@ abstract class AerospikeAsyncBatchTest extends AbstractInstrumentationTest {
     void call(String name, Runnable action) {
       AgentSpan span = startSpan("test", name);
       try (ContextScope ignored = activateSpan(span);
-          ContextScope marker = Context.current().with(MARKER, "captured").attach()) {
+          ContextScope marker = Context.current().with(MARKER, "captured").attach()
+      ) {
         action.run();
         assertSame(span, activeSpan());
       } finally {
@@ -284,15 +300,20 @@ abstract class AerospikeAsyncBatchTest extends AbstractInstrumentationTest {
 
     void assertResults(List<BatchRecord> returned) {
       assertEquals(keys.length, returned.size());
-      for (int i = 0; i < returned.size(); i++) assertRecord(returned.get(i), i);
+      for (int i = 0; i < returned.size(); i++) {
+        assertRecord(returned.get(i), i);
+      }
     }
 
     void assertRecord(BatchRecord record, int index) {
       assertSame(keys[index], record.key);
       assertFalse(record.inDoubt);
       assertEquals(index == 0 ? ResultCode.OK : ResultCode.KEY_NOT_FOUND_ERROR, record.resultCode);
-      if (index == 0) assertEquals(Collections.singletonMap("name", "value"), record.record.bins);
-      else assertNull(record.record);
+      if (index == 0) {
+        assertEquals(Collections.singletonMap("name", "value"), record.record.bins);
+      } else {
+        assertNull(record.record);
+      }
     }
 
     void check(CheckedAction action) {
@@ -311,7 +332,9 @@ abstract class AerospikeAsyncBatchTest extends AbstractInstrumentationTest {
 
     void await() throws Throwable {
       boolean completed = done.await(10, SECONDS);
-      if (failure.get() != null) throw failure.get();
+      if (failure.get() != null) {
+        throw failure.get();
+      }
       assertTrue(completed, "Aerospike batch callback timed out");
     }
   }

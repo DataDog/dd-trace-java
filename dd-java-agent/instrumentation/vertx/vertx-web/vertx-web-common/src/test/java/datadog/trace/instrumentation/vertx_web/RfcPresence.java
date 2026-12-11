@@ -11,16 +11,21 @@ import java.util.Set;
  * catch-all, {@code anon=/} one that matched only {@code /}.
  */
 final class RfcPresence {
-
-  /** Key of an unnamed parameter. */
+  /**
+   * Key of an unnamed parameter.
+   */
   private static final String UNNAMED = "anon";
-
-  /** Suffix for a catch-all key that matched only {@code /}. */
+  /**
+   * Suffix for a catch-all key that matched only {@code /}.
+   */
   private static final String ONLY_SLASH = "=/";
 
-  private RfcPresence() {}
+  private RfcPresence() {
+  }
 
-  /** Resolver from the set of present keys, or null (presence unknown) for a null set. */
+  /**
+   * Resolver from the set of present keys, or null (presence unknown) for a null set.
+   */
   static PresenceResolver presence(final Set<String> present) {
     if (present == null) {
       return null;

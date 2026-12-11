@@ -5,7 +5,6 @@ import static datadog.communication.http.OkHttpUtils.isPlainHttp;
 import static datadog.communication.http.OkHttpUtils.sendWithRetries;
 import static datadog.trace.common.writer.RemoteApi.Response.failed;
 import static datadog.trace.util.Strings.percentDecode;
-
 import datadog.communication.http.HttpRetryPolicy;
 import datadog.logging.RatelimitedLogger;
 import datadog.trace.api.config.OtlpConfig.Compression;
@@ -21,24 +20,21 @@ import okhttp3.Request;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Sends chunks of OTLP data over GRPC. */
+/**
+ * Sends chunks of OTLP data over GRPC.
+ */
 public final class OtlpGrpcSender implements OtlpSender {
   private static final Logger LOGGER = LoggerFactory.getLogger(OtlpGrpcSender.class);
   private static final RatelimitedLogger RATELIMITED_LOGGER =
       new RatelimitedLogger(LOGGER, 5, TimeUnit.MINUTES);
-
   private static final int GRPC_OK = 0;
   private static final int GRPC_UNKNOWN = 2;
   private static final String GRPC_CONTENT_TYPE = "application/grpc";
-
-  private final HttpRetryPolicy.Factory retryPolicy =
-      new HttpRetryPolicy.Factory(5, 100, 2.0, true);
-
+  private final HttpRetryPolicy.Factory retryPolicy = new HttpRetryPolicy.Factory(5, 100, 2.0, true);
   private final HttpUrl url;
   private final boolean unixDomainSocket;
   private final Map<String, String> headers;
   private final boolean gzip;
-
   private final OkHttpClient client;
 
   public OtlpGrpcSender(
@@ -46,15 +42,16 @@ public final class OtlpGrpcSender implements OtlpSender {
       String signalPath,
       Map<String, String> headers,
       int timeoutMillis,
-      Compression compression) {
-
+      Compression compression
+  ) {
     String unixDomainSocketPath;
     if (endpoint.startsWith("unix://")) {
       unixDomainSocketPath = endpoint.substring(7);
       this.url = HttpUrl.get("http://localhost:4317" + signalPath);
     } else {
       unixDomainSocketPath = null;
-      this.url = HttpUrl.get(endpoint + signalPath); // GRPC endpoint does not include signal path
+      // GRPC endpoint does not include signal path
+      this.url = HttpUrl.get(endpoint + signalPath);
     }
 
     this.unixDomainSocket = unixDomainSocketPath != null;
@@ -74,19 +71,26 @@ public final class OtlpGrpcSender implements OtlpSender {
             "OTLP export to {} failed with status {}: {}",
             request.url(),
             response.code(),
-            response.message());
+            response.message()
+        );
         return failed(response.code());
       }
       OtlpGrpcStatusException grpcError = grpcError(response);
       if (grpcError != null) {
         RATELIMITED_LOGGER.warn(
-            "OTLP export to {} failed with {}", request.url(), grpcError.getMessage());
+            "OTLP export to {} failed with {}",
+            request.url(),
+            grpcError.getMessage()
+        );
         return failed(grpcError);
       }
       return OtlpPartialSuccess.successResponse(response, Format.GRPC);
     } catch (IOException e) {
       RATELIMITED_LOGGER.warn(
-          "OTLP export to {} failed with exception: {}", request.url(), e.toString());
+          "OTLP export to {} failed with exception: {}",
+          request.url(),
+          e.toString()
+      );
       return failed(e);
     }
   }
@@ -107,7 +111,6 @@ public final class OtlpGrpcSender implements OtlpSender {
     if (gzip) {
       requestBuilder.header("grpc-encoding", "gzip");
     }
-
     // add configured headers to the request
     headers.forEach(requestBuilder::addHeader);
     // after the configured headers, replacing any Accept-Encoding: stops OkHttp's transparent
@@ -131,11 +134,13 @@ public final class OtlpGrpcSender implements OtlpSender {
     if (status == null) {
       String contentType = response.header("Content-Type");
       if (isGrpcContentType(contentType)) {
-        return null; // status is in the trailers, which we can't read
+        // status is in the trailers, which we can't read
+        return null;
       }
       return new OtlpGrpcStatusException(
           GRPC_UNKNOWN,
-          "gRPC status " + GRPC_UNKNOWN + " (no grpc-status, content-type: " + contentType + ")");
+          "gRPC status " + GRPC_UNKNOWN + " (no grpc-status, content-type: " + contentType + ")"
+      );
     }
     int code;
     try {
@@ -149,7 +154,8 @@ public final class OtlpGrpcSender implements OtlpSender {
     String grpcMessage = response.header("grpc-message");
     return new OtlpGrpcStatusException(
         code,
-        "gRPC status " + code + (grpcMessage == null ? "" : ": " + percentDecode(grpcMessage)));
+        "gRPC status " + code + (grpcMessage == null ? "" : ": " + percentDecode(grpcMessage))
+    );
   }
 
   /**

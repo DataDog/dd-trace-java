@@ -2,7 +2,6 @@ package com.datadog.openfeature.internal.ufc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.Set;
@@ -10,12 +9,14 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class MembershipIndexTest {
-  /** Linear probing at half load averages 1.5 probes for a hit and 2.5 for a miss. */
+  /**
+   * Linear probing at half load averages 1.5 probes for a hit and 2.5 for a miss.
+   */
   private static final double MAX_MEAN_HIT_PROBES = 2;
-
   private static final double MAX_MEAN_MISS_PROBES = 4;
-
-  /** With well-spread keys, the longest cluster of 1,000 keys in 2,048 slots stays short. */
+  /**
+   * With well-spread keys, the longest cluster of 1,000 keys in 2,048 slots stays short.
+   */
   private static final int MAX_PROBES = 40;
 
   @TableTest({
@@ -52,7 +53,9 @@ class MembershipIndexTest {
     assertSpread(keys, misses);
   }
 
-  /** Each number is the double nearest to the decimal, as the parser reads it. */
+  /**
+   * Each number is the double nearest to the decimal, as the parser reads it.
+   */
   private static double[] sequence(final String first, final String step, final int count) {
     final double[] numbers = new double[count];
     BigDecimal number = new BigDecimal(first);
@@ -72,7 +75,6 @@ class MembershipIndexTest {
       values[i] = i;
     }
     final MembershipIndex.LongIntIndex index = MembershipIndex.LongIntIndex.of(keys, values, count);
-
     // Replays the inserts to count the slots each lookup reads.
     final boolean[] used = new boolean[index.capacity()];
     final long[] table = new long[used.length];
@@ -105,19 +107,18 @@ class MembershipIndexTest {
       maxProbes = Math.max(maxProbes, probes);
     }
 
-    final String stats =
-        startSlots.size()
-            + " start slots, "
-            + (double) hitProbes / count
-            + " probes per hit, "
-            + (double) missProbes / misses.length
-            + " per miss, at most "
-            + maxProbes
-            + ", for "
-            + count
-            + " keys in "
-            + used.length
-            + " slots";
+    final String stats = startSlots.size()
+        + " start slots, "
+        + (double) hitProbes / count
+        + " probes per hit, "
+        + (double) missProbes / misses.length
+        + " per miss, at most "
+        + maxProbes
+        + ", for "
+        + count
+        + " keys in "
+        + used.length
+        + " slots";
     // Linear probing degrades to a scan when the keys share a few start slots.
     assertTrue(startSlots.size() >= count / 2, stats);
     assertTrue((double) hitProbes / count <= MAX_MEAN_HIT_PROBES, stats);
@@ -125,12 +126,15 @@ class MembershipIndexTest {
     assertTrue(maxProbes <= MAX_PROBES, stats);
   }
 
-  /** Counts the slots that a lookup reads, the last one included. */
+  /**
+   * Counts the slots that a lookup reads, the last one included.
+   */
   private static int probes(
       final MembershipIndex.LongIntIndex index,
       final boolean[] used,
       final long[] table,
-      final long key) {
+      final long key
+  ) {
     int slot = index.slot(key);
     int probes = 1;
     while (used[slot] && table[slot] != key) {

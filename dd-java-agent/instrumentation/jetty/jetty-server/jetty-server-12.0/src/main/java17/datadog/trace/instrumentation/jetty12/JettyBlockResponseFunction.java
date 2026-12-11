@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.jetty12;
 
 import static datadog.trace.instrumentation.jetty12.JettyBlockResponseHelper.spanFrom;
-
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.RequestContext;
@@ -34,14 +33,15 @@ import org.eclipse.jetty.util.thread.Invocable.InvocationType;
 public class JettyBlockResponseFunction implements BlockResponseFunction {
   private static final AtomicIntegerFieldUpdater<JettyBlockResponseFunction> CLAIMED =
       AtomicIntegerFieldUpdater.newUpdater(JettyBlockResponseFunction.class, "claimed");
-
   private final Request request;
   private final Response response;
-
-  /** 1 while a blocking response write is owned by one evaluation and has not failed. */
+  /**
+   * 1 while a blocking response write is owned by one evaluation and has not failed.
+   */
   private volatile int claimed;
-
-  /** Wrapper of the Handler callback, set once on the handler chain path; null if not installed. */
+  /**
+   * Wrapper of the Handler callback, set once on the handler chain path; null if not installed.
+   */
   private volatile JettyDeferredCompletion deferredCompletion;
 
   public JettyBlockResponseFunction(Request request, Response response) {
@@ -55,7 +55,8 @@ public class JettyBlockResponseFunction implements BlockResponseFunction {
       int statusCode,
       BlockingContentType bct,
       Map<String, String> extraHeaders,
-      String securityResponseId) {
+      String securityResponseId
+  ) {
     // resolved now: the context attribute is gone once the channel is recycled
     AgentSpan span = spanFrom(request);
     RequestContext reqCtx = span == null ? null : span.getRequestContext();
@@ -65,7 +66,15 @@ public class JettyBlockResponseFunction implements BlockResponseFunction {
       return true;
     }
     return JettyBlockResponseHelper.commitBlockingResponse(
-        this, segment, reqCtx, statusCode, bct, extraHeaders, securityResponseId, Callback.NOOP);
+        this,
+        segment,
+        reqCtx,
+        statusCode,
+        bct,
+        extraHeaders,
+        securityResponseId,
+        Callback.NOOP
+    );
   }
 
   Request getRequest() {
@@ -135,7 +144,9 @@ public class JettyBlockResponseFunction implements BlockResponseFunction {
     return deferred == null ? base : Invocable.combine(base, deferred.getInvocationType());
   }
 
-  /** Returns whether a blocking response write is claimed by one evaluation and has not failed. */
+  /**
+   * Returns whether a blocking response write is claimed by one evaluation and has not failed.
+   */
   boolean isBlockingResponseInitiated() {
     return claimed != 0;
   }
@@ -150,7 +161,9 @@ public class JettyBlockResponseFunction implements BlockResponseFunction {
     return CLAIMED.compareAndSet(this, 0, 1);
   }
 
-  /** Releases the claim after a failed blocking response attempt. */
+  /**
+   * Releases the claim after a failed blocking response attempt.
+   */
   void release() {
     claimed = 0;
   }

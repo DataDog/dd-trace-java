@@ -1,7 +1,6 @@
 package datadog.trace.civisibility;
 
 import static org.mockito.Mockito.mock;
-
 import datadog.communication.BackendApi;
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
@@ -16,9 +15,12 @@ import datadog.trace.civisibility.source.index.RepoIndexProvider;
 import java.lang.reflect.Field;
 
 public final class CiVisibilityRepoServicesTestFixture {
-  private CiVisibilityRepoServicesTestFixture() {}
+  private CiVisibilityRepoServicesTestFixture() {
+  }
 
-  /** Creates the shared repository-service test wiring. */
+  /**
+   * Creates the shared repository-service test wiring.
+   */
   static CiVisibilityServices createServices(
       Config config,
       CiEnvironment environment,
@@ -26,8 +28,8 @@ public final class CiVisibilityRepoServicesTestFixture {
       GitClient.Factory clients,
       GitInfoProvider selected,
       ProcessHierarchy hierarchy,
-      RepoIndexProvider.Factory indexes)
-      throws ReflectiveOperationException {
+      RepoIndexProvider.Factory indexes
+  ) throws ReflectiveOperationException {
     CiVisibilityServices services = mock(CiVisibilityServices.class);
     setServiceField(services, "config", config);
     setServiceField(services, "environment", environment);
@@ -41,18 +43,28 @@ public final class CiVisibilityRepoServicesTestFixture {
     return services;
   }
 
-  /** Exposes the package-private PR metadata resolution to tests in other packages. */
+  /**
+   * Exposes the package-private PR metadata resolution to tests in other packages.
+   */
   public static PullRequestInfo buildPullRequestInfo(
       Config config,
       CiEnvironment environment,
       CIProviderInfo ciProviderInfo,
       GitClient gitClient,
-      boolean useCiInfo) {
+      boolean useCiInfo
+  ) {
     return CiVisibilityRepoServices.buildPullRequestInfo(
-        config, environment, ciProviderInfo, gitClient, useCiInfo);
+        config,
+        environment,
+        ciProviderInfo,
+        gitClient,
+        useCiInfo
+    );
   }
 
-  /** Reads the PR metadata supplied to execution settings. */
+  /**
+   * Reads the PR metadata supplied to execution settings.
+   */
   static PullRequestInfo settingsPullRequestInfo(CiVisibilityRepoServices repository)
       throws ReflectiveOperationException {
     Field field = ExecutionSettingsFactoryImpl.class.getDeclaredField("pullRequestInfo");

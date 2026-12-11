@@ -6,20 +6,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.trace.api.llmobs.LLMObsPropagationValues;
 import datadog.trace.core.propagation.PropagationTags;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** Values unique to a trace or span skip the tag value cache; values that repeat use it. */
+/**
+ * Values unique to a trace or span skip the tag value cache; values that repeat use it.
+ */
 class UniqueTagValueCachingTest {
   private static final PropagationTags.Factory FACTORY = PropagationTags.factory();
 
   @Test
   void lastParentIdIsNotCached() {
-    CharSequence first =
-        FACTORY.fromHeaderValue(W3C, "dd=s:1;p:00f067aa0ba902b7").getLastParentId();
+    CharSequence first = FACTORY
+      .fromHeaderValue(W3C, "dd=s:1;p:00f067aa0ba902b7")
+      .getLastParentId();
     CharSequence second =
         FACTORY.fromHeaderValue(W3C, "dd=s:1;p:00f067aa0ba902b7").getLastParentId();
 
@@ -34,23 +36,31 @@ class UniqueTagValueCachingTest {
 
     assertNotSame(
         PTagsCodec.tagValue(TagElement.Encoding.DATADOG, PTagsCodec.LLMOBS_TRACE_ID_TAG, id, 1, 17),
-        PTagsCodec.tagValue(
-            TagElement.Encoding.DATADOG, PTagsCodec.LLMOBS_TRACE_ID_TAG, id, 1, 17));
+        PTagsCodec.tagValue(TagElement.Encoding.DATADOG, PTagsCodec.LLMOBS_TRACE_ID_TAG, id, 1, 17)
+    );
     assertSame(
         PTagsCodec.tagValue(TagElement.Encoding.DATADOG, PTagsCodec.LLMOBS_ML_APP_TAG, mlApp, 1, 8),
-        PTagsCodec.tagValue(
-            TagElement.Encoding.DATADOG, PTagsCodec.LLMOBS_ML_APP_TAG, mlApp, 1, 8));
+        PTagsCodec.tagValue(TagElement.Encoding.DATADOG, PTagsCodec.LLMOBS_ML_APP_TAG, mlApp, 1, 8)
+    );
   }
 
   @Test
   void rootParentMarkerIsStillCached() {
     String header = "xundefined";
-    TagValue first =
-        PTagsCodec.tagValue(
-            TagElement.Encoding.DATADOG, PTagsCodec.LLMOBS_PARENT_ID_TAG, header, 1, 10);
-    TagValue second =
-        PTagsCodec.tagValue(
-            TagElement.Encoding.DATADOG, PTagsCodec.LLMOBS_PARENT_ID_TAG, header, 1, 10);
+    TagValue first = PTagsCodec.tagValue(
+        TagElement.Encoding.DATADOG,
+        PTagsCodec.LLMOBS_PARENT_ID_TAG,
+        header,
+        1,
+        10
+    );
+    TagValue second = PTagsCodec.tagValue(
+        TagElement.Encoding.DATADOG,
+        PTagsCodec.LLMOBS_PARENT_ID_TAG,
+        header,
+        1,
+        10
+    );
 
     assertEquals(TagValue.from(TagElement.Encoding.DATADOG, "undefined"), first);
     assertSame(first, second);
@@ -75,7 +85,15 @@ class UniqueTagValueCachingTest {
 
   private static LLMObsPropagationValues injected(String traceId, String parentId) {
     return new LLMObsPropagationValues(
-        traceId, "chatbot", null, parentId + "1", null, parentId, null, null);
+        traceId,
+        "chatbot",
+        null,
+        parentId + "1",
+        null,
+        parentId,
+        null,
+        null
+    );
   }
 
   /**
@@ -87,9 +105,13 @@ class UniqueTagValueCachingTest {
   void bothHeaderParsersSkipTheCacheForIdsOnly() {
     String traceId = "0123456789abcdef0123456789abcdef";
     assertParsedIdsAreNotCached(
-        DATADOG, "_dd.p.llmobs_trace_id=" + traceId + ",_dd.p.llmobs_ml_app=chatbot,_dd.p.dm=-1");
+        DATADOG,
+        "_dd.p.llmobs_trace_id=" + traceId + ",_dd.p.llmobs_ml_app=chatbot,_dd.p.dm=-1"
+    );
     assertParsedIdsAreNotCached(
-        W3C, "dd=s:1;t.llmobs_trace_id:" + traceId + ";t.llmobs_ml_app:chatbot;t.dm:-1");
+        W3C,
+        "dd=s:1;t.llmobs_trace_id:" + traceId + ";t.llmobs_ml_app:chatbot;t.dm:-1"
+    );
   }
 
   private static void assertParsedIdsAreNotCached(PropagationTags.HeaderType type, String header) {
@@ -113,6 +135,9 @@ class UniqueTagValueCachingTest {
     Map<String, String> tagMap = FACTORY.fromHeaderValue(DATADOG, header).createTagMap();
 
     assertEquals(
-        "0123456789abcdef0123456789abcdef", tagMap.get("_dd.p.llmobs_trace_id"), tagMap::toString);
+        "0123456789abcdef0123456789abcdef",
+        tagMap.get("_dd.p.llmobs_trace_id"),
+        tagMap::toString
+    );
   }
 }

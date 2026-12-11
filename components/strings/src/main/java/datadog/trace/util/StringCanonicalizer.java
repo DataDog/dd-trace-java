@@ -1,7 +1,6 @@
 package datadog.trace.util;
 
 import static datadog.trace.util.HashingUtils.hashSpread;
-
 import datadog.trace.api.internal.VisibleForTesting;
 
 /**
@@ -40,23 +39,25 @@ import datadog.trace.api.internal.VisibleForTesting;
  * #MAX_PROBES} slots, like a lookup, and drops one that doesn't fit. Not thread-safe.
  */
 public final class StringCanonicalizer {
-  /** The default longest text that is shared. */
+  /**
+   * The default longest text that is shared.
+   */
   public static final int DEFAULT_MAX_LENGTH = 128;
-
   /**
    * The default most texts that are shared: far above the distinct values of a large flag
    * configuration, while capping the table at {@code 2 * 65536} slots, about 1 MB of arrays.
    */
   public static final int DEFAULT_MAX_ENTRIES = 1 << 16;
-
-  /** The most strings with a lookup's hash code that it compares before giving up. */
-  @VisibleForTesting static final int MAX_EQUAL_HASH_PROBES = 16;
-
-  /** The most slots a lookup probes before giving up. */
+  /**
+   * The most strings with a lookup's hash code that it compares before giving up.
+   */
+  @VisibleForTesting
+  static final int MAX_EQUAL_HASH_PROBES = 16;
+  /**
+   * The most slots a lookup probes before giving up.
+   */
   private static final int MAX_PROBES = 256;
-
   private static final int INITIAL_CAPACITY = 256;
-
   private final int maxLength;
   private final int maxEntries;
   private String[] strings = new String[INITIAL_CAPACITY];
@@ -118,12 +119,14 @@ public final class StringCanonicalizer {
     // String constructor on a miss: an empty hit would otherwise accept any offset.
     if ((offset | length) < 0 || length > chars.length - offset) {
       throw new IndexOutOfBoundsException(
-          "offset " + offset + ", length " + length + ", array length " + chars.length);
+          "offset " + offset + ", length " + length + ", array length " + chars.length
+      );
     }
     if (length > maxLength) {
       return new String(chars, offset, length);
     }
-    int hash = 0; // String.hashCode's polynomial, so canonical(String) finds the same entries
+    // String.hashCode's polynomial, so canonical(String) finds the same entries
+    int hash = 0;
     for (int i = 0; i < length; i++) {
       hash = 31 * hash + chars[offset + i];
     }
@@ -179,7 +182,9 @@ public final class StringCanonicalizer {
     return text;
   }
 
-  /** The number of texts the table holds now: growth can have dropped some shared earlier. */
+  /**
+   * The number of texts the table holds now: growth can have dropped some shared earlier.
+   */
   @VisibleForTesting
   int size() {
     return size;
@@ -187,7 +192,8 @@ public final class StringCanonicalizer {
 
   private String insert(final int slot, final int hash, final String text) {
     if (size == maxEntries) {
-      return text; // full: keep sharing what's there, but stop adding
+      // full: keep sharing what's there, but stop adding
+      return text;
     }
     strings[slot] = text;
     hashes[slot] = hash;
@@ -224,7 +230,11 @@ public final class StringCanonicalizer {
   }
 
   private static boolean matches(
-      final String existing, final char[] chars, final int offset, final int length) {
+      final String existing,
+      final char[] chars,
+      final int offset,
+      final int length
+  ) {
     if (existing.length() != length) {
       return false;
     }

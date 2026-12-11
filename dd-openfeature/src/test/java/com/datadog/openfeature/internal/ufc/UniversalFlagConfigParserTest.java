@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
@@ -16,9 +15,10 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
-/** Parses raw UFC documents, as delivered by Remote Configuration. */
+/**
+ * Parses raw UFC documents, as delivered by Remote Configuration.
+ */
 class UniversalFlagConfigParserTest {
-
   @Test
   void parsesEmptyConfiguration() throws Exception {
     final ServerConfiguration config = deserialize(emptyConfig());
@@ -49,10 +49,14 @@ class UniversalFlagConfigParserTest {
   }
 
   @TableTest({
-    "scenario              | flag                                                                                                ",
-    "overflowing variant   | '{\"key\":\"f\",\"variations\":{\"v\":{\"key\":\"v\",\"value\":1e400}}}'                            ",
-    "negative overflow     | '{\"key\":\"f\",\"variations\":{\"v\":{\"key\":\"v\",\"value\":-1e400}}}'                           ",
-    "overflowing condition | '{\"key\":\"f\",\"allocations\":[{\"key\":\"a\",\"rules\":[{\"conditions\":[{\"value\":1e400}]}]}]}'"
+      "scenario              | flag                                                      "
+      + "                                          ",
+      "overflowing variant   | '{\"key\":\"f\",\"variations\":{\"v\":{\"key\":\"v\","
+      + "\"value\":1e400}}}'                            ",
+      "negative overflow     | '{\"key\":\"f\",\"variations\":{\"v\":{\"key\":\"v\","
+      + "\"value\":-1e400}}}'                           ",
+      "overflowing condition | '{\"key\":\"f\",\"allocations\":[{\"key\":\"a\",\"rules\":"
+      + "[{\"conditions\":[{\"value\":1e400}]}]}]}'"
   })
   void rejectsNonFiniteNumbers(final String flag) {
     assertThrows(IOException.class, () -> deserialize("{\"flags\":{\"f\":" + flag + "}}"));
@@ -65,14 +69,14 @@ class UniversalFlagConfigParserTest {
     "null     | 'null'   "
   })
   void rejectsFlagWithNonBooleanEnabledAndKeepsSiblingFlag(final String enabled) throws Exception {
-    final ServerConfiguration config =
-        deserialize(
-            "{\"flags\":{"
-                + "\"bad\":{\"key\":\"bad\",\"enabled\":"
-                + enabled
-                + "},"
-                + "\"good\":{\"key\":\"good\",\"enabled\":true}"
-                + "}}");
+    final ServerConfiguration config = deserialize(
+        "{\"flags\":{"
+        + "\"bad\":{\"key\":\"bad\",\"enabled\":"
+        + enabled
+        + "},"
+        + "\"good\":{\"key\":\"good\",\"enabled\":true}"
+        + "}}"
+    );
 
     assertNotNull(config);
     assertFalse(config.flags.containsKey("bad"));
@@ -91,10 +95,10 @@ class UniversalFlagConfigParserTest {
 
   @Test
   void readsVariantNumbersAsDoubles() throws Exception {
-    final ServerConfiguration config =
-        deserialize(
-            "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,\"variationType\":\"INTEGER\","
-                + "\"variations\":{\"v\":{\"key\":\"v\",\"value\":3}}}}}");
+    final ServerConfiguration config = deserialize(
+        "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,\"variationType\":\"INTEGER\","
+        + "\"variations\":{\"v\":{\"key\":\"v\",\"value\":3}}}}}"
+    );
 
     assertEquals(3.0, config.flags.get("f").variations.get("v").value);
   }
@@ -174,14 +178,15 @@ class UniversalFlagConfigParserTest {
 
   @Test
   void parsesSplitFeatures() throws Exception {
-    final ServerConfiguration config =
-        deserialize(
-            configWithFeatures(
-                "[{\"key\": \"holdout.key\", \"value\": \"q4-global\", \"destinations\": [\"HOOK\"]},"
-                    + " {\"key\": \"holdout.weight\", \"value\": 0.5,"
-                    + " \"destinations\": [\"EXPOSURE\", \"EVALUATION\"]},"
-                    + " {\"key\": \"holdout.should_include_in_holdout_analysis\", \"value\": true,"
-                    + " \"destinations\": [\"HOOK\", \"SOME_FUTURE_DESTINATION\"]}]"));
+    final ServerConfiguration config = deserialize(
+        configWithFeatures(
+            "[{\"key\": \"holdout.key\", \"value\": \"q4-global\", \"destinations\": [\"HOOK\"]},"
+            + " {\"key\": \"holdout.weight\", \"value\": 0.5,"
+            + " \"destinations\": [\"EXPOSURE\", \"EVALUATION\"]},"
+            + " {\"key\": \"holdout.should_include_in_holdout_analysis\", \"value\": true,"
+            + " \"destinations\": [\"HOOK\", \"SOME_FUTURE_DESTINATION\"]}]"
+        )
+    );
 
     final List<Feature> features = featuresOf(config);
     assertEquals(3, features.size());
@@ -192,7 +197,8 @@ class UniversalFlagConfigParserTest {
         "holdout.should_include_in_holdout_analysis",
         true,
         "HOOK",
-        "SOME_FUTURE_DESTINATION");
+        "SOME_FUTURE_DESTINATION"
+    );
     assertEquals(Integer.valueOf(7), serialIdOf(config));
   }
 
@@ -207,39 +213,40 @@ class UniversalFlagConfigParserTest {
   @Test
   void dropsMalformedSplitFeaturesAndKeepsTheFlag() throws Exception {
     final String hook = ", \"destinations\": [\"HOOK\"]";
-    final ServerConfiguration config =
-        deserialize(
-            configWithFeatures(
-                "[{\"key\": \"object-value\", \"value\": {\"nested\": true}"
-                    + hook
-                    + "},"
-                    + " {\"key\": \"array-value\", \"value\": [1]"
-                    + hook
-                    + "},"
-                    + " {\"key\": \"null-value\", \"value\": null"
-                    + hook
-                    + "},"
-                    + " {\"key\": \"\", \"value\": \"empty key\""
-                    + hook
-                    + "},"
-                    + " {\"key\": 3, \"value\": \"numeric key\""
-                    + hook
-                    + "},"
-                    + " {\"value\": \"missing key\""
-                    + hook
-                    + "},"
-                    + " {\"key\": \"missing value\""
-                    + hook
-                    + "},"
-                    + " {\"key\": \"no-destinations\", \"value\": \"dropped\"},"
-                    + " {\"key\": \"empty-destinations\", \"value\": \"dropped\", \"destinations\": []},"
-                    + " {\"key\": \"destinations-not-a-list\", \"value\": \"dropped\","
-                    + " \"destinations\": \"HOOK\"},"
-                    + " {\"key\": \"only-invalid-destinations\", \"value\": \"dropped\","
-                    + " \"destinations\": [1, \"\", null, {\"name\": \"HOOK\"}]},"
-                    + " \"not-an-object\","
-                    + " {\"key\": \"holdout.key\", \"value\": \"q4-global\","
-                    + " \"destinations\": [1, \"HOOK\", \"\"], \"destination\": \"HOOK\"}]"));
+    final ServerConfiguration config = deserialize(
+        configWithFeatures(
+            "[{\"key\": \"object-value\", \"value\": {\"nested\": true}"
+            + hook
+            + "},"
+            + " {\"key\": \"array-value\", \"value\": [1]"
+            + hook
+            + "},"
+            + " {\"key\": \"null-value\", \"value\": null"
+            + hook
+            + "},"
+            + " {\"key\": \"\", \"value\": \"empty key\""
+            + hook
+            + "},"
+            + " {\"key\": 3, \"value\": \"numeric key\""
+            + hook
+            + "},"
+            + " {\"value\": \"missing key\""
+            + hook
+            + "},"
+            + " {\"key\": \"missing value\""
+            + hook
+            + "},"
+            + " {\"key\": \"no-destinations\", \"value\": \"dropped\"},"
+            + " {\"key\": \"empty-destinations\", \"value\": \"dropped\", \"destinations\": []},"
+            + " {\"key\": \"destinations-not-a-list\", \"value\": \"dropped\","
+            + " \"destinations\": \"HOOK\"},"
+            + " {\"key\": \"only-invalid-destinations\", \"value\": \"dropped\","
+            + " \"destinations\": [1, \"\", null, {\"name\": \"HOOK\"}]},"
+            + " \"not-an-object\","
+            + " {\"key\": \"holdout.key\", \"value\": \"q4-global\","
+            + " \"destinations\": [1, \"HOOK\", \"\"], \"destination\": \"HOOK\"}]"
+        )
+    );
 
     assertTrue(config.flags.containsKey("valid-flag"));
     final List<Feature> features = featuresOf(config);
@@ -258,7 +265,11 @@ class UniversalFlagConfigParserTest {
   }
 
   private static void assertFeature(
-      final Feature feature, final String key, final Object value, final String... destinations) {
+      final Feature feature,
+      final String key,
+      final Object value,
+      final String... destinations
+  ) {
     assertEquals(key, feature.key);
     assertEquals(value, feature.value);
     assertEquals(asList(destinations), feature.destinations);
@@ -268,7 +279,9 @@ class UniversalFlagConfigParserTest {
     return config.flags.get("valid-flag").allocations.get(0).splits.get(0).features;
   }
 
-  /** Inserts the raw features JSON; null omits the key. */
+  /**
+   * Inserts the raw features JSON; null omits the key.
+   */
   private static String configWithFeatures(final String featuresJson) throws IOException {
     final String json = resource("split-features.json");
     return featuresJson == null
@@ -284,13 +297,17 @@ class UniversalFlagConfigParserTest {
     return withSerialId(resource("serial-id.json"), serialIdJson);
   }
 
-  /** A malformed serial id must bind to its own flag and leave the sibling flag intact. */
+  /**
+   * A malformed serial id must bind to its own flag and leave the sibling flag intact.
+   */
   private static String configWithSiblingSerialIds(final String malformedSerialIdJson)
       throws IOException {
     return withSerialId(resource("sibling-serial-ids.json"), malformedSerialIdJson);
   }
 
-  /** Inserts the raw wire value so the parser sees its original JSON type; null omits the key. */
+  /**
+   * Inserts the raw wire value so the parser sees its original JSON type; null omits the key.
+   */
   private static String withSerialId(final String json, final String serialIdJson) {
     return serialIdJson == null
         ? json.replace("\"serialId\": \"${serialId}\",", "")
@@ -331,11 +348,11 @@ class UniversalFlagConfigParserTest {
   @Test
   void rejectsNestingBeyondTheLimit() {
     assertThrows(IOException.class, () -> deserialize(nestedConfig(32)));
-    assertThrows(
-        IOException.class,
-        () ->
-            UniversalFlagConfigParser.parseJsonApi(
-                ("{\"data\":" + nestedConfig(32) + "}").getBytes(UTF_8)));
+    assertThrows(IOException.class, () -> UniversalFlagConfigParser.parseJsonApi(("{\"data\":"
+        + nestedConfig(32)
+        + "}")
+      .getBytes(UTF_8)
+    ));
   }
 
   @Test
@@ -367,34 +384,53 @@ class UniversalFlagConfigParserTest {
   }
 
   @TableTest({
-    "scenario                       | value                            | expectedInstant                 ",
-    "utc second                     | '2023-01-01T00:00:00Z'           | '2023-01-01T00:00:00Z'          ",
-    "utc end of year                | '2023-12-31T23:59:59Z'           | '2023-12-31T23:59:59Z'          ",
-    "leap day                       | '2024-02-29T12:00:00Z'           | '2024-02-29T12:00:00Z'          ",
-    "millisecond precision          | '2023-01-01T00:00:00.000Z'       | '2023-01-01T00:00:00Z'          ",
-    "three fractional digits        | '2023-06-15T14:30:45.123Z'       | '2023-06-15T14:30:45.123Z'      ",
-    "six fractional digits          | '2023-06-15T14:30:45.123456Z'    | '2023-06-15T14:30:45.123456Z'   ",
-    "six fractional digits distinct | '2023-06-15T14:30:45.235982Z'    | '2023-06-15T14:30:45.235982Z'   ",
-    "nine fractional digits         | '2023-06-15T14:30:45.123456789Z' | '2023-06-15T14:30:45.123456789Z'",
-    "one fractional digit           | '2023-06-15T14:30:45.1Z'         | '2023-06-15T14:30:45.100Z'      ",
-    "two fractional digits          | '2023-06-15T14:30:45.12Z'        | '2023-06-15T14:30:45.120Z'      ",
-    "positive offset                | '2023-01-01T01:00:00+01:00'      | '2023-01-01T00:00:00Z'          ",
-    "negative offset                | '2023-01-01T00:00:00-05:00'      | '2023-01-01T05:00:00Z'          ",
-    "date only                      | '2023-01-01'                     |                                 ",
-    "invalid                        | 'invalid-date'                   |                                 ",
-    "empty string                   | ''                               |                                 ",
-    "not a date                     | 'not-a-date'                     |                                 ",
-    "slash date                     | '2023/01/01T00:00:00Z'           |                                 ",
-    "null                           |                                  |                                 "
+      "scenario                       | value                            | "
+      + "expectedInstant                 ",
+      "utc second                     | '2023-01-01T00:00:00Z'           | '2023-01-"
+      + "01T00:00:00Z'          ",
+      "utc end of year                | '2023-12-31T23:59:59Z'           | '2023-12-"
+      + "31T23:59:59Z'          ",
+      "leap day                       | '2024-02-29T12:00:00Z'           | '2024-02-"
+      + "29T12:00:00Z'          ",
+      "millisecond precision          | '2023-01-01T00:00:00.000Z'       | '2023-01-"
+      + "01T00:00:00Z'          ",
+      "three fractional digits        | '2023-06-15T14:30:45.123Z'       | '2023-06-"
+      + "15T14:30:45.123Z'      ",
+      "six fractional digits          | '2023-06-15T14:30:45.123456Z'    | '2023-06-"
+      + "15T14:30:45.123456Z'   ",
+      "six fractional digits distinct | '2023-06-15T14:30:45.235982Z'    | '2023-06-"
+      + "15T14:30:45.235982Z'   ",
+      "nine fractional digits         | '2023-06-15T14:30:45.123456789Z' | '2023-06-"
+      + "15T14:30:45.123456789Z'",
+      "one fractional digit           | '2023-06-15T14:30:45.1Z'         | '2023-06-"
+      + "15T14:30:45.100Z'      ",
+      "two fractional digits          | '2023-06-15T14:30:45.12Z'        | '2023-06-"
+      + "15T14:30:45.120Z'      ",
+      "positive offset                | '2023-01-01T01:00:00+01:00'      | '2023-01-"
+      + "01T00:00:00Z'          ",
+      "negative offset                | '2023-01-01T00:00:00-05:00'      | '2023-01-"
+      + "01T05:00:00Z'          ",
+      "date only                      | '2023-01-01'                     |               "
+      + "                  ",
+      "invalid                        | 'invalid-date'                   |               "
+      + "                  ",
+      "empty string                   | ''                               |               "
+      + "                  ",
+      "not a date                     | 'not-a-date'                     |               "
+      + "                  ",
+      "slash date                     | '2023/01/01T00:00:00Z'           |               "
+      + "                  ",
+      "null                           |                                  |               "
+      + "                  "
   })
   void testInstantParsing(final String value, final String expectedInstant) throws Exception {
     final String startAt = value == null ? "null" : "\"" + value + "\"";
-    final ServerConfiguration config =
-        deserialize(
-            "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,"
-                + "\"allocations\":[{\"key\":\"a\",\"startAt\":"
-                + startAt
-                + "}]}}}");
+    final ServerConfiguration config = deserialize(
+        "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,"
+        + "\"allocations\":[{\"key\":\"a\",\"startAt\":"
+        + startAt
+        + "}]}}}"
+    );
 
     final Instant parsed = config.flags.get("f").allocations.get(0).startAt;
     if (expectedInstant == null) {
@@ -415,18 +451,20 @@ class UniversalFlagConfigParserTest {
     "array end     | 'endAt'   | '[]'   "
   })
   void rejectsFlagWithNonStringAllocationDateAndKeepsSiblingFlag(
-      final String field, final String date) throws Exception {
-    final ServerConfiguration config =
-        deserialize(
-            "{\"flags\":{"
-                + "\"bad\":{\"key\":\"bad\",\"enabled\":true,"
-                + "\"allocations\":[{\"key\":\"a\",\""
-                + field
-                + "\":"
-                + date
-                + "}]},"
-                + "\"good\":{\"key\":\"good\",\"enabled\":true}"
-                + "}}");
+      final String field,
+      final String date
+  ) throws Exception {
+    final ServerConfiguration config = deserialize(
+        "{\"flags\":{"
+        + "\"bad\":{\"key\":\"bad\",\"enabled\":true,"
+        + "\"allocations\":[{\"key\":\"a\",\""
+        + field
+        + "\":"
+        + date
+        + "}]},"
+        + "\"good\":{\"key\":\"good\",\"enabled\":true}"
+        + "}}"
+    );
 
     assertNotNull(config);
     assertFalse(config.flags.containsKey("bad"));
@@ -436,10 +474,10 @@ class UniversalFlagConfigParserTest {
 
   @Test
   void readsNumericAllocationDatesAsUnbounded() throws Exception {
-    final ServerConfiguration config =
-        deserialize(
-            "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,"
-                + "\"allocations\":[{\"key\":\"a\",\"startAt\":1672531200,\"endAt\":1.5}]}}}");
+    final ServerConfiguration config = deserialize(
+        "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,"
+        + "\"allocations\":[{\"key\":\"a\",\"startAt\":1672531200,\"endAt\":1.5}]}}}"
+    );
 
     final Allocation allocation = config.flags.get("f").allocations.get(0);
     assertNull(allocation.startAt);
@@ -449,15 +487,15 @@ class UniversalFlagConfigParserTest {
 
   @Test
   void indexesOneOfListsOfTwoOrMoreElements() throws Exception {
-    final ServerConfiguration config =
-        deserialize(
-            "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,\"variationType\":\"STRING\","
-                + "\"variations\":{\"in\":{\"key\":\"in\",\"value\":\"in\"}},"
-                + "\"allocations\":[{\"key\":\"a\",\"rules\":[{\"conditions\":["
-                + "{\"attribute\":\"x\",\"operator\":\"ONE_OF\",\"value\":[\"1\",\"2\"]},"
-                + "{\"attribute\":\"x\",\"operator\":\"NOT_ONE_OF\",\"value\":[\"3\",4]},"
-                + "{\"attribute\":\"x\",\"operator\":\"ONE_OF\",\"value\":[\"5\"]}]}],"
-                + "\"splits\":[]}]}}}");
+    final ServerConfiguration config = deserialize(
+        "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,\"variationType\":\"STRING\","
+        + "\"variations\":{\"in\":{\"key\":\"in\",\"value\":\"in\"}},"
+        + "\"allocations\":[{\"key\":\"a\",\"rules\":[{\"conditions\":["
+        + "{\"attribute\":\"x\",\"operator\":\"ONE_OF\",\"value\":[\"1\",\"2\"]},"
+        + "{\"attribute\":\"x\",\"operator\":\"NOT_ONE_OF\",\"value\":[\"3\",4]},"
+        + "{\"attribute\":\"x\",\"operator\":\"ONE_OF\",\"value\":[\"5\"]}]}],"
+        + "\"splits\":[]}]}}}"
+    );
 
     final List<ConditionConfiguration> conditions =
         config.flags.get("f").allocations.get(0).rules.get(0).conditions;

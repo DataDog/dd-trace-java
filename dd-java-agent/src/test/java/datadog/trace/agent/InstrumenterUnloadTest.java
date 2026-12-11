@@ -7,7 +7,6 @@ import static java.util.Collections.singletonMap;
 import static java.util.regex.Pattern.CASE_INSENSITIVE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -20,7 +19,6 @@ import org.junit.jupiter.api.Timeout;
 
 @Timeout(30)
 class InstrumenterUnloadTest {
-
   private static final String DEFAULT_LOG_LEVEL = "debug";
   private static final String API_KEY = "01234567890abcdef123456789ABCDEF";
   private static final Pattern CANARY_UNLOAD = Pattern.compile("unload.*Canary", CASE_INSENSITIVE);
@@ -32,23 +30,24 @@ class InstrumenterUnloadTest {
   void instrumenterAndMuzzleClassesCanBeUnloadedAfterUse() throws Exception {
     // setup
     ByteArrayOutputStream testOutput = new ByteArrayOutputStream();
-
     // when
-    int returnCode =
-        runOnSeparateJvm(
-            UnloadingChecker.class.getName(),
-            asList(
-                "-verbose:class",
-                "-Ddatadog.slf4j.simpleLogger.defaultLogLevel=" + DEFAULT_LOG_LEVEL),
-            emptyList(),
-            singletonMap("DD_API_KEY", API_KEY),
-            new PrintStream(testOutput));
+    int returnCode = runOnSeparateJvm(
+        UnloadingChecker.class.getName(),
+        asList(
+            "-verbose:class",
+            "-Ddatadog.slf4j.simpleLogger.defaultLogLevel=" + DEFAULT_LOG_LEVEL
+        ),
+        emptyList(),
+        singletonMap("DD_API_KEY", API_KEY),
+        new PrintStream(testOutput)
+    );
 
     boolean canaryUnloaded = false;
     int unloadedInstrumentationCount = 0;
     try (BufferedReader reader =
         new BufferedReader(
-            new InputStreamReader(new ByteArrayInputStream(testOutput.toByteArray())))) {
+            new InputStreamReader(new ByteArrayInputStream(testOutput.toByteArray()))
+    )) {
       String line;
       while ((line = reader.readLine()) != null) {
         System.out.println(line);
@@ -64,7 +63,6 @@ class InstrumenterUnloadTest {
     if (!canaryUnloaded) {
       System.out.println("WARNING: Canary class was not unloaded!");
     }
-
     // then
     assertEquals(0, returnCode);
     // skip check if we couldn't even unload our Canary class, as that

@@ -14,7 +14,6 @@ import static datadog.trace.instrumentation.netty41.client.NettyHttpClientDecora
 import static datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator.NETTY_CLIENT;
 import static datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator.NETTY_CLIENT_REQUEST;
 import static datadog.trace.instrumentation.netty41.client.NettyResponseInjectAdapter.SETTER;
-
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
@@ -55,7 +54,6 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
       ctx.write(msg, prm);
       return;
     }
-
     // A new HTTP request can follow CONNECT or a rejected WebSocket handshake.
     if (ctx.channel().hasAttr(HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY)) {
       ctx.channel().attr(HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY).remove();
@@ -92,7 +90,6 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
       if (socketAddress instanceof InetSocketAddress) {
         decorate.onPeerConnection(span, (InetSocketAddress) socketAddress);
       }
-
       // AWS calls are often signed, so we can't add headers without breaking the signature.
       if (!awsClientCall) {
         DECORATE.injectContext(Context.current(), request.headers(), SETTER);
@@ -130,9 +127,8 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
     if (continuation == null) {
       return null;
     }
-    final boolean requestHandoff =
-        channel.hasAttr(REQUEST_HANDOFF_ATTRIBUTE_KEY)
-            && Boolean.TRUE.equals(channel.attr(REQUEST_HANDOFF_ATTRIBUTE_KEY).getAndSet(null));
+    final boolean requestHandoff = channel.hasAttr(REQUEST_HANDOFF_ATTRIBUTE_KEY)
+        && Boolean.TRUE.equals(channel.attr(REQUEST_HANDOFF_ATTRIBUTE_KEY).getAndSet(null));
     // Explicit request handoffs win; connection-creation context is only a fallback.
     final Context current = Context.current();
     if (requestHandoff || current == Context.root() || current == noopSpan()) {

@@ -5,7 +5,6 @@ import static datadog.trace.api.KnownTags.AWS_RDS_IDENTIFIER;
 import static datadog.trace.api.KnownTags.AWS_REGION;
 import static datadog.trace.api.KnownTags.DBCLUSTERIDENTIFIER;
 import static datadog.trace.api.KnownTags.DBINSTANCEIDENTIFIER;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
@@ -31,15 +30,22 @@ import java.util.Locale;
  * each span with {@link AgentSpan#setTagsFrom(TagContributor)}.
  */
 public final class AwsRdsEndpoint implements TagContributor {
-
   public enum Type {
-    /** {@code <db-instance-identifier>.<hash>.<region>.rds.amazonaws.com}. */
+    /**
+     * {@code <db-instance-identifier>.<hash>.<region>.rds.amazonaws.com}.
+     */
     INSTANCE("instance", DBINSTANCEIDENTIFIER),
-    /** {@code <db-cluster-identifier>.cluster-<hash>.<region>.rds.amazonaws.com}. */
+    /**
+     * {@code <db-cluster-identifier>.cluster-<hash>.<region>.rds.amazonaws.com}.
+     */
     CLUSTER("cluster", DBCLUSTERIDENTIFIER),
-    /** {@code <db-cluster-identifier>.cluster-ro-<hash>.<region>.rds.amazonaws.com}. */
+    /**
+     * {@code <db-cluster-identifier>.cluster-ro-<hash>.<region>.rds.amazonaws.com}.
+     */
     CLUSTER_READER("cluster-ro", DBCLUSTERIDENTIFIER),
-    /** {@code <endpoint-name>.cluster-custom-<hash>.<region>.rds.amazonaws.com}. */
+    /**
+     * {@code <endpoint-name>.cluster-custom-<hash>.<region>.rds.amazonaws.com}.
+     */
     CLUSTER_CUSTOM("cluster-custom", AWS_RDS_IDENTIFIER),
     /**
      * {@code <db-cluster-identifier>.limitless-<hash>.<region>.rds.amazonaws.com}, the endpoint of
@@ -51,7 +57,9 @@ public final class AwsRdsEndpoint implements TagContributor {
      * endpoint {@code <endpoint-name>.endpoint.proxy-<hash>.<region>.rds.amazonaws.com}.
      */
     PROXY("proxy", AWS_RDS_IDENTIFIER),
-    /** {@code <shard-group-name>.shardgrp-<hash>.<region>.rds.amazonaws.com} (Aurora Limitless). */
+    /**
+     * {@code <shard-group-name>.shardgrp-<hash>.<region>.rds.amazonaws.com} (Aurora Limitless).
+     */
     SHARD_GROUP("shardgrp", AWS_RDS_IDENTIFIER),
     /**
      * {@code <global-cluster-id>.global-<hash>.global.rds.amazonaws.com}, the Aurora Global
@@ -59,7 +67,6 @@ public final class AwsRdsEndpoint implements TagContributor {
      * identifier.
      */
     GLOBAL_WRITER("global", AWS_RDS_IDENTIFIER);
-
     final String tagValue;
     // The one tag that carries the identifier. Instance and cluster endpoints use the same tag
     // names as the aws.rds.* integration metrics so spans join them; every other type uses
@@ -74,15 +81,14 @@ public final class AwsRdsEndpoint implements TagContributor {
 
   // AWS partition DNS suffixes that carry RDS endpoints, from the AWS SDK endpoint partition data.
   private static final String[] DNS_SUFFIXES = {
-    ".amazonaws.com",
-    ".amazonaws.com.cn",
-    ".c2s.ic.gov",
-    ".sc2s.sgov.gov",
-    ".cloud.adc-e.uk",
-    ".csp.hci.ic.gov",
-    ".amazonaws.eu"
+      ".amazonaws.com",
+      ".amazonaws.com.cn",
+      ".c2s.ic.gov",
+      ".sc2s.sgov.gov",
+      ".cloud.adc-e.uk",
+      ".csp.hci.ic.gov",
+      ".amazonaws.eu"
   };
-
   // Cheap length floor checked before any other work.
   private static final int MIN_DNS_SUFFIX_LENGTH;
 
@@ -97,7 +103,6 @@ public final class AwsRdsEndpoint implements TagContributor {
   // Applications talk to a handful of databases; the cache only needs to absorb repeated parses of
   // the same few hostnames. Non-RDS results are cached too, as null values.
   private static final DDCache<String, AwsRdsEndpoint> CACHE = DDCaches.newFixedSizeCache(16);
-
   private final String identifier;
   private final Type type;
   private final String region;
@@ -190,7 +195,9 @@ public final class AwsRdsEndpoint implements TagContributor {
     return end > 0 && hostname.charAt(end - 1) == '.' ? end - 1 : end;
   }
 
-  /** Returns the end index with a trailing {@code :port} removed. Bounded to 5 digits. */
+  /**
+   * Returns the end index with a trailing {@code :port} removed. Bounded to 5 digits.
+   */
   private static int stripPort(final String hostname, final int end) {
     int i = end;
     int digits = 0;
@@ -262,14 +269,12 @@ public final class AwsRdsEndpoint implements TagContributor {
       }
       labels[labelsCount++] = prefix.substring(labelStart);
     }
-
     // Custom proxy endpoints have an extra label before the proxy hash.
     // <name>.endpoint.proxy-<hash>.<region>.rds<suffix>
     int offset = 0;
     if (labelsCount > 3 && "endpoint".equals(labels[1]) && labels[2].startsWith("proxy-")) {
       offset = 1;
     }
-
     // Global Database writer: <id>.global-<hash>.global.rds<suffix>. No Region is encoded.
     if (offset == 0
         && labelsCount == 4
@@ -280,7 +285,6 @@ public final class AwsRdsEndpoint implements TagContributor {
           ? null
           : new AwsRdsEndpoint(labels[0], Type.GLOBAL_WRITER, null);
     }
-
     // The remaining labels are the identifier, hash, Region and literal "rds". The China
     // partition can put "rds" before the Region; other partitions put it after the Region.
     if (labelsCount != 4 + offset) {
@@ -296,7 +300,10 @@ public final class AwsRdsEndpoint implements TagContributor {
   }
 
   private static AwsRdsEndpoint build(
-      final String identifier, final String hash, final String region) {
+      final String identifier,
+      final String hash,
+      final String region
+  ) {
     if (identifier.isEmpty() || !isRegion(region)) {
       return null;
     }
@@ -346,7 +353,9 @@ public final class AwsRdsEndpoint implements TagContributor {
     return true;
   }
 
-  /** An AWS Region code such as us-east-1, us-gov-west-1, cn-north-1 or eu-isoe-west-1. */
+  /**
+   * An AWS Region code such as us-east-1, us-gov-west-1, cn-north-1 or eu-isoe-west-1.
+   */
   private static boolean isRegion(final String value) {
     int length = value.length();
     if (length < 8 || length > 24) {

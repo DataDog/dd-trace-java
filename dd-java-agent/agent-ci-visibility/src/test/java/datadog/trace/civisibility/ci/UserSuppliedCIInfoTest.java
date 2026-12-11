@@ -4,7 +4,8 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.io.TempDir;
 
 class UserSuppliedCIInfoTest extends CITagsProviderTest {
-  @TempDir Path emptyWorkspace;
+  @TempDir
+  Path emptyWorkspace;
 
   @Override
   Path getCiSpecWorkspacePath() {

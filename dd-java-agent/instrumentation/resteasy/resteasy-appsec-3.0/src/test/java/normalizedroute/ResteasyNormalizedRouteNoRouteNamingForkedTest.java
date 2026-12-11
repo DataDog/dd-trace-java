@@ -4,7 +4,6 @@ import static datadog.trace.api.appsec.route.NormalizedRouteHelper.NORMALIZED_RO
 import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_ROUTE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.trace.api.config.TraceInstrumentationConfig;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.util.Map;
@@ -17,7 +16,6 @@ import org.junit.jupiter.api.Test;
  */
 @WithConfig(key = TraceInstrumentationConfig.HTTP_SERVER_ROUTE_BASED_NAMING, value = "false")
 class ResteasyNormalizedRouteNoRouteNamingForkedTest extends AbstractResteasyNormalizedRouteTest {
-
   @Test
   void noNormalizedRouteForASubResourceLocator() throws Exception {
     Map<String, Object> tags = serverSpanTags("/locator/1/x");

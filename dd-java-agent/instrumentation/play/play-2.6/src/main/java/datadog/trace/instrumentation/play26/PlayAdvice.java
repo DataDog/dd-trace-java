@@ -7,7 +7,6 @@ import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.sp
 import static datadog.trace.instrumentation.play26.PlayHttpServerDecorator.DECORATE;
 import static datadog.trace.instrumentation.play26.PlayHttpServerDecorator.PLAY_ACTION;
 import static datadog.trace.instrumentation.play26.PlayHttpServerDecorator.PLAY_REQUEST;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -25,7 +24,6 @@ public class PlayAdvice {
     final Context parentContext;
     final AgentSpan span;
     final ContextScope scope;
-
     // If we have already added a `play.request` span, then don't do it again
     if (req.attrs().contains(HasPlayRequestSpan.KEY)) {
       return null;
@@ -60,8 +58,8 @@ public class PlayAdvice {
       @Advice.This final Object thisAction,
       @Advice.Thrown final Throwable throwable,
       @Advice.Argument(0) final Request<?> req,
-      @Advice.Return(readOnly = false) final Future<Result> responseFuture) {
-
+      @Advice.Return(readOnly = false) final Future<Result> responseFuture
+  ) {
     if (playControllerScope == null) {
       return;
     }
@@ -71,7 +69,8 @@ public class PlayAdvice {
     if (throwable == null) {
       responseFuture.onComplete(
           new RequestCompleteCallback(playControllerScope),
-          ((Action<?>) thisAction).executionContext());
+          ((Action<?>) thisAction).executionContext()
+      );
     } else {
       DECORATE.onError(playControllerSpan, throwable);
       DECORATE.beforeFinish(playControllerScope.context());
@@ -79,11 +78,12 @@ public class PlayAdvice {
     }
     playControllerScope.close();
     // span finished in RequestCompleteCallback
-
     final AgentSpan parentSpan = activeSpan();
     if (parentSpan != null && playControllerSpan.getResourceName() != null) {
       parentSpan.setResourceName(
-          playControllerSpan.getResourceName(), ResourceNamePriorities.HTTP_FRAMEWORK_ROUTE);
+          playControllerSpan.getResourceName(),
+          ResourceNamePriorities.HTTP_FRAMEWORK_ROUTE
+      );
     }
   }
 }

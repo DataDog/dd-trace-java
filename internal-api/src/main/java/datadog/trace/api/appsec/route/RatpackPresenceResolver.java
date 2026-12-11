@@ -11,7 +11,6 @@ import java.util.Map;
  * parameters come before it.
  */
 public final class RatpackPresenceResolver implements PresenceResolver {
-
   private final Map<String, ?> tokens;
   private final String remainder;
 
@@ -25,8 +24,7 @@ public final class RatpackPresenceResolver implements PresenceResolver {
    * @param tokens {@code PathBinding.getAllTokens()}, or null when not exposed
    * @param remainder {@code PathBinding.getPastBinding()}; null or empty means no remainder
    */
-  public static PresenceResolver of(
-      RouteTemplate template, Map<String, ?> tokens, String remainder) {
+  public static PresenceResolver of(RouteTemplate template, Map<String, ?> tokens, String remainder) {
     if (template == null || !template.isExpressible() || template.staticRoute() != null) {
       // a pre-rendered or non-expressible template never asks for presence
       return PresenceResolver.UNKNOWN;

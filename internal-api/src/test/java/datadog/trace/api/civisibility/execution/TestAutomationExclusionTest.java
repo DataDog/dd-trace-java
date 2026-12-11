@@ -6,7 +6,6 @@ import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.civisibility.NoAutoRetry;
 import datadog.trace.api.civisibility.PreventFailureSuppression;
 import datadog.trace.api.civisibility.config.TestSourceData;
@@ -42,9 +41,10 @@ class TestAutomationExclusionTest {
   void ignoresUnrelatedAnnotationsAndSimilarTags() throws Exception {
     TestSourceData source = source("unrelated");
     assertFalse(NO_AUTO_RETRY.isDeclared(source, singletonList("datadog_no_auto_retry_extra")));
-    assertFalse(
-        PREVENT_FAILURE_SUPPRESSION.isDeclared(
-            source, singletonList("prevent_failure_suppression")));
+    assertFalse(PREVENT_FAILURE_SUPPRESSION.isDeclared(
+        source,
+        singletonList("prevent_failure_suppression")
+    ));
   }
 
   private static TestSourceData source(String name) throws Exception {

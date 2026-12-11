@@ -3,7 +3,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.ibm.fake.FakeIbmMqTextMessage;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.datastreams.DataStreamsRemoteConfigTracer;
@@ -33,13 +32,13 @@ class JMSDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest {
   private static final String QUEUE = "dsmremoteconfig";
   private static final String ACTIVEMQ_QUEUE = "dsmremoteconfigactivemq";
   private static final String PATHWAY_PROPERTY = PROPAGATION_KEY_BASE64.replace("-", "__dash__");
-
   private static DataStreamsRemoteConfigTracer dataStreams;
-
   private static EmbeddedActiveMQBroker broker;
   private static Connection connection;
 
-  /** Installs a tracer with a recording DSM, since AbstractInstrumentationTest has none. */
+  /**
+   * Installs a tracer with a recording DSM, since AbstractInstrumentationTest has none.
+   */
   @BeforeAll
   static void installDataStreamsTracer() {
     dataStreams = DataStreamsRemoteConfigTracer.install(tracer, writer);
@@ -81,20 +80,16 @@ class JMSDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest {
       Queue queue = session.createQueue(QUEUE);
       MessageProducer producer = session.createProducer(queue);
       MessageConsumer consumer = session.createConsumer(queue);
-
       // data streams is off
       sendAndReceive(producer, consumer, "off");
       assertEquals(0, dataStreams.settledGroupCount());
-
       // remote config enables data streams
       dataStreams.toggleDataStreams(true);
       sendAndReceive(producer, consumer, "on");
-      new PollingConditions(5)
-          .eventually(() -> {
-            assertTrue(dataStreams.hasGroup("direction:out", "topic:" + QUEUE, "type:ibmmq"));
-            assertTrue(dataStreams.hasGroup("direction:in", "topic:" + QUEUE, "type:ibmmq"));
-          });
-
+      new PollingConditions(5).eventually(() -> {
+        assertTrue(dataStreams.hasGroup("direction:out", "topic:" + QUEUE, "type:ibmmq"));
+        assertTrue(dataStreams.hasGroup("direction:in", "topic:" + QUEUE, "type:ibmmq"));
+      });
       // remote config disables data streams again
       dataStreams.toggleDataStreams(false);
       int groupsBeforeOffAgain = dataStreams.settledGroupCount();
@@ -113,22 +108,17 @@ class JMSDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest {
       Queue queue = session.createQueue(ACTIVEMQ_QUEUE);
       MessageProducer producer = session.createProducer(queue);
       MessageConsumer consumer = session.createConsumer(queue);
-
       // data streams is off
       assertNull(sendAndReceiveActiveMq(session, producer, consumer, "off"));
       assertEquals(0, dataStreams.settledGroupCount());
-
       // remote config enables data streams: the propagator registered on enable injects the pathway
       dataStreams.toggleDataStreams(true);
       assertNotNull(sendAndReceiveActiveMq(session, producer, consumer, "on"));
-      new PollingConditions(5)
-          .eventually(() -> {
-            assertTrue(
-                dataStreams.hasGroup("direction:out", "topic:" + ACTIVEMQ_QUEUE, "type:activemq"));
-            assertTrue(
-                dataStreams.hasGroup("direction:in", "topic:" + ACTIVEMQ_QUEUE, "type:activemq"));
-          });
-
+      new PollingConditions(5).eventually(() -> {
+        assertTrue(dataStreams.hasGroup("direction:out", "topic:" + ACTIVEMQ_QUEUE, "type:activemq")
+        );
+        assertTrue(dataStreams.hasGroup("direction:in", "topic:" + ACTIVEMQ_QUEUE, "type:activemq"));
+      });
       // remote config disables data streams again
       dataStreams.toggleDataStreams(false);
       int groupsBeforeOffAgain = dataStreams.settledGroupCount();
@@ -139,10 +129,15 @@ class JMSDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest {
     }
   }
 
-  /** Sends one plain ActiveMQ message and returns the pathway property it was received with. */
+  /**
+   * Sends one plain ActiveMQ message and returns the pathway property it was received with.
+   */
   private static Object sendAndReceiveActiveMq(
-      Session session, MessageProducer producer, MessageConsumer consumer, String text)
-      throws Exception {
+      Session session,
+      MessageProducer producer,
+      MessageConsumer consumer,
+      String text
+  ) throws Exception {
     producer.send(session.createTextMessage(text));
     Message received = consumer.receive(TimeUnit.SECONDS.toMillis(5));
     assertNotNull(received);
@@ -150,9 +145,14 @@ class JMSDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest {
     return received.getObjectProperty(PATHWAY_PROPERTY);
   }
 
-  /** Sends one message and receives it back. */
+  /**
+   * Sends one message and receives it back.
+   */
   private static void sendAndReceive(
-      MessageProducer producer, MessageConsumer consumer, String text) throws Exception {
+      MessageProducer producer,
+      MessageConsumer consumer,
+      String text
+  ) throws Exception {
     producer.send(new FakeIbmMqTextMessage(text));
     Message received = consumer.receive(TimeUnit.SECONDS.toMillis(5));
     assertTrue(received instanceof FakeIbmMqTextMessage);

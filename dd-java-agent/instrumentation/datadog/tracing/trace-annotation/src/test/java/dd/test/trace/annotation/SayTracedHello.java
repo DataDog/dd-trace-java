@@ -1,7 +1,6 @@
 package dd.test.trace.annotation;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
-
 import datadog.trace.api.DDTags;
 import datadog.trace.api.Trace;
 import java.util.concurrent.Callable;
@@ -9,7 +8,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 
 public class SayTracedHello {
-
   @Trace
   public static String sayHello() {
     activeSpan().setTag(DDTags.SERVICE_NAME, "test");

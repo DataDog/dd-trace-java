@@ -213,8 +213,7 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   }
 
   @Override
-  public void onSend(
-      final int traceCount, final int sizeInBytes, final RemoteApi.Response response) {
+  public void onSend(final int traceCount, final int sizeInBytes, final RemoteApi.Response response) {
     for (HealthMetrics delegate : delegates) {
       delegate.onSend(traceCount, sizeInBytes, response);
     }
@@ -222,7 +221,10 @@ public final class CompositeHealthMetrics extends HealthMetrics {
 
   @Override
   public void onFailedSend(
-      final int traceCount, final int sizeInBytes, final RemoteApi.Response response) {
+      final int traceCount,
+      final int sizeInBytes,
+      final RemoteApi.Response response
+  ) {
     for (HealthMetrics delegate : delegates) {
       delegate.onFailedSend(traceCount, sizeInBytes, response);
     }
@@ -251,7 +253,8 @@ public final class CompositeHealthMetrics extends HealthMetrics {
       final long itemCount,
       final long durationNanos,
       final RemoteApi.Response response,
-      final Throwable error) {
+      final Throwable error
+  ) {
     for (HealthMetrics delegate : delegates) {
       delegate.onExportEnd(exporter, itemCount, durationNanos, response, error);
     }
@@ -259,7 +262,10 @@ public final class CompositeHealthMetrics extends HealthMetrics {
 
   @Override
   public void onMetricCollection(
-      final OtelComponentId reader, final long durationNanos, final Throwable error) {
+      final OtelComponentId reader,
+      final long durationNanos,
+      final Throwable error
+  ) {
     for (HealthMetrics delegate : delegates) {
       delegate.onMetricCollection(reader, durationNanos, error);
     }
@@ -294,8 +300,7 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   }
 
   @Override
-  public void onClientStatTraceComputed(
-      final int countedSpan, final int totalSpan, boolean dropped) {
+  public void onClientStatTraceComputed(final int countedSpan, final int totalSpan, boolean dropped) {
     for (HealthMetrics delegate : delegates) {
       delegate.onClientStatTraceComputed(countedSpan, totalSpan, dropped);
     }
@@ -350,7 +355,9 @@ public final class CompositeHealthMetrics extends HealthMetrics {
     }
   }
 
-  /** Joins the non-empty delegate summaries, one per line. */
+  /**
+   * Joins the non-empty delegate summaries, one per line.
+   */
   @Override
   public String summary() {
     StringBuilder summary = new StringBuilder();

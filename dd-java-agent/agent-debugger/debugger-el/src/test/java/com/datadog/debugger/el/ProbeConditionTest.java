@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.squareup.moshi.JsonAdapter;
 import com.squareup.moshi.Moshi;
 import datadog.trace.api.Config;
@@ -46,7 +45,10 @@ public class ProbeConditionTest {
     // Warming up here for first call, to avoid reaching timeout when evaluating
     Redaction.isRedactedKeyword("strList");
     ReflectiveFieldValueResolver.getFieldAsCapturedValue(
-        ProbeConditionTest.class, new ProbeConditionTest(), "field");
+        ProbeConditionTest.class,
+        new ProbeConditionTest(),
+        "field"
+    );
   }
 
   @Test
@@ -76,21 +78,23 @@ public class ProbeConditionTest {
     class Obj {
       Container container = new Container("hello");
     }
-    ValueReferenceResolver ctx =
-        EvalContextHelper.createResolver(
-            singletonMap("this", new Obj()), singletonMap("container", new Container("world")));
+    ValueReferenceResolver ctx = EvalContextHelper.createResolver(
+        singletonMap("this", new Obj()),
+        singletonMap("container", new Container("world"))
+    );
 
     assertTrue(probeCondition.execute(ctx, TimeoutChecker.create(Config.get(), TEST_TIMEOUT)));
     class Obj2 {
       Container obj = new Container("hello");
     }
-    ValueReferenceResolver ctx2 =
-        EvalContextHelper.createResolver(
-            singletonMap("this", new Obj2()), singletonMap("container", new Container("world")));
-    RuntimeException runtimeException =
-        assertThrows(
-            RuntimeException.class,
-            () -> probeCondition.execute(ctx2, TimeoutChecker.create(Config.get(), TEST_TIMEOUT)));
+    ValueReferenceResolver ctx2 = EvalContextHelper.createResolver(
+        singletonMap("this", new Obj2()),
+        singletonMap("container", new Container("world"))
+    );
+    RuntimeException runtimeException = assertThrows(RuntimeException.class, () -> probeCondition.execute(
+        ctx2,
+        TimeoutChecker.create(Config.get(), TEST_TIMEOUT)
+    ));
     assertEquals("Cannot dereference field: container", runtimeException.getMessage());
   }
 
@@ -111,9 +115,10 @@ public class ProbeConditionTest {
     class Obj {
       Object objField = new Object();
     }
-    ValueReferenceResolver ctx =
-        EvalContextHelper.createResolver(
-            singletonMap("this", new Obj()), singletonMap("nullField", null));
+    ValueReferenceResolver ctx = EvalContextHelper.createResolver(
+        singletonMap("this", new Obj()),
+        singletonMap("nullField", null)
+    );
     assertTrue(probeCondition.execute(ctx, TimeoutChecker.create(Config.get(), TEST_TIMEOUT)));
   }
 
@@ -149,10 +154,9 @@ public class ProbeConditionTest {
 
   @Test
   void testJsonAdapter() throws IOException {
-    Moshi moshi =
-        new Moshi.Builder()
-            .add(ProbeCondition.class, new ProbeCondition.ProbeConditionJsonAdapter())
-            .build();
+    Moshi moshi = new Moshi.Builder()
+      .add(ProbeCondition.class, new ProbeCondition.ProbeConditionJsonAdapter())
+      .build();
     JsonAdapter<ProbeCondition> jsonAdapter = moshi.adapter(ProbeCondition.class);
     assertNull(jsonAdapter.fromJson("null"));
     assertEquals(jsonAdapter.toJson(null), "null");
@@ -166,7 +170,6 @@ public class ProbeConditionTest {
       Collection<String> vets = Arrays.asList("vet1", "vet2", "vet3");
     }
     ValueReferenceResolver ctx = EvalContextHelper.createResolver(new Obj());
-
     // the condition checks if length of vets > 2
     assertTrue(probeCondition.execute(ctx, TimeoutChecker.create(Config.get(), TEST_TIMEOUT)));
   }
@@ -196,10 +199,9 @@ public class ProbeConditionTest {
 
   @Test
   void testIncorrectSyntax() {
-    UnsupportedOperationException ex =
-        assertThrows(
-            UnsupportedOperationException.class,
-            () -> loadFromResource("/test_conditional_03_error.json"));
+    UnsupportedOperationException ex = assertThrows(UnsupportedOperationException.class, () -> loadFromResource(
+        "/test_conditional_03_error.json"
+    ));
     assertEquals("Unsupported operation 'gte'", ex.getMessage());
   }
 
@@ -209,13 +211,14 @@ public class ProbeConditionTest {
     Map<String, Object> args = new HashMap<>();
     args.put("password", "secret123");
     ValueReferenceResolver ctx = EvalContextHelper.createResolver(args, null);
-    EvaluationException evaluationException =
-        assertThrows(
-            EvaluationException.class,
-            () -> probeCondition.execute(ctx, TimeoutChecker.create(Config.get(), TEST_TIMEOUT)));
+    EvaluationException evaluationException = assertThrows(EvaluationException.class, () -> probeCondition.execute(
+        ctx,
+        TimeoutChecker.create(Config.get(), TEST_TIMEOUT)
+    ));
     assertEquals(
         "Could not evaluate the expression because 'password' was redacted",
-        evaluationException.getMessage());
+        evaluationException.getMessage()
+    );
   }
 
   @Test
@@ -225,7 +228,8 @@ public class ProbeConditionTest {
     args.put("uuid", UUID.fromString("a3cbe9e7-edd3-4bef-8e5b-59bfcb04cf91"));
     args.put("duration", Duration.ofSeconds(42));
     args.put("clazz", "foo".getClass());
-    args.put("now", new Date(1700000000000L)); // 2023-11-14T00:00:00Z
+    // 2023-11-14T00:00:00Z
+    args.put("now", new Date(1700000000000L));
     ValueReferenceResolver ctx = EvalContextHelper.createResolver(args, null);
     assertTrue(probeCondition.execute(ctx, TimeoutChecker.create(Config.get(), TEST_TIMEOUT)));
   }
@@ -297,10 +301,10 @@ public class ProbeConditionTest {
     Obj obj = new Obj();
     ValueReferenceResolver ctx = EvalContextHelper.createResolver(obj);
     // first call is longer so ideal to test timeout
-    EvaluationException evaluationException =
-        assertThrows(
-            EvaluationException.class,
-            () -> probeCondition.execute(ctx, new WallTimeoutChecker(Duration.ofMillis(1))));
+    EvaluationException evaluationException = assertThrows(EvaluationException.class, () -> probeCondition.execute(
+        ctx,
+        new WallTimeoutChecker(Duration.ofMillis(1))
+    ));
     assertEquals("timeout (1ms)", evaluationException.getMessage());
     // test good execution
     assertTrue(probeCondition.execute(ctx, TimeoutChecker.create(Config.get(), TEST_TIMEOUT)));
@@ -314,10 +318,8 @@ public class ProbeConditionTest {
     List<String> lines = loadLinesFromResource("/null_expressions.txt");
     for (String line : lines) {
       ValueReferenceResolver ctx = EvalContextHelper.createResolver(new Obj());
-      EvaluationException ex =
-          assertThrows(
-              EvaluationException.class,
-              () -> load(line).execute(ctx, TimeoutChecker.create(Config.get(), TEST_TIMEOUT)));
+      EvaluationException ex = assertThrows(EvaluationException.class, () -> load(line)
+        .execute(ctx, TimeoutChecker.create(Config.get(), TEST_TIMEOUT)));
       assertEquals("Cannot evaluate the expression for null value", ex.getMessage(), line);
     }
   }
@@ -346,10 +348,9 @@ public class ProbeConditionTest {
 
   private static ProbeCondition loadFromResource(String resourcePath) throws IOException {
     InputStream input = ProbeConditionTest.class.getResourceAsStream(resourcePath);
-    Moshi moshi =
-        new Moshi.Builder()
-            .add(ProbeCondition.class, new ProbeCondition.ProbeConditionJsonAdapter())
-            .build();
+    Moshi moshi = new Moshi.Builder()
+      .add(ProbeCondition.class, new ProbeCondition.ProbeConditionJsonAdapter())
+      .build();
     return moshi.adapter(ProbeCondition.class).fromJson(Okio.buffer(Okio.source(input)));
   }
 
@@ -364,10 +365,9 @@ public class ProbeConditionTest {
 
   private static ProbeCondition load(String json) {
     try {
-      Moshi moshi =
-          new Moshi.Builder()
-              .add(ProbeCondition.class, new ProbeCondition.ProbeConditionJsonAdapter())
-              .build();
+      Moshi moshi = new Moshi.Builder()
+        .add(ProbeCondition.class, new ProbeCondition.ProbeConditionJsonAdapter())
+        .build();
       return moshi.adapter(ProbeCondition.class).fromJson(json);
     } catch (IOException e) {
       throw new RuntimeException("Failed to load json: " + json, e);

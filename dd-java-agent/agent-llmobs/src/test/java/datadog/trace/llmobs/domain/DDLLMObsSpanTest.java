@@ -22,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.api.DDTags;
@@ -61,7 +60,6 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   private static final String LLMOBS_TAG_PREFIX = "_ml_obs_tag.";
   // Prefix for metrics
   private static final String LLMOBS_METRIC_PREFIX = "_ml_obs_metric.";
-
   // internal tags to be prefixed
   private static final String INPUT = LLMOBS_TAG_PREFIX + "input";
   private static final String INPUT_PROMPT = LLMOBS_TAG_PREFIX + "input_prompt";
@@ -71,9 +69,7 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   private static final String PROMPT_TRACKING_INSTRUMENTATION_METHOD =
       LLMOBS_TAG_PREFIX + "prompt_tracking_instrumentation_method";
   private static final String UNNAMED_PROMPT_ID = "test-ml-app_unnamed-prompt";
-
   private static final Field SPAN_FIELD;
-
   private static CoreTracer tracer;
 
   static {
@@ -87,10 +83,10 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
 
   @BeforeAll
   static void installTracer() {
-    tracer =
-        CoreTracer.builder()
-            .idGenerationStrategy(IdGenerationStrategy.fromName("SEQUENTIAL"))
-            .build();
+    tracer = CoreTracer
+      .builder()
+      .idGenerationStrategy(IdGenerationStrategy.fromName("SEQUENTIAL"))
+      .build();
     TracerInstaller.forceInstallGlobalTracer(tracer);
   }
 
@@ -103,9 +99,8 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
 
   @BeforeEach
   void setup() {
-    assertNull(
-        tracer.activeSpan(),
-        () -> "Span is active before test has started: " + tracer.activeSpan());
+    assertNull(tracer.activeSpan(), () -> "Span is active before test has started: "
+        + tracer.activeSpan());
     tracer.flush();
     LLMObsMetricCollector.get().resetForTesting();
   }
@@ -118,7 +113,6 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   @Test
   void testSpanSimple() throws Exception {
     LLMObsSpan test = llmObsSpan(LLMOBS_WORKFLOW_SPAN_KIND, "test-span");
-
     // when:
     String input = "test input";
     String output = "test output";
@@ -131,7 +125,6 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
     test.setTags(mapOf("bulk1", 1, "bulk2", "2"));
     String errMsg = "mr brady";
     test.setErrorMessage(errMsg);
-
     // then:
     AgentSpan innerSpan = agentSpan(test);
     assertEquals(LLMOBS_WORKFLOW_SPAN_KIND, innerSpan.getTag(LLMOBS_TAG_PREFIX + "span.kind"));
@@ -193,19 +186,16 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
       List<Map<String, Object>> expectedOutput =
           singletonList(mapOf("role", "user", "content", "how much is gas"));
       test.annotateIO(null, (List) expectedOutput);
-
       // initial set
       test.setMetadata(mapOf("sport", "baseball", "price_data", singletonMap("gpt4", 100)));
       // this should replace baseball with hockey
       test.setMetadata(singletonMap("sport", "hockey"));
       // this should add a new key
       test.setMetadata(singletonMap("temperature", 30));
-
       // initial set
       test.setMetrics(singletonMap("rank", (Number) 1));
       // this should replace the metric
       test.setMetric("rank", 10);
-
       // initial set
       test.setTag("DOMAIN", "north-america");
       // add and replace
@@ -214,7 +204,6 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
       String throwableMsg = "false positive";
       test.addThrowable(new Throwable(throwableMsg));
       test.setError(false);
-
       // then:
       AgentSpan innerSpan = agentSpan(test);
       assertEquals(LLMOBS_AGENT_SPAN_KIND, innerSpan.getTag(LLMOBS_TAG_PREFIX + "span.kind"));
@@ -261,13 +250,11 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   @Test
   void testLlmSpanStringInputFormattedToMessages() throws Exception {
     LLMObsSpan test = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "test-span");
-
     // when:
     String input = "test input";
     String output = "test output";
     // initial set
     test.annotateIO(input, output);
-
     // then:
     AgentSpan innerSpan = agentSpan(test);
     assertEquals(LLMOBS_LLM_SPAN_KIND, innerSpan.getTag(LLMOBS_TAG_PREFIX + "span.kind"));
@@ -298,19 +285,20 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   @Test
   void testLlmSpanWithMessages() throws Exception {
     LLMObsSpan test = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "test-span");
-
     // when:
     LLMObs.LLMMessage inputMsg = LLMObs.LLMMessage.from("user", "input");
-    LLMObs.LLMMessage outputMsg =
-        LLMObs.LLMMessage.from(
-            "assistant",
-            "output",
-            singletonList(
-                LLMObs.ToolCall.from(
-                    "weather-tool", "function", "6176241000", singletonMap("location", "paris"))));
+    LLMObs.LLMMessage outputMsg = LLMObs.LLMMessage.from(
+        "assistant",
+        "output",
+        singletonList(LLMObs.ToolCall.from(
+            "weather-tool",
+            "function",
+            "6176241000",
+            singletonMap("location", "paris")
+        ))
+    );
     // initial set
     test.annotateIO(singletonList(inputMsg), singletonList(outputMsg));
-
     // then:
     AgentSpan innerSpan = agentSpan(test);
     assertEquals(LLMOBS_LLM_SPAN_KIND, innerSpan.getTag(LLMOBS_TAG_PREFIX + "span.kind"));
@@ -349,21 +337,19 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
     LLMObsSpan test = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "test-span");
     List<LLMObs.LLMMessage> messages =
         singletonList(LLMObs.LLMMessage.from("user", "What is the weather in Paris?"));
-    LLMObs.Prompt prompt =
-        LLMObs.Prompt.builder()
-            .id("weather-prompt")
-            .version("1.0.0")
-            .template("What is the weather in {{city}}?")
-            .variables(singletonMap("city", "Paris"))
-            .tags(singletonMap("team", "weather"))
-            .contextVariables(singletonList("forecast"))
-            .queryVariables(singletonList("city"))
-            .build();
+    LLMObs.Prompt prompt = LLMObs.Prompt
+      .builder()
+      .id("weather-prompt")
+      .version("1.0.0")
+      .template("What is the weather in {{city}}?")
+      .variables(singletonMap("city", "Paris"))
+      .tags(singletonMap("team", "weather"))
+      .contextVariables(singletonList("forecast"))
+      .queryVariables(singletonList("city"))
+      .build();
     test.annotateIO(messages, null);
-
     // when:
     test.annotatePrompt(prompt);
-
     // then:
     AgentSpan innerSpan = agentSpan(test);
     assertEquals(messages, innerSpan.getTag(INPUT));
@@ -382,16 +368,14 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   @Test
   void testLlmSpanWithChatPrompt() throws Exception {
     LLMObsSpan test = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "test-span");
-    List<LLMObs.LLMMessage> chatTemplate =
-        asList(
-            LLMObs.LLMMessage.from("system", "You are a weather assistant."),
-            LLMObs.LLMMessage.from("user", "What is the weather in {{city}}?"));
+    List<LLMObs.LLMMessage> chatTemplate = asList(
+        LLMObs.LLMMessage.from("system", "You are a weather assistant."),
+        LLMObs.LLMMessage.from("user", "What is the weather in {{city}}?")
+    );
     LLMObs.Prompt prompt =
         LLMObs.Prompt.builder().id("weather-prompt").template(chatTemplate).build();
-
     // when:
     test.annotatePrompt(prompt);
-
     // then:
     Map<String, Object> expectedPrompt = new HashMap<>();
     expectedPrompt.put("id", "weather-prompt");
@@ -399,7 +383,9 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
         "chat_template",
         asList(
             mapOf("role", "system", "content", "You are a weather assistant."),
-            mapOf("role", "user", "content", "What is the weather in {{city}}?")));
+            mapOf("role", "user", "content", "What is the weather in {{city}}?")
+        )
+    );
     expectedPrompt.put("_dd_context_variable_keys", singletonList("context"));
     expectedPrompt.put("_dd_query_variable_keys", singletonList("question"));
     assertEquals(expectedPrompt, agentSpan(test).getTag(INPUT_PROMPT));
@@ -412,10 +398,8 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
     List<LLMObs.LLMMessage> messages =
         singletonList(LLMObs.LLMMessage.from("user", "What is the weather?"));
     test.annotatePrompt(prompt);
-
     // when:
     test.annotateIO(messages, null);
-
     // then:
     AgentSpan innerSpan = agentSpan(test);
     assertEquals("weather-prompt", promptTag(innerSpan).get("id"));
@@ -425,17 +409,20 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   @Test
   void promptAnnotationsMergeWithPriorPromptAttributes() throws Exception {
     LLMObsSpan test = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "test-span");
-    test.annotatePrompt(
-        LLMObs.Prompt.builder()
-            .id("weather-prompt")
-            .template("Weather in {{city}}")
-            .variables(singletonMap("city", "Paris"))
-            .build());
-
+    test.annotatePrompt(LLMObs.Prompt
+      .builder()
+      .id("weather-prompt")
+      .template("Weather in {{city}}")
+      .variables(singletonMap("city", "Paris"))
+      .build()
+    );
     // when:
-    test.annotatePrompt(
-        LLMObs.Prompt.builder().version("2.0.0").tags(singletonMap("team", "weather")).build());
-
+    test.annotatePrompt(LLMObs.Prompt
+      .builder()
+      .version("2.0.0")
+      .tags(singletonMap("team", "weather"))
+      .build()
+    );
     // then:
     Map<String, Object> prompt = promptTag(agentSpan(test));
     assertEquals("weather-prompt", prompt.get("id"));
@@ -449,23 +436,21 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   void laterPromptTemplateReplacesThePriorTemplateRepresentation() throws Exception {
     LLMObsSpan test = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "test-span");
     test.annotatePrompt(LLMObs.Prompt.builder().template("Weather in {{city}}").build());
-
     // when:
-    test.annotatePrompt(
-        LLMObs.Prompt.builder()
-            .template(singletonList(LLMObs.LLMMessage.from("user", "Weather in {{city}}")))
-            .build());
-
+    test.annotatePrompt(LLMObs.Prompt
+      .builder()
+      .template(singletonList(LLMObs.LLMMessage.from("user", "Weather in {{city}}")))
+      .build()
+    );
     // then:
     Map<String, Object> chatPrompt = promptTag(agentSpan(test));
     assertNull(chatPrompt.get("template"));
     assertEquals(
         singletonList(mapOf("role", "user", "content", "Weather in {{city}}")),
-        chatPrompt.get("chat_template"));
-
+        chatPrompt.get("chat_template")
+    );
     // when:
     test.annotatePrompt(LLMObs.Prompt.builder().template("Forecast for {{city}}").build());
-
     // then:
     Map<String, Object> textPrompt = promptTag(agentSpan(test));
     assertEquals("Forecast for {{city}}", textPrompt.get("template"));
@@ -475,10 +460,8 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   @Test
   void promptWithoutAnIdUsesTheMlAppDefault() throws Exception {
     LLMObsSpan test = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "test-span");
-
     // when:
     test.annotatePrompt(LLMObs.Prompt.builder().template("Hello").build());
-
     // then:
     assertEquals(UNNAMED_PROMPT_ID, promptTag(agentSpan(test)).get("id"));
   }
@@ -486,17 +469,13 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   @Test
   void emptyPromptIdIsTreatedAsMissing() throws Exception {
     LLMObsSpan test = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "test-span");
-
     // when:
     test.annotatePrompt(LLMObs.Prompt.builder().id("").build());
-
     // then:
     assertEquals(UNNAMED_PROMPT_ID, promptTag(agentSpan(test)).get("id"));
-
     // when:
     test.annotatePrompt(LLMObs.Prompt.builder().id("weather-prompt").build());
     test.annotatePrompt(LLMObs.Prompt.builder().id("").version("2.0.0").build());
-
     // then:
     Map<String, Object> prompt = promptTag(agentSpan(test));
     assertEquals("weather-prompt", prompt.get("id"));
@@ -504,21 +483,19 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        LLMOBS_AGENT_SPAN_KIND,
-        LLMOBS_TOOL_SPAN_KIND,
-        LLMOBS_TASK_SPAN_KIND,
-        LLMOBS_WORKFLOW_SPAN_KIND,
-        LLMOBS_EMBEDDING_SPAN_KIND,
-        LLMOBS_RETRIEVAL_SPAN_KIND
-      })
+  @ValueSource(strings = {
+      LLMOBS_AGENT_SPAN_KIND,
+      LLMOBS_TOOL_SPAN_KIND,
+      LLMOBS_TASK_SPAN_KIND,
+      LLMOBS_WORKFLOW_SPAN_KIND,
+      LLMOBS_EMBEDDING_SPAN_KIND,
+      LLMOBS_RETRIEVAL_SPAN_KIND
+  })
   void promptsAreIgnoredOnNonLlmSpans(String spanKind) throws Exception {
     LLMObsSpan test = llmObsSpan(spanKind, "test-span");
     try {
       // when:
       test.annotatePrompt(LLMObs.Prompt.builder().id("weather-prompt").build());
-
       // then:
       AgentSpan innerSpan = agentSpan(test);
       assertNull(innerSpan.getTag(INPUT));
@@ -534,10 +511,8 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
     LLMObsSpan test = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "test-span");
     test.annotatePrompt(LLMObs.Prompt.builder().id("first").build());
     test.finish();
-
     // when:
     test.annotatePrompt(LLMObs.Prompt.builder().id("second").build());
-
     // then:
     assertEquals("first", promptTag(agentSpan(test)).get("id"));
   }
@@ -545,15 +520,14 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   @Test
   void testLlmSpanWithToolDefinitions() throws Exception {
     LLMObsSpan test = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "test-span");
-    Map<String, Object> schema =
-        mapOf(
-            "type",
-            "object",
-            "properties",
-            singletonMap("location", singletonMap("type", "string")));
+    Map<String, Object> schema = mapOf(
+        "type",
+        "object",
+        "properties",
+        singletonMap("location", singletonMap("type", "string"))
+    );
     LLMObs.ToolDefinition toolDefinition =
         LLMObs.ToolDefinition.from("get_weather", "Get the weather by location", schema, "1.2.3");
-
     // when:
     test.setToolDefinitions(
         asList(
@@ -561,8 +535,9 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
             LLMObs.ToolDefinition.from("get_time"),
             LLMObs.ToolDefinition.from(""),
             LLMObs.ToolDefinition.from(null),
-            null));
-
+            null
+        )
+    );
     // then:
     Object toolDefinitions = agentSpan(test).getTag(TOOL_DEFINITIONS);
     assertInstanceOf(List.class, toolDefinitions);
@@ -580,18 +555,15 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   void toolDefinitionsOverwritePriorAnnotationsAndIgnoreInvalidDefinitions() throws Exception {
     LLMObsSpan test = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "test-span");
     test.setToolDefinitions(singletonList(LLMObs.ToolDefinition.from("first")));
-
     // when:
     test.setToolDefinitions(singletonList(LLMObs.ToolDefinition.from("second")));
-
     // then:
     AgentSpan innerSpan = agentSpan(test);
     assertEquals(singletonList("second"), toolDefinitionNames(innerSpan));
-
     // when:
     test.setToolDefinitions(
-        asList(LLMObs.ToolDefinition.from(""), LLMObs.ToolDefinition.from(null), null));
-
+        asList(LLMObs.ToolDefinition.from(""), LLMObs.ToolDefinition.from(null), null)
+    );
     // then:
     assertEquals(singletonList("second"), toolDefinitionNames(innerSpan));
   }
@@ -599,13 +571,12 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   @ParameterizedTest
   @NullAndEmptySource
   void nullAndEmptyToolDefinitionListsDoNotOverwritePriorAnnotations(
-      List<LLMObs.ToolDefinition> toolDefinitions) throws Exception {
+      List<LLMObs.ToolDefinition> toolDefinitions
+  ) throws Exception {
     LLMObsSpan test = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "test-span");
     test.setToolDefinitions(singletonList(LLMObs.ToolDefinition.from("first")));
-
     // when:
     test.setToolDefinitions(toolDefinitions);
-
     // then:
     assertEquals(singletonList("first"), toolDefinitionNames(agentSpan(test)));
   }
@@ -615,10 +586,8 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
     LLMObsSpan test = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "test-span");
     test.setToolDefinitions(singletonList(LLMObs.ToolDefinition.from("first")));
     test.finish();
-
     // when:
     test.setToolDefinitions(singletonList(LLMObs.ToolDefinition.from("second")));
-
     // then:
     assertEquals(singletonList("first"), toolDefinitionNames(agentSpan(test)));
   }
@@ -626,15 +595,12 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   @Test
   void finishRecordsSpanFinishedTelemetryWhenLlmObsEnabled() {
     LLMObsMetricCollector collector = LLMObsMetricCollector.get();
-
     // when:
     llmObsSpan(LLMOBS_WORKFLOW_SPAN_KIND, "workflow-span").finish();
     collector.prepareMetrics();
-
     // then:
     List<LLMObsMetric> metrics = new ArrayList<>(collector.drain());
     assertEquals(1, metrics.size());
-
     // and:
     LLMObsMetric metric = metrics.get(0);
     assertEquals("mlobs", metric.namespace);
@@ -650,20 +616,15 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   @Test
   void finishRecordsSpanFinishedTelemetryForNonRootSpanWhenLlmObsEnabled() {
     LLMObsMetricCollector collector = LLMObsMetricCollector.get();
-
     // when:
-    runUnderTrace(
-        "parent",
-        () -> {
-          llmObsSpan(LLMOBS_LLM_SPAN_KIND, "child-llm").finish();
-          return null;
-        });
+    runUnderTrace("parent", () -> {
+      llmObsSpan(LLMOBS_LLM_SPAN_KIND, "child-llm").finish();
+      return null;
+    });
     collector.prepareMetrics();
-
     // then:
     List<LLMObsMetric> metrics = new ArrayList<>(collector.drain());
     assertEquals(1, metrics.size());
-
     // and:
     LLMObsMetric metric = metrics.get(0);
     assertEquals("mlobs", metric.namespace);
@@ -683,15 +644,12 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   })
   void spanHasExpectedSessionTagAndTelemetry(String sessionId, String expectedHasSessionIdTag) {
     LLMObsMetricCollector collector = LLMObsMetricCollector.get();
-
     // when:
     llmObsSpan(LLMOBS_WORKFLOW_SPAN_KIND, "workflow-span", sessionId).finish();
     collector.prepareMetrics();
-
     // then:
     List<LLMObsMetric> metrics = new ArrayList<>(collector.drain());
     assertEquals(1, metrics.size());
-
     // and:
     LLMObsMetric metric = metrics.get(0);
     assertEquals("mlobs", metric.namespace);
@@ -712,7 +670,6 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
       // when:
       // Child created with null sessionId — should inherit from the parent's LLMObsContext.
       child = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "child-llm", null);
-
       // then:
       AgentSpan innerChild = agentSpan(child);
       assertEquals(expectedSessionId, innerChild.getTag(LLMOBS_TAG_PREFIX + SESSION_ID));
@@ -732,7 +689,6 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
     try {
       // when:
       child = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "child-llm", null);
-
       // then:
       AgentSpan innerChild = agentSpan(child);
       assertNull(innerChild.getTag(LLMOBS_TAG_PREFIX + SESSION_ID));
@@ -760,7 +716,6 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
       // Grandchild created with null sessionId — should inherit transitively
       // through parent's re-attached LLMObsContext (which itself inherited from grandparent).
       grandchild = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "grandchild-llm", null);
-
       // then:
       AgentSpan innerGrandchild = agentSpan(grandchild);
       assertEquals(expectedSessionId, innerGrandchild.getTag(LLMOBS_TAG_PREFIX + SESSION_ID));
@@ -786,7 +741,6 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
     try {
       // when:
       child = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "child-llm", null);
-
       // then:
       AgentSpan innerParent = agentSpan(parent);
       AgentSpan innerChild = agentSpan(child);
@@ -820,18 +774,16 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
       Map<String, Object> params = singletonMap("city", singletonMap("type", "string"));
       List<LLMObs.AgentTool> tools =
           singletonList(LLMObs.AgentTool.from("get_weather", "Look up weather", params));
-      LLMObs.AgentManifest manifest =
-          LLMObs.AgentManifest.builder()
-              .name("travel_desk")
-              .instructions("Book travel.")
-              .model("gpt-4o")
-              .modelSettings(settings)
-              .tools(tools)
-              .build();
-
+      LLMObs.AgentManifest manifest = LLMObs.AgentManifest
+        .builder()
+        .name("travel_desk")
+        .instructions("Book travel.")
+        .model("gpt-4o")
+        .modelSettings(settings)
+        .tools(tools)
+        .build();
       // when:
       test.annotateAgentManifest(manifest);
-
       // then:
       Map<String, Object> stored = storedManifest(agentSpan(test));
       assertEquals("travel_desk", stored.get("name"));
@@ -847,7 +799,9 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
       assertEquals("get_weather", storedTool.get("name"));
       assertEquals("Look up weather", storedTool.get("description"));
       assertEquals(
-          singletonMap("city", singletonMap("type", "string")), storedTool.get("parameters"));
+          singletonMap("city", singletonMap("type", "string")),
+          storedTool.get("parameters")
+      );
     } finally {
       test.finish();
     }
@@ -859,10 +813,8 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
     try {
       LLMObs.AgentManifest manifest =
           LLMObs.AgentManifest.builder().instructions("Do something.").build();
-
       // when:
       test.annotateAgentManifest(manifest);
-
       // then:
       Map<String, Object> stored = storedManifest(agentSpan(test));
       assertEquals("my-agent", stored.get("name"));
@@ -881,10 +833,8 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
       LLMObs.AgentTool badTool = LLMObs.AgentTool.from(null);
       LLMObs.AgentManifest manifest =
           LLMObs.AgentManifest.builder().tools(asList(badTool, validTool)).build();
-
       // when:
       test.annotateAgentManifest(manifest);
-
       // then:
       Map<String, Object> stored = storedManifest(agentSpan(test));
       List<?> toolList = (List<?>) stored.get("tools");
@@ -901,10 +851,8 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
     try {
       LLMObs.AgentManifest manifest =
           LLMObs.AgentManifest.builder().name("agent").tools(emptyList()).build();
-
       // when:
       test.annotateAgentManifest(manifest);
-
       // then:
       Map<String, Object> stored = storedManifest(agentSpan(test));
       assertFalse(stored.containsKey("tools"));
@@ -918,10 +866,8 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
     LLMObsSpan test = llmObsSpan(LLMOBS_LLM_SPAN_KIND, "llm-span");
     try {
       LLMObs.AgentManifest manifest = LLMObs.AgentManifest.builder().name("agent").build();
-
       // when:
       test.annotateAgentManifest(manifest);
-
       // then:
       assertNull(storedManifest(agentSpan(test)));
     } finally {
@@ -933,23 +879,23 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   void secondAnnotateAgentManifestCallMergesWithTheFirst() throws Exception {
     LLMObsSpan test = llmObsSpan(LLMOBS_AGENT_SPAN_KIND, "my-agent");
     try {
-      LLMObs.AgentManifest first =
-          LLMObs.AgentManifest.builder()
-              .name("first")
-              .instructions("v1 instructions")
-              .model("gpt-3.5")
-              .build();
+      LLMObs.AgentManifest first = LLMObs.AgentManifest
+        .builder()
+        .name("first")
+        .instructions("v1 instructions")
+        .model("gpt-3.5")
+        .build();
       LLMObs.AgentManifest second =
           LLMObs.AgentManifest.builder().name("second").model("gpt-4o").build();
-
       // when:
       test.annotateAgentManifest(first);
       test.annotateAgentManifest(second);
-
       // then:
       Map<String, Object> stored = storedManifest(agentSpan(test));
-      assertEquals("second", stored.get("name")); // second call wins on name
-      assertEquals("gpt-4o", stored.get("model")); // second call wins on model
+      // second call wins on name
+      assertEquals("second", stored.get("name"));
+      // second call wins on model
+      assertEquals("gpt-4o", stored.get("model"));
       // first call's instructions preserved
       assertEquals("v1 instructions", stored.get("instructions"));
       assertEquals("manual", stored.get("framework"));
@@ -962,26 +908,28 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   void secondAnnotateAgentManifestCallMergesModelSettings() throws Exception {
     LLMObsSpan test = llmObsSpan(LLMOBS_AGENT_SPAN_KIND, "my-agent");
     try {
-      LLMObs.AgentManifest first =
-          LLMObs.AgentManifest.builder()
-              .name("agent")
-              .modelSettings(mapOf("temperature", 0.5, "max_tokens", 512))
-              .build();
+      LLMObs.AgentManifest first = LLMObs.AgentManifest
+        .builder()
+        .name("agent")
+        .modelSettings(mapOf("temperature", 0.5, "max_tokens", 512))
+        .build();
       LLMObs.AgentManifest second =
-          LLMObs.AgentManifest.builder()
-              .modelSettings(mapOf("temperature", 0.9, "top_p", 0.95))
-              .build();
-
+          LLMObs.AgentManifest
+        .builder()
+        .modelSettings(mapOf("temperature", 0.9, "top_p", 0.95))
+        .build();
       // when:
       test.annotateAgentManifest(first);
       test.annotateAgentManifest(second);
-
       // then:
       Map<String, Object> stored = storedManifest(agentSpan(test));
       Map<?, ?> modelSettings = (Map<?, ?>) stored.get("model_settings");
-      assertEquals(0.9, modelSettings.get("temperature")); // second wins
-      assertEquals(512, modelSettings.get("max_tokens")); // first preserved
-      assertEquals(0.95, modelSettings.get("top_p")); // second adds
+      // second wins
+      assertEquals(0.9, modelSettings.get("temperature"));
+      // first preserved
+      assertEquals(512, modelSettings.get("max_tokens"));
+      // second adds
+      assertEquals(0.95, modelSettings.get("top_p"));
     } finally {
       test.finish();
     }
@@ -991,15 +939,13 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   void agentManifestModelSettingsForwardedAsIs() throws Exception {
     LLMObsSpan test = llmObsSpan(LLMOBS_AGENT_SPAN_KIND, "my-agent");
     try {
-      LLMObs.AgentManifest manifest =
-          LLMObs.AgentManifest.builder()
-              .name("agent")
-              .modelSettings(mapOf("temperature", 0.5, "custom_key", "custom_val"))
-              .build();
-
+      LLMObs.AgentManifest manifest = LLMObs.AgentManifest
+        .builder()
+        .name("agent")
+        .modelSettings(mapOf("temperature", 0.5, "custom_key", "custom_val"))
+        .build();
       // when:
       test.annotateAgentManifest(manifest);
-
       // then:
       Map<String, Object> stored = storedManifest(agentSpan(test));
       Map<?, ?> modelSettings = (Map<?, ?>) stored.get("model_settings");
@@ -1016,7 +962,6 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
     try {
       // when:
       test.annotateAgentManifest(null);
-
       // then:
       assertNull(storedManifest(agentSpan(test)));
     } finally {
@@ -1029,11 +974,9 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
     LLMObsSpan test = llmObsSpan(LLMOBS_AGENT_SPAN_KIND, "my-agent");
     LLMObs.AgentManifest manifest =
         LLMObs.AgentManifest.builder().name("agent").model("gpt-4o").build();
-
     // when:
     test.finish();
     assertDoesNotThrow(() -> test.annotateAgentManifest(manifest));
-
     // then:
     assertNull(storedManifest(agentSpan(test)));
   }
@@ -1080,12 +1023,15 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
 
   private static List<String> toolDefinitionNames(AgentSpan span) {
     List<?> toolDefinitions = (List<?>) span.getTag(TOOL_DEFINITIONS);
-    return toolDefinitions.stream()
-        .map(toolDefinition -> ((LLMObs.ToolDefinition) toolDefinition).getName())
-        .collect(Collectors.toList());
+    return toolDefinitions
+      .stream()
+      .map(toolDefinition -> ((LLMObs.ToolDefinition) toolDefinition).getName())
+      .collect(Collectors.toList());
   }
 
-  /** The manifest is carried inside the metadata tag, under the reserved _dd namespace. */
+  /**
+   * The manifest is carried inside the metadata tag, under the reserved _dd namespace.
+   */
   @SuppressWarnings("unchecked")
   private static Map<String, Object> storedManifest(AgentSpan span) {
     Map<String, Object> metadata = (Map<String, Object>) span.getTag(METADATA);

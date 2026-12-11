@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import datadog.communication.serialization.ByteBufferConsumer;
@@ -49,20 +48,18 @@ import org.msgpack.jackson.dataformat.MessagePackFactory;
 
 @Timeout(20)
 class DDEvpProxyApiTest extends DDCoreJavaSpecification {
-
-  static final CiVisibilityWellKnownTags WELL_KNOWN_TAGS =
-      new CiVisibilityWellKnownTags(
-          "my-runtime-id",
-          "my-env",
-          "my-language",
-          "my-runtime-name",
-          "my-runtime-version",
-          "my-runtime-vendor",
-          "my-os-arch",
-          "my-os-platform",
-          "my-os-version",
-          "false");
-
+  static final CiVisibilityWellKnownTags WELL_KNOWN_TAGS = new CiVisibilityWellKnownTags(
+      "my-runtime-id",
+      "my-env",
+      "my-language",
+      "my-runtime-name",
+      "my-runtime-version",
+      "my-runtime-vendor",
+      "my-os-arch",
+      "my-os-platform",
+      "my-os-version",
+      "false"
+  );
   static final String INTAKE_SUBDOMAIN = "citestcycle-intake";
   static final ObjectMapper MSG_PACK_MAPPER = new ObjectMapper(new MessagePackFactory());
   static final String DD_EVP_SUBDOMAIN_HEADER = "X-Datadog-EVP-Subdomain";
@@ -74,22 +71,15 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
     String evpProxyEndpoint = V2_EVP_PROXY_ENDPOINT;
     String path = buildAgentEvpProxyPath(evpProxyEndpoint, trackType, apiVersion);
     JavaTestHttpServer agentEvpProxy =
-        JavaTestHttpServer.httpServer(s ->
-            s.handlers(h ->
-                h.post(
-                    path,
-                    api -> {
-                      if (!"application/msgpack".equals(api.getRequest().getContentType())) {
-                        api.getResponse()
-                            .status(400)
-                            .send("wrong type: " + api.getRequest().getContentType());
-                      } else {
-                        api.getResponse().status(200).send();
-                      }
-                    })));
+        JavaTestHttpServer.httpServer(s -> s.handlers(h -> h.post(path, api -> {
+      if (!"application/msgpack".equals(api.getRequest().getContentType())) {
+        api.getResponse().status(400).send("wrong type: " + api.getRequest().getContentType());
+      } else {
+        api.getResponse().status(200).send();
+      }
+    })));
     DDEvpProxyApi client =
-        createEvpProxyApi(
-            agentEvpProxy.getAddress().toString(), evpProxyEndpoint, trackType, false);
+        createEvpProxyApi(agentEvpProxy.getAddress().toString(), evpProxyEndpoint, trackType, false);
     Payload payload = prepareTraces(trackType, false, Collections.emptyList());
 
     try {
@@ -99,7 +89,9 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
       assertEquals(200, clientResponse.status().getAsInt());
       assertEquals(path, agentEvpProxy.getLastRequest().getPath());
       assertEquals(
-          INTAKE_SUBDOMAIN, agentEvpProxy.getLastRequest().getHeader(DD_EVP_SUBDOMAIN_HEADER));
+          INTAKE_SUBDOMAIN,
+          agentEvpProxy.getLastRequest().getHeader(DD_EVP_SUBDOMAIN_HEADER)
+      );
     } finally {
       agentEvpProxy.close();
     }
@@ -113,21 +105,16 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
     String path = buildAgentEvpProxyPath(evpProxyEndpoint, trackType, apiVersion);
     int[] retry = {1};
     JavaTestHttpServer agentEvpProxy =
-        JavaTestHttpServer.httpServer(s ->
-            s.handlers(h ->
-                h.post(
-                    path,
-                    api -> {
-                      if (retry[0] < 5) {
-                        api.getResponse().status(503).send();
-                        retry[0]++;
-                      } else {
-                        api.getResponse().status(200).send();
-                      }
-                    })));
+        JavaTestHttpServer.httpServer(s -> s.handlers(h -> h.post(path, api -> {
+      if (retry[0] < 5) {
+        api.getResponse().status(503).send();
+        retry[0]++;
+      } else {
+        api.getResponse().status(200).send();
+      }
+    })));
     DDEvpProxyApi client =
-        createEvpProxyApi(
-            agentEvpProxy.getAddress().toString(), evpProxyEndpoint, trackType, false);
+        createEvpProxyApi(agentEvpProxy.getAddress().toString(), evpProxyEndpoint, trackType, false);
     Payload payload = prepareTraces(trackType, false, Collections.emptyList());
 
     try {
@@ -137,7 +124,9 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
       assertEquals(200, clientResponse.status().getAsInt());
       assertEquals(path, agentEvpProxy.getLastRequest().getPath());
       assertEquals(
-          INTAKE_SUBDOMAIN, agentEvpProxy.getLastRequest().getHeader(DD_EVP_SUBDOMAIN_HEADER));
+          INTAKE_SUBDOMAIN,
+          agentEvpProxy.getLastRequest().getHeader(DD_EVP_SUBDOMAIN_HEADER)
+      );
       assertDeepEquals(emptyMap(), convertMap(agentEvpProxy.getLastRequest().getBody(), false));
     } finally {
       agentEvpProxy.close();
@@ -149,12 +138,12 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
     TrackType trackType = TrackType.CITESTCYCLE;
     String evpProxyEndpoint = V2_EVP_PROXY_ENDPOINT;
     String path = buildAgentEvpProxyPath(evpProxyEndpoint, trackType, "v2");
-    JavaTestHttpServer agentEvpProxy =
-        JavaTestHttpServer.httpServer(
-            s -> s.handlers(h -> h.post(path, api -> api.getResponse().status(400).send())));
+    JavaTestHttpServer agentEvpProxy = JavaTestHttpServer.httpServer(s -> s.handlers(h -> h.post(path, api -> api
+      .getResponse()
+      .status(400)
+      .send())));
     DDEvpProxyApi client =
-        createEvpProxyApi(
-            agentEvpProxy.getAddress().toString(), evpProxyEndpoint, trackType, false);
+        createEvpProxyApi(agentEvpProxy.getAddress().toString(), evpProxyEndpoint, trackType, false);
     Payload payload = prepareTraces(trackType, false, Collections.emptyList());
 
     try {
@@ -168,26 +157,32 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
 
   @Test
   void testDestinationIsTheProxiedApiUrl() {
-    DDEvpProxyApi client =
-        createEvpProxyApi(
-            "http://agent-host:8126", V2_EVP_PROXY_ENDPOINT, TrackType.CITESTCYCLE, false);
+    DDEvpProxyApi client = createEvpProxyApi(
+        "http://agent-host:8126",
+        V2_EVP_PROXY_ENDPOINT,
+        TrackType.CITESTCYCLE,
+        false
+    );
 
     assertEquals(
         HttpUrl.get("http://agent-host:8126/" + V2_EVP_PROXY_ENDPOINT + "api/v2/citestcycle"),
-        client.destination());
+        client.destination()
+    );
   }
 
-  /** The agent URL is only a placeholder over a unix domain socket. */
+  /**
+   * The agent URL is only a placeholder over a unix domain socket.
+   */
   @Test
   void testDestinationIsUnknownOverUnixDomainSocket() {
     HttpUrl agentUrl = HttpUrl.get("http://agent-host:8126");
-    DDEvpProxyApi client =
-        DDEvpProxyApi.builder()
-            .agentUrl(agentUrl)
-            .evpProxyEndpoint(V2_EVP_PROXY_ENDPOINT)
-            .trackType(TrackType.CITESTCYCLE)
-            .httpClient(buildHttpClient(true, "/nonexistent/apm.socket", null, 1_000))
-            .build();
+    DDEvpProxyApi client = DDEvpProxyApi
+      .builder()
+      .agentUrl(agentUrl)
+      .evpProxyEndpoint(V2_EVP_PROXY_ENDPOINT)
+      .trackType(TrackType.CITESTCYCLE)
+      .httpClient(buildHttpClient(true, "/nonexistent/apm.socket", null, 1_000))
+      .build();
 
     assertNull(client.destination());
   }
@@ -195,7 +190,13 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
   @Test
   void testContentIsSentAsMsgpackEmptyTraces() throws IOException {
     runContentIsSentAsMsgpackTest(
-        TrackType.CITESTCYCLE, "v2", V2_EVP_PROXY_ENDPOINT, false, emptyList(), emptyMap());
+        TrackType.CITESTCYCLE,
+        "v2",
+        V2_EVP_PROXY_ENDPOINT,
+        false,
+        emptyList(),
+        emptyMap()
+    );
   }
 
   @Test
@@ -228,7 +229,13 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
     expectedRequestBody.put("events", singletonList(event));
 
     runContentIsSentAsMsgpackTest(
-        TrackType.CITESTCYCLE, "v2", V2_EVP_PROXY_ENDPOINT, false, traces, expectedRequestBody);
+        TrackType.CITESTCYCLE,
+        "v2",
+        V2_EVP_PROXY_ENDPOINT,
+        false,
+        traces,
+        expectedRequestBody
+    );
   }
 
   @Test
@@ -266,7 +273,13 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
     expectedRequestBody.put("events", singletonList(event));
 
     runContentIsSentAsMsgpackTest(
-        TrackType.CITESTCYCLE, "v2", V2_EVP_PROXY_ENDPOINT, false, traces, expectedRequestBody);
+        TrackType.CITESTCYCLE,
+        "v2",
+        V2_EVP_PROXY_ENDPOINT,
+        false,
+        traces,
+        expectedRequestBody
+    );
   }
 
   @Test
@@ -301,7 +314,13 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
     expectedRequestBody.put("events", singletonList(event));
 
     runContentIsSentAsMsgpackTest(
-        TrackType.CITESTCYCLE, "v2", V2_EVP_PROXY_ENDPOINT, false, traces, expectedRequestBody);
+        TrackType.CITESTCYCLE,
+        "v2",
+        V2_EVP_PROXY_ENDPOINT,
+        false,
+        traces,
+        expectedRequestBody
+    );
   }
 
   @Test
@@ -334,26 +353,34 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
     expectedRequestBody.put("events", singletonList(event));
 
     runContentIsSentAsMsgpackTest(
-        TrackType.CITESTCYCLE, "v2", V4_EVP_PROXY_ENDPOINT, true, traces, expectedRequestBody);
+        TrackType.CITESTCYCLE,
+        "v2",
+        V4_EVP_PROXY_ENDPOINT,
+        true,
+        traces,
+        expectedRequestBody
+    );
   }
 
   // --- Helper methods ---
-
   private void runContentIsSentAsMsgpackTest(
       TrackType trackType,
       String apiVersion,
       String evpProxyEndpoint,
       boolean compressionEnabled,
       List<List<DDSpan>> traces,
-      Map<String, Object> expectedRequestBody)
-      throws IOException {
+      Map<String, Object> expectedRequestBody
+  ) throws IOException {
     String path = buildAgentEvpProxyPath(evpProxyEndpoint, trackType, apiVersion);
-    JavaTestHttpServer agentEvpProxy =
-        JavaTestHttpServer.httpServer(
-            s -> s.handlers(h -> h.post(path, api -> api.getResponse().send())));
-    DDEvpProxyApi client =
-        createEvpProxyApi(
-            agentEvpProxy.getAddress().toString(), evpProxyEndpoint, trackType, compressionEnabled);
+    JavaTestHttpServer agentEvpProxy = JavaTestHttpServer.httpServer(s -> s.handlers(h -> h.post(path, api -> api
+      .getResponse()
+      .send())));
+    DDEvpProxyApi client = createEvpProxyApi(
+        agentEvpProxy.getAddress().toString(),
+        evpProxyEndpoint,
+        trackType,
+        compressionEnabled
+    );
     Payload payload = prepareTraces(trackType, compressionEnabled, traces);
 
     try {
@@ -394,12 +421,12 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
     }
   }
 
-  static Map<String, Object> convertMap(byte[] bytes, boolean compressionEnabled)
-      throws IOException {
+  static Map<String, Object> convertMap(byte[] bytes, boolean compressionEnabled) throws IOException {
     if (compressionEnabled) {
       bytes = decompress(bytes);
     }
-    return MSG_PACK_MAPPER.readValue(bytes, new TypeReference<TreeMap<String, Object>>() {});
+    return MSG_PACK_MAPPER.readValue(bytes, new TypeReference<TreeMap<String, Object>>() {
+    });
   }
 
   static byte[] decompress(byte[] bytes) throws IOException {
@@ -415,13 +442,18 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
   }
 
   private DDEvpProxyApi createEvpProxyApi(
-      String agentUrl, String evpProxyEndpoint, TrackType trackType, boolean compressionEnabled) {
-    return DDEvpProxyApi.builder()
-        .agentUrl(HttpUrl.get(agentUrl))
-        .evpProxyEndpoint(evpProxyEndpoint)
-        .trackType(trackType)
-        .compressionEnabled(compressionEnabled)
-        .build();
+      String agentUrl,
+      String evpProxyEndpoint,
+      TrackType trackType,
+      boolean compressionEnabled
+  ) {
+    return DDEvpProxyApi
+      .builder()
+      .agentUrl(HttpUrl.get(agentUrl))
+      .evpProxyEndpoint(evpProxyEndpoint)
+      .trackType(trackType)
+      .compressionEnabled(compressionEnabled)
+      .build();
   }
 
   private RemoteMapper discoverMapper(TrackType trackType, boolean compressionEnabled) {
@@ -432,12 +464,18 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
   }
 
   private String buildAgentEvpProxyPath(
-      String evpProxyEndpoint, TrackType trackType, String apiVersion) {
+      String evpProxyEndpoint,
+      TrackType trackType,
+      String apiVersion
+  ) {
     return "/" + evpProxyEndpoint + "api/" + apiVersion + "/" + trackType.name().toLowerCase();
   }
 
   private Payload prepareTraces(
-      TrackType trackType, boolean compressionEnabled, List<List<DDSpan>> traces) {
+      TrackType trackType,
+      boolean compressionEnabled,
+      List<List<DDSpan>> traces
+  ) {
     TracesCapture traceCapture = new TracesCapture();
     MsgPackWriter packer = new MsgPackWriter(new FlushingBuffer(1 << 20, traceCapture));
     RemoteMapper mapper = discoverMapper(trackType, compressionEnabled);
@@ -446,10 +484,11 @@ class DDEvpProxyApiTest extends DDCoreJavaSpecification {
     }
     packer.flush();
     return mapper
-        .newPayload()
-        .withBody(
-            traceCapture.traceCount,
-            traces.isEmpty() ? ByteBuffer.allocate(0) : traceCapture.buffer);
+      .newPayload()
+      .withBody(
+          traceCapture.traceCount,
+          traces.isEmpty() ? ByteBuffer.allocate(0) : traceCapture.buffer
+      );
   }
 
   @SuppressWarnings("unchecked")

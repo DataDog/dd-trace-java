@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.DDSpanTypes;
 import datadog.trace.api.IdGenerationStrategy;
@@ -25,7 +24,6 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ManualApiTest extends AbstractSpanWriterTest {
-
   @Test
   void testFrameworkTagIsSetOnSuiteTestModuleAndSessionWithComponentInfo() {
     // setup
@@ -34,13 +32,11 @@ class ManualApiTest extends AbstractSpanWriterTest {
     ManualApiTestModule module = session.testModuleStart("module-name", null);
     ManualApiTestSuite suite = module.testSuiteStart("suite-name", null, null, false);
     DDTest test = suite.testStart("test-name", null, null);
-
     // when
     test.end(null);
     suite.end(null);
     module.end(null);
     session.end(null);
-
     // then
     List<List<DDSpan>> traces = new ArrayList<>(testWriter);
     assertEquals(2, traces.size());
@@ -88,6 +84,7 @@ class ManualApiTest extends AbstractSpanWriterTest {
         mock(SourcePathResolver.class),
         mock(Codeowners.class),
         mock(LinesResolver.class),
-        new NoOpCoverageStore.Factory());
+        new NoOpCoverageStore.Factory()
+    );
   }
 }

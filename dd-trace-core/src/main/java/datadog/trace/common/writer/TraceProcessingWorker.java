@@ -5,7 +5,6 @@ import static datadog.trace.util.AgentThreadFactory.THREAD_JOIN_TIMOUT_MS;
 import static datadog.trace.util.AgentThreadFactory.newAgentThread;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
-
 import datadog.common.container.ServerlessInfo;
 import datadog.common.queue.MessagePassingBlockingQueue;
 import datadog.common.queue.Queues;
@@ -37,27 +36,24 @@ import org.slf4j.LoggerFactory;
  * the buffer is full. This is to avoid impacting an application thread.
  */
 public class TraceProcessingWorker implements AutoCloseable {
-
   private static final Logger log = LoggerFactory.getLogger(TraceProcessingWorker.class);
-
   private final PrioritizationStrategy prioritizationStrategy;
   private final MessagePassingBlockingQueue<Object> primaryQueue;
   private final MessagePassingBlockingQueue<Object> secondaryQueue;
   private final HealthMetrics healthMetrics;
-
   private final TraceSerializingHandler serializingHandler;
   private final Thread serializerThread;
   private final int capacity;
   private final SpanBudget spanBudget;
-
   private final SpanSamplingWorker spanSamplingWorker;
-
   // In Lambda the environment can freeze as soon as a flush returns, so also flush the secondary
   // queue there rather than leaving sampled-out traces for a periodic flush that may never run.
   private final boolean flushSecondaryQueue =
       ServerlessInfo.get().isRunningInServerlessEnvironment();
 
-  /** Uses the configured writer span budget. */
+  /**
+   * Uses the configured writer span budget.
+   */
   public TraceProcessingWorker(
       final int capacity,
       final HealthMetrics healthMetrics,
@@ -66,7 +62,8 @@ public class TraceProcessingWorker implements AutoCloseable {
       final Prioritization prioritization,
       final long flushInterval,
       final TimeUnit timeUnit,
-      final SingleSpanSampler singleSpanSampler) {
+      final SingleSpanSampler singleSpanSampler
+  ) {
     this(
         capacity,
         prioritization.spanBudget(Config.get().getTraceWriterSpanBudget()),
@@ -76,7 +73,8 @@ public class TraceProcessingWorker implements AutoCloseable {
         prioritization,
         flushInterval,
         timeUnit,
-        singleSpanSampler);
+        singleSpanSampler
+    );
   }
 
   /**
@@ -93,38 +91,39 @@ public class TraceProcessingWorker implements AutoCloseable {
       final Prioritization prioritization,
       final long flushInterval,
       final TimeUnit timeUnit,
-      final SingleSpanSampler singleSpanSampler) {
+      final SingleSpanSampler singleSpanSampler
+  ) {
     this.capacity = capacity;
     this.spanBudget = prioritization.usesSpanBudget() ? spanBudget : SpanBudget.unlimited();
     this.primaryQueue = createQueue(capacity);
     this.secondaryQueue = createQueue(capacity);
     this.healthMetrics = healthMetrics;
-    this.spanSamplingWorker =
-        SpanSamplingWorker.build(
-            capacity,
-            primaryQueue,
-            secondaryQueue,
-            singleSpanSampler,
-            healthMetrics,
-            this.spanBudget,
-            droppingPolicy);
-    this.prioritizationStrategy =
-        prioritization.create(
-            primaryQueue,
-            secondaryQueue,
-            spanSamplingWorker.getSpanSamplingQueue(),
-            this.spanBudget,
-            droppingPolicy);
+    this.spanSamplingWorker = SpanSamplingWorker.build(
+        capacity,
+        primaryQueue,
+        secondaryQueue,
+        singleSpanSampler,
+        healthMetrics,
+        this.spanBudget,
+        droppingPolicy
+    );
+    this.prioritizationStrategy = prioritization.create(
+        primaryQueue,
+        secondaryQueue,
+        spanSamplingWorker.getSpanSamplingQueue(),
+        this.spanBudget,
+        droppingPolicy
+    );
 
-    this.serializingHandler =
-        new TraceSerializingHandler(
-            primaryQueue,
-            secondaryQueue,
-            healthMetrics,
-            dispatcher,
-            flushInterval,
-            timeUnit,
-            this.spanBudget);
+    this.serializingHandler = new TraceSerializingHandler(
+        primaryQueue,
+        secondaryQueue,
+        healthMetrics,
+        dispatcher,
+        flushInterval,
+        timeUnit,
+        this.spanBudget
+    );
     this.serializerThread = newAgentThread(TRACE_PROCESSOR, serializingHandler);
   }
 
@@ -174,7 +173,10 @@ public class TraceProcessingWorker implements AutoCloseable {
   }
 
   public <T extends CoreSpan<T>> PrioritizationStrategy.PublishResult publish(
-      T root, int samplingPriority, final List<T> trace) {
+      T root,
+      int samplingPriority,
+      final List<T> trace
+  ) {
     return prioritizationStrategy.publish(root, samplingPriority, trace);
   }
 
@@ -207,7 +209,6 @@ public class TraceProcessingWorker implements AutoCloseable {
   }
 
   public static class TraceSerializingHandler implements Runnable {
-
     private final MessagePassingBlockingQueue<Object> primaryQueue;
     private final MessagePassingBlockingQueue<Object> secondaryQueue;
     private final HealthMetrics healthMetrics;
@@ -224,7 +225,8 @@ public class TraceProcessingWorker implements AutoCloseable {
         final PayloadDispatcher payloadDispatcher,
         final long flushInterval,
         final TimeUnit timeUnit,
-        final SpanBudget spanBudget) {
+        final SpanBudget spanBudget
+    ) {
       this.spanBudget = spanBudget;
       this.primaryQueue = primaryQueue;
       this.secondaryQueue = secondaryQueue;
@@ -248,7 +250,8 @@ public class TraceProcessingWorker implements AutoCloseable {
       }
       log.debug(
           "Datadog trace processor exited. Publishing traces stopped. Unpublished traces left: {}",
-          !queuesAreEmpty());
+          !queuesAreEmpty()
+      );
     }
 
     private void runDutyCycle() throws InterruptedException {
@@ -362,14 +365,14 @@ public class TraceProcessingWorker implements AutoCloseable {
         final boolean[] timedOut = {false};
         final BooleanSupplier timeoutCheck =
             () -> {
-              if (timedOut[0]) {
-                return true;
-              }
-              if (System.nanoTime() > deadline) {
-                timedOut[0] = true;
-              }
-              return timedOut[0];
-            };
+          if (timedOut[0]) {
+            return true;
+          }
+          if (System.nanoTime() > deadline) {
+            timedOut[0] = true;
+          }
+          return timedOut[0];
+        };
         for (DDSpan span : trace) {
           postProcessor.process(span, timeoutCheck);
         }

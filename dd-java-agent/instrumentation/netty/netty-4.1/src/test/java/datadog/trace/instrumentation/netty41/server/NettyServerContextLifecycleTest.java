@@ -10,7 +10,6 @@ import static io.netty.util.ReferenceCountUtil.release;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -26,39 +25,41 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class NettyServerContextLifecycleTest extends AbstractInstrumentationTest {
-
   @Test
   void forwardingWithAChildSpanPreservesHandlerContextForDownstreamWork() {
     Baggage handlerBaggage = Baggage.create(singletonMap("handler", "handler-value"));
     AtomicReference<AgentSpan> serverSpan = new AtomicReference<>();
     AtomicReference<Context> downstreamContext = new AtomicReference<>();
     EmbeddedChannel client = new EmbeddedChannel(new HttpClientTracingHandler());
-    EmbeddedChannel server =
-        new EmbeddedChannel(
-            new HttpServerTracingHandler(),
-            new ChannelInboundHandlerAdapter() {
-              @Override
-              public void channelRead(ChannelHandlerContext ctx, Object msg) {
-                serverSpan.set(AgentSpan.current());
-                AgentSpan child = startSpan("test", "handler-child");
-                try (ContextScope ignored =
-                    Context.current().with(handlerBaggage).with(child).attach()) {
-                  ctx.fireChannelRead(msg);
-                  assertSame(child, AgentSpan.current());
-                } finally {
-                  child.finish();
-                }
-              }
-            },
-            new ChannelInboundHandlerAdapter() {
-              @Override
-              public void channelRead(ChannelHandlerContext ctx, Object msg) {
-                downstreamContext.set(Context.current());
-                client.writeOutbound(new DefaultFullHttpRequest(HTTP_1_1, GET, "/downstream"));
-                release(client.readOutbound());
-                ctx.fireChannelRead(msg);
-              }
-            });
+    EmbeddedChannel server = new EmbeddedChannel(
+        new HttpServerTracingHandler(),
+        new ChannelInboundHandlerAdapter() {
+          @Override
+          public void channelRead(ChannelHandlerContext ctx, Object msg) {
+            serverSpan.set(AgentSpan.current());
+            AgentSpan child = startSpan("test", "handler-child");
+            try (ContextScope ignored = Context
+              .current()
+              .with(handlerBaggage)
+              .with(child)
+              .attach()) {
+              ctx.fireChannelRead(msg);
+              assertSame(child, AgentSpan.current());
+            } finally {
+              child.finish();
+            }
+          }
+        },
+        new ChannelInboundHandlerAdapter() {
+          @Override
+          public void channelRead(ChannelHandlerContext ctx, Object msg) {
+            downstreamContext.set(Context.current());
+            client.writeOutbound(new DefaultFullHttpRequest(HTTP_1_1, GET, "/downstream"));
+            release(client.readOutbound());
+            ctx.fireChannelRead(msg);
+          }
+        }
+    );
     try {
       server.writeInbound(new DefaultFullHttpRequest(HTTP_1_1, GET, "/"));
       release(server.readInbound());

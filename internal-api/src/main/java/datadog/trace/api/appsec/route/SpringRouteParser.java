@@ -4,7 +4,6 @@ import static datadog.trace.api.appsec.route.RoutePart.catchAll;
 import static datadog.trace.api.appsec.route.RoutePart.constrainedParam;
 import static datadog.trace.api.appsec.route.RoutePart.literal;
 import static datadog.trace.api.appsec.route.RoutePart.param;
-
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.internal.VisibleForTesting;
@@ -34,19 +33,17 @@ import org.slf4j.LoggerFactory;
  * RouteTemplate#NOT_EXPRESSIBLE}. Empty segments are ignored; a trailing {@code /} is kept.
  */
 public final class SpringRouteParser {
-
   private static final Logger log = LoggerFactory.getLogger(SpringRouteParser.class);
-
-  /** Route patterns are declared in code, so their cardinality is low; 256 bounds odd apps. */
+  /**
+   * Route patterns are declared in code, so their cardinality is low; 256 bounds odd apps.
+   */
   private static final int CACHE_CAPACITY = 256;
-
   private static final DDCache<String, RouteTemplate> CACHE =
       DDCaches.newFixedSizeCache(CACHE_CAPACITY);
+  private static final Function<String, RouteTemplate> SAFE_PARSE = safely(SpringRouteParser::parse);
 
-  private static final Function<String, RouteTemplate> SAFE_PARSE =
-      safely(SpringRouteParser::parse);
-
-  private SpringRouteParser() {}
+  private SpringRouteParser() {
+  }
 
   /**
    * Same as {@link #parse(String)} but backed by a bounded cache keyed by the pattern, for the
@@ -65,7 +62,8 @@ public final class SpringRouteParser {
   static RouteTemplate cached(
       DDCache<String, RouteTemplate> cache,
       String pattern,
-      Function<String, RouteTemplate> producer) {
+      Function<String, RouteTemplate> producer
+  ) {
     // null cannot be a cache key, and empty is not worth an entry
     if (pattern == null || pattern.isEmpty()) {
       return RouteTemplate.NOT_EXPRESSIBLE;
@@ -180,7 +178,11 @@ public final class SpringRouteParser {
    * single-segment param. Returns the index after the wildcard.
    */
   private static int wildcard(
-      String pattern, int start, boolean atSegmentStart, List<RoutePart> parts) {
+      String pattern,
+      int start,
+      boolean atSegmentStart,
+      List<RoutePart> parts
+  ) {
     int len = pattern.length();
     if (atSegmentStart
         && start + 1 < len

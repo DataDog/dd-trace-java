@@ -11,14 +11,15 @@ public class OffsetCommitCallbackInvokerAdvice {
   @Advice.OnMethodEnter(suppress = Throwable.class)
   public static void onEnqueue(
       @Advice.Argument(value = 0, readOnly = false) OffsetCommitCallback callback,
-      @Advice.This OffsetCommitCallbackInvoker callbackInvoker) {
-    KafkaConsumerInfo kafkaConsumerInfo =
-        InstrumentationContext.get(OffsetCommitCallbackInvoker.class, KafkaConsumerInfo.class)
-            .get(callbackInvoker);
-    callback =
-        new DDOffsetCommitCallback(
-            callback,
-            kafkaConsumerInfo,
-            InstrumentationContext.get(Metadata.class, MetadataState.class));
+      @Advice.This OffsetCommitCallbackInvoker callbackInvoker
+  ) {
+    KafkaConsumerInfo kafkaConsumerInfo = InstrumentationContext
+      .get(OffsetCommitCallbackInvoker.class, KafkaConsumerInfo.class)
+      .get(callbackInvoker);
+    callback = new DDOffsetCommitCallback(
+        callback,
+        kafkaConsumerInfo,
+        InstrumentationContext.get(Metadata.class, MetadataState.class)
+    );
   }
 }

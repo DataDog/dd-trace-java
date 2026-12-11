@@ -1,7 +1,9 @@
 import java.util.List;
 import java.util.Map;
 
-/** Logback test application loaded apart from the logging backend of the test harness. */
+/**
+ * Logback test application loaded apart from the logging backend of the test harness.
+ */
 public interface LogbackApplication {
   List<Map<String, String>> getContexts();
 

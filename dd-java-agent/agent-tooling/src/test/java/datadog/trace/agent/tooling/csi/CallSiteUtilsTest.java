@@ -31,7 +31,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
-
 import datadog.trace.agent.tooling.bytebuddy.csi.CallSiteUtils;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.util.ArrayList;
@@ -50,7 +49,6 @@ import org.tabletest.junit.TypeConverter;
  * #toStackObject(String)}, e.g. {@code int(1)}, {@code long(2)} or {@code String(PI = )}.
  */
 public class CallSiteUtilsTest extends DDJavaSpecification {
-
   private static final String OBJECT_ARRAY_DESCRIPTOR = "[Ljava/lang/Object;";
 
   @TableTest({
@@ -75,10 +73,8 @@ public class CallSiteUtilsTest extends DDJavaSpecification {
     // setup
     int opcode = opcode(opcodeName);
     MethodVisitor visitor = mock(MethodVisitor.class);
-
     // when
     CallSiteUtils.pushInteger(visitor, value);
-
     // then
     if (opcode >= Opcodes.ICONST_M1 && opcode <= Opcodes.ICONST_5) {
       verify(visitor).visitInsn(opcode);
@@ -100,10 +96,8 @@ public class CallSiteUtilsTest extends DDJavaSpecification {
   void testSwap(int secondToLastSize, int lastSize, List<String> opcodes) {
     // setup
     MethodVisitor visitor = mock(MethodVisitor.class);
-
     // when
     CallSiteUtils.swap(visitor, secondToLastSize, lastSize);
-
     // then
     for (String opcodeName : opcodes) {
       verify(visitor).visitInsn(opcode(opcodeName));
@@ -128,51 +122,73 @@ public class CallSiteUtilsTest extends DDJavaSpecification {
     MethodVisitor visitor = mockMethodVisitor(stack);
     List<StackObject> expected = new ArrayList<>(items);
     expected.addAll(items);
-
     // when
     CallSiteUtils.dup(visitor, types(items), COPY);
-
     // then
     List<StackObject> result = fromStack(stack);
     assertEquals(expected, result);
   }
 
   @TableTest({
-    "scenario             | items                             | indices   | expectedExtra                ",
-    "'12|1'               | [int(1), byte(2)]                 | [0]       | [int(1)]                     ",
-    "'12L|1'              | [int(1), long(2)]                 | [0]       | [int(1)]                     ",
-    "'1L2|1L'             | [long(1), int(2)]                 | [0]       | [long(1)]                    ",
-    "'1L2L|1L'            | [long(1), long(2)]                | [0]       | [long(1)]                    ",
-    "'123|1'              | [int(1), int(2), int(3)]          | [0]       | [int(1)]                     ",
-    "'123L|1'             | [int(1), int(2), long(3)]         | [0]       | [int(1)]                     ",
-    "'1L23|1L'            | [long(1), int(2), int(3)]         | [0]       | [long(1)]                    ",
-    "'123|12'             | [int(1), int(2), int(3)]          | [0, 1]    | [int(1), int(2)]             ",
-    "'123L|12'            | [int(1), int(2), long(3)]         | [0, 1]    | [int(1), int(2)]             ",
-    "'1L23|1L2'           | [long(1), int(2), int(3)]         | [0, 1]    | [long(1), int(2)]            ",
-    "'123|13'             | [int(1), int(2), int(3)]          | [0, 2]    | [int(1), int(3)]             ",
-    "'123L|13L'           | [int(1), int(2), long(3)]         | [0, 2]    | [int(1), long(3)]            ",
-    "'1L23|1L3'           | [long(1), int(2), int(3)]         | [0, 2]    | [long(1), int(3)]            ",
-    "'1234|1'             | [int(1), int(2), int(3), int(4)]  | [0]       | [int(1)]                     ",
-    "'1234|12'            | [int(1), int(2), int(3), int(4)]  | [0, 1]    | [int(1), int(2)]             ",
-    "'1234|13'            | [int(1), int(2), int(3), int(4)]  | [0, 2]    | [int(1), int(3)]             ",
-    "'1234|14'            | [int(1), int(2), int(3), int(4)]  | [0, 3]    | [int(1), int(4)]             ",
-    "'1234|124'           | [int(1), int(2), int(3), int(4)]  | [0, 1, 3] | [int(1), int(2), int(4)]     ",
-    "'1234|134'           | [int(1), int(2), int(3), int(4)]  | [0, 2, 3] | [int(1), int(3), int(4)]     ",
-    "// fallback cases                                                                                   ",
-    "'fallback 12L34|134' | [int(1), long(2), int(3), int(4)] | [0, 2, 3] | [int(1), int(3), int(4)]     ",
-    "'fallback 123|331'   | [int(1), int(2), int(3)]          | [2, 2, 0] | [int(3), int(3), int(1)]     "
+      "scenario             | items                             | indices   | "
+      + "expectedExtra                ",
+      "'12|1'               | [int(1), byte(2)]                 | [0]       | [int(1)]   "
+      + "                  ",
+      "'12L|1'              | [int(1), long(2)]                 | [0]       | [int(1)]   "
+      + "                  ",
+      "'1L2|1L'             | [long(1), int(2)]                 | [0]       | [long(1)]  "
+      + "                  ",
+      "'1L2L|1L'            | [long(1), long(2)]                | [0]       | [long(1)]  "
+      + "                  ",
+      "'123|1'              | [int(1), int(2), int(3)]          | [0]       | [int(1)]   "
+      + "                  ",
+      "'123L|1'             | [int(1), int(2), long(3)]         | [0]       | [int(1)]   "
+      + "                  ",
+      "'1L23|1L'            | [long(1), int(2), int(3)]         | [0]       | [long(1)]  "
+      + "                  ",
+      "'123|12'             | [int(1), int(2), int(3)]          | [0, 1]    | [int(1), "
+      + "int(2)]             ",
+      "'123L|12'            | [int(1), int(2), long(3)]         | [0, 1]    | [int(1), "
+      + "int(2)]             ",
+      "'1L23|1L2'           | [long(1), int(2), int(3)]         | [0, 1]    | [long(1), "
+      + "int(2)]            ",
+      "'123|13'             | [int(1), int(2), int(3)]          | [0, 2]    | [int(1), "
+      + "int(3)]             ",
+      "'123L|13L'           | [int(1), int(2), long(3)]         | [0, 2]    | [int(1), "
+      + "long(3)]            ",
+      "'1L23|1L3'           | [long(1), int(2), int(3)]         | [0, 2]    | [long(1), "
+      + "int(3)]            ",
+      "'1234|1'             | [int(1), int(2), int(3), int(4)]  | [0]       | [int(1)]   "
+      + "                  ",
+      "'1234|12'            | [int(1), int(2), int(3), int(4)]  | [0, 1]    | [int(1), "
+      + "int(2)]             ",
+      "'1234|13'            | [int(1), int(2), int(3), int(4)]  | [0, 2]    | [int(1), "
+      + "int(3)]             ",
+      "'1234|14'            | [int(1), int(2), int(3), int(4)]  | [0, 3]    | [int(1), "
+      + "int(4)]             ",
+      "'1234|124'           | [int(1), int(2), int(3), int(4)]  | [0, 1, 3] | [int(1), "
+      + "int(2), int(4)]     ",
+      "'1234|134'           | [int(1), int(2), int(3), int(4)]  | [0, 2, 3] | [int(1), "
+      + "int(3), int(4)]     ",
+      "// fallback cases                                                                 "
+      + "                  ",
+      "'fallback 12L34|134' | [int(1), long(2), int(3), int(4)] | [0, 2, 3] | [int(1), "
+      + "int(3), int(4)]     ",
+      "'fallback 123|331'   | [int(1), int(2), int(3)]          | [2, 2, 0] | [int(3), "
+      + "int(3), int(1)]     "
   })
   void testDupWithExplicitIndices(
-      List<StackObject> items, int[] indices, List<StackObject> expectedExtra) {
+      List<StackObject> items,
+      int[] indices,
+      List<StackObject> expectedExtra
+  ) {
     // setup
     List<StackObject> stack = buildStack(items);
     MethodVisitor visitor = mockMethodVisitor(stack);
     List<StackObject> expected = new ArrayList<>(items);
     expected.addAll(expectedExtra);
-
     // when
     CallSiteUtils.dup(visitor, types(items), indices);
-
     // then
     List<StackObject> result = fromStack(stack);
     assertEquals(expected, result);
@@ -193,13 +209,10 @@ public class CallSiteUtilsTest extends DDJavaSpecification {
     // setup
     List<StackObject> stack = buildStack(items);
     MethodVisitor visitor = mockMethodVisitor(stack);
-
     // when
     CallSiteUtils.dup(visitor, types(items), PREPEND_ARRAY);
-
     // then: the first element of the stack should be an array with the parameters
     assertArrayOfValues(items, stack.remove(0));
-
     // then: the rest of the array should contain the expected values
     List<StackObject> result = fromStack(stack);
     assertEquals(items, result);
@@ -220,75 +233,86 @@ public class CallSiteUtilsTest extends DDJavaSpecification {
     // setup
     List<StackObject> stack = buildStack(items);
     MethodVisitor visitor = mockMethodVisitor(stack);
-
     // when
     CallSiteUtils.dup(visitor, types(items), APPEND_ARRAY);
-
     // then: the last element of the stack should be an array with the parameters
     assertArrayOfValues(items, stack.remove(stack.size() - 1));
-
     // then: the rest of the array should contain the expected values
     List<StackObject> result = fromStack(stack);
     assertEquals(items, result);
   }
 
   @TableTest({
-    "scenario                                | items                                                                                ",
-    "NEW, DUP, int                           | ['String(NEW)', 'String(DUP)', int(1)]                                               ",
-    "NEW, DUP, int, int                      | ['String(NEW)', 'String(DUP)', int(1), int(2)]                                       ",
-    "NEW, DUP, long                          | ['String(NEW)', 'String(DUP)', long(1)]                                              ",
-    "NEW, DUP, long, long                    | ['String(NEW)', 'String(DUP)', long(1), long(2)]                                     ",
-    "NEW, DUP, int, long                     | ['String(NEW)', 'String(DUP)', int(1), long(2)]                                      ",
-    "NEW, DUP, int, int, long                | ['String(NEW)', 'String(DUP)', int(1), int(2), long(3)]                              ",
-    "NEW, DUP, int, int, int, long           | ['String(NEW)', 'String(DUP)', int(1), int(2), int(3), long(4)]                      ",
-    "NEW, DUP, String, double, char, boolean | ['String(NEW)', 'String(DUP)', 'String(PI = )', double(3.14), char(?), boolean(true)]"
+      "scenario                                | items                                   "
+      + "                                             ",
+      "NEW, DUP, int                           | ['String(NEW)', 'String(DUP)', int(1)]  "
+      + "                                             ",
+      "NEW, DUP, int, int                      | ['String(NEW)', 'String(DUP)', int(1), "
+      + "int(2)]                                       ",
+      "NEW, DUP, long                          | ['String(NEW)', 'String(DUP)', long(1)] "
+      + "                                             ",
+      "NEW, DUP, long, long                    | ['String(NEW)', 'String(DUP)', long(1), "
+      + "long(2)]                                     ",
+      "NEW, DUP, int, long                     | ['String(NEW)', 'String(DUP)', int(1), "
+      + "long(2)]                                      ",
+      "NEW, DUP, int, int, long                | ['String(NEW)', 'String(DUP)', int(1), "
+      + "int(2), long(3)]                              ",
+      "NEW, DUP, int, int, int, long           | ['String(NEW)', 'String(DUP)', int(1), "
+      + "int(2), int(3), long(4)]                      ",
+      "NEW, DUP, String, double, char, boolean | ['String(NEW)', 'String(DUP)', "
+      + "'String(PI = )', double(3.14), char(?), boolean(true)]"
   })
   void testStackDupWithArrayBeforeCtor(List<StackObject> items) {
     // setup
     List<StackObject> expected = items.subList(2, items.size());
     List<StackObject> stack = buildStack(items);
     MethodVisitor visitor = mockMethodVisitor(stack);
-
     // when
     CallSiteUtils.dup(visitor, types(expected), PREPEND_ARRAY_CTOR);
-
     // then: the first element of the stack should be an array with the parameters
     assertArrayOfValues(expected, stack.remove(0));
-
     // then: the rest of the stack should contain the original values
     List<StackObject> result = fromStack(stack);
     assertEquals(items, result);
   }
 
   @TableTest({
-    "scenario                                  | items                                                                           ",
-    "uninitialized, int                        | ['String(uninitialized)', int(1)]                                               ",
-    "uninitialized, int, int                   | ['String(uninitialized)', int(1), int(2)]                                       ",
-    "uninitialized, long                       | ['String(uninitialized)', long(1)]                                              ",
-    "uninitialized, long, long                 | ['String(uninitialized)', long(1), long(2)]                                     ",
-    "uninitialized, int, long                  | ['String(uninitialized)', int(1), long(2)]                                      ",
-    "uninitialized, int, int, long             | ['String(uninitialized)', int(1), int(2), long(3)]                              ",
-    "uninitialized, int, int, int, long        | ['String(uninitialized)', int(1), int(2), int(3), long(4)]                      ",
-    "uninitialized, String, double, char, bool | ['String(uninitialized)', 'String(PI = )', double(3.14), char(?), boolean(true)]"
+      "scenario                                  | items                                 "
+      + "                                          ",
+      "uninitialized, int                        | ['String(uninitialized)', int(1)]     "
+      + "                                          ",
+      "uninitialized, int, int                   | ['String(uninitialized)', int(1), "
+      + "int(2)]                                       ",
+      "uninitialized, long                       | ['String(uninitialized)', long(1)]    "
+      + "                                          ",
+      "uninitialized, long, long                 | ['String(uninitialized)', long(1), "
+      + "long(2)]                                     ",
+      "uninitialized, int, long                  | ['String(uninitialized)', int(1), "
+      + "long(2)]                                      ",
+      "uninitialized, int, int, long             | ['String(uninitialized)', int(1), "
+      + "int(2), long(3)]                              ",
+      "uninitialized, int, int, int, long        | ['String(uninitialized)', int(1), "
+      + "int(2), int(3), long(4)]                      ",
+      "uninitialized, String, double, char, bool | ['String(uninitialized)', 'String(PI "
+      + "= )', double(3.14), char(?), boolean(true)]"
   })
   void testStackDupWithArrayBeforeSuperCtor(List<StackObject> items) {
     // setup
     List<StackObject> expected = items.subList(1, items.size());
     List<StackObject> stack = buildStack(items);
     MethodVisitor visitor = mockMethodVisitor(stack);
-
     // when
     CallSiteUtils.dup(visitor, types(expected), PREPEND_ARRAY_SUPER_CTOR);
-
     // then: the first element of the stack should be an array with the parameters
     assertArrayOfValues(expected, stack.remove(0));
-
     // then: the rest of the stack should contain the original values
     List<StackObject> result = fromStack(stack);
     assertEquals(items, result);
   }
 
-  /** Parses a {@code kind(value)} table cell into a {@link StackObject}. */
+  /**
+   * Parses a {@code kind(value)} table cell into a {@link StackObject}.
+   */
   @TypeConverter
   public static StackObject toStackObject(String cell) {
     int open = cell.indexOf('(');
@@ -361,7 +385,10 @@ public class CallSiteUtilsTest extends DDJavaSpecification {
   }
 
   private static Type[] types(List<StackObject> items) {
-    return items.stream().map(item -> item.type).toArray(Type[]::new);
+    return items
+      .stream()
+      .map(item -> item.type)
+      .toArray(Type[]::new);
   }
 
   private static void assertArrayOfValues(List<StackObject> expected, StackObject arrayFromStack) {
@@ -410,13 +437,11 @@ public class CallSiteUtilsTest extends DDJavaSpecification {
    */
   private static MethodVisitor mockMethodVisitor(List<StackObject> stack) {
     StackSimulator simulator = new StackSimulator(stack);
-    MethodVisitor visitor =
-        mock(
-            MethodVisitor.class,
-            invocation -> {
-              throw new IllegalArgumentException(
-                  "Unexpected ASM visitor call " + invocation.getMethod().getName());
-            });
+    MethodVisitor visitor = mock(MethodVisitor.class, invocation -> {
+      throw new IllegalArgumentException(
+          "Unexpected ASM visitor call " + invocation.getMethod().getName()
+      );
+    });
 
     doAnswer(answerVoid(it -> simulator.handleDup())).when(visitor).visitInsn(Opcodes.DUP);
     doAnswer(answerVoid(it -> simulator.handleDupX1())).when(visitor).visitInsn(Opcodes.DUP_X1);
@@ -435,41 +460,39 @@ public class CallSiteUtilsTest extends DDJavaSpecification {
     doAnswer(answerVoid(it -> stack.add(forInt(4)))).when(visitor).visitInsn(Opcodes.ICONST_4);
     doAnswer(answerVoid(it -> stack.add(forInt(5)))).when(visitor).visitInsn(Opcodes.ICONST_5);
     doAnswer(answerVoid((Integer opcode, Integer operand) -> stack.add(forInt(operand))))
-        .when(visitor)
-        .visitIntInsn(eq(Opcodes.BIPUSH), anyInt());
+      .when(visitor)
+      .visitIntInsn(eq(Opcodes.BIPUSH), anyInt());
     doAnswer(answerVoid(it -> simulator.handleNewArray()))
-        .when(visitor)
-        .visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
-    doAnswer(answerVoid(it -> simulator.handleArrayStore()))
-        .when(visitor)
-        .visitInsn(Opcodes.AASTORE);
+      .when(visitor)
+      .visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
+    doAnswer(answerVoid(it -> simulator.handleArrayStore())).when(visitor).visitInsn(
+        Opcodes.AASTORE
+    );
     doAnswer(answerVoid(it -> simulator.handleArrayLoad())).when(visitor).visitInsn(Opcodes.AALOAD);
     doAnswer(answerVoid((Integer opcode, String type) -> simulator.handleCheckCast(type)))
-        .when(visitor)
-        .visitTypeInsn(eq(Opcodes.CHECKCAST), any());
-    doAnswer(
-            invocation -> {
-              simulator.handleBoxing(invocation.getArgument(1));
-              return null;
-            })
-        .when(visitor)
-        .visitMethodInsn(eq(Opcodes.INVOKESTATIC), any(), eq("valueOf"), any(), eq(false));
-    doAnswer(
-            invocation -> {
-              simulator.handleUnBoxing(invocation.getArgument(1), invocation.getArgument(2));
-              return null;
-            })
-        .when(visitor)
-        .visitMethodInsn(eq(Opcodes.INVOKEVIRTUAL), any(), any(), any(), eq(false));
+      .when(visitor)
+      .visitTypeInsn(eq(Opcodes.CHECKCAST), any());
+    doAnswer(invocation -> {
+      simulator.handleBoxing(invocation.getArgument(1));
+      return null;
+    })
+      .when(visitor)
+      .visitMethodInsn(eq(Opcodes.INVOKESTATIC), any(), eq("valueOf"), any(), eq(false));
+    doAnswer(invocation -> {
+      simulator.handleUnBoxing(invocation.getArgument(1), invocation.getArgument(2));
+      return null;
+    })
+      .when(visitor)
+      .visitMethodInsn(eq(Opcodes.INVOKEVIRTUAL), any(), any(), any(), eq(false));
     return visitor;
   }
 
-  /** Simulates the JVM operand stack for the instructions emitted by {@link CallSiteUtils}. */
+  /**
+   * Simulates the JVM operand stack for the instructions emitted by {@link CallSiteUtils}.
+   */
   private static final class StackSimulator {
-
     private static final Pattern UNBOXING_METHOD =
         Pattern.compile("(?:char|boolean|byte|short|int|long|float|double)Value");
-
     private final List<StackObject> stack;
 
     StackSimulator(List<StackObject> stack) {
@@ -749,7 +772,9 @@ public class CallSiteUtilsTest extends DDJavaSpecification {
     }
   }
 
-  /** A value on the simulated operand stack; category II values take two stack slots. */
+  /**
+   * A value on the simulated operand stack; category II values take two stack slots.
+   */
   public static final class StackObject {
     private boolean booleanValue;
     private byte byteValue;

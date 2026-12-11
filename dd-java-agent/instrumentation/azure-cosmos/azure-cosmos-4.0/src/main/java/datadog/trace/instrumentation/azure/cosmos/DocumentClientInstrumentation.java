@@ -5,7 +5,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOn
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.azure.cosmos.implementation.RxDocumentClientImpl;
 import com.azure.cosmos.implementation.RxStoreModel;
 import com.azure.cosmos.implementation.UserAgentContainer;
@@ -18,8 +17,9 @@ import net.bytebuddy.asm.Advice;
  * model the client creates, so that request spans can be tagged with them.
  */
 public final class DocumentClientInstrumentation
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   @Override
   public String instrumentedType() {
     return "com.azure.cosmos.implementation.RxDocumentClientImpl";
@@ -30,17 +30,22 @@ public final class DocumentClientInstrumentation
     // gateway store model, and the thin-client gateway store model in recent versions
     transformer.applyAdvice(
         isMethod()
-            .and(namedOneOf("createRxGatewayProxy", "createThinProxy"))
-            .and(
-                returns(
-                    namedOneOf(
-                        "com.azure.cosmos.implementation.RxGatewayStoreModel",
-                        "com.azure.cosmos.implementation.ThinClientStoreModel"))),
-        getClass().getName() + "$GatewayStoreModelAdvice");
+          .and(namedOneOf("createRxGatewayProxy", "createThinProxy"))
+          .and(
+              returns(
+                  namedOneOf(
+                      "com.azure.cosmos.implementation.RxGatewayStoreModel",
+                      "com.azure.cosmos.implementation.ThinClientStoreModel"
+                  )
+              )
+          ),
+        getClass().getName() + "$GatewayStoreModelAdvice"
+    );
     // direct mode store model
     transformer.applyAdvice(
         isMethod().and(named("createStoreModel")).and(takesArguments(1)),
-        getClass().getName() + "$DirectStoreModelAdvice");
+        getClass().getName() + "$DirectStoreModelAdvice"
+    );
   }
 
   public static final class GatewayStoreModelAdvice {
@@ -48,12 +53,15 @@ public final class DocumentClientInstrumentation
     public static void afterCreate(
         @Advice.This RxDocumentClientImpl client,
         @Advice.FieldValue("userAgentContainer") UserAgentContainer userAgentContainer,
-        @Advice.Return RxStoreModel storeModel) {
+        @Advice.Return RxStoreModel storeModel
+    ) {
       if (storeModel != null) {
-        InstrumentationContext.get(RxStoreModel.class, CosmosClientInfo.class)
-            .put(
-                storeModel,
-                CosmosClientInfo.create(client, CosmosClientInfo.MODE_GATEWAY, userAgentContainer));
+        InstrumentationContext
+          .get(RxStoreModel.class, CosmosClientInfo.class)
+          .put(
+              storeModel,
+              CosmosClientInfo.create(client, CosmosClientInfo.MODE_GATEWAY, userAgentContainer)
+          );
       }
     }
   }
@@ -63,12 +71,15 @@ public final class DocumentClientInstrumentation
     public static void afterCreate(
         @Advice.This RxDocumentClientImpl client,
         @Advice.FieldValue("userAgentContainer") UserAgentContainer userAgentContainer,
-        @Advice.FieldValue("storeModel") RxStoreModel storeModel) {
+        @Advice.FieldValue("storeModel") RxStoreModel storeModel
+    ) {
       if (storeModel != null) {
-        InstrumentationContext.get(RxStoreModel.class, CosmosClientInfo.class)
-            .put(
-                storeModel,
-                CosmosClientInfo.create(client, CosmosClientInfo.MODE_DIRECT, userAgentContainer));
+        InstrumentationContext
+          .get(RxStoreModel.class, CosmosClientInfo.class)
+          .put(
+              storeModel,
+              CosmosClientInfo.create(client, CosmosClientInfo.MODE_DIRECT, userAgentContainer)
+          );
       }
     }
   }

@@ -12,7 +12,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.bootstrap.instrumentation.api.SpanPostProcessor;
 import datadog.trace.common.sampling.SingleSpanSampler;
 import datadog.trace.common.writer.ddagent.FlushEvent;
@@ -42,48 +41,42 @@ import org.junit.jupiter.params.converter.ConvertWith;
 import org.tabletest.junit.TableTest;
 
 class TraceProcessingWorkerTest extends DDJavaSpecification {
-
   // -------------------------------------------------------------------------
   // Helper: flush-counting payload dispatcher
   // -------------------------------------------------------------------------
-
   private PayloadDispatcherImpl flushCountingPayloadDispatcher(AtomicInteger flushCounter) {
     PayloadDispatcherImpl dispatcher = mock(PayloadDispatcherImpl.class);
-    doAnswer(
-            inv -> {
-              flushCounter.incrementAndGet();
-              return null;
-            })
-        .when(dispatcher)
-        .flush();
+    doAnswer(inv -> {
+      flushCounter.incrementAndGet();
+      return null;
+    }).when(dispatcher).flush();
     return dispatcher;
   }
 
   // -------------------------------------------------------------------------
   // Test 1: heartbeats should be triggered automatically when enabled
   // -------------------------------------------------------------------------
-
   @Test
   void testHeartbeatsShouldBeTriggeredAutomaticallyWhenEnabled() throws Exception {
     AtomicInteger flushCount = new AtomicInteger();
-    try (TraceProcessingWorker worker =
-        new TraceProcessingWorker(
-            10,
-            mock(HealthMetrics.class),
-            flushCountingPayloadDispatcher(flushCount),
-            () -> false,
-            FAST_LANE,
-            1,
-            TimeUnit.NANOSECONDS, // stop heartbeats from being throttled
-            null)) {
-
+    try (TraceProcessingWorker worker = new TraceProcessingWorker(
+        10,
+        mock(HealthMetrics.class),
+        flushCountingPayloadDispatcher(flushCount),
+        () -> false,
+        FAST_LANE,
+        1,
+        TimeUnit.NANOSECONDS, // stop heartbeats from being throttled
+        null
+    )) {
       // processor is started
       worker.start();
-
       // heartbeat occurs automatically
       long deadline = System.currentTimeMillis() + 5000;
       while (System.currentTimeMillis() < deadline) {
-        if (flushCount.get() > 0) break;
+        if (flushCount.get() > 0) {
+          break;
+        }
         Thread.sleep(50);
       }
       assertTrue(flushCount.get() > 0);
@@ -93,30 +86,29 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
   // -------------------------------------------------------------------------
   // Test 2: heartbeats should occur at least once per second when not throttled
   // -------------------------------------------------------------------------
-
   @Test
   void testHeartbeatsShouldOccurAtLeastOncePerSecondWhenNotThrottled() throws Exception {
     AtomicInteger flushCount = new AtomicInteger();
-    try (TraceProcessingWorker worker =
-        new TraceProcessingWorker(
-            10,
-            mock(HealthMetrics.class),
-            flushCountingPayloadDispatcher(flushCount),
-            () -> false,
-            FAST_LANE,
-            1,
-            TimeUnit.NANOSECONDS, // stop heartbeats from being throttled
-            null)) {
-
+    try (TraceProcessingWorker worker = new TraceProcessingWorker(
+        10,
+        mock(HealthMetrics.class),
+        flushCountingPayloadDispatcher(flushCount),
+        () -> false,
+        FAST_LANE,
+        1,
+        TimeUnit.NANOSECONDS, // stop heartbeats from being throttled
+        null
+    )) {
       // processor is started
       worker.start();
-
       // heartbeat occurs automatically approximately once per second
       // wait 1 second initial delay, then poll up to 1 second
       Thread.sleep(1000);
       long deadline = System.currentTimeMillis() + 1000;
       while (System.currentTimeMillis() < deadline) {
-        if (flushCount.get() > 1) break;
+        if (flushCount.get() > 1) {
+          break;
+        }
         Thread.sleep(50);
       }
       assertTrue(flushCount.get() > 1);
@@ -126,22 +118,20 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
   // -------------------------------------------------------------------------
   // Test 3: a flush should clear the primary queue
   // -------------------------------------------------------------------------
-
   @Test
   void testAFlushShouldClearThePrimaryQueue() {
     AtomicInteger flushCount = new AtomicInteger();
     // prevent heartbeats from helping the flush happen
-
-    try (TraceProcessingWorker worker =
-        new TraceProcessingWorker(
-            10,
-            mock(HealthMetrics.class),
-            flushCountingPayloadDispatcher(flushCount),
-            () -> false,
-            FAST_LANE,
-            100,
-            TimeUnit.SECONDS, // prevent heartbeats from helping the flush happen
-            null)) {
+    try (TraceProcessingWorker worker = new TraceProcessingWorker(
+        10,
+        mock(HealthMetrics.class),
+        flushCountingPayloadDispatcher(flushCount),
+        () -> false,
+        FAST_LANE,
+        100,
+        TimeUnit.SECONDS, // prevent heartbeats from helping the flush happen
+        null
+    )) {
       // there is pending work it is completed before a flush
       // processing this span will throw an exception, but it should be caught
       // and not disrupt the flush
@@ -149,7 +139,6 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
       worker.getPrimaryQueue().offer(trace);
       worker.start();
       boolean flushed = worker.flush(10, TimeUnit.SECONDS);
-
       // the flush succeeds, triggers a dispatch, and the queue is empty
       assertTrue(flushed);
       assertEquals(1, flushCount.get());
@@ -160,7 +149,6 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
   // -------------------------------------------------------------------------
   // Test 3b: a flush should dispatch the secondary queue before completing
   // -------------------------------------------------------------------------
-
   /**
    * The flush marker is only offered to the primary queue, so a trace on the secondary queue has to
    * be swept into the dispatcher before the flush completes — otherwise {@code close()} interrupts
@@ -171,31 +159,25 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
   void testAFlushShouldDispatchTheSecondaryQueueBeforeCompleting() {
     List<String> calls = Collections.synchronizedList(new ArrayList<>());
     PayloadDispatcherImpl dispatcher = mock(PayloadDispatcherImpl.class);
-    doAnswer(
-            inv -> {
-              calls.add("addTrace");
-              return null;
-            })
-        .when(dispatcher)
-        .addTrace(any());
-    doAnswer(
-            inv -> {
-              calls.add("flush");
-              return null;
-            })
-        .when(dispatcher)
-        .flush();
+    doAnswer(inv -> {
+      calls.add("addTrace");
+      return null;
+    }).when(dispatcher).addTrace(any());
+    doAnswer(inv -> {
+      calls.add("flush");
+      return null;
+    }).when(dispatcher).flush();
 
-    try (TraceProcessingWorker worker =
-        new TraceProcessingWorker(
-            10,
-            mock(HealthMetrics.class),
-            dispatcher,
-            () -> false,
-            FAST_LANE,
-            100,
-            TimeUnit.SECONDS, // prevent heartbeats from helping the flush happen
-            null)) {
+    try (TraceProcessingWorker worker = new TraceProcessingWorker(
+        10,
+        mock(HealthMetrics.class),
+        dispatcher,
+        () -> false,
+        FAST_LANE,
+        100,
+        TimeUnit.SECONDS, // prevent heartbeats from helping the flush happen
+        null
+    )) {
       List<DDSpan> trace = Collections.singletonList(mock(DDSpan.class));
       worker.getSecondaryQueue().offer(trace);
       worker.start();
@@ -211,7 +193,6 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
   // -------------------------------------------------------------------------
   // Test 4: should report failure if serialization fails
   // -------------------------------------------------------------------------
-
   @TableTest({
     "scenario     | priority                     ",
     "sampler drop | PrioritySampling.SAMPLER_DROP",
@@ -221,49 +202,43 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
     "unset        | PrioritySampling.UNSET       "
   })
   void testShouldReportFailureIfSerializationFails(
-      @ConvertWith(PrioritySamplingConverter.class) int priority) throws Exception {
+      @ConvertWith(PrioritySamplingConverter.class) int priority
+  ) throws Exception {
     Throwable theError = new IllegalStateException("thrown by test");
     PayloadDispatcherImpl throwingDispatcher = mock(PayloadDispatcherImpl.class);
-    doAnswer(
-            inv -> {
-              throw theError;
-            })
-        .when(throwingDispatcher)
-        .addTrace(any());
+    doAnswer(inv -> {
+      throw theError;
+    }).when(throwingDispatcher).addTrace(any());
 
     AtomicInteger errorReported = new AtomicInteger();
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
     // do this manually with a counter, despite mockito's lovely syntactical sugar so we don't have
     // a race condition induced flaky test. All we care about is that an error was reported and that
     // it was the right one
-    doAnswer(
-            inv -> {
-              errorReported.incrementAndGet();
-              return null;
-            })
-        .when(healthMetrics)
-        .onFailedSerialize(any(), any());
-
+    doAnswer(inv -> {
+      errorReported.incrementAndGet();
+      return null;
+    }).when(healthMetrics).onFailedSerialize(any(), any());
     // prevent heartbeats from helping the flush happen
-
-    try (TraceProcessingWorker worker =
-        new TraceProcessingWorker(
-            10,
-            healthMetrics,
-            throwingDispatcher,
-            () -> false,
-            FAST_LANE,
-            100,
-            TimeUnit.SECONDS, // prevent heartbeats from helping the flush happen
-            null)) {
+    try (TraceProcessingWorker worker = new TraceProcessingWorker(
+        10,
+        healthMetrics,
+        throwingDispatcher,
+        () -> false,
+        FAST_LANE,
+        100,
+        TimeUnit.SECONDS, // prevent heartbeats from helping the flush happen
+        null
+    )) {
       worker.start();
       // a trace is processed but can't be passed on
       worker.publish(mock(DDSpan.class), priority, Collections.singletonList(mock(DDSpan.class)));
-
       // the error is reported to the monitor
       long deadline = System.currentTimeMillis() + 5000;
       while (System.currentTimeMillis() < deadline) {
-        if (errorReported.get() == 1) break;
+        if (errorReported.get() == 1) {
+          break;
+        }
         Thread.sleep(50);
       }
       assertEquals(1, errorReported.get());
@@ -273,24 +248,18 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
   // -------------------------------------------------------------------------
   // Test 5: trace should be post-processed
   // -------------------------------------------------------------------------
-
   @Test
   void testTraceShouldBePostProcessed() throws Exception {
     AtomicInteger acceptedCount = new AtomicInteger();
     PayloadDispatcherImpl countingDispatcher = mock(PayloadDispatcherImpl.class);
-    doAnswer(
-            inv -> {
-              acceptedCount.getAndIncrement();
-              return null;
-            })
-        .when(countingDispatcher)
-        .addTrace(any());
+    doAnswer(inv -> {
+      acceptedCount.getAndIncrement();
+      return null;
+    }).when(countingDispatcher).addTrace(any());
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
-
     // Create real DDSpan instances via reflection (DDSpan.create is package-private)
-    Method createMethod =
-        DDSpan.class.getDeclaredMethod(
-            "create", String.class, long.class, DDSpanContext.class, List.class);
+    Method createMethod = DDSpan.class
+      .getDeclaredMethod("create", String.class, long.class, DDSpanContext.class, List.class);
     createMethod.setAccessible(true);
 
     DDSpanContext ctx1 = mock(DDSpanContext.class);
@@ -310,28 +279,29 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
     AtomicBoolean processedSpan2 = new AtomicBoolean(false);
 
     SpanPostProcessor mockProcessor = mock(SpanPostProcessor.class);
-    doAnswer(
-            inv -> {
-              Object spanArg = inv.getArgument(0);
-              if (spanArg == span1) processedSpan1.set(true);
-              if (spanArg == span2) processedSpan2.set(true);
-              return null;
-            })
-        .when(mockProcessor)
-        .process(any(), any());
+    doAnswer(inv -> {
+      Object spanArg = inv.getArgument(0);
+      if (spanArg == span1) {
+        processedSpan1.set(true);
+      }
+      if (spanArg == span2) {
+        processedSpan2.set(true);
+      }
+      return null;
+    }).when(mockProcessor).process(any(), any());
 
     SpanPostProcessor.Holder.INSTANCE = mockProcessor;
 
-    try (TraceProcessingWorker worker =
-        new TraceProcessingWorker(
-            10,
-            healthMetrics,
-            countingDispatcher,
-            () -> false,
-            FAST_LANE,
-            100,
-            TimeUnit.SECONDS,
-            null)) {
+    try (TraceProcessingWorker worker = new TraceProcessingWorker(
+        10,
+        healthMetrics,
+        countingDispatcher,
+        () -> false,
+        FAST_LANE,
+        100,
+        TimeUnit.SECONDS,
+        null
+    )) {
       worker.start();
       // traces are submitted
       List<DDSpan> trace = new ArrayList<>();
@@ -339,11 +309,12 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
       trace.add(span2);
       worker.publish(span1, SAMPLER_KEEP, trace);
       worker.publish(span2, SAMPLER_KEEP, trace);
-
       // traces are passed through unless rejected on submission
       long deadline = System.currentTimeMillis() + 5000;
       while (System.currentTimeMillis() < deadline) {
-        if (processedSpan1.get() && processedSpan2.get()) break;
+        if (processedSpan1.get() && processedSpan2.get()) {
+          break;
+        }
         Thread.sleep(50);
       }
       assertTrue(processedSpan1.get());
@@ -356,7 +327,6 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
   // -------------------------------------------------------------------------
   // Test 6: traces should be processed
   // -------------------------------------------------------------------------
-
   @TableTest({
     "scenario          | priority                      | traceCount",
     "sampler drop x1   | PrioritySampling.SAMPLER_DROP | 1         ",
@@ -381,44 +351,46 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
     "unset x100        | PrioritySampling.UNSET        | 100       "
   })
   void testTracesShouldBeProcessed(
-      @ConvertWith(PrioritySamplingConverter.class) int priority, int traceCount) throws Exception {
+      @ConvertWith(PrioritySamplingConverter.class) int priority,
+      int traceCount
+  ) throws Exception {
     AtomicInteger acceptedCount = new AtomicInteger();
     PayloadDispatcherImpl countingDispatcher = mock(PayloadDispatcherImpl.class);
-    doAnswer(
-            inv -> {
-              acceptedCount.getAndIncrement();
-              return null;
-            })
-        .when(countingDispatcher)
-        .addTrace(any());
+    doAnswer(inv -> {
+      acceptedCount.getAndIncrement();
+      return null;
+    }).when(countingDispatcher).addTrace(any());
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
     // prevent heartbeats from helping the flush happen
-
-    try (TraceProcessingWorker worker =
-        new TraceProcessingWorker(
-            10,
-            healthMetrics,
-            countingDispatcher,
-            () -> false,
-            FAST_LANE,
-            100,
-            TimeUnit.SECONDS, // prevent heartbeats from helping the flush happen
-            null)) {
+    try (TraceProcessingWorker worker = new TraceProcessingWorker(
+        10,
+        healthMetrics,
+        countingDispatcher,
+        () -> false,
+        FAST_LANE,
+        100,
+        TimeUnit.SECONDS, // prevent heartbeats from helping the flush happen
+        null
+    )) {
       worker.start();
       // traces are submitted
       int submitted = 0;
       for (int i = 0; i < traceCount; ++i) {
         PublishResult publishResult =
             worker.publish(
-                mock(DDSpan.class), priority, Collections.singletonList(mock(DDSpan.class)));
+                mock(DDSpan.class),
+                priority,
+                Collections.singletonList(mock(DDSpan.class))
+        );
         submitted += publishResult == ENQUEUED_FOR_SERIALIZATION ? 1 : 0;
       }
-
       // traces are passed through unless rejected on submission
       int expectedSubmitted = submitted;
       long deadline = System.currentTimeMillis() + 5000;
       while (System.currentTimeMillis() < deadline) {
-        if (expectedSubmitted == acceptedCount.get()) break;
+        if (expectedSubmitted == acceptedCount.get()) {
+          break;
+        }
         Thread.sleep(50);
       }
       assertEquals(expectedSubmitted, acceptedCount.get());
@@ -429,21 +401,20 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
   // -------------------------------------------------------------------------
   // Test 7: flush of full queue after worker thread stopped will not flush but will return
   // -------------------------------------------------------------------------
-
   @Test
   void testFlushOfFullQueueAfterWorkerThreadStoppedWillNotFlushButWillReturn() {
     PayloadDispatcherImpl countingDispatcher = mock(PayloadDispatcherImpl.class);
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
-    TraceProcessingWorker worker =
-        new TraceProcessingWorker(
-            10,
-            healthMetrics,
-            countingDispatcher,
-            () -> false,
-            FAST_LANE,
-            100,
-            TimeUnit.SECONDS,
-            null);
+    TraceProcessingWorker worker = new TraceProcessingWorker(
+        10,
+        healthMetrics,
+        countingDispatcher,
+        () -> false,
+        FAST_LANE,
+        100,
+        TimeUnit.SECONDS,
+        null
+    );
     worker.start();
     worker.close();
 
@@ -458,39 +429,69 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
   // -------------------------------------------------------------------------
   // Test 8: send unsampled traces - dropping policy is active
   // -------------------------------------------------------------------------
-
   @TableTest({
-    "scenario                       | priority                      | traceCount | acceptedTraces | acceptedSpans | sampledSingleSpans | spanCount",
-    "sampler drop 1 trace 1 span    | PrioritySampling.SAMPLER_DROP | 1          | 1              | 1             | 1                  | 1        ",
-    "user drop 1 trace 2 spans      | PrioritySampling.USER_DROP    | 1          | 1              | 1             | 1                  | 2        ",
-    "sampler drop 1 trace 3 spans   | PrioritySampling.SAMPLER_DROP | 1          | 1              | 2             | 2                  | 3        ",
-    "user drop 1 trace 4 spans      | PrioritySampling.USER_DROP    | 1          | 1              | 2             | 2                  | 4        ",
-    "sampler drop 1 trace 5 spans   | PrioritySampling.SAMPLER_DROP | 1          | 1              | 3             | 3                  | 5        ",
-    "user drop 2 traces 1 span      | PrioritySampling.USER_DROP    | 2          | 1              | 1             | 1                  | 1        ",
-    "sampler drop 2 traces 2 spans  | PrioritySampling.SAMPLER_DROP | 2          | 2              | 2             | 2                  | 2        ",
-    "user drop 2 traces 3 spans     | PrioritySampling.USER_DROP    | 2          | 2              | 3             | 3                  | 3        ",
-    "sampler drop 2 traces 4 spans  | PrioritySampling.SAMPLER_DROP | 2          | 2              | 4             | 4                  | 4        ",
-    "user drop 2 traces 5 spans     | PrioritySampling.USER_DROP    | 2          | 2              | 5             | 5                  | 5        ",
-    "sampler drop 10 traces 1 span  | PrioritySampling.SAMPLER_DROP | 10         | 5              | 5             | 5                  | 1        ",
-    "user drop 10 traces 2 spans    | PrioritySampling.USER_DROP    | 10         | 10             | 10            | 10                 | 2        ",
-    "sampler drop 10 traces 3 spans | PrioritySampling.SAMPLER_DROP | 10         | 10             | 15            | 15                 | 3        ",
-    "user drop 10 traces 4 spans    | PrioritySampling.USER_DROP    | 10         | 10             | 20            | 20                 | 4        ",
-    "sampler drop 10 traces 5 spans | PrioritySampling.SAMPLER_DROP | 10         | 10             | 25            | 25                 | 5        ",
-    "sampler keep 1 trace 1 span    | PrioritySampling.SAMPLER_KEEP | 1          | 1              | 1             | 0                  | 1        ",
-    "user keep 1 trace 2 spans      | PrioritySampling.USER_KEEP    | 1          | 1              | 2             | 0                  | 2        ",
-    "sampler keep 1 trace 3 spans   | PrioritySampling.SAMPLER_KEEP | 1          | 1              | 3             | 0                  | 3        ",
-    "user keep 1 trace 4 spans      | PrioritySampling.USER_KEEP    | 1          | 1              | 4             | 0                  | 4        ",
-    "sampler keep 1 trace 5 spans   | PrioritySampling.SAMPLER_KEEP | 1          | 1              | 5             | 0                  | 5        ",
-    "user keep 2 traces 1 span      | PrioritySampling.USER_KEEP    | 2          | 2              | 2             | 0                  | 1        ",
-    "sampler keep 2 traces 2 spans  | PrioritySampling.SAMPLER_KEEP | 2          | 2              | 4             | 0                  | 2        ",
-    "user keep 2 traces 3 spans     | PrioritySampling.USER_KEEP    | 2          | 2              | 6             | 0                  | 3        ",
-    "sampler keep 2 traces 4 spans  | PrioritySampling.SAMPLER_KEEP | 2          | 2              | 8             | 0                  | 4        ",
-    "user keep 2 traces 5 spans     | PrioritySampling.USER_KEEP    | 2          | 2              | 10            | 0                  | 5        ",
-    "sampler keep 10 traces 1 span  | PrioritySampling.SAMPLER_KEEP | 10         | 10             | 10            | 0                  | 1        ",
-    "user keep 10 traces 2 spans    | PrioritySampling.USER_KEEP    | 10         | 10             | 20            | 0                  | 2        ",
-    "sampler keep 10 traces 3 spans | PrioritySampling.SAMPLER_KEEP | 10         | 10             | 30            | 0                  | 3        ",
-    "user keep 10 traces 4 spans    | PrioritySampling.USER_KEEP    | 10         | 10             | 40            | 0                  | 4        ",
-    "sampler keep 10 traces 5 spans | PrioritySampling.SAMPLER_KEEP | 10         | 10             | 50            | 0                  | 5        "
+      "scenario                       | priority                      | traceCount | "
+      + "acceptedTraces | acceptedSpans | sampledSingleSpans | spanCount",
+      "sampler drop 1 trace 1 span    | PrioritySampling.SAMPLER_DROP | 1          | 1   "
+      + "           | 1             | 1                  | 1        ",
+      "user drop 1 trace 2 spans      | PrioritySampling.USER_DROP    | 1          | 1   "
+      + "           | 1             | 1                  | 2        ",
+      "sampler drop 1 trace 3 spans   | PrioritySampling.SAMPLER_DROP | 1          | 1   "
+      + "           | 2             | 2                  | 3        ",
+      "user drop 1 trace 4 spans      | PrioritySampling.USER_DROP    | 1          | 1   "
+      + "           | 2             | 2                  | 4        ",
+      "sampler drop 1 trace 5 spans   | PrioritySampling.SAMPLER_DROP | 1          | 1   "
+      + "           | 3             | 3                  | 5        ",
+      "user drop 2 traces 1 span      | PrioritySampling.USER_DROP    | 2          | 1   "
+      + "           | 1             | 1                  | 1        ",
+      "sampler drop 2 traces 2 spans  | PrioritySampling.SAMPLER_DROP | 2          | 2   "
+      + "           | 2             | 2                  | 2        ",
+      "user drop 2 traces 3 spans     | PrioritySampling.USER_DROP    | 2          | 2   "
+      + "           | 3             | 3                  | 3        ",
+      "sampler drop 2 traces 4 spans  | PrioritySampling.SAMPLER_DROP | 2          | 2   "
+      + "           | 4             | 4                  | 4        ",
+      "user drop 2 traces 5 spans     | PrioritySampling.USER_DROP    | 2          | 2   "
+      + "           | 5             | 5                  | 5        ",
+      "sampler drop 10 traces 1 span  | PrioritySampling.SAMPLER_DROP | 10         | 5   "
+      + "           | 5             | 5                  | 1        ",
+      "user drop 10 traces 2 spans    | PrioritySampling.USER_DROP    | 10         | 10  "
+      + "           | 10            | 10                 | 2        ",
+      "sampler drop 10 traces 3 spans | PrioritySampling.SAMPLER_DROP | 10         | 10  "
+      + "           | 15            | 15                 | 3        ",
+      "user drop 10 traces 4 spans    | PrioritySampling.USER_DROP    | 10         | 10  "
+      + "           | 20            | 20                 | 4        ",
+      "sampler drop 10 traces 5 spans | PrioritySampling.SAMPLER_DROP | 10         | 10  "
+      + "           | 25            | 25                 | 5        ",
+      "sampler keep 1 trace 1 span    | PrioritySampling.SAMPLER_KEEP | 1          | 1   "
+      + "           | 1             | 0                  | 1        ",
+      "user keep 1 trace 2 spans      | PrioritySampling.USER_KEEP    | 1          | 1   "
+      + "           | 2             | 0                  | 2        ",
+      "sampler keep 1 trace 3 spans   | PrioritySampling.SAMPLER_KEEP | 1          | 1   "
+      + "           | 3             | 0                  | 3        ",
+      "user keep 1 trace 4 spans      | PrioritySampling.USER_KEEP    | 1          | 1   "
+      + "           | 4             | 0                  | 4        ",
+      "sampler keep 1 trace 5 spans   | PrioritySampling.SAMPLER_KEEP | 1          | 1   "
+      + "           | 5             | 0                  | 5        ",
+      "user keep 2 traces 1 span      | PrioritySampling.USER_KEEP    | 2          | 2   "
+      + "           | 2             | 0                  | 1        ",
+      "sampler keep 2 traces 2 spans  | PrioritySampling.SAMPLER_KEEP | 2          | 2   "
+      + "           | 4             | 0                  | 2        ",
+      "user keep 2 traces 3 spans     | PrioritySampling.USER_KEEP    | 2          | 2   "
+      + "           | 6             | 0                  | 3        ",
+      "sampler keep 2 traces 4 spans  | PrioritySampling.SAMPLER_KEEP | 2          | 2   "
+      + "           | 8             | 0                  | 4        ",
+      "user keep 2 traces 5 spans     | PrioritySampling.USER_KEEP    | 2          | 2   "
+      + "           | 10            | 0                  | 5        ",
+      "sampler keep 10 traces 1 span  | PrioritySampling.SAMPLER_KEEP | 10         | 10  "
+      + "           | 10            | 0                  | 1        ",
+      "user keep 10 traces 2 spans    | PrioritySampling.USER_KEEP    | 10         | 10  "
+      + "           | 20            | 0                  | 2        ",
+      "sampler keep 10 traces 3 spans | PrioritySampling.SAMPLER_KEEP | 10         | 10  "
+      + "           | 30            | 0                  | 3        ",
+      "user keep 10 traces 4 spans    | PrioritySampling.USER_KEEP    | 10         | 10  "
+      + "           | 40            | 0                  | 4        ",
+      "sampler keep 10 traces 5 spans | PrioritySampling.SAMPLER_KEEP | 10         | 10  "
+      + "           | 50            | 0                  | 5        "
   })
   void testSendUnsampledTracesDroppingPolicyIsActive(
       @ConvertWith(PrioritySamplingConverter.class) int priority,
@@ -498,48 +499,44 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
       int acceptedTraces,
       int acceptedSpans,
       int sampledSingleSpans,
-      int spanCount)
-      throws Exception {
+      int spanCount
+  ) throws Exception {
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
     AtomicInteger acceptedCount = new AtomicInteger();
     AtomicInteger acceptedSpanCount = new AtomicInteger();
     PayloadDispatcherImpl countingDispatcher = mock(PayloadDispatcherImpl.class);
-    doAnswer(
-            inv -> {
-              List<?> traceList = inv.getArgument(0);
-              acceptedSpanCount.getAndAdd(traceList.size());
-              acceptedCount.getAndIncrement();
-              return null;
-            })
-        .when(countingDispatcher)
-        .addTrace(any());
+    doAnswer(inv -> {
+      List<?> traceList = inv.getArgument(0);
+      acceptedSpanCount.getAndAdd(traceList.size());
+      acceptedCount.getAndIncrement();
+      return null;
+    }).when(countingDispatcher).addTrace(any());
 
     AtomicInteger sampledSpansCount = new AtomicInteger();
     // drop every other span
-    SingleSpanSampler singleSpanSampler =
-        new SingleSpanSampler() {
-          int counter = 0;
+    SingleSpanSampler singleSpanSampler = new SingleSpanSampler() {
+      int counter = 0;
 
-          @Override
-          public <T extends CoreSpan<T>> boolean setSamplingPriority(T span) {
-            if (counter++ % 2 == 0) {
-              sampledSpansCount.incrementAndGet();
-              return true;
-            }
-            return false;
-          }
-        };
+      @Override
+      public <T extends CoreSpan<T>> boolean setSamplingPriority(T span) {
+        if (counter++ % 2 == 0) {
+          sampledSpansCount.incrementAndGet();
+          return true;
+        }
+        return false;
+      }
+    };
 
-    try (TraceProcessingWorker worker =
-        new TraceProcessingWorker(
-            10,
-            healthMetrics,
-            countingDispatcher,
-            () -> true,
-            FAST_LANE,
-            100,
-            TimeUnit.SECONDS,
-            singleSpanSampler)) {
+    try (TraceProcessingWorker worker = new TraceProcessingWorker(
+        10,
+        healthMetrics,
+        countingDispatcher,
+        () -> true,
+        FAST_LANE,
+        100,
+        TimeUnit.SECONDS,
+        singleSpanSampler
+    )) {
       worker.start();
       // traces are submitted
       for (int i = 0; i < traceCount; ++i) {
@@ -549,13 +546,14 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
         }
         worker.publish(trace.get(0), priority, trace);
       }
-
       // traces are passed through unless rejected on submission
       long deadline = System.currentTimeMillis() + 5000;
       while (System.currentTimeMillis() < deadline) {
         if (acceptedTraces == acceptedCount.get()
             && acceptedSpans == acceptedSpanCount.get()
-            && sampledSingleSpans == sampledSpansCount.get()) break;
+            && sampledSingleSpans == sampledSpansCount.get()) {
+          break;
+        }
         Thread.sleep(50);
       }
       assertEquals(acceptedTraces, acceptedCount.get());
@@ -567,39 +565,69 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
   // -------------------------------------------------------------------------
   // Test 9: send unsampled traces - dropping policy is inactive
   // -------------------------------------------------------------------------
-
   @TableTest({
-    "scenario                       | priority                      | traceCount | expectedChunks | expectedSpans | sampledSingleSpans | spanCount",
-    "sampler drop 1 trace 1 span    | PrioritySampling.SAMPLER_DROP | 1          | 1              | 1             | 1                  | 1        ",
-    "user drop 1 trace 2 spans      | PrioritySampling.USER_DROP    | 1          | 2              | 2             | 1                  | 2        ",
-    "sampler drop 1 trace 3 spans   | PrioritySampling.SAMPLER_DROP | 1          | 2              | 3             | 2                  | 3        ",
-    "user drop 1 trace 4 spans      | PrioritySampling.USER_DROP    | 1          | 2              | 4             | 2                  | 4        ",
-    "sampler drop 1 trace 5 spans   | PrioritySampling.SAMPLER_DROP | 1          | 2              | 5             | 3                  | 5        ",
-    "user drop 2 traces 1 span      | PrioritySampling.USER_DROP    | 2          | 2              | 2             | 1                  | 1        ",
-    "sampler drop 2 traces 2 spans  | PrioritySampling.SAMPLER_DROP | 2          | 4              | 4             | 2                  | 2        ",
-    "user drop 2 traces 3 spans     | PrioritySampling.USER_DROP    | 2          | 4              | 6             | 3                  | 3        ",
-    "sampler drop 2 traces 4 spans  | PrioritySampling.SAMPLER_DROP | 2          | 4              | 8             | 4                  | 4        ",
-    "user drop 2 traces 5 spans     | PrioritySampling.USER_DROP    | 2          | 4              | 10            | 5                  | 5        ",
-    "user drop 10 traces 1 span     | PrioritySampling.USER_DROP    | 10         | 10             | 10            | 5                  | 1        ",
-    "sampler drop 10 traces 2 spans | PrioritySampling.SAMPLER_DROP | 10         | 20             | 20            | 10                 | 2        ",
-    "user drop 10 traces 3 spans    | PrioritySampling.USER_DROP    | 10         | 20             | 30            | 15                 | 3        ",
-    "sampler drop 10 traces 4 spans | PrioritySampling.SAMPLER_DROP | 10         | 20             | 40            | 20                 | 4        ",
-    "user drop 10 traces 5 spans    | PrioritySampling.USER_DROP    | 10         | 20             | 50            | 25                 | 5        ",
-    "sampler keep 1 trace 1 span    | PrioritySampling.SAMPLER_KEEP | 1          | 1              | 1             | 0                  | 1        ",
-    "user keep 1 trace 2 spans      | PrioritySampling.USER_KEEP    | 1          | 1              | 2             | 0                  | 2        ",
-    "sampler keep 1 trace 3 spans   | PrioritySampling.SAMPLER_KEEP | 1          | 1              | 3             | 0                  | 3        ",
-    "user keep 1 trace 4 spans      | PrioritySampling.USER_KEEP    | 1          | 1              | 4             | 0                  | 4        ",
-    "sampler keep 1 trace 5 spans   | PrioritySampling.SAMPLER_KEEP | 1          | 1              | 5             | 0                  | 5        ",
-    "user keep 2 traces 1 span      | PrioritySampling.USER_KEEP    | 2          | 2              | 2             | 0                  | 1        ",
-    "sampler keep 2 traces 2 spans  | PrioritySampling.SAMPLER_KEEP | 2          | 2              | 4             | 0                  | 2        ",
-    "user keep 2 traces 3 spans     | PrioritySampling.USER_KEEP    | 2          | 2              | 6             | 0                  | 3        ",
-    "sampler keep 2 traces 4 spans  | PrioritySampling.SAMPLER_KEEP | 2          | 2              | 8             | 0                  | 4        ",
-    "user keep 2 traces 5 spans     | PrioritySampling.USER_KEEP    | 2          | 2              | 10            | 0                  | 5        ",
-    "sampler keep 10 traces 1 span  | PrioritySampling.SAMPLER_KEEP | 10         | 10             | 10            | 0                  | 1        ",
-    "user keep 10 traces 2 spans    | PrioritySampling.USER_KEEP    | 10         | 10             | 20            | 0                  | 2        ",
-    "sampler keep 10 traces 3 spans | PrioritySampling.SAMPLER_KEEP | 10         | 10             | 30            | 0                  | 3        ",
-    "user keep 10 traces 4 spans    | PrioritySampling.USER_KEEP    | 10         | 10             | 40            | 0                  | 4        ",
-    "sampler keep 10 traces 5 spans | PrioritySampling.SAMPLER_KEEP | 10         | 10             | 50            | 0                  | 5        "
+      "scenario                       | priority                      | traceCount | "
+      + "expectedChunks | expectedSpans | sampledSingleSpans | spanCount",
+      "sampler drop 1 trace 1 span    | PrioritySampling.SAMPLER_DROP | 1          | 1   "
+      + "           | 1             | 1                  | 1        ",
+      "user drop 1 trace 2 spans      | PrioritySampling.USER_DROP    | 1          | 2   "
+      + "           | 2             | 1                  | 2        ",
+      "sampler drop 1 trace 3 spans   | PrioritySampling.SAMPLER_DROP | 1          | 2   "
+      + "           | 3             | 2                  | 3        ",
+      "user drop 1 trace 4 spans      | PrioritySampling.USER_DROP    | 1          | 2   "
+      + "           | 4             | 2                  | 4        ",
+      "sampler drop 1 trace 5 spans   | PrioritySampling.SAMPLER_DROP | 1          | 2   "
+      + "           | 5             | 3                  | 5        ",
+      "user drop 2 traces 1 span      | PrioritySampling.USER_DROP    | 2          | 2   "
+      + "           | 2             | 1                  | 1        ",
+      "sampler drop 2 traces 2 spans  | PrioritySampling.SAMPLER_DROP | 2          | 4   "
+      + "           | 4             | 2                  | 2        ",
+      "user drop 2 traces 3 spans     | PrioritySampling.USER_DROP    | 2          | 4   "
+      + "           | 6             | 3                  | 3        ",
+      "sampler drop 2 traces 4 spans  | PrioritySampling.SAMPLER_DROP | 2          | 4   "
+      + "           | 8             | 4                  | 4        ",
+      "user drop 2 traces 5 spans     | PrioritySampling.USER_DROP    | 2          | 4   "
+      + "           | 10            | 5                  | 5        ",
+      "user drop 10 traces 1 span     | PrioritySampling.USER_DROP    | 10         | 10  "
+      + "           | 10            | 5                  | 1        ",
+      "sampler drop 10 traces 2 spans | PrioritySampling.SAMPLER_DROP | 10         | 20  "
+      + "           | 20            | 10                 | 2        ",
+      "user drop 10 traces 3 spans    | PrioritySampling.USER_DROP    | 10         | 20  "
+      + "           | 30            | 15                 | 3        ",
+      "sampler drop 10 traces 4 spans | PrioritySampling.SAMPLER_DROP | 10         | 20  "
+      + "           | 40            | 20                 | 4        ",
+      "user drop 10 traces 5 spans    | PrioritySampling.USER_DROP    | 10         | 20  "
+      + "           | 50            | 25                 | 5        ",
+      "sampler keep 1 trace 1 span    | PrioritySampling.SAMPLER_KEEP | 1          | 1   "
+      + "           | 1             | 0                  | 1        ",
+      "user keep 1 trace 2 spans      | PrioritySampling.USER_KEEP    | 1          | 1   "
+      + "           | 2             | 0                  | 2        ",
+      "sampler keep 1 trace 3 spans   | PrioritySampling.SAMPLER_KEEP | 1          | 1   "
+      + "           | 3             | 0                  | 3        ",
+      "user keep 1 trace 4 spans      | PrioritySampling.USER_KEEP    | 1          | 1   "
+      + "           | 4             | 0                  | 4        ",
+      "sampler keep 1 trace 5 spans   | PrioritySampling.SAMPLER_KEEP | 1          | 1   "
+      + "           | 5             | 0                  | 5        ",
+      "user keep 2 traces 1 span      | PrioritySampling.USER_KEEP    | 2          | 2   "
+      + "           | 2             | 0                  | 1        ",
+      "sampler keep 2 traces 2 spans  | PrioritySampling.SAMPLER_KEEP | 2          | 2   "
+      + "           | 4             | 0                  | 2        ",
+      "user keep 2 traces 3 spans     | PrioritySampling.USER_KEEP    | 2          | 2   "
+      + "           | 6             | 0                  | 3        ",
+      "sampler keep 2 traces 4 spans  | PrioritySampling.SAMPLER_KEEP | 2          | 2   "
+      + "           | 8             | 0                  | 4        ",
+      "user keep 2 traces 5 spans     | PrioritySampling.USER_KEEP    | 2          | 2   "
+      + "           | 10            | 0                  | 5        ",
+      "sampler keep 10 traces 1 span  | PrioritySampling.SAMPLER_KEEP | 10         | 10  "
+      + "           | 10            | 0                  | 1        ",
+      "user keep 10 traces 2 spans    | PrioritySampling.USER_KEEP    | 10         | 10  "
+      + "           | 20            | 0                  | 2        ",
+      "sampler keep 10 traces 3 spans | PrioritySampling.SAMPLER_KEEP | 10         | 10  "
+      + "           | 30            | 0                  | 3        ",
+      "user keep 10 traces 4 spans    | PrioritySampling.USER_KEEP    | 10         | 10  "
+      + "           | 40            | 0                  | 4        ",
+      "sampler keep 10 traces 5 spans | PrioritySampling.SAMPLER_KEEP | 10         | 10  "
+      + "           | 50            | 0                  | 5        "
   })
   void testSendUnsampledTracesDroppingPolicyIsInactive(
       @ConvertWith(PrioritySamplingConverter.class) int priority,
@@ -607,48 +635,44 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
       int expectedChunks,
       int expectedSpans,
       int sampledSingleSpans,
-      int spanCount)
-      throws Exception {
+      int spanCount
+  ) throws Exception {
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
     AtomicInteger chunksCount = new AtomicInteger();
     AtomicInteger spansCount = new AtomicInteger();
     PayloadDispatcherImpl countingDispatcher = mock(PayloadDispatcherImpl.class);
-    doAnswer(
-            inv -> {
-              List<?> traceList = inv.getArgument(0);
-              spansCount.getAndAdd(traceList.size());
-              chunksCount.getAndIncrement();
-              return null;
-            })
-        .when(countingDispatcher)
-        .addTrace(any());
+    doAnswer(inv -> {
+      List<?> traceList = inv.getArgument(0);
+      spansCount.getAndAdd(traceList.size());
+      chunksCount.getAndIncrement();
+      return null;
+    }).when(countingDispatcher).addTrace(any());
 
     AtomicInteger sampledSpansCount = new AtomicInteger();
     // drop every other span
-    SingleSpanSampler singleSpanSampler =
-        new SingleSpanSampler() {
-          int counter = 0;
+    SingleSpanSampler singleSpanSampler = new SingleSpanSampler() {
+      int counter = 0;
 
-          @Override
-          public <T extends CoreSpan<T>> boolean setSamplingPriority(T span) {
-            if (counter++ % 2 == 0) {
-              sampledSpansCount.incrementAndGet();
-              return true;
-            }
-            return false;
-          }
-        };
+      @Override
+      public <T extends CoreSpan<T>> boolean setSamplingPriority(T span) {
+        if (counter++ % 2 == 0) {
+          sampledSpansCount.incrementAndGet();
+          return true;
+        }
+        return false;
+      }
+    };
 
-    try (TraceProcessingWorker worker =
-        new TraceProcessingWorker(
-            10,
-            healthMetrics,
-            countingDispatcher,
-            () -> false,
-            FAST_LANE,
-            100,
-            TimeUnit.SECONDS,
-            singleSpanSampler)) {
+    try (TraceProcessingWorker worker = new TraceProcessingWorker(
+        10,
+        healthMetrics,
+        countingDispatcher,
+        () -> false,
+        FAST_LANE,
+        100,
+        TimeUnit.SECONDS,
+        singleSpanSampler
+    )) {
       worker.start();
       // traces are submitted
       for (int i = 0; i < traceCount; ++i) {
@@ -658,13 +682,14 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
         }
         worker.publish(trace.get(0), priority, trace);
       }
-
       // traces are passed through unless rejected on submission
       long deadline = System.currentTimeMillis() + 5000;
       while (System.currentTimeMillis() < deadline) {
         if (expectedChunks == chunksCount.get()
             && expectedSpans == spansCount.get()
-            && sampledSingleSpans == sampledSpansCount.get()) break;
+            && sampledSingleSpans == sampledSpansCount.get()) {
+          break;
+        }
         Thread.sleep(50);
       }
       assertEquals(expectedChunks, chunksCount.get());
@@ -676,30 +701,26 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
   // -------------------------------------------------------------------------
   // Test 10: flush times out when the queue is full and the serializer is blocked
   // -------------------------------------------------------------------------
-
   @Test
   void testFlushTimesOutWhenQueueIsFullAndSerializerIsBlocked() throws Exception {
     CountDownLatch flushStarted = new CountDownLatch(1);
     CountDownLatch releaseFlush = new CountDownLatch(1);
     PayloadDispatcher dispatcher = mock(PayloadDispatcher.class);
-    doAnswer(
-            inv -> {
-              flushStarted.countDown();
-              releaseFlush.await();
-              return null;
-            })
-        .when(dispatcher)
-        .flush();
-    TraceProcessingWorker worker =
-        new TraceProcessingWorker(
-            2,
-            mock(HealthMetrics.class),
-            dispatcher,
-            () -> false,
-            FAST_LANE,
-            0, // disable periodic flushes
-            TimeUnit.SECONDS,
-            null);
+    doAnswer(inv -> {
+      flushStarted.countDown();
+      releaseFlush.await();
+      return null;
+    }).when(dispatcher).flush();
+    TraceProcessingWorker worker = new TraceProcessingWorker(
+        2,
+        mock(HealthMetrics.class),
+        dispatcher,
+        () -> false,
+        FAST_LANE,
+        0, // disable periodic flushes
+        TimeUnit.SECONDS,
+        null
+    );
     ExecutorService caller = Executors.newSingleThreadExecutor();
     try {
       // block the serializer inside a flush, then fill the primary queue behind it
@@ -709,7 +730,6 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
       while (worker.getPrimaryQueue().offer(Collections.singletonList(mock(DDSpan.class)))) {
         // fill the queue
       }
-
       // the flush marker can't be enqueued, so the flush must give up once its timeout elapses
       Future<Boolean> flushed = caller.submit(() -> worker.flush(100, TimeUnit.MILLISECONDS));
       assertFalse(flushed.get(5, TimeUnit.SECONDS));
@@ -723,20 +743,19 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
   // -------------------------------------------------------------------------
   // Test 11: flush succeeds when the serializer starts after the flush begins
   // -------------------------------------------------------------------------
-
   @Test
   void testFlushSucceedsWhenSerializerStartsAfterFlushBegins() throws Exception {
     AtomicInteger flushCount = new AtomicInteger();
-    TraceProcessingWorker worker =
-        new TraceProcessingWorker(
-            10,
-            mock(HealthMetrics.class),
-            flushCountingPayloadDispatcher(flushCount),
-            () -> false,
-            FAST_LANE,
-            100,
-            TimeUnit.SECONDS, // prevent heartbeats from helping the flush happen
-            null);
+    TraceProcessingWorker worker = new TraceProcessingWorker(
+        10,
+        mock(HealthMetrics.class),
+        flushCountingPayloadDispatcher(flushCount),
+        () -> false,
+        FAST_LANE,
+        100,
+        TimeUnit.SECONDS, // prevent heartbeats from helping the flush happen
+        null
+    );
     ExecutorService caller = Executors.newSingleThreadExecutor();
     try {
       // the agent can delay starting the writer (e.g. on IBM JDK 8) past a short-lived app's exit
@@ -757,39 +776,36 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
   // -------------------------------------------------------------------------
   // Span budget: a stalled agent holds the serializer, the budget bounds spans
   // -------------------------------------------------------------------------
-
   @Test
   void testSpanBudgetBoundsSpansHeldWhileTheSerializerIsStalled() throws Exception {
     CountDownLatch stalled = new CountDownLatch(1);
     CountDownLatch agentRecovers = new CountDownLatch(1);
     PayloadDispatcherImpl dispatcher = mock(PayloadDispatcherImpl.class);
-    doAnswer(
-            inv -> {
-              // models a send blocked on an unresponsive agent
-              stalled.countDown();
-              agentRecovers.await();
-              return null;
-            })
-        .when(dispatcher)
-        .addTrace(any());
+    doAnswer(inv -> {
+      // models a send blocked on an unresponsive agent
+      stalled.countDown();
+      agentRecovers.await();
+      return null;
+    })
+      .when(dispatcher)
+      .addTrace(any());
     int spanLimit = 1000;
     SpanBudget budget = FAST_LANE.spanBudget(spanLimit);
-    try (TraceProcessingWorker worker =
-        new TraceProcessingWorker(
-            1024,
-            budget,
-            mock(HealthMetrics.class),
-            dispatcher,
-            () -> false,
-            FAST_LANE,
-            100,
-            TimeUnit.SECONDS,
-            null)) {
+    try (TraceProcessingWorker worker = new TraceProcessingWorker(
+        1024,
+        budget,
+        mock(HealthMetrics.class),
+        dispatcher,
+        () -> false,
+        FAST_LANE,
+        100,
+        TimeUnit.SECONDS,
+        null
+    )) {
       worker.start();
       DDSpan root = mock(DDSpan.class);
       assertEquals(ENQUEUED_FOR_SERIALIZATION, worker.publish(root, SAMPLER_KEEP, trace(1)));
       assertTrue(stalled.await(10, TimeUnit.SECONDS));
-
       // small kept traces fill to their cutoff, then shed
       int admittedSmall = 0;
       for (int i = 0; i < 100; i++) {
@@ -800,12 +816,11 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
       assertTrue(admittedSmall < 100, "small traces should shed under the budget");
       assertEquals(
           PublishResult.DROPPED_SPAN_BUDGET_SAMPLED_OUT,
-          worker.publish(root, SAMPLER_DROP, trace(1)));
-
+          worker.publish(root, SAMPLER_DROP, trace(1))
+      );
       // a large trace still gets in past the point small ones were shed
       assertEquals(ENQUEUED_FOR_SERIALIZATION, worker.publish(root, SAMPLER_KEEP, trace(200)));
       assertTrue(budget.used() <= spanLimit);
-
       // trace count capacity was never the limit
       assertTrue(worker.getRemainingCapacity() > 900);
 
@@ -829,24 +844,21 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
     SpanBudget shared = SpanBudget.of(10);
     PayloadDispatcherImpl dispatcher = mock(PayloadDispatcherImpl.class);
     CountDownLatch serialized = new CountDownLatch(1);
-    doAnswer(
-            inv -> {
-              serialized.countDown();
-              return null;
-            })
-        .when(dispatcher)
-        .addTrace(any());
-    try (TraceProcessingWorker worker =
-        new TraceProcessingWorker(
-            10,
-            shared,
-            mock(HealthMetrics.class),
-            dispatcher,
-            () -> false,
-            ENSURE_TRACE,
-            0,
-            TimeUnit.SECONDS,
-            null)) {
+    doAnswer(inv -> {
+      serialized.countDown();
+      return null;
+    }).when(dispatcher).addTrace(any());
+    try (TraceProcessingWorker worker = new TraceProcessingWorker(
+        10,
+        shared,
+        mock(HealthMetrics.class),
+        dispatcher,
+        () -> false,
+        ENSURE_TRACE,
+        0,
+        TimeUnit.SECONDS,
+        null
+    )) {
       worker.start();
       List<DDSpan> trace = trace(50);
       assertEquals(ENQUEUED_FOR_SERIALIZATION, worker.publish(trace.get(0), SAMPLER_KEEP, trace));

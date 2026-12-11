@@ -12,8 +12,11 @@ public final class FlagSelection {
   List<String> tags;
   List<String> keyPatterns;
 
-  /** Creates a selection with no tags and no key patterns. */
-  public FlagSelection() {}
+  /**
+   * Creates a selection with no tags and no key patterns.
+   */
+  public FlagSelection() {
+  }
 
   /**
    * Sets the tags. Tags match exactly and case-sensitively, and a flag matches when it has any of

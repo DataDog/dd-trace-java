@@ -19,7 +19,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.agent.tooling.WeakMaps;
 import datadog.trace.api.KnownTags;
 import datadog.trace.api.appsec.route.JaxRsRequestMatch;
@@ -44,15 +43,15 @@ import org.tabletest.junit.TableTest;
  * span.
  */
 class JakartaRsNormalizedRouteTest {
-
-  private static final ContextStore<Object, Object> REQUEST_MATCHES =
-      getContextStore(
-          getContextStoreId(AgentSpan.class.getName(), JaxRsRequestMatch.class.getName()));
-
+  private static final ContextStore<Object, Object> REQUEST_MATCHES = getContextStore(
+      getContextStoreId(AgentSpan.class.getName(), JaxRsRequestMatch.class.getName())
+  );
   private final List<AgentSpan> storeKeys = new ArrayList<>();
   private boolean appSecActive;
 
-  /** The global context store needs a WeakMap supplier, which only the agent registers. */
+  /**
+   * The global context store needs a WeakMap supplier, which only the agent registers.
+   */
   @BeforeAll
   static void registerWeakMapSupplier() {
     WeakMaps.registerAsSupplier();
@@ -76,7 +75,9 @@ class JakartaRsNormalizedRouteTest {
     }
   }
 
-  /** A resource with a catch-all path parameter. */
+  /**
+   * A resource with a catch-all path parameter.
+   */
   @Path("/files")
   public static class Files {
     @GET
@@ -86,7 +87,9 @@ class JakartaRsNormalizedRouteTest {
     }
   }
 
-  /** A resource method that directly calls another annotated method of its resource. */
+  /**
+   * A resource method that directly calls another annotated method of its resource.
+   */
   @Path("/nested")
   public static class Nested {
     @GET
@@ -102,7 +105,9 @@ class JakartaRsNormalizedRouteTest {
     }
   }
 
-  /** A resource interface whose method Jersey can report as the handling method. */
+  /**
+   * A resource interface whose method Jersey can report as the handling method.
+   */
   @Path("/api")
   public interface Api {
     @GET
@@ -110,7 +115,9 @@ class JakartaRsNormalizedRouteTest {
     String item();
   }
 
-  /** Implements {@link Api}: the decorator sees this class's method. */
+  /**
+   * Implements {@link Api}: the decorator sees this class's method.
+   */
   public static class ApiImpl implements Api {
     @Override
     public String item() {
@@ -118,7 +125,9 @@ class JakartaRsNormalizedRouteTest {
     }
   }
 
-  /** A sub-resource locator: a route but no http method. */
+  /**
+   * A sub-resource locator: a route but no http method.
+   */
   @Path("/locator")
   public static class Locator {
     @Path("{id}")
@@ -127,7 +136,9 @@ class JakartaRsNormalizedRouteTest {
     }
   }
 
-  /** The sub-resource {@link Locator} returns; its route alone is truncated. */
+  /**
+   * The sub-resource {@link Locator} returns; its route alone is truncated.
+   */
   public static class SubResource {
     @GET
     @Path("{name}")
@@ -136,7 +147,9 @@ class JakartaRsNormalizedRouteTest {
     }
   }
 
-  /** The route is rendered under the captured prefix, with presence from the bound values. */
+  /**
+   * The route is rendered under the captured prefix, with presence from the bound values.
+   */
   @TableTest({
     "Scenario        | Route                 | Prefix      | Name | Value | Tag                  ",
     "static route    | '/users'              | '/ctx/'     |      |       | '/ctx/users'         ",
@@ -146,14 +159,20 @@ class JakartaRsNormalizedRouteTest {
     "catch-all slash | '/files/{path: .*}'   |             | path | '/'   | '/files/'            "
   })
   void tagsTheRouteUnderTheCapturedPrefix(
-      String route, String prefix, String name, String value, String tag) {
+      String route,
+      String prefix,
+      String name,
+      String value,
+      String tag
+  ) {
     AgentSpan span = routedSpan();
 
     JakartaRsAnnotationsDecorator.tagNormalizedRoute(
         span,
         route,
         null,
-        JaxRsRequestMatch.of(prefix, name == null ? null : singletonMap(name, value)));
+        JaxRsRequestMatch.of(prefix, name == null ? null : singletonMap(name, value))
+    );
 
     verify(span).setTag(DD_APPSEC_NORMALIZED_ROUTE, tag);
   }
@@ -167,7 +186,9 @@ class JakartaRsNormalizedRouteTest {
     verify(span, never()).setTag(eq(DD_APPSEC_NORMALIZED_ROUTE), anyString());
   }
 
-  /** A root jakarta-rs span has no server span, so no capture advice stores a match for it. */
+  /**
+   * A root jakarta-rs span has no server span, so no capture advice stores a match for it.
+   */
   @Test
   void noTagOnARootSpan() throws Exception {
     AgentSpan span = routedSpan();
@@ -183,7 +204,11 @@ class JakartaRsNormalizedRouteTest {
     AgentSpan span = routedSpan();
 
     JakartaRsAnnotationsDecorator.tagNormalizedRoute(
-        span, "/users/{id", null, JaxRsRequestMatch.of("/ctx/", null));
+        span,
+        "/users/{id",
+        null,
+        JaxRsRequestMatch.of("/ctx/", null)
+    );
 
     verify(span, never()).setTag(eq(DD_APPSEC_NORMALIZED_ROUTE), anyString());
   }
@@ -212,7 +237,11 @@ class JakartaRsNormalizedRouteTest {
     AgentSpan span = routedSpan();
 
     JakartaRsAnnotationsDecorator.tagNormalizedRoute(
-        span, "/users/{id}", null, JaxRsRequestMatch.of("/ctx/", singletonMap("id", "42")));
+        span,
+        "/users/{id}",
+        null,
+        JaxRsRequestMatch.of("/ctx/", singletonMap("id", "42"))
+    );
 
     InOrder inOrder = inOrder(span);
     inOrder.verify(span).setTag(DD_APPSEC_NORMALIZED_ROUTE, (String) null);
@@ -235,7 +264,11 @@ class JakartaRsNormalizedRouteTest {
         JaxRsRequestMatch.of("/ctx/", singletonMap("id", "1"), nestedMethod("delegate"));
 
     JakartaRsAnnotationsDecorator.tagNormalizedRoute(
-        span, "/nested/target/{x}", nestedMethod("target"), match);
+        span,
+        "/nested/target/{x}",
+        nestedMethod("target"),
+        match
+    );
 
     verify(span).setTag(DD_APPSEC_NORMALIZED_ROUTE, (String) null);
     verify(span, never()).setTag(eq(DD_APPSEC_NORMALIZED_ROUTE), anyString());
@@ -248,12 +281,18 @@ class JakartaRsNormalizedRouteTest {
         JaxRsRequestMatch.of("/ctx/", singletonMap("id", "1"), nestedMethod("delegate"));
 
     JakartaRsAnnotationsDecorator.tagNormalizedRoute(
-        span, "/nested/delegate/{id}", nestedMethod("delegate"), match);
+        span,
+        "/nested/delegate/{id}",
+        nestedMethod("delegate"),
+        match
+    );
 
     verify(span).setTag(DD_APPSEC_NORMALIZED_ROUTE, "/ctx/nested/delegate/{id}");
   }
 
-  /** The framework may report the interface method while the decorator sees the implementation. */
+  /**
+   * The framework may report the interface method while the decorator sees the implementation.
+   */
   @Test
   void aMatchForAnInterfaceMethodTagsItsImplementation() throws Exception {
     AgentSpan span = routedSpan();
@@ -261,7 +300,11 @@ class JakartaRsNormalizedRouteTest {
         JaxRsRequestMatch.of("/ctx/", singletonMap("id", "1"), Api.class.getMethod("item"));
 
     JakartaRsAnnotationsDecorator.tagNormalizedRoute(
-        span, "/api/items/{id}", ApiImpl.class.getMethod("item"), match);
+        span,
+        "/api/items/{id}",
+        ApiImpl.class.getMethod("item"),
+        match
+    );
 
     verify(span).setTag(DD_APPSEC_NORMALIZED_ROUTE, "/ctx/api/items/{id}");
   }
@@ -271,7 +314,9 @@ class JakartaRsNormalizedRouteTest {
     AgentSpan parent = localRoot();
     storeKeys.add(parent);
     REQUEST_MATCHES.put(
-        parent, JaxRsRequestMatch.of("/ctx/", singletonMap("id", "1"), nestedMethod("delegate")));
+        parent,
+        JaxRsRequestMatch.of("/ctx/", singletonMap("id", "1"), nestedMethod("delegate"))
+    );
 
     DECORATE.onJakartaRsSpan(mock(AgentSpan.class), parent, Nested.class, nestedMethod("target"));
 
@@ -279,7 +324,9 @@ class JakartaRsNormalizedRouteTest {
     verify(parent, never()).setTag(eq(DD_APPSEC_NORMALIZED_ROUTE), anyString());
   }
 
-  /** On Quarkus the match for another method does not tag the refined catch-all route either. */
+  /**
+   * On Quarkus the match for another method does not tag the refined catch-all route either.
+   */
   @Test
   void noTagOnARefinedCatchAllRouteForAMatchOfAnotherMethod() throws Exception {
     AgentSpan localRoot = routedSpan();
@@ -290,7 +337,8 @@ class JakartaRsNormalizedRouteTest {
     storeKeys.add(localRoot);
     REQUEST_MATCHES.put(
         localRoot,
-        JaxRsRequestMatch.of("/ctx/", singletonMap("id", "1"), nestedMethod("delegate")));
+        JaxRsRequestMatch.of("/ctx/", singletonMap("id", "1"), nestedMethod("delegate"))
+    );
 
     DECORATE.onJakartaRsSpan(mock(AgentSpan.class), parent, Nested.class, nestedMethod("target"));
 
@@ -352,7 +400,11 @@ class JakartaRsNormalizedRouteTest {
     AgentSpan span = routedSpan();
 
     JakartaRsAnnotationsDecorator.tagNormalizedRoute(
-        span, "/users/{id}", null, JaxRsRequestMatch.SUBRESOURCE);
+        span,
+        "/users/{id}",
+        null,
+        JaxRsRequestMatch.SUBRESOURCE
+    );
 
     verify(span, never()).setTag(eq(DD_APPSEC_NORMALIZED_ROUTE), anyString());
   }
@@ -386,7 +438,9 @@ class JakartaRsNormalizedRouteTest {
     assertNull(REQUEST_MATCHES.get(span));
   }
 
-  /** A nested locator under a server span that is not the local root sets no route: no mark. */
+  /**
+   * A nested locator under a server span that is not the local root sets no route: no mark.
+   */
   @Test
   void noMarkWhenTheLocatorDoesNotSetTheRoute() throws Exception {
     AgentSpan localRoot = routedSpan();
@@ -399,7 +453,9 @@ class JakartaRsNormalizedRouteTest {
     assertNull(REQUEST_MATCHES.get(localRoot));
   }
 
-  /** On Quarkus the locator keeps the server's catch-all route and marks the request. */
+  /**
+   * On Quarkus the locator keeps the server's catch-all route and marks the request.
+   */
   @Test
   void aLocatorUnderACatchAllServerRouteMarks() throws Exception {
     AgentSpan localRoot = routedSpan();
@@ -450,14 +506,18 @@ class JakartaRsNormalizedRouteTest {
     return Nested.class.getMethod(name);
   }
 
-  /** A routed span that is its own local root, as a server span. */
+  /**
+   * A routed span that is its own local root, as a server span.
+   */
   private static AgentSpan localRoot() {
     AgentSpan localRoot = routedSpan();
     when(localRoot.getLocalRootSpan()).thenReturn(localRoot);
     return localRoot;
   }
 
-  /** A span that already carries {@code http.route}, as after {@code withRoute}. */
+  /**
+   * A span that already carries {@code http.route}, as after {@code withRoute}.
+   */
   private static AgentSpan routedSpan() {
     AgentSpan span = mock(AgentSpan.class);
     when(span.getTag(HTTP_ROUTE)).thenReturn("route");

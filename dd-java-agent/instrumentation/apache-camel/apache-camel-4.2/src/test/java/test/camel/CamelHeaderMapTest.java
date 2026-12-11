@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,20 +28,19 @@ class CamelHeaderMapTest extends AbstractCamelTest {
     AtomicReference<String> routeParent = new AtomicReference<>();
 
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:headers")
-                  .routeId("headers")
-                  .process(exchange -> {
-                    exchange.getIn().setHeader("X-Datadog-Parent-Id", "123");
-                    before.set(exchange.getIn().getHeaders());
-                    routeParent.set(Long.toUnsignedString(activeSpan().getSpanId()));
-                  })
-                  .to("mock:headers");
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:headers")
+            .routeId("headers")
+            .process(exchange -> {
+              exchange.getIn().setHeader("X-Datadog-Parent-Id", "123");
+              before.set(exchange.getIn().getHeaders());
+              routeParent.set(Long.toUnsignedString(activeSpan().getSpanId()));
+            })
+            .to("mock:headers");
+        }
+      });
       context.getEndpoint("mock:headers", MockEndpoint.class).setCopyOnExchange(false);
       context.start();
 
@@ -55,7 +53,8 @@ class CamelHeaderMapTest extends AbstractCamelTest {
         assertEquals(
             1,
             before.get().keySet().stream().filter("X-Datadog-Parent-Id"::equals).count(),
-            "keyed replacement preserves the existing key spelling");
+            "keyed replacement preserves the existing key spelling"
+        );
       }
     }
 
@@ -67,21 +66,20 @@ class CamelHeaderMapTest extends AbstractCamelTest {
     AtomicReference<Exchange> copy = new AtomicReference<>();
     AtomicReference<String> routeParent = new AtomicReference<>();
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:headers")
-                  .routeId("headers")
-                  .process(exchange -> {
-                    exchange.getIn().setHeader("X-Datadog-Parent-Id", "123");
-                    exchange.getIn().setHeader("application-header", "retained");
-                    copy.set(exchange.copy());
-                    routeParent.set(Long.toUnsignedString(activeSpan().getSpanId()));
-                  })
-                  .to("mock:headers");
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:headers")
+            .routeId("headers")
+            .process(exchange -> {
+              exchange.getIn().setHeader("X-Datadog-Parent-Id", "123");
+              exchange.getIn().setHeader("application-header", "retained");
+              copy.set(exchange.copy());
+              routeParent.set(Long.toUnsignedString(activeSpan().getSpanId()));
+            })
+            .to("mock:headers");
+        }
+      });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate()) {
         Exchange result = producer.send("direct:headers", new DefaultExchange(context));
@@ -103,28 +101,27 @@ class CamelHeaderMapTest extends AbstractCamelTest {
     AtomicReference<String> routeParent = new AtomicReference<>();
     try (DefaultCamelContext context = new DefaultCamelContext()) {
       context.getCamelContextExtension().setHeadersMapFactory(new HashMapHeadersMapFactory());
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:headers")
-                  .routeId("headers")
-                  .process(exchange -> {
-                    Map<String, Object> headers = new HashMap<>();
-                    headers.put("Foo", "upper");
-                    headers.put("foo", "lower");
-                    headers.put("X-Datadog-Parent-Id", "123");
-                    if (immutable) {
-                      exchange.setIn(new InitiallyImmutableHeadersMessage(exchange, headers));
-                    } else {
-                      exchange.getIn().setHeaders(headers);
-                    }
-                    original.set(exchange.getIn().getHeaders());
-                    routeParent.set(Long.toUnsignedString(activeSpan().getSpanId()));
-                  })
-                  .to("mock:headers");
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:headers")
+            .routeId("headers")
+            .process(exchange -> {
+              Map<String, Object> headers = new HashMap<>();
+              headers.put("Foo", "upper");
+              headers.put("foo", "lower");
+              headers.put("X-Datadog-Parent-Id", "123");
+              if (immutable) {
+                exchange.setIn(new InitiallyImmutableHeadersMessage(exchange, headers));
+              } else {
+                exchange.getIn().setHeaders(headers);
+              }
+              original.set(exchange.getIn().getHeaders());
+              routeParent.set(Long.toUnsignedString(activeSpan().getSpanId()));
+            })
+            .to("mock:headers");
+        }
+      });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate()) {
         Exchange result = producer.send("direct:headers", new DefaultExchange(context));
@@ -134,7 +131,9 @@ class CamelHeaderMapTest extends AbstractCamelTest {
         assertEquals("lower", headers.get("foo"));
         assertEquals(routeParent.get(), headers.get("x-datadog-parent-id"));
         assertEquals(
-            1, headers.keySet().stream().filter("x-datadog-parent-id"::equalsIgnoreCase).count());
+            1,
+            headers.keySet().stream().filter("x-datadog-parent-id"::equalsIgnoreCase).count()
+        );
         assertNotSame(original.get(), headers);
         assertEquals("123", original.get().get("X-Datadog-Parent-Id"));
         assertEquals(3, original.get().size(), "custom header maps must not be partially mutated");

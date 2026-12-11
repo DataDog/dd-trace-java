@@ -7,10 +7,11 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 
-/** Runs the packaged agent with an Instrumentation proxy that observes transformer registration. */
+/**
+ * Runs the packaged agent with an Instrumentation proxy that observes transformer registration.
+ */
 public final class PremainClassLoadingCheck implements InvocationHandler {
   private static PremainClassLoadingCheck check;
-
   private final Instrumentation instrumentation;
   private boolean transformerRegistered;
 
@@ -20,14 +21,12 @@ public final class PremainClassLoadingCheck implements InvocationHandler {
 
   public static void premain(String agentArgs, Instrumentation instrumentation) {
     check = new PremainClassLoadingCheck(instrumentation);
-    Instrumentation observed =
-        (Instrumentation)
-            Proxy.newProxyInstance(
-                PremainClassLoadingCheck.class.getClassLoader(),
-                new Class<?>[] {Instrumentation.class},
-                check);
+    Instrumentation observed = (Instrumentation) Proxy.newProxyInstance(
+        PremainClassLoadingCheck.class.getClassLoader(),
+        new Class<?>[] {Instrumentation.class},
+        check
+    );
     check.assertNoGuardedClassesLoaded("premain entry");
-
     // The real agent is on the classpath, preserving its JAR code source and normal bootstrap path.
     AgentPreCheck.premain(null, observed);
   }
@@ -68,7 +67,6 @@ public final class PremainClassLoadingCheck implements InvocationHandler {
     if (check == null || !check.transformerRegistered) {
       throw new AssertionError("The Datadog transformer was not registered");
     }
-
     // Loading guarded classes after registration is legitimate application behavior.
     Class.forName("java.util.concurrent.CompletableFuture");
     Class.forName("java.net.InetAddress");

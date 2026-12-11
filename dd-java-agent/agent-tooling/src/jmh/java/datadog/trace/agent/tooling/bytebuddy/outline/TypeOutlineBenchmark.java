@@ -1,7 +1,6 @@
 package datadog.trace.agent.tooling.bytebuddy.outline;
 
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
-
 import datadog.instrument.classmatch.ClassFile;
 import datadog.instrument.classmatch.ClassOutline;
 import java.io.ByteArrayOutputStream;
@@ -60,20 +59,21 @@ import org.openjdk.jmh.infra.Blackhole;
 @Measurement(iterations = 5, time = 1)
 @Fork(3)
 public class TypeOutlineBenchmark {
-  /** Spring classes in the benchmark jar (a fat jar holding the agent and its dependencies). */
+  /**
+   * Spring classes in the benchmark jar (a fat jar holding the agent and its dependencies).
+   */
   private static final String CORPUS_PREFIX = "org/springframework/";
-
   ClassOutline[] outlines;
 
   @Setup
   public void setup() throws Exception {
     List<ClassOutline> parsed = new ArrayList<>();
-    String jar =
-        Class.forName("org.springframework.web.servlet.DispatcherServlet")
-            .getProtectionDomain()
-            .getCodeSource()
-            .getLocation()
-            .getPath();
+    String jar = Class
+      .forName("org.springframework.web.servlet.DispatcherServlet")
+      .getProtectionDomain()
+      .getCodeSource()
+      .getLocation()
+      .getPath();
     try (JarFile jarFile = new JarFile(jar)) {
       for (Enumeration<JarEntry> e = jarFile.entries(); e.hasMoreElements(); ) {
         String name = e.nextElement().getName();

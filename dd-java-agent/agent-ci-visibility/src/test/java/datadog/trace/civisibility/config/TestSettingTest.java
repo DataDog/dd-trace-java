@@ -1,14 +1,12 @@
 package datadog.trace.civisibility.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.trace.civisibility.ipc.serialization.Serializer;
 import java.nio.ByteBuffer;
 import java.util.List;
 import org.tabletest.junit.TableTest;
 
 class TestSettingTest {
-
   @TableTest({
     "scenario                    | tests                        ",
     "empty                       | []                           ",
@@ -26,7 +24,6 @@ class TestSettingTest {
     ByteBuffer serializedTests = serializer.flush();
     List<TestSetting> deserializedTests =
         Serializer.readList(serializedTests, TestSetting.Serializer::deserialize);
-
     // then
     assertEquals(tests, deserializedTests);
   }

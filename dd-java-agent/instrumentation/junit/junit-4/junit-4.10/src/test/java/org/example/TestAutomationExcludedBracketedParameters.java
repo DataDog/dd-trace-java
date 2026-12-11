@@ -1,7 +1,6 @@
 package org.example;
 
 import static java.util.Arrays.asList;
-
 import datadog.trace.api.civisibility.NoAutoRetry;
 import java.util.Collection;
 import org.junit.Test;
@@ -18,7 +17,8 @@ public class TestAutomationExcludedBracketedParameters {
     return asList(new Object[] {"[value]"}, new Object[] {"line\nvalue"});
   }
 
-  public TestAutomationExcludedBracketedParameters(String label) {}
+  public TestAutomationExcludedBracketedParameters(String label) {
+  }
 
   @Test
   @NoAutoRetry

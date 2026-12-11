@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.jetty12;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
 import static org.eclipse.jetty.session.AbstractSessionManager.RequestedSession;
-
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.advice.ActiveRequestContext;
 import datadog.trace.advice.RequiresRequestContext;
@@ -24,11 +23,13 @@ public class ResolveRequestedSessionIdAdvice {
   public static void resolveRequestedSessionId(
       @ActiveRequestContext RequestContext reqCtx,
       @Advice.Return final RequestedSession requestedSession,
-      @Advice.Thrown(readOnly = false) Throwable throwable) {
-    final String requestedSessionId =
-        requestedSession == null ? null : requestedSession.sessionId();
+      @Advice.Thrown(readOnly = false) Throwable throwable
+  ) {
+    final String requestedSessionId = requestedSession == null ? null : requestedSession.sessionId();
     if (requestedSessionId != null && reqCtx != null) {
-      final CallbackProvider cbp = AgentTracer.get().getCallbackProvider(RequestContextSlot.APPSEC);
+      final CallbackProvider cbp = AgentTracer
+        .get()
+        .getCallbackProvider(RequestContextSlot.APPSEC);
       if (cbp == null) {
         return;
       }
@@ -41,7 +42,9 @@ public class ResolveRequestedSessionIdAdvice {
       Flow.Action action = flow.getAction();
       if (action instanceof Flow.Action.RequestBlockingAction
           && JettyBlockResponseHelper.tryCommitBlockingResponse(
-              reqCtx, (Flow.Action.RequestBlockingAction) action)) {
+              reqCtx,
+              (Flow.Action.RequestBlockingAction) action
+          )) {
         // only abort the request when the blocking response was actually committed; a bare throw
         // would be swallowed by the suppress handler, so replace the thrown value instead
         if (throwable == null) {

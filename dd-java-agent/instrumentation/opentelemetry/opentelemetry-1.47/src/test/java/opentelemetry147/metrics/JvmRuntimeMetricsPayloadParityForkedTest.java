@@ -8,7 +8,6 @@ import static org.datadog.jmxfetch.AppConfig.ACTION_COLLECT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.json.JsonMapper;
 import datadog.metrics.api.statsd.StatsDClient;
 import datadog.trace.agent.jmxfetch.AgentConnectionFactory;
@@ -44,20 +43,17 @@ import org.junit.jupiter.api.Test;
 // Forked because Config, ProcessTags, the StatsD manager, and JvmOtlpRuntimeMetrics retain
 // process-wide state. This test compares the serialized DogStatsD and OTLP payloads.
 class JvmRuntimeMetricsPayloadParityForkedTest {
-
-  private static final List<String> IDENTITY_TAG_KEYS =
-      Arrays.asList(
-          "instance",
-          "dd.internal.jmx_check_name",
-          "runtime-id",
-          "_dd.injection.mode",
-          "jmx_domain",
-          "type");
-
+  private static final List<String> IDENTITY_TAG_KEYS = Arrays.asList(
+      "instance",
+      "dd.internal.jmx_check_name",
+      "runtime-id",
+      "_dd.injection.mode",
+      "jmx_domain",
+      "type"
+  );
   // Both include every process tag, so they are computed once the test has added its own tags.
   private static Set<String> requiredTagKeys;
   private static Set<String> commonTagKeys;
-
   private static List<MetricPoint> jmxFetchPoints;
   private static List<MetricPoint> otlpPoints;
 
@@ -101,14 +97,16 @@ class JvmRuntimeMetricsPayloadParityForkedTest {
         assertEquals(
             expected,
             commonTags(point.tags),
-            "JMXFetch migration tags differ within " + bean + " on metric " + point.name);
+            "JMXFetch migration tags differ within " + bean + " on metric " + point.name
+        );
       }
       for (MetricPoint point : otlpByBean.get(bean)) {
         Map<String, String> actual = commonTags(point.tags);
         assertEquals(
             expected,
             actual,
-            "Migration tags differ for " + bean + " on OTLP metric " + point.name);
+            "Migration tags differ for " + bean + " on OTLP metric " + point.name
+        );
       }
     }
   }
@@ -116,22 +114,20 @@ class JvmRuntimeMetricsPayloadParityForkedTest {
   private static byte[] collectJmxFetchPayload() throws IOException {
     InetAddress loopback = InetAddress.getByName("127.0.0.1");
     try (DatagramSocket server = new DatagramSocket(0, loopback)) {
-      StatsDClient client =
-          statsDClientManager()
-              .statsDClient(
-                  loopback.getHostAddress(), server.getLocalPort(), null, null, null, false);
+      StatsDClient client = statsDClientManager()
+        .statsDClient(loopback.getHostAddress(), server.getLocalPort(), null, null, null, false);
       try {
-        AppConfig appConfig =
-            AppConfig.builder()
-                .action(Collections.singletonList(ACTION_COLLECT))
-                .daemon(true)
-                .embedded(true)
-                .targetDirectInstances(true)
-                .instanceConfigResources(Collections.singletonList("jmxfetch-config.yaml"))
-                .globalTags(Config.get().getMergedJmxTags())
-                .reporter(new AgentStatsdReporter(client))
-                .connectionFactory(new AgentConnectionFactory())
-                .build();
+        AppConfig appConfig = AppConfig
+          .builder()
+          .action(Collections.singletonList(ACTION_COLLECT))
+          .daemon(true)
+          .embedded(true)
+          .targetDirectInstances(true)
+          .instanceConfigResources(Collections.singletonList("jmxfetch-config.yaml"))
+          .globalTags(Config.get().getMergedJmxTags())
+          .reporter(new AgentStatsdReporter(client))
+          .connectionFactory(new AgentConnectionFactory())
+          .build();
         App app = new App(appConfig);
         app.init(false);
         app.doIteration();
@@ -183,8 +179,12 @@ class JvmRuntimeMetricsPayloadParityForkedTest {
       points.add(
           new MetricPoint(
               line.substring(0, valueSeparator),
-              parseColonTags(
-                  line.substring(tagsSeparator + 2, tagsEnd < 0 ? line.length() : tagsEnd))));
+              parseColonTags(line.substring(
+                  tagsSeparator + 2,
+                  tagsEnd < 0 ? line.length() : tagsEnd
+              ))
+          )
+      );
     }
     assertFalse(points.isEmpty(), "DogStatsD payload did not contain metric points");
     return points;
@@ -213,7 +213,10 @@ class JvmRuntimeMetricsPayloadParityForkedTest {
               Map<String, Object> point = (Map<String, Object>) pointObject;
               points.add(
                   new MetricPoint(
-                      (String) metric.get("name"), parseOtlpAttributes(point.get("attributes"))));
+                      (String) metric.get("name"),
+                      parseOtlpAttributes(point.get("attributes"))
+                  )
+              );
             }
           }
         }
@@ -256,7 +259,9 @@ class JvmRuntimeMetricsPayloadParityForkedTest {
     for (MetricPoint point : points) {
       BeanId bean = BeanId.from(point.tags);
       if (bean != null) {
-        byBean.computeIfAbsent(bean, ignored -> new ArrayList<>()).add(point);
+        byBean
+          .computeIfAbsent(bean, ignored -> new ArrayList<>())
+          .add(point);
       }
     }
     return byBean;
@@ -272,20 +277,21 @@ class JvmRuntimeMetricsPayloadParityForkedTest {
     return common;
   }
 
-  private static void assertRequiredTags(
-      Map<String, String> tags, String payloadName, BeanId bean) {
+  private static void assertRequiredTags(Map<String, String> tags, String payloadName, BeanId bean) {
     for (String key : requiredTagKeys) {
       assertTrue(tags.containsKey(key), payloadName + " is missing tag " + key + " for " + bean);
     }
     assertTrue(
         tags.containsKey("svc.auto") ^ tags.containsKey("svc.user"),
-        payloadName + " should carry exactly one of svc.auto and svc.user for " + bean);
+        payloadName + " should carry exactly one of svc.auto and svc.user for " + bean
+    );
   }
 
   private static void assertContainsBeanType(Set<BeanId> beans, String type) {
     assertTrue(
         beans.stream().anyMatch(bean -> type.equals(bean.type)),
-        "No shared runtime bean with type " + type + "; shared beans: " + beans);
+        "No shared runtime bean with type " + type + "; shared beans: " + beans
+    );
   }
 
   private static final class MetricPoint {

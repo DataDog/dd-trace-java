@@ -17,7 +17,6 @@ import static datadog.trace.test.junit.utils.assertions.Matchers.is;
 import static datadog.trace.test.junit.utils.assertions.Matchers.isNull;
 import static datadog.trace.test.junit.utils.assertions.Matchers.matches;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import jakarta.ws.rs.GET;
@@ -27,18 +26,37 @@ import org.tabletest.junit.TableTest;
 import org.tabletest.junit.TypeConverter;
 
 public class JakartaRsRoutePropagationTest extends AbstractInstrumentationTest {
-
   @TableTest({
-    "Scenario              | Route naming | Initial route | Initial resource   | Priority                         | Handler kind | Resource                 | Expected route | Expected resource ",
-    "catch-all route       | true         | /             | POST /             | HTTP_FRAMEWORK_ROUTE             | server       | WidgetResource           | /widget/{id}   | POST /widget/{id} ",
-    "path naming           | false        | /             | POST /widget/?     | HTTP_PATH_NORMALIZER             | server       | WidgetResource           | /widget/{id}   | POST /widget/?    ",
-    "configured resource   | true         | /             | configured         | HTTP_SERVER_CONFIG_PATTERN_MATCH | server       | WidgetResource           | /widget/{id}   | configured        ",
-    "manual resource       | true         | /             | manual             | MANUAL_INSTRUMENTATION           | server       | WidgetResource           | /widget/{id}   | manual            ",
-    "existing route        | true         | /mounted/{id} | POST /mounted/{id} | HTTP_FRAMEWORK_ROUTE             | server       | WidgetResource           | /mounted/{id}  | POST /mounted/{id}",
-    "internal intermediary | true         | /             | POST /             | HTTP_FRAMEWORK_ROUTE             |              | WidgetResource           | /              | POST /            ",
-    "nested call at root   | true         | /             | POST /             | HTTP_FRAMEWORK_ROUTE             | server       | RootResource             | /              | POST /            ",
-    "subresource locator   | true         | /             | POST /             | HTTP_FRAMEWORK_ROUTE             | server       | LocatorResource          | /              | POST /            ",
-    "returned subresource  | true         | /             | POST /             | HTTP_FRAMEWORK_ROUTE             | server       | ReturningLocatorResource | /              | POST /            "
+      "Scenario              | Route naming | Initial route | Initial resource   | "
+      + "Priority                         | Handler kind | Resource                 | "
+      + "Expected route | Expected resource ",
+      "catch-all route       | true         | /             | POST /             | HTTP_"
+      + "FRAMEWORK_ROUTE             | server       | WidgetResource           | "
+      + "/widget/{id}   | POST /widget/{id} ",
+      "path naming           | false        | /             | POST /widget/?     | HTTP_"
+      + "PATH_NORMALIZER             | server       | WidgetResource           | "
+      + "/widget/{id}   | POST /widget/?    ",
+      "configured resource   | true         | /             | configured         | HTTP_"
+      + "SERVER_CONFIG_PATTERN_MATCH | server       | WidgetResource           | "
+      + "/widget/{id}   | configured        ",
+      "manual resource       | true         | /             | manual             | "
+      + "MANUAL_INSTRUMENTATION           | server       | WidgetResource           | "
+      + "/widget/{id}   | manual            ",
+      "existing route        | true         | /mounted/{id} | POST /mounted/{id} | HTTP_"
+      + "FRAMEWORK_ROUTE             | server       | WidgetResource           | "
+      + "/mounted/{id}  | POST /mounted/{id}",
+      "internal intermediary | true         | /             | POST /             | HTTP_"
+      + "FRAMEWORK_ROUTE             |              | WidgetResource           | /         "
+      + "     | POST /            ",
+      "nested call at root   | true         | /             | POST /             | HTTP_"
+      + "FRAMEWORK_ROUTE             | server       | RootResource             | /         "
+      + "     | POST /            ",
+      "subresource locator   | true         | /             | POST /             | HTTP_"
+      + "FRAMEWORK_ROUTE             | server       | LocatorResource          | /         "
+      + "     | POST /            ",
+      "returned subresource  | true         | /             | POST /             | HTTP_"
+      + "FRAMEWORK_ROUTE             | server       | ReturningLocatorResource | /         "
+      + "     | POST /            "
   })
   void propagateRouteThroughServerHandler(
       boolean routeNaming,
@@ -48,32 +66,29 @@ public class JakartaRsRoutePropagationTest extends AbstractInstrumentationTest {
       String handlerKind,
       Resource resource,
       String expectedRoute,
-      String expectedResource) {
+      String expectedResource
+  ) {
     injectSysConfig(HTTP_SERVER_ROUTE_BASED_NAMING, Boolean.toString(routeNaming));
 
-    runUnderTrace(
-        "netty.request",
-        () -> {
-          activeSpan().setTag(Tags.COMPONENT, "netty");
-          activeSpan().setTag(Tags.SPAN_KIND, Tags.SPAN_KIND_SERVER);
-          HTTP_RESOURCE_DECORATOR.withRoute(activeSpan(), "POST", initialRoute);
-          activeSpan().setResourceName(initialResource, priority);
-          return runUnderTrace(
-              "vertx.route-handler",
-              () -> {
-                activeSpan().setTag(Tags.COMPONENT, "vertx");
-                if (handlerKind != null) {
-                  activeSpan().setTag(Tags.SPAN_KIND, handlerKind);
-                  activeSpan().setTag(LANGUAGE_TAG_KEY, LANGUAGE_TAG_VALUE);
-                }
-                NestedResource subResource = resource.call();
-                if (subResource != null) {
-                  // Framework dispatch resumes after a subresource locator's span has closed.
-                  subResource.call();
-                }
-                return null;
-              });
-        });
+    runUnderTrace("netty.request", () -> {
+      activeSpan().setTag(Tags.COMPONENT, "netty");
+      activeSpan().setTag(Tags.SPAN_KIND, Tags.SPAN_KIND_SERVER);
+      HTTP_RESOURCE_DECORATOR.withRoute(activeSpan(), "POST", initialRoute);
+      activeSpan().setResourceName(initialResource, priority);
+      return runUnderTrace("vertx.route-handler", () -> {
+        activeSpan().setTag(Tags.COMPONENT, "vertx");
+        if (handlerKind != null) {
+          activeSpan().setTag(Tags.SPAN_KIND, handlerKind);
+          activeSpan().setTag(LANGUAGE_TAG_KEY, LANGUAGE_TAG_VALUE);
+        }
+        NestedResource subResource = resource.call();
+        if (subResource != null) {
+          // Framework dispatch resumes after a subresource locator's span has closed.
+          subResource.call();
+        }
+        return null;
+      });
+    });
 
     int nestedParent = resource instanceof ReturningLocatorResource ? 1 : 2;
     String resourceName = resource.getClass().getSimpleName() + ".call";
@@ -81,38 +96,42 @@ public class JakartaRsRoutePropagationTest extends AbstractInstrumentationTest {
         trace(
             SORT_BY_START_TIME,
             span()
-                .operationName("netty.request")
-                .resourceName(expectedResource::contentEquals)
-                .root()
-                .error(false)
-                .tags(
-                    defaultTags(),
-                    tag(Tags.COMPONENT, is("netty")),
-                    tag(Tags.SPAN_KIND, is(Tags.SPAN_KIND_SERVER)),
-                    tag(Tags.HTTP_ROUTE, is(expectedRoute))),
+              .operationName("netty.request")
+              .resourceName(expectedResource::contentEquals)
+              .root()
+              .error(false)
+              .tags(
+                  defaultTags(),
+                  tag(Tags.COMPONENT, is("netty")),
+                  tag(Tags.SPAN_KIND, is(Tags.SPAN_KIND_SERVER)),
+                  tag(Tags.HTTP_ROUTE, is(expectedRoute))
+              ),
             span()
-                .operationName("vertx.route-handler")
-                .resourceName("vertx.route-handler")
-                .childOfIndex(0)
-                .error(false)
-                .tags(
-                    defaultTags(),
-                    tag(Tags.COMPONENT, is("vertx")),
-                    tag(Tags.SPAN_KIND, handlerKind == null ? isNull() : is(handlerKind))),
+              .operationName("vertx.route-handler")
+              .resourceName("vertx.route-handler")
+              .childOfIndex(0)
+              .error(false)
+              .tags(
+                  defaultTags(),
+                  tag(Tags.COMPONENT, is("vertx")),
+                  tag(Tags.SPAN_KIND, handlerKind == null ? isNull() : is(handlerKind))
+              ),
             span()
-                .operationName("jakarta-rs.request")
-                .resourceName(resourceName::contentEquals)
-                .type("web")
-                .childOfIndex(1)
-                .error(false)
-                .tags(defaultTags(), tag(Tags.COMPONENT, matches("jakarta-rs-controller"))),
+              .operationName("jakarta-rs.request")
+              .resourceName(resourceName::contentEquals)
+              .type("web")
+              .childOfIndex(1)
+              .error(false)
+              .tags(defaultTags(), tag(Tags.COMPONENT, matches("jakarta-rs-controller"))),
             span()
-                .operationName("jakarta-rs.request")
-                .resourceName("NestedResource.call"::contentEquals)
-                .type("web")
-                .childOfIndex(nestedParent)
-                .error(false)
-                .tags(defaultTags(), tag(Tags.COMPONENT, matches("jakarta-rs-controller")))));
+              .operationName("jakarta-rs.request")
+              .resourceName("NestedResource.call"::contentEquals)
+              .type("web")
+              .childOfIndex(nestedParent)
+              .error(false)
+              .tags(defaultTags(), tag(Tags.COMPONENT, matches("jakarta-rs-controller")))
+        )
+    );
   }
 
   @TypeConverter

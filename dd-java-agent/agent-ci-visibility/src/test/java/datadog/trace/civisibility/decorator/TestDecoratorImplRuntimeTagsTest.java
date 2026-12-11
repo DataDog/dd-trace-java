@@ -4,7 +4,6 @@ import static datadog.trace.api.config.CiVisibilityConfig.TEST_OPTIMIZATION_RUNT
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
@@ -15,17 +14,18 @@ import org.mockito.InOrder;
 
 @ExtendWith(WithConfigExtension.class)
 class TestDecoratorImplRuntimeTagsTest {
-
   @Test
   void setsRuntimeTagOverridesAfterTheCiTags() {
     WithConfigExtension.injectSysConfig(
-        TEST_OPTIMIZATION_RUNTIME_TAGS, "{\"os.version\":\"6.12.0\"}");
-    TestDecoratorImpl decorator =
-        new TestDecoratorImpl(
-            "test-component",
-            "session-name",
-            "test-command",
-            Collections.singletonMap(Tags.OS_VERSION, "detected"));
+        TEST_OPTIMIZATION_RUNTIME_TAGS,
+        "{\"os.version\":\"6.12.0\"}"
+    );
+    TestDecoratorImpl decorator = new TestDecoratorImpl(
+        "test-component",
+        "session-name",
+        "test-command",
+        Collections.singletonMap(Tags.OS_VERSION, "detected")
+    );
     AgentSpan span = mock(AgentSpan.class, RETURNS_DEEP_STUBS);
 
     decorator.afterStart(span);

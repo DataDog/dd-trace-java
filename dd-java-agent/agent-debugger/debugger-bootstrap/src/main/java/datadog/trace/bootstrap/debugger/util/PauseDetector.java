@@ -2,7 +2,6 @@ package datadog.trace.bootstrap.debugger.util;
 
 import static datadog.trace.util.AgentThreadFactory.AgentThread.DEBUGGER_PAUSE_DETECTOR;
 import static datadog.trace.util.AgentThreadFactory.newAgentThread;
-
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
@@ -25,18 +24,18 @@ import org.slf4j.LoggerFactory;
  */
 public final class PauseDetector {
   private static final Logger LOGGER = LoggerFactory.getLogger(PauseDetector.class);
-
   static final long SLEEP_MS = 1;
   static final long SKEW_THRESHOLD_MS = 2;
 
-  /** Sleeps the detector thread, replaceable in tests to simulate pauses. */
+  /**
+   * Sleeps the detector thread, replaceable in tests to simulate pauses.
+   */
   interface Sleeper {
     void sleep(long millis) throws InterruptedException;
   }
 
   private static final AtomicBoolean STARTED = new AtomicBoolean();
   private static volatile PauseDetector instance;
-
   private final Sleeper sleeper;
   private final AtomicLong totalPauseMs = new AtomicLong();
 
@@ -66,17 +65,23 @@ public final class PauseDetector {
     }
   }
 
-  /** Returns the shared detector, or {@code null} if it has not been started. */
+  /**
+   * Returns the shared detector, or {@code null} if it has not been started.
+   */
   public static PauseDetector get() {
     return instance;
   }
 
-  /** Returns the accumulated pause time in milliseconds since the detector started. */
+  /**
+   * Returns the accumulated pause time in milliseconds since the detector started.
+   */
   public long getTotalPauseMs() {
     return totalPauseMs.get();
   }
 
-  /** Records one measured sleep, accumulating its skew when it is a hiccup. */
+  /**
+   * Records one measured sleep, accumulating its skew when it is a hiccup.
+   */
   void onSleep(long elapsedMs) {
     long skew = elapsedMs - SLEEP_MS;
     if (skew >= SKEW_THRESHOLD_MS) {
@@ -84,7 +89,9 @@ public final class PauseDetector {
     }
   }
 
-  /** Detector loop, exits when the running thread is interrupted. */
+  /**
+   * Detector loop, exits when the running thread is interrupted.
+   */
   void run() {
     while (!Thread.currentThread().isInterrupted()) {
       long before = System.currentTimeMillis();

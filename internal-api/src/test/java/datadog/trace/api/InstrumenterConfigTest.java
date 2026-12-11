@@ -11,7 +11,6 @@ import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.config.inversion.ConfigHelper;
 import datadog.trace.config.inversion.ConfigHelper.StrictnessPolicy;
 import datadog.trace.test.junit.utils.config.WithConfig;
@@ -28,7 +27,6 @@ import org.tabletest.junit.TableTest;
 
 @ExtendWith(WithConfigExtension.class)
 class InstrumenterConfigTest {
-
   private StrictnessPolicy strictness;
 
   @BeforeEach
@@ -43,36 +41,55 @@ class InstrumenterConfigTest {
   }
 
   @TableTest({
-    "scenario                                  | names                      | defaultEnabled | expected",
-    "no names, default enabled                 | []                         | true           | true    ",
-    "no names, default disabled                | []                         | false          | false   ",
-    "invalid, default enabled                  | [invalid]                  | true           | true    ",
-    "invalid, default disabled                 | [invalid]                  | false          | false   ",
-    "enabled by sys prop                       | [test-prop]                | false          | true    ",
-    "enabled by env var                        | [test-env]                 | false          | true    ",
-    "disabled by sys prop                      | [disabled-prop]            | true           | false   ",
-    "disabled by env var                       | [disabled-env]             | true           | false   ",
-    "other and enabled by sys prop             | [other, test-prop]         | false          | true    ",
-    "other and enabled by env var              | [other, test-env]          | false          | true    ",
-    "sys prop overrides env var                | [order]                    | false          | true    ",
-    "enabled and disabled by sys prop          | [test-prop, disabled-prop] | false          | true    ",
-    "disabled and enabled by env var           | [disabled-env, test-env]   | false          | true    ",
-    "enabled and disabled by sys prop, default | [test-prop, disabled-prop] | true           | false   ",
-    "disabled and enabled by env var, default  | [disabled-env, test-env]   | true           | false   ",
-    "disabled by trace env var                 | [new-env]                  | true           | false   "
+      "scenario                                  | names                      | "
+      + "defaultEnabled | expected",
+      "no names, default enabled                 | []                         | true     "
+      + "      | true    ",
+      "no names, default disabled                | []                         | false    "
+      + "      | false   ",
+      "invalid, default enabled                  | [invalid]                  | true     "
+      + "      | true    ",
+      "invalid, default disabled                 | [invalid]                  | false    "
+      + "      | false   ",
+      "enabled by sys prop                       | [test-prop]                | false    "
+      + "      | true    ",
+      "enabled by env var                        | [test-env]                 | false    "
+      + "      | true    ",
+      "disabled by sys prop                      | [disabled-prop]            | true     "
+      + "      | false   ",
+      "disabled by env var                       | [disabled-env]             | true     "
+      + "      | false   ",
+      "other and enabled by sys prop             | [other, test-prop]         | false    "
+      + "      | true    ",
+      "other and enabled by env var              | [other, test-env]          | false    "
+      + "      | true    ",
+      "sys prop overrides env var                | [order]                    | false    "
+      + "      | true    ",
+      "enabled and disabled by sys prop          | [test-prop, disabled-prop] | false    "
+      + "      | true    ",
+      "disabled and enabled by env var           | [disabled-env, test-env]   | false    "
+      + "      | true    ",
+      "enabled and disabled by sys prop, default | [test-prop, disabled-prop] | true     "
+      + "      | false   ",
+      "disabled and enabled by env var, default  | [disabled-env, test-env]   | true     "
+      + "      | false   ",
+      "disabled by trace env var                 | [new-env]                  | true     "
+      + "      | false   "
   })
   @WithConfig(key = "DD_INTEGRATION_ORDER_ENABLED", value = "false", env = true, addPrefix = false)
   @WithConfig(
       key = "DD_INTEGRATION_TEST_ENV_ENABLED",
       value = "true",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(key = "DD_TRACE_NEW_ENV_ENABLED", value = "false", env = true, addPrefix = false)
   @WithConfig(
       key = "DD_INTEGRATION_DISABLED_ENV_ENABLED",
       value = "false",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(key = "dd.integration.order.enabled", value = "true")
   @WithConfig(key = "dd.integration.test-prop.enabled", value = "true")
   @WithConfig(key = "dd.integration.disabled-prop.enabled", value = "false")
@@ -80,22 +97,26 @@ class InstrumenterConfigTest {
       key = "DD_INTEGRATION_ORDER_MATCHING_SHORTCUT_ENABLED",
       value = "false",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "DD_INTEGRATION_TEST_ENV_MATCHING_SHORTCUT_ENABLED",
       value = "true",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "DD_INTEGRATION_NEW_ENV_MATCHING_SHORTCUT_ENABLED",
       value = "false",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "DD_INTEGRATION_DISABLED_ENV_MATCHING_SHORTCUT_ENABLED",
       value = "false",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(key = "dd.integration.order.matching.shortcut.enabled", value = "true")
   @WithConfig(key = "dd.integration.test-prop.matching.shortcut.enabled", value = "true")
   @WithConfig(key = "dd.integration.disabled-prop.matching.shortcut.enabled", value = "false")
@@ -103,11 +124,16 @@ class InstrumenterConfigTest {
     TreeSet<String> integrationNames = new TreeSet<>(names);
 
     assertEquals(
-        expected, InstrumenterConfig.get().isIntegrationEnabled(integrationNames, defaultEnabled));
+        expected,
+        InstrumenterConfig.get().isIntegrationEnabled(integrationNames, defaultEnabled)
+    );
     assertEquals(
         expected,
-        InstrumenterConfig.get()
-            .isIntegrationShortcutMatchingEnabled(integrationNames, defaultEnabled));
+        InstrumenterConfig.get().isIntegrationShortcutMatchingEnabled(
+            integrationNames,
+            defaultEnabled
+        )
+    );
   }
 
   private static boolean randomIntegrationEnabled() {
@@ -129,7 +155,6 @@ class InstrumenterConfigTest {
 
     injectEnvConfig("DD_TRACE_RANDOM_ENABLED", "false", false);
     assertFalse(randomIntegrationEnabled());
-
     // assert all system properties take precedence over all env vars
     injectSysConfig("dd.integration.random.enabled", "true", false);
     assertTrue(randomIntegrationEnabled());

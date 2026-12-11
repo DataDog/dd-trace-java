@@ -8,7 +8,6 @@ import static com.datadog.profiling.remoteconfig.TestConfigKey.configKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import org.junit.jupiter.api.Test;
 
 class RemoteConfigurationStackMergeTest {
@@ -113,7 +112,8 @@ class RemoteConfigurationStackMergeTest {
     stack.push(
         configKey("general"),
         0,
-        config("\"cpuTime\":true,\"wallTime\":false,\"heapObjects\":true"));
+        config("\"cpuTime\":true,\"wallTime\":false,\"heapObjects\":true")
+    );
     stack.push(configKey("specific"), 2001, config("\"wallTime\":true,\"allocations\":true"));
 
     RemoteConfiguration merged = stack.merged();

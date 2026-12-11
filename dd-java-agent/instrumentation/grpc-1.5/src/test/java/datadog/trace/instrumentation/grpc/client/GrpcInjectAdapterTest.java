@@ -6,7 +6,6 @@ import static java.util.Arrays.asList;
 import static java.util.Collections.singleton;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import io.grpc.Metadata;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -15,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class GrpcInjectAdapterTest {
-
   @Test
   void carrierOverridesValuesForDuplicateKeys() {
     Metadata carrier = new Metadata();
@@ -30,7 +28,9 @@ class GrpcInjectAdapterTest {
     assertEquals(singletonList("v3"), values(carrier, "ot-baggage-bar"));
   }
 
-  /** A name gRPC rejects is skipped, and the headers injected after it are not lost. */
+  /**
+   * A name gRPC rejects is skipped, and the headers injected after it are not lost.
+   */
   @TableTest({
     "scenario             | invalidKey      ",
     "space in name        | 'ot-baggage-a b'",

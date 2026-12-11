@@ -2,7 +2,6 @@ package datadog.trace.core.propagation;
 
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.DynamicConfig;
 import datadog.trace.api.Pair;
@@ -27,7 +26,9 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Threads;
 import org.openjdk.jmh.annotations.Warmup;
 
-/** Extracts B3 headers whose span id is valid or malformed in a common way. */
+/**
+ * Extracts B3 headers whose span id is valid or malformed in a common way.
+ */
 @State(Scope.Thread)
 @Warmup(iterations = 3, time = 5, timeUnit = SECONDS)
 @Measurement(iterations = 5, time = 5, timeUnit = SECONDS)
@@ -39,11 +40,11 @@ import org.openjdk.jmh.annotations.Warmup;
 public class B3SpanIdExtractBenchmark {
   @Param({"b3multi", "b3single"})
   String style;
-
-  /** valid: 16 hex digits; oversized: a 128-bit id sent as the span id; nonHex: garbage. */
+  /**
+   * valid: 16 hex digits; oversized: a 128-bit id sent as the span id; nonHex: garbage.
+   */
   @Param({"valid", "oversized", "nonHex"})
   String spanId;
-
   List<Pair<String, String>> headers;
   HttpCodec.Extractor extractor;
 
@@ -73,11 +74,11 @@ public class B3SpanIdExtractBenchmark {
     headers.add(Pair.of("accept", "*/*"));
 
     System.setProperty("dd.trace.propagation.style.extract", style);
-    DynamicConfig dynamicConfig =
-        DynamicConfig.create()
-            .setHeaderTags(Collections.emptyMap())
-            .setBaggageMapping(Collections.emptyMap())
-            .apply();
+    DynamicConfig dynamicConfig = DynamicConfig
+      .create()
+      .setHeaderTags(Collections.emptyMap())
+      .setBaggageMapping(Collections.emptyMap())
+      .apply();
     extractor = HttpCodec.createExtractor(Config.get(), dynamicConfig::captureTraceConfig);
 
     boolean extracted = extract() instanceof ExtractedContext;
@@ -91,7 +92,9 @@ public class B3SpanIdExtractBenchmark {
     return extractor.extract(freshCopy(headers), LIST_VISITOR);
   }
 
-  /** Header strings arrive fresh off the wire, without a cached hash code. */
+  /**
+   * Header strings arrive fresh off the wire, without a cached hash code.
+   */
   private static List<Pair<String, String>> freshCopy(List<Pair<String, String>> list) {
     List<Pair<String, String>> copy = new ArrayList<>(list.size());
     for (Pair<String, String> p : list) {
@@ -106,10 +109,10 @@ public class B3SpanIdExtractBenchmark {
 
   private static final AgentPropagation.ContextVisitor<List<Pair<String, String>>> LIST_VISITOR =
       (carrier, classifier) -> {
-        for (Pair<String, String> entry : carrier) {
-          if (!classifier.accept(entry.getLeft(), entry.getRight())) {
-            return;
-          }
-        }
-      };
+    for (Pair<String, String> entry : carrier) {
+      if (!classifier.accept(entry.getLeft(), entry.getRight())) {
+        return;
+      }
+    }
+  };
 }

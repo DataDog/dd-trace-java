@@ -2,12 +2,10 @@ package datadog.trace.civisibility.ci;
 
 import static datadog.trace.civisibility.ci.AppVeyorInfo.APPVEYOR;
 import static datadog.trace.civisibility.ci.AppVeyorInfo.APPVEYOR_WORKSPACE_PATH;
-
 import java.util.HashMap;
 import java.util.Map;
 
 class AppVeyorInfoTest extends CITagsProviderTest {
-
   @Override
   String getProviderName() {
     return AppVeyorInfo.APPVEYOR_PROVIDER_NAME;

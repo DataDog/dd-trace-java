@@ -2,7 +2,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** The harness boot-loads its logger; loads a separate application Logback and SLF4J. */
+/**
+ * The harness boot-loads its logger; loads a separate application Logback and SLF4J.
+ */
 public class LogbackTestClassLoader extends ClassLoader {
   public LogbackTestClassLoader(ClassLoader parent) {
     super(parent);

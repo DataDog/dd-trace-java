@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.fail;
-
 import datadog.context.Context;
 import datadog.context.propagation.Propagators;
 import datadog.trace.api.DDSpanId;
@@ -43,59 +42,51 @@ import org.junit.jupiter.api.Test;
  * COMPOUND_GOLDEN_DUMP} environment variables, which reach a Gradle test JVM).
  */
 class CompoundExtractionGoldenTest extends DDCoreJavaSpecification {
-
   private static final String GOLDEN = "compound-extraction.golden";
-
   private static final String TID_HI = "640cfd8d00000000";
   private static final String TID_LO = "00000000075bcd15";
   private static final String DD_TRACE_ID = Long.toString(Long.parseLong(TID_LO, 16));
   private static final String PARENT = "00f067aa0ba902b7";
   private static final String DD_SAME_PARENT = Long.toString(Long.parseLong(PARENT, 16));
   private static final String RV = "c8b1e2d3f4a596";
-
   private static final String[] DD_PRESENCE = {"none", "match", "matchOtherParent", "mismatch"};
-
   private static final String[] DD_PRIORITY_FULL = {null, "0", "1", "2"};
   private static final String[] DD_PRIORITY = {"1", "0"};
-
   private static final String[] DD_TAGS_FULL = {
-    null,
-    "_dd.p.dm=-1",
-    "_dd.p.dm=-4,_dd.p.usr=123",
-    "_dd.p.tid=" + TID_HI + ",_dd.p.dm=-1",
-    "_dd.p.dm=-1,_dd.p.tid=zzz",
-    "_dd.p.dm=-1,_dd.p.big=" + repeat('x', 600)
+      null,
+      "_dd.p.dm=-1",
+      "_dd.p.dm=-4,_dd.p.usr=123",
+      "_dd.p.tid=" + TID_HI + ",_dd.p.dm=-1",
+      "_dd.p.dm=-1,_dd.p.tid=zzz",
+      "_dd.p.dm=-1,_dd.p.big=" + repeat('x', 600)
   };
-  private static final String[] DD_TAGS = {
-    null, "_dd.p.dm=-1", "_dd.p.tid=" + TID_HI + ",_dd.p.dm=-1", "_dd.p.dm=-1,_dd.p.tid=zzz"
-  };
-
+  private static final String[] DD_TAGS =
+      {null, "_dd.p.dm=-1", "_dd.p.tid=" + TID_HI + ",_dd.p.dm=-1", "_dd.p.dm=-1,_dd.p.tid=zzz"};
   private static final String[] TRACEPARENT = {
-    null,
-    "00-" + TID_HI + TID_LO + "-" + PARENT + "-01",
-    "00-" + TID_HI + TID_LO + "-" + PARENT + "-00",
-    "00-xyz",
-    "00-0000000000000000" + TID_LO + "-" + PARENT + "-01"
+      null,
+      "00-" + TID_HI + TID_LO + "-" + PARENT + "-01",
+      "00-" + TID_HI + TID_LO + "-" + PARENT + "-00",
+      "00-xyz",
+      "00-0000000000000000" + TID_LO + "-" + PARENT + "-01"
   };
-
   private static final String[] TRACESTATE = {
-    null,
-    "dd=s:1;p:" + PARENT + ";t.dm:-1",
-    "dd=s:2;o:synthetics;p:" + PARENT + ";t.usr:123",
-    "dd=s:-1;p:" + PARENT,
-    "dd=s:1;p:" + PARENT + ";t.dm:-1,ot=rv:" + RV + ";th:0",
-    "dd=s:0;p:" + PARENT + ",ot=th:8;rv:" + RV,
-    "ot=th:0;rv:" + RV + ",vendor=x",
-    "foo=bar,dd=p:" + PARENT + ";t.tid:" + TID_HI,
-    "dd=s:1;;;p:",
-    "",
-    // rejected: an invalid member key, or too many members
-    "Foo=bar,dd=s:1;p:" + PARENT,
-    manyMembers(33),
-    // a malformed trace id tag is a propagation error
-    "dd=s:1;p:" + PARENT + ";t.tid:zzz",
-    // malformed Datadog tags are dropped, but the rest is kept
-    "dd=s:1;p:" + PARENT + ";t.dm:bad,ot=th:0;rv:" + RV
+      null,
+      "dd=s:1;p:" + PARENT + ";t.dm:-1",
+      "dd=s:2;o:synthetics;p:" + PARENT + ";t.usr:123",
+      "dd=s:-1;p:" + PARENT,
+      "dd=s:1;p:" + PARENT + ";t.dm:-1,ot=rv:" + RV + ";th:0",
+      "dd=s:0;p:" + PARENT + ",ot=th:8;rv:" + RV,
+      "ot=th:0;rv:" + RV + ",vendor=x",
+      "foo=bar,dd=p:" + PARENT + ";t.tid:" + TID_HI,
+      "dd=s:1;;;p:",
+      "",
+      // rejected: an invalid member key, or too many members
+      "Foo=bar,dd=s:1;p:" + PARENT,
+      manyMembers(33),
+      // a malformed trace id tag is a propagation error
+      "dd=s:1;p:" + PARENT + ";t.tid:zzz",
+      // malformed Datadog tags are dropped, but the rest is kept
+      "dd=s:1;p:" + PARENT + ";t.dm:bad,ot=th:0;rv:" + RV
   };
 
   @Test
@@ -121,26 +112,27 @@ class CompoundExtractionGoldenTest extends DDCoreJavaSpecification {
       String got = actual.get(entry.getKey());
       if (!entry.getValue().equals(got)) {
         mismatches.add(
-            entry.getKey() + "\n  expected: " + entry.getValue() + "\n  actual:   " + got);
+            entry.getKey() + "\n  expected: " + entry.getValue() + "\n  actual:   " + got
+        );
       }
     }
     if (!mismatches.isEmpty()) {
       fail(
-          mismatches.size()
-              + " of "
-              + expected.size()
-              + " cases differ, first:\n"
-              + String.join("\n", mismatches.subList(0, Math.min(10, mismatches.size()))));
+              mismatches.size()
+          + " of "
+          + expected.size()
+          + " cases differ, first:\n"
+          + String.join("\n", mismatches.subList(0, Math.min(10, mismatches.size())))
+      );
     }
   }
 
   private Map<String, String> run(boolean full) {
     Map<String, String> results = new LinkedHashMap<>();
-    CoreTracer tracer =
-        tracerBuilder()
-            .writer(new ListWriter())
-            .idGenerationStrategy(IdGenerationStrategy.fromName("SEQUENTIAL"))
-            .build();
+    CoreTracer tracer = tracerBuilder()
+      .writer(new ListWriter())
+      .idGenerationStrategy(IdGenerationStrategy.fromName("SEQUENTIAL"))
+      .build();
     try {
       for (Map<String, String> headers : corpus(full)) {
         String previous = results.put(id(headers), describe(tracer, headers));
@@ -172,7 +164,8 @@ class CompoundExtractionGoldenTest extends DDCoreJavaSpecification {
                 headers.put("x-datadog-trace-id", "mismatch".equals(presence) ? "42" : DD_TRACE_ID);
                 headers.put(
                     "x-datadog-parent-id",
-                    "matchOtherParent".equals(presence) ? "7" : DD_SAME_PARENT);
+                    "matchOtherParent".equals(presence) ? "7" : DD_SAME_PARENT
+                );
                 putIfNotNull(headers, "x-datadog-sampling-priority", priority);
                 putIfNotNull(headers, "x-datadog-tags", ddTags);
               }
@@ -188,19 +181,18 @@ class CompoundExtractionGoldenTest extends DDCoreJavaSpecification {
   }
 
   private static String describe(CoreTracer tracer, Map<String, String> headers) {
-    Context extracted =
-        Propagators.defaultPropagator()
-            .extract(Context.root(), headers, (carrier, visitor) -> carrier.forEach(visitor));
+    Context extracted = Propagators
+      .defaultPropagator()
+      .extract(Context.root(), headers, (carrier, visitor) -> carrier.forEach(visitor));
     AgentSpan extractedSpan = AgentSpan.fromContext(extracted);
     AgentSpanContext parent = extractedSpan == null ? null : extractedSpan.spanContext();
 
     StringBuilder sb = new StringBuilder();
     describeContext(sb, parent);
 
-    AgentSpan root =
-        parent == null
-            ? tracer.buildSpan("golden", "root").start()
-            : tracer.buildSpan("golden", "root").asChildOf(parent).start();
+    AgentSpan root = parent == null
+        ? tracer.buildSpan("golden", "root").start()
+        : tracer.buildSpan("golden", "root").asChildOf(parent).start();
     Map<String, String> injected = new TreeMap<>();
     Propagators.defaultPropagator().inject(root, injected, Map::put);
     root.finish();
@@ -220,50 +212,53 @@ class CompoundExtractionGoldenTest extends DDCoreJavaSpecification {
       return;
     }
     TagContext tc = (TagContext) context;
-    sb.append(tc.getClass().getSimpleName())
-        .append(" trace=")
-        .append(tc.getTraceId().toHexString())
-        .append(" span=")
-        .append(DDSpanId.toHexString(tc.getSpanId()))
-        .append(" priority=")
-        .append(tc.getSamplingPriority())
-        .append(" origin=")
-        .append(tc.getOrigin())
-        .append(" tags=")
-        .append(tc.getTags() == null ? null : new TreeMap<>(tc.getTags()));
+    sb
+      .append(tc.getClass().getSimpleName())
+      .append(" trace=")
+      .append(tc.getTraceId().toHexString())
+      .append(" span=")
+      .append(DDSpanId.toHexString(tc.getSpanId()))
+      .append(" priority=")
+      .append(tc.getSamplingPriority())
+      .append(" origin=")
+      .append(tc.getOrigin())
+      .append(" tags=")
+      .append(tc.getTags() == null ? null : new TreeMap<>(tc.getTags()));
     if (tc instanceof ExtractedContext) {
       PropagationTags ptags = ((ExtractedContext) tc).getPropagationTags();
-      sb.append(" ptags[priority=")
-          .append(ptags.getSamplingPriority())
-          .append(" origin=")
-          .append(ptags.getOrigin())
-          .append(" lastParent=")
-          .append(ptags.getLastParentId())
-          .append(" tracestate=")
-          .append(ptags.getW3CTracestate())
-          .append(" dd=")
-          .append(ptags.headerValue(PropagationTags.HeaderType.DATADOG))
-          .append(" w3c=")
-          .append(ptags.headerValue(PropagationTags.HeaderType.W3C))
-          .append(" map=")
-          .append(new TreeMap<>(ptags.createTagMap()))
-          .append(']');
+      sb
+        .append(" ptags[priority=")
+        .append(ptags.getSamplingPriority())
+        .append(" origin=")
+        .append(ptags.getOrigin())
+        .append(" lastParent=")
+        .append(ptags.getLastParentId())
+        .append(" tracestate=")
+        .append(ptags.getW3CTracestate())
+        .append(" dd=")
+        .append(ptags.headerValue(PropagationTags.HeaderType.DATADOG))
+        .append(" w3c=")
+        .append(ptags.headerValue(PropagationTags.HeaderType.W3C))
+        .append(" map=")
+        .append(new TreeMap<>(ptags.createTagMap()))
+        .append(']');
     }
     List<AgentSpanLink> links = tc.getTerminatedSpanLinks();
     if (links != null && !links.isEmpty()) {
       sb.append(" links=[");
       for (AgentSpanLink link : links) {
-        sb.append('{')
-            .append(link.traceId().toHexString())
-            .append(' ')
-            .append(DDSpanId.toHexString(link.spanId()))
-            .append(" flags=")
-            .append(link.traceFlags())
-            .append(" state=")
-            .append(link.traceState())
-            .append(" attrs=")
-            .append(new TreeMap<>(link.attributes().asMap()))
-            .append('}');
+        sb
+          .append('{')
+          .append(link.traceId().toHexString())
+          .append(' ')
+          .append(DDSpanId.toHexString(link.spanId()))
+          .append(" flags=")
+          .append(link.traceFlags())
+          .append(" state=")
+          .append(link.traceState())
+          .append(" attrs=")
+          .append(new TreeMap<>(link.attributes().asMap()))
+          .append('}');
       }
       sb.append(']');
     }

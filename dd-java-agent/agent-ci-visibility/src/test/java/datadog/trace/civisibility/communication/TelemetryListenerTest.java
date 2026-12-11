@@ -3,7 +3,6 @@ package datadog.trace.civisibility.communication;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-
 import datadog.trace.api.civisibility.telemetry.CiVisibilityDistributionMetric;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
 import datadog.trace.api.time.ControllableTimeSource;
@@ -16,10 +15,9 @@ class TelemetryListenerTest {
   void accumulatesFailedAndSuccessfulCallsWithoutRetryBackoff() {
     ControllableTimeSource timeSource = new ControllableTimeSource();
     CiVisibilityMetricCollector collector = mock(CiVisibilityMetricCollector.class);
-    TelemetryListener listener =
-        new TelemetryListener.Builder(collector, timeSource)
-            .requestDuration(CiVisibilityDistributionMetric.KNOWN_TESTS_REQUEST_MS)
-            .build();
+    TelemetryListener listener = new TelemetryListener.Builder(collector, timeSource)
+      .requestDuration(CiVisibilityDistributionMetric.KNOWN_TESTS_REQUEST_MS)
+      .build();
     Call call = mock(Call.class);
 
     assertEquals(0, listener.getTotalRequestDurationMillis());

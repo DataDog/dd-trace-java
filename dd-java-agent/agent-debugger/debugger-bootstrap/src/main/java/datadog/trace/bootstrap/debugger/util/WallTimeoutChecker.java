@@ -8,7 +8,6 @@ import java.time.Duration;
  * the timeout.
  */
 public class WallTimeoutChecker implements TimeoutChecker {
-
   private final long start;
   private final Duration timeOut;
   private final PauseDetector pauseDetector;
@@ -58,7 +57,9 @@ public class WallTimeoutChecker implements TimeoutChecker {
     return timeOut;
   }
 
-  /** Returns whether detected pauses are compensated. */
+  /**
+   * Returns whether detected pauses are compensated.
+   */
   public boolean isCompensatingPauses() {
     return pauseDetector != null;
   }

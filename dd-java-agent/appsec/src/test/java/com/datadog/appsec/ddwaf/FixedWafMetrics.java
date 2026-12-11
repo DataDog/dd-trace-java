@@ -2,7 +2,9 @@ package com.datadog.appsec.ddwaf;
 
 import com.datadog.ddwaf.WafMetrics;
 
-/** WAF metrics reporting fixed durations, whatever the WAF actually measured. */
+/**
+ * WAF metrics reporting fixed durations, whatever the WAF actually measured.
+ */
 final class FixedWafMetrics extends WafMetrics {
   private final long totalDdwafRunTimeNs;
   private final long totalRunTimeNs;

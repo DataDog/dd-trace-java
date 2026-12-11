@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.context.Context;
 import datadog.context.ContextKey;
 import datadog.context.ContextScope;
@@ -54,29 +53,27 @@ class PooledRequestParentTest extends AbstractInstrumentationTest {
 
     HttpClientRequest nextRequest = mock(HttpClientRequest.class);
     when(nextRequest.currentContextView())
-        .thenReturn(
-            reactor.util.context.Context.of(
-                CONNECT_CONTEXT, Context.root().with(nextParent).with(requestKey, "next")));
+      .thenReturn(reactor.util.context.Context.of(
+          CONNECT_CONTEXT,
+          Context.root().with(nextParent).with(requestKey, "next")
+      ));
     ContextStore<HttpClientRequest, Context> requestContexts = mock(ContextStore.class);
     TransferConnectSpan transfer = new TransferConnectSpan(requestContexts);
 
     previousChannel
-        .pipeline()
-        .addLast(
-            new ChannelInboundHandlerAdapter() {
-              @Override
-              public void channelRead(ChannelHandlerContext ctx, Object message) {
-                assertSame(previousParent, AgentSpan.current());
-                // Model the pool handing off another connection inline during response delivery.
-                nextChannel
-                    .attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)
-                    .set(previousParent.capture());
-                transfer.accept(nextRequest, Connection.from(nextChannel));
-                nextChannel.writeOutbound(new DefaultFullHttpRequest(HTTP_1_1, GET, "/next"));
-                assertSame(previousParent, AgentSpan.current());
-                ctx.fireChannelRead(message);
-              }
-            });
+      .pipeline()
+      .addLast(new ChannelInboundHandlerAdapter() {
+        @Override
+        public void channelRead(ChannelHandlerContext ctx, Object message) {
+          assertSame(previousParent, AgentSpan.current());
+          // Model the pool handing off another connection inline during response delivery.
+          nextChannel.attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).set(previousParent.capture());
+          transfer.accept(nextRequest, Connection.from(nextChannel));
+          nextChannel.writeOutbound(new DefaultFullHttpRequest(HTTP_1_1, GET, "/next"));
+          assertSame(previousParent, AgentSpan.current());
+          ctx.fireChannelRead(message);
+        }
+      });
 
     try {
       try (ContextScope ignored = previousParent.attach()) {
@@ -100,10 +97,11 @@ class PooledRequestParentTest extends AbstractInstrumentationTest {
         String actualTraceId = nextNettySpan.getTraceId().toHexString();
         String expectedHeader = toUnsignedString(nextParent.getTraceId().toLong());
         String actualHeader = wireRequest.headers().get("x-datadog-trace-id");
-        assertAll(
-            () -> assertEquals(expectedParentId, actualParentId, "Netty parent ID"),
-            () -> assertEquals(expectedTraceId, actualTraceId, "Netty trace ID"),
-            () -> assertEquals(expectedHeader, actualHeader, "trace ID sent to the server"));
+        assertAll(() -> assertEquals(expectedParentId, actualParentId, "Netty parent ID"), () -> assertEquals(
+            expectedTraceId,
+            actualTraceId,
+            "Netty trace ID"
+        ), () -> assertEquals(expectedHeader, actualHeader, "trace ID sent to the server"));
       } finally {
         release(wireRequest);
       }

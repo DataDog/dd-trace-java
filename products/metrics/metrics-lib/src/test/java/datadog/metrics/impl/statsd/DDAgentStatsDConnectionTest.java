@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -26,14 +25,12 @@ import org.slf4j.LoggerFactory;
 
 @ExtendWith(WithConfigExtension.class)
 class DDAgentStatsDConnectionTest {
-
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "unix:///tmp/private-dogstatsd%20socket",
-        "udp://private-dogstatsd.example:9125",
-        "http://private-dogstatsd.example:9125"
-      })
+  @ValueSource(strings = {
+      "unix:///tmp/private-dogstatsd%20socket",
+      "udp://private-dogstatsd.example:9125",
+      "http://private-dogstatsd.example:9125"
+  })
   void urlEndpointAndExceptionDetailsAreHiddenInLogs(String url) {
     injectSysConfig(DOGSTATSD_START_DELAY, "0");
     injectSysConfig(DOGSTATSD_URL, url);
@@ -45,21 +42,20 @@ class DDAgentStatsDConnectionTest {
     logger.addAppender(appender);
     logger.setLevel(Level.DEBUG);
     try {
-      DDAgentStatsDConnection connection =
-          new DDAgentStatsDConnection(
-              Config.get().getJmxFetchStatsdHost(),
-              Config.get().getJmxFetchStatsdPort(),
-              null,
-              false);
+      DDAgentStatsDConnection connection = new DDAgentStatsDConnection(
+          Config.get().getJmxFetchStatsdHost(),
+          Config.get().getJmxFetchStatsdPort(),
+          null,
+          false
+      );
       connection.discoverConnectionSettings();
       connection.handle(new IOException("Cannot write to " + endpoint, new IOException(endpoint)));
-      connection.statsd =
-          new NoOpDirectStatsDClient() {
-            @Override
-            public void close() {
-              throw new IllegalStateException(endpoint);
-            }
-          };
+      connection.statsd = new NoOpDirectStatsDClient() {
+        @Override
+        public void close() {
+          throw new IllegalStateException(endpoint);
+        }
+      };
       connection.acquire();
       connection.release();
 
@@ -67,16 +63,18 @@ class DDAgentStatsDConnectionTest {
         assertEquals(Integer.valueOf(0), connection.port);
       }
       assertEquals(1, connection.getErrorCount());
-      assertTrue(
-          appender.list.stream()
-              .anyMatch(event ->
-                  event.getFormattedMessage().contains("IOException in StatsD client - <hidden>")));
-      assertTrue(
-          appender.list.stream()
-              .anyMatch(event ->
-                  event
-                      .getFormattedMessage()
-                      .contains("Problem closing StatsD client - <hidden>")));
+      assertTrue(appender.list
+        .stream()
+        .anyMatch(event -> event
+          .getFormattedMessage()
+          .contains("IOException in StatsD client - <hidden>"))
+      );
+      assertTrue(appender.list
+        .stream()
+        .anyMatch(event -> event
+          .getFormattedMessage()
+          .contains("Problem closing StatsD client - <hidden>"))
+      );
       for (ILoggingEvent event : appender.list) {
         assertFalse(event.getFormattedMessage().contains("private-dogstatsd"));
         assertNull(event.getThrowableProxy());
@@ -124,8 +122,7 @@ class DDAgentStatsDConnectionTest {
 
   @Test
   void namedPipeConnectionUsesPortZero() {
-    DDAgentStatsDConnection connection =
-        new DDAgentStatsDConnection(null, null, "dogstatsd", false);
+    DDAgentStatsDConnection connection = new DDAgentStatsDConnection(null, null, "dogstatsd", false);
 
     connection.discoverConnectionSettings();
 
@@ -149,7 +146,9 @@ class DDAgentStatsDConnectionTest {
     connection.discoverConnectionSettings();
 
     assertEquals(
-        Integer.valueOf(DDAgentStatsDClientManager.getDefaultStatsDPort()), connection.port);
+        Integer.valueOf(DDAgentStatsDClientManager.getDefaultStatsDPort()),
+        connection.port
+    );
     assertTrue(connection.port > 0);
   }
 
@@ -161,7 +160,6 @@ class DDAgentStatsDConnectionTest {
     assertFalse(streak.recordError(0));
     assertFalse(streak.recordError(15_000));
     assertTrue(streak.recordError(30_000));
-
     // the streak starts over after a recreate
     assertFalse(streak.recordError(45_000));
     assertFalse(streak.recordError(60_000));

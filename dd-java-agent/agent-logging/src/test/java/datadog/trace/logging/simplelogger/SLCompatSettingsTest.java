@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.logging.LogLevel;
 import datadog.trace.logging.PrintStreamWrapper;
 import java.io.File;
@@ -21,7 +20,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.tabletest.junit.TableTest;
 
 class SLCompatSettingsTest {
-
   private static final List<String> NAMES = Arrays.asList("foo", "foo.bar", "foo.bar.baz");
 
   @TableTest({
@@ -43,7 +41,6 @@ class SLCompatSettingsTest {
     if (fStr != null) {
       fallbackProps.setProperty(name, fStr);
     }
-
     // then
     assertEquals(expected, SLCompatSettings.getString(props, fallbackProps, name, dStr));
   }
@@ -70,7 +67,6 @@ class SLCompatSettingsTest {
     if (fStr != null) {
       fallbackProps.setProperty(name, fStr);
     }
-
     // then
     assertEquals(expected, SLCompatSettings.getBoolean(props, fallbackProps, name, dBool));
   }
@@ -79,7 +75,6 @@ class SLCompatSettingsTest {
   void testDefaults() {
     // when
     SLCompatSettings settings = new SLCompatSettings(new Properties());
-
     // then
     assertNull(settings.warnLevelString);
     assertFalse(settings.levelInBrackets);
@@ -102,7 +97,6 @@ class SLCompatSettingsTest {
     StringBuilder formatted = new StringBuilder();
     int timeMillis = 4711 << 20;
     settings.dateTimeFormatter.appendFormattedDate(formatted, timeMillis, 1729);
-
     // then
     assertEquals("WRN", settings.warnLevelString);
     assertTrue(settings.levelInBrackets);
@@ -112,7 +106,8 @@ class SLCompatSettingsTest {
     assertFalse(settings.showThreadName);
     assertEquals(
         new SimpleDateFormat("'['yy-dd-MM HH:mm:ss:SSS Z']'").format(new Date(timeMillis)),
-        formatted.toString());
+        formatted.toString()
+    );
     assertTrue(settings.showDateTime);
     assertEquals(LogLevel.DEBUG, settings.defaultLogLevel);
     assertTrue(settings.jsonEnabled);
@@ -162,11 +157,12 @@ class SLCompatSettingsTest {
       Properties props = new Properties();
       props.setProperty(SLCompatSettings.Keys.LOG_FILE, file.getAbsolutePath());
       SLCompatSettings settings = new SLCompatSettings(props);
-
       // expect
       assertFalse(file.exists());
       assertEquals(
-          System.err, ((PrintStreamWrapper) settings.printStream).getOriginalPrintStream());
+          System.err,
+          ((PrintStreamWrapper) settings.printStream).getOriginalPrintStream()
+      );
     } finally {
       // cleanup
       dir.setWritable(true, true);
@@ -186,7 +182,6 @@ class SLCompatSettingsTest {
     props.setProperty(SLCompatSettings.Keys.SHOW_SHORT_LOG_NAME, Boolean.toString(showShort));
     props.setProperty(SLCompatSettings.Keys.SHOW_LOG_NAME, Boolean.toString(show));
     SLCompatSettings settings = new SLCompatSettings(props);
-
     // then
     List<String> logNames = new ArrayList<>();
     for (String name : NAMES) {
@@ -210,7 +205,6 @@ class SLCompatSettingsTest {
       props.setProperty(SLCompatSettings.Keys.LOG_KEY_PREFIX + entry.getKey(), entry.getValue());
     }
     SLCompatSettings settings = new SLCompatSettings(props);
-
     // then
     List<LogLevel> logLevels = new ArrayList<>();
     for (String name : NAMES) {
@@ -220,21 +214,28 @@ class SLCompatSettingsTest {
   }
 
   @TableTest({
-    "scenario         | legacy | pattern                 | timeMillis | startTimeMillis | expected",
-    "relative         | false  |                         | 4711       | 1729            | 2982    ",
-    "new formatter    | false  | 'yyyy-MM-dd HH:mm:ss Z' | 4711       | 1729            |         ",
-    "legacy formatter | true   | 'yyyy-MM-dd HH:mm:ss z' | 4711       | 1729            |         "
+      "scenario         | legacy | pattern                 | timeMillis | "
+      + "startTimeMillis | expected",
+      "relative         | false  |                         | 4711       | 1729           "
+      + " | 2982    ",
+      "new formatter    | false  | 'yyyy-MM-dd HH:mm:ss Z' | 4711       | 1729           "
+      + " |         ",
+      "legacy formatter | true   | 'yyyy-MM-dd HH:mm:ss z' | 4711       | 1729           "
+      + " |         "
   })
   void testDTFormatter(
-      boolean legacy, String pattern, long timeMillis, long startTimeMillis, String expected) {
+      boolean legacy,
+      String pattern,
+      long timeMillis,
+      long startTimeMillis,
+      String expected
+  ) {
     // when
-    SLCompatSettings.DTFormatter dtFormatter =
-        legacy
-            ? new SLCompatSettings.LegacyDTFormatter(pattern)
-            : SLCompatSettings.DTFormatter.create(pattern);
+    SLCompatSettings.DTFormatter dtFormatter = legacy
+        ? new SLCompatSettings.LegacyDTFormatter(pattern)
+        : SLCompatSettings.DTFormatter.create(pattern);
     StringBuilder formatted = new StringBuilder();
     dtFormatter.appendFormattedDate(formatted, timeMillis, startTimeMillis);
-
     // then
     // a blank expected value means the date formatted with the pattern
     String expectedFormatted =

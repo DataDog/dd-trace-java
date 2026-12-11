@@ -5,7 +5,6 @@ import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.azure.cosmos.implementation.ResourceType;
 import com.azure.cosmos.implementation.RxDocumentServiceRequest;
 import com.azure.cosmos.implementation.RxDocumentServiceResponse;
@@ -24,13 +23,14 @@ import reactor.core.publisher.Mono;
  * {@code super.processMessage}, so it is covered without being matched itself.
  */
 public final class StoreModelInstrumentation
-    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForKnownTypes,
+    Instrumenter.HasMethodAdvice
+{
   @Override
   public String[] knownMatchingTypes() {
     return new String[] {
-      "com.azure.cosmos.implementation.RxGatewayStoreModel",
-      "com.azure.cosmos.implementation.directconnectivity.ServerStoreModel"
+        "com.azure.cosmos.implementation.RxGatewayStoreModel",
+        "com.azure.cosmos.implementation.directconnectivity.ServerStoreModel"
     };
   }
 
@@ -38,12 +38,12 @@ public final class StoreModelInstrumentation
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()
-            .and(named("processMessage"))
-            .and(takesArguments(1))
-            .and(
-                takesArgument(0, named("com.azure.cosmos.implementation.RxDocumentServiceRequest")))
-            .and(returns(named("reactor.core.publisher.Mono"))),
-        getClass().getName() + "$ProcessMessageAdvice");
+          .and(named("processMessage"))
+          .and(takesArguments(1))
+          .and(takesArgument(0, named("com.azure.cosmos.implementation.RxDocumentServiceRequest")))
+          .and(returns(named("reactor.core.publisher.Mono"))),
+        getClass().getName() + "$ProcessMessageAdvice"
+    );
   }
 
   public static final class ProcessMessageAdvice {
@@ -51,16 +51,16 @@ public final class StoreModelInstrumentation
     public static void afterProcessMessage(
         @Advice.This RxStoreModel storeModel,
         @Advice.Argument(0) RxDocumentServiceRequest request,
-        @Advice.Return(readOnly = false) Mono<RxDocumentServiceResponse> response) {
+        @Advice.Return(readOnly = false) Mono<RxDocumentServiceResponse> response
+    ) {
       if (response != null
           && request != null
           && request.getResourceType() != ResourceType.DatabaseAccount) {
-        response =
-            new TracingCosmosMono(
-                response,
-                request,
-                InstrumentationContext.get(RxStoreModel.class, CosmosClientInfo.class)
-                    .get(storeModel));
+        response = new TracingCosmosMono(
+            response,
+            request,
+            InstrumentationContext.get(RxStoreModel.class, CosmosClientInfo.class).get(storeModel)
+        );
       }
     }
   }

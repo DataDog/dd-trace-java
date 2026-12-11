@@ -8,7 +8,8 @@ public class HttpServerTestHandlerAdvice {
   @Advice.OnMethodExit
   static void onExit(
       @Advice.Argument(value = 0) String requestPath,
-      @Advice.Return(readOnly = false) Object[] ret) {
+      @Advice.Return(readOnly = false) Object[] ret
+  ) {
     ret = HttpServerTestBridge.testHandle(requestPath);
   }
 }

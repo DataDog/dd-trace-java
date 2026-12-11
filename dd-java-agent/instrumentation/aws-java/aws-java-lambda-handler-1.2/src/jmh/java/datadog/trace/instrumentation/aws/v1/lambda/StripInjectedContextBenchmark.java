@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.aws.v1.lambda;
 
 import static java.util.concurrent.TimeUnit.MICROSECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
-
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -26,14 +25,11 @@ import org.openjdk.jmh.infra.Blackhole;
 @OutputTimeUnit(MICROSECONDS)
 @Fork(value = 1)
 public class StripInjectedContextBenchmark {
-
   @Param({"true", "false"})
   boolean containsDatadogCarrier;
-
   // Event shapes: "eventbridge", "sqs", "sns"
   @Param({"eventbridge", "sqs", "sns"})
   String payloadShape;
-
   byte[] payload;
 
   @Setup(Level.Trial)
@@ -44,20 +40,18 @@ public class StripInjectedContextBenchmark {
       case "sqs":
         {
           // SQS-style: _datadog appears as a direct top-level key.
-          String body =
-              containsDatadogCarrier
-                  ? "{\"orderId\":42,\"customer\":\"acme\",\"_datadog\":" + carrier + "}"
-                  : "{\"orderId\":42,\"customer\":\"acme\"}";
+          String body = containsDatadogCarrier
+              ? "{\"orderId\":42,\"customer\":\"acme\",\"_datadog\":" + carrier + "}"
+              : "{\"orderId\":42,\"customer\":\"acme\"}";
           payload = body.getBytes(StandardCharsets.UTF_8);
           break;
         }
       case "sns":
         {
           // SNS-style: _datadog is embedded inside a string-encoded "Message" field.
-          String inner =
-              containsDatadogCarrier
-                  ? "{\\\"orderId\\\":42,\\\"_datadog\\\":" + carrier.replace("\"", "\\\"") + "}"
-                  : "{\\\"orderId\\\":42}";
+          String inner = containsDatadogCarrier
+              ? "{\\\"orderId\\\":42,\\\"_datadog\\\":" + carrier.replace("\"", "\\\"") + "}"
+              : "{\\\"orderId\\\":42}";
           String envelope = "{\"Type\":\"Notification\",\"Message\":\"" + inner + "\"}";
           payload = envelope.getBytes(StandardCharsets.UTF_8);
           break;
@@ -65,10 +59,9 @@ public class StripInjectedContextBenchmark {
       default:
         {
           // EventBridge-style: _datadog is inside the "detail" object.
-          String detail =
-              containsDatadogCarrier
-                  ? "{\"orderId\":42,\"customer\":\"acme\",\"_datadog\":" + carrier + "}"
-                  : "{\"orderId\":42,\"customer\":\"acme\"}";
+          String detail = containsDatadogCarrier
+              ? "{\"orderId\":42,\"customer\":\"acme\",\"_datadog\":" + carrier + "}"
+              : "{\"orderId\":42,\"customer\":\"acme\"}";
           String envelope = "{\"detail-type\":\"order.created\",\"detail\":" + detail + "}";
           payload = envelope.getBytes(StandardCharsets.UTF_8);
           break;

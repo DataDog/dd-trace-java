@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.datastreams.DataStreamsTags;
@@ -21,7 +20,6 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 class MsgPackDatastreamsPayloadWriterTest {
-
   private static final WellKnownTags TAGS =
       new WellKnownTags("runtimeid", "hostname", "env", "service", "version", "language");
   private static final Supplier<TraceConfig> TRACE_CONFIG = AgentTracer::traceConfig;
@@ -32,24 +30,24 @@ class MsgPackDatastreamsPayloadWriterTest {
 
     CapturingSink tooSmall = new CapturingSink();
     new MsgPackDatastreamsPayloadWriter(tooSmall, TAGS, "1.0", null, TRACE_CONFIG, size - 1)
-        .writePayload(Collections.<StatsBucket>emptyList(), null);
+      .writePayload(Collections.<StatsBucket>emptyList(), null);
     assertTrue(tooSmall.payloads.isEmpty());
 
     CapturingSink exact = new CapturingSink();
     new MsgPackDatastreamsPayloadWriter(exact, TAGS, "1.0", null, TRACE_CONFIG, size)
-        .writePayload(Collections.<StatsBucket>emptyList(), null);
+      .writePayload(Collections.<StatsBucket>emptyList(), null);
     assertEquals(Collections.singletonList(size), exact.payloads);
   }
 
   @Test
   void aPayloadAfterADroppedOneIsIntact() {
     byte[] expected = emptyPayloadBytes();
-
     // one writer, reused as in production, whose cap fits only the empty payload
     CapturingSink sink = new CapturingSink();
     MsgPackDatastreamsPayloadWriter writer =
         new MsgPackDatastreamsPayloadWriter(sink, TAGS, "1.0", null, TRACE_CONFIG, expected.length);
-    writer.writePayload(Collections.singletonList(bucketWithGroups(50)), null); // overflows
+    // overflows
+    writer.writePayload(Collections.singletonList(bucketWithGroups(50)), null);
     assertTrue(sink.payloads.isEmpty());
 
     writer.writePayload(Collections.<StatsBucket>emptyList(), null);
@@ -61,7 +59,6 @@ class MsgPackDatastreamsPayloadWriterTest {
   void aPayloadOverflowingPartwayThroughItsBucketsIsDropped() {
     byte[] expected = emptyPayloadBytes();
     int oneGroup = payloadBytes(Collections.singletonList(bucketWithGroups(1))).length;
-
     // fits the header and the first group, overflows inside writeBucket on a later one
     CapturingSink sink = new CapturingSink();
     MsgPackDatastreamsPayloadWriter writer =
@@ -80,16 +77,16 @@ class MsgPackDatastreamsPayloadWriterTest {
     CapturingSink sink = new CapturingSink();
     MsgPackDatastreamsPayloadWriter writer =
         new MsgPackDatastreamsPayloadWriter(sink, TAGS, "1.0", null, TRACE_CONFIG);
-    StatsBucket failing =
-        new StatsBucket(0, 10) {
-          @Override
-          public Collection<StatsGroup> getGroups() {
-            throw new IllegalStateException("bucket failed mid-payload");
-          }
-        };
-    assertThrows(
-        IllegalStateException.class,
-        () -> writer.writePayload(Collections.singletonList(failing), null));
+    StatsBucket failing = new StatsBucket(0, 10) {
+      @Override
+      public Collection<StatsGroup> getGroups() {
+        throw new IllegalStateException("bucket failed mid-payload");
+      }
+    };
+    assertThrows(IllegalStateException.class, () -> writer.writePayload(
+        Collections.singletonList(failing),
+        null
+    ));
 
     writer.writePayload(Collections.<StatsBucket>emptyList(), null);
     assertEquals(1, sink.bytes.size());
@@ -100,16 +97,22 @@ class MsgPackDatastreamsPayloadWriterTest {
     return payloadBytes(Collections.<StatsBucket>emptyList());
   }
 
-  /** The bytes a fresh writer, with the default cap, sends for {@code data}. */
+  /**
+   * The bytes a fresh writer, with the default cap, sends for {@code data}.
+   */
   private static byte[] payloadBytes(List<StatsBucket> data) {
     CapturingSink sink = new CapturingSink();
-    new MsgPackDatastreamsPayloadWriter(sink, TAGS, "1.0", null, TRACE_CONFIG)
-        .writePayload(data, null);
+    new MsgPackDatastreamsPayloadWriter(sink, TAGS, "1.0", null, TRACE_CONFIG).writePayload(
+        data,
+        null
+    );
     assertEquals(1, sink.bytes.size());
     return sink.bytes.get(0);
   }
 
-  /** A bucket with {@code groups} distinct, first-node groups. */
+  /**
+   * A bucket with {@code groups} distinct, first-node groups.
+   */
   private static StatsBucket bucketWithGroups(int groups) {
     StatsBucket bucket = new StatsBucket(0, 10);
     for (int i = 1; i <= groups; ++i) {
@@ -121,12 +124,14 @@ class MsgPackDatastreamsPayloadWriterTest {
   private static int payloadSize() {
     CapturingSink sink = new CapturingSink();
     new MsgPackDatastreamsPayloadWriter(sink, TAGS, "1.0", null, TRACE_CONFIG)
-        .writePayload(Collections.<StatsBucket>emptyList(), null);
+      .writePayload(Collections.<StatsBucket>emptyList(), null);
     assertEquals(1, sink.payloads.size());
     return sink.payloads.get(0);
   }
 
-  /** Records the size and bytes of each payload it receives. */
+  /**
+   * Records the size and bytes of each payload it receives.
+   */
   private static final class CapturingSink implements Sink {
     final List<Integer> payloads = new ArrayList<>();
     final List<byte[]> bytes = new ArrayList<>();

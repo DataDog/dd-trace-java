@@ -48,7 +48,6 @@ import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
 import static datadog.trace.api.config.TracerConfig.TRACE_SAMPLE_RATE;
 import static datadog.trace.util.ConfigStrings.toEnvVar;
 import static datadog.trace.util.ConfigStrings.toEnvVarLowerCase;
-
 import datadog.environment.SystemProperties;
 import datadog.trace.api.ConfigOrigin;
 import datadog.trace.api.TracePropagationStyle;
@@ -68,18 +67,15 @@ import java.util.Properties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Maps OpenTelemetry system properties and environment variables to their Datadog equivalents. */
+/**
+ * Maps OpenTelemetry system properties and environment variables to their Datadog equivalents.
+ */
 final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   private static final Logger log = LoggerFactory.getLogger(OtelEnvironmentConfigSource.class);
-
   private final boolean enabled;
-
   private final boolean sdkDisabled;
-
   private final Map<String, String> otelEnvironment = new HashMap<>();
-
   private final Properties otelConfigFile = loadOtelConfigFile();
-
   private final Properties datadogConfigFile;
 
   @Override
@@ -104,8 +100,8 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     this.datadogConfigFile = datadogConfigFile;
     // OTEL_SDK_DISABLED applies even when no OpenTelemetry signal is enabled
     this.sdkDisabled = "true".equalsIgnoreCase(getOtelProperty("otel.sdk.disabled"));
-    this.enabled =
-        !sdkDisabled && (traceOtelEnabled() || metricsOtelEnabled() || logsOtelEnabled());
+    this.enabled = !sdkDisabled
+        && (traceOtelEnabled() || metricsOtelEnabled() || logsOtelEnabled());
 
     if (sdkDisabled) {
       // DD_TRACE_ENABLED can turn tracing back on, unlike the other switches, which
@@ -160,7 +156,8 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     if (logsOtelEnabled()) {
       setupLogsOtelEnvironment();
     } else {
-      selectExporter("logs"); // only to warn about unsupported values
+      // only to warn about unsupported values
+      selectExporter("logs");
     }
   }
 
@@ -169,7 +166,8 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     String tracesSampler = getOtelProperty("otel.traces.sampler", "dd." + TRACE_SAMPLE_RATE);
     String requestHeaders = getOtelHeaders("request-headers", "dd." + REQUEST_HEADER_TAGS);
     String responseHeaders = getOtelHeaders("response-headers", "dd." + RESPONSE_HEADER_TAGS);
-    String extensions = getOtelProperty("otel.javaagent.extensions", "dd." + TRACE_EXTENSIONS_PATH);
+    String extensions = getOtelProperty("otel.javaagent.extensions", "dd."
+        + TRACE_EXTENSIONS_PATH);
     capture(TRACE_PROPAGATION_STYLE, mapPropagationStyle(propagators));
     capture(TRACE_SAMPLE_RATE, mapSampleRate(tracesSampler));
     capture(REQUEST_HEADER_TAGS, mapHeaderTags("http.request.header.", requestHeaders));
@@ -178,7 +176,10 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     capture(
         OTEL_TRACES_SPAN_METRICS_ENABLED,
         getOtelProperty(
-            "otel.traces.span.metrics.enabled", "dd." + OTEL_TRACES_SPAN_METRICS_ENABLED));
+            "otel.traces.span.metrics.enabled",
+            "dd." + OTEL_TRACES_SPAN_METRICS_ENABLED
+        )
+    );
 
     switch (selectExporter("traces")) {
       // spotless:off - Keep the case label on one line with Prince 2.4.1.
@@ -187,19 +188,24 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
         capture(TRACE_OTEL_EXPORTER, "otlp");
         capture(
             OTLP_TRACES_HEADERS,
-            getOtelOtlpProperty("traces", "headers", "dd." + OTLP_TRACES_HEADERS));
+            getOtelOtlpProperty("traces", "headers", "dd." + OTLP_TRACES_HEADERS)
+        );
         capture(
             OTLP_TRACES_PROTOCOL,
-            getOtelOtlpProperty("traces", "protocol", "dd." + OTLP_TRACES_PROTOCOL));
+            getOtelOtlpProperty("traces", "protocol", "dd." + OTLP_TRACES_PROTOCOL)
+        );
         capture(
             OTLP_TRACES_COMPRESSION,
-            getOtelOtlpProperty("traces", "compression", "dd." + OTLP_TRACES_COMPRESSION));
+            getOtelOtlpProperty("traces", "compression", "dd." + OTLP_TRACES_COMPRESSION)
+        );
         capture(
             OTLP_TRACES_TIMEOUT,
-            getOtelOtlpProperty("traces", "timeout", "dd." + OTLP_TRACES_TIMEOUT));
+            getOtelOtlpProperty("traces", "timeout", "dd." + OTLP_TRACES_TIMEOUT)
+        );
         capture(
             OTLP_TRACES_ENDPOINT,
-            getOtelOtlpProperty("traces", "endpoint", "dd." + OTLP_TRACES_ENDPOINT));
+            getOtelOtlpProperty("traces", "endpoint", "dd." + OTLP_TRACES_ENDPOINT)
+        );
         break;
       case NONE:
         capture(TRACE_ENABLED, "false");
@@ -212,44 +218,59 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   private void setupMetricsOtelEnvironment() {
     capture(
         METRICS_OTEL_INTERVAL,
-        getOtelProperty("otel.metric.export.interval", "dd." + METRICS_OTEL_INTERVAL));
+        getOtelProperty("otel.metric.export.interval", "dd." + METRICS_OTEL_INTERVAL)
+    );
     capture(
         METRICS_OTEL_TIMEOUT,
-        getOtelProperty("otel.metric.export.timeout", "dd." + METRICS_OTEL_TIMEOUT));
+        getOtelProperty("otel.metric.export.timeout", "dd." + METRICS_OTEL_TIMEOUT)
+    );
     capture(
         METRICS_OTEL_CARDINALITY_LIMIT,
         getOtelProperty(
-            "otel.java.metrics.cardinality.limit", "dd." + METRICS_OTEL_CARDINALITY_LIMIT));
+            "otel.java.metrics.cardinality.limit",
+            "dd." + METRICS_OTEL_CARDINALITY_LIMIT
+        )
+    );
     capture(
         METRICS_OTEL_EXPERIMENTAL_ENABLED,
         getOtelProperty(
             "otel.instrumentation.runtime-telemetry.emit-experimental-metrics",
-            "dd." + METRICS_OTEL_EXPERIMENTAL_ENABLED));
+            "dd." + METRICS_OTEL_EXPERIMENTAL_ENABLED
+        )
+    );
 
     switch (selectExporter("metrics")) {
-      case UNSET: // metrics defaults to OTLP
+      // metrics defaults to OTLP
+      case UNSET:
       case OTLP:
         capture(METRICS_OTEL_EXPORTER, "otlp");
         capture(
             OTLP_METRICS_HEADERS,
-            getOtelOtlpProperty("metrics", "headers", "dd." + OTLP_METRICS_HEADERS));
+            getOtelOtlpProperty("metrics", "headers", "dd." + OTLP_METRICS_HEADERS)
+        );
         capture(
             OTLP_METRICS_PROTOCOL,
-            getOtelOtlpProperty("metrics", "protocol", "dd." + OTLP_METRICS_PROTOCOL));
+            getOtelOtlpProperty("metrics", "protocol", "dd." + OTLP_METRICS_PROTOCOL)
+        );
         capture(
             OTLP_METRICS_COMPRESSION,
-            getOtelOtlpProperty("metrics", "compression", "dd." + OTLP_METRICS_COMPRESSION));
+            getOtelOtlpProperty("metrics", "compression", "dd." + OTLP_METRICS_COMPRESSION)
+        );
         capture(
             OTLP_METRICS_TIMEOUT,
-            getOtelOtlpProperty("metrics", "timeout", "dd." + OTLP_METRICS_TIMEOUT));
+            getOtelOtlpProperty("metrics", "timeout", "dd." + OTLP_METRICS_TIMEOUT)
+        );
         capture(
             OTLP_METRICS_ENDPOINT,
-            getOtelOtlpProperty("metrics", "endpoint", "dd." + OTLP_METRICS_ENDPOINT));
+            getOtelOtlpProperty("metrics", "endpoint", "dd." + OTLP_METRICS_ENDPOINT)
+        );
         capture(
             OTLP_METRICS_TEMPORALITY_PREFERENCE,
             getOtelProperty(
                 "otel.exporter.otlp.metrics.temporality.preference",
-                "dd." + OTLP_METRICS_TEMPORALITY_PREFERENCE));
+                "dd." + OTLP_METRICS_TEMPORALITY_PREFERENCE
+            )
+        );
         break;
       case NONE:
         capture(RUNTIME_METRICS_ENABLED, "false");
@@ -262,32 +283,45 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   private void setupLogsOtelEnvironment() {
     capture(
         LOGS_OTEL_INTERVAL,
-        getOtelProperty("otel.blrp.schedule.delay", "dd." + LOGS_OTEL_INTERVAL));
+        getOtelProperty("otel.blrp.schedule.delay", "dd." + LOGS_OTEL_INTERVAL)
+    );
     capture(
-        LOGS_OTEL_TIMEOUT, getOtelProperty("otel.blrp.export.timeout", "dd." + LOGS_OTEL_TIMEOUT));
+        LOGS_OTEL_TIMEOUT,
+        getOtelProperty("otel.blrp.export.timeout", "dd." + LOGS_OTEL_TIMEOUT)
+    );
     capture(
         LOGS_OTEL_QUEUE_SIZE,
-        getOtelProperty("otel.blrp.max.queue.size", "dd." + LOGS_OTEL_QUEUE_SIZE));
+        getOtelProperty("otel.blrp.max.queue.size", "dd." + LOGS_OTEL_QUEUE_SIZE)
+    );
     capture(
         LOGS_OTEL_BATCH_SIZE,
-        getOtelProperty("otel.blrp.max.export.batch.size", "dd." + LOGS_OTEL_BATCH_SIZE));
+        getOtelProperty("otel.blrp.max.export.batch.size", "dd." + LOGS_OTEL_BATCH_SIZE)
+    );
     switch (selectExporter("logs")) {
-      case UNSET: // logs defaults to OTLP
+      // logs defaults to OTLP
+      case UNSET:
       case OTLP:
         capture(LOGS_OTEL_EXPORTER, "otlp");
         capture(
-            OTLP_LOGS_HEADERS, getOtelOtlpProperty("logs", "headers", "dd." + OTLP_LOGS_HEADERS));
+            OTLP_LOGS_HEADERS,
+            getOtelOtlpProperty("logs", "headers", "dd." + OTLP_LOGS_HEADERS)
+        );
         capture(
             OTLP_LOGS_PROTOCOL,
-            getOtelOtlpProperty("logs", "protocol", "dd." + OTLP_LOGS_PROTOCOL));
+            getOtelOtlpProperty("logs", "protocol", "dd." + OTLP_LOGS_PROTOCOL)
+        );
         capture(
             OTLP_LOGS_COMPRESSION,
-            getOtelOtlpProperty("logs", "compression", "dd." + OTLP_LOGS_COMPRESSION));
+            getOtelOtlpProperty("logs", "compression", "dd." + OTLP_LOGS_COMPRESSION)
+        );
         capture(
-            OTLP_LOGS_TIMEOUT, getOtelOtlpProperty("logs", "timeout", "dd." + OTLP_LOGS_TIMEOUT));
+            OTLP_LOGS_TIMEOUT,
+            getOtelOtlpProperty("logs", "timeout", "dd." + OTLP_LOGS_TIMEOUT)
+        );
         capture(
             OTLP_LOGS_ENDPOINT,
-            getOtelOtlpProperty("logs", "endpoint", "dd." + OTLP_LOGS_ENDPOINT));
+            getOtelOtlpProperty("logs", "endpoint", "dd." + OTLP_LOGS_ENDPOINT)
+        );
         break;
       default:
         break;
@@ -336,8 +370,9 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     if (null != ddValue) {
       String otelEnvVar = toEnvVar(otelSysProp);
       log.warn("Both {} and {} are set, ignoring {}", toEnvVar(ddSysProp), otelEnvVar, otelEnvVar);
-      OtelEnvMetricCollectorProvider.get()
-          .setHidingOtelEnvVarMetric(toEnvVarLowerCase(otelSysProp), toEnvVarLowerCase(ddSysProp));
+      OtelEnvMetricCollectorProvider
+        .get()
+        .setHidingOtelEnvVarMetric(toEnvVarLowerCase(otelSysProp), toEnvVarLowerCase(ddSysProp));
       return null;
     }
     return otelValue;
@@ -397,8 +432,9 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     if (null != ddValue) {
       String otelEnvVar = toEnvVar(otelKey);
       log.warn("Both {} and {} are set, ignoring {}", toEnvVar(ddSysProp), otelEnvVar, otelEnvVar);
-      OtelEnvMetricCollectorProvider.get()
-          .setHidingOtelEnvVarMetric(toEnvVarLowerCase(otelKey), toEnvVarLowerCase(ddSysProp));
+      OtelEnvMetricCollectorProvider
+        .get()
+        .setHidingOtelEnvVarMetric(toEnvVarLowerCase(otelKey), toEnvVarLowerCase(ddSysProp));
       return null;
     }
     return otelValue;
@@ -433,14 +469,18 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     return value;
   }
 
-  /** Captures a mapped OpenTelemetry property. */
+  /**
+   * Captures a mapped OpenTelemetry property.
+   */
   private void capture(String key, String value) {
     if (null != value) {
       otelEnvironment.put(key, value);
     }
   }
 
-  /** Loads the optional OpenTelemetry configuration file. */
+  /**
+   * Loads the optional OpenTelemetry configuration file.
+   */
   private static Properties loadOtelConfigFile() {
     String path = getProperty("otel.javaagent.configuration-file");
     if (null != path && !path.isEmpty()) {
@@ -463,7 +503,9 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     return null;
   }
 
-  /** Parses a comma-separated list of items. */
+  /**
+   * Parses a comma-separated list of items.
+   */
   private static List<String> parseOtelList(String value) {
     List<String> list = new ArrayList<>();
     int start = 0;
@@ -480,7 +522,9 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     return list;
   }
 
-  /** Parses a comma-separated list of key=value entries. */
+  /**
+   * Parses a comma-separated list of key=value entries.
+   */
   private static Map<String, String> parseOtelMap(String value) {
     Map<String, String> map = new LinkedHashMap<>();
     int start = 0;
@@ -501,19 +545,22 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     return map;
   }
 
-  /** Renders the map as a comma-separated list of key:value entries. */
+  /**
+   * Renders the map as a comma-separated list of key:value entries.
+   */
   private static String renderDatadogMap(Map<String, String> map) {
     StringBuilder buf = new StringBuilder();
 
     for (Map.Entry<String, String> entry : map.entrySet()) {
       buf.append(entry.getKey()).append(':').append(entry.getValue()).append(',');
     }
-
     // remove trailing comma, mapping empty conversion to null
     return buf.length() > 1 ? buf.substring(0, buf.length() - 1) : null;
   }
 
-  /** Maps OpenTelemetry propagators to a list of accepted propagation styles. */
+  /**
+   * Maps OpenTelemetry propagators to a list of accepted propagation styles.
+   */
   private static String mapPropagationStyle(String propagators) {
     if (null == propagators) {
       return null;
@@ -522,23 +569,26 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     StringBuilder buf = new StringBuilder();
     for (String style : parseOtelList(propagators)) {
       if ("b3".equalsIgnoreCase(style)) {
-        buf.append("b3single,"); // force use of OpenTelemetry alias
+        // force use of OpenTelemetry alias
+        buf.append("b3single,");
       } else {
         try {
           buf.append(TracePropagationStyle.valueOfDisplayName(style)).append(',');
         } catch (IllegalArgumentException e) {
           log.warn("OTEL_PROPAGATORS={} is not supported", style);
-          OtelEnvMetricCollectorProvider.get()
-              .setInvalidOtelEnvVarMetric("otel_propagators", "dd_trace_propagation_style");
+          OtelEnvMetricCollectorProvider
+            .get()
+            .setInvalidOtelEnvVarMetric("otel_propagators", "dd_trace_propagation_style");
         }
       }
     }
-
     // remove trailing comma, mapping empty conversion to null
     return buf.length() > 1 ? buf.substring(0, buf.length() - 1) : null;
   }
 
-  /** Maps known OpenTelemetry samplers to a trace sample rate. */
+  /**
+   * Maps known OpenTelemetry samplers to a trace sample rate.
+   */
   private String mapSampleRate(String tracesSampler) {
     if (null == tracesSampler) {
       return null;
@@ -550,7 +600,8 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
       log.warn(
           "OTEL_TRACES_SAMPLER changed from {} to parentbased_{}; only parent based sampling is supported.",
           tracesSampler,
-          tracesSampler);
+          tracesSampler
+      );
       tracesSampler = "parentbased_" + tracesSampler;
     }
 
@@ -563,8 +614,9 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     }
 
     log.warn("OTEL_TRACES_SAMPLER={} is not supported", tracesSampler);
-    OtelEnvMetricCollectorProvider.get()
-        .setInvalidOtelEnvVarMetric("otel_traces_sampler", "dd_trace_sample_rate");
+    OtelEnvMetricCollectorProvider
+      .get()
+      .setInvalidOtelEnvVarMetric("otel_traces_sampler", "dd_trace_sample_rate");
     return null;
   }
 
@@ -583,7 +635,8 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
 
     String envVar = toEnvVar(sysProp);
     Exporter selected = Exporter.UNSET;
-    List<String> selectedNames = new ArrayList<>(); // entries mapping to the current selection
+    // entries mapping to the current selection
+    List<String> selectedNames = new ArrayList<>();
     boolean anyIgnored = false;
     for (String entry : parseOtelList(value)) {
       String name = entry.trim();
@@ -611,15 +664,20 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
       }
     }
     if (anyIgnored) {
-      OtelEnvMetricCollectorProvider.get()
-          .setUnsupportedOtelEnvVarMetric(toEnvVarLowerCase(sysProp));
+      OtelEnvMetricCollectorProvider.get().setUnsupportedOtelEnvVarMetric(
+          toEnvVarLowerCase(sysProp)
+      );
     }
     return selected;
   }
 
   private static void warnIgnored(String envVar, String name, Exporter selected) {
     log.warn(
-        "{}: ignoring {} combined with {}", envVar, name, selected.name().toLowerCase(Locale.ROOT));
+        "{}: ignoring {} combined with {}",
+        envVar,
+        name,
+        selected.name().toLowerCase(Locale.ROOT)
+    );
   }
 
   private static Exporter parseExporter(String name) {
@@ -648,7 +706,9 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     OTLP
   }
 
-  /** Merges the OpenTelemetry client and server headers to capture into a single list. */
+  /**
+   * Merges the OpenTelemetry client and server headers to capture into a single list.
+   */
   private String getOtelHeaders(String otelSuffix, String ddSysProp) {
     String clientTags =
         getOtelProperty("otel.instrumentation.http.client.capture-" + otelSuffix, ddSysProp);
@@ -675,7 +735,6 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     for (String header : parseOtelList(headers)) {
       buf.append(header).append(':').append(tagPrefix).append(header).append(',');
     }
-
     // remove trailing comma, mapping empty conversion to null
     return buf.length() > 1 ? buf.substring(0, buf.length() - 1) : null;
   }

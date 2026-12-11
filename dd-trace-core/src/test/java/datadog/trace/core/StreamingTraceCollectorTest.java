@@ -10,7 +10,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.datastreams.NoopPathwayContext;
@@ -31,7 +30,8 @@ class StreamingTraceCollectorTest {
   static void checkJvm() {
     Assumptions.assumeFalse(
         JavaVirtualMachine.isOracleJDK8(),
-        "Oracle JDK 1.8 did not merge the fix in JDK-8058322, which breaks mocking here.");
+        "Oracle JDK 1.8 did not merge the fix in JDK-8058322, which breaks mocking here."
+    );
   }
 
   @BeforeEach
@@ -41,9 +41,8 @@ class StreamingTraceCollectorTest {
     when(tracer.captureTraceConfig()).thenReturn(traceConfig);
     when(traceConfig.getServiceMapping()).thenReturn(emptyMap());
     healthMetrics = mock(HealthMetrics.class);
-    collector =
-        new StreamingTraceCollector.Factory(tracer, mock(TimeSource.class), healthMetrics)
-            .create(DDTraceId.from(1));
+    collector = new StreamingTraceCollector.Factory(tracer, mock(TimeSource.class), healthMetrics)
+      .create(DDTraceId.from(1));
   }
 
   @Test
@@ -112,7 +111,9 @@ class StreamingTraceCollectorTest {
             null,
             NoopPathwayContext.INSTANCE,
             false,
-            PropagationTags.factory().empty()),
-        null);
+            PropagationTags.factory().empty()
+        ),
+        null
+    );
   }
 }

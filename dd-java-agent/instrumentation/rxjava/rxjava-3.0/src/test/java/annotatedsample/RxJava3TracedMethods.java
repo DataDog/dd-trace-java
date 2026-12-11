@@ -1,7 +1,6 @@
 package annotatedsample;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
-
 import io.opentelemetry.instrumentation.annotations.WithSpan;
 import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.core.Flowable;
@@ -17,8 +16,7 @@ public class RxJava3TracedMethods {
   }
 
   @WithSpan
-  public static Completable traceAsyncFailingCompletable(
-      CountDownLatch latch, Exception exception) {
+  public static Completable traceAsyncFailingCompletable(CountDownLatch latch, Exception exception) {
     return Completable.fromCallable(() -> {
       await(latch);
       throw exception;
@@ -67,7 +65,9 @@ public class RxJava3TracedMethods {
 
   @WithSpan
   public static Observable<String> traceAsyncFailingObservable(
-      CountDownLatch latch, Exception exception) {
+      CountDownLatch latch,
+      Exception exception
+  ) {
     return Observable.fromCallable(() -> {
       await(latch);
       throw exception;
@@ -84,7 +84,9 @@ public class RxJava3TracedMethods {
 
   @WithSpan
   public static Flowable<String> traceAsyncFailingFlowable(
-      CountDownLatch latch, Exception exception) {
+      CountDownLatch latch,
+      Exception exception
+  ) {
     return Flowable.fromCallable(() -> {
       await(latch);
       throw exception;

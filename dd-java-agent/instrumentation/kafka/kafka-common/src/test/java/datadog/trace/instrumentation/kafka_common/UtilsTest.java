@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import org.apache.kafka.common.header.internals.RecordHeaders;
@@ -20,13 +19,15 @@ class UtilsTest {
   void readsTransactionHeaderWithConfiguredJvmCharset() {
     Charset charset = Charset.defaultCharset();
     // Keep the fixture independent of the compiler JVM's charset.
-    String transactionId = "caf\u00e9";
+    String transactionId = "café";
     assumeTrue(charset.newEncoder().canEncode(transactionId));
     RecordHeaders headers = new RecordHeaders();
     headers.add("transaction-id", transactionId.getBytes(charset));
 
     assertEquals(
-        transactionId, Utils.DSM_TRANSACTION_SOURCE_READER.readHeader(headers, "transaction-id"));
+        transactionId,
+        Utils.DSM_TRANSACTION_SOURCE_READER.readHeader(headers, "transaction-id")
+    );
   }
 
   @ParameterizedTest

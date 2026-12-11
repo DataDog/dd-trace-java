@@ -2,7 +2,6 @@ package datadog.trace.common.metrics;
 
 import static datadog.trace.bootstrap.instrumentation.api.UTF8BytesString.EMPTY;
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
-
 import datadog.communication.serialization.ChunkedStreamingBuffer;
 import datadog.communication.serialization.WritableFormatter;
 import datadog.communication.serialization.msgpack.MsgPackWriter;
@@ -24,13 +23,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class SerializingMetricWriter implements MetricWriter {
-
   private static final Logger log = LoggerFactory.getLogger(SerializingMetricWriter.class);
-
   // The Agent's default request limit (max_request_bytes): a larger payload would be rejected
   // anyway. Chunks are allocated as a payload grows, so the cap costs nothing until it's used.
   private static final int MAX_PAYLOAD_SIZE = 25 << 20;
-
   private static final byte[] SEQUENCE = "Sequence".getBytes(ISO_8859_1);
   private static final byte[] RUNTIME_ID = "RuntimeID".getBytes(ISO_8859_1);
   private static final byte[] HOSTNAME = "Hostname".getBytes(ISO_8859_1);
@@ -60,21 +56,16 @@ public final class SerializingMetricWriter implements MetricWriter {
   private static final byte[] GRPC_STATUS_CODE = "GRPCStatusCode".getBytes(ISO_8859_1);
   private static final byte[] SERVICE_SOURCE = "srv_src".getBytes(ISO_8859_1);
   private static final byte[] GIT_COMMIT_SHA = "GitCommitSha".getBytes(ISO_8859_1);
-
   // Constant declared here for compile-time folding
   public static final int TRISTATE_TRUE = TriState.TRUE.serialValue;
   public static final int TRISTATE_FALSE = TriState.FALSE.serialValue;
-
   private static final Function<GitInfo, UTF8BytesString> SHA_COMMIT_GETTER =
-      gitInfo ->
-          gitInfo.getCommit() != null && gitInfo.getCommit().getSha() != null
-              ? UTF8BytesString.create(gitInfo.getCommit().getSha())
-              : EMPTY;
-
+      gitInfo -> gitInfo.getCommit() != null && gitInfo.getCommit().getSha() != null
+      ? UTF8BytesString.create(gitInfo.getCommit().getSha())
+      : EMPTY;
   private final WellKnownTags wellKnownTags;
   private final WritableFormatter writer;
   private final Sink sink;
-
   /**
    * Whether the span-derived additional-tags feature is configured (at least one key). When {@code
    * true}, the {@code AdditionalMetricTags} field is always emitted -- as an empty array for
@@ -83,7 +74,6 @@ public final class SerializingMetricWriter implements MetricWriter {
    * field is omitted entirely, so non-users pay zero payload overhead.
    */
   private final boolean additionalTagsConfigured;
-
   private final ChunkedStreamingBuffer buffer;
   private final DDCache<GitInfo, UTF8BytesString> gitInfoCache =
       DDCaches.newFixedSizeWeakKeyCache(4);
@@ -102,7 +92,10 @@ public final class SerializingMetricWriter implements MetricWriter {
   }
 
   public SerializingMetricWriter(
-      WellKnownTags wellKnownTags, Sink sink, boolean additionalTagsConfigured) {
+      WellKnownTags wellKnownTags,
+      Sink sink,
+      boolean additionalTagsConfigured
+  ) {
     this(wellKnownTags, sink, additionalTagsConfigured, HealthMetrics.NO_OP);
   }
 
@@ -113,7 +106,8 @@ public final class SerializingMetricWriter implements MetricWriter {
       WellKnownTags wellKnownTags,
       Sink sink,
       boolean additionalTagsConfigured,
-      HealthMetrics healthMetrics) {
+      HealthMetrics healthMetrics
+  ) {
     this(
         wellKnownTags,
         sink,
@@ -121,7 +115,8 @@ public final class SerializingMetricWriter implements MetricWriter {
         MAX_PAYLOAD_SIZE,
         GitInfoProvider.INSTANCE,
         additionalTagsConfigured,
-        healthMetrics);
+        healthMetrics
+    );
   }
 
   public SerializingMetricWriter(WellKnownTags wellKnownTags, Sink sink, int firstChunkSize) {
@@ -132,7 +127,8 @@ public final class SerializingMetricWriter implements MetricWriter {
       WellKnownTags wellKnownTags,
       Sink sink,
       int firstChunkSize,
-      final GitInfoProvider gitInfoProvider) {
+      final GitInfoProvider gitInfoProvider
+  ) {
     this(wellKnownTags, sink, firstChunkSize, gitInfoProvider, false);
   }
 
@@ -141,7 +137,8 @@ public final class SerializingMetricWriter implements MetricWriter {
       Sink sink,
       int firstChunkSize,
       final GitInfoProvider gitInfoProvider,
-      boolean additionalTagsConfigured) {
+      boolean additionalTagsConfigured
+  ) {
     this(
         wellKnownTags,
         sink,
@@ -149,7 +146,8 @@ public final class SerializingMetricWriter implements MetricWriter {
         MAX_PAYLOAD_SIZE,
         gitInfoProvider,
         additionalTagsConfigured,
-        HealthMetrics.NO_OP);
+        HealthMetrics.NO_OP
+    );
   }
 
   SerializingMetricWriter(
@@ -159,7 +157,8 @@ public final class SerializingMetricWriter implements MetricWriter {
       int maxPayloadSize,
       final GitInfoProvider gitInfoProvider,
       boolean additionalTagsConfigured,
-      HealthMetrics healthMetrics) {
+      HealthMetrics healthMetrics
+  ) {
     this.wellKnownTags = wellKnownTags;
     this.buffer = new ChunkedStreamingBuffer(maxPayloadSize, firstChunkSize, sink);
     this.writer = new MsgPackWriter(buffer);
@@ -171,7 +170,6 @@ public final class SerializingMetricWriter implements MetricWriter {
 
   // A payload spans startBucket, add and finishBucket. Only the first write past the cap throws;
   // the buffer discards the rest, and mark() in finishBucket reports the payload as dropped.
-
   @Override
   public void startBucket(int metricCount, long start, long duration) {
     try {
@@ -254,13 +252,12 @@ public final class SerializingMetricWriter implements MetricWriter {
     final UTF8BytesString[] additionalTags = entry.getAdditionalTags();
     // When the feature is configured the field is always emitted (empty array for entries that
     // matched no key); when it is off the field is omitted entirely so non-users pay nothing.
-    final int mapSize =
-        15
-            + (hasServiceSource ? 1 : 0)
-            + (hasHttpMethod ? 1 : 0)
-            + (hasHttpEndpoint ? 1 : 0)
-            + (hasGrpcStatusCode ? 1 : 0)
-            + (additionalTagsConfigured ? 1 : 0);
+    final int mapSize = 15
+        + (hasServiceSource ? 1 : 0)
+        + (hasHttpMethod ? 1 : 0)
+        + (hasHttpEndpoint ? 1 : 0)
+        + (hasGrpcStatusCode ? 1 : 0)
+        + (additionalTagsConfigured ? 1 : 0);
 
     writer.startMap(mapSize);
 
@@ -295,7 +292,6 @@ public final class SerializingMetricWriter implements MetricWriter {
     for (UTF8BytesString peerTag : peerTags) {
       writer.writeUTF8(peerTag);
     }
-
     // Emit AdditionalMetricTags as a packed array of pre-built "key:value" UTF8BytesStrings, in
     // schema (alphabetical-by-key) order. Present whenever the feature is configured -- an empty
     // array for entries that matched no key -- and omitted entirely when the feature is off, so
@@ -317,13 +313,11 @@ public final class SerializingMetricWriter implements MetricWriter {
       writer.writeUTF8(HTTP_METHOD);
       writer.writeUTF8(entry.getHttpMethod());
     }
-
     // Only include HTTPEndpoint if present
     if (hasHttpEndpoint) {
       writer.writeUTF8(HTTP_ENDPOINT);
       writer.writeUTF8(entry.getHttpEndpoint());
     }
-
     // Only include GRPCStatusCode if present (rpc-type spans)
     if (hasGrpcStatusCode) {
       writer.writeUTF8(GRPC_STATUS_CODE);

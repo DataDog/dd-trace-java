@@ -3,19 +3,23 @@ package datadog.trace.instrumentation.jetty12;
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.fail;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
 
-/** Raw HTTP/1.1 client helpers and blocking page fixtures shared by the ee10 forked tests. */
+/**
+ * Raw HTTP/1.1 client helpers and blocking page fixtures shared by the ee10 forked tests.
+ */
 final class JettyRawHttp {
   private static final int TEMPLATE_SIZE = 400 * 1024;
 
-  private JettyRawHttp() {}
+  private JettyRawHttp() {
+  }
 
-  /** Returns a 400 KiB HTML blocking page, large enough to outgrow the socket buffers. */
+  /**
+   * Returns a 400 KiB HTML blocking page, large enough to outgrow the socket buffers.
+   */
   static byte[] largeHtmlTemplate() {
     String head = "<!DOCTYPE html><html><head><title>Blocked</title></head><body>\n";
     String tail = "</body></html>\n";
@@ -28,7 +32,9 @@ final class JettyRawHttp {
     return sb.append(tail).toString().getBytes(UTF_8);
   }
 
-  /** Reads the status line and headers up to and including the empty line. */
+  /**
+   * Reads the status line and headers up to and including the empty line.
+   */
   static String readHeaders(InputStream in) throws IOException {
     ByteArrayOutputStream headers = new ByteArrayOutputStream();
     int matched = 0;
@@ -43,7 +49,9 @@ final class JettyRawHttp {
     return new String(headers.toByteArray(), ISO_8859_1);
   }
 
-  /** Returns the Content-Length header value, failing when it is missing. */
+  /**
+   * Returns the Content-Length header value, failing when it is missing.
+   */
   static int contentLength(String headers) {
     for (String line : headers.split("\r\n")) {
       int colon = line.indexOf(':');
@@ -54,7 +62,9 @@ final class JettyRawHttp {
     return fail("no Content-Length in response headers: " + headers);
   }
 
-  /** Reads exactly {@code length} bytes, failing with the received count on EOF or reset. */
+  /**
+   * Reads exactly {@code length} bytes, failing with the received count on EOF or reset.
+   */
   static byte[] readBody(InputStream in, int length) {
     byte[] body = new byte[length];
     int received = 0;

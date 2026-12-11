@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.datadog.debugger.agent.ProbeStatus;
 import com.datadog.debugger.el.DSL;
 import com.datadog.debugger.el.ProbeCondition;
@@ -44,7 +43,6 @@ import org.junit.jupiter.api.condition.DisabledIf;
 
 @NonRetryable
 public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
-
   public static final String EVALUATION_TIMEOUT_PROPERTY =
       "-Ddd.dynamic.instrumentation.evaluation.timeout.ms=1000";
 
@@ -58,7 +56,8 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
   @DisplayName("testInaccessibleObject")
   void testInaccessibleObject() throws Exception {
     final String METHOD_NAME = "managementMethod";
-    final String EXPECTED_UPLOADS = "4"; // 3 statuses + 1 snapshot
+    // 3 statuses + 1 snapshot
+    final String EXPECTED_UPLOADS = "4";
     LogProbe probe =
         LogProbe.builder().probeId(PROBE_ID).where(MAIN_CLASS_NAME, METHOD_NAME).build();
     setCurrentConfiguration(createConfig(probe));
@@ -67,9 +66,10 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
     registerSnapshotListener(snapshot -> {
       snapshotReceived.set(true);
     });
-    processRequests(
-        snapshotReceived::get,
-        () -> String.format("timeout snapshotReceived=%s", snapshotReceived.get()));
+    processRequests(snapshotReceived::get, () -> String.format(
+        "timeout snapshotReceived=%s",
+        snapshotReceived.get()
+    ));
     assertFalse(logHasErrors(logFilePath, it -> false));
   }
 
@@ -77,13 +77,14 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
   @DisplayName("testFullMethod")
   void testFullMethod() throws Exception {
     final String METHOD_NAME = "fullMethod";
-    final String EXPECTED_UPLOADS = "4"; // 3 statuses + 1 snapshot
-    LogProbe probe =
-        LogProbe.builder()
-            .probeId(PROBE_ID)
-            .where(MAIN_CLASS_NAME, METHOD_NAME)
-            .captureSnapshot(true)
-            .build();
+    // 3 statuses + 1 snapshot
+    final String EXPECTED_UPLOADS = "4";
+    LogProbe probe = LogProbe
+      .builder()
+      .probeId(PROBE_ID)
+      .where(MAIN_CLASS_NAME, METHOD_NAME)
+      .captureSnapshot(true)
+      .build();
     setCurrentConfiguration(createConfig(probe));
     targetProcess = createProcessBuilder(logFilePath, METHOD_NAME, EXPECTED_UPLOADS).start();
     AtomicBoolean snapshotReceived = new AtomicBoolean();
@@ -99,7 +100,8 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
       assertCaptureReturnValue(
           snapshot.getCaptures().getReturn(),
           "java.lang.String",
-          "42, foobar, 3.42, {key1=val1, key2=val2, key3=val3}, var1,var2,var3");
+          "42, foobar, 3.42, {key1=val1, key2=val2, key3=val3}, var1,var2,var3"
+      );
       assertNotNull(snapshot.getCaptures().getReturn().getLocals());
       // @return is the only locals but ex is safely hoisted in the method
       assertEquals(2, snapshot.getCaptures().getReturn().getLocals().size());
@@ -107,28 +109,26 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
       snapshotReceived.set(true);
     });
     AtomicBoolean statusResult = registerCheckReceivedInstalledEmitting(PROBE_ID);
-    processRequests(
-        () -> snapshotReceived.get() && statusResult.get(),
-        () ->
-            String.format(
-                "timeout snapshotReceived=%s statusResult=%s",
-                snapshotReceived.get(), statusResult.get()));
+    processRequests(() -> snapshotReceived.get() && statusResult.get(), () -> String.format(
+        "timeout snapshotReceived=%s statusResult=%s",
+        snapshotReceived.get(),
+        statusResult.get()
+    ));
   }
 
   @Test
   @DisplayName("testFullMethodWithCondition")
   void testFullMethodWithCondition() throws Exception {
     final String METHOD_NAME = "fullMethod";
-    final String EXPECTED_UPLOADS = "4"; // 3 statuses + 1 snapshot
-    LogProbe probe =
-        LogProbe.builder()
-            .probeId(PROBE_ID)
-            .where(MAIN_CLASS_NAME, METHOD_NAME)
-            .when(
-                new ProbeCondition(
-                    when(eq(ref("argStr"), value("foobar"))), "argStr == \"foobar\""))
-            .captureSnapshot(true)
-            .build();
+    // 3 statuses + 1 snapshot
+    final String EXPECTED_UPLOADS = "4";
+    LogProbe probe = LogProbe
+      .builder()
+      .probeId(PROBE_ID)
+      .where(MAIN_CLASS_NAME, METHOD_NAME)
+      .when(new ProbeCondition(when(eq(ref("argStr"), value("foobar"))), "argStr == \"foobar\""))
+      .captureSnapshot(true)
+      .build();
     setCurrentConfiguration(createConfig(probe));
     targetProcess = createProcessBuilder(logFilePath, METHOD_NAME, EXPECTED_UPLOADS).start();
     AtomicBoolean snapshotReceived = new AtomicBoolean();
@@ -138,30 +138,32 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
       snapshotReceived.set(true);
     });
     AtomicBoolean statusResult = registerCheckReceivedInstalledEmitting(PROBE_ID);
-    processRequests(
-        () -> snapshotReceived.get() && statusResult.get(),
-        () ->
-            String.format(
-                "timeout snapshotReceived=%s statusResult=%s",
-                snapshotReceived.get(), statusResult.get()));
+    processRequests(() -> snapshotReceived.get() && statusResult.get(), () -> String.format(
+        "timeout snapshotReceived=%s statusResult=%s",
+        snapshotReceived.get(),
+        statusResult.get()
+    ));
   }
 
   @Test
   @DisplayName("testFullMethodWithConditionAtExit")
   void testFullMethodWithConditionAtExit() throws Exception {
     final String METHOD_NAME = "fullMethod";
-    final String EXPECTED_UPLOADS = "4"; // 3 statuses + 1 snapshot
-    LogProbe probe =
-        LogProbe.builder()
-            .probeId(PROBE_ID)
-            .where(MAIN_CLASS_NAME, METHOD_NAME)
-            .when(
-                new ProbeCondition(
-                    when(and(gt(len(ref("@return")), value(0)), gt(ref("@duration"), value(0)))),
-                    "len(@return) > 0 && @duration > 0"))
-            .captureSnapshot(true)
-            .evaluateAt(MethodLocation.EXIT)
-            .build();
+    // 3 statuses + 1 snapshot
+    final String EXPECTED_UPLOADS = "4";
+    LogProbe probe = LogProbe
+      .builder()
+      .probeId(PROBE_ID)
+      .where(MAIN_CLASS_NAME, METHOD_NAME)
+      .when(
+          new ProbeCondition(
+              when(and(gt(len(ref("@return")), value(0)), gt(ref("@duration"), value(0)))),
+              "len(@return) > 0 && @duration > 0"
+          )
+      )
+      .captureSnapshot(true)
+      .evaluateAt(MethodLocation.EXIT)
+      .build();
     setCurrentConfiguration(createConfig(probe));
     targetProcess = createProcessBuilder(logFilePath, METHOD_NAME, EXPECTED_UPLOADS).start();
     AtomicBoolean snapshotReceived = new AtomicBoolean();
@@ -171,43 +173,45 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
       snapshotReceived.set(true);
     });
     AtomicBoolean statusResult = registerCheckReceivedInstalledEmitting(PROBE_ID);
-    processRequests(
-        () -> snapshotReceived.get() && statusResult.get(),
-        () ->
-            String.format(
-                "timeout snapshotReceived=%s statusResult=%s",
-                snapshotReceived.get(), statusResult.get()));
+    processRequests(() -> snapshotReceived.get() && statusResult.get(), () -> String.format(
+        "timeout snapshotReceived=%s statusResult=%s",
+        snapshotReceived.get(),
+        statusResult.get()
+    ));
   }
 
   @Test
   @DisplayName("testFullMethodWithConditionFailed")
   void testFullMethodWithConditionFailed() throws Exception {
     final String METHOD_NAME = "fullMethod";
-    final String EXPECTED_UPLOADS = "4"; // 3 statuses + 1 snapshot
-    LogProbe probe =
-        LogProbe.builder()
-            .probeId(PROBE_ID)
-            .where(MAIN_CLASS_NAME, METHOD_NAME)
-            .when(new ProbeCondition(when(eq(ref("noarg"), nullValue())), "noarg == null"))
-            .captureSnapshot(true)
-            .evaluateAt(MethodLocation.EXIT)
-            .build();
+    // 3 statuses + 1 snapshot
+    final String EXPECTED_UPLOADS = "4";
+    LogProbe probe = LogProbe
+      .builder()
+      .probeId(PROBE_ID)
+      .where(MAIN_CLASS_NAME, METHOD_NAME)
+      .when(new ProbeCondition(when(eq(ref("noarg"), nullValue())), "noarg == null"))
+      .captureSnapshot(true)
+      .evaluateAt(MethodLocation.EXIT)
+      .build();
     setCurrentConfiguration(createConfig(probe));
     targetProcess = createProcessBuilder(logFilePath, METHOD_NAME, EXPECTED_UPLOADS).start();
     AtomicBoolean snapshotReceived = new AtomicBoolean();
     registerSnapshotListener(snapshot -> {
       assertEquals(PROBE_ID.getId(), snapshot.getProbe().getId());
       assertEquals(1, snapshot.getEvaluationErrors().size());
-      assertEquals("Cannot find symbol: noarg", snapshot.getEvaluationErrors().get(0).getMessage());
+      assertEquals("Cannot find symbol: noarg", snapshot
+        .getEvaluationErrors()
+        .get(0)
+        .getMessage());
       snapshotReceived.set(true);
     });
     AtomicBoolean statusResult = registerCheckReceivedInstalledEmitting(PROBE_ID);
-    processRequests(
-        () -> snapshotReceived.get() && statusResult.get(),
-        () ->
-            String.format(
-                "timeout snapshotReceived=%s statusResult=%s",
-                snapshotReceived.get(), statusResult.get()));
+    processRequests(() -> snapshotReceived.get() && statusResult.get(), () -> String.format(
+        "timeout snapshotReceived=%s statusResult=%s",
+        snapshotReceived.get(),
+        statusResult.get()
+    ));
   }
 
   @Test
@@ -215,13 +219,14 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
   void testFullMethodWithLogTemplate() throws Exception {
     final String METHOD_NAME = "fullMethod";
     final String LOG_TEMPLATE = "log line {argInt} {argStr} {argDouble} {argMap} {argVar}";
-    final String EXPECTED_UPLOADS = "4"; // 3 statuses + 1 snapshot
-    LogProbe probe =
-        LogProbe.builder()
-            .probeId(PROBE_ID)
-            .where(MAIN_CLASS_NAME, METHOD_NAME)
-            .template(LOG_TEMPLATE, parseTemplate(LOG_TEMPLATE))
-            .build();
+    // 3 statuses + 1 snapshot
+    final String EXPECTED_UPLOADS = "4";
+    LogProbe probe = LogProbe
+      .builder()
+      .probeId(PROBE_ID)
+      .where(MAIN_CLASS_NAME, METHOD_NAME)
+      .template(LOG_TEMPLATE, parseTemplate(LOG_TEMPLATE))
+      .build();
     setCurrentConfiguration(createConfig(probe));
     targetProcess = createProcessBuilder(logFilePath, METHOD_NAME, EXPECTED_UPLOADS).start();
     AtomicBoolean snapshotReceived = new AtomicBoolean();
@@ -229,7 +234,8 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
     registerIntakeRequestListener(intakeRequest -> {
       assertEquals(
           "log line 42 foobar 3.42 {[key1=val1], [key2=val2], [key3=val3]} [var1, var2, var3]",
-          intakeRequest.getMessage());
+          intakeRequest.getMessage()
+      );
       correctLogMessage.set(true);
     });
     registerSnapshotListener(snapshot -> {
@@ -237,36 +243,40 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
       snapshotReceived.set(true);
     });
     AtomicBoolean statusResult = registerCheckReceivedInstalledEmitting(PROBE_ID);
-    processRequests(
-        () -> snapshotReceived.get() && correctLogMessage.get() && statusResult.get(),
-        () ->
-            String.format(
-                "timeout snapshotReceived=%s correctLogMessage=%s statusResult=%s",
-                snapshotReceived.get(), correctLogMessage.get(), statusResult.get()));
+    processRequests(() -> snapshotReceived.get()
+        && correctLogMessage.get()
+        && statusResult.get(), () -> String.format(
+            "timeout snapshotReceived=%s correctLogMessage=%s statusResult=%s",
+            snapshotReceived.get(),
+            correctLogMessage.get(),
+            statusResult.get()
+    ));
   }
 
   @Test
   @DisplayName("testFullMethodWithCaptureExpressions")
   void testFullMethodWithCaptureExpressions() throws Exception {
     final String METHOD_NAME = "fullMethod";
-    final String EXPECTED_UPLOADS = "4"; // 3 statuses + 1 snapshot
-    LogProbe probe =
-        LogProbe.builder()
-            .probeId(PROBE_ID)
-            .where(MAIN_CLASS_NAME, METHOD_NAME)
-            .evaluateAt(MethodLocation.EXIT)
-            .captureExpressions(
-                Arrays.asList(
-                    new LogProbe.CaptureExpression(
-                        "argStr",
-                        new ValueScript(DSL.ref("argStr"), "argStr"),
-                        new LogProbe.Capture(3, 100, 3, 20)),
-                    new LogProbe.CaptureExpression(
-                        "argMap[key2]",
-                        new ValueScript(
-                            DSL.index(DSL.ref("argMap"), DSL.value("key2")), "argMap['key2']"),
-                        new LogProbe.Capture(3, 100, 4, 20))))
-            .build();
+    // 3 statuses + 1 snapshot
+    final String EXPECTED_UPLOADS = "4";
+    LogProbe probe = LogProbe
+      .builder()
+      .probeId(PROBE_ID)
+      .where(MAIN_CLASS_NAME, METHOD_NAME)
+      .evaluateAt(MethodLocation.EXIT)
+      .captureExpressions(Arrays.asList(
+          new LogProbe.CaptureExpression(
+              "argStr",
+              new ValueScript(DSL.ref("argStr"), "argStr"),
+              new LogProbe.Capture(3, 100, 3, 20)
+          ),
+          new LogProbe.CaptureExpression(
+              "argMap[key2]",
+              new ValueScript(DSL.index(DSL.ref("argMap"), DSL.value("key2")), "argMap['key2']"),
+              new LogProbe.Capture(3, 100, 4, 20)
+          )
+      ))
+      .build();
     setCurrentConfiguration(createConfig(probe));
     targetProcess = createProcessBuilder(logFilePath, METHOD_NAME, EXPECTED_UPLOADS).start();
     AtomicBoolean snapshotReceived = new AtomicBoolean();
@@ -288,12 +298,11 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
       snapshotReceived.set(true);
     });
     AtomicBoolean statusResult = registerCheckReceivedInstalledEmitting(PROBE_ID);
-    processRequests(
-        () -> snapshotReceived.get() && statusResult.get(),
-        () ->
-            String.format(
-                "timeout snapshotReceived=%s statusResult=%s",
-                snapshotReceived.get(), statusResult.get()));
+    processRequests(() -> snapshotReceived.get() && statusResult.get(), () -> String.format(
+        "timeout snapshotReceived=%s statusResult=%s",
+        snapshotReceived.get(),
+        statusResult.get()
+    ));
   }
 
   @Test
@@ -302,19 +311,24 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
     final String METHOD_NAME = "fullMethod";
     List<LogProbe> probes = new ArrayList<>();
     for (int i = 0; i < 10; i++) {
-      probes.add(
-          LogProbe.builder()
-              .probeId(getProbeId(i))
-              .where(MAIN_CLASS_NAME, METHOD_NAME)
-              .captureSnapshot(true)
-              .build());
+      probes.add(LogProbe
+        .builder()
+        .probeId(getProbeId(i))
+        .where(MAIN_CLASS_NAME, METHOD_NAME)
+        .captureSnapshot(true)
+        .build()
+      );
     }
     setCurrentConfiguration(createConfig(probes));
     final int NB_PROBES = 10;
-    int expectedSnapshotUploads = NB_PROBES * 4; // (3 statuses + 1 snapshot) * 10 probes
-    targetProcess =
-        createProcessBuilder(logFilePath, METHOD_NAME, String.valueOf(expectedSnapshotUploads))
-            .start();
+    // (3 statuses + 1 snapshot) * 10 probes
+    int expectedSnapshotUploads = NB_PROBES * 4;
+    targetProcess = createProcessBuilder(
+        logFilePath,
+        METHOD_NAME,
+        String.valueOf(expectedSnapshotUploads)
+    )
+      .start();
     Set<String> probeIds = new HashSet<>();
     AtomicBoolean allSnapshotReceived = new AtomicBoolean();
     AtomicBoolean allStatusEmitting = new AtomicBoolean();
@@ -326,18 +340,18 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
     registerProbeStatusListener(probeStatus -> {
       statuses.put(
           probeStatus.getDiagnostics().getProbeId().getId(),
-          probeStatus.getDiagnostics().getStatus());
+          probeStatus.getDiagnostics().getStatus()
+      );
       allStatusEmitting.set(
           statuses.size() == NB_PROBES
-              && statuses.values().stream()
-                  .allMatch(status -> status == ProbeStatus.Status.EMITTING));
+          && statuses.values().stream().allMatch(status -> status == ProbeStatus.Status.EMITTING)
+      );
     });
-    processRequests(
-        () -> allSnapshotReceived.get() && allStatusEmitting.get(),
-        () ->
-            String.format(
-                "timeout allSnapshotReceived=%s allStatusEmitting=%s",
-                allSnapshotReceived.get(), allStatusEmitting.get()));
+    processRequests(() -> allSnapshotReceived.get() && allStatusEmitting.get(), () -> String.format(
+        "timeout allSnapshotReceived=%s allStatusEmitting=%s",
+        allSnapshotReceived.get(),
+        allStatusEmitting.get()
+    ));
     assertEquals(NB_PROBES, probeIds.size());
     for (int i = 0; i < NB_PROBES; i++) {
       assertTrue(probeIds.contains(String.valueOf(i)));
@@ -349,13 +363,14 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
   @DisplayName("testLineProbe")
   void testLineProbe() throws Exception {
     final String METHOD_NAME = "fullMethod";
-    final String EXPECTED_UPLOADS = "4"; // 3 statuses + 1 snapshot
-    LogProbe probe =
-        LogProbe.builder()
-            .probeId(LINE_PROBE_ID1)
-            .where("DebuggerTestApplication.java", 95)
-            .captureSnapshot(true)
-            .build();
+    // 3 statuses + 1 snapshot
+    final String EXPECTED_UPLOADS = "4";
+    LogProbe probe = LogProbe
+      .builder()
+      .probeId(LINE_PROBE_ID1)
+      .where("DebuggerTestApplication.java", 95)
+      .captureSnapshot(true)
+      .build();
     setCurrentConfiguration(createConfig(probe));
     targetProcess = createProcessBuilder(logFilePath, METHOD_NAME, EXPECTED_UPLOADS).start();
     AtomicBoolean snapshotReceived = new AtomicBoolean();
@@ -368,19 +383,19 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
       snapshotReceived.set(true);
     });
     AtomicBoolean statusResult = registerCheckReceivedInstalledEmitting(LINE_PROBE_ID1);
-    processRequests(
-        () -> snapshotReceived.get() && statusResult.get(),
-        () ->
-            String.format(
-                "timeout snapshotReceived=%s statusResult=%s",
-                snapshotReceived.get(), statusResult.get()));
+    processRequests(() -> snapshotReceived.get() && statusResult.get(), () -> String.format(
+        "timeout snapshotReceived=%s statusResult=%s",
+        snapshotReceived.get(),
+        statusResult.get()
+    ));
   }
 
   @Test
   @DisplayName("testSamplingSnapshotDefault")
   @DisabledIf(
       value = "datadog.environment.JavaVirtualMachine#isJ9",
-      disabledReason = "Flaky on J9 JVMs")
+      disabledReason = "Flaky on J9 JVMs"
+  )
   void testSamplingSnapshotDefault() throws Exception {
     doSamplingSnapshot(null, MethodLocation.EXIT);
   }
@@ -389,135 +404,149 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
   @DisplayName("testSamplingSnapshotDefaultWithConditionAtEntry")
   @DisabledIf(
       value = "datadog.environment.JavaVirtualMachine#isJ9",
-      disabledReason = "Flaky on J9 JVMs")
+      disabledReason = "Flaky on J9 JVMs"
+  )
   void testSamplingSnapshotDefaultWithConditionAtEntry() throws Exception {
     doSamplingSnapshot(
-        new ProbeCondition(DSL.when(DSL.eq(value(1), value(1))), "1 == 1"), MethodLocation.ENTRY);
+        new ProbeCondition(DSL.when(DSL.eq(value(1), value(1))), "1 == 1"),
+        MethodLocation.ENTRY
+    );
   }
 
   @Test
   @DisplayName("testSamplingSnapshotDefaultWithConditionAtExit")
   @DisabledIf(
       value = "datadog.environment.JavaVirtualMachine#isJ9",
-      disabledReason = "Flaky on J9 JVMs")
+      disabledReason = "Flaky on J9 JVMs"
+  )
   void testSamplingSnapshotDefaultWithConditionAtExit() throws Exception {
     doSamplingSnapshot(
-        new ProbeCondition(DSL.when(DSL.eq(value(1), value(1))), "1 == 1"), MethodLocation.EXIT);
+        new ProbeCondition(DSL.when(DSL.eq(value(1), value(1))), "1 == 1"),
+        MethodLocation.EXIT
+    );
   }
 
   private void doSamplingSnapshot(ProbeCondition probeCondition, MethodLocation evaluateAt)
       throws Exception {
     final int LOOP_COUNT = 1000;
-    final String EXPECTED_UPLOADS = "4"; // 3 statuses + 1 snapshot
-    LogProbe probe =
-        LogProbe.builder()
-            .probeId(PROBE_ID)
-            .where(MAIN_CLASS_NAME, "fullMethod")
-            .when(probeCondition)
-            .evaluateAt(evaluateAt)
-            .captureSnapshot(true)
-            .build();
+    // 3 statuses + 1 snapshot
+    final String EXPECTED_UPLOADS = "4";
+    LogProbe probe = LogProbe
+      .builder()
+      .probeId(PROBE_ID)
+      .where(MAIN_CLASS_NAME, "fullMethod")
+      .when(probeCondition)
+      .evaluateAt(evaluateAt)
+      .captureSnapshot(true)
+      .build();
     setCurrentConfiguration(createConfig(probe));
-    targetProcess =
-        createProcessBuilder(
-                logFilePath, "loopingFullMethod", EXPECTED_UPLOADS, String.valueOf(LOOP_COUNT))
-            .start();
+    targetProcess = createProcessBuilder(
+        logFilePath,
+        "loopingFullMethod",
+        EXPECTED_UPLOADS,
+        String.valueOf(LOOP_COUNT)
+    )
+      .start();
     AtomicInteger snapshotCount = new AtomicInteger();
     registerSnapshotListener(snapshot -> {
       snapshotCount.incrementAndGet();
     });
-    processRequests(
-        () -> {
-          LOG.info("snapshots={}", snapshotCount.get());
-          return snapshotCount.get() >= 2 && snapshotCount.get() <= 20;
-        },
-        () -> String.format("timeout snapshotCount=%d", snapshotCount.get()));
+    processRequests(() -> {
+      LOG.info("snapshots={}", snapshotCount.get());
+      return snapshotCount.get() >= 2 && snapshotCount.get() <= 20;
+    }, () -> String.format("timeout snapshotCount=%d", snapshotCount.get()));
   }
 
   @Test
   @DisplayName("testSamplingLogDefault")
   @DisabledIf(
       value = "datadog.environment.JavaVirtualMachine#isJ9",
-      disabledReason = "Flaky on J9 JVMs")
+      disabledReason = "Flaky on J9 JVMs"
+  )
   void testSamplingLogDefault() throws Exception {
     batchSize = 100;
     final int LOOP_COUNT = 1000;
     final String LOG_TEMPLATE = "log line {argInt} {argStr} {argDouble} {argMap} {argVar}";
-    final String EXPECTED_UPLOADS = String.valueOf(LOOP_COUNT / batchSize + 3); // +3 statuses
-    LogProbe probe =
-        LogProbe.builder()
-            .probeId(PROBE_ID)
-            .where(MAIN_CLASS_NAME, "fullMethod")
-            .template(LOG_TEMPLATE, parseTemplate(LOG_TEMPLATE))
-            .evaluateAt(MethodLocation.EXIT)
-            .captureSnapshot(false)
-            .build();
+    // +3 statuses
+    final String EXPECTED_UPLOADS = String.valueOf(LOOP_COUNT / batchSize + 3);
+    LogProbe probe = LogProbe
+      .builder()
+      .probeId(PROBE_ID)
+      .where(MAIN_CLASS_NAME, "fullMethod")
+      .template(LOG_TEMPLATE, parseTemplate(LOG_TEMPLATE))
+      .evaluateAt(MethodLocation.EXIT)
+      .captureSnapshot(false)
+      .build();
     setCurrentConfiguration(createConfig(probe));
-    targetProcess =
-        createProcessBuilder(
-                logFilePath, "loopingFullMethod", EXPECTED_UPLOADS, String.valueOf(LOOP_COUNT))
-            .start();
+    targetProcess = createProcessBuilder(
+        logFilePath,
+        "loopingFullMethod",
+        EXPECTED_UPLOADS,
+        String.valueOf(LOOP_COUNT)
+    )
+      .start();
     AtomicInteger snapshotCount = new AtomicInteger();
     registerSnapshotListener(snapshot -> {
       snapshotCount.incrementAndGet();
     });
-    processRequests(
-        () -> {
-          LOG.info("snapshots={}", snapshotCount.get());
-          return snapshotCount.get() >= 500 && snapshotCount.get() <= 1000;
-        },
-        () -> String.format("timeout snapshotCount=%d", snapshotCount.get()));
+    processRequests(() -> {
+      LOG.info("snapshots={}", snapshotCount.get());
+      return snapshotCount.get() >= 500 && snapshotCount.get() <= 1000;
+    }, () -> String.format("timeout snapshotCount=%d", snapshotCount.get()));
   }
 
   @Test
   @DisplayName("testSamplingLogCustom")
   @DisabledIf(
       value = "datadog.environment.JavaVirtualMachine#isJ9",
-      disabledReason = "Flaky on J9 JVMs")
+      disabledReason = "Flaky on J9 JVMs"
+  )
   void testSamplingLogCustom() throws Exception {
     final int LOOP_COUNT = 1000;
     final String LOG_TEMPLATE = "log line {argInt} {argStr} {argDouble} {argMap} {argVar}";
     final String EXPECTED_UPLOADS = "170";
-    LogProbe probe =
-        LogProbe.builder()
-            .probeId(PROBE_ID)
-            .where(MAIN_CLASS_NAME, "fullMethod")
-            .template(LOG_TEMPLATE, parseTemplate(LOG_TEMPLATE))
-            .evaluateAt(MethodLocation.EXIT)
-            .sampling(10)
-            .build();
+    LogProbe probe = LogProbe
+      .builder()
+      .probeId(PROBE_ID)
+      .where(MAIN_CLASS_NAME, "fullMethod")
+      .template(LOG_TEMPLATE, parseTemplate(LOG_TEMPLATE))
+      .evaluateAt(MethodLocation.EXIT)
+      .sampling(10)
+      .build();
     setCurrentConfiguration(createConfig(probe));
-    targetProcess =
-        createProcessBuilder(
-                logFilePath, "loopingFullMethod", EXPECTED_UPLOADS, String.valueOf(LOOP_COUNT))
-            .start();
+    targetProcess = createProcessBuilder(
+        logFilePath,
+        "loopingFullMethod",
+        EXPECTED_UPLOADS,
+        String.valueOf(LOOP_COUNT)
+    )
+      .start();
     AtomicInteger snapshotCount = new AtomicInteger();
     registerSnapshotListener(snapshot -> {
       snapshotCount.incrementAndGet();
     });
-    processRequests(
-        () -> {
-          LOG.info("snapshots={}", snapshotCount.get());
-          return snapshotCount.get() > 0 && snapshotCount.get() < 200;
-        },
-        () -> String.format("timeout snapshotCount=%d", snapshotCount.get()));
+    processRequests(() -> {
+      LOG.info("snapshots={}", snapshotCount.get());
+      return snapshotCount.get() > 0 && snapshotCount.get() < 200;
+    }, () -> String.format("timeout snapshotCount=%d", snapshotCount.get()));
   }
 
   @Test
   @DisplayName("testUncaughtException")
   void testUncaughtException() throws Exception {
-    final String EXPECTED_UPLOADS = "4"; // 3 statuses + 1 snapshot
+    // 3 statuses + 1 snapshot
+    final String EXPECTED_UPLOADS = "4";
     final String METHOD_NAME = "exceptionMethod";
-    LogProbe probe =
-        LogProbe.builder()
-            .probeId(PROBE_ID)
-            .where(MAIN_CLASS_NAME, METHOD_NAME)
-            .evaluateAt(MethodLocation.EXIT)
-            .captureSnapshot(true)
-            .build();
+    LogProbe probe = LogProbe
+      .builder()
+      .probeId(PROBE_ID)
+      .where(MAIN_CLASS_NAME, METHOD_NAME)
+      .evaluateAt(MethodLocation.EXIT)
+      .captureSnapshot(true)
+      .build();
     setCurrentConfiguration(createConfig(probe));
-    targetProcess =
-        createProcessBuilder(logFilePath, METHOD_NAME, EXPECTED_UPLOADS, "uncaught").start();
+    targetProcess = createProcessBuilder(logFilePath, METHOD_NAME, EXPECTED_UPLOADS, "uncaught")
+      .start();
     AtomicBoolean snapshotReceived = new AtomicBoolean();
     registerSnapshotListener(snapshot -> {
       assertEquals("123356536", snapshot.getProbe().getId());
@@ -527,29 +556,32 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
       assertTrue(throwable.getStacktrace().size() > 0);
       assertEquals(
           "datadog.smoketest.debugger.Main.exceptionMethod",
-          throwable.getStacktrace().get(0).getFunction());
+          throwable.getStacktrace().get(0).getFunction()
+      );
       snapshotReceived.set(true);
     });
-    processRequests(
-        snapshotReceived::get,
-        () -> String.format("timeout snapshotReceived=%s", snapshotReceived.get()));
+    processRequests(snapshotReceived::get, () -> String.format(
+        "timeout snapshotReceived=%s",
+        snapshotReceived.get()
+    ));
   }
 
   @Test
   @DisplayName("testCaughtException")
   void testCaughtException() throws Exception {
-    final String EXPECTED_UPLOADS = "4"; // 3 statuses + 1 snapshot
+    // 3 statuses + 1 snapshot
+    final String EXPECTED_UPLOADS = "4";
     final String METHOD_NAME = "exceptionMethod";
-    LogProbe probe =
-        LogProbe.builder()
-            .probeId(PROBE_ID)
-            .where(MAIN_CLASS_NAME, METHOD_NAME)
-            .evaluateAt(MethodLocation.EXIT)
-            .captureSnapshot(true)
-            .build();
+    LogProbe probe = LogProbe
+      .builder()
+      .probeId(PROBE_ID)
+      .where(MAIN_CLASS_NAME, METHOD_NAME)
+      .evaluateAt(MethodLocation.EXIT)
+      .captureSnapshot(true)
+      .build();
     setCurrentConfiguration(createConfig(probe));
-    targetProcess =
-        createProcessBuilder(logFilePath, METHOD_NAME, EXPECTED_UPLOADS, "caught").start();
+    targetProcess = createProcessBuilder(logFilePath, METHOD_NAME, EXPECTED_UPLOADS, "caught")
+      .start();
     AtomicBoolean snapshotReceived = new AtomicBoolean();
     registerSnapshotListener(snapshot -> {
       assertEquals("123356536", snapshot.getProbe().getId());
@@ -559,31 +591,36 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
       assertEquals("oops caught!", throwable.getMessage());
       assertEquals(
           "datadog.smoketest.debugger.Main.exceptionMethod",
-          throwable.getStacktrace().get(0).getFunction());
+          throwable.getStacktrace().get(0).getFunction()
+      );
       snapshotReceived.set(true);
     });
-    processRequests(
-        snapshotReceived::get,
-        () -> String.format("timeout snapshotReceived=%s", snapshotReceived.get()));
+    processRequests(snapshotReceived::get, () -> String.format(
+        "timeout snapshotReceived=%s",
+        snapshotReceived.get()
+    ));
   }
 
   @Test
   @DisplayName("testConditionTimeout")
   void testConditionTimeout() throws Exception {
     additionalJvmArgs.remove(EVALUATION_TIMEOUT_PROPERTY);
-    final String EXPECTED_UPLOADS = "4"; // 3 statuses + 1 snapshot
+    // 3 statuses + 1 snapshot
+    final String EXPECTED_UPLOADS = "4";
     final String METHOD_NAME = "processLargeCollection";
-    LogProbe probe =
-        LogProbe.builder()
-            .probeId(PROBE_ID)
-            .where(MAIN_CLASS_NAME, METHOD_NAME)
-            .evaluateAt(MethodLocation.EXIT)
-            .captureSnapshot(true)
-            .when(
-                new ProbeCondition(
-                    when(all(ref("largeList"), gt(len(ref("@it")), value(0)))),
-                    "all(largeList, {len(@it) > 0}"))
-            .build();
+    LogProbe probe = LogProbe
+      .builder()
+      .probeId(PROBE_ID)
+      .where(MAIN_CLASS_NAME, METHOD_NAME)
+      .evaluateAt(MethodLocation.EXIT)
+      .captureSnapshot(true)
+      .when(
+          new ProbeCondition(
+              when(all(ref("largeList"), gt(len(ref("@it")), value(0)))),
+              "all(largeList, {len(@it) > 0}"
+          )
+      )
+      .build();
     setCurrentConfiguration(createConfig(probe));
     targetProcess = createProcessBuilder(logFilePath, METHOD_NAME, EXPECTED_UPLOADS).start();
     AtomicBoolean snapshotReceived = new AtomicBoolean();
@@ -594,32 +631,36 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
         snapshotReceived.set(true);
       }
     });
-    processRequests(
-        snapshotReceived::get,
-        () -> String.format("timeout snapshotReceived=%s", snapshotReceived.get()));
+    processRequests(snapshotReceived::get, () -> String.format(
+        "timeout snapshotReceived=%s",
+        snapshotReceived.get()
+    ));
   }
 
   @Test
   @DisplayName("testTemplateTimeout")
   void testTemplateTimeout() throws Exception {
     additionalJvmArgs.remove(EVALUATION_TIMEOUT_PROPERTY);
-    final String EXPECTED_UPLOADS = "4"; // 3 statuses + 1 snapshot
+    // 3 statuses + 1 snapshot
+    final String EXPECTED_UPLOADS = "4";
     final String METHOD_NAME = "processLargeCollection";
     final String LARGE_COLLECTION_TEMPLATE = "{filter(largeList, {len(@it) > 0})}";
-    List<LogProbe.Segment> segments =
-        singletonList(
-            new LogProbe.Segment(
-                new ValueScript(
-                    filter(ref("largeList"), gt(len(ref("@it")), value(0))),
-                    "filter(largeList, {len(@it) > 0})")));
-    LogProbe probe =
-        LogProbe.builder()
-            .probeId(PROBE_ID)
-            .where(MAIN_CLASS_NAME, METHOD_NAME)
-            .evaluateAt(MethodLocation.EXIT)
-            .captureSnapshot(true)
-            .template(LARGE_COLLECTION_TEMPLATE, segments)
-            .build();
+    List<LogProbe.Segment> segments = singletonList(
+        new LogProbe.Segment(
+            new ValueScript(
+                filter(ref("largeList"), gt(len(ref("@it")), value(0))),
+                "filter(largeList, {len(@it) > 0})"
+            )
+        )
+    );
+    LogProbe probe = LogProbe
+      .builder()
+      .probeId(PROBE_ID)
+      .where(MAIN_CLASS_NAME, METHOD_NAME)
+      .evaluateAt(MethodLocation.EXIT)
+      .captureSnapshot(true)
+      .template(LARGE_COLLECTION_TEMPLATE, segments)
+      .build();
     setCurrentConfiguration(createConfig(probe));
     targetProcess = createProcessBuilder(logFilePath, METHOD_NAME, EXPECTED_UPLOADS).start();
     AtomicBoolean snapshotReceived = new AtomicBoolean();
@@ -630,9 +671,10 @@ public class LogProbesIntegrationTest extends SimpleAppDebuggerIntegrationTest {
         snapshotReceived.set(true);
       }
     });
-    processRequests(
-        snapshotReceived::get,
-        () -> String.format("timeout snapshotReceived=%s", snapshotReceived.get()));
+    processRequests(snapshotReceived::get, () -> String.format(
+        "timeout snapshotReceived=%s",
+        snapshotReceived.get()
+    ));
   }
 
   private ProbeId getProbeId(int i) {

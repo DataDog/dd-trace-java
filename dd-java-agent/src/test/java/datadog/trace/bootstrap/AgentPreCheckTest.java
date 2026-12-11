@@ -6,7 +6,6 @@ import static java.util.Collections.emptyList;
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.assertThatJson;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.google.common.io.Resources;
 import datadog.trace.test.util.PollingConditions;
 import java.io.ByteArrayOutputStream;
@@ -22,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class AgentPreCheckTest {
-
   @TableTest({
     "scenario     | version      | expected",
     "null         |              | 0       ",
@@ -95,16 +93,16 @@ class AgentPreCheckTest {
     if (expectedCompatible) {
       assertTrue(logLines.isEmpty());
     } else {
-      List<String> expectedLogLines =
-          asList(
-              "Warning: Version "
-                  + AgentJar.getAgentVersion()
-                  + " of dd-java-agent is not compatible with Java "
-                  + javaVersion
-                  + " found at '"
-                  + javaHome
-                  + "' and is effectively disabled.",
-              "Please upgrade your Java version to 8+");
+      List<String> expectedLogLines = asList(
+          "Warning: Version "
+          + AgentJar.getAgentVersion()
+          + " of dd-java-agent is not compatible with Java "
+          + javaVersion
+          + " found at '"
+          + javaHome
+          + "' and is effectively disabled.",
+          "Please upgrade your Java version to 8+"
+      );
       assertEquals(expectedLogLines, logLines);
     }
   }
@@ -112,11 +110,11 @@ class AgentPreCheckTest {
   @Test
   void sendHardcodedBootstrapTelemetryForUnsupportedJava() throws Exception {
     // setup
-    Path path =
-        Files.createTempFile(
-            "test-forwarder",
-            ".sh",
-            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwxr--r--")));
+    Path path = Files.createTempFile(
+        "test-forwarder",
+        ".sh",
+        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwxr--r--"))
+    );
     File forwarderFile = path.toFile();
     forwarderFile.deleteOnExit();
 
@@ -126,25 +124,25 @@ class AgentPreCheckTest {
     outputFile.deleteOnExit();
 
     String script =
-        "#!/usr/bin/env bash\n" + "echo \"$1\t$(cat -)\" >>" + outputFile.getAbsolutePath() + "\n";
+        "#!/usr/bin/env bash\n"
+        + "echo \"$1\t$(cat -)\" >>"
+        + outputFile.getAbsolutePath()
+        + "\n";
     Files.write(path, script.getBytes(UTF_8));
-
     // when
     AgentPreCheck.sendTelemetry(forwarderPath, "1.6.0_45", "1.50");
-
     // then
     // Await completion of the external process handling the payload.
     new PollingConditions(5).eventually(() -> assertTrue(outputFile.exists()));
     String payload = new String(Files.readAllBytes(outputFile.toPath()), UTF_8);
-
     // The forwarder script writes "<telemetry type><TAB><payload>".
     String prefix = "library_entrypoint\t";
     assertTrue(payload.startsWith(prefix), payload);
     String json = payload.substring(prefix.length());
-    String expectedJson =
-        Resources.toString(
-            Resources.getResource(AgentPreCheckTest.class, "unsupported-java-telemetry.json"),
-            UTF_8);
+    String expectedJson = Resources.toString(
+        Resources.getResource(AgentPreCheckTest.class, "unsupported-java-telemetry.json"),
+        UTF_8
+    );
     assertThatJson(json).isEqualTo(expectedJson);
   }
 

@@ -18,7 +18,10 @@ public final class OffsetCommitBacklogListener implements RequestFutureListener<
   private final String serviceName;
 
   public OffsetCommitBacklogListener(
-      Map<TopicPartition, OffsetAndMetadata> offsets, String clusterId, String consumerGroup) {
+      Map<TopicPartition, OffsetAndMetadata> offsets,
+      String clusterId,
+      String consumerGroup
+  ) {
     this.offsets = new HashMap<>(offsets);
     this.clusterId = clusterId;
     this.consumerGroup = consumerGroup;
@@ -54,13 +57,13 @@ public final class OffsetCommitBacklogListener implements RequestFutureListener<
       if (partition == null || offset == null) {
         continue;
       }
-      DataStreamsTags tags =
-          DataStreamsTags.createWithPartition(
-              "kafka_commit",
-              partition.topic(),
-              String.valueOf(partition.partition()),
-              clusterId,
-              consumerGroup);
+      DataStreamsTags tags = DataStreamsTags.createWithPartition(
+          "kafka_commit",
+          partition.topic(),
+          String.valueOf(partition.partition()),
+          clusterId,
+          consumerGroup
+      );
       monitoring.trackBacklog(tags, offset.offset());
     }
   }

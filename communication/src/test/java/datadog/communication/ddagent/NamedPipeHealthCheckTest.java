@@ -3,7 +3,6 @@ package datadog.communication.ddagent;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.test.util.PollingConditions;
 import java.io.IOException;
 import java.util.concurrent.Callable;
@@ -13,9 +12,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-/** The timeout and late-answer handling of the trace agent check, without a named pipe. */
+/**
+ * The timeout and late-answer handling of the trace agent check, without a named pipe.
+ */
 class NamedPipeHealthCheckTest {
-
   private final ExternalAgentLauncher.NamedPipeHealthCheck healthCheck =
       new ExternalAgentLauncher.NamedPipeHealthCheck("test-pipe", true);
   private final CountDownLatch release = new CountDownLatch(1);
@@ -29,10 +29,9 @@ class NamedPipeHealthCheckTest {
   void countsTheResultOfARequestThatFinishesInTime() throws InterruptedException {
     assertTrue(healthCheck.agentResponds(() -> true));
     assertFalse(healthCheck.agentResponds(() -> false));
-    assertFalse(
-        healthCheck.agentResponds(() -> {
-          throw new IOException("broken pipe");
-        }));
+    assertFalse(healthCheck.agentResponds(() -> {
+      throw new IOException("broken pipe");
+    }));
   }
 
   @Test
@@ -42,7 +41,7 @@ class NamedPipeHealthCheckTest {
 
     AtomicInteger newRequests = new AtomicInteger();
     new PollingConditions(5)
-        .eventually(() -> assertTrue(healthCheck.agentResponds(counting(newRequests, false))));
+      .eventually(() -> assertTrue(healthCheck.agentResponds(counting(newRequests, false))));
     assertEquals(0, newRequests.get());
   }
 
@@ -53,7 +52,7 @@ class NamedPipeHealthCheckTest {
 
     AtomicInteger newRequests = new AtomicInteger();
     new PollingConditions(5)
-        .eventually(() -> assertTrue(healthCheck.agentResponds(counting(newRequests, true))));
+      .eventually(() -> assertTrue(healthCheck.agentResponds(counting(newRequests, true))));
     assertEquals(1, newRequests.get());
   }
 
@@ -67,7 +66,9 @@ class NamedPipeHealthCheckTest {
     assertEquals(0, newRequests.get());
   }
 
-  /** A request that answers only after the test releases it, so the first check times out. */
+  /**
+   * A request that answers only after the test releases it, so the first check times out.
+   */
   private Callable<Boolean> answersOnceReleased(boolean answer) {
     return () -> {
       release.await();

@@ -5,9 +5,7 @@ import java.nio.ByteBuffer;
 public final class OtlpPayload {
   public static final String PROTOBUF_CONTENT_TYPE = "application/x-protobuf";
   public static final String JSON_CONTENT_TYPE = "application/json";
-
   public static final OtlpPayload EMPTY = new OtlpPayload(ByteBuffer.allocate(0), "");
-
   private final ByteBuffer content;
   private final int contentLength;
   private final String contentType;
@@ -40,7 +38,9 @@ public final class OtlpPayload {
     return contentType;
   }
 
-  /** The number of telemetry items in the payload, or 0 when the producer doesn't count them. */
+  /**
+   * The number of telemetry items in the payload, or 0 when the producer doesn't count them.
+   */
   public int getItemCount() {
     return itemCount;
   }

@@ -13,7 +13,8 @@ public final class FeatureSuite {
   final Set<ScenarioRuntime> runningScenarios = Collections.newSetFromMap(new IdentityHashMap<>());
   boolean started;
   boolean featureFinished;
-
-  /** Whether the suite was started for scenarios that run outside their feature's lifecycle. */
+  /**
+   * Whether the suite was started for scenarios that run outside their feature's lifecycle.
+   */
   boolean detached;
 }

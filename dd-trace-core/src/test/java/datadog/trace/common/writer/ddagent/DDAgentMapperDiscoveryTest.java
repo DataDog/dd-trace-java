@@ -8,13 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.trace.common.writer.RemoteMapper;
 import org.junit.jupiter.api.Test;
 
 class DDAgentMapperDiscoveryTest {
-
   @Test
   void isNotOutdatedBeforeAMapperIsDiscovered() {
     DDAgentFeaturesDiscovery features = mock(DDAgentFeaturesDiscovery.class);
@@ -29,7 +27,6 @@ class DDAgentMapperDiscoveryTest {
     DDAgentMapperDiscovery discovery = new DDAgentMapperDiscovery(features);
     discovery.discover();
     RemoteMapper mapper = discovery.getMapper();
-
     // the v0.3 fallback takes v0.4 bytes
     when(features.getTraceEndpoint()).thenReturn("v0.3/traces");
     assertFalse(discovery.isOutdated());

@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.vertx_grpcio;
 
 import static datadog.trace.instrumentation.grpc.server.GrpcServerDecorator.DECORATE;
-
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.instrumentation.grpc.server.TracingServerInterceptor;
 import io.grpc.Context;
@@ -13,7 +12,8 @@ public final class VertxGrpcTracingServerInterceptor extends TracingServerInterc
   public static final VertxGrpcTracingServerInterceptor INSTANCE =
       new VertxGrpcTracingServerInterceptor();
 
-  private VertxGrpcTracingServerInterceptor() {}
+  private VertxGrpcTracingServerInterceptor() {
+  }
 
   @Override
   protected CallCompletion newCallCompletion(AgentSpan span) {
@@ -27,15 +27,14 @@ public final class VertxGrpcTracingServerInterceptor extends TracingServerInterc
    * evaluation. Later handler completion leaves the published span's outcome unchanged.
    */
   static final class DeadlineCompletion extends CallCompletion
-      implements Context.CancellationListener {
-    private static final Executor DIRECT_EXECUTOR =
-        new Executor() {
-          @Override
-          public void execute(Runnable command) {
-            command.run();
-          }
-        };
-
+      implements Context.CancellationListener
+  {
+    private static final Executor DIRECT_EXECUTOR = new Executor() {
+      @Override
+      public void execute(Runnable command) {
+        command.run();
+      }
+    };
     private final Context context;
     private boolean finished;
     private boolean closeStatusReceived;

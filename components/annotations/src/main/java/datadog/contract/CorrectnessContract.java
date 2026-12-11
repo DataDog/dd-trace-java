@@ -25,4 +25,5 @@ import java.lang.annotation.Target;
 @Documented
 @Retention(RetentionPolicy.CLASS)
 @Target(ElementType.ANNOTATION_TYPE)
-public @interface CorrectnessContract {}
+public @interface CorrectnessContract {
+}

@@ -24,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
-
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.json.JsonMapper;
 import datadog.json.JsonWriter;
@@ -82,9 +81,10 @@ class HttpDecoratorsOtelSemanticsForkedTest {
   void clientDecoratorCapturesOtelHttpValues() throws Exception {
     TestClientDecorator decorator = new TestClientDecorator();
     DDSpan span = (DDSpan) tracer.startSpan("test", "http.request");
-    ClientRequest request =
-        new ClientRequest(
-            "BREW", new URI("https://user:password@example.com/orders?token=secret#fragment"));
+    ClientRequest request = new ClientRequest(
+        "BREW",
+        new URI("https://user:password@example.com/orders?token=secret#fragment")
+    );
 
     decorator.afterStart(span);
     decorator.onRequest(span, request);
@@ -96,7 +96,8 @@ class HttpDecoratorsOtelSemanticsForkedTest {
     assertEquals("BREW", span.getTag(KnownTags.HTTP_REQUEST_METHOD_ORIGINAL_NAME));
     assertEquals(
         "https://REDACTED:REDACTED@example.com/orders#fragment",
-        span.getTag(KnownTags.HTTP_URL_OTEL_NAME).toString());
+        span.getTag(KnownTags.HTTP_URL_OTEL_NAME).toString()
+    );
     assertEquals("example.com", span.getTag(Tags.PEER_HOSTNAME));
     assertEquals(443, span.getTag(Tags.PEER_PORT));
     assertEquals(503, span.getHttpStatusCode());
@@ -117,7 +118,11 @@ class HttpDecoratorsOtelSemanticsForkedTest {
     "Missing span type path | GET    | https://example.com/orders |           | GET /orders      "
   })
   void clientResourceNamePreservesSpanTypeBehavior(
-      String method, String url, String spanType, String expectedResource) {
+      String method,
+      String url,
+      String spanType,
+      String expectedResource
+  ) {
     TestClientDecorator decorator = new TestClientDecorator();
     DDSpan span = (DDSpan) tracer.startSpan("test", "http.request");
 
@@ -165,7 +170,9 @@ class HttpDecoratorsOtelSemanticsForkedTest {
     decorator.afterStart(span);
 
     assertSame(
-        failure, assertThrows(BlockingException.class, () -> decorator.onRequest(span, request)));
+        failure,
+        assertThrows(BlockingException.class, () -> decorator.onRequest(span, request))
+    );
     assertEquals("GET", span.getResourceName().toString());
     assertEquals(HTTP_PATH_NORMALIZER, span.getResourceNamePriority());
   }
@@ -207,12 +214,15 @@ class HttpDecoratorsOtelSemanticsForkedTest {
 
     UrlConnectionDecorator.DECORATE.afterStart(span);
     UrlConnectionDecorator.DECORATE.onURI(
-        span, new URI("https://example.com/orders?token=secret#fragment"));
+        span,
+        new URI("https://example.com/orders?token=secret#fragment")
+    );
     span.processTagsAndBaggage(NO_OP, OWN_PROPAGATION_TAGS);
 
     assertEquals(
         "https://example.com/orders#fragment",
-        span.getTag(KnownTags.HTTP_URL_OTEL_NAME).toString());
+        span.getTag(KnownTags.HTTP_URL_OTEL_NAME).toString()
+    );
   }
 
   @Test
@@ -231,7 +241,8 @@ class HttpDecoratorsOtelSemanticsForkedTest {
 
     assertEquals(
         "https://REDACTED:REDACTED@example.com/orders?<redacted>#fragment",
-        span.getTag(KnownTags.HTTP_URL_OTEL_NAME).toString());
+        span.getTag(KnownTags.HTTP_URL_OTEL_NAME).toString()
+    );
   }
 
   @Test
@@ -249,7 +260,8 @@ class HttpDecoratorsOtelSemanticsForkedTest {
 
     assertEquals(
         "https://REDACTED:REDACTED@example.com/orders?<redacted>#fragment",
-        span.getTag(KnownTags.HTTP_URL_OTEL_NAME).toString());
+        span.getTag(KnownTags.HTTP_URL_OTEL_NAME).toString()
+    );
   }
 
   @Test
@@ -300,16 +312,26 @@ class HttpDecoratorsOtelSemanticsForkedTest {
   }
 
   @TableTest({
-    "Scenario             | Request URI                                            | Expected Path",
-    "query                | /bad%path?token=secret&view=full                       | /bad%path    ",
-    "encoded marker       | /bad%3F%path?token=secret                              | /bad%3F%path ",
-    "query and fragment   | /bad%path?token=secret&view=full#fragment              | /bad%path    ",
-    "fragment only        | /bad%path#fragment                                     | /bad%path    ",
-    "fragment question    | /bad%path#fragment?token=secret                        | /bad%path    ",
-    "empty query fragment | /bad%path?#fragment                                    | /bad%path    ",
-    "encoded markers      | /bad%23%path?token=secret&view=full%23details#fragment | /bad%23%path ",
-    "empty query          | /bad%path?                                             | /bad%path    ",
-    "no query             | /bad%path                                              | /bad%path    "
+      "Scenario             | Request URI                                            | "
+      + "Expected Path",
+      "query                | /bad%path?token=secret&view=full                       | "
+      + "/bad%path    ",
+      "encoded marker       | /bad%3F%path?token=secret                              | "
+      + "/bad%3F%path ",
+      "query and fragment   | /bad%path?token=secret&view=full#fragment              | "
+      + "/bad%path    ",
+      "fragment only        | /bad%path#fragment                                     | "
+      + "/bad%path    ",
+      "fragment question    | /bad%path#fragment?token=secret                        | "
+      + "/bad%path    ",
+      "empty query fragment | /bad%path?#fragment                                    | "
+      + "/bad%path    ",
+      "encoded markers      | /bad%23%path?token=secret&view=full%23details#fragment | "
+      + "/bad%23%path ",
+      "empty query          | /bad%path?                                             | "
+      + "/bad%path    ",
+      "no query             | /bad%path                                              | "
+      + "/bad%path    "
   })
   void invalidServerUrlRespectsQueryStringOptOut(String requestUri, String expectedPath) {
     TestServerDecorator decorator = new TestServerDecorator();
@@ -327,21 +349,36 @@ class HttpDecoratorsOtelSemanticsForkedTest {
   }
 
   @TableTest({
-    "Scenario             | Request URI                                            | Expected Path | Expected Query                   | Obfuscated Query              ",
-    "malformed path       | /bad%path?token=secret&view=full                       | /bad%path     | token=secret&view=full           | <redacted>&view=full          ",
-    "malformed query      | /orders?token=secret&view=%GG                          | /orders       | token=secret&view=%GG            | <redacted>&view=%GG           ",
-    "extra marker         | /bad%path?token=secret&view=full?details               | /bad%path     | token=secret&view=full?details   | <redacted>&view=full?details  ",
-    "query and fragment   | /bad%path?token=secret&view=full#fragment              | /bad%path     | token=secret&view=full           | <redacted>&view=full          ",
-    "fragment only        | /bad%path#fragment                                     | /bad%path     |                                  |                               ",
-    "fragment question    | /bad%path#fragment?token=secret                        | /bad%path     |                                  |                               ",
-    "empty query fragment | /bad%path?#fragment                                    | /bad%path     |                                  |                               ",
-    "encoded markers      | /bad%23%path?token=secret&view=full%23details#fragment | /bad%23%path  | token=secret&view=full%23details | <redacted>&view=full%23details",
-    "empty query          | /bad%path?                                             | /bad%path     |                                  |                               ",
-    "no query             | /bad%path                                              | /bad%path     |                                  |                               "
+      "Scenario             | Request URI                                            | "
+      + "Expected Path | Expected Query                   | Obfuscated Query              ",
+      "malformed path       | /bad%path?token=secret&view=full                       | "
+      + "/bad%path     | token=secret&view=full           | <redacted>&view=full          ",
+      "malformed query      | /orders?token=secret&view=%GG                          | "
+      + "/orders       | token=secret&view=%GG            | <redacted>&view=%GG           ",
+      "extra marker         | /bad%path?token=secret&view=full?details               | "
+      + "/bad%path     | token=secret&view=full?details   | <redacted>&view=full?details  ",
+      "query and fragment   | /bad%path?token=secret&view=full#fragment              | "
+      + "/bad%path     | token=secret&view=full           | <redacted>&view=full          ",
+      "fragment only        | /bad%path#fragment                                     | "
+      + "/bad%path     |                                  |                               ",
+      "fragment question    | /bad%path#fragment?token=secret                        | "
+      + "/bad%path     |                                  |                               ",
+      "empty query fragment | /bad%path?#fragment                                    | "
+      + "/bad%path     |                                  |                               ",
+      "encoded markers      | /bad%23%path?token=secret&view=full%23details#fragment | "
+      + "/bad%23%path  | token=secret&view=full%23details | <redacted>&view=full%23details",
+      "empty query          | /bad%path?                                             | "
+      + "/bad%path     |                                  |                               ",
+      "no query             | /bad%path                                              | "
+      + "/bad%path     |                                  |                               "
   })
   @WithConfig(key = HTTP_SERVER_TAG_QUERY_STRING, value = "true")
   void invalidServerUrlSeparatesAndObfuscatesQueryWhenEnabled(
-      String requestUri, String expectedPath, String expectedQuery, String obfuscatedQuery) {
+      String requestUri,
+      String expectedPath,
+      String expectedQuery,
+      String obfuscatedQuery
+  ) {
     TestServerDecorator decorator = new TestServerDecorator();
     DDSpan span = (DDSpan) tracer.startSpan("test", "servlet.request");
     ServerRequest request =
@@ -366,12 +403,13 @@ class HttpDecoratorsOtelSemanticsForkedTest {
   void invalidServerUrlDecodesQueryWhenConfigured() {
     TestServerDecorator decorator = new TestServerDecorator();
     DDSpan span = (DDSpan) tracer.startSpan("test", "servlet.request");
-    ServerRequest request =
-        new ServerRequest(
-            "GET",
-            new UnparseableURIDataAdapter(
-                "/bad%path?t%6fken=secret&view=full%3Fdetails%23section#fragment?token=fragment-secret"),
-            null);
+    ServerRequest request = new ServerRequest(
+        "GET",
+        new UnparseableURIDataAdapter(
+            "/bad%path?t%6fken=secret&view=full%3Fdetails%23section#fragment?token=fragment-secret"
+        ),
+        null
+    );
 
     decorator.afterStart(span);
     decorator.onRequest(span, new Connection("192.0.2.10", 32100), request, root());
@@ -395,7 +433,11 @@ class HttpDecoratorsOtelSemanticsForkedTest {
     TagContext extracted = new TagContext(null, null, headers, null, 0, null, null, DDTraceId.ZERO);
 
     decorator.onRequest(
-        span, new Connection("192.0.2.10", 32100), request, AgentSpan.fromSpanContext(extracted));
+        span,
+        new Connection("192.0.2.10", 32100),
+        request,
+        AgentSpan.fromSpanContext(extracted)
+    );
 
     assertNull(span.getTag(Tags.HTTP_CLIENT_IP));
     assertNull(span.getTag(Tags.NETWORK_CLIENT_IP));
@@ -423,7 +465,8 @@ class HttpDecoratorsOtelSemanticsForkedTest {
         span,
         new Connection("192.0.2.10", 32100),
         request,
-        forwardedIp == null ? root() : AgentSpan.fromSpanContext(extracted));
+        forwardedIp == null ? root() : AgentSpan.fromSpanContext(extracted)
+    );
 
     assertEquals(expectedClientIp, span.getTag(KnownTags.HTTP_CLIENT_IP_OTEL_NAME));
     assertEquals("192.0.2.10", span.getTag(Tags.NETWORK_CLIENT_IP));
@@ -498,7 +541,11 @@ class HttpDecoratorsOtelSemanticsForkedTest {
 
     decorator.afterStart(span);
     decorator.onRequest(
-        span, new Connection("192.0.2.10", 32100), request, AgentSpan.fromSpanContext(extracted));
+        span,
+        new Connection("192.0.2.10", 32100),
+        request,
+        AgentSpan.fromSpanContext(extracted)
+    );
 
     assertEquals("https", span.getTag(KnownTags.URL_SCHEME_NAME));
     assertEquals("public.example.com", span.getTag(KnownTags.HTTP_HOSTNAME_NAME));
@@ -519,7 +566,11 @@ class HttpDecoratorsOtelSemanticsForkedTest {
 
     decorator.afterStart(span);
     decorator.onRequest(
-        span, new Connection("192.0.2.10", 32100), request, AgentSpan.fromSpanContext(extracted));
+        span,
+        new Connection("192.0.2.10", 32100),
+        request,
+        AgentSpan.fromSpanContext(extracted)
+    );
 
     assertEquals("https", span.getTag(KnownTags.URL_SCHEME_NAME));
     assertEquals("2001:db8::1", span.getTag(KnownTags.HTTP_HOSTNAME_NAME));
@@ -527,16 +578,26 @@ class HttpDecoratorsOtelSemanticsForkedTest {
   }
 
   @TableTest({
-    "Scenario             | Request URI                             | Host header             | Expected port",
-    "Backend default port | http://internal.example.com:80/orders   | public.example.com      | 443          ",
-    "Backend custom port  | http://internal.example.com:8080/orders | public.example.com      | 443          ",
-    "Missing Host header  | http://internal.example.com:8080/orders |                         | 443          ",
-    "Explicit public port | http://internal.example.com:8080/orders | public.example.com:9443 | 9443         ",
-    "Explicit IPv6 port   | http://internal.example.com:8080/orders | '[2001:db8::1]:8443'    | 8443         ",
-    "Already resolved     | https://public.example.com:9443/orders  | public.example.com      | 9443         "
+      "Scenario             | Request URI                             | Host header      "
+      + "       | Expected port",
+      "Backend default port | http://internal.example.com:80/orders   | public.example."
+      + "com      | 443          ",
+      "Backend custom port  | http://internal.example.com:8080/orders | public.example."
+      + "com      | 443          ",
+      "Missing Host header  | http://internal.example.com:8080/orders |                  "
+      + "       | 443          ",
+      "Explicit public port | http://internal.example.com:8080/orders | public.example."
+      + "com:9443 | 9443         ",
+      "Explicit IPv6 port   | http://internal.example.com:8080/orders | '[2001:db8::1]:"
+      + "8443'    | 8443         ",
+      "Already resolved     | https://public.example.com:9443/orders  | public.example."
+      + "com      | 9443         "
   })
   void serverDecoratorUsesOriginPortWithOnlyForwardedScheme(
-      String requestUri, String hostHeader, int expectedPort) {
+      String requestUri,
+      String hostHeader,
+      int expectedPort
+  ) {
     TestServerDecorator decorator = new TestServerDecorator();
     DDSpan span = (DDSpan) tracer.startSpan("test", "servlet.request");
     ServerRequest request = new ServerRequest("GET", URI.create(requestUri), hostHeader);
@@ -546,7 +607,11 @@ class HttpDecoratorsOtelSemanticsForkedTest {
 
     decorator.afterStart(span);
     decorator.onRequest(
-        span, new Connection("192.0.2.10", 32100), request, AgentSpan.fromSpanContext(extracted));
+        span,
+        new Connection("192.0.2.10", 32100),
+        request,
+        AgentSpan.fromSpanContext(extracted)
+    );
 
     assertEquals("https", span.getTag(KnownTags.URL_SCHEME_NAME));
     assertEquals(expectedPort, span.getTag(KnownTags.SERVER_PORT_NAME));
@@ -558,7 +623,6 @@ class HttpDecoratorsOtelSemanticsForkedTest {
     DDSpan span = (DDSpan) tracer.startSpan("test", "database.query");
     span.setSpanType(spanType);
     span.setTag(Tags.SPAN_KIND, Tags.SPAN_KIND_CLIENT);
-
     // Both REST client decorators use this helper to name their database spans.
     HTTP_RESOURCE_DECORATOR.withClientPath(span, "GET", "/index/_search");
     span.finish();
@@ -589,7 +653,9 @@ class HttpDecoratorsOtelSemanticsForkedTest {
     TestClientDecorator decorator = new TestClientDecorator();
     decorator.afterStart(span);
     decorator.onRequest(
-        span, new ClientRequest("GET", URI.create("https://example.com:8443/orders")));
+        span,
+        new ClientRequest("GET", URI.create("https://example.com:8443/orders"))
+    );
     // Netty decorates the connection after the request, including when it connects to a proxy.
     decorator.onPeerConnection(span, InetSocketAddress.createUnresolved("proxy.example.com", 3128));
     span.finish();
@@ -599,16 +665,18 @@ class HttpDecoratorsOtelSemanticsForkedTest {
     assertEquals(singletonList(String.valueOf(span.getTag(Tags.PEER_PORT))), ports);
   }
 
-  /** Decodes parameter names while preserving encoded delimiters for complete redaction. */
+  /**
+   * Decodes parameter names while preserving encoded delimiters for complete redaction.
+   */
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   @WithConfig(key = HTTP_CLIENT_TAG_QUERY_STRING, value = "true")
   void clientQueriesAreDecodedBeforeObfuscating(boolean urlConnection) {
     DDSpan span = (DDSpan) tracer.startSpan("test", "http.request");
-    URI uri =
-        URI.create(
-            "https://user:password@example.com/orders"
-                + "?t%6fken=first%26SECOND_HALF%23LAST&view=a%26b%3Dc&space=hello%20world&plus=%2B#fragment");
+    URI uri = URI.create(
+        "https://user:password@example.com/orders"
+        + "?t%6fken=first%26SECOND_HALF%23LAST&view=a%26b%3Dc&space=hello%20world&plus=%2B#fragment"
+    );
 
     if (urlConnection) {
       UrlConnectionDecorator.DECORATE.afterStart(span);
@@ -619,12 +687,12 @@ class HttpDecoratorsOtelSemanticsForkedTest {
       decorator.onRequest(span, new ClientRequest("GET", uri));
     }
     span.processTagsAndBaggage(NO_OP, OWN_PROPAGATION_TAGS);
-
     // Redact the entire encoded secret and preserve boundaries in safe values.
     assertEquals(
         "https://REDACTED:REDACTED@example.com/orders"
-            + "?<redacted>&view=a%26b=c&space=hello world&plus=+#fragment",
-        span.getTag(KnownTags.HTTP_URL_OTEL_NAME).toString());
+        + "?<redacted>&view=a%26b=c&space=hello world&plus=+#fragment",
+        span.getTag(KnownTags.HTTP_URL_OTEL_NAME).toString()
+    );
   }
 
   @TableTest({
@@ -637,7 +705,8 @@ class HttpDecoratorsOtelSemanticsForkedTest {
   @WithConfig(key = CLIENT_IP_ENABLED, value = "false")
   @WithConfig(key = "trace.propagation.style.extract", value = "datadog,tracecontext")
   void serverOriginUsesHeadersFromRealPropagationWithoutIpOptIn(
-      Map<String, String> propagationHeaders) {
+      Map<String, String> propagationHeaders
+  ) {
     Map<String, String> headers = new HashMap<>(propagationHeaders);
     headers.put("x-forwarded-proto", "https, http");
     headers.put("x-forwarded-host", "public.example.com:8443, internal.example.com:8080");
@@ -659,7 +728,8 @@ class HttpDecoratorsOtelSemanticsForkedTest {
           span,
           new Connection("192.0.2.10", 32100),
           new ServerRequest("GET", URI.create("http://internal.example.com:8080/orders")),
-          AgentSpan.fromSpanContext(extracted));
+          AgentSpan.fromSpanContext(extracted)
+      );
       span.finish();
 
       assertEquals("https", span.getTag(KnownTags.URL_SCHEME_NAME));
@@ -803,7 +873,8 @@ class HttpDecoratorsOtelSemanticsForkedTest {
   }
 
   private static final class TestServerDecorator
-      extends HttpServerDecorator<ServerRequest, Connection, Integer, Object> {
+      extends HttpServerDecorator<ServerRequest, Connection, Integer, Object>
+  {
     @Override
     protected String[] instrumentationNames() {
       return new String[] {"test-http-server"};

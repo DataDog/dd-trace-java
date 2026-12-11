@@ -5,7 +5,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.im
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.instrumentation.junit4.JUnit4Instrumentation.JUNIT4_INST_PACKAGE;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -23,7 +22,9 @@ import org.junit.runner.manipulation.Sorter;
 
 @AutoService(InstrumenterModule.class)
 public class JUnit4TestSorterInstrumentation extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForTypeHierarchy, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForTypeHierarchy,
+    Instrumenter.HasMethodAdvice
+{
   public JUnit4TestSorterInstrumentation() {
     super("ci-visibility", "junit-4", "test-order");
   }
@@ -41,17 +42,17 @@ public class JUnit4TestSorterInstrumentation extends InstrumenterModule.CiVisibi
   @Override
   public ElementMatcher<TypeDescription> hierarchyMatcher() {
     return extendsClass(named(hierarchyMarkerType()))
-        .and(implementsInterface(named("org.junit.runner.manipulation.Sortable")));
+      .and(implementsInterface(named("org.junit.runner.manipulation.Sortable")));
   }
 
   @Override
   public String[] helperClassNames() {
     return new String[] {
-      JUNIT4_INST_PACKAGE + ".SkippedByDatadog",
-      JUNIT4_INST_PACKAGE + ".TracingListener",
-      JUNIT4_INST_PACKAGE + ".JUnit4Utils",
-      JUNIT4_INST_PACKAGE + ".TestEventsHandlerHolder",
-      packageName + ".FailFastDescriptionComparator",
+        JUNIT4_INST_PACKAGE + ".SkippedByDatadog",
+        JUNIT4_INST_PACKAGE + ".TracingListener",
+        JUNIT4_INST_PACKAGE + ".JUnit4Utils",
+        JUNIT4_INST_PACKAGE + ".TestEventsHandlerHolder",
+        packageName + ".FailFastDescriptionComparator"
     };
   }
 
@@ -59,7 +60,8 @@ public class JUnit4TestSorterInstrumentation extends InstrumenterModule.CiVisibi
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("sort").and(takesArgument(0, named("org.junit.runner.manipulation.Sorter"))),
-        JUnit4TestSorterInstrumentation.class.getName() + "$SorterAdvice");
+        JUnit4TestSorterInstrumentation.class.getName() + "$SorterAdvice"
+    );
   }
 
   public static class SorterAdvice {

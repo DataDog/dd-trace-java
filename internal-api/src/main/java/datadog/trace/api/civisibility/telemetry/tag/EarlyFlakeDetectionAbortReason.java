@@ -6,7 +6,6 @@ import java.util.Locale;
 public enum EarlyFlakeDetectionAbortReason implements TagValue {
   FAULTY,
   SLOW;
-
   private final String s;
 
   EarlyFlakeDetectionAbortReason() {

@@ -5,7 +5,6 @@ import static datadog.trace.logging.simplelogger.SLCompatSettings.Keys.DEFAULT_L
 import static datadog.trace.logging.simplelogger.SLCompatSettings.Keys.SHOW_THREAD_NAME;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-
 import datadog.trace.logging.ddlogger.DDLogger;
 import datadog.trace.logging.ddlogger.DDLoggerFactory;
 import datadog.trace.logging.simplelogger.SLCompatFactory;
@@ -17,7 +16,6 @@ import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 
 class GlobalLogLevelSwitcherTest {
-
   @Test
   void testSuccessfulCreation() {
     // when
@@ -31,7 +29,6 @@ class GlobalLogLevelSwitcherTest {
     Logger logger = factory.getLogger("foo.bar");
     LogValidator loggerValidator = globalValidator.withName("foo.bar");
     GlobalLogLevelSwitcher global = new GlobalLogLevelSwitcher(factory);
-
     // then
     globalValidator.nothing();
     logger.warn("check warn");
@@ -61,7 +58,6 @@ class GlobalLogLevelSwitcherTest {
     Logger logger = factory.getLogger("foo.bar");
     LogValidator loggerValidator = globalValidator.withName("foo.bar");
     GlobalLogLevelSwitcher global = new GlobalLogLevelSwitcher(factory);
-
     // then
     globalValidator.error(true, "Unable to find global log level switcher, found LoggerFactory");
     logger.warn("check warn");
@@ -83,7 +79,6 @@ class GlobalLogLevelSwitcherTest {
     // when
     LogLevelSwitcher global1 = GlobalLogLevelSwitcher.get();
     LogLevelSwitcher global2 = GlobalLogLevelSwitcher.get();
-
     // then
     assertEquals(global1, global2);
     assertNotNull(global1);

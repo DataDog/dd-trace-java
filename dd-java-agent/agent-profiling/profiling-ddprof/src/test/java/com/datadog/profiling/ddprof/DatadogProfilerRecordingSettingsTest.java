@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.datadog.profiling.ddprof.DatadogProfiler.RecordingSettings;
 import com.datadog.profiling.utils.ProfilingMode;
 import datadog.trace.api.config.ProfilingConfig;
@@ -21,7 +20,9 @@ import java.util.Map;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
 
-/** Builds start commands from settings only, so it doesn't need the native profiler. */
+/**
+ * Builds start commands from settings only, so it doesn't need the native profiler.
+ */
 class DatadogProfilerRecordingSettingsTest {
   private static final Path FILE = Paths.get("/tmp/dd-profiler-test.jfr");
 
@@ -67,30 +68,39 @@ class DatadogProfilerRecordingSettingsTest {
     RecordingSettings wallSettings = RecordingSettings.of(wall, emptyMap());
     assertTrue(wallSettings.profilingModes.contains(ProfilingMode.WALL));
     assertNotSame(
-        cpuSettings, RecordingSettings.of(cpu, emptyMap()), "only the last config is kept");
+        cpuSettings,
+        RecordingSettings.of(cpu, emptyMap()),
+        "only the last config is kept"
+    );
   }
 
   @Test
   void commandFollowsSettings() {
-    String cpuCommand =
-        DatadogProfiler.cmdStartProfiling(
-            RecordingSettings.from(config(true, false, "20", null)), emptyList(), FILE);
+    String cpuCommand = DatadogProfiler.cmdStartProfiling(
+        RecordingSettings.from(config(true, false, "20", null)),
+        emptyList(),
+        FILE
+    );
     assertTrue(cpuCommand.startsWith("start,jfr,file=" + FILE.toAbsolutePath()), cpuCommand);
     assertTrue(cpuCommand.contains(",cpu=20m"), cpuCommand);
     assertFalse(cpuCommand.contains(",wall="), cpuCommand);
 
-    String wallCommand =
-        DatadogProfiler.cmdStartProfiling(
-            RecordingSettings.from(config(false, true, null, "77")), emptyList(), FILE);
+    String wallCommand = DatadogProfiler.cmdStartProfiling(
+        RecordingSettings.from(config(false, true, null, "77")),
+        emptyList(),
+        FILE
+    );
     assertTrue(wallCommand.contains(",wall=~77m"), wallCommand);
     assertFalse(wallCommand.contains(",cpu="), wallCommand);
   }
 
   @Test
   void contextAttributesArePassedAsGiven() {
-    String command =
-        DatadogProfiler.cmdStartProfiling(
-            RecordingSettings.from(config(true, false, null, null)), asList("foo", "bar"), FILE);
+    String command = DatadogProfiler.cmdStartProfiling(
+        RecordingSettings.from(config(true, false, null, null)),
+        asList("foo", "bar"),
+        FILE
+    );
     assertTrue(command.contains(",attributes=foo;bar,"), command);
   }
 
@@ -143,11 +153,11 @@ class DatadogProfilerRecordingSettingsTest {
   void modesImpliedByProfilerOptionsCountAsEnabled() {
     Properties none = baseProps(false, false);
     assertFalse(DatadogProfiler.isAnyProfilingModeEnabled(config(none), emptyMap()));
-
     // nothing is enabled by the flags, but the options turn wall on
-    assertTrue(
-        DatadogProfiler.isAnyProfilingModeEnabled(
-            config(withOptions(none, "wall=50m")), emptyMap()));
+    assertTrue(DatadogProfiler.isAnyProfilingModeEnabled(
+        config(withOptions(none, "wall=50m")),
+        emptyMap()
+    ));
   }
 
   @Test
@@ -155,8 +165,10 @@ class DatadogProfilerRecordingSettingsTest {
     RecordingSettings settings = settings(baseProps(true, false));
 
     assertEquals(settings.configuredProfilingModes, settings.profilingModes);
-    assertFalse(
-        DatadogProfiler.cmdStartProfiling(settings, emptyList(), FILE).contains(",nativemem="));
+    assertFalse(DatadogProfiler
+      .cmdStartProfiling(settings, emptyList(), FILE)
+      .contains(",nativemem=")
+    );
   }
 
   @Test
@@ -189,10 +201,10 @@ class DatadogProfilerRecordingSettingsTest {
 
   @Test
   void liveHeapSizeFollowsLiveHeapProfilingUnlessOverridden() {
-    RecordingSettings settings =
-        RecordingSettings.from(
-            config(baseProps(false, false)), singletonMap(ProfilingMode.MEMLEAK, true));
-
+    RecordingSettings settings = RecordingSettings.from(
+        config(baseProps(false, false)),
+        singletonMap(ProfilingMode.MEMLEAK, true)
+    );
     // the size of the live heap is tracked by default
     assertTrue(settings.configuredProfilingModes.contains(ProfilingMode.LIVEHEAP_SIZE));
     String command = DatadogProfiler.cmdStartProfiling(settings, emptyList(), FILE);
@@ -231,24 +243,25 @@ class DatadogProfilerRecordingSettingsTest {
     overrides.put(ProfilingMode.LIVEHEAP_SIZE, true);
 
     RecordingSettings settings = RecordingSettings.from(config(baseProps(false, false)), overrides);
-
     // the profiler has no size-only mode: the live heap objects are sampled too
     assertFalse(settings.configuredProfilingModes.contains(ProfilingMode.MEMLEAK));
     String command = DatadogProfiler.cmdStartProfiling(settings, emptyList(), FILE);
     assertTrue(command.contains("b:L:"), command);
-    assertTrue(
-        DatadogProfiler.isAnyProfilingModeEnabled(config(baseProps(false, false)), overrides));
+    assertTrue(DatadogProfiler.isAnyProfilingModeEnabled(config(baseProps(false, false)), overrides)
+    );
   }
 
   @Test
   void liveHeapSwitchedOffDoesNotTrackItsSize() {
-    RecordingSettings settings =
-        RecordingSettings.from(
-            config(baseProps(false, false)), singletonMap(ProfilingMode.MEMLEAK, false));
+    RecordingSettings settings = RecordingSettings.from(
+        config(baseProps(false, false)),
+        singletonMap(ProfilingMode.MEMLEAK, false)
+    );
 
     assertFalse(settings.configuredProfilingModes.contains(ProfilingMode.LIVEHEAP_SIZE));
-    assertFalse(
-        DatadogProfiler.cmdStartProfiling(settings, emptyList(), FILE).contains(",memory="));
+    assertFalse(DatadogProfiler
+      .cmdStartProfiling(settings, emptyList(), FILE)
+      .contains(",memory="));
   }
 
   @Test
@@ -269,7 +282,9 @@ class DatadogProfilerRecordingSettingsTest {
     assertFalse(settings.profilingModes.contains(ProfilingMode.LIVEHEAP_SIZE));
   }
 
-  /** Flags that leave only cpu and/or wall potentially enabled, whatever the JVM. */
+  /**
+   * Flags that leave only cpu and/or wall potentially enabled, whatever the JVM.
+   */
   private static Properties baseProps(boolean cpu, boolean wall) {
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_CPU_ENABLED, Boolean.toString(cpu));
@@ -293,7 +308,11 @@ class DatadogProfilerRecordingSettingsTest {
   }
 
   private static ConfigProvider config(
-      boolean cpu, boolean wall, String cpuIntervalMs, String wallIntervalMs) {
+      boolean cpu,
+      boolean wall,
+      String cpuIntervalMs,
+      String wallIntervalMs
+  ) {
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_CPU_ENABLED, Boolean.toString(cpu));
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_ENABLED, Boolean.toString(wall));

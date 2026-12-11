@@ -8,7 +8,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.iast.InstrumentationBridge;
 import datadog.trace.api.iast.propagation.PropagationModule;
@@ -21,7 +20,6 @@ import org.tabletest.junit.TableTest;
 
 @WithConfig(key = IAST_ENABLED, value = "true")
 class EscapeUtilsCallSiteTest extends AbstractInstrumentationTest {
-
   private static final boolean IS_LATEST_DEP_TEST = Boolean.getBoolean("test.dd.latestDepTest");
 
   @AfterEach
@@ -30,12 +28,18 @@ class EscapeUtilsCallSiteTest extends AbstractInstrumentationTest {
   }
 
   @TableTest({
-    "method     | input                                                           | expected                                                           ",
-    "HTML4_XML  | '<htmlTag>\"escape this < </htmlTag>'                           | '&lt;htmlTag&gt;&quot;escape this &lt; &lt;/htmlTag&gt;'           ",
-    "HTML4      | '<htmlTag>\"escape this < </htmlTag>'                           | '&lt;htmlTag&gt;&quot;escape this &lt; &lt;/htmlTag&gt;'           ",
-    "HTML5      | '<htmlTag>\"escape this < </htmlTag>'                           | '&lt;htmlTag&gt;&quot;escape this &lt; &lt;/htmlTag&gt;'           ",
-    "HTML5_XML  | '<htmlTag>\"escape this < </htmlTag>'                           | '&lt;htmlTag&gt;&quot;escape this &lt; &lt;/htmlTag&gt;'           ",
-    "JAVASCRIPT | '<script>function a(){console.log(\"escape this < \")}<script>' | '<script>function a(){console.log(\\\"escape this < \\\")}<script>'"
+      "method     | input                                                           | "
+      + "expected                                                           ",
+      "HTML4_XML  | '<htmlTag>\"escape this < </htmlTag>'                           | "
+      + "'&lt;htmlTag&gt;&quot;escape this &lt; &lt;/htmlTag&gt;'           ",
+      "HTML4      | '<htmlTag>\"escape this < </htmlTag>'                           | "
+      + "'&lt;htmlTag&gt;&quot;escape this &lt; &lt;/htmlTag&gt;'           ",
+      "HTML5      | '<htmlTag>\"escape this < </htmlTag>'                           | "
+      + "'&lt;htmlTag&gt;&quot;escape this &lt; &lt;/htmlTag&gt;'           ",
+      "HTML5_XML  | '<htmlTag>\"escape this < </htmlTag>'                           | "
+      + "'&lt;htmlTag&gt;&quot;escape this &lt; &lt;/htmlTag&gt;'           ",
+      "JAVASCRIPT | '<script>function a(){console.log(\"escape this < \")}<script>' | "
+      + "'<script>function a(){console.log(\\\"escape this < \\\")}<script>'"
   })
   void escapeAndPropagate(EscapeMethod method, String input, String expected) {
     PropagationModule module = mock(PropagationModule.class);

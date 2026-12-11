@@ -27,7 +27,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.appsec.HttpClientRequest;
@@ -53,11 +52,8 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class HttpClientDecoratorTest extends ClientDecoratorTest {
-
   private static final URI TEST_URL = URI.create("http://myhost:123/somepath");
-
   protected static final TracerAPI ORIGINAL_TRACER = AgentTracer.get();
-
   protected TraceSegment traceSegment;
   protected RequestContext reqCtx;
   protected AgentSpan span2;
@@ -81,24 +77,32 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
   }
 
   @TableTest({
-    "scenario                    | renameService | withRequest | method      | url                          | path     ",
-    "no request                  | false         | false       |             |                              |          ",
-    "no request, split by domain | true          | false       |             |                              |          ",
-    "request                     | false         | true        | test-method | 'http://myhost:123/somepath' | /somepath",
-    "request, split by domain    | true          | true        | test-method | 'http://myhost:123/somepath' | /somepath"
+      "scenario                    | renameService | withRequest | method      | url     "
+      + "                     | path     ",
+      "no request                  | false         | false       |             |         "
+      + "                     |          ",
+      "no request, split by domain | true          | false       |             |         "
+      + "                     |          ",
+      "request                     | false         | true        | test-method | 'http:"
+      + "//myhost:123/somepath' | /somepath",
+      "request, split by domain    | true          | true        | test-method | 'http:"
+      + "//myhost:123/somepath' | /somepath"
   })
   void testOnRequest(
-      boolean renameService, boolean withRequest, String method, String url, String path) {
+      boolean renameService,
+      boolean withRequest,
+      String method,
+      String url,
+      String path
+  ) {
     injectSysConfig(HTTP_CLIENT_HOST_SPLIT_BY_DOMAIN, String.valueOf(renameService));
     HttpClientDecorator<Map<String, Object>, Map<String, Object>> decorator = newDecorator();
     URI uri = url == null ? null : URI.create(url);
     Map<String, Object> req = withRequest ? request(method, uri) : null;
     TraceConfig traceConfig = AgentTracer.traceConfig();
     when(span.traceConfig()).thenReturn(traceConfig);
-
     // when
     decorator.onRequest(span, req);
-
     // then
     if (req != null) {
       verify(span).setTag(HTTP_METHOD, method);
@@ -107,8 +111,10 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
       verify(span).setTag(HTTP_FRAGMENT, (String) null);
       verify(span).setTag(PEER_HOSTNAME, uri.getHost());
       verify(span).setTag(PEER_PORT, uri.getPort());
-      verify(span)
-          .setResourceName(hasText(method.toUpperCase() + " " + path), eq(HTTP_PATH_NORMALIZER));
+      verify(span).setResourceName(
+          hasText(method.toUpperCase() + " " + path),
+          eq(HTTP_PATH_NORMALIZER)
+      );
       if (renameService) {
         verify(span).setServiceName(eq(uri.getHost()), any());
       }
@@ -118,22 +124,58 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
   }
 
   @TableTest({
-    "scenario                          | tagQueryString | url                                                   | expectedUrl           | expectedQuery               | expectedFragment      | hostname | port | expectedPath",
-    "null url                          | false          |                                                       |                       |                             |                       |          |      | /           ",
-    "empty url                         | false          | ''                                                    | /                     | ''                          |                       |          |      | /           ",
-    "relative url with query           | false          | '/path?query'                                         | /path                 | ''                          |                       |          |      | /path       ",
-    "zero port                         | false          | 'https://host:0'                                      | 'https://host/'       | ''                          |                       | host     |      | /           ",
-    "path                              | false          | 'https://host/path'                                   | 'https://host/path'   | ''                          |                       | host     |      | /path       ",
-    "port, query and fragment          | false          | 'http://host:99/path?query#fragment'                  | 'http://host:99/path' | ''                          |                       | host     | 99   | /path       ",
-    "tagged null url                   | true           |                                                       |                       |                             |                       |          |      | /           ",
-    "tagged empty url                  | true           | ''                                                    | /                     |                             |                       |          |      | /           ",
-    "tagged encoded query              | true           | '/path?encoded+%28query%29%3F'                        | /path                 | 'encoded+(query)?'          |                       |          |      | /path       ",
-    "tagged zero port                  | true           | 'https://host:0'                                      | 'https://host/'       |                             |                       | host     |      | /           ",
-    "tagged path                       | true           | 'https://host/path'                                   | 'https://host/path'   |                             |                       | host     |      | /path       ",
-    "tagged encoded fragment           | true           | 'http://host:99/path?query#encoded+%28fragment%29%3F' | 'http://host:99/path' | query                       | 'encoded+(fragment)?' | host     | 99   | /path       ",
-    "tagged encoded ampersand          | true           | 'http://host/path?token=first%26SECOND_HALF'          | 'http://host/path'    | 'token=first%26SECOND_HALF' |                       | host     |      | /path       ",
-    "tagged encoded key                | true           | 'http://host/path?t%6fken=first%26SECOND_HALF'        | 'http://host/path'    | 'token=first%26SECOND_HALF' |                       | host     |      | /path       ",
-    "tagged encoded ampersand and hash | true           | 'http://host/path?q=one%26two%23three'                | 'http://host/path'    | 'q=one%26two%23three'       |                       | host     |      | /path       "
+      "scenario                          | tagQueryString | url                          "
+      + "                         | expectedUrl           | expectedQuery               | "
+      + "expectedFragment      | hostname | port | expectedPath",
+      "null url                          | false          |                              "
+      + "                         |                       |                             |  "
+      + "                     |          |      | /           ",
+      "empty url                         | false          | ''                           "
+      + "                         | /                     | ''                          |  "
+      + "                     |          |      | /           ",
+      "relative url with query           | false          | '/path?query'                "
+      + "                         | /path                 | ''                          |  "
+      + "                     |          |      | /path       ",
+      "zero port                         | false          | 'https://host:0'             "
+      + "                         | 'https://host/'       | ''                          |  "
+      + "                     | host     |      | /           ",
+      "path                              | false          | 'https://host/path'          "
+      + "                         | 'https://host/path'   | ''                          |  "
+      + "                     | host     |      | /path       ",
+      "port, query and fragment          | false          | 'http://host:99/path?"
+      + "query#fragment'                  | 'http://host:99/path' | ''                     "
+      + "     |                       | host     | 99   | /path       ",
+      "tagged null url                   | true           |                              "
+      + "                         |                       |                             |  "
+      + "                     |          |      | /           ",
+      "tagged empty url                  | true           | ''                           "
+      + "                         | /                     |                             |  "
+      + "                     |          |      | /           ",
+      "tagged encoded query              | true           | '/path?"
+      + "encoded+%28query%29%3F'                        | /path                 | "
+      + "'encoded+(query)?'          |                       |          |      | /path     "
+      + "  ",
+      "tagged zero port                  | true           | 'https://host:0'             "
+      + "                         | 'https://host/'       |                             |  "
+      + "                     | host     |      | /           ",
+      "tagged path                       | true           | 'https://host/path'          "
+      + "                         | 'https://host/path'   |                             |  "
+      + "                     | host     |      | /path       ",
+      "tagged encoded fragment           | true           | 'http://host:99/path?"
+      + "query#encoded+%28fragment%29%3F' | 'http://host:99/path' | query                  "
+      + "     | 'encoded+(fragment)?' | host     | 99   | /path       ",
+      "tagged encoded ampersand          | true           | 'http://host/path?"
+      + "token=first%26SECOND_HALF'          | 'http://host/path'    | "
+      + "'token=first%26SECOND_HALF' |                       | host     |      | /path     "
+      + "  ",
+      "tagged encoded key                | true           | 'http://host/path?"
+      + "t%6fken=first%26SECOND_HALF'        | 'http://host/path'    | "
+      + "'token=first%26SECOND_HALF' |                       | host     |      | /path     "
+      + "  ",
+      "tagged encoded ampersand and hash | true           | 'http://host/path?"
+      + "q=one%26two%23three'                | 'http://host/path'    | "
+      + "'q=one%26two%23three'       |                       | host     |      | /path     "
+      + "  "
   })
   void testUrlHandling(
       boolean tagQueryString,
@@ -143,17 +185,15 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
       String expectedFragment,
       String hostname,
       Integer port,
-      String expectedPath)
-      throws URISyntaxException {
+      String expectedPath
+  ) throws URISyntaxException {
     injectSysConfig(HTTP_CLIENT_TAG_QUERY_STRING, String.valueOf(tagQueryString));
     HttpClientDecorator<Map<String, Object>, Map<String, Object>> decorator = newDecorator();
     Map<String, Object> req = singletonMap("url", url == null ? null : (Object) new URI(url));
     TraceConfig traceConfig = AgentTracer.traceConfig();
     when(span.traceConfig()).thenReturn(traceConfig);
-
     // when
     decorator.onRequest(span, req);
-
     // then
     if (expectedUrl != null) {
       verify(span).setTag(eq(HTTP_URL), hasText(expectedUrl));
@@ -196,10 +236,8 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
     Map<String, Object> req = singletonMap("url", url == null ? null : (Object) new URI(url));
     TraceConfig traceConfig = AgentTracer.traceConfig();
     when(span.traceConfig()).thenReturn(traceConfig);
-
     // when
     decorator.onRequest(span, req);
-
     // then
     if (expectedServiceName != null) {
       verify(span).setServiceName(eq(expectedServiceName), any());
@@ -232,10 +270,8 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
     Map<String, Object> resp = withResponse ? singletonMap("status", (Object) status) : null;
     TraceConfig traceConfig = AgentTracer.traceConfig();
     when(span.traceConfig()).thenReturn(traceConfig);
-
     // when
     decorator.onResponse(span, resp);
-
     // then
     if (status != null) {
       verify(span).setHttpStatusCode(status);
@@ -262,10 +298,8 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
     Map<String, Object> req = request("test-method", TEST_URL);
     TraceConfig traceConfig = AgentTracer.traceConfig();
     when(span.traceConfig()).thenReturn(traceConfig);
-
     // when
     decorator.onRequest(span, req);
-
     // then
     if ("true".equals(iastEnabled)) {
       verify(module).onURLConnection(any());
@@ -286,10 +320,8 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
     when(callbackProvider.getCallback(EVENTS.httpClientRequest())).thenReturn(listener);
     HttpClientDecorator<Map<String, Object>, Map<String, Object>> decorator = newDecorator();
     Map<String, Object> req = request("GET", URI.create("http://localhost:1234/somepath"));
-
     // when
     decorator.onRequest(span2, req);
-
     // then
     verify(callbackProvider).getCallback(EVENTS.httpClientRequest());
     verify(listener).apply(eq(reqCtx), any(HttpClientRequest.class));
@@ -308,7 +340,6 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
     when(reqCtx.getBlockResponseFunction()).thenReturn(null);
     HttpClientDecorator<Map<String, Object>, Map<String, Object>> decorator = newDecorator();
     Map<String, Object> req = request("GET", URI.create("http://localhost:1234/somepath"));
-
     // when / then
     assertThrows(BlockingException.class, () -> decorator.onRequest(span2, req));
   }
@@ -323,7 +354,6 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
     when(reqCtx.getBlockResponseFunction()).thenReturn(brf);
     HttpClientDecorator<Map<String, Object>, Map<String, Object>> decorator = newDecorator();
     Map<String, Object> req = request("GET", URI.create("http://localhost:1234/somepath"));
-
     // when / then
     assertThrows(BlockingException.class, () -> decorator.onRequest(span2, req));
     verify(brf).tryCommitBlockingResponse(reqCtx, rba);
@@ -345,7 +375,8 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
 
   @Override
   protected HttpClientDecorator<Map<String, Object>, Map<String, Object>> newDecorator(
-      String serviceName) {
+      String serviceName
+  ) {
     return new HttpClientDecorator<Map<String, Object>, Map<String, Object>>() {
       @Override
       protected String[] instrumentationNames() {

@@ -3,21 +3,18 @@ package com.datadog.openfeature.internal.ufc;
 import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class MembershipIndexStringTableTest {
   private static final int NONE = Integer.MAX_VALUE;
-
   /**
    * "Aa" and "BB" have the same hash code, so every string made of them after the same prefix
    * collides. In a 16-slot table, these start at slot 12.
    */
-  private static final String[] COLLIDING = {
-    "aAaAaAa", "aAaAaBB", "aAaBBAa", "aAaBBBB", "aBBAaAa", "aBBAaBB", "aBBBBAa", "aBBBBBB"
-  };
+  private static final String[] COLLIDING =
+      {"aAaAaAa", "aAaAaBB", "aAaBBAa", "aAaBBBB", "aBBAaAa", "aBBAaBB", "aBBBBAa", "aBBBBBB"};
 
   @Test
   void findsEveryKeyOfAFullCollisionChain() {

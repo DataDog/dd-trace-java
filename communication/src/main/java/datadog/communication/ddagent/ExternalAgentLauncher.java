@@ -7,7 +7,6 @@ import static datadog.trace.util.ProcessSupervisor.Health.NEVER_CHECKED;
 import static datadog.trace.util.ProcessSupervisor.Health.READY_TO_START;
 import static datadog.trace.util.ProcessSupervisor.Health.UNHEALTHY;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-
 import datadog.environment.OperatingSystem;
 import datadog.trace.api.Config;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -31,10 +30,8 @@ import org.slf4j.LoggerFactory;
 
 public class ExternalAgentLauncher implements Closeable {
   private static final Logger log = LoggerFactory.getLogger(ExternalAgentLauncher.class);
-
   private static final ProcessBuilder.Redirect DISCARD =
       ProcessBuilder.Redirect.to(new File((OperatingSystem.isWindows() ? "NUL" : "/dev/null")));
-
   private ProcessSupervisor traceProcessSupervisor;
   private ProcessSupervisor dogStatsDProcessSupervisor;
 
@@ -46,9 +43,11 @@ public class ExternalAgentLauncher implements Closeable {
         traceProcessBuilder.redirectError(DISCARD);
         traceProcessBuilder.command().addAll(config.getTraceAgentArgs());
 
-        traceProcessSupervisor =
-            new ProcessSupervisor(
-                "trace-agent", traceProcessBuilder, answersOnPipe(config.getAgentNamedPipe()));
+        traceProcessSupervisor = new ProcessSupervisor(
+            "trace-agent",
+            traceProcessBuilder,
+            answersOnPipe(config.getAgentNamedPipe())
+        );
       } else {
         log.warn("Trace agent path not set. Will not start trace agent process");
       }
@@ -59,9 +58,11 @@ public class ExternalAgentLauncher implements Closeable {
         dogStatsDProcessBuilder.redirectError(DISCARD);
         dogStatsDProcessBuilder.command().addAll(config.getDogStatsDArgs());
 
-        dogStatsDProcessSupervisor =
-            new ProcessSupervisor(
-                "dogstatsd", dogStatsDProcessBuilder, pipePresent(config.getDogStatsDNamedPipe()));
+        dogStatsDProcessSupervisor = new ProcessSupervisor(
+            "dogstatsd",
+            dogStatsDProcessBuilder,
+            pipePresent(config.getDogStatsDNamedPipe())
+        );
       } else {
         log.warn("DogStatsD path not set. Will not start DogStatsD process");
       }
@@ -79,12 +80,16 @@ public class ExternalAgentLauncher implements Closeable {
     }
   }
 
-  /** Healthy while the agent's pipe is present and the agent answers a request on it. */
+  /**
+   * Healthy while the agent's pipe is present and the agent answers a request on it.
+   */
   private static ProcessSupervisor.HealthCheck answersOnPipe(String pipeName) {
     return healthCheck(pipeName, true);
   }
 
-  /** Healthy while the agent's pipe is present. DogStatsD never replies on its pipe. */
+  /**
+   * Healthy while the agent's pipe is present. DogStatsD never replies on its pipe.
+   */
   private static ProcessSupervisor.HealthCheck pipePresent(String pipeName) {
     return healthCheck(pipeName, false);
   }
@@ -97,25 +102,22 @@ public class ExternalAgentLauncher implements Closeable {
 
   static final class NamedPipeHealthCheck implements ProcessSupervisor.HealthCheck {
     private static final String NAMED_PIPE_PREFIX = "\\\\.\\pipe\\";
-
-    private static final byte[] INFO_REQUEST =
-        "GET /info HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
-            .getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] INFO_REQUEST = ("GET /info HTTP/1.1\r\nHost: localhost\r\n"
+        + "Connection: close\r\n\r\n")
+      .getBytes(StandardCharsets.US_ASCII);
     private static final int MAX_STATUS_LINE_LENGTH = 64;
     private static final long RESPONSE_TIMEOUT_MILLIS = 2_000;
-
-    /** The .NET tracer's default named pipe connect timeout, {@code DD_TRACE_PIPE_TIMEOUT_MS}. */
+    /**
+     * The .NET tracer's default named pipe connect timeout, {@code DD_TRACE_PIPE_TIMEOUT_MS}.
+     */
     private static final long OPEN_TIMEOUT_MILLIS = 500;
-
     private final File pipe;
     private final boolean checkResponse;
-
     /**
      * A request that got no answer in time. Only the supervisor thread runs the health check, so
      * this needs no synchronization.
      */
     private FutureTask<Boolean> timedOutInfoRequest;
-
     /**
      * Created on first use. A new request is sent only once the previous one has finished, so one
      * thread is enough.
@@ -134,33 +136,34 @@ public class ExternalAgentLauncher implements Closeable {
     @Override
     public ProcessSupervisor.Health run(ProcessSupervisor.Health previousHealth)
         throws InterruptedException {
-
       // first-time round do a more detailed check for existing bound named-pipe
       if (previousHealth == NEVER_CHECKED) {
-
         double delayMillis = 50;
         for (int retries = 0; retries < 7; retries++) {
           if (!pipeExists()) {
-            return READY_TO_START; // no longer bound, start our own external process
+            // no longer bound, start our own external process
+            return READY_TO_START;
           }
-
           // check at increasing intervals to make sure it's bound to a healthy process
           Thread.sleep((long) delayMillis);
           delayMillis = delayMillis * 1.75;
         }
-
-        return healthOfBoundProcess(); // use existing external process if it responds
+        // use existing external process if it responds
+        return healthOfBoundProcess();
       }
-
       // otherwise just check that the pipe is still bound
       if (pipeExists()) {
-        return healthOfBoundProcess(); // keep using external process if it responds
+        // keep using external process if it responds
+        return healthOfBoundProcess();
       } else {
-        return READY_TO_START; // start our own process
+        // start our own process
+        return READY_TO_START;
       }
     }
 
-    /** Checks the process that has the pipe, which may or may not be the supervisor's own. */
+    /**
+     * Checks the process that has the pipe, which may or may not be the supervisor's own.
+     */
     private ProcessSupervisor.Health healthOfBoundProcess() throws InterruptedException {
       return !checkResponse || agentResponds(this::sendInfoRequest) ? HEALTHY : UNHEALTHY;
     }
@@ -178,7 +181,8 @@ public class ExternalAgentLauncher implements Closeable {
       FutureTask<Boolean> lateRequest = timedOutInfoRequest;
       if (lateRequest != null) {
         if (!lateRequest.isDone()) {
-          return false; // still waiting for an answer
+          // still waiting for an answer
+          return false;
         }
         timedOutInfoRequest = null;
         if (answered(lateRequest)) {
@@ -200,9 +204,12 @@ public class ExternalAgentLauncher implements Closeable {
 
     private ExecutorService requestThread() {
       if (requestThread == null) {
-        requestThread =
-            Executors.newSingleThreadExecutor(task ->
-                AgentThreadFactory.newAgentThread(PROCESS_SUPERVISOR, "-health-check", task, true));
+        requestThread = Executors.newSingleThreadExecutor(task -> AgentThreadFactory.newAgentThread(
+            PROCESS_SUPERVISOR,
+            "-health-check",
+            task,
+            true
+        ));
       }
       return requestThread;
     }
@@ -218,9 +225,10 @@ public class ExternalAgentLauncher implements Closeable {
       }
     }
 
-    /** Returns the result of a finished request, without waiting. */
-    private static boolean answered(FutureTask<Boolean> finishedRequest)
-        throws InterruptedException {
+    /**
+     * Returns the result of a finished request, without waiting.
+     */
+    private static boolean answered(FutureTask<Boolean> finishedRequest) throws InterruptedException {
       try {
         return finishedRequest.get();
       } catch (ExecutionException e) {
@@ -243,7 +251,8 @@ public class ExternalAgentLauncher implements Closeable {
         try {
           file.write(INFO_REQUEST);
           StringBuilder statusLine = new StringBuilder();
-          for (int c = file.read();
+          for (
+              int c = file.read();
               c != -1 && c != '\r' && statusLine.length() < MAX_STATUS_LINE_LENGTH;
               c = file.read()) {
             statusLine.append((char) c);
@@ -294,7 +303,8 @@ public class ExternalAgentLauncher implements Closeable {
       } catch (FileNotFoundException e) {
         return !isPipeNotFound(e);
       } catch (IOException e) {
-        return true; // opened, then failed to close
+        // opened, then failed to close
+        return true;
       }
     }
 

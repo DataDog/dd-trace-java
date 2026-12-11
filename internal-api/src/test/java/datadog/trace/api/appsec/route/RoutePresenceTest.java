@@ -1,11 +1,9 @@
 package datadog.trace.api.appsec.route;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import org.tabletest.junit.TableTest;
 
 class RoutePresenceTest {
-
   @TableTest({
     "Scenario      | Value | Expected             ",
     "not bound     |       | ABSENT               ",

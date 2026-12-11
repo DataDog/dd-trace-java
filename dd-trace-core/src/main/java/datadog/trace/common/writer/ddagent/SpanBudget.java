@@ -37,12 +37,12 @@ import java.util.concurrent.atomic.AtomicLongFieldUpdater;
  * released exactly once, with the spans it was admitted with.
  */
 public final class SpanBudget {
-  /** Chunk size at which a kept trace is admitted up to the full limit. */
+  /**
+   * Chunk size at which a kept trace is admitted up to the full limit.
+   */
   static final int LARGE_CHUNK_SPANS = 100;
-
   private static final AtomicLongFieldUpdater<SpanBudget> USED =
       AtomicLongFieldUpdater.newUpdater(SpanBudget.class, "used");
-
   private static final SpanBudget UNLIMITED = new SpanBudget(0);
 
   /**
@@ -52,7 +52,9 @@ public final class SpanBudget {
     return spanLimit <= 0 ? UNLIMITED : new SpanBudget(spanLimit);
   }
 
-  /** Admits everything and counts nothing. */
+  /**
+   * Admits everything and counts nothing.
+   */
   public static SpanBudget unlimited() {
     return UNLIMITED;
   }
@@ -62,8 +64,9 @@ public final class SpanBudget {
   private final long halfLimit;
   private final long sampledOutCutoff;
   private final long forceKeepCutoff;
-
-  /** Spans admitted and not yet released. */
+  /**
+   * Spans admitted and not yet released.
+   */
   private volatile long used;
 
   private SpanBudget(long spanLimit) {
@@ -85,12 +88,16 @@ public final class SpanBudget {
     return unlimited;
   }
 
-  /** Spans admitted and not yet released; may exceed {@link #limit()}. Zero when unlimited. */
+  /**
+   * Spans admitted and not yet released; may exceed {@link #limit()}. Zero when unlimited.
+   */
   public long used() {
     return used;
   }
 
-  /** The span cap the cutoffs are taken from, or {@link Long#MAX_VALUE} when unlimited. */
+  /**
+   * The span cap the cutoffs are taken from, or {@link Long#MAX_VALUE} when unlimited.
+   */
   public long limit() {
     return limit;
   }
@@ -107,7 +114,9 @@ public final class SpanBudget {
     return tryAdmit(spans, forceKeepCutoff);
   }
 
-  /** Returns the spans of an admitted trace once the writer no longer holds them. */
+  /**
+   * Returns the spans of an admitted trace once the writer no longer holds them.
+   */
   public void release(int spans) {
     if (!unlimited) {
       USED.getAndAdd(this, -spans);

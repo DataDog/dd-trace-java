@@ -5,13 +5,11 @@ import static datadog.trace.bootstrap.instrumentation.websocket.HandlersExtracto
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.nio.ByteBuffer;
 import org.junit.jupiter.api.Test;
 
 class HandlerContextReceiverTest {
-
   @Test
   void sizeCalculatorIsChosenPerMessage() {
     HandlerContext.Receiver receiver = newReceiver();

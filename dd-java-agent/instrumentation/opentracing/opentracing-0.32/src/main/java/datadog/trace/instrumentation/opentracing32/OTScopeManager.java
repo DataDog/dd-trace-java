@@ -15,10 +15,10 @@ import org.slf4j.LoggerFactory;
 
 public class OTScopeManager implements ScopeManager {
   static final Logger log = LoggerFactory.getLogger(OTScopeManager.class);
-
-  /** Avoid repeated warnings; concurrent calls may log duplicates. */
+  /**
+   * Avoid repeated warnings; concurrent calls may log duplicates.
+   */
   private static volatile boolean unsupportedCloseLogged;
-
   private final TypeConverter converter;
   private final AgentTracer.TracerAPI tracer;
 
@@ -72,7 +72,8 @@ public class OTScopeManager implements ScopeManager {
     OTScope(
         final ContextScope delegate,
         final boolean finishSpanOnClose,
-        final TypeConverter converter) {
+        final TypeConverter converter
+    ) {
       this.delegate = delegate;
       this.finishSpanOnClose = finishSpanOnClose;
       this.converter = converter;
@@ -117,7 +118,8 @@ public class OTScopeManager implements ScopeManager {
         } else if (!unsupportedCloseLogged) {
           unsupportedCloseLogged = true;
           log.warn(
-              "ScopeManager.active().close() has no effect; close the Scope returned by activate() instead");
+              "ScopeManager.active().close() has no effect; close the Scope returned by activate() instead"
+          );
         }
       } else if (Config.get().isScopeStrictMode()) {
         throw new RuntimeException("Tried to close " + agentSpan + " scope when not on top");

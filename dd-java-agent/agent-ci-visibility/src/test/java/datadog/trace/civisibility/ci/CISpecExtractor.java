@@ -2,7 +2,6 @@ package datadog.trace.civisibility.ci;
 
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
-
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import datadog.trace.api.DDTags;
@@ -17,20 +16,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** Loads the shared CI provider specs ({@code ci/<provider>.json}) used by CI tags tests. */
+/**
+ * Loads the shared CI provider specs ({@code ci/<provider>.json}) used by CI tags tests.
+ */
 class CISpecExtractor {
-
   private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-
   private static final Map<String, JsonComparator> CUSTOM_COMPARATORS = new HashMap<>();
 
   static {
-    CUSTOM_COMPARATORS.put(
-        DDTags.CI_ENV_VARS,
-        (expected, actual) -> Objects.equals(parseJson(expected), parseJson(actual)));
-    CUSTOM_COMPARATORS.put(
-        Tags.CI_NODE_LABELS,
-        (expected, actual) -> Objects.equals(parseSortedList(expected), parseSortedList(actual)));
+    CUSTOM_COMPARATORS.put(DDTags.CI_ENV_VARS, (expected, actual) -> Objects.equals(
+        parseJson(expected),
+        parseJson(actual)
+    ));
+    CUSTOM_COMPARATORS.put(Tags.CI_NODE_LABELS, (expected, actual) -> Objects.equals(
+        parseSortedList(expected),
+        parseSortedList(actual)
+    ));
   }
 
   static List<CISpec> extract(String ciProviderName) throws IOException {
@@ -39,13 +40,14 @@ class CISpecExtractor {
     }
 
     List<List<Map<String, Object>>> specs;
-    try (InputStream specStream =
-        CISpecExtractor.class
-            .getClassLoader()
-            .getResourceAsStream(String.format("ci/%s.json", ciProviderName))) {
-      specs =
-          OBJECT_MAPPER.readValue(
-              specStream, new TypeReference<List<List<Map<String, Object>>>>() {});
+    try (InputStream specStream = CISpecExtractor.class
+      .getClassLoader()
+      .getResourceAsStream(String.format("ci/%s.json", ciProviderName))) {
+      specs = OBJECT_MAPPER.readValue(
+          specStream,
+          new TypeReference<List<List<Map<String, Object>>>>() {
+          }
+      );
     }
 
     List<CISpec> ciSpecs = new ArrayList<>();
@@ -67,18 +69,21 @@ class CISpecExtractor {
     return list;
   }
 
-  /** Compares an expected tag value with the actual one, both encoded as JSON. */
+  /**
+   * Compares an expected tag value with the actual one, both encoded as JSON.
+   */
   private interface JsonComparator {
     boolean test(String expected, String actual) throws IOException;
   }
 
-  /** Mirrors Groovy truth for strings: non-null and non-empty. */
+  /**
+   * Mirrors Groovy truth for strings: non-null and non-empty.
+   */
   private static boolean isPresent(String value) {
     return value != null && !value.isEmpty();
   }
 
   static class CISpec {
-
     private final String providerName;
     private final int idx;
     private final String testCaseName;
@@ -120,27 +125,28 @@ class CISpecExtractor {
         if (isPresent(expectedValue) != isPresent(actualValue)) {
           mismatches.add(
               "tag "
-                  + tag
-                  + " is expected to have value \""
-                  + expectedValue
-                  + "\", but has value \""
-                  + actualValue
-                  + "\"");
+              + tag
+              + " is expected to have value \""
+              + expectedValue
+              + "\", but has value \""
+              + actualValue
+              + "\""
+          );
         } else {
           JsonComparator customComparator = CUSTOM_COMPARATORS.get(tag);
-          boolean success =
-              customComparator != null
-                  ? customComparator.test(expectedValue, actualValue)
-                  : Objects.equals(actualValue, expectedValue);
+          boolean success = customComparator != null
+              ? customComparator.test(expectedValue, actualValue)
+              : Objects.equals(actualValue, expectedValue);
           if (!success) {
             mismatches.add(
                 "tag "
-                    + tag
-                    + " comparison failed. Expected:  \""
-                    + expectedValue
-                    + "\", actual: \""
-                    + actualValue
-                    + "\"");
+                + tag
+                + " comparison failed. Expected:  \""
+                + expectedValue
+                + "\", actual: \""
+                + actualValue
+                + "\""
+            );
           }
         }
       }

@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.time.TimeSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,9 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class RateLimiterTest {
-
   private static final long ONE_SECOND = 1_000_000_000L;
-
   private int throttledCounter;
   private TimeSource timeSource;
   private RateLimiter testee;
@@ -77,7 +74,6 @@ class RateLimiterTest {
   @Test
   void limitConsidersFractionOfPreviousIntervalUshortWrapAround() {
     long initialTime = ONE_SECOND;
-
     // this is needed because of initial state of the rate limiter:
     when(timeSource.getNanoTicks()).thenReturn(-42_000_000_000L);
     testee.isThrottled();
@@ -179,7 +175,9 @@ class RateLimiterTest {
     return count;
   }
 
-  /** Verifies the exact number of time reads since the last check, then resets the counter. */
+  /**
+   * Verifies the exact number of time reads since the last check, then resets the counter.
+   */
   private void verifyNanoTicksCalled(int expectedCalls) {
     verify(timeSource, times(expectedCalls)).getNanoTicks();
     clearInvocations(timeSource);

@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.datadog.openfeature.internal.bridge.v1.AgentBridge;
 import com.datadog.openfeature.internal.bridge.v1.ConfigurationSource;
 import com.datadog.openfeature.internal.bridge.v1.EventTransport;
@@ -35,10 +34,14 @@ class SettingsTest {
   }
 
   @TableTest({
-    "scenario          | key                                  | variable                               ",
-    "dotted key        | 'feature.flags.enabled'              | 'DD_FEATURE_FLAGS_ENABLED'             ",
-    "dashed key        | 'api-key'                            | 'DD_API_KEY'                           ",
-    "deeply nested key | 'flagging.evaluation.counts.enabled' | 'DD_FLAGGING_EVALUATION_COUNTS_ENABLED'"
+      "scenario          | key                                  | variable               "
+      + "                ",
+      "dotted key        | 'feature.flags.enabled'              | 'DD_FEATURE_FLAGS_"
+      + "ENABLED'             ",
+      "dashed key        | 'api-key'                            | 'DD_API_KEY'           "
+      + "                ",
+      "deeply nested key | 'flagging.evaluation.counts.enabled' | 'DD_FLAGGING_"
+      + "EVALUATION_COUNTS_ENABLED'"
   })
   void mapsKeysToEnvironmentVariables(final String key, final String variable) {
     assertEquals(variable, Settings.environmentVariableName(key));
@@ -64,7 +67,11 @@ class SettingsTest {
     "padded legacy reads as false     |          |                 | ' true ' |                "
   })
   void resolvesConfigurationSource(
-      final String enabled, final String source, final String legacy, final String resolved) {
+      final String enabled,
+      final String source,
+      final String legacy,
+      final String resolved
+  ) {
     final Map<String, String> properties = new HashMap<>();
     putIfNotNull(properties, "dd.feature.flags.enabled", enabled);
     putIfNotNull(properties, "dd.feature.flags.configuration.source", source);
@@ -104,7 +111,11 @@ class SettingsTest {
     "invalid is preserved |           | unsupported | immediate   | unsupported"
   })
   void resolvesExperimentationOptOutSource(
-      final String agent, final String property, final String environment, final String expected) {
+      final String agent,
+      final String property,
+      final String environment,
+      final String expected
+  ) {
     final String key = Settings.EXPERIMENTATION_OPT_OUT_MODE;
     final Map<String, String> bridge = new HashMap<>();
     final Map<String, String> properties = new HashMap<>();
@@ -129,8 +140,10 @@ class SettingsTest {
   void readsTheExposuresDatadogLoggingToggle(final String value, final boolean enabled) {
     assertEquals(
         enabled,
-        TestSettings.of("feature.flags.exposures.datadog.logging.enabled", value)
-            .isExposuresDatadogLoggingEnabled());
+        TestSettings
+          .of("feature.flags.exposures.datadog.logging.enabled", value)
+          .isExposuresDatadogLoggingEnabled()
+    );
   }
 
   @TableTest({
@@ -147,17 +160,25 @@ class SettingsTest {
     "agent enables                  | 'true'  | 'false'  | 'false'     | true   "
   })
   void readsTheEvaluationTelemetryPerSubjectOptOutToggle(
-      final String agent, final String property, final String environment, final boolean enabled) {
+      final String agent,
+      final String property,
+      final String environment,
+      final boolean enabled
+  ) {
     final Map<String, String> bridge = new HashMap<>();
     putIfNotNull(bridge, "feature.flags.evaluation.telemetry.per.subject.opt.out.enabled", agent);
     final Map<String, String> properties = new HashMap<>();
     putIfNotNull(
-        properties, "dd.feature.flags.evaluation.telemetry.per.subject.opt.out.enabled", property);
+        properties,
+        "dd.feature.flags.evaluation.telemetry.per.subject.opt.out.enabled",
+        property
+    );
     final Map<String, String> variables = new HashMap<>();
     putIfNotNull(
         variables,
         "DD_FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED",
-        environment);
+        environment
+    );
     final Settings settings =
         new Settings(new SettingAgentBridge(bridge), properties::get, variables::get);
 
@@ -176,8 +197,10 @@ class SettingsTest {
   void fallsBackToDefaultPollIntervalOnInvalidValues(final String value, final int interval) {
     assertEquals(
         interval,
-        TestSettings.of("feature.flags.configuration.source.agentless.poll.interval.seconds", value)
-            .agentlessPollIntervalSeconds());
+        TestSettings
+          .of("feature.flags.configuration.source.agentless.poll.interval.seconds", value)
+          .agentlessPollIntervalSeconds()
+    );
   }
 
   @Test
@@ -196,11 +219,14 @@ class SettingsTest {
 
   @Test
   void trimsAndIgnoresBlankValues() {
-    final Settings settings =
-        TestSettings.of(
-            "api-key", "  secret  ",
-            "site", " ",
-            "feature.flags.configuration.source.agentless.base.url", "   ");
+    final Settings settings = TestSettings.of(
+        "api-key",
+        "  secret  ",
+        "site",
+        " ",
+        "feature.flags.configuration.source.agentless.base.url",
+        "   "
+    );
 
     assertEquals("secret", settings.apiKey());
     assertEquals("datadoghq.com", settings.site());
@@ -209,10 +235,12 @@ class SettingsTest {
 
   @Test
   void readsToggles() {
-    final Settings settings =
-        TestSettings.of(
-            "experimental.flagging.provider.span.enrichment.enabled", "true",
-            "flagging.evaluation.counts.enabled", "false");
+    final Settings settings = TestSettings.of(
+        "experimental.flagging.provider.span.enrichment.enabled",
+        "true",
+        "flagging.evaluation.counts.enabled",
+        "false"
+    );
 
     assertTrue(settings.isSpanEnrichmentEnabled());
     assertFalse(settings.isEvaluationCountsEnabled());
@@ -238,13 +266,18 @@ class SettingsTest {
   }
 
   private static void putIfNotNull(
-      final Map<String, String> map, final String key, final String value) {
+      final Map<String, String> map,
+      final String key,
+      final String value
+  ) {
     if (value != null) {
       map.put(key, value);
     }
   }
 
-  /** A bridge only providing settings. */
+  /**
+   * A bridge only providing settings.
+   */
   private static final class SettingAgentBridge implements AgentBridge {
     private final Map<String, String> settings;
 

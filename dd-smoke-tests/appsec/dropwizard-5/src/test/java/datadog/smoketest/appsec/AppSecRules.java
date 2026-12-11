@@ -1,7 +1,6 @@
 package datadog.smoketest.appsec;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-
 import com.squareup.moshi.JsonAdapter;
 import com.squareup.moshi.Moshi;
 import java.io.ByteArrayOutputStream;
@@ -19,28 +18,33 @@ import java.util.Set;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 
-/** AppSec launch settings shared by the smoke test: default properties and custom rule merging. */
+/**
+ * AppSec launch settings shared by the smoke test: default properties and custom rule merging.
+ */
 final class AppSecRules {
   private static final String DEFAULT_CONFIG_ENTRY = "appsec/default_config.json";
-
-  private static final JsonAdapter<Object> JSON = new Moshi.Builder().build().adapter(Object.class);
-
-  /** AppSec JVM properties, mirroring the Groovy {@code AbstractAppSecServerSmokeTest}. */
+  private static final JsonAdapter<Object> JSON = new Moshi.Builder()
+    .build()
+    .adapter(Object.class);
+  /**
+   * AppSec JVM properties, mirroring the Groovy {@code AbstractAppSecServerSmokeTest}.
+   */
   static final String[] DEFAULT_APPSEC_PROPERTIES = {
-    "-Ddd.appsec.enabled=true",
-    "-Ddd.profiling.enabled=false",
-    // TODO: Remove once this is the default value
-    "-Ddd.api-security.enabled=true",
-    "-Ddd.appsec.waf.timeout=300000",
-    "-DPOWERWAF_EXIT_ON_LEAK=true",
-    // disable AppSec rate limit
-    "-Ddd.appsec.trace.rate.limit=-1",
-    // disable http client sampling
-    "-Ddd.api-security.downstream.request.body.analysis.sample_rate=1",
-    "-Ddd.remote_config.enabled=false"
+      "-Ddd.appsec.enabled=true",
+      "-Ddd.profiling.enabled=false",
+      // TODO: Remove once this is the default value
+      "-Ddd.api-security.enabled=true",
+      "-Ddd.appsec.waf.timeout=300000",
+      "-DPOWERWAF_EXIT_ON_LEAK=true",
+      // disable AppSec rate limit
+      "-Ddd.appsec.trace.rate.limit=-1",
+      // disable http client sampling
+      "-Ddd.api-security.downstream.request.body.analysis.sample_rate=1",
+      "-Ddd.remote_config.enabled=false"
   };
 
-  private AppSecRules() {}
+  private AppSecRules() {
+  }
 
   /**
    * Merges custom rules into the default ruleset shipped in the agent jar: default rules sharing an
@@ -107,7 +111,9 @@ final class AppSecRules {
     return new String(out.toByteArray(), UTF_8);
   }
 
-  /** Parses JSON, keeping integral numbers as longs so the ruleset is written back unchanged. */
+  /**
+   * Parses JSON, keeping integral numbers as longs so the ruleset is written back unchanged.
+   */
   private static Object parse(String json) throws IOException {
     return normalizeNumbers(JSON.fromJson(json));
   }

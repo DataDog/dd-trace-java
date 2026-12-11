@@ -5,7 +5,6 @@ import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIM
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -20,7 +19,6 @@ import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.Test;
 
 class SubscriptionTest extends AbstractInstrumentationTest {
-
   @Test
   void maybeSubscriptionPropagatesParentSpan() throws InterruptedException {
     CountDownLatch latch = new CountDownLatch(1);
@@ -41,7 +39,9 @@ class SubscriptionTest extends AbstractInstrumentationTest {
         trace(
             SORT_BY_START_TIME,
             span().root().operationName("parent"),
-            span().childOfPrevious().operationName("Connection.query")));
+            span().childOfPrevious().operationName("Connection.query")
+        )
+    );
   }
 
   @Test
@@ -64,7 +64,9 @@ class SubscriptionTest extends AbstractInstrumentationTest {
         trace(
             SORT_BY_START_TIME,
             span().root().operationName("parent"),
-            span().childOfPrevious().operationName("Connection.query")));
+            span().childOfPrevious().operationName("Connection.query")
+        )
+    );
   }
 
   @Test
@@ -87,7 +89,9 @@ class SubscriptionTest extends AbstractInstrumentationTest {
         trace(
             SORT_BY_START_TIME,
             span().root().operationName("parent"),
-            span().childOfPrevious().operationName("Connection.query")));
+            span().childOfPrevious().operationName("Connection.query")
+        )
+    );
   }
 
   @Test
@@ -96,11 +100,10 @@ class SubscriptionTest extends AbstractInstrumentationTest {
 
     AgentSpan parent = startSpan("test", "parent");
     try (ContextScope scope = activateSpan(parent)) {
-      Observable<Connection> connection =
-          Observable.create(emitter -> {
-            emitter.onNext(new Connection());
-            emitter.onComplete();
-          });
+      Observable<Connection> connection = Observable.create(emitter -> {
+        emitter.onNext(new Connection());
+        emitter.onComplete();
+      });
       connection.subscribe(c -> {
         c.query();
         latch.countDown();
@@ -114,7 +117,9 @@ class SubscriptionTest extends AbstractInstrumentationTest {
         trace(
             SORT_BY_START_TIME,
             span().root().operationName("parent"),
-            span().childOfPrevious().operationName("Connection.query")));
+            span().childOfPrevious().operationName("Connection.query")
+        )
+    );
   }
 
   @Test
@@ -123,13 +128,10 @@ class SubscriptionTest extends AbstractInstrumentationTest {
 
     AgentSpan parent = startSpan("test", "parent");
     try (ContextScope scope = activateSpan(parent)) {
-      Flowable<Connection> connection =
-          Flowable.create(
-              emitter -> {
-                emitter.onNext(new Connection());
-                emitter.onComplete();
-              },
-              BackpressureStrategy.BUFFER);
+      Flowable<Connection> connection = Flowable.create(emitter -> {
+        emitter.onNext(new Connection());
+        emitter.onComplete();
+      }, BackpressureStrategy.BUFFER);
       connection.subscribe(c -> {
         c.query();
         latch.countDown();
@@ -143,7 +145,9 @@ class SubscriptionTest extends AbstractInstrumentationTest {
         trace(
             SORT_BY_START_TIME,
             span().root().operationName("parent"),
-            span().childOfPrevious().operationName("Connection.query")));
+            span().childOfPrevious().operationName("Connection.query")
+        )
+    );
   }
 
   static class Connection {

@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.squareup.moshi.JsonAdapter;
 import com.squareup.moshi.Moshi;
 import com.squareup.moshi.Types;
@@ -43,31 +42,27 @@ import org.tabletest.junit.TableTest;
 class DropwizardSmokeTest {
   private static final String BUILD_DIR =
       new File(System.getProperty("datadog.smoketest.builddir")).getAbsolutePath();
-
-  /** Default ruleset with the test rules appended, written before the app is launched. */
-  private static final String RULES_PATH =
-      writeMergedRules(
-          System.getProperty("datadog.smoketest.agent.shadowJar.path"),
-          "appsec_custom_rules.json",
-          new File(BUILD_DIR, "appsec_custom_rules.json"));
-
+  /**
+   * Default ruleset with the test rules appended, written before the app is launched.
+   */
+  private static final String RULES_PATH = writeMergedRules(
+      System.getProperty("datadog.smoketest.agent.shadowJar.path"),
+      "appsec_custom_rules.json",
+      new File(BUILD_DIR, "appsec_custom_rules.json")
+  );
   @RegisterExtension
-  static final SmokeServerApp app =
-      SmokeServerApp.named("dropwizard-5")
-          .jar(System.getProperty("datadog.smoketest.shadowJar.path"))
-          .jvmArgs(DEFAULT_APPSEC_PROPERTIES)
-          .jvmArgs("-Ddd.appsec.rules=" + RULES_PATH, "-Ddw.server.connector.port=${app.httpPort}")
-          .workingDirectory(new File(BUILD_DIR))
-          .backend(testAgent())
-          .build();
-
-  private static final JsonAdapter<Map<String, Object>> APPSEC_JSON =
-      new Moshi.Builder()
-          .build()
-          .adapter(Types.newParameterizedType(Map.class, String.class, Object.class));
-
+  static final SmokeServerApp app = SmokeServerApp
+    .named("dropwizard-5")
+    .jar(System.getProperty("datadog.smoketest.shadowJar.path"))
+    .jvmArgs(DEFAULT_APPSEC_PROPERTIES)
+    .jvmArgs("-Ddd.appsec.rules=" + RULES_PATH, "-Ddw.server.connector.port=${app.httpPort}")
+    .workingDirectory(new File(BUILD_DIR))
+    .backend(testAgent())
+    .build();
+  private static final JsonAdapter<Map<String, Object>> APPSEC_JSON = new Moshi.Builder()
+    .build()
+    .adapter(Types.newParameterizedType(Map.class, String.class, Object.class));
   private static final MediaType APPLICATION_JSON = MediaType.get("application/json");
-
   private final OkHttpClient client = new OkHttpClient();
 
   @Test
@@ -83,12 +78,11 @@ class DropwizardSmokeTest {
 
   @Test
   void blockRequestBasedOnHeader() {
-    HttpResult response =
-        execute(
-            request("/api/hello?scenario=header")
-                .addHeader("User-Agent", "dd-test-scanner-log-block")
-                .get()
-                .build());
+    HttpResult response = execute(request("/api/hello?scenario=header")
+      .addHeader("User-Agent", "dd-test-scanner-log-block")
+      .get()
+      .build()
+    );
 
     assertBlocked(response, "/api/hello?scenario=header", "ua0-600-56x");
   }
@@ -108,11 +102,10 @@ class DropwizardSmokeTest {
 
   @Test
   void blockRequestBasedOnJsonBody() {
-    HttpResult response =
-        execute(
-            request("/api/json")
-                .post(RequestBody.create(APPLICATION_JSON, "{\"key\":\"dd-test-json-body-block\"}"))
-                .build());
+    HttpResult response = execute(request("/api/json")
+      .post(RequestBody.create(APPLICATION_JSON, "{\"key\":\"dd-test-json-body-block\"}"))
+      .build()
+    );
 
     assertBlocked(response, "/api/json", "__test_json_body_block");
   }
@@ -146,7 +139,10 @@ class DropwizardSmokeTest {
     try (Response response = this.client.newCall(request).execute()) {
       ResponseBody body = response.body();
       return new HttpResult(
-          response.code(), response.header("Content-Type"), body == null ? "" : body.string());
+          response.code(),
+          response.header("Content-Type"),
+          body == null ? "" : body.string()
+      );
     } catch (IOException e) {
       throw new UncheckedIOException(request.method() + " " + request.url() + " failed", e);
     }
@@ -159,19 +155,19 @@ class DropwizardSmokeTest {
   private static DecodedSpan rootSpanFor(String pathAndQuery) {
     List<DecodedSpan> found = new ArrayList<>();
     new PollingConditions(30)
-        .eventually(() -> {
-          List<DecodedSpan> matching = new ArrayList<>();
-          for (DecodedTrace trace : app.traces().getTraces()) {
-            // The AppSec report is on the root span
-            DecodedSpan root = Decoder.sortByStart(trace.getSpans()).get(0);
-            if (pathAndQuery.equals(pathAndQuery(root.getMeta().get("http.url")))) {
-              matching.add(root);
-            }
+      .eventually(() -> {
+        List<DecodedSpan> matching = new ArrayList<>();
+        for (DecodedTrace trace : app.traces().getTraces()) {
+          // The AppSec report is on the root span
+          DecodedSpan root = Decoder.sortByStart(trace.getSpans()).get(0);
+          if (pathAndQuery.equals(pathAndQuery(root.getMeta().get("http.url")))) {
+            matching.add(root);
           }
-          assertEquals(1, matching.size(), "expected one root span for " + pathAndQuery);
-          found.clear();
-          found.add(matching.get(0));
-        });
+        }
+        assertEquals(1, matching.size(), "expected one root span for " + pathAndQuery);
+        found.clear();
+        found.add(matching.get(0));
+      });
     return found.get(0);
   }
 
@@ -185,14 +181,16 @@ class DropwizardSmokeTest {
         : uri.getRawPath();
   }
 
-  /** Asserts the client got the default blocking page and the root span records the block. */
-  private static DecodedSpan assertBlocked(
-      HttpResult response, String pathAndQuery, String ruleId) {
+  /**
+   * Asserts the client got the default blocking page and the root span records the block.
+   */
+  private static DecodedSpan assertBlocked(HttpResult response, String pathAndQuery, String ruleId) {
     assertEquals(403, response.code);
     assertNotNull(response.contentType, "Content-Type is not set");
     assertTrue(
         response.contentType.startsWith("application/json"),
-        "unexpected Content-Type " + response.contentType);
+        "unexpected Content-Type " + response.contentType
+    );
     assertTrue(response.body.contains("\"title\":\"You've been blocked\""), response.body);
     assertTrue(response.body.contains("\"security_response_id\":"), response.body);
 
@@ -228,7 +226,9 @@ class DropwizardSmokeTest {
     return ruleIds;
   }
 
-  /** Status, content type and body of a fully read response. */
+  /**
+   * Status, content type and body of a fully read response.
+   */
   private static final class HttpResult {
     final int code;
     final String contentType;

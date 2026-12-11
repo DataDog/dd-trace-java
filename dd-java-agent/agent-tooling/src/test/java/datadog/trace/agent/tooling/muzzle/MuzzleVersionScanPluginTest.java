@@ -4,7 +4,6 @@ import static datadog.trace.agent.tooling.muzzle.MuzzleVersionScanPlugin.assertI
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.agent.tooling.muzzle.HelperClass.NestedHelperClass;
@@ -33,7 +32,6 @@ import org.tabletest.junit.TableTest;
 import org.tabletest.junit.TypeConverter;
 
 public class MuzzleVersionScanPluginTest extends DDJavaSpecification {
-
   private static StrictnessPolicy previousStrictnessPolicy;
 
   @BeforeAll
@@ -48,18 +46,39 @@ public class MuzzleVersionScanPluginTest extends DDJavaSpecification {
   }
 
   @TableTest({
-    "scenario                            | assertPass | instCP                                                                              | testCP                                                   ",
-    "empty instrumentation               | true       | [EmptyInst, EmptyInst.Muzzle]                                                       | []                                                       ",
-    "missing all references              | false      | [BasicInst, BasicInst.Muzzle, SomeAdvice]                                           | []                                                       ",
-    "missing advice reference            | false      | [BasicInst, BasicInst.Muzzle, SomeAdvice]                                           | [AdviceParameter, AdviceStaticReference]                 ",
-    "missing advice static reference     | false      | [BasicInst, BasicInst.Muzzle, SomeAdvice]                                           | [AdviceParameter, AdviceReference]                       ",
-    "all references present              | true       | [BasicInst, BasicInst.Muzzle, SomeAdvice]                                           | [AdviceParameter, AdviceReference, AdviceStaticReference]",
-    "// Matching applies before helpers are injected                                                                                                                                                   ",
-    "references only provided as helpers | false      | [HelperInst, HelperInst.Muzzle, SomeAdvice, AdviceReference, AdviceStaticReference] | []                                                       ",
-    "// FIXME: AdviceParameter and AdviceMethodReturn are not validated                                                                                                                                "
+      "scenario                            | assertPass | instCP                         "
+      + "                                                     | testCP                     "
+      + "                              ",
+      "empty instrumentation               | true       | [EmptyInst, EmptyInst.Muzzle]  "
+      + "                                                     | []                         "
+      + "                              ",
+      "missing all references              | false      | [BasicInst, BasicInst.Muzzle, "
+      + "SomeAdvice]                                           | []                        "
+      + "                               ",
+      "missing advice reference            | false      | [BasicInst, BasicInst.Muzzle, "
+      + "SomeAdvice]                                           | [AdviceParameter, "
+      + "AdviceStaticReference]                 ",
+      "missing advice static reference     | false      | [BasicInst, BasicInst.Muzzle, "
+      + "SomeAdvice]                                           | [AdviceParameter, "
+      + "AdviceReference]                       ",
+      "all references present              | true       | [BasicInst, BasicInst.Muzzle, "
+      + "SomeAdvice]                                           | [AdviceParameter, "
+      + "AdviceReference, AdviceStaticReference]",
+      "// Matching applies before helpers are injected                                   "
+      + "                                                                                  "
+      + "                              ",
+      "references only provided as helpers | false      | [HelperInst, HelperInst.Muzzle,"
+      + " SomeAdvice, AdviceReference, AdviceStaticReference] | []                         "
+      + "                              ",
+      "// FIXME: AdviceParameter and AdviceMethodReturn are not validated                "
+      + "                                                                                  "
+      + "                              "
   })
   void assertInstrumentationMuzzledAdvice(
-      boolean assertPass, List<Class<?>> instCP, List<Class<?>> testCP) throws Exception {
+      boolean assertPass,
+      List<Class<?>> instCP,
+      List<Class<?>> testCP
+  ) throws Exception {
     ServiceEnabledClassLoader instrumentationLoader = newAdviceInstrumentationLoader(instCP);
     AddableClassLoader testApplicationLoader =
         new AddableClassLoader(TestInstrumentationClasses.class);
@@ -72,25 +91,27 @@ public class MuzzleVersionScanPluginTest extends DDJavaSpecification {
 
   @Test
   void verifyAdviceMatchFailure() throws IOException {
-    List<Class<?>> instCP =
-        Arrays.asList(BasicInst.class, BasicInst.Muzzle.class, SomeAdvice.class);
+    List<Class<?>> instCP = Arrays.asList(BasicInst.class, BasicInst.Muzzle.class, SomeAdvice.class);
     ServiceEnabledClassLoader instrumentationLoader = newAdviceInstrumentationLoader(instCP);
     AddableClassLoader testApplicationLoader =
         new AddableClassLoader(TestInstrumentationClasses.class);
 
-    RuntimeException exception =
-        assertThrows(
-            RuntimeException.class,
-            () ->
-                assertInstrumentationMuzzled(
-                    instrumentationLoader, testApplicationLoader, true, null));
+    RuntimeException exception = assertThrows(RuntimeException.class, () -> assertInstrumentationMuzzled(
+        instrumentationLoader,
+        testApplicationLoader,
+        true,
+        null
+    ));
     assertEquals("Instrumentation failed Muzzle validation", exception.getMessage());
   }
 
   @TableTest({
-    "scenario             | inst                   | muzzle                        | helpers                                     ",
-    "valid helper order   | ValidHelperInst        | ValidHelperInst.Muzzle        | [HelperClass, HelperClass.NestedHelperClass]",
-    "invalid helper order | InvalidOrderHelperInst | InvalidOrderHelperInst.Muzzle | [HelperClass, HelperClass.NestedHelperClass]"
+      "scenario             | inst                   | muzzle                        | "
+      + "helpers                                     ",
+      "valid helper order   | ValidHelperInst        | ValidHelperInst.Muzzle        | "
+      + "[HelperClass, HelperClass.NestedHelperClass]",
+      "invalid helper order | InvalidOrderHelperInst | InvalidOrderHelperInst.Muzzle | "
+      + "[HelperClass, HelperClass.NestedHelperClass]"
   })
   void assertInstrumentationMuzzledHelpers(Class<?> inst, Class<?> muzzle, List<Class<?>> helpers)
       throws Exception {
@@ -103,26 +124,27 @@ public class MuzzleVersionScanPluginTest extends DDJavaSpecification {
 
   @Test
   void nestedHelpersFailure() throws IOException {
-    ServiceEnabledClassLoader instrumentationLoader =
-        newHelperInstrumentationLoader(
-            InvalidMissingHelperInst.class,
-            InvalidOrderHelperInst.Muzzle.class,
-            singletonList(NestedHelperClass.class));
+    ServiceEnabledClassLoader instrumentationLoader = newHelperInstrumentationLoader(
+        InvalidMissingHelperInst.class,
+        InvalidOrderHelperInst.Muzzle.class,
+        singletonList(NestedHelperClass.class)
+    );
     AddableClassLoader testApplicationLoader = new AddableClassLoader();
 
-    IllegalArgumentException exception =
-        assertThrows(
-            IllegalArgumentException.class,
-            () ->
-                assertInstrumentationMuzzled(
-                    instrumentationLoader, testApplicationLoader, true, null));
+    IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> assertInstrumentationMuzzled(
+        instrumentationLoader,
+        testApplicationLoader,
+        true,
+        null
+    ));
     assertEquals(
         "Nested helper "
-            + NestedHelperClass.class.getName()
-            + " must have the parent class "
-            + HelperClass.class.getName()
-            + " also defined as a helper",
-        exception.getMessage());
+        + NestedHelperClass.class.getName()
+        + " must have the parent class "
+        + HelperClass.class.getName()
+        + " also defined as a helper",
+        exception.getMessage()
+    );
   }
 
   @TypeConverter
@@ -167,15 +189,15 @@ public class MuzzleVersionScanPluginTest extends DDJavaSpecification {
 
   private static ServiceEnabledClassLoader newAdviceInstrumentationLoader(List<Class<?>> instCP)
       throws IOException {
-    ServiceEnabledClassLoader instrumentationLoader =
-        new ServiceEnabledClassLoader(
-            InstrumenterModule.class,
-            Instrumenter.HasMethodAdvice.class,
-            ElementMatcher.class,
-            ReferenceMatcher.class,
-            Reference.class,
-            ReferenceCreator.class,
-            ReferenceCreatorTestSupport.class);
+    ServiceEnabledClassLoader instrumentationLoader = new ServiceEnabledClassLoader(
+        InstrumenterModule.class,
+        Instrumenter.HasMethodAdvice.class,
+        ElementMatcher.class,
+        ReferenceMatcher.class,
+        Reference.class,
+        ReferenceCreator.class,
+        ReferenceCreatorTestSupport.class
+    );
     instrumentationLoader.addClass(TestInstrumentationClasses.class);
     instrumentationLoader.addClass(BaseInst.class);
     for (Class<?> clazz : instCP) {
@@ -185,18 +207,21 @@ public class MuzzleVersionScanPluginTest extends DDJavaSpecification {
   }
 
   private static ServiceEnabledClassLoader newHelperInstrumentationLoader(
-      Class<?> inst, Class<?> muzzle, List<Class<?>> helpers) throws IOException {
-    ServiceEnabledClassLoader instrumentationLoader =
-        new ServiceEnabledClassLoader(
-            InstrumenterModule.class,
-            BaseInst.class,
-            Instrumenter.HasMethodAdvice.class,
-            ElementMatcher.class,
-            ReferenceMatcher.class,
-            Reference.class,
-            ReferenceCreator.class,
-            inst,
-            muzzle);
+      Class<?> inst,
+      Class<?> muzzle,
+      List<Class<?>> helpers
+  ) throws IOException {
+    ServiceEnabledClassLoader instrumentationLoader = new ServiceEnabledClassLoader(
+        InstrumenterModule.class,
+        BaseInst.class,
+        Instrumenter.HasMethodAdvice.class,
+        ElementMatcher.class,
+        ReferenceMatcher.class,
+        Reference.class,
+        ReferenceCreator.class,
+        inst,
+        muzzle
+    );
     for (Class<?> clazz : helpers) {
       instrumentationLoader.addClass(clazz);
     }

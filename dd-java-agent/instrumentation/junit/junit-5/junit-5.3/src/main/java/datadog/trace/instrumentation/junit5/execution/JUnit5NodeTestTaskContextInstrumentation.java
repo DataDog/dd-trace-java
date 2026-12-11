@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.junit5.execution;
 
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -12,8 +11,9 @@ import org.junit.platform.engine.support.hierarchical.ThrowableCollector;
 
 @AutoService(InstrumenterModule.class)
 public class JUnit5NodeTestTaskContextInstrumentation extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public JUnit5NodeTestTaskContextInstrumentation() {
     super("ci-visibility", "junit-5", "test-retry");
   }
@@ -32,14 +32,15 @@ public class JUnit5NodeTestTaskContextInstrumentation extends InstrumenterModule
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isConstructor(),
-        JUnit5NodeTestTaskContextInstrumentation.class.getName() + "$BeforeConstructor");
+        JUnit5NodeTestTaskContextInstrumentation.class.getName() + "$BeforeConstructor"
+    );
   }
 
   public static class BeforeConstructor {
     @Advice.OnMethodEnter
     public static void replaceThrowableCollectorFactory(
-        @Advice.Argument(value = 2, readOnly = false, typing = Assigner.Typing.DYNAMIC)
-            ThrowableCollector.Factory throwableCollectorFactory) {
+        @Advice.Argument(value = 2, readOnly = false, typing = Assigner.Typing.DYNAMIC) ThrowableCollector.Factory throwableCollectorFactory
+    ) {
       throwableCollectorFactory = new ThrowableCollectorFactoryWrapper(throwableCollectorFactory);
     }
   }

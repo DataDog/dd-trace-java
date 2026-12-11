@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -35,31 +34,29 @@ class CamelTemplateTest extends AbstractCamelTest {
     Context original = Context.current();
     AgentSpan parent = startSpan("test", "template-parent");
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:template")
-                  .routeId("template")
-                  .process(exchange -> {
-                    assertTrue(activeSpan() != null, "each template entry must activate its route");
-                    if ("future".equals(exchange.getMessage().getBody())) {
-                      entered.countDown();
-                      assertTrue(release.await(TIMEOUT_SECONDS, SECONDS));
-                    }
-                    exchange
-                        .getMessage()
-                        .setBody("reply:" + exchange.getMessage().getBody(String.class));
-                  });
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:template")
+            .routeId("template")
+            .process(exchange -> {
+              assertTrue(activeSpan() != null, "each template entry must activate its route");
+              if ("future".equals(exchange.getMessage().getBody())) {
+                entered.countDown();
+                assertTrue(release.await(TIMEOUT_SECONDS, SECONDS));
+              }
+              exchange.getMessage().setBody("reply:"
+                  + exchange.getMessage().getBody(String.class));
+            });
+        }
+      });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = activateSpan(parent)) {
+          ContextScope ignored = activateSpan(parent)
+      ) {
         Context caller = Context.current();
         Endpoint endpoint = context.getEndpoint("direct:template");
-        Future<String> future =
-            producer.asyncRequestBody("direct:template", "future", String.class);
+        Future<String> future = producer.asyncRequestBody("direct:template", "future", String.class);
         try {
           assertTrue(entered.await(TIMEOUT_SECONDS, SECONDS));
           assertFalse(future.isDone(), "the future must await route completion");

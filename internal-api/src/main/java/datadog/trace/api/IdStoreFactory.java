@@ -15,14 +15,16 @@ package datadog.trace.api;
  * #createEmpty} whichever of the two classes initializes first.
  */
 abstract class IdStoreFactory {
-  /** The JVM's store, chosen once by the dense-store flag. */
+  /**
+   * The JVM's store, chosen once by the dense-store flag.
+   */
   static final class Default {
-    static final IdStoreFactory INSTANCE =
-        Config.get().isTraceDenseTagsEnabled()
-            ? DenseIdStoreFactory.INSTANCE
-            : HashIdStoreFactory.INSTANCE;
+    static final IdStoreFactory INSTANCE = Config.get().isTraceDenseTagsEnabled()
+        ? DenseIdStoreFactory.INSTANCE
+        : HashIdStoreFactory.INSTANCE;
 
-    private Default() {}
+    private Default() {
+    }
   }
 
   /**
@@ -44,7 +46,8 @@ abstract class IdStoreFactory {
 final class HashIdStoreFactory extends IdStoreFactory {
   static final HashIdStoreFactory INSTANCE = new HashIdStoreFactory();
 
-  private HashIdStoreFactory() {}
+  private HashIdStoreFactory() {
+  }
 
   @Override
   IdStore create(IdStore parent) {
@@ -60,7 +63,8 @@ final class HashIdStoreFactory extends IdStoreFactory {
 final class DenseIdStoreFactory extends IdStoreFactory {
   static final DenseIdStoreFactory INSTANCE = new DenseIdStoreFactory();
 
-  private DenseIdStoreFactory() {}
+  private DenseIdStoreFactory() {
+  }
 
   @Override
   IdStore create(IdStore parent) {

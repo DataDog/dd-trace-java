@@ -1,14 +1,12 @@
 package org.example;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
-
 import java.util.concurrent.CountDownLatch;
 import org.junit.FixMethodOrder;
 import org.junit.Test;
 import org.junit.runners.MethodSorters;
 
 public class TestSucceedConcurrentRunners {
-
   public static CountDownLatch firstStarted;
   public static CountDownLatch secondStarted;
   public static CountDownLatch firstFinished;

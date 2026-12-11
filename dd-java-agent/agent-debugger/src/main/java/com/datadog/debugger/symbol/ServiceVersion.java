@@ -29,7 +29,8 @@ public class ServiceVersion {
       List<String> scopes,
       String uploadId,
       long batchNum,
-      boolean isFinal) {
+      boolean isFinal
+  ) {
     this.service = service;
     this.env = env;
     this.version = version;
@@ -40,12 +41,16 @@ public class ServiceVersion {
     this.isFinal = isFinal;
   }
 
-  /** Returns the JSON-serialized scopes. */
+  /**
+   * Returns the JSON-serialized scopes.
+   */
   public List<String> getScopes() {
     return scopes;
   }
 
-  /** Serialization-only adapter that appends pre-serialized scopes as raw JSON values. */
+  /**
+   * Serialization-only adapter that appends pre-serialized scopes as raw JSON values.
+   */
   public static class ServiceVersionAdapter extends JsonAdapter<ServiceVersion> {
     @Override
     public ServiceVersion fromJson(JsonReader reader) {

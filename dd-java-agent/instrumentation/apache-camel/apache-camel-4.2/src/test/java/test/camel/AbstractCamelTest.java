@@ -5,7 +5,6 @@ import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_INTERNA
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.core.DDSpan;
 import java.util.List;
@@ -22,24 +21,24 @@ abstract class AbstractCamelTest extends AbstractInstrumentationTest {
   }
 
   final DDSpan routeSpan(List<DDSpan> spans, String resource) {
-    return spans.stream()
-        .filter(span -> resource.contentEquals(span.getResourceName()))
-        .findFirst()
-        .orElseThrow(() -> new AssertionError("Missing route " + resource));
+    return spans
+      .stream()
+      .filter(span -> resource.contentEquals(span.getResourceName()))
+      .findFirst()
+      .orElseThrow(() -> new AssertionError("Missing route " + resource));
   }
 
   final List<DDSpan> routeSpans(int count) {
-    blockUntilTracesMatch(traces ->
-        traces.stream()
-                .flatMap(List::stream)
-                .filter(span -> "camel.route".contentEquals(span.getOperationName()))
-                .count()
-            >= count);
-    List<DDSpan> spans =
-        writer.stream()
-            .flatMap(List::stream)
-            .filter(span -> "camel.route".contentEquals(span.getOperationName()))
-            .collect(Collectors.toList());
+    blockUntilTracesMatch(traces -> traces
+      .stream()
+      .flatMap(List::stream)
+      .filter(span -> "camel.route".contentEquals(span.getOperationName()))
+      .count() >= count);
+    List<DDSpan> spans = writer
+      .stream()
+      .flatMap(List::stream)
+      .filter(span -> "camel.route".contentEquals(span.getOperationName()))
+      .collect(Collectors.toList());
     for (DDSpan span : spans) {
       assertEquals(SPAN_KIND_INTERNAL, span.getTag(SPAN_KIND));
       assertTrue(span.isMeasured(), "nested and asynchronous route spans must contribute metrics");

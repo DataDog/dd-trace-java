@@ -7,7 +7,6 @@ import datadog.context.ContextHandle;
 public class FiberContext {
   private ContextHandle fiberContext;
   private final ContextContinuation continuation;
-
   private ContextHandle previousContext;
 
   public FiberContext() {

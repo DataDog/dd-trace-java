@@ -20,7 +20,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
 import datadog.trace.api.git.CommitInfo;
@@ -58,7 +57,8 @@ import org.tabletest.junit.TableTest;
 class CiVisibilityCheckoutTest {
   private static final String HEAD_SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
   private static final String OTHER_SHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-  @TempDir Path checkout;
+  @TempDir
+  Path checkout;
 
   @Test
   void findsGitRootFromTheTestedPath(@TempDir Path workspace) throws Exception {
@@ -69,14 +69,14 @@ class CiVisibilityCheckoutTest {
     when(client.getRepoRoot()).thenReturn(workspace.resolve("tools").toString());
     assertEquals(
         workspace.resolve("tools").toString(),
-        CiVisibilityRepoServices.getRepoRoot(factory, nested));
+        CiVisibilityRepoServices.getRepoRoot(factory, nested)
+    );
     when(client.getRepoRoot()).thenThrow(new java.io.IOException("no checkout"));
     assertNull(CiVisibilityRepoServices.getRepoRoot(factory, nested));
   }
 
   @Test
-  void nestedNativeCheckoutWinsOverTheEnclosingRepository(@TempDir Path workspace)
-      throws Exception {
+  void nestedNativeCheckoutWinsOverTheEnclosingRepository(@TempDir Path workspace) throws Exception {
     Path fixture = Paths.get(getClass().getResource("/ci/git/with_pack/git").toURI());
     Path nested = Files.createDirectories(workspace.resolve("tools"));
     copyFolder(fixture, Files.createDirectory(workspace.resolve(".git")));
@@ -87,7 +87,10 @@ class CiVisibilityCheckoutTest {
     assertEquals(
         nested.toRealPath().toString(),
         CiVisibilityRepoServices.getRepoRoot(
-            new ShellGitClient.Factory(config, mock(CiVisibilityMetricCollector.class)), module));
+            new ShellGitClient.Factory(config, mock(CiVisibilityMetricCollector.class)),
+            module
+        )
+    );
   }
 
   @TableTest({
@@ -100,7 +103,10 @@ class CiVisibilityCheckoutTest {
     "trailing root space   | repo            | module      | true         "
   })
   void discoversValidFilesystemPathsWithoutACiWorkspace(
-      String root, String module, boolean trailingSpace) throws Exception {
+      String root,
+      String module,
+      boolean trailingSpace
+  ) throws Exception {
     Path repository = Files.createDirectories(checkout.resolve(root + (trailingSpace ? " " : "")));
     Path tested = Files.createDirectories(repository.resolve(module));
     Path fixture = Paths.get(getClass().getResource("/ci/git/with_pack/git").toURI());
@@ -108,16 +114,20 @@ class CiVisibilityCheckoutTest {
     Config config = mock(Config.class);
     when(config.getCiVisibilityGitCommandTimeoutMillis()).thenReturn(GIT_COMMAND_TIMEOUT_MILLIS);
     when(config.isCiVisibilityCiProviderIntegrationEnabled()).thenReturn(true);
-    CIProviderInfo teamcity =
-        new CIProviderInfoFactory(config, new CiEnvironmentImpl(singletonMap(TEAMCITY, "2026.1")))
-            .createCIProviderInfo(tested);
+    CIProviderInfo teamcity = new CIProviderInfoFactory(
+        config,
+        new CiEnvironmentImpl(singletonMap(TEAMCITY, "2026.1"))
+    )
+      .createCIProviderInfo(tested);
     assertNull(teamcity.buildCIInfo().getCiWorkspace());
     GitClient.Factory clients =
         new ShellGitClient.Factory(config, mock(CiVisibilityMetricCollector.class));
     String detected = CiVisibilityRepoServices.getRepoRoot(clients, tested);
     assertEquals(repository.toRealPath().toString(), detected);
     assertEquals(
-        "5b6f3a6dab5972d73a56dff737bd08d995255c08", clients.create(detected).getSha("HEAD"));
+        "5b6f3a6dab5972d73a56dff737bd08d995255c08",
+        clients.create(detected).getSha("HEAD")
+    );
   }
 
   @TableTest({
@@ -146,28 +156,32 @@ class CiVisibilityCheckoutTest {
     CiEnvironment environment = new CiEnvironmentImpl(singletonMap(TEAMCITY, "2026.1"));
     CIProviderInfo provider =
         spy(new CIProviderInfoFactory(config, environment).createCIProviderInfo(checkout));
-    when(provider.buildCIInfo())
-        .thenReturn(CIInfo.builder(environment).ciWorkspace(workspace).build());
+    when(provider.buildCIInfo()).thenReturn(CIInfo
+      .builder(environment)
+      .ciWorkspace(workspace)
+      .build()
+    );
     CIProviderInfoFactory providers = mock(CIProviderInfoFactory.class);
     when(providers.createCIProviderInfo(checkout)).thenReturn(provider);
     GitInfoProvider selected = mock(GitInfoProvider.class);
     when(selected.getGitInfo(workspace))
-        .thenReturn(
-            new GitInfo("https://example.com/repo.git", "main", null, new CommitInfo(HEAD_SHA)));
+      .thenReturn(
+          new GitInfo("https://example.com/repo.git", "main", null, new CommitInfo(HEAD_SHA))
+      );
     GitClient git = mock(GitClient.class);
     doThrow(new ShellCommandFailedException(128, "not a git repository"))
-        .when(git)
-        .fetchCommit(HEAD_SHA);
+      .when(git)
+      .fetchCommit(HEAD_SHA);
     GitClient.Factory clients = mock(GitClient.Factory.class);
     when(clients.create(anyString())).thenReturn(git);
     ProcessHierarchy hierarchy = mock(ProcessHierarchy.class);
     when(hierarchy.isHeadless()).thenReturn(true);
     RepoIndexProvider.Factory indexes = mock(RepoIndexProvider.Factory.class);
     when(indexes.create(workspace)).thenReturn(mock(RepoIndexProvider.class));
-    CiVisibilityRepoServices repository =
-        new CiVisibilityRepoServices(
-            createServices(config, environment, providers, clients, selected, hierarchy, indexes),
-            checkout);
+    CiVisibilityRepoServices repository = new CiVisibilityRepoServices(
+        createServices(config, environment, providers, clients, selected, hierarchy, indexes),
+        checkout
+    );
     assertNull(repository.gitDataUploader.startOrObserveGitDataUpload().get(5, TimeUnit.SECONDS));
     verify(git, never()).fetchCommit(anyString());
     assertEquals(workspace, repository.repoRoot);
@@ -183,8 +197,9 @@ class CiVisibilityCheckoutTest {
     CiEnvironment env = mock(CiEnvironment.class);
     GitClient git = mock(GitClient.class);
     when(git.getCommitInfo(HEAD_SHA, true))
-        .thenReturn(
-            new CommitInfo(HEAD_SHA, PersonInfo.NOOP, PersonInfo.NOOP, "explicit head message"));
+      .thenReturn(
+          new CommitInfo(HEAD_SHA, PersonInfo.NOOP, PersonInfo.NOOP, "explicit head message")
+      );
     PullRequestInfo pr =
         CiVisibilityRepoServices.buildPullRequestInfo(config, env, provider, git, false);
     assertEquals("explicit-base", pr.getBaseBranch());
@@ -195,24 +210,30 @@ class CiVisibilityCheckoutTest {
   }
 
   @TableTest({
-    "Scenario                    | custom | providerMismatch | explicitOverride | ddciMismatch | useTarget",
-    "TeamCity without a revision | false  | false            | false            | false        | true     ",
-    "known checkout mismatch     | true   | false            | false            | false        | false    ",
-    "known revision mismatch     | false  | true             | false            | false        | false    ",
-    "explicit revision override  | false  | false            | true             | false        | false    ",
-    "known DDCI mismatch         | false  | false            | false            | true         | false    "
+      "Scenario                    | custom | providerMismatch | explicitOverride | "
+      + "ddciMismatch | useTarget",
+      "TeamCity without a revision | false  | false            | false            | "
+      + "false        | true     ",
+      "known checkout mismatch     | true   | false            | false            | "
+      + "false        | false    ",
+      "known revision mismatch     | false  | true             | false            | "
+      + "false        | false    ",
+      "explicit revision override  | false  | false            | true             | "
+      + "false        | false    ",
+      "known DDCI mismatch         | false  | false            | false            | true "
+      + "        | false    "
   })
   void preservesDeclaredTargetsWithoutBorrowingKnownForeignAncestry(
       boolean custom,
       boolean providerMismatch,
       boolean explicitOverride,
       boolean ddciMismatch,
-      boolean useTarget)
-      throws Exception {
+      boolean useTarget
+  ) throws Exception {
     Config config = mock(Config.class);
     when(config.isCiVisibilityCiProviderIntegrationEnabled()).thenReturn(true);
     when(config.getGlobalTags())
-        .thenReturn(explicitOverride ? singletonMap(GIT_COMMIT_SHA, HEAD_SHA) : emptyMap());
+      .thenReturn(explicitOverride ? singletonMap(GIT_COMMIT_SHA, HEAD_SHA) : emptyMap());
     Map<String, String> values = new HashMap<>();
     values.put(TEAMCITY, "2026.1");
     values.put("TEAMCITY_PULLREQUEST_TARGET_BRANCH", "release/1.x");
@@ -223,13 +244,14 @@ class CiVisibilityCheckoutTest {
     CIProviderInfo provider =
         spy(new CIProviderInfoFactory(config, environment).createCIProviderInfo(checkout));
     when(provider.buildCIInfo())
-        .thenReturn(
-            CIInfo.builder(environment)
-                .ciWorkspace(custom ? checkout.resolve("workflow").toString() : checkout.toString())
-                .build());
+      .thenReturn(CIInfo
+        .builder(environment)
+        .ciWorkspace(custom ? checkout.resolve("workflow").toString() : checkout.toString())
+        .build()
+      );
     if (providerMismatch) {
       when(provider.buildCIGitInfo())
-          .thenReturn(new GitInfo(null, null, null, new CommitInfo(OTHER_SHA)));
+        .thenReturn(new GitInfo(null, null, null, new CommitInfo(OTHER_SHA)));
     }
     CIProviderInfoFactory providerFactory = mock(CIProviderInfoFactory.class);
     when(providerFactory.createCIProviderInfo(checkout)).thenReturn(provider);
@@ -239,7 +261,7 @@ class CiVisibilityCheckoutTest {
     when(clients.create(anyString())).thenReturn(git);
     GitInfoProvider selected = mock(GitInfoProvider.class);
     when(selected.getGitInfo(checkout.toString()))
-        .thenReturn(new GitInfo(null, null, null, new CommitInfo(HEAD_SHA)));
+      .thenReturn(new GitInfo(null, null, null, new CommitInfo(HEAD_SHA)));
     ProcessHierarchy hierarchy = mock(ProcessHierarchy.class);
     when(hierarchy.isHeadless()).thenReturn(true);
     RepoIndexProvider.Factory indexes = mock(RepoIndexProvider.Factory.class);
@@ -248,6 +270,8 @@ class CiVisibilityCheckoutTest {
         createServices(config, environment, providerFactory, clients, selected, hierarchy, indexes);
     CiVisibilityRepoServices repository = new CiVisibilityRepoServices(services, checkout);
     assertEquals(
-        useTarget ? "release/1.x" : null, settingsPullRequestInfo(repository).getBaseBranch());
+        useTarget ? "release/1.x" : null,
+        settingsPullRequestInfo(repository).getBaseBranch()
+    );
   }
 }

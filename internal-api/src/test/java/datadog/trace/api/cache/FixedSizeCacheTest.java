@@ -4,7 +4,6 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import datadog.trace.test.util.GCUtils;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -25,7 +24,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.tabletest.junit.TableTest;
 
 class FixedSizeCacheTest {
-
   private static final TKey ID1 = new TKey(1, 1, "one");
 
   @TableTest({
@@ -52,14 +50,22 @@ class FixedSizeCacheTest {
   }
 
   @TableTest({
-    "scenario                             | keyHash | keyEq | keyString | value        | keys                  | count",
-    "used the cached tk1                  | 1       | 1     | foo       | one_value    | [one, six, ten]       | 3    ",
-    "used the cached tk6                  | 1       | 6     | foo       | six_value    | [one, six, ten]       | 3    ",
-    "used the cached tk10                 | 1       | 10    | foo       | ten_value    | [one, six, ten]       | 3    ",
-    "used the cached tk6 with same hash   | 6       | 6     | foo       | six_value    | [one, six, ten]       | 3    ",
-    "create new value in an occupied slot | 1       | 11    | eleven    | eleven_value | [eleven, six, ten]    | 4    ",
-    "create new value in empty slot       | 4       | 4     | four      | four_value   | [one, four, six, ten] | 4    ",
-    "do nothing                           |         |       |           |              | [one, six, ten]       | 3    "
+      "scenario                             | keyHash | keyEq | keyString | value        "
+      + "| keys                  | count",
+      "used the cached tk1                  | 1       | 1     | foo       | one_value    "
+      + "| [one, six, ten]       | 3    ",
+      "used the cached tk6                  | 1       | 6     | foo       | six_value    "
+      + "| [one, six, ten]       | 3    ",
+      "used the cached tk10                 | 1       | 10    | foo       | ten_value    "
+      + "| [one, six, ten]       | 3    ",
+      "used the cached tk6 with same hash   | 6       | 6     | foo       | six_value    "
+      + "| [one, six, ten]       | 3    ",
+      "create new value in an occupied slot | 1       | 11    | eleven    | eleven_value "
+      + "| [eleven, six, ten]    | 4    ",
+      "create new value in empty slot       | 4       | 4     | four      | four_value   "
+      + "| [one, four, six, ten] | 4    ",
+      "do nothing                           |         |       |           |              "
+      + "| [one, six, ten]       | 3    "
   })
   void fixedSizeShouldStoreAndRetrieveValues(
       Integer keyHash,
@@ -67,7 +73,8 @@ class FixedSizeCacheTest {
       String keyString,
       String value,
       List<String> keys,
-      int count) {
+      int count
+  ) {
     DDCache<TKey, String> fsCache = DDCaches.newFixedSizeCache(15);
     AtomicInteger creationCount = new AtomicInteger(0);
     TVC tvc = new TVC(creationCount);
@@ -83,14 +90,22 @@ class FixedSizeCacheTest {
   }
 
   @TableTest({
-    "scenario                             | keyHash | keyEq | keyString | value        | keys                  | count",
-    "used the cached tk1                  | 1       | 1     | foo       | one_value    | [one, six, ten]       | 3    ",
-    "used the cached tk6                  | 1       | 6     | foo       | six_value    | [one, six, ten]       | 3    ",
-    "used the cached tk10                 | 1       | 10    | foo       | ten_value    | [one, six, ten]       | 3    ",
-    "used the cached tk6 with same hash   | 6       | 6     | foo       | six_value    | [one, six, ten]       | 3    ",
-    "create new value in an occupied slot | 1       | 11    | eleven    | eleven_value | [eleven, six, ten]    | 4    ",
-    "create new value in empty slot       | 4       | 4     | four      | four_value   | [one, four, six, ten] | 4    ",
-    "do nothing                           |         |       |           |              | [one, six, ten]       | 3    "
+      "scenario                             | keyHash | keyEq | keyString | value        "
+      + "| keys                  | count",
+      "used the cached tk1                  | 1       | 1     | foo       | one_value    "
+      + "| [one, six, ten]       | 3    ",
+      "used the cached tk6                  | 1       | 6     | foo       | six_value    "
+      + "| [one, six, ten]       | 3    ",
+      "used the cached tk10                 | 1       | 10    | foo       | ten_value    "
+      + "| [one, six, ten]       | 3    ",
+      "used the cached tk6 with same hash   | 6       | 6     | foo       | six_value    "
+      + "| [one, six, ten]       | 3    ",
+      "create new value in an occupied slot | 1       | 11    | eleven    | eleven_value "
+      + "| [eleven, six, ten]    | 4    ",
+      "create new value in empty slot       | 4       | 4     | four      | four_value   "
+      + "| [one, four, six, ten] | 4    ",
+      "do nothing                           |         |       |           |              "
+      + "| [one, six, ten]       | 3    "
   })
   void fixedSizeWithArrayKeysShouldStoreAndRetrieveValues(
       Integer keyHash,
@@ -98,7 +113,8 @@ class FixedSizeCacheTest {
       String keyString,
       String value,
       List<String> keys,
-      int count) {
+      int count
+  ) {
     DDCache<TKey[], String> fsCache = DDCaches.newFixedSizeArrayKeyCache(15);
     AtomicInteger creationCount = new AtomicInteger(0);
     TVCA tvc = new TVCA(creationCount);
@@ -125,11 +141,16 @@ class FixedSizeCacheTest {
   }
 
   @TableTest({
-    "scenario                                         | keyHash | keyEq | keyString | value     | keys     | count",
-    "used the cached id1                              | 1       | 1     | one       | one_value | [one]    | 1    ",
-    "create new value for key with different identity | 1       | 1     | 1         | 1_value   | [one, 1] | 2    ",
-    "create new value for new key                     | 6       | 6     | 6         | 6_value   | [one, 6] | 2    ",
-    "do nothing                                       |         |       |           |           | [one]    | 1    "
+      "scenario                                         | keyHash | keyEq | keyString | "
+      + "value     | keys     | count",
+      "used the cached id1                              | 1       | 1     | one       | "
+      + "one_value | [one]    | 1    ",
+      "create new value for key with different identity | 1       | 1     | 1         | "
+      + "1_value   | [one, 1] | 2    ",
+      "create new value for new key                     | 6       | 6     | 6         | "
+      + "6_value   | [one, 6] | 2    ",
+      "do nothing                                       |         |       |           |  "
+      + "         | [one]    | 1    "
   })
   void identityCacheShouldStoreAndRetrieveValues(
       Integer keyHash,
@@ -137,16 +158,15 @@ class FixedSizeCacheTest {
       String keyString,
       String value,
       List<String> keys,
-      int count) {
+      int count
+  ) {
     DDCache<TKey, String> fsCache = DDCaches.newFixedSizeIdentityCache(256);
     AtomicInteger creationCount = new AtomicInteger(0);
     TVC tvc = new TVC(creationCount);
     fsCache.computeIfAbsent(ID1, tvc);
-
     // (only use one key because we can't control the identity hash: more keys might overwrite
     // an earlier slot if rehashing cycles to the same slots, breaking test assumption that all
     // the initial keys are allocated to distinct slots)
-
     TKey tk = identityKey(keyHash, keyEq, keyString);
 
     assertEquals(value, fsCache.computeIfAbsent(tk, tvc));
@@ -156,11 +176,16 @@ class FixedSizeCacheTest {
   }
 
   @TableTest({
-    "scenario                                         | keyHash | keyEq | keyString | value     | keys     | count",
-    "used the cached id1                              | 1       | 1     | one       | one_value | [one]    | 1    ",
-    "create new value for key with different identity | 1       | 1     | 1         | 1_value   | [one, 1] | 2    ",
-    "create new value for new key                     | 6       | 6     | 6         | 6_value   | [one, 6] | 2    ",
-    "do nothing                                       |         |       |           |           | [one]    | 1    "
+      "scenario                                         | keyHash | keyEq | keyString | "
+      + "value     | keys     | count",
+      "used the cached id1                              | 1       | 1     | one       | "
+      + "one_value | [one]    | 1    ",
+      "create new value for key with different identity | 1       | 1     | 1         | "
+      + "1_value   | [one, 1] | 2    ",
+      "create new value for new key                     | 6       | 6     | 6         | "
+      + "6_value   | [one, 6] | 2    ",
+      "do nothing                                       |         |       |           |  "
+      + "         | [one]    | 1    "
   })
   void weakKeyCacheShouldStoreAndRetrieveValues(
       Integer keyHash,
@@ -168,16 +193,15 @@ class FixedSizeCacheTest {
       String keyString,
       String value,
       List<String> keys,
-      int count) {
+      int count
+  ) {
     DDCache<TKey, String> fsCache = DDCaches.newFixedSizeWeakKeyCache(256);
     AtomicInteger creationCount = new AtomicInteger(0);
     TVC tvc = new TVC(creationCount);
     fsCache.computeIfAbsent(ID1, tvc);
-
     // (only use one key because we can't control the identity hash: more keys might overwrite
     // an earlier slot if rehashing cycles to the same slots, breaking test assumption that all
     // the initial keys are allocated to distinct slots)
-
     TKey tk = identityKey(keyHash, keyEq, keyString);
 
     assertEquals(value, fsCache.computeIfAbsent(tk, tvc));
@@ -201,14 +225,22 @@ class FixedSizeCacheTest {
   }
 
   @TableTest({
-    "scenario                            | keyHash | keyEq | keyString | value        | keys                    | count",
-    "used the cached tk1                 | 1       | 1     | foo       | one_value    | [one, six, ten]         | 3    ",
-    "create new value for tk6 equality   | 1       | 6     | foo       | foo_value    | [one, foo, six, ten]    | 4    ",
-    "create new value for tk10 equality  | 1       | 10    | foo       | foo_value    | [one, foo, six, ten]    | 4    ",
-    "used the cached tk6                 | 6       | 6     | foo       | six_value    | [one, six, ten]         | 3    ",
-    "create new value for colliding hash | 1       | 11    | eleven    | eleven_value | [one, eleven, six, ten] | 4    ",
-    "create new value for new hash       | 4       | 4     | four      | four_value   | [one, four, six, ten]   | 4    ",
-    "do nothing                          |         |       |           |              | [one, six, ten]         | 3    "
+      "scenario                            | keyHash | keyEq | keyString | value        "
+      + "| keys                    | count",
+      "used the cached tk1                 | 1       | 1     | foo       | one_value    "
+      + "| [one, six, ten]         | 3    ",
+      "create new value for tk6 equality   | 1       | 6     | foo       | foo_value    "
+      + "| [one, foo, six, ten]    | 4    ",
+      "create new value for tk10 equality  | 1       | 10    | foo       | foo_value    "
+      + "| [one, foo, six, ten]    | 4    ",
+      "used the cached tk6                 | 6       | 6     | foo       | six_value    "
+      + "| [one, six, ten]         | 3    ",
+      "create new value for colliding hash | 1       | 11    | eleven    | eleven_value "
+      + "| [one, eleven, six, ten] | 4    ",
+      "create new value for new hash       | 4       | 4     | four      | four_value   "
+      + "| [one, four, six, ten]   | 4    ",
+      "do nothing                          |         |       |           |              "
+      + "| [one, six, ten]         | 3    "
   })
   void chmCacheShouldStoreAndRetrieveValues(
       Integer keyHash,
@@ -216,7 +248,8 @@ class FixedSizeCacheTest {
       String keyString,
       String value,
       List<String> keys,
-      int count) {
+      int count
+  ) {
     DDCache<TKey, String> fsCache = DDCaches.newUnboundedCache(15);
     AtomicInteger creationCount = new AtomicInteger(0);
     TVC tvc = new TVC(creationCount);
@@ -243,26 +276,28 @@ class FixedSizeCacheTest {
       DDCache<TKey, String> fsCache = cacheImpl.apply(64);
       List<Future<?>> futures = new ArrayList<>();
       for (int t = 0; t < numThreads; t++) {
-        futures.add(
-            executor.submit(() -> {
-              ThreadLocalRandom random = ThreadLocalRandom.current();
-              started.countDown();
-              runTest.await();
-              for (int i = 0; i < numInsertions; i++) {
-                int hash = random.nextInt();
-                String string = String.valueOf(hash);
-                TKey tkey = new TKey(hash, hash, string);
-                assertEquals(
-                    string + "_value", fsCache.computeIfAbsent(tkey, key -> key.string + "_value"));
-              }
-              return null;
-            }));
+        futures.add(executor.submit(() -> {
+          ThreadLocalRandom random = ThreadLocalRandom.current();
+          started.countDown();
+          runTest.await();
+          for (int i = 0; i < numInsertions; i++) {
+            int hash = random.nextInt();
+            String string = String.valueOf(hash);
+            TKey tkey = new TKey(hash, hash, string);
+            assertEquals(
+                string + "_value",
+                fsCache.computeIfAbsent(tkey, key -> key.string + "_value")
+            );
+          }
+          return null;
+        }));
       }
       started.await();
       runTest.countDown();
 
       for (Future<?> future : futures) {
-        future.get(30, SECONDS); // the test is really fast locally, but I don't know how fast CI is
+        // the test is really fast locally, but I don't know how fast CI is
+        future.get(30, SECONDS);
       }
     } finally {
       executor.shutdownNow();
@@ -275,21 +310,40 @@ class FixedSizeCacheTest {
         arguments("unbounded", (IntFunction<DDCache<TKey, String>>) DDCaches::newUnboundedCache),
         arguments(
             "fixed size weighted",
-            (IntFunction<DDCache<TKey, String>>)
-                capacity -> DDCaches.newFixedSizeWeightedCache(capacity, String::length, 1000)));
+            (IntFunction<DDCache<TKey, String>>) capacity -> DDCaches.newFixedSizeWeightedCache(
+                capacity,
+                String::length,
+                1000
+            )
+        )
+    );
   }
 
   @TableTest({
-    "scenario                              | h | m      | n     | s      | value        | overwritten | count",
-    "used the cached tk1                   | 1 | 18527  | 76397 | foo    | one_17_29    | false       | 3    ",
-    "used the cached tk6                   | 1 | -14685 | 55725 | foo    | six_47_11    | false       | 3    ",
-    "used the cached tk10                  | 1 | -19379 | 1712  | foo    | ten_10_66    | false       | 3    ",
-    "create new value in 1st occupied slot | 1 | 13     | 37    | eleven | eleven_13_37 | true        | 4    ",
-    "create new value in empty slot        | 4 | 88     | 11    | four   | four_88_11   | false       | 4    ",
-    "do nothing                            | 0 | 0      | 0     |        |              | false       | 3    "
+      "scenario                              | h | m      | n     | s      | value       "
+      + " | overwritten | count",
+      "used the cached tk1                   | 1 | 18527  | 76397 | foo    | one_17_29   "
+      + " | false       | 3    ",
+      "used the cached tk6                   | 1 | -14685 | 55725 | foo    | six_47_11   "
+      + " | false       | 3    ",
+      "used the cached tk10                  | 1 | -19379 | 1712  | foo    | ten_10_66   "
+      + " | false       | 3    ",
+      "create new value in 1st occupied slot | 1 | 13     | 37    | eleven | eleven_13_"
+      + "37 | true        | 4    ",
+      "create new value in empty slot        | 4 | 88     | 11    | four   | four_88_11  "
+      + " | false       | 4    ",
+      "do nothing                            | 0 | 0      | 0     |        |             "
+      + " | false       | 3    "
   })
   void fixedSizePartialKeyShouldStoreAndRetrieveValues(
-      int h, int m, int n, String s, String value, boolean overwritten, int count) {
+      int h,
+      int m,
+      int n,
+      String s,
+      String value,
+      boolean overwritten,
+      int count
+  ) {
     DDPartialKeyCache<TKeyB, String> fsCache = DDCaches.newFixedSizePartialKeyCache(15);
     AtomicInteger creationCount = new AtomicInteger(0);
     TKeyBHash tkbh = new TKeyBHash();
@@ -316,14 +370,22 @@ class FixedSizeCacheTest {
   }
 
   @TableTest({
-    "scenario                             | keyHash | keyEq | keyString | value        | keys                  | count",
-    "used the cached tk1                  | 1       | 1     | foo       | one_value    | [one, six, ten]       | 3    ",
-    "used the cached tk6                  | 1       | 6     | foo       | six_value    | [one, six, ten]       | 3    ",
-    "used the cached tk10                 | 1       | 10    | foo       | ten_value    | [one, six, ten]       | 3    ",
-    "used the cached tk6 with same hash   | 6       | 6     | foo       | six_value    | [one, six, ten]       | 3    ",
-    "create new value in an occupied slot | 1       | 11    | eleven    | eleven_value | [eleven, six, ten]    | 4    ",
-    "create new value in empty slot       | 4       | 4     | four      | four_value   | [one, four, six, ten] | 4    ",
-    "do nothing                           |         |       |           |              | [one, six, ten]       | 3    "
+      "scenario                             | keyHash | keyEq | keyString | value        "
+      + "| keys                  | count",
+      "used the cached tk1                  | 1       | 1     | foo       | one_value    "
+      + "| [one, six, ten]       | 3    ",
+      "used the cached tk6                  | 1       | 6     | foo       | six_value    "
+      + "| [one, six, ten]       | 3    ",
+      "used the cached tk10                 | 1       | 10    | foo       | ten_value    "
+      + "| [one, six, ten]       | 3    ",
+      "used the cached tk6 with same hash   | 6       | 6     | foo       | six_value    "
+      + "| [one, six, ten]       | 3    ",
+      "create new value in an occupied slot | 1       | 11    | eleven    | eleven_value "
+      + "| [eleven, six, ten]    | 4    ",
+      "create new value in empty slot       | 4       | 4     | four      | four_value   "
+      + "| [one, four, six, ten] | 4    ",
+      "do nothing                           |         |       |           |              "
+      + "| [one, six, ten]       | 3    "
   })
   void weightedCacheShouldStoreAndRetrieveValues(
       Integer keyHash,
@@ -331,7 +393,8 @@ class FixedSizeCacheTest {
       String keyString,
       String value,
       List<String> keys,
-      int count) {
+      int count
+  ) {
     DDCache<TKey, String> fsCache = DDCaches.newFixedSizeWeightedCache(15, String::length, 50);
     AtomicInteger creationCount = new AtomicInteger(0);
     TVC tvc = new TVC(creationCount);
@@ -359,73 +422,55 @@ class FixedSizeCacheTest {
     TKey tk6 = new TKey(6, 6, "six");
     TKey tk10 = new TKey(10, 10, "ten");
     TKey tk11 = new TKey(1, 11, "eleven");
-
     // insert some values that happen to be the chain of hashes 1 -> 6 -> 10
     fsCache.computeIfAbsent(tk1, key -> tenDigits);
     fsCache.computeIfAbsent(tk6, key -> tenDigits);
     fsCache.computeIfAbsent(tk10, key -> tenDigits);
-
     // all elements cached, cache is at weight limit
     assertEquals(tenDigits, fsCache.computeIfAbsent(tk1, key -> fortyDashes));
     assertEquals(tenDigits, fsCache.computeIfAbsent(tk6, key -> fortyDashes));
     assertEquals(tenDigits, fsCache.computeIfAbsent(tk10, key -> fortyDashes));
-
     // replace tk1 entry with a new tk11 entry of the same size
     fsCache.computeIfAbsent(tk11, key -> tenLetters);
-
     // cache reflects change, cache is still at weight limit
     assertEquals(tenDigits, fsCache.computeIfAbsent(tk6, key -> fortyDashes));
     assertEquals(tenDigits, fsCache.computeIfAbsent(tk10, key -> fortyDashes));
     assertEquals(tenLetters, fsCache.computeIfAbsent(tk11, key -> fortyDashes));
-
     // replace tk11 entry with a new tk1 entry that has a longer string
     fsCache.computeIfAbsent(tk1, key -> twentyLetters);
-
     // tk1 and tk6 used up the weight limit, so tk10 has been evicted
     assertEquals(twentyLetters, fsCache.computeIfAbsent(tk1, key -> fortyDashes));
     assertEquals(tenDigits, fsCache.computeIfAbsent(tk6, key -> fortyDashes));
-
     // replace recently evicted tk10 with same-length string
     fsCache.computeIfAbsent(tk10, key -> tenLetters);
-
     // now tk10 and tk1 use up the weight limit, so tk6 has been evicted
     assertEquals(twentyLetters, fsCache.computeIfAbsent(tk1, key -> fortyDashes));
     assertEquals(tenLetters, fsCache.computeIfAbsent(tk10, key -> fortyDashes));
-
     // replace recently evicted tk6 with same-length string
     fsCache.computeIfAbsent(tk6, key -> tenLetters);
-
     // keeping tk6 and tk10 means no space for tk1, so it's been evicted
     assertEquals(tenLetters, fsCache.computeIfAbsent(tk6, key -> fortyDashes));
     assertEquals(tenLetters, fsCache.computeIfAbsent(tk10, key -> fortyDashes));
-
     // replace recently evicted tk1 with shorter string
     fsCache.computeIfAbsent(tk1, key -> tenLetters);
-
     // all elements cached, cache is at weight limit
     assertEquals(tenLetters, fsCache.computeIfAbsent(tk1, key -> fortyDashes));
     assertEquals(tenLetters, fsCache.computeIfAbsent(tk6, key -> fortyDashes));
     assertEquals(tenLetters, fsCache.computeIfAbsent(tk10, key -> fortyDashes));
-
     // values already over the weight limit are never cached
     fsCache.computeIfAbsent(tk11, key -> fortyLetters);
-
     // previous elements still cached, cache is at weight limit
     assertEquals(tenLetters, fsCache.computeIfAbsent(tk1, key -> fortyDashes));
     assertEquals(tenLetters, fsCache.computeIfAbsent(tk6, key -> fortyDashes));
     assertEquals(tenLetters, fsCache.computeIfAbsent(tk10, key -> fortyDashes));
-
     // add new tk11 entry that uses up the entire weight limit
     fsCache.computeIfAbsent(tk11, key -> thirtyLetters);
-
     // tk11 element cached, cache is at weight limit
     assertEquals(thirtyLetters, fsCache.computeIfAbsent(tk11, key -> fortyDashes));
-
     // repopulate the original elements with different strings
     fsCache.computeIfAbsent(tk1, key -> tenDigits);
     fsCache.computeIfAbsent(tk6, key -> tenDigits);
     fsCache.computeIfAbsent(tk10, key -> tenDigits);
-
     // all elements cached, cache is at weight limit
     assertEquals(tenDigits, fsCache.computeIfAbsent(tk1, key -> fortyDashes));
     assertEquals(tenDigits, fsCache.computeIfAbsent(tk6, key -> fortyDashes));
@@ -436,7 +481,9 @@ class FixedSizeCacheTest {
     return hash == null ? null : new TKey(hash, eq, string);
   }
 
-  /** Same as {@link #tKey} but returns the cached {@link #ID1} instance when the fields match. */
+  /**
+   * Same as {@link #tKey} but returns the cached {@link #ID1} instance when the fields match.
+   */
   private static TKey identityKey(Integer hash, Integer eq, String string) {
     TKey key = tKey(hash, eq, string);
     // reuse the cached id1 instance when the row describes it, as identity cannot be rebuilt
@@ -450,7 +497,9 @@ class FixedSizeCacheTest {
     return new TKeyB((hash * m) + n, s);
   }
 
-  /** Collects the keys whose cached value matches the value produced by {@link TVC}. */
+  /**
+   * Collects the keys whose cached value matches the value produced by {@link TVC}.
+   */
   private static List<String> visitedKeys(DDCache<TKey, String> cache) {
     List<String> visited = new ArrayList<>();
     cache.visit((key, value) -> {

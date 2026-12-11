@@ -1,7 +1,6 @@
 package datadog.trace.api.appsec.route;
 
 import static java.util.Arrays.asList;
-
 import datadog.trace.api.internal.VisibleForTesting;
 import java.util.Collections;
 import java.util.List;
@@ -14,18 +13,24 @@ import java.util.List;
  * PresenceResolver}.
  */
 public abstract class RoutePart {
-
-  /** Index of a part that is not yet resolved by {@link RouteTemplate.Builder#build()}. */
+  /**
+   * Index of a part that is not yet resolved by {@link RouteTemplate.Builder#build()}.
+   */
   static final int UNRESOLVED = -1;
 
-  RoutePart() {}
+  RoutePart() {
+  }
 
-  /** Static text, as the framework declares it (not yet percent-encoded). */
+  /**
+   * Static text, as the framework declares it (not yet percent-encoded).
+   */
   public static Literal literal(String text) {
     return new Literal(text, null);
   }
 
-  /** A required parameter; a null or empty name means unnamed ({@code param<N>}). */
+  /**
+   * A required parameter; a null or empty name means unnamed ({@code param<N>}).
+   */
   public static Param param(String frameworkName) {
     return new Param(frameworkName, false, false, false, UNRESOLVED, null);
   }
@@ -38,22 +43,30 @@ public abstract class RoutePart {
     return new Param(frameworkName, false, false, true, UNRESOLVED, null);
   }
 
-  /** An optional parameter, without separator (RFC notation {@code {name?}} minus separator). */
+  /**
+   * An optional parameter, without separator (RFC notation {@code {name?}} minus separator).
+   */
   public static Param optionalParam(String frameworkName) {
     return new Param(frameworkName, true, false, false, UNRESOLVED, null);
   }
 
-  /** A catch-all parameter (always optional, rendered as one parameter even if it spans "/"). */
+  /**
+   * A catch-all parameter (always optional, rendered as one parameter even if it spans "/").
+   */
   public static Param catchAll(String frameworkName) {
     return new Param(frameworkName, true, true, false, UNRESOLVED, null);
   }
 
-  /** An optional group inside one segment, e.g. {@code (.{format})} or {@code .{ext?}}. */
+  /**
+   * An optional group inside one segment, e.g. {@code (.{format})} or {@code .{ext?}}.
+   */
   public static Group group(RoutePart... parts) {
     return new Group(asList(parts), false, UNRESOLVED);
   }
 
-  /** Static text. */
+  /**
+   * Static text.
+   */
   public static final class Literal extends RoutePart {
     private final String text;
     private final String encoded;
@@ -63,12 +76,16 @@ public abstract class RoutePart {
       this.encoded = encoded;
     }
 
-    /** Text as declared by the framework. */
+    /**
+     * Text as declared by the framework.
+     */
     public String text() {
       return text;
     }
 
-    /** Percent-encoded text (null on unresolved parts). */
+    /**
+     * Percent-encoded text (null on unresolved parts).
+     */
     public String encoded() {
       return encoded;
     }
@@ -79,7 +96,9 @@ public abstract class RoutePart {
     }
   }
 
-  /** A path parameter. */
+  /**
+   * A path parameter.
+   */
   public static final class Param extends RoutePart {
     private final String frameworkName;
     private final boolean optional;
@@ -94,7 +113,8 @@ public abstract class RoutePart {
         boolean catchAll,
         boolean regexConstraint,
         int index,
-        String name) {
+        String name
+    ) {
       this.frameworkName = frameworkName == null || frameworkName.isEmpty() ? null : frameworkName;
       this.optional = optional || catchAll;
       this.catchAll = catchAll;
@@ -103,12 +123,16 @@ public abstract class RoutePart {
       this.name = name;
     }
 
-    /** Name as declared by the framework, or null when unnamed. */
+    /**
+     * Name as declared by the framework, or null when unnamed.
+     */
     public String frameworkName() {
       return frameworkName;
     }
 
-    /** True for optional parameters and every catch-all. */
+    /**
+     * True for optional parameters and every catch-all.
+     */
     public boolean isOptional() {
       return optional;
     }
@@ -117,18 +141,24 @@ public abstract class RoutePart {
       return catchAll;
     }
 
-    /** True when the framework declaration had a regex constraint. */
+    /**
+     * True when the framework declaration had a regex constraint.
+     */
     boolean hasRegexConstraint() {
       return regexConstraint;
     }
 
-    /** Zero-based position among all parameters, in path order ({@link #UNRESOLVED} if not). */
+    /**
+     * Zero-based position among all parameters, in path order ({@link #UNRESOLVED} if not).
+     */
     @VisibleForTesting
     int index() {
       return index;
     }
 
-    /** Rendered name (sanitized, de-duplicated or {@code param<N>}); null on unresolved parts. */
+    /**
+     * Rendered name (sanitized, de-duplicated or {@code param<N>}); null on unresolved parts.
+     */
     public String name() {
       return name;
     }
@@ -139,7 +169,9 @@ public abstract class RoutePart {
     }
   }
 
-  /** An optional group of parts, present or absent as a whole. */
+  /**
+   * An optional group of parts, present or absent as a whole.
+   */
   public static final class Group extends RoutePart {
     private final List<RoutePart> parts;
     private final boolean wholeSegment;
@@ -163,7 +195,9 @@ public abstract class RoutePart {
       return wholeSegment;
     }
 
-    /** Zero-based position among all groups, in path order ({@link #UNRESOLVED} if not). */
+    /**
+     * Zero-based position among all groups, in path order ({@link #UNRESOLVED} if not).
+     */
     @VisibleForTesting
     int index() {
       return index;

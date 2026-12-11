@@ -6,14 +6,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-
 import datadog.trace.api.DDTags;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class SparkApplicationRollupTest {
-
   @Test
   void jobFailureSetsApplicationError() {
     SparkApplicationRollup rollup = new SparkApplicationRollup(0);

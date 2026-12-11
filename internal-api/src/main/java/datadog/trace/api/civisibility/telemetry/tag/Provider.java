@@ -3,7 +3,9 @@ package datadog.trace.api.civisibility.telemetry.tag;
 import datadog.trace.api.civisibility.telemetry.TagValue;
 import java.util.Locale;
 
-/** What kind of CI provider is running the test session. */
+/**
+ * What kind of CI provider is running the test session.
+ */
 public enum Provider implements TagValue {
   APPVEYOR,
   AWS,
@@ -22,7 +24,6 @@ public enum Provider implements TagValue {
   BUDDYCI,
   DRONE,
   UNSUPPORTED;
-
   private final String s;
 
   Provider() {

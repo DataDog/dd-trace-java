@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import com.datadog.appsec.event.EventDispatcher;
 import com.datadog.appsec.event.data.KnownAddresses;
 import datadog.trace.api.gateway.SubscriptionService;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class GatewayBridgeIGRegistrationTest {
-
   private SubscriptionService ig;
   private EventDispatcher eventDispatcher;
   private GatewayBridge bridge;
@@ -32,10 +30,8 @@ class GatewayBridgeIGRegistrationTest {
   void requestBodyStartAndRequestBodyDoneAreRegistered() {
     // given
     when(eventDispatcher.allSubscribedDataAddresses()).thenReturn(emptyList());
-
     // when
     bridge.init();
-
     // then
     verify(eventDispatcher).allSubscribedDataAddresses();
     verify(ig).registerCallback(eq(EVENTS.requestBodyStart()), any());
@@ -46,11 +42,9 @@ class GatewayBridgeIGRegistrationTest {
   void requestBodyDoneIsRegisteredViaDataAddress() {
     // given
     when(eventDispatcher.allSubscribedDataAddresses())
-        .thenReturn(singletonList(KnownAddresses.REQUEST_BODY_RAW));
-
+      .thenReturn(singletonList(KnownAddresses.REQUEST_BODY_RAW));
     // when
     bridge.init();
-
     // then
     verify(eventDispatcher).allSubscribedDataAddresses();
     verify(ig).registerCallback(eq(EVENTS.requestBodyDone()), any());
@@ -60,11 +54,9 @@ class GatewayBridgeIGRegistrationTest {
   void requestFilesContentIsRegisteredViaDataAddress() {
     // given
     when(eventDispatcher.allSubscribedDataAddresses())
-        .thenReturn(singletonList(KnownAddresses.REQUEST_FILES_CONTENT));
-
+      .thenReturn(singletonList(KnownAddresses.REQUEST_FILES_CONTENT));
     // when
     bridge.init();
-
     // then
     verify(eventDispatcher).allSubscribedDataAddresses();
     verify(ig).registerCallback(eq(EVENTS.requestFilesContent()), any());

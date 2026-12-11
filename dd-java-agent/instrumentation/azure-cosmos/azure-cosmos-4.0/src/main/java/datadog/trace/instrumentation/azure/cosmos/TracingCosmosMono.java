@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.azure.cosmos;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.instrumentation.azure.cosmos.AzureCosmosDecorator.DECORATE;
-
 import com.azure.cosmos.implementation.RxDocumentServiceRequest;
 import com.azure.cosmos.implementation.RxDocumentServiceResponse;
 import datadog.context.Context;
@@ -24,7 +23,8 @@ public final class TracingCosmosMono extends Mono<RxDocumentServiceResponse> {
   public TracingCosmosMono(
       Mono<RxDocumentServiceResponse> source,
       RxDocumentServiceRequest request,
-      CosmosClientInfo clientInfo) {
+      CosmosClientInfo clientInfo
+  ) {
     this.source = source;
     this.request = request;
     this.clientInfo = clientInfo;

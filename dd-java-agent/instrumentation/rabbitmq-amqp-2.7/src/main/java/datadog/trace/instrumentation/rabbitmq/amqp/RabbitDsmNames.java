@@ -18,22 +18,24 @@ public final class RabbitDsmNames {
   static final String WOLVERINE_PREFIX = "wolverine.";
   static final String BUS_MARKER = "_bus_";
   static final String WILDCARD = "*";
-
   private static final String[] WOLVERINE_KINDS = {"control", "response", "replies"};
-  private static final String[] WOLVERINE_NORMALIZED = {
-    "wolverine.control.*", "wolverine.response.*", "wolverine.replies.*"
-  };
-
-  /** Length of a dashed UUID: 8-4-4-4-12 hex digits. */
+  private static final String[] WOLVERINE_NORMALIZED =
+      {"wolverine.control.*", "wolverine.response.*", "wolverine.replies.*"};
+  /**
+   * Length of a dashed UUID: 8-4-4-4-12 hex digits.
+   */
   private static final int UUID_LENGTH = 36;
-
-  /** Length of an undashed UUID: 32 hex digits. */
+  /**
+   * Length of an undashed UUID: 32 hex digits.
+   */
   private static final int UNDASHED_UUID_LENGTH = 32;
-
-  /** Minimum length of a trailing run of hex digits that is treated as random. */
+  /**
+   * Minimum length of a trailing run of hex digits that is treated as random.
+   */
   private static final int MIN_HEX_SUFFIX = 16;
 
-  private RabbitDsmNames() {}
+  private RabbitDsmNames() {
+  }
 
   /**
    * Returns the name to use in DSM edge tags for a RabbitMQ queue, routing key or exchange.
@@ -80,7 +82,9 @@ public final class RabbitDsmNames {
     return name;
   }
 
-  /** {@code ^(.+)_(.+)_bus_([a-z0-9]+)$}, case-insensitive, becomes {@code *_<group 2>_bus_*}. */
+  /**
+   * {@code ^(.+)_(.+)_bus_([a-z0-9]+)$}, case-insensitive, becomes {@code *_<group 2>_bus_*}.
+   */
   private static String normalizeBusEndpoint(final String name) {
     final int length = name.length();
     // The suffix can't contain '_', so only the last "_bus_" can match.
@@ -151,7 +155,9 @@ public final class RabbitDsmNames {
     return name.substring(0, sep + 1) + '*';
   }
 
-  /** The whole name is a dashed UUID or exactly 32 hex digits. */
+  /**
+   * The whole name is a dashed UUID or exactly 32 hex digits.
+   */
   private static boolean isBareUuid(final String name) {
     final int length = name.length();
     if (length == UUID_LENGTH) {

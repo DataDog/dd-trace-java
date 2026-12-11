@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.nio.BufferOverflowException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -15,21 +14,21 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ChunkedStreamingBufferTest {
-
   private final List<Integer> chunkSizes = new ArrayList<>();
   private final ByteBuffer received = ByteBuffer.allocate(4096);
   private int messages;
-
   private final ChunkedBufferConsumer consumer =
       (messageCount, chunks) -> {
-        this.messages = messageCount;
-        for (ByteBuffer chunk : chunks) {
-          this.chunkSizes.add(chunk.remaining());
-          this.received.put(chunk.duplicate());
-        }
-      };
+    this.messages = messageCount;
+    for (ByteBuffer chunk : chunks) {
+      this.chunkSizes.add(chunk.remaining());
+      this.received.put(chunk.duplicate());
+    }
+  };
 
-  /** The first chunk is the requested size, and each later chunk doubles. */
+  /**
+   * The first chunk is the requested size, and each later chunk doubles.
+   */
   @Test
   void aFirstChunkSizeSizesTheChunksThePayloadIsSplitInto() {
     ChunkedStreamingBuffer buffer = new ChunkedStreamingBuffer(4096, 64, this.consumer);
@@ -44,7 +43,9 @@ class ChunkedStreamingBufferTest {
     assertArrayEquals(payload, receivedBytes());
   }
 
-  /** Without a first chunk size, chunks start at the default, so a small payload is one chunk. */
+  /**
+   * Without a first chunk size, chunks start at the default, so a small payload is one chunk.
+   */
   @Test
   void theDefaultFirstChunkHoldsASmallPayload() {
     ChunkedStreamingBuffer buffer = new ChunkedStreamingBuffer(4096, this.consumer);
@@ -59,8 +60,8 @@ class ChunkedStreamingBufferTest {
   @Test
   void flushingWithoutACompletedMessageSendsNothing() {
     ChunkedStreamingBuffer buffer = new ChunkedStreamingBuffer(4096, 64, this.consumer);
-
-    buffer.put(bytes(10)); // no mark: the message isn't complete
+    // no mark: the message isn't complete
+    buffer.put(bytes(10));
     assertFalse(buffer.flush());
     assertTrue(this.chunkSizes.isEmpty());
   }

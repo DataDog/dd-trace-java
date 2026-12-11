@@ -3,13 +3,11 @@ package datadog.trace.api;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.DenseIdStore.DenseReader;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class DenseReaderTest {
-
   @Test
   void exposesAnIntValue() {
     DenseReader reader = new DenseReader();
@@ -76,7 +74,8 @@ class DenseReaderTest {
 
     assertEquals(KnownTags.HTTP_METHOD, reader.tagId());
     assertEquals(KnownTags.HTTP_METHOD_NAME, reader.tag());
-    assertEquals(KnownTags.HTTP_METHOD_NAME, reader.tag()); // the resolved name is reused
+    // the resolved name is reused
+    assertEquals(KnownTags.HTTP_METHOD_NAME, reader.tag());
   }
 
   @Test

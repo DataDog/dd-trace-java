@@ -3,7 +3,6 @@ package test.normalizedroute;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.TestInstance.Lifecycle.PER_CLASS;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.utils.OkHttpUtils;
 import datadog.trace.bootstrap.ActiveSubsystems;
@@ -28,17 +27,20 @@ import org.springframework.boot.context.embedded.EmbeddedWebApplicationContext;
  */
 @TestInstance(PER_CLASS)
 abstract class AbstractNormalizedRouteTest extends AbstractInstrumentationTest {
-
   private final OkHttpClient client = OkHttpUtils.client();
   private EmbeddedWebApplicationContext context;
   private boolean appSecActiveBefore;
 
-  /** Servlet context path, empty for the root context. */
+  /**
+   * Servlet context path, empty for the root context.
+   */
   String contextPath() {
     return "";
   }
 
-  /** DispatcherServlet path mapping ({@code /api} for {@code /api/*}), empty for {@code /}. */
+  /**
+   * DispatcherServlet path mapping ({@code /api} for {@code /api/*}), empty for {@code /}.
+   */
   String servletPath() {
     return "";
   }
@@ -76,12 +78,16 @@ abstract class AbstractNormalizedRouteTest extends AbstractInstrumentationTest {
     ActiveSubsystems.APPSEC_ACTIVE = appSecActiveBefore;
   }
 
-  /** Mount prefix of the app: context path plus servlet path. */
+  /**
+   * Mount prefix of the app: context path plus servlet path.
+   */
   String prefix() {
     return contextPath() + servletPath();
   }
 
-  /** Sends {@code GET prefix + path}, expects a 200 and returns the tags of the server span. */
+  /**
+   * Sends {@code GET prefix + path}, expects a 200 and returns the tags of the server span.
+   */
   Map<String, Object> serverSpanTags(String path) throws Exception {
     int port = context.getEmbeddedServletContainer().getPort();
     Request request =

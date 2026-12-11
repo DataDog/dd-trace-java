@@ -5,7 +5,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
 import static datadog.trace.instrumentation.jetty12.JettyBlockingExceptions.findBlockingException;
 import static datadog.trace.instrumentation.jetty12.JettyDecorator.DECORATE;
-
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.context.Context;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -30,12 +29,14 @@ import org.slf4j.LoggerFactory;
  */
 public final class JettyStreamFailureWrapper extends HttpStream.Wrapper {
   private static final Logger log = LoggerFactory.getLogger(JettyStreamFailureWrapper.class);
-
   private final Request request;
   private final Response response;
 
   JettyStreamFailureWrapper(
-      final HttpStream wrapped, final Request request, final Response response) {
+      final HttpStream wrapped,
+      final Request request,
+      final Response response
+  ) {
     super(wrapped);
     this.request = request;
     this.response = response;
@@ -50,8 +51,11 @@ public final class JettyStreamFailureWrapper extends HttpStream.Wrapper {
       return;
     }
     try {
-      request.addHttpStreamWrapper(
-          stream -> new JettyStreamFailureWrapper(stream, request, response));
+      request.addHttpStreamWrapper(stream -> new JettyStreamFailureWrapper(
+          stream,
+          request,
+          response
+      ));
     } catch (final RuntimeException e) {
       // no active stream: nothing to wrap
       log.debug("Failed to install the stream failure wrapper", e);

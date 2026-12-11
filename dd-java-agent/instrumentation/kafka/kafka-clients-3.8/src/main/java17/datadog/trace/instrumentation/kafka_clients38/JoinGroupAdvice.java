@@ -14,13 +14,14 @@ public class JoinGroupAdvice {
       @Advice.This ConsumerCoordinator coordinator,
       @Advice.Argument(0) final int generationId,
       @Advice.Argument(1) final String memberId,
-      @Advice.Argument(2) final String memberProtocol) {
+      @Advice.Argument(2) final String memberProtocol
+  ) {
     if (memberId == null || memberId.isEmpty()) {
       return;
     }
-    KafkaConsumerInfo kafkaConsumerInfo =
-        InstrumentationContext.get(ConsumerCoordinator.class, KafkaConsumerInfo.class)
-            .get(coordinator);
+    KafkaConsumerInfo kafkaConsumerInfo = InstrumentationContext
+      .get(ConsumerCoordinator.class, KafkaConsumerInfo.class)
+      .get(coordinator);
     if (kafkaConsumerInfo == null) {
       return;
     }
@@ -30,12 +31,16 @@ public class JoinGroupAdvice {
 
     String consumerGroup = kafkaConsumerInfo.getConsumerGroup().orElse(null);
     Metadata consumerMetadata = kafkaConsumerInfo.getmetadata().orElse(null);
-    MetadataState metadataState =
-        consumerMetadata != null
-            ? InstrumentationContext.get(Metadata.class, MetadataState.class).get(consumerMetadata)
-            : null;
+    MetadataState metadataState = consumerMetadata != null
+        ? InstrumentationContext.get(Metadata.class, MetadataState.class).get(consumerMetadata)
+        : null;
     if (KafkaConfigHelper.reportConsumerGroupMember(
-        metadataState, consumerGroup, memberId, generationId, memberProtocol)) {
+        metadataState,
+        consumerGroup,
+        memberId,
+        generationId,
+        memberProtocol
+    )) {
       kafkaConsumerInfo.setLastReportedMembership(memberId, generationId);
     }
   }

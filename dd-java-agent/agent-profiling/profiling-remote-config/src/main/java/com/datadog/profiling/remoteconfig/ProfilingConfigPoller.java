@@ -2,7 +2,6 @@ package com.datadog.profiling.remoteconfig;
 
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static java.nio.charset.StandardCharsets.UTF_8;
-
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.remoteconfig.ConfigurationPoller;
 import datadog.remoteconfig.PollingRateHinter;
@@ -25,14 +24,15 @@ import org.slf4j.LoggerFactory;
  */
 public final class ProfilingConfigPoller {
   private static final Logger log = LoggerFactory.getLogger(ProfilingConfigPoller.class);
-
   private final ProfilingConfigHandler handler;
 
   public ProfilingConfigPoller(ProfilingConfigHandler handler) {
     this.handler = handler;
   }
 
-  /** Profiling remote config is only active when profiling is enabled with {@code armed}. */
+  /**
+   * Profiling remote config is only active when profiling is enabled with {@code armed}.
+   */
   public static boolean isEnabled(Config config) {
     return config.getProfilingEnablement() == ProfilingEnablement.ARMED;
   }
@@ -75,10 +75,9 @@ public final class ProfilingConfigPoller {
       RemoteConfiguration configuration =
           payload == null ? null : RemoteConfiguration.parse(payload, problems);
       // the more specific the targets are, the higher the priority
-      int priority =
-          configuration == null
-              ? ProfilingConfigTargets.DROPPED
-              : ProfilingConfigTargets.rank(payload, problems);
+      int priority = configuration == null
+          ? ProfilingConfigTargets.DROPPED
+          : ProfilingConfigTargets.rank(payload, problems);
       if (priority == ProfilingConfigTargets.DROPPED) {
         // may have been a usable config before, in which case it no longer applies
         stack.remove(configKey);
@@ -89,7 +88,8 @@ public final class ProfilingConfigPoller {
             "Stored APM_PROFILING config {} in the priority stack with priority {}: {}",
             configId,
             priority,
-            configuration);
+            configuration
+        );
       }
       if (!problems.isEmpty()) {
         // The config is stored or dropped above before throwing. The poller records the message as
@@ -97,11 +97,12 @@ public final class ProfilingConfigPoller {
         // fields of a stored config apply. The message says which of the two happened.
         throw new IOException(
             "APM_PROFILING config "
-                + configId
-                + (priority == ProfilingConfigTargets.DROPPED
-                    ? " ignored: "
-                    : " applied without its invalid parts: ")
-                + String.join("; ", problems));
+            + configId
+            + (priority == ProfilingConfigTargets.DROPPED
+            ? " ignored: "
+            : " applied without its invalid parts: ")
+            + String.join("; ", problems)
+        );
       }
     }
 

@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.config.GeneralConfig;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.test.junit.utils.converter.MethodRefGetterConverter;
@@ -28,7 +27,6 @@ import org.junit.jupiter.params.converter.ConvertWith;
 import org.tabletest.junit.TableTest;
 
 class UserSuppliedGitInfoBuilderTest extends DDJavaSpecification {
-
   private static final String GIT_TAGS =
       Tags.GIT_REPOSITORY_URL + ":repo_url," + Tags.GIT_COMMIT_SHA + ":commit_sha";
 
@@ -43,7 +41,8 @@ class UserSuppliedGitInfoBuilderTest extends DDJavaSpecification {
   void userSuppliedGitInfoEnvVar(
       String envVariable,
       String value,
-      @ConvertWith(MethodRefGetterConverter.class) Function<GitInfo, String> gitInfoValueProvider) {
+      @ConvertWith(MethodRefGetterConverter.class) Function<GitInfo, String> gitInfoValueProvider
+  ) {
     injectEnvConfig(propertyNameToEnvironmentVariableName(envVariable), value);
 
     GitInfo gitInfo = new UserSuppliedGitInfoBuilder().build(null);
@@ -56,7 +55,8 @@ class UserSuppliedGitInfoBuilderTest extends DDJavaSpecification {
   void userSuppliedGitInfoSystemProperty(
       String systemProperty,
       String value,
-      @ConvertWith(MethodRefGetterConverter.class) Function<GitInfo, String> gitInfoValueProvider) {
+      @ConvertWith(MethodRefGetterConverter.class) Function<GitInfo, String> gitInfoValueProvider
+  ) {
     injectSysConfig(propertyNameToSystemPropertyName(systemProperty), value);
 
     GitInfo gitInfo = new UserSuppliedGitInfoBuilder().build(null);
@@ -65,24 +65,39 @@ class UserSuppliedGitInfoBuilderTest extends DDJavaSpecification {
     assertEquals(value, gitInfoValueProvider.apply(gitInfo));
   }
 
-  /** Data shared by the env var and system property variants of the user supplied git info test. */
+  /**
+   * Data shared by the env var and system property variants of the user supplied git info test.
+   */
   @Target(METHOD)
   @Retention(RUNTIME)
   @TableTest({
-    "scenario               | key                        | value                      | gitInfoValueProvider                            ",
-    "repository URL         | git.repository.url         | git repo URL               | GitInfo::getRepositoryURL                       ",
-    "branch                 | git.branch                 | git branch                 | GitInfo::getBranch                              ",
-    "tag                    | git.tag                    | git tag                    | GitInfo::getTag                                 ",
-    "commit SHA             | git.commit.sha             | commit SHA                 | GitInfo::getCommit::getSha                      ",
-    "commit message         | git.commit.message         | commit message             | GitInfo::getCommit::getFullMessage              ",
-    "commit author name     | git.commit.author.name     | commit author              | GitInfo::getCommit::getAuthor::getName          ",
-    "commit author email    | git.commit.author.email    | commit author mail         | GitInfo::getCommit::getAuthor::getEmail         ",
-    "commit author date     | git.commit.author.date     | '2022-12-29T11:38:44.254Z' | GitInfo::getCommit::getAuthor::getIso8601Date   ",
-    "commit committer name  | git.commit.committer.name  | committer                  | GitInfo::getCommit::getCommitter::getName       ",
-    "commit committer email | git.commit.committer.email | committer mail             | GitInfo::getCommit::getCommitter::getEmail      ",
-    "commit committer date  | git.commit.committer.date  | '2022-12-29T10:38:44.254Z' | GitInfo::getCommit::getCommitter::getIso8601Date"
+      "scenario               | key                        | value                      "
+      + "| gitInfoValueProvider                            ",
+      "repository URL         | git.repository.url         | git repo URL               "
+      + "| GitInfo::getRepositoryURL                       ",
+      "branch                 | git.branch                 | git branch                 "
+      + "| GitInfo::getBranch                              ",
+      "tag                    | git.tag                    | git tag                    "
+      + "| GitInfo::getTag                                 ",
+      "commit SHA             | git.commit.sha             | commit SHA                 "
+      + "| GitInfo::getCommit::getSha                      ",
+      "commit message         | git.commit.message         | commit message             "
+      + "| GitInfo::getCommit::getFullMessage              ",
+      "commit author name     | git.commit.author.name     | commit author              "
+      + "| GitInfo::getCommit::getAuthor::getName          ",
+      "commit author email    | git.commit.author.email    | commit author mail         "
+      + "| GitInfo::getCommit::getAuthor::getEmail         ",
+      "commit author date     | git.commit.author.date     | '2022-12-29T11:38:44.254Z' "
+      + "| GitInfo::getCommit::getAuthor::getIso8601Date   ",
+      "commit committer name  | git.commit.committer.name  | committer                  "
+      + "| GitInfo::getCommit::getCommitter::getName       ",
+      "commit committer email | git.commit.committer.email | committer mail             "
+      + "| GitInfo::getCommit::getCommitter::getEmail      ",
+      "commit committer date  | git.commit.committer.date  | '2022-12-29T10:38:44.254Z' "
+      + "| GitInfo::getCommit::getCommitter::getIso8601Date"
   })
-  @interface UserSuppliedGitInfoTable {}
+  @interface UserSuppliedGitInfoTable {
+  }
 
   @Test
   void branchNameIsNormalized() {
@@ -132,9 +147,13 @@ class UserSuppliedGitInfoBuilderTest extends DDJavaSpecification {
   void globalTagsHaveLowerPriorityThanDedicatedEnvironmentVariables() {
     injectEnvConfig(toEnvVar(GeneralConfig.TAGS), GIT_TAGS);
     injectEnvConfig(
-        propertyNameToEnvironmentVariableName(DD_GIT_REPOSITORY_URL), "overridden_repo_url");
+        propertyNameToEnvironmentVariableName(DD_GIT_REPOSITORY_URL),
+        "overridden_repo_url"
+    );
     injectEnvConfig(
-        propertyNameToEnvironmentVariableName(DD_GIT_COMMIT_SHA), "overridden_commit_sha");
+        propertyNameToEnvironmentVariableName(DD_GIT_COMMIT_SHA),
+        "overridden_commit_sha"
+    );
 
     GitInfo gitInfo = new UserSuppliedGitInfoBuilder().build(null);
 

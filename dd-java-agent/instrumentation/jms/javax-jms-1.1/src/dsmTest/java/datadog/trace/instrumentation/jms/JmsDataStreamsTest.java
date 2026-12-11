@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import com.amazon.sqs.javamessaging.SqsTextMessage;
 import com.ibm.msgclient.jms.IbmMqTextMessage;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -41,7 +40,6 @@ public final class JmsDataStreamsTest extends AbstractInstrumentationTest {
   private static final String DISABLED_QUEUE = "dsmDisabledQueue";
   private static final String LISTENER_QUEUE = "dsmListenerQueue";
   private static final long RECEIVE_TIMEOUT_MILLIS = TimeUnit.SECONDS.toMillis(10);
-
   private static EmbeddedActiveMQBroker broker;
   private static Connection connection;
 
@@ -142,7 +140,8 @@ public final class JmsDataStreamsTest extends AbstractInstrumentationTest {
       assertNull(received.getStringProperty(PATHWAY_PROPERTY));
       writer.waitForTraces(2);
 
-      StatsGroup outbound = awaitGroup("type:activemq", "direction:out", "topic:" + DISABLED_QUEUE);
+      StatsGroup outbound = awaitGroup("type:activemq", "direction:out", "topic:"
+          + DISABLED_QUEUE);
       StatsGroup inbound = awaitGroup("direction:in", "topic:" + DISABLED_QUEUE);
       assertEquals(0L, outbound.getParentHash());
       assertEquals(0L, inbound.getParentHash());
@@ -169,7 +168,8 @@ public final class JmsDataStreamsTest extends AbstractInstrumentationTest {
       assertTrue(delivered.await(RECEIVE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
       writer.waitForTraces(2);
 
-      StatsGroup outbound = awaitGroup("type:activemq", "direction:out", "topic:" + LISTENER_QUEUE);
+      StatsGroup outbound = awaitGroup("type:activemq", "direction:out", "topic:"
+          + LISTENER_QUEUE);
       StatsGroup inbound = awaitGroup("direction:in", "topic:" + LISTENER_QUEUE);
       assertEquals(0L, outbound.getParentHash());
       assertEquals(outbound.getHash(), inbound.getParentHash());
@@ -191,7 +191,8 @@ public final class JmsDataStreamsTest extends AbstractInstrumentationTest {
         arguments(new IbmMqTextMessage(), "ibmmq"),
         arguments(new ArtemisTextMessage(), "artemis"),
         arguments(new SqsTextMessage(), "sqs"),
-        arguments(new OtherBrokerTextMessage(), "jms"));
+        arguments(new OtherBrokerTextMessage(), "jms")
+    );
   }
 
   private static StatsGroup awaitGroup(String... tags) throws InterruptedException {
@@ -204,9 +205,11 @@ public final class JmsDataStreamsTest extends AbstractInstrumentationTest {
       }
       Thread.sleep(20);
     }
-    throw new AssertionError(
-        "No stats group with tags " + String.join(", ", tags) + " was written");
+    throw new AssertionError("No stats group with tags "
+        + String.join(", ", tags)
+        + " was written");
   }
 
-  static final class OtherBrokerTextMessage extends ActiveMQTextMessage {}
+  static final class OtherBrokerTextMessage extends ActiveMQTextMessage {
+  }
 }

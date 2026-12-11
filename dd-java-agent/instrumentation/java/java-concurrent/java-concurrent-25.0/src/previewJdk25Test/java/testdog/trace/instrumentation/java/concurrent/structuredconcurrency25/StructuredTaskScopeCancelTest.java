@@ -5,7 +5,6 @@ import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIM
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.StructuredTaskScope;
@@ -80,7 +79,9 @@ public class StructuredTaskScopeCancelTest extends AbstractInstrumentationTest {
         trace(
             SORT_BY_START_TIME,
             span().root().operationName("parent"),
-            span().childOfPrevious().operationName("child")));
+            span().childOfPrevious().operationName("child")
+        )
+    );
   }
 
   /**
@@ -92,30 +93,28 @@ public class StructuredTaskScopeCancelTest extends AbstractInstrumentationTest {
     var subtaskGate = new CountDownLatch(1);
     // Hold the subtask before its run() until the non-owner close attempt is done
     ThreadFactory gatedFactory =
-        subtask ->
-            new Thread(() -> {
-              try {
-                subtaskGate.await();
-              } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-              }
-              subtask.run();
-            });
+        subtask -> new Thread(() -> {
+      try {
+        subtaskGate.await();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      subtask.run();
+    });
     var span = tracer.startSpan("test", "parent");
     try (var ignored = tracer.activateSpan(span)) {
-      try (var scope =
-          StructuredTaskScope.open(
-              StructuredTaskScope.Joiner.awaitAll(), cf -> cf.withThreadFactory(gatedFactory))) {
+      try (var scope = StructuredTaskScope.open(StructuredTaskScope.Joiner.awaitAll(), cf -> cf.withThreadFactory(
+          gatedFactory
+      ))) {
         scope.fork(this::task);
         var closeFailure = new AtomicReference<Throwable>();
-        var nonOwner =
-            new Thread(() -> {
-              try {
-                scope.close();
-              } catch (Throwable t) {
-                closeFailure.set(t);
-              }
-            });
+        var nonOwner = new Thread(() -> {
+          try {
+            scope.close();
+          } catch (Throwable t) {
+            closeFailure.set(t);
+          }
+        });
         nonOwner.start();
         nonOwner.join();
         assertInstanceOf(WrongThreadException.class, closeFailure.get());
@@ -129,7 +128,9 @@ public class StructuredTaskScopeCancelTest extends AbstractInstrumentationTest {
         trace(
             SORT_BY_START_TIME,
             span().root().operationName("parent"),
-            span().childOfPrevious().operationName("child")));
+            span().childOfPrevious().operationName("child")
+        )
+    );
   }
 
   Void task() {
@@ -137,11 +138,14 @@ public class StructuredTaskScopeCancelTest extends AbstractInstrumentationTest {
     return null;
   }
 
-  /** Cancels the scope as soon as the first subtask is forked. */
+  /**
+   * Cancels the scope as soon as the first subtask is forked.
+   */
   static final class CancelOnForkJoiner<T> implements StructuredTaskScope.Joiner<T, Void> {
     @Override
     public boolean onFork(StructuredTaskScope.Subtask<? extends T> subtask) {
-      return true; // Cancel the scope as soon as the first subtask is forked.
+      // Cancel the scope as soon as the first subtask is forked.
+      return true;
     }
 
     @Override
@@ -150,13 +154,17 @@ public class StructuredTaskScopeCancelTest extends AbstractInstrumentationTest {
     }
   }
 
-  /** Lets the first subtask start, then cancels the scope when a second subtask is forked. */
+  /**
+   * Lets the first subtask start, then cancels the scope when a second subtask is forked.
+   */
   static final class CancelOnSecondForkJoiner<T> implements StructuredTaskScope.Joiner<T, Void> {
-    private int forks = 0; // onFork is only called on the scope owner thread
+    // onFork is only called on the scope owner thread
+    private int forks = 0;
 
     @Override
     public boolean onFork(StructuredTaskScope.Subtask<? extends T> subtask) {
-      return ++forks >= 2; // cancel the scope when the second subtask is forked
+      // cancel the scope when the second subtask is forked
+      return ++forks >= 2;
     }
 
     @Override
@@ -165,7 +173,9 @@ public class StructuredTaskScopeCancelTest extends AbstractInstrumentationTest {
     }
   }
 
-  /** Fails every fork after the subtask is created. */
+  /**
+   * Fails every fork after the subtask is created.
+   */
   static final class FailOnForkJoiner<T> implements StructuredTaskScope.Joiner<T, Void> {
     @Override
     public boolean onFork(StructuredTaskScope.Subtask<? extends T> subtask) {

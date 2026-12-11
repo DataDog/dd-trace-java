@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.gradle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import java.io.File;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -16,27 +15,28 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class AndroidGradleUtilsTest {
-
-  @TempDir Path projectDir;
+  @TempDir
+  Path projectDir;
 
   @Test
   void includesAgpAndKotlinExtensionSourceRootsAndExcludesBuildDir() {
     File buildDir = projectDir.resolve("build").toFile();
     File mainJava = projectDir.resolve("src/main/java").toFile();
     File mainKotlin = projectDir.resolve("src/main/kotlin").toFile();
-    File generatedMainJava =
-        projectDir.resolve("build/generated/source/buildConfig/debug").toFile();
+    File generatedMainJava = projectDir
+      .resolve("build/generated/source/buildConfig/debug")
+      .toFile();
     File generatedMainKotlin = projectDir.resolve("build/generated/ksp/debug/kotlin").toFile();
     File extraKotlin = projectDir.resolve("src/main/extra-kotlin").toFile();
     File debugJava = projectDir.resolve("src/debug/java").toFile();
     File debugKotlin = projectDir.resolve("src/debug/kotlin").toFile();
     File unusedReleaseKotlin = projectDir.resolve("src/release/kotlin").toFile();
 
-    Agp7SourceSet mainSourceSet =
-        new Agp7SourceSet(
-            "main",
-            new DirSet(Arrays.asList(mainJava, generatedMainJava)),
-            new DirSet(Arrays.asList(mainKotlin, generatedMainKotlin)));
+    Agp7SourceSet mainSourceSet = new Agp7SourceSet(
+        "main",
+        new DirSet(Arrays.asList(mainJava, generatedMainJava)),
+        new DirSet(Arrays.asList(mainKotlin, generatedMainKotlin))
+    );
     Agp6SourceSet debugSourceSet =
         new Agp6SourceSet("debug", new DirSet(Collections.singletonList(debugJava)));
     FakeVariant variant = new FakeVariant(Arrays.asList(mainSourceSet, debugSourceSet));
@@ -45,26 +45,31 @@ class AndroidGradleUtilsTest {
     kotlinSourceSetsByName.put(
         "main",
         new KotlinExtensionSourceSet(
-            new DirSet(Arrays.asList(mainKotlin, extraKotlin, generatedMainKotlin))));
+            new DirSet(Arrays.asList(mainKotlin, extraKotlin, generatedMainKotlin))
+        )
+    );
     kotlinSourceSetsByName.put(
-        "debug", new KotlinExtensionSourceSet(new DirSet(Collections.singletonList(debugKotlin))));
+        "debug",
+        new KotlinExtensionSourceSet(new DirSet(Collections.singletonList(debugKotlin)))
+    );
     kotlinSourceSetsByName.put(
         "release",
-        new KotlinExtensionSourceSet(new DirSet(Collections.singletonList(unusedReleaseKotlin))));
+        new KotlinExtensionSourceSet(new DirSet(Collections.singletonList(unusedReleaseKotlin)))
+    );
 
-    FakeProject project =
-        new FakeProject(
-            buildDir,
-            new FakeExtensions(
-                Collections.singletonMap(
-                    "kotlin",
-                    new FakeKotlinExtension(new FakeNamedContainer(kotlinSourceSetsByName)))));
+    FakeProject project = new FakeProject(
+        buildDir,
+        new FakeExtensions(Collections.singletonMap(
+            "kotlin",
+            new FakeKotlinExtension(new FakeNamedContainer(kotlinSourceSetsByName))
+        ))
+    );
 
     Collection<File> sources = AndroidGradleUtils.getSources(variant, project);
 
     Set<File> expected =
-        new LinkedHashSet<>(
-            Arrays.asList(mainJava, mainKotlin, extraKotlin, debugJava, debugKotlin));
+        new LinkedHashSet<>(Arrays.asList(mainJava, mainKotlin, extraKotlin, debugJava, debugKotlin)
+    );
     assertEquals(expected, new LinkedHashSet<>(sources));
   }
 

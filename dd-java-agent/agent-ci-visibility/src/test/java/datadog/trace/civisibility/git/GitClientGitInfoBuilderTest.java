@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.communication.util.IOUtils;
 import datadog.trace.api.Config;
 import datadog.trace.api.git.CommitInfo;
@@ -21,10 +20,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class GitClientGitInfoBuilderTest {
-
   private static final String GIT_FOLDER = ".git";
-
-  @TempDir Path tempDir;
+  @TempDir
+  Path tempDir;
 
   @Test
   void testGitClientInfoBuilder() throws URISyntaxException, IOException {
@@ -38,10 +36,8 @@ class GitClientGitInfoBuilderTest {
 
     ShellGitClient.Factory gitClientFactory = new ShellGitClient.Factory(config, metricCollector);
     GitClientGitInfoBuilder infoBuilder = new GitClientGitInfoBuilder(config, gitClientFactory);
-
     // when
     GitInfo gitInfo = infoBuilder.build(tempDir.toAbsolutePath().toString());
-
     // then
     CommitInfo commit = gitInfo.getCommit();
     assertEquals("git@github.com:DataDog/dd-trace-dotnet.git", gitInfo.getRepositoryURL());

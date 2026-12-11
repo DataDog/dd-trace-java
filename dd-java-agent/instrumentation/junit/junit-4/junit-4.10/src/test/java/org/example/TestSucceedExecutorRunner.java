@@ -7,7 +7,6 @@ import org.junit.runner.notification.RunNotifier;
 
 @RunWith(TestSucceedExecutorRunner.ExecutorRunner.class)
 public class TestSucceedExecutorRunner {
-
   public static ExecutorService executor;
 
   public static class ExecutorRunner extends TestSucceedCustomRunner.CustomRunner {
@@ -17,7 +16,9 @@ public class TestSucceedExecutorRunner {
 
     @Override
     public void run(RunNotifier notifier) {
-      CompletableFuture.runAsync(() -> emitTestEvents(notifier), executor).join();
+      CompletableFuture
+        .runAsync(() -> emitTestEvents(notifier), executor)
+        .join();
     }
   }
 }

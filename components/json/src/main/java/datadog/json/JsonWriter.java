@@ -1,7 +1,6 @@
 package datadog.json;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-
 import java.io.ByteArrayOutputStream;
 import java.io.Flushable;
 import java.io.IOException;
@@ -17,10 +16,11 @@ public final class JsonWriter implements Flushable, AutoCloseable {
   private final ByteArrayOutputStream outputStream;
   private final OutputStreamWriter writer;
   private final JsonStructure structure;
-
   private boolean requireComma;
 
-  /** Creates a writer with structure check. */
+  /**
+   * Creates a writer with structure check.
+   */
   public JsonWriter() {
     this(true);
   }
@@ -299,8 +299,10 @@ public final class JsonWriter implements Flushable, AutoCloseable {
           this.writer.write(HEX_DIGITS[c & 0xF]);
         } else {
           switch (c) {
-            case '"': // Quotation mark
-            case '\\': // Reverse solidus
+            // Quotation mark
+            case '"':
+            // Reverse solidus
+            case '\\':
             // spotless:off - Keep the case label on one line with Prince 2.4.1.
             case '/': // Solidus
               // spotless:on

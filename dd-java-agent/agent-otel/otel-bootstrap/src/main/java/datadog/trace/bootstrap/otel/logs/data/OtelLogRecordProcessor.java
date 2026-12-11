@@ -19,59 +19,65 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiConsumer;
 
-/** Processes log records, grouping them by instrumentation scope. */
+/**
+ * Processes log records, grouping them by instrumentation scope.
+ */
 public final class OtelLogRecordProcessor {
-
   private static final Comparator<OtlpLogRecord> BY_SCOPE =
       Comparator.comparing(o -> o.instrumentationScope);
-
-  private static final Map<ClassLoader, BiConsumer<Map<?, ?>, OtlpAttributeVisitor>>
-      ATTRIBUTE_READERS = Collections.synchronizedMap(new WeakHashMap<>());
-
+  private static final Map<ClassLoader, BiConsumer<Map<?, ?>, OtlpAttributeVisitor>> ATTRIBUTE_READERS =
+      Collections.synchronizedMap(new WeakHashMap<>());
   public static final OtelLogRecordProcessor INSTANCE = new OtelLogRecordProcessor();
-
   private final int maxQueueSize = Config.get().getLogsOtelQueueSize();
   private final int maxBatchSize = Config.get().getLogsOtelBatchSize();
-
   private final Queue<OtlpLogRecord> queue = new ArrayBlockingQueue<>(maxQueueSize);
-
   private final BlockingQueue<Boolean> logsReady = new ArrayBlockingQueue<>(1);
   private volatile int logsNeeded = Integer.MAX_VALUE;
-
   private volatile boolean shutdown;
-
   // read through the getters below by the OTel SDK self-monitoring metrics, when they are on
   private final LongAdder created = new LongAdder();
   private final LongAdder processed = new LongAdder();
   private final LongAdder queueFull = new LongAdder();
   private final LongAdder alreadyShutdown = new LongAdder();
 
-  /** The maximum number of log records the queue holds. */
+  /**
+   * The maximum number of log records the queue holds.
+   */
   public int queueCapacity() {
     return maxQueueSize;
   }
 
-  /** The number of log records in the queue. */
+  /**
+   * The number of log records in the queue.
+   */
   public int queueSize() {
     return queue.size();
   }
 
-  /** The number of log records emitted so far, whatever then happened to them. */
+  /**
+   * The number of log records emitted so far, whatever then happened to them.
+   */
   public long createdCount() {
     return created.sum();
   }
 
-  /** The number of log records handed to the exporter so far. */
+  /**
+   * The number of log records handed to the exporter so far.
+   */
   public long processedCount() {
     return processed.sum();
   }
 
-  /** The number of log records dropped so far because the queue was full. */
+  /**
+   * The number of log records dropped so far because the queue was full.
+   */
   public long queueFullCount() {
     return queueFull.sum();
   }
 
-  /** The number of log records rejected so far because the processor was shut down. */
+  /**
+   * The number of log records rejected so far because the processor was shut down.
+   */
   public long alreadyShutdownCount() {
     return alreadyShutdown.sum();
   }
@@ -110,21 +116,19 @@ public final class OtelLogRecordProcessor {
     int batchSize = 0;
 
     while (true) {
-
       // attempt to collect enough logs to complete the batch
       OtlpLogRecord record;
       while (batchSize < maxBatchSize && (record = queue.poll()) != null) {
         batch.add(record);
         batchSize++;
       }
-
       // bail out if we have enough logs, or the interval has expired
       long waitNanos;
       if (batchSize >= maxBatchSize || (waitNanos = nextExportNanos - System.nanoTime()) <= 0) {
         break;
       }
-
-      logsNeeded = maxBatchSize - batchSize; // declare what we need and wait
+      // declare what we need and wait
+      logsNeeded = maxBatchSize - batchSize;
       try {
         if (queue.isEmpty()) {
           logsReady.poll(waitNanos, TimeUnit.NANOSECONDS);
@@ -138,9 +142,11 @@ public final class OtelLogRecordProcessor {
     }
 
     if (batchSize > 0) {
-      processed.add(batchSize); // counted at hand-off, like the OTel SDK before export
+      // counted at hand-off, like the OTel SDK before export
+      processed.add(batchSize);
     }
-    visitBatch(visitor, batch); // send what we have for this interval
+    // send what we have for this interval
+    visitBatch(visitor, batch);
   }
 
   private static void visitBatch(OtlpLogsVisitor visitor, List<OtlpLogRecord> batch) {
@@ -177,7 +183,9 @@ public final class OtelLogRecordProcessor {
   }
 
   public static void registerAttributeReader(
-      ClassLoader cl, BiConsumer<Map<?, ?>, OtlpAttributeVisitor> reader) {
+      ClassLoader cl,
+      BiConsumer<Map<?, ?>, OtlpAttributeVisitor> reader
+  ) {
     ATTRIBUTE_READERS.put(cl, reader);
   }
 }

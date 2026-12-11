@@ -25,7 +25,8 @@ public final class HttpProviders {
   private static volatile boolean compatibilityMode = false;
   private static HttpProvider provider;
 
-  private HttpProviders() {}
+  private HttpProviders() {
+  }
 
   public static void forceCompatClient() {
     // Skip if already in compat mode

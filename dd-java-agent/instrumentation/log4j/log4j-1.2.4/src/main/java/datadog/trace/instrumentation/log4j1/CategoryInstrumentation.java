@@ -2,7 +2,6 @@
  * Copyright The OpenTelemetry Authors
  * SPDX-License-Identifier: Apache-2.0
  */
-
 package datadog.trace.instrumentation.log4j1;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
@@ -13,7 +12,6 @@ import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -29,7 +27,9 @@ import org.apache.log4j.spi.LoggingEvent;
 
 @AutoService(InstrumenterModule.class)
 public class CategoryInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public CategoryInstrumentation() {
     super("log4j", "log4j-1");
   }
@@ -53,19 +53,21 @@ public class CategoryInstrumentation extends InstrumenterModule.Tracing
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()
+          .and(isPublic())
+          .and(named("callAppenders"))
+          .and(takesArguments(1))
+          .and(takesArgument(0, named("org.apache.log4j.spi.LoggingEvent"))),
+        CategoryInstrumentation.class.getName() + "$CallAppendersAdvice"
+    );
+    if (InstrumenterConfig.get().isAgentlessLogSubmissionEnabled()) {
+      transformer.applyAdvice(
+          isMethod()
             .and(isPublic())
             .and(named("callAppenders"))
             .and(takesArguments(1))
             .and(takesArgument(0, named("org.apache.log4j.spi.LoggingEvent"))),
-        CategoryInstrumentation.class.getName() + "$CallAppendersAdvice");
-    if (InstrumenterConfig.get().isAgentlessLogSubmissionEnabled()) {
-      transformer.applyAdvice(
-          isMethod()
-              .and(isPublic())
-              .and(named("callAppenders"))
-              .and(takesArguments(1))
-              .and(takesArgument(0, named("org.apache.log4j.spi.LoggingEvent"))),
-          CategoryInstrumentation.class.getName() + "$SubmitLogAdvice");
+          CategoryInstrumentation.class.getName() + "$SubmitLogAdvice"
+      );
     }
   }
 
@@ -75,8 +77,9 @@ public class CategoryInstrumentation extends InstrumenterModule.Tracing
       AgentSpan span = activeSpan();
 
       if (span != null && traceConfig(span).isLogsInjectionEnabled()) {
-        InstrumentationContext.get(LoggingEvent.class, AgentSpanContext.class)
-            .put(event, span.spanContext());
+        InstrumentationContext
+          .get(LoggingEvent.class, AgentSpanContext.class)
+          .put(event, span.spanContext());
       }
     }
   }

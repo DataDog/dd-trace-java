@@ -4,7 +4,6 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.instrument.classmatch.ClassFile;
 import datadog.trace.agent.tooling.bytebuddy.ClassFileLocators;
 import java.io.IOException;
@@ -30,9 +29,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class TypeOutlineTest {
-
   @Retention(RUNTIME)
-  @interface Marker {}
+  @interface Marker {
+  }
 
   @Marker
   @SuppressWarnings("unused")
@@ -41,7 +40,8 @@ class TypeOutlineTest {
     private String name;
     protected long[] values;
 
-    Sample() {}
+    Sample() {
+    }
 
     Sample(String name) {
       this.name = name;
@@ -59,7 +59,8 @@ class TypeOutlineTest {
     private static void helper() {}
   }
 
-  static class Empty {}
+  static class Empty {
+  }
 
   @BeforeAll
   static void prepareAnnotationOfInterest() {
@@ -109,11 +110,10 @@ class TypeOutlineTest {
         CyclicBarrier start = new CyclicBarrier(threads);
         List<Future<Set<String>>> results = new ArrayList<>();
         for (int t = 0; t < threads; t++) {
-          results.add(
-              pool.submit(() -> {
-                start.await();
-                return methodsOf(outline);
-              }));
+          results.add(pool.submit(() -> {
+            start.await();
+            return methodsOf(outline);
+          }));
         }
         for (Future<Set<String>> result : results) {
           assertEquals(expected, result.get(10, SECONDS));
@@ -138,12 +138,13 @@ class TypeOutlineTest {
     Set<String> methods = new TreeSet<>();
     for (MethodDescription.InDefinedShape m : outline.getDeclaredMethods()) {
       methods.add(
-          m.getModifiers()
-              + " "
-              + m.getInternalName()
-              + m.getDescriptor()
-              + " "
-              + annotationNames(m.getDeclaredAnnotations()));
+              m.getModifiers()
+          + " "
+          + m.getInternalName()
+          + m.getDescriptor()
+          + " "
+          + annotationNames(m.getDeclaredAnnotations())
+      );
     }
     return methods;
   }
@@ -157,15 +158,17 @@ class TypeOutlineTest {
   }
 
   private static byte[] bytecode(Class<?> type) throws IOException {
-    return ClassFileLocators.classFileLocator(TypeOutlineTest.class.getClassLoader())
-        .locate(type.getName())
-        .resolve();
+    return ClassFileLocators
+      .classFileLocator(TypeOutlineTest.class.getClassLoader())
+      .locate(type.getName())
+      .resolve();
   }
 
-  /** Independent read of the same class file with ASM, limited to the annotation of interest. */
+  /**
+   * Independent read of the same class file with ASM, limited to the annotation of interest.
+   */
   private static final class Expected extends ClassVisitor {
     private static final String MARKER = "L" + Marker.class.getName().replace('.', '/') + ";";
-
     final Set<String> fields = new TreeSet<>();
     final Set<String> methods = new TreeSet<>();
     final Set<String> classAnnotations = new TreeSet<>();
@@ -190,14 +193,24 @@ class TypeOutlineTest {
 
     @Override
     public FieldVisitor visitField(
-        int access, String name, String descriptor, String signature, Object value) {
+        int access,
+        String name,
+        String descriptor,
+        String signature,
+        Object value
+    ) {
       fields.add(access + " " + name + " " + descriptor);
       return null;
     }
 
     @Override
     public MethodVisitor visitMethod(
-        int access, String name, String descriptor, String signature, String[] exceptions) {
+        int access,
+        String name,
+        String descriptor,
+        String signature,
+        String[] exceptions
+    ) {
       Set<String> annotations = new TreeSet<>();
       return new MethodVisitor(Opcodes.ASM9) {
         @Override

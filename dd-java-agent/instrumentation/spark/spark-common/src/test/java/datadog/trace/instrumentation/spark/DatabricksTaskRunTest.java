@@ -2,13 +2,11 @@ package datadog.trace.instrumentation.spark;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-
 import datadog.trace.api.DDTraceId;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
 
 class DatabricksTaskRunTest {
-
   @Test
   void keysWithSameFieldsAreEqual() {
     DatabricksTaskRunKey a = new DatabricksTaskRunKey("1", "2", 1, "3");
@@ -72,6 +70,13 @@ class DatabricksTaskRunTest {
   private static DatabricksTaskRun newRun(long firstActivityMs) {
     DatabricksTaskRunKey key = new DatabricksTaskRunKey("1234", "5678", 0, "9012");
     return new DatabricksTaskRun(
-        key, key.toParentContext(), DDTraceId.from(42), 77L, new Properties(), firstActivityMs, 2);
+        key,
+        key.toParentContext(),
+        DDTraceId.from(42),
+        77L,
+        new Properties(),
+        firstActivityMs,
+        2
+    );
   }
 }

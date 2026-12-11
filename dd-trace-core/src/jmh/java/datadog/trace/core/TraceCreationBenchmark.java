@@ -1,7 +1,6 @@
 package datadog.trace.core;
 
 import static java.util.concurrent.TimeUnit.MICROSECONDS;
-
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -67,32 +66,32 @@ import org.openjdk.jmh.infra.Blackhole;
 @Fork(
     value = 3,
     jvmArgsAppend = {
-      "-DTEST_LOG_LEVEL=warn",
-      // A CI Visibility environment would run agent discovery despite the paused communications.
-      "-Ddd.civisibility.enabled=false",
-      // Production-shaped tracer config so mergedTracerTags is a realistically-sized shared bundle
-      // (env + 6 global DD_TAGS + runtime-id/language) — the trace-level tags every span merges.
-      // Same config as SpanCreationBenchmark so the two benchmarks' numbers stay comparable.
-      "-Ddd.service=petclinic",
-      "-Ddd.env=staging",
-      "-Ddd.version=1.2.3",
-      "-Ddd.tags=team:apm,dc:us1,cluster:prod-1,owner:tracing,tier:backend,region:us-east-1"
-    })
+    "-DTEST_LOG_LEVEL=warn",
+    // A CI Visibility environment would run agent discovery despite the paused communications.
+    "-Ddd.civisibility.enabled=false",
+    // Production-shaped tracer config so mergedTracerTags is a realistically-sized shared bundle
+    // (env + 6 global DD_TAGS + runtime-id/language) — the trace-level tags every span merges.
+    // Same config as SpanCreationBenchmark so the two benchmarks' numbers stay comparable.
+    "-Ddd.service=petclinic",
+    "-Ddd.env=staging",
+    "-Ddd.version=1.2.3",
+    "-Ddd.tags=team:apm,dc:us1,cluster:prod-1,owner:tracing,tier:backend,region:us-east-1"
+    }
+)
 public class TraceCreationBenchmark {
   private static final String INSTRUMENTATION_NAME = "bench";
   private static final String SERVER_OPERATION_NAME = "servlet.request";
   private static final String JDBC_OPERATION_NAME = "database.query";
   private static final String HTTP_CLIENT_OPERATION_NAME = "http.request";
   private static final String INTERNAL_OPERATION_NAME = "internal.work";
-
   // Web-server (local root) tag shape — mirrors SpanCreationBenchmark.webServerSpan.
   private static final String COMPONENT_VALUE = "tomcat-server";
   private static final String HTTP_METHOD_VALUE = "GET";
   private static final String HTTP_ROUTE_VALUE = "/owners/{ownerId}";
   private static final String HTTP_URL_VALUE = "http://localhost:8080/owners/42";
-  private static final int HTTP_STATUS_VALUE = 100; // in Integer cache; boxing does not allocate
+  // in Integer cache; boxing does not allocate
+  private static final int HTTP_STATUS_VALUE = 100;
   private static final int PEER_PORT_VALUE = 80;
-
   // JDBC-client child tag shape — mirrors SpanCreationBenchmark.jdbcClientSpan.
   private static final String DB_COMPONENT_VALUE = "java-jdbc-statement";
   private static final String DB_TYPE_VALUE = "postgresql";
@@ -101,32 +100,32 @@ public class TraceCreationBenchmark {
   private static final String DB_OPERATION_VALUE = "SELECT";
   private static final String DB_STATEMENT_VALUE = "SELECT * FROM owners WHERE id = ?";
   private static final String DB_PEER_HOSTNAME_VALUE = "db.internal";
-  private static final int DB_PEER_PORT_VALUE = 90; // in Integer cache; boxing does not allocate
-
+  // in Integer cache; boxing does not allocate
+  private static final int DB_PEER_PORT_VALUE = 90;
   // HTTP-client child tag shape.
   private static final String HTTP_CLIENT_COMPONENT_VALUE = "apache-httpclient";
   private static final String HTTP_CLIENT_URL_VALUE = "http://billing.internal/charge";
   private static final String HTTP_CLIENT_PEER_HOSTNAME_VALUE = "billing.internal";
-  private static final int HTTP_CLIENT_PEER_PORT_VALUE = 90; // in Integer cache; no alloc
-
+  // in Integer cache; no alloc
+  private static final int HTTP_CLIENT_PEER_PORT_VALUE = 90;
   // Internal child tag shape (a light span, few tags).
   private static final String INTERNAL_COMPONENT_VALUE = "spring-scheduler";
-
-  /** Fan-out width for {@link #fanoutTrace()} — root + this many jdbc-shaped children. */
+  /**
+   * Fan-out width for {@link #fanoutTrace()} — root + this many jdbc-shaped children.
+   */
   @Param({"1", "5", "10"})
   int childCount;
-
   CoreTracer tracer;
 
   @Setup
   public void setup(Blackhole blackhole) {
     // Paused and never resumed: no agent discovery, so client-side stats stay off whether or not a
     // local agent is running, and B/op doesn't depend on the machine.
-    this.tracer =
-        CoreTracer.builder()
-            .writer(new DropWriter(blackhole))
-            .sharedCommunicationObjects(new SharedCommunicationObjects(true))
-            .build();
+    this.tracer = CoreTracer
+      .builder()
+      .writer(new DropWriter(blackhole))
+      .sharedCommunicationObjects(new SharedCommunicationObjects(true))
+      .build();
   }
 
   @TearDown
@@ -187,7 +186,9 @@ public class TraceCreationBenchmark {
     root.finish();
   }
 
-  /** A JDBC-client child of the currently-active span. */
+  /**
+   * A JDBC-client child of the currently-active span.
+   */
   private void jdbcChild() {
     AgentSpan span = tracer.buildSpan(INSTRUMENTATION_NAME, JDBC_OPERATION_NAME).start();
     span.setTag(Tags.COMPONENT, DB_COMPONENT_VALUE);
@@ -202,7 +203,9 @@ public class TraceCreationBenchmark {
     span.finish();
   }
 
-  /** An HTTP-client child of the currently-active span. */
+  /**
+   * An HTTP-client child of the currently-active span.
+   */
   private void httpClientChild() {
     AgentSpan span = tracer.buildSpan(INSTRUMENTATION_NAME, HTTP_CLIENT_OPERATION_NAME).start();
     span.setTag(Tags.COMPONENT, HTTP_CLIENT_COMPONENT_VALUE);
@@ -215,7 +218,9 @@ public class TraceCreationBenchmark {
     span.finish();
   }
 
-  /** A light internal child of the currently-active span. */
+  /**
+   * A light internal child of the currently-active span.
+   */
   private void internalChild() {
     AgentSpan span = tracer.buildSpan(INSTRUMENTATION_NAME, INTERNAL_OPERATION_NAME).start();
     span.setTag(Tags.COMPONENT, INTERNAL_COMPONENT_VALUE);

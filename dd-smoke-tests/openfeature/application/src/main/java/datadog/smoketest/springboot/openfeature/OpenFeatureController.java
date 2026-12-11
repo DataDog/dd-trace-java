@@ -1,7 +1,6 @@
 package datadog.smoketest.springboot.openfeature;
 
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
-
 import dev.openfeature.sdk.Client;
 import dev.openfeature.sdk.EvaluationContext;
 import dev.openfeature.sdk.FlagEvaluationDetails;
@@ -22,14 +21,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/openfeature")
 public class OpenFeatureController {
-
   private static final Logger LOGGER = LoggerFactory.getLogger(OpenFeatureController.class);
-
   private final Client client;
   private final ProviderRegistration providerRegistration;
 
-  public OpenFeatureController(
-      final Client client, final ProviderRegistration providerRegistration) {
+  public OpenFeatureController(final Client client, final ProviderRegistration providerRegistration) {
     this.client = client;
     this.providerRegistration = providerRegistration;
   }
@@ -48,21 +44,26 @@ public class OpenFeatureController {
   @PostMapping(
       value = "/evaluate",
       consumes = APPLICATION_JSON_VALUE,
-      produces = APPLICATION_JSON_VALUE)
+      produces = APPLICATION_JSON_VALUE
+  )
   public ResponseEntity<?> evaluate(@RequestBody final EvaluateRequest request) {
     try {
       final EvaluationContext context = context(request);
       FlagEvaluationDetails<?> details;
       switch (request.getVariationType()) {
         case "BOOLEAN":
-          details =
-              client.getBooleanDetails(
-                  request.getFlag(), (Boolean) request.getDefaultValue(), context);
+          details = client.getBooleanDetails(
+              request.getFlag(),
+              (Boolean) request.getDefaultValue(),
+              context
+          );
           break;
         case "STRING":
-          details =
-              client.getStringDetails(
-                  request.getFlag(), (String) request.getDefaultValue(), context);
+          details = client.getStringDetails(
+              request.getFlag(),
+              (String) request.getDefaultValue(),
+              context
+          );
           break;
         case "INTEGER":
           final Number integerEval = (Number) request.getDefaultValue();
@@ -73,13 +74,16 @@ public class OpenFeatureController {
           details = client.getDoubleDetails(request.getFlag(), doubleEval.doubleValue(), context);
           break;
         case "JSON":
-          details =
-              client.getObjectDetails(
-                  request.getFlag(), Value.objectToValue(request.getDefaultValue()), context);
+          details = client.getObjectDetails(
+              request.getFlag(),
+              Value.objectToValue(request.getDefaultValue()),
+              context
+          );
           break;
         default:
           throw new IllegalArgumentException(
-              "Unsupported variation type: " + request.getVariationType());
+              "Unsupported variation type: " + request.getVariationType()
+          );
       }
 
       final Object value = details.getValue();

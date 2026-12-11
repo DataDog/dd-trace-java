@@ -12,27 +12,23 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class NormalizedRouteHelperTest {
+  private static final PresenceResolver THROWING = new PresenceResolver() {
+    @Override
+    public RoutePresence presenceOf(RoutePart.Param param) {
+      throw new IllegalStateException("boom");
+    }
 
-  private static final PresenceResolver THROWING =
-      new PresenceResolver() {
-        @Override
-        public RoutePresence presenceOf(RoutePart.Param param) {
-          throw new IllegalStateException("boom");
-        }
-
-        @Override
-        public RoutePresence presenceOf(RoutePart.Group group) {
-          throw new IllegalStateException("boom");
-        }
-      };
-
+    @Override
+    public RoutePresence presenceOf(RoutePart.Group group) {
+      throw new IllegalStateException("boom");
+    }
+  };
   private final AgentSpan span = mock(AgentSpan.class);
 
   @BeforeEach
@@ -93,14 +89,18 @@ class NormalizedRouteHelperTest {
 
   @Test
   void noFailureWithoutSpan() {
-    assertDoesNotThrow(() ->
-        NormalizedRouteHelper.tag(true, null, SpringRouteParser.parse("/users/{id}"), null, null));
+    assertDoesNotThrow(() -> NormalizedRouteHelper.tag(
+        true,
+        null,
+        SpringRouteParser.parse("/users/{id}"),
+        null,
+        null
+    ));
   }
 
   @Test
   void dropsTheTagWhenRenderThrows() {
-    NormalizedRouteHelper.tag(
-        true, span, SpringRouteParser.parse("/files/{*path}"), null, THROWING);
+    NormalizedRouteHelper.tag(true, span, SpringRouteParser.parse("/files/{*path}"), null, THROWING);
 
     verify(span, never()).setTag(eq(DD_APPSEC_NORMALIZED_ROUTE), anyString());
   }
@@ -109,8 +109,13 @@ class NormalizedRouteHelperTest {
   void swallowsGetTagFailures() {
     when(span.getTag(Tags.HTTP_ROUTE)).thenThrow(new IllegalStateException("boom"));
 
-    assertDoesNotThrow(() ->
-        NormalizedRouteHelper.tag(true, span, SpringRouteParser.parse("/users/{id}"), null, null));
+    assertDoesNotThrow(() -> NormalizedRouteHelper.tag(
+        true,
+        span,
+        SpringRouteParser.parse("/users/{id}"),
+        null,
+        null
+    ));
     verify(span, never()).setTag(eq(DD_APPSEC_NORMALIZED_ROUTE), anyString());
   }
 
@@ -127,7 +132,7 @@ class NormalizedRouteHelperTest {
   void decodesThePrefixPath() {
     String path = new String("/ctx/a+b");
     assertSame(path, NormalizedRouteHelper.decodePath(path));
-    assertEquals("/caf\u00e9", NormalizedRouteHelper.decodePath("/caf%C3%A9"));
+    assertEquals("/café", NormalizedRouteHelper.decodePath("/caf%C3%A9"));
     assertNull(NormalizedRouteHelper.decodePath(null));
   }
 }

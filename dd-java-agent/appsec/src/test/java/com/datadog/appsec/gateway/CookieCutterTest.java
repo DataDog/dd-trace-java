@@ -5,19 +5,16 @@ import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class CookieCutterTest {
-
   @Test
   void basicTest() {
     // when
     Map<String, List<String>> result = parseCookieHeader("a=b; c=d");
-
     // then
     assertEquals(singletonList("b"), result.get("a"));
     assertEquals(singletonList("d"), result.get("c"));

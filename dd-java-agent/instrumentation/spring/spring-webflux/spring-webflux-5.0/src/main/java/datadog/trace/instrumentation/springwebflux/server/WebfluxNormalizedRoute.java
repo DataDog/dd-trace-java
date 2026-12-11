@@ -21,10 +21,10 @@ import org.springframework.web.util.pattern.PathPattern;
  * {@link NormalizedRouteHelper#isEnabled()} first. Never throws: any problem drops the tag.
  */
 public final class WebfluxNormalizedRoute {
-
   private static final Logger log = LoggerFactory.getLogger(WebfluxNormalizedRoute.class);
 
-  private WebfluxNormalizedRoute() {}
+  private WebfluxNormalizedRoute() {
+  }
 
   /**
    * Routes with a matched {@link PathPattern}: annotated controllers, and functional routes on 5.2+
@@ -39,14 +39,16 @@ public final class WebfluxNormalizedRoute {
       final AgentSpan span,
       final ServerWebExchange exchange,
       final PathPattern pattern,
-      final Object handler) {
+      final Object handler
+  ) {
     try {
       tagAnnotated(
           span,
           exchange.getRequest().getPath(),
           exchange.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE),
           pattern,
-          patternOnFullPath(handler));
+          patternOnFullPath(handler)
+      );
     } catch (final Throwable t) {
       // never break the request: drop the tag
       log.debug("Failed to compute the normalized route", t);
@@ -63,7 +65,8 @@ public final class WebfluxNormalizedRoute {
       final RequestPath path,
       final Object uriTemplateVariables,
       final PathPattern pattern,
-      final boolean patternOnFullPath) {
+      final boolean patternOnFullPath
+  ) {
     final String patternString = pattern.getPatternString();
     final RouteTemplate template = SpringRouteParser.cached(patternString);
     if (!template.isExpressible()) {
@@ -93,7 +96,9 @@ public final class WebfluxNormalizedRoute {
             template,
             uriTemplateVariables,
             unnamedCatchAllRemainder(template, patternString, matchedPath),
-            matchedPath.endsWith("/")));
+            matchedPath.endsWith("/")
+        )
+    );
   }
 
   /**
@@ -108,7 +113,10 @@ public final class WebfluxNormalizedRoute {
    * request path minus that path, and the {@code **} remainder is computed on it.
    */
   public static void tagFunctional(
-      final AgentSpan span, final ServerRequest request, final String route) {
+      final AgentSpan span,
+      final ServerRequest request,
+      final String route
+  ) {
     try {
       if (route == null || !route.startsWith("/") || hasWhitespace(route)) {
         return;
@@ -132,16 +140,23 @@ public final class WebfluxNormalizedRoute {
               template,
               request.pathVariables(),
               unnamedCatchAllRemainder(template, route, matchedPath),
-              matchedPath != null && matchedPath.endsWith("/")));
+              matchedPath != null && matchedPath.endsWith("/")
+          )
+      );
     } catch (final Throwable t) {
       // never break the request: drop the tag
       log.debug("Failed to compute the normalized route", t);
     }
   }
 
-  /** Part matched by a trailing {@code **}, computed by Spring's own matcher; null if not used. */
+  /**
+   * Part matched by a trailing {@code **}, computed by Spring's own matcher; null if not used.
+   */
   private static String unnamedCatchAllRemainder(
-      final RouteTemplate template, final String pattern, final String matchedPath) {
+      final RouteTemplate template,
+      final String pattern,
+      final String matchedPath
+  ) {
     if (matchedPath == null || !template.needsUnnamedCatchAllRemainder()) {
       return null;
     }
@@ -163,8 +178,10 @@ public final class WebfluxNormalizedRoute {
         || !rawPath.endsWith(matchedPath)) {
       return "";
     }
-    return NormalizedRouteHelper.decodePath(
-        rawPath.substring(0, rawPath.length() - matchedPath.length()));
+    return NormalizedRouteHelper.decodePath(rawPath.substring(
+        0,
+        rawPath.length() - matchedPath.length()
+    ));
   }
 
   private static boolean hasWhitespace(final String value) {
@@ -212,7 +229,9 @@ public final class WebfluxNormalizedRoute {
     static final boolean FULL_PATH = functionalPredicatesMatchFullPath(ServerRequest.class);
   }
 
-  /** Defers loading {@link AntPathMatcher} until a trailing {@code **} needs it. */
+  /**
+   * Defers loading {@link AntPathMatcher} until a trailing {@code **} needs it.
+   */
   private static final class PathMatcherHolder {
     static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
   }

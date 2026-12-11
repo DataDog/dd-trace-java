@@ -13,7 +13,6 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
-
 import datadog.context.Context;
 import datadog.trace.api.profiling.Timer.TimerType;
 import datadog.trace.api.profiling.Timing;
@@ -31,7 +30,6 @@ class DatadogProfilingIntegrationTest {
    * field, so all the tests share the same mock.
    */
   private static final DatadogProfiler PROFILER = mock(DatadogProfiler.class);
-
   private MockedStatic<DatadogProfiler> profilerStatics;
 
   @BeforeEach

@@ -1,12 +1,10 @@
 package datadog.trace.api.civisibility.git;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.trace.api.git.PersonInfo;
 import org.tabletest.junit.TableTest;
 
 class PersonInfoTest {
-
   @TableTest({
     "scenario           | name | email | date | empty",
     "all null           |      |       |      | true ",
@@ -34,11 +32,16 @@ class PersonInfoTest {
   }
 
   @TableTest({
-    "scenario                | nameA | emailA | dateA | nameB | emailB | dateB | expectedName | expectedEmail | expectedDate",
-    "first complete          | nameA | emailA | dateA | nameB | emailB | dateB | nameA        | emailA        | dateA       ",
-    "first empty             |       |        |       | nameB | emailB | dateB | nameB        | emailB        | dateB       ",
-    "email taken from second | nameA |        | dateA | nameB | emailB |       | nameA        | emailB        | dateA       ",
-    "second empty            | nameA |        | dateA |       |        |       | nameA        |               | dateA       "
+      "scenario                | nameA | emailA | dateA | nameB | emailB | dateB | "
+      + "expectedName | expectedEmail | expectedDate",
+      "first complete          | nameA | emailA | dateA | nameB | emailB | dateB | nameA "
+      + "       | emailA        | dateA       ",
+      "first empty             |       |        |       | nameB | emailB | dateB | nameB "
+      + "       | emailB        | dateB       ",
+      "email taken from second | nameA |        | dateA | nameB | emailB |       | nameA "
+      + "       | emailB        | dateA       ",
+      "second empty            | nameA |        | dateA |       |        |       | nameA "
+      + "       |               | dateA       "
   })
   void testInfoCoalesce(
       String nameA,
@@ -49,7 +52,8 @@ class PersonInfoTest {
       String dateB,
       String expectedName,
       String expectedEmail,
-      String expectedDate) {
+      String expectedDate
+  ) {
     PersonInfo infoA = new PersonInfo(nameA, emailA, dateA);
     PersonInfo infoB = new PersonInfo(nameB, emailB, dateB);
     PersonInfo expected = new PersonInfo(expectedName, expectedEmail, expectedDate);

@@ -4,7 +4,6 @@ import static com.datadog.debugger.instrumentation.ASMHelper.getLineNumbers;
 import static com.datadog.debugger.util.DebuggerInternalPackages.isDebuggerInternalClass;
 import static java.util.Collections.singletonList;
 import static java.util.stream.Collectors.toList;
-
 import com.datadog.debugger.el.ProbeCondition;
 import com.datadog.debugger.instrumentation.ASMHelper;
 import com.datadog.debugger.instrumentation.DiagnosticMessage;
@@ -91,20 +90,19 @@ public class DebuggerTransformer implements ClassFileTransformer {
   private static final String CANNOT_FIND_METHOD = "Cannot find method %s::%s%s";
   private static final String INSTRUMENTATION_FAILS = "Instrumentation failed for %s: %s";
   private static final Pattern COMMA_PATTERN = Pattern.compile(",");
-  private static final List<Class<?>> PROBE_ORDER =
-      Arrays.asList(
-          TriggerProbe.class,
-          MetricProbe.class,
-          LogProbe.class,
-          SpanDecorationProbe.class,
-          SpanProbe.class);
+  private static final List<Class<?>> PROBE_ORDER = Arrays.asList(
+      TriggerProbe.class,
+      MetricProbe.class,
+      LogProbe.class,
+      SpanDecorationProbe.class,
+      SpanProbe.class
+  );
   private static final String JAVA_IO_TMPDIR = "java.io.tmpdir";
   private static final boolean JAVA_AT_LEAST_25_0_4 =
       JavaVirtualMachine.isJavaVersionAtLeast(25, 0, 4);
   private static final boolean JAVA_AT_LEAST_17_0_20 =
       JavaVirtualMachine.isJavaVersionAtLeast(17, 0, 20);
   public static Path DUMP_PATH = Paths.get(SystemProperties.get(JAVA_IO_TMPDIR), "debugger");
-
   private final Config config;
   private final TransformerDefinitionMatcher definitionMatcher;
   private final AllowListHelper allowListHelper;
@@ -130,7 +128,8 @@ public class DebuggerTransformer implements ClassFileTransformer {
       Configuration configuration,
       InstrumentationListener listener,
       ProbeMetadata probeMetadata,
-      DebuggerSink debuggerSink) {
+      DebuggerSink debuggerSink
+  ) {
     this.config = config;
     this.definitionMatcher = new TransformerDefinitionMatcher(configuration);
     this.allowListHelper = new AllowListHelper(configuration.getAllowList());
@@ -151,12 +150,14 @@ public class DebuggerTransformer implements ClassFileTransformer {
           config.getDynamicInstrumentationExcludeFiles(),
           excludeTrie,
           excludeClasses,
-          excludeMethods);
+          excludeMethods
+      );
       processITWFiles(
           config.getDynamicInstrumentationIncludeFiles(),
           includeTrie,
           includeClasses,
-          includeMethods);
+          includeMethods
+      );
       probeCreator = initProbeCreator(itwType);
     } else {
       excludeTrie = null;
@@ -187,15 +188,19 @@ public class DebuggerTransformer implements ClassFileTransformer {
       default:
         LOGGER.warn(
             "Invalid value for 'dd.debugger.instrument-the-world' property: {}. "
-                + "Valid values are 'log_method' or 'log_line'.",
-            itwType);
+            + "Valid values are 'log_method' or 'log_line'.",
+            itwType
+        );
         return null;
     }
   }
 
   // Used only for tests
   public DebuggerTransformer(
-      Config config, ProbeMetadata probeMetadata, Configuration configuration) {
+      Config config,
+      ProbeMetadata probeMetadata,
+      Configuration configuration
+  ) {
     this(
         config,
         configuration,
@@ -213,17 +218,26 @@ public class DebuggerTransformer implements ClassFileTransformer {
                     "Snapshots",
                     config,
                     config.getFinalDebuggerSnapshotUrl(),
-                    SnapshotSink.RETRY_POLICY),
+                    SnapshotSink.RETRY_POLICY
+                ),
                 new BatchUploader(
                     "Logs",
                     config,
                     config.getFinalDebuggerSnapshotUrl(),
-                    SnapshotSink.RETRY_POLICY)),
-            new SymbolSink(config)));
+                    SnapshotSink.RETRY_POLICY
+                )
+            ),
+            new SymbolSink(config)
+        )
+    );
   }
 
   private void processITWFiles(
-      String commaSeparatedFileNames, Trie prefixes, Set<String> classes, Set<String> methods) {
+      String commaSeparatedFileNames,
+      Trie prefixes,
+      Set<String> classes,
+      Set<String> methods
+  ) {
     if (commaSeparatedFileNames == null) {
       return;
     }
@@ -263,7 +277,8 @@ public class DebuggerTransformer implements ClassFileTransformer {
       String classFilePath,
       Class<?> classBeingRedefined,
       ProtectionDomain protectionDomain,
-      byte[] classfileBuffer) {
+      byte[] classfileBuffer
+  ) {
     if (instrumentTheWorld) {
       return transformTheWorld(loader, classFilePath, protectionDomain, classfileBuffer);
     }
@@ -273,9 +288,12 @@ public class DebuggerTransformer implements ClassFileTransformer {
     List<ProbeDefinition> definitions = Collections.emptyList();
     String fullyQualifiedClassName = classFilePath.replace('/', '.');
     try {
-      definitions =
-          definitionMatcher.match(
-              classBeingRedefined, classFilePath, fullyQualifiedClassName, classfileBuffer);
+      definitions = definitionMatcher.match(
+          classBeingRedefined,
+          classFilePath,
+          fullyQualifiedClassName,
+          classfileBuffer
+      );
       if (definitions.isEmpty()) {
         return null;
       }
@@ -300,7 +318,10 @@ public class DebuggerTransformer implements ClassFileTransformer {
       // will match, but not the classfile.
       // e.g. Main.java contains Main & TopLevel class, line numbers are in TopLevel class
       LOGGER.debug(
-          "type {} matched but no transformation for definitions: {}", classFilePath, definitions);
+          "type {} matched but no transformation for definitions: {}",
+          classFilePath,
+          definitions
+      );
     } catch (Throwable ex) {
       LOGGER.warn("Cannot transform: ", ex);
       reportInstrumentationFails(definitions, fullyQualifiedClassName, ex.toString());
@@ -318,7 +339,10 @@ public class DebuggerTransformer implements ClassFileTransformer {
    * attribute is stripped. That's why we are preventing it even at load time.
    */
   private boolean checkMethodParameters(
-      ClassNode classNode, List<ProbeDefinition> definitions, String fullyQualifiedClassName) {
+      ClassNode classNode,
+      List<ProbeDefinition> definitions,
+      String fullyQualifiedClassName
+  ) {
     if (JAVA_AT_LEAST_17_0_20) {
       // bug is fixed since JDK 19 and 17.0.20, no need to perform check
       return true;
@@ -343,7 +367,8 @@ public class DebuggerTransformer implements ClassFileTransformer {
         reportInstrumentationFails(
             definitions,
             fullyQualifiedClassName,
-            "Method Parameters attribute detected, instrumentation not supported");
+            "Method Parameters attribute detected, instrumentation not supported"
+        );
         return false;
       } else {
         // we found at leat a method with one parameter if name is not present we can stop there
@@ -362,7 +387,10 @@ public class DebuggerTransformer implements ClassFileTransformer {
    * instrumentation because it needs a retransformation and will lead to corruption of the record
    */
   private boolean checkRecordTypeAnnotation(
-      ClassNode classNode, List<ProbeDefinition> definitions, String fullyQualifiedClassName) {
+      ClassNode classNode,
+      List<ProbeDefinition> definitions,
+      String fullyQualifiedClassName
+  ) {
     if (JAVA_AT_LEAST_25_0_4) {
       return true;
     }
@@ -375,11 +403,12 @@ public class DebuggerTransformer implements ClassFileTransformer {
     for (FieldNode field : classNode.fields) {
       if ((field.visibleTypeAnnotations != null && !field.visibleTypeAnnotations.isEmpty())
           || (field.invisibleTypeAnnotations != null
-              && !field.invisibleTypeAnnotations.isEmpty())) {
+          && !field.invisibleTypeAnnotations.isEmpty())) {
         reportInstrumentationFails(
             definitions,
             fullyQualifiedClassName,
-            "Instrumentation of a record with type annotation is not supported");
+            "Instrumentation of a record with type annotation is not supported"
+        );
         return false;
       }
     }
@@ -406,9 +435,11 @@ public class DebuggerTransformer implements ClassFileTransformer {
       ClassLoader loader,
       String classFilePath,
       ProtectionDomain protectionDomain,
-      byte[] classfileBuffer) {
+      byte[] classfileBuffer
+  ) {
     try {
-      if (classFilePath == null) { // in case of anonymous classes
+      if (classFilePath == null) {
+        // in case of anonymous classes
         return null;
       }
       if (loader == null) {
@@ -433,7 +464,8 @@ public class DebuggerTransformer implements ClassFileTransformer {
           classFilePath,
           classfileBuffer.length,
           loader,
-          location);
+          location
+      );
       ClassNode classNode = parseClassFile(classFilePath, classfileBuffer);
       if (isClassLoaderRelated(classNode)) {
         // Skip ClassLoader classes
@@ -464,7 +496,10 @@ public class DebuggerTransformer implements ClassFileTransformer {
   }
 
   private boolean isMethodIncludedForTransformation(
-      MethodNode methodNode, ClassNode classNode, Set<String> methodNames) {
+      MethodNode methodNode,
+      ClassNode classNode,
+      Set<String> methodNames
+  ) {
     if (methodNode.name.equals("<clinit>")) {
       // skip static class initializer
       return false;
@@ -478,13 +513,13 @@ public class DebuggerTransformer implements ClassFileTransformer {
   }
 
   private void createLogMethodProbe(MethodInfo methodInfo, List<ProbeDefinition> probes) {
-    LogProbe probe =
-        LogProbe.builder()
-            .probeId(RandomUtils.randomUUID().toString(), 0)
-            .where(methodInfo.getClassNode().name, methodInfo.getMethodNode().name)
-            .captureSnapshot(true)
-            .evaluateAt(MethodLocation.EXIT)
-            .build();
+    LogProbe probe = LogProbe
+      .builder()
+      .probeId(RandomUtils.randomUUID().toString(), 0)
+      .where(methodInfo.getClassNode().name, methodInfo.getMethodNode().name)
+      .captureSnapshot(true)
+      .evaluateAt(MethodLocation.EXIT)
+      .build();
     probe.initSamplers();
     probes.add(probe);
   }
@@ -500,32 +535,33 @@ public class DebuggerTransformer implements ClassFileTransformer {
     }
     List<Integer> lineNumbers = getLineNumbers(methodInfo.getMethodNode());
     for (Integer lineNumber : lineNumbers) {
-      LogProbe probe =
-          LogProbe.builder()
-              .probeId(RandomUtils.randomUUID().toString(), 0)
-              .where(methodInfo.getSourceFileName(), lineNumber)
-              .captureSnapshot(false)
-              .build();
+      LogProbe probe = LogProbe
+        .builder()
+        .probeId(RandomUtils.randomUUID().toString(), 0)
+        .where(methodInfo.getSourceFileName(), lineNumber)
+        .captureSnapshot(false)
+        .build();
       probes.add(probe);
     }
   }
 
   private void createMetricMethodProbe(
-      MethodInfo methodInfo, List<ProbeDefinition> probeDefinitions) {
+      MethodInfo methodInfo,
+      List<ProbeDefinition> probeDefinitions
+  ) {
     String uuid = RandomUtils.randomUUID().toString();
-    MetricProbe probe =
-        MetricProbe.builder()
-            .probeId(uuid, 0)
-            .where(methodInfo.getClassNode().name, methodInfo.getMethodNode().name)
-            .kind(MetricProbe.MetricKind.COUNT)
-            .metricName(uuid)
-            .evaluateAt(MethodLocation.EXIT)
-            .build();
+    MetricProbe probe = MetricProbe
+      .builder()
+      .probeId(uuid, 0)
+      .where(methodInfo.getClassNode().name, methodInfo.getMethodNode().name)
+      .kind(MetricProbe.MetricKind.COUNT)
+      .metricName(uuid)
+      .evaluateAt(MethodLocation.EXIT)
+      .build();
     probeDefinitions.add(probe);
   }
 
-  private void createMetricLineProbe(
-      MethodInfo methodInfo, List<ProbeDefinition> probeDefinitions) {
+  private void createMetricLineProbe(MethodInfo methodInfo, List<ProbeDefinition> probeDefinitions) {
     if (methodInfo.getMethodName().equals("<init>")) {
       // skip constructor for now to avoid dealing with code before super calls
       return;
@@ -537,13 +573,13 @@ public class DebuggerTransformer implements ClassFileTransformer {
     List<Integer> lineNumbers = getLineNumbers(methodInfo.getMethodNode());
     for (Integer lineNumber : lineNumbers) {
       String uuid = RandomUtils.randomUUID().toString();
-      MetricProbe probe =
-          MetricProbe.builder()
-              .probeId(uuid, 0)
-              .where(methodInfo.getSourceFileName(), lineNumber)
-              .kind(MetricProbe.MetricKind.COUNT)
-              .metricName(uuid)
-              .build();
+      MetricProbe probe = MetricProbe
+        .builder()
+        .probeId(uuid, 0)
+        .where(methodInfo.getSourceFileName(), lineNumber)
+        .kind(MetricProbe.MetricKind.COUNT)
+        .metricName(uuid)
+        .build();
       probeDefinitions.add(probe);
     }
   }
@@ -556,10 +592,10 @@ public class DebuggerTransformer implements ClassFileTransformer {
 
   private synchronized void writeToInstrumentationLog(String classFilePath) {
     // This debugger-owned log uses UTF-8 so class paths survive application charset overrides.
-    try (OutputStreamWriter writer =
-        new OutputStreamWriter(
-            new FileOutputStream("/tmp/debugger/instrumentation.log", true),
-            StandardCharsets.UTF_8)) {
+    try (OutputStreamWriter writer = new OutputStreamWriter(
+        new FileOutputStream("/tmp/debugger/instrumentation.log", true),
+        StandardCharsets.UTF_8
+    )) {
       writer.write(classFilePath);
       writer.write("\n");
     } catch (Exception ex) {
@@ -597,28 +633,32 @@ public class DebuggerTransformer implements ClassFileTransformer {
   }
 
   private boolean instrumentationIsAllowed(
-      String fullyQualifiedClassName, List<ProbeDefinition> definitions) {
+      String fullyQualifiedClassName,
+      List<ProbeDefinition> definitions
+  ) {
     if (denyListHelper.isDenied(fullyQualifiedClassName)) {
       LOGGER.debug("Instrumentation denied for {}", fullyQualifiedClassName);
-      InstrumentationResult result =
-          InstrumentationResult.Factory.blocked(
-              fullyQualifiedClassName,
-              definitions,
-              new DiagnosticMessage(
-                  DiagnosticMessage.Kind.WARN,
-                  "Instrumentation denied for " + fullyQualifiedClassName));
+      InstrumentationResult result = InstrumentationResult.Factory.blocked(
+          fullyQualifiedClassName,
+          definitions,
+          new DiagnosticMessage(
+              DiagnosticMessage.Kind.WARN,
+              "Instrumentation denied for " + fullyQualifiedClassName
+          )
+      );
       notifyBlockedDefinitions(definitions, result);
       return false;
     }
     if (!allowListHelper.isAllowAll() && !allowListHelper.isAllowed(fullyQualifiedClassName)) {
       LOGGER.debug("Instrumentation not allowed for {}", fullyQualifiedClassName);
-      InstrumentationResult result =
-          InstrumentationResult.Factory.blocked(
-              fullyQualifiedClassName,
-              definitions,
-              new DiagnosticMessage(
-                  DiagnosticMessage.Kind.WARN,
-                  "Instrumentation not allowed for " + fullyQualifiedClassName));
+      InstrumentationResult result = InstrumentationResult.Factory.blocked(
+          fullyQualifiedClassName,
+          definitions,
+          new DiagnosticMessage(
+              DiagnosticMessage.Kind.WARN,
+              "Instrumentation not allowed for " + fullyQualifiedClassName
+          )
+      );
       notifyBlockedDefinitions(definitions, result);
       return false;
     }
@@ -637,7 +677,8 @@ public class DebuggerTransformer implements ClassFileTransformer {
       List<ProbeDefinition> definitions,
       ClassLoader loader,
       String classFilePath,
-      ClassNode classNode) {
+      ClassNode classNode
+  ) {
     if ((classNode.version & 0xFF) < Opcodes.V1_8) {
       // Class file version must be at least 1.8 (52)
       classNode.version = Opcodes.V1_8;
@@ -667,7 +708,10 @@ public class DebuggerTransformer implements ClassFileTransformer {
     ClassReader classReader = new ClassReader(classFile);
     ClassNode classNode = new ClassNode();
     classReader.accept(
-        new CheckClassAdapter(Opcodes.ASM9, classNode, false) {}, ClassReader.SKIP_DEBUG);
+        new CheckClassAdapter(Opcodes.ASM9, classNode, false) {
+        },
+        ClassReader.SKIP_DEBUG
+    );
     List<MethodNode> methods = classNode.methods;
     for (MethodNode method : methods) {
       BasicVerifier verifier = new BasicVerifier();
@@ -680,7 +724,8 @@ public class DebuggerTransformer implements ClassFileTransformer {
             "Error analyzing method '%s.%s%s':%n",
             classNode.name,
             method.name,
-            method.desc);
+            method.desc
+        );
         e.printStackTrace(printWriter);
       }
     }
@@ -697,7 +742,8 @@ public class DebuggerTransformer implements ClassFileTransformer {
       ClassLoader loader,
       String fullyQualifiedClassName,
       List<ProbeDefinition> definitions,
-      ClassNode classNode) {
+      ClassNode classNode
+  ) {
     boolean transformed = false;
     ClassFileLines classFileLines = new ClassFileLines(classNode);
     Set<ProbeDefinition> remainingDefinitions = new HashSet<>(definitions);
@@ -713,22 +759,28 @@ public class DebuggerTransformer implements ClassFileTransformer {
           }
           if (methodMatching == Where.MethodMatching.MATCH
               || methodMatching == Where.MethodMatching.SKIP)
-            // match or need to skip instrumentation (because bridge) remove from remaining
-            // definitions to avoid reporting error
+              // match or need to skip instrumentation (because bridge) remove from remaining
+              // definitions to avoid reporting error
+          {
             remainingDefinitions.remove(definition);
+          }
         }
       }
       if (matchingDefs.isEmpty()) {
         continue;
       }
       if (LOGGER.isDebugEnabled()) {
-        List<String> probeIds = matchingDefs.stream().map(ProbeDefinition::getId).collect(toList());
+        List<String> probeIds = matchingDefs
+          .stream()
+          .map(ProbeDefinition::getId)
+          .collect(toList());
         LOGGER.debug(
             "Instrumenting method: {}.{}{} for probe ids: {}",
             fullyQualifiedClassName,
             methodNode.name,
             methodNode.desc,
-            probeIds);
+            probeIds
+        );
       }
       MethodInfo methodInfo = new MethodInfo(loader, classNode, methodNode, classFileLines);
       InstrumentationResult result = applyInstrumentation(methodInfo, matchingDefs);
@@ -742,7 +794,9 @@ public class DebuggerTransformer implements ClassFileTransformer {
   }
 
   private void handleInstrumentationResult(
-      List<ProbeDefinition> definitions, InstrumentationResult result) {
+      List<ProbeDefinition> definitions,
+      InstrumentationResult result
+  ) {
     for (ProbeDefinition definition : definitions) {
       if (listener != null) {
         listener.instrumentationResult(definition, result);
@@ -765,7 +819,10 @@ public class DebuggerTransformer implements ClassFileTransformer {
   }
 
   private void reportLocationNotFound(
-      ProbeDefinition definition, String className, String methodName) {
+      ProbeDefinition definition,
+      String className,
+      String methodName
+  ) {
     if (methodName != null) {
       String signature = definition.getWhere().getSignature();
       signature = signature == null ? "" : signature;
@@ -778,7 +835,10 @@ public class DebuggerTransformer implements ClassFileTransformer {
   }
 
   private void reportInstrumentationFails(
-      List<ProbeDefinition> definitions, String className, String errorMsg) {
+      List<ProbeDefinition> definitions,
+      String className,
+      String errorMsg
+  ) {
     String msg = Strings.format(INSTRUMENTATION_FAILS, className, errorMsg);
     reportErrorForAllProbes(definitions, msg);
   }
@@ -791,13 +851,17 @@ public class DebuggerTransformer implements ClassFileTransformer {
   }
 
   private void addDiagnostics(
-      ProbeDefinition definition, List<DiagnosticMessage> diagnosticMessages) {
+      ProbeDefinition definition,
+      List<DiagnosticMessage> diagnosticMessages
+  ) {
     debuggerSink.addDiagnostics(definition.getProbeId(), diagnosticMessages);
     LOGGER.debug("Diagnostic messages for definition[{}]: {}", definition, diagnosticMessages);
   }
 
   private void notifyBlockedDefinitions(
-      List<ProbeDefinition> definitions, InstrumentationResult result) {
+      List<ProbeDefinition> definitions,
+      InstrumentationResult result
+  ) {
     if (listener != null) {
       for (ProbeDefinition definition : definitions) {
         listener.instrumentationResult(definition, result);
@@ -806,7 +870,9 @@ public class DebuggerTransformer implements ClassFileTransformer {
   }
 
   private InstrumentationResult applyInstrumentation(
-      MethodInfo methodInfo, List<ProbeDefinition> definitions) {
+      MethodInfo methodInfo,
+      List<ProbeDefinition> definitions
+  ) {
     Map<ProbeId, List<DiagnosticMessage>> diagnostics = new HashMap<>();
     definitions.forEach(probeDefinition -> {
       probeDefinition.buildLocation(methodInfo);
@@ -814,8 +880,10 @@ public class DebuggerTransformer implements ClassFileTransformer {
     });
     InstrumentationResult.Status preCheckStatus = preCheckInstrumentation(diagnostics, methodInfo);
     Map<ProbeId, InstrumentationResult.Status> probeStatuses = new HashMap<>();
-    definitions.forEach(
-        probeDefinition -> probeStatuses.put(probeDefinition.getProbeId(), preCheckStatus));
+    definitions.forEach(probeDefinition -> probeStatuses.put(
+        probeDefinition.getProbeId(),
+        preCheckStatus
+    ));
     if (preCheckStatus != InstrumentationResult.Status.ERROR) {
       try {
         List<ToInstrumentInfo> toInstruments =
@@ -834,7 +902,9 @@ public class DebuggerTransformer implements ClassFileTransformer {
         LOGGER.warn("Exception during instrumentation: ", t);
         probeStatuses.replaceAll((probeId, status) -> InstrumentationResult.Status.ERROR);
         addDiagnosticForAllProbes(
-            new DiagnosticMessage(DiagnosticMessage.Kind.ERROR, t), diagnostics);
+            new DiagnosticMessage(DiagnosticMessage.Kind.ERROR, t),
+            diagnostics
+        );
       }
     }
     return new InstrumentationResult(probeStatuses, diagnostics, methodInfo);
@@ -843,12 +913,12 @@ public class DebuggerTransformer implements ClassFileTransformer {
   static class ToInstrumentInfo {
     final ProbeDefinition definition;
     final List<Integer> probeIndices;
-
-    /** ids of all probes instrumented by this definition (several when probes are merged) */
+    /**
+     * ids of all probes instrumented by this definition (several when probes are merged)
+     */
     final List<ProbeId> probeIds;
 
-    ToInstrumentInfo(
-        ProbeDefinition definition, List<Integer> probeIndices, List<ProbeId> probeIds) {
+    ToInstrumentInfo(ProbeDefinition definition, List<Integer> probeIndices, List<ProbeId> probeIds) {
       this.definition = definition;
       this.probeIndices = probeIndices;
       this.probeIds = probeIds;
@@ -862,7 +932,9 @@ public class DebuggerTransformer implements ClassFileTransformer {
   }
 
   private List<ToInstrumentInfo> filterAndSortDefinitions(
-      List<ProbeDefinition> definitions, ClassFileLines classFileLines) {
+      List<ProbeDefinition> definitions,
+      ClassFileLines classFileLines
+  ) {
     List<ToInstrumentInfo> toInstrument = new ArrayList<>();
     List<ProbeDefinition> capturedContextProbes = new ArrayList<>();
     Map<Where, List<ProbeDefinition>> capturedContextLineProbes = new HashMap<>();
@@ -873,12 +945,13 @@ public class DebuggerTransformer implements ClassFileTransformer {
       // note: exception probes are log probes and are handled the same way
       if (!config.isDistributedDebuggerEnabled() && definition instanceof TriggerProbe) {
         LOGGER.debug(
-            "The distributed debugger feature is disabled. Trigger probes will not be installed.");
+            "The distributed debugger feature is disabled. Trigger probes will not be installed."
+        );
       } else if (isCapturedContextProbe(definition)) {
         if (definition.isLineProbe()) {
           capturedContextLineProbes
-              .computeIfAbsent(definition.getWhere(), key -> new ArrayList<>())
-              .add(definition);
+            .computeIfAbsent(definition.getWhere(), key -> new ArrayList<>())
+            .add(definition);
         } else {
           if (definition instanceof ExceptionProbe) {
             if (addedExceptionProbe) {
@@ -894,12 +967,20 @@ public class DebuggerTransformer implements ClassFileTransformer {
         int idx = probeMetadata.addProbe(definition);
         toInstrument.add(
             new ToInstrumentInfo(
-                definition, singletonList(idx), singletonList(definition.getProbeId())));
+                definition,
+                singletonList(idx),
+                singletonList(definition.getProbeId())
+            )
+        );
       }
     }
     processCapturedContextLineProbes(capturedContextLineProbes, probeMetadata, toInstrument);
     processCapturedContextMethodProbes(
-        classFileLines, capturedContextProbes, probeMetadata, toInstrument);
+        classFileLines,
+        capturedContextProbes,
+        probeMetadata,
+        toInstrument
+    );
     // ordering: metric < log < span decoration < span
     toInstrument.sort((info1, info2) -> {
       int idx1 = PROBE_ORDER.indexOf(info1.definition.getClass());
@@ -913,7 +994,8 @@ public class DebuggerTransformer implements ClassFileTransformer {
       ClassFileLines classFileLines,
       List<ProbeDefinition> capturedContextProbes,
       ProbeMetadata probeMetadata,
-      List<ToInstrumentInfo> toInstrument) {
+      List<ToInstrumentInfo> toInstrument
+  ) {
     if (capturedContextProbes.isEmpty()) {
       return;
     }
@@ -931,7 +1013,8 @@ public class DebuggerTransformer implements ClassFileTransformer {
   private static void processCapturedContextLineProbes(
       Map<Where, List<ProbeDefinition>> lineProbes,
       ProbeMetadata probeMetadata,
-      List<ToInstrumentInfo> toInstrument) {
+      List<ToInstrumentInfo> toInstrument
+  ) {
     for (Map.Entry<Where, List<ProbeDefinition>> entry : lineProbes.entrySet()) {
       if (entry.getValue().isEmpty()) {
         continue;
@@ -952,10 +1035,14 @@ public class DebuggerTransformer implements ClassFileTransformer {
   // creating a LogProbe definition. The synthetic definition contains the union of all the capture,
   // snapshot and evaluateAt parameters.
   private static ProbeDefinition selectReferenceDefinition(
-      List<ProbeDefinition> capturedContextProbes, ClassFileLines classFileLines) {
+      List<ProbeDefinition> capturedContextProbes,
+      ClassFileLines classFileLines
+  ) {
     boolean hasLogProbe = false;
     boolean hasOnlyExceptionProbe =
-        capturedContextProbes.stream().allMatch(def -> def instanceof ExceptionProbe);
+        capturedContextProbes
+      .stream()
+      .allMatch(def -> def instanceof ExceptionProbe);
     MethodLocation evaluateAt = MethodLocation.EXIT;
     LogProbe.Capture capture = null;
     boolean captureSnapshot = false;
@@ -985,24 +1072,28 @@ public class DebuggerTransformer implements ClassFileTransformer {
       return capturedContextProbes.get(0);
     }
     if (hasLogProbe) {
-      return LogProbe.builder()
-          .probeId(probeId)
-          .when(probeCondition)
-          .where(where)
-          .evaluateAt(evaluateAt)
-          .capture(capture)
-          .captureSnapshot(captureSnapshot)
-          .build();
-    }
-    return SpanDecorationProbe.builder()
+      return LogProbe
+        .builder()
         .probeId(probeId)
+        .when(probeCondition)
         .where(where)
         .evaluateAt(evaluateAt)
+        .capture(capture)
+        .captureSnapshot(captureSnapshot)
         .build();
+    }
+    return SpanDecorationProbe
+      .builder()
+      .probeId(probeId)
+      .where(where)
+      .evaluateAt(evaluateAt)
+      .build();
   }
 
   private static LogProbe.Capture mergeCapture(
-      LogProbe.Capture current, LogProbe.Capture newCapture) {
+      LogProbe.Capture current,
+      LogProbe.Capture newCapture
+  ) {
     if (current == null) {
       return newCapture;
     }
@@ -1013,17 +1104,23 @@ public class DebuggerTransformer implements ClassFileTransformer {
         Math.max(current.getMaxReferenceDepth(), newCapture.getMaxReferenceDepth()),
         Math.max(current.getMaxCollectionSize(), newCapture.getMaxCollectionSize()),
         Math.max(current.getMaxLength(), newCapture.getMaxLength()),
-        Math.max(current.getMaxFieldCount(), newCapture.getMaxFieldCount()));
+        Math.max(current.getMaxFieldCount(), newCapture.getMaxFieldCount())
+    );
   }
 
   private InstrumentationResult.Status preCheckInstrumentation(
-      Map<ProbeId, List<DiagnosticMessage>> diagnostics, MethodInfo methodInfo) {
+      Map<ProbeId, List<DiagnosticMessage>> diagnostics,
+      MethodInfo methodInfo
+  ) {
     if ((methodInfo.getMethodNode().access & (Opcodes.ACC_NATIVE | Opcodes.ACC_ABSTRACT)) != 0) {
       if (!instrumentTheWorld) {
         addDiagnosticForAllProbes(
             new DiagnosticMessage(
-                DiagnosticMessage.Kind.ERROR, "Cannot instrument an abstract or native method"),
-            diagnostics);
+                DiagnosticMessage.Kind.ERROR,
+                "Cannot instrument an abstract or native method"
+            ),
+            diagnostics
+        );
       }
       return InstrumentationResult.Status.ERROR;
     }
@@ -1041,8 +1138,11 @@ public class DebuggerTransformer implements ClassFileTransformer {
       if (!instrumentTheWorld) {
         addDiagnosticForAllProbes(
             new DiagnosticMessage(
-                DiagnosticMessage.Kind.ERROR, "Cannot instrument class in DelegatingClassLoader"),
-            diagnostics);
+                DiagnosticMessage.Kind.ERROR,
+                "Cannot instrument class in DelegatingClassLoader"
+            ),
+            diagnostics
+        );
       }
       return InstrumentationResult.Status.ERROR;
     }
@@ -1050,7 +1150,9 @@ public class DebuggerTransformer implements ClassFileTransformer {
   }
 
   private static void addDiagnosticForAllProbes(
-      DiagnosticMessage diagnosticMessage, Map<ProbeId, List<DiagnosticMessage>> diagnostics) {
+      DiagnosticMessage diagnosticMessage,
+      Map<ProbeId, List<DiagnosticMessage>> diagnostics
+  ) {
     diagnostics.forEach((probeId, diagnosticMessages) -> diagnosticMessages.add(diagnosticMessage));
   }
 
@@ -1099,7 +1201,12 @@ public class DebuggerTransformer implements ClassFileTransformer {
 
     @Override
     public MethodVisitor visitMethod(
-        int access, String name, String descriptor, String signature, String[] exceptions) {
+        int access,
+        String name,
+        String descriptor,
+        String signature,
+        String[] exceptions
+    ) {
       MethodVisitor mv = super.visitMethod(access, name, descriptor, signature, exceptions);
       return new JSRInlinerAdapter(mv, access, name, descriptor, signature, exceptions);
     }
@@ -1121,21 +1228,20 @@ public class DebuggerTransformer implements ClassFileTransformer {
       // duplicate class definition for name: "okhttp3/RealCall"
       // for more info see:
       // https://stackoverflow.com/questions/69563714/linkageerror-attempted-duplicate-class-definition-when-dynamically-instrument
-      TypePool tpTargetClassLoader =
-          new TypePool.Default.WithLazyResolution(
-              TypePool.CacheProvider.Simple.withObjectType(),
-              AgentStrategies.locationStrategy().classFileLocator(classLoader, null),
-              TypePool.Default.ReaderMode.FAST);
+      TypePool tpTargetClassLoader = new TypePool.Default.WithLazyResolution(
+          TypePool.CacheProvider.Simple.withObjectType(),
+          AgentStrategies.locationStrategy().classFileLocator(classLoader, null),
+          TypePool.Default.ReaderMode.FAST
+      );
       // Introduced the java agent DataDog classloader for resolving types introduced by other
       // Datadog instrumentation (Tracing, AppSec, Profiling, ...)
       // Here we assume that the current class is loaded in DataDog classloader
-      TypePool tpDatadogClassLoader =
-          new TypePool.Default.WithLazyResolution(
-              TypePool.CacheProvider.Simple.withObjectType(),
-              AgentStrategies.locationStrategy()
-                  .classFileLocator(getClass().getClassLoader(), null),
-              TypePool.Default.ReaderMode.FAST,
-              tpTargetClassLoader);
+      TypePool tpDatadogClassLoader = new TypePool.Default.WithLazyResolution(
+          TypePool.CacheProvider.Simple.withObjectType(),
+          AgentStrategies.locationStrategy().classFileLocator(getClass().getClassLoader(), null),
+          TypePool.Default.ReaderMode.FAST,
+          tpTargetClassLoader
+      );
 
       try {
         TypeDescription td1 = tpDatadogClassLoader.describe(type1.replace('/', '.')).resolve();

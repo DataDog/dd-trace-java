@@ -5,7 +5,6 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.context.ContextHandle;
 import datadog.trace.bootstrap.ContextStore;
@@ -67,11 +66,11 @@ class StepContextRestorationTest extends DDJavaSpecification {
     Step step = scenario.getSteps().get(0);
     ContextStore<ScenarioRuntime, KarateTracingListener.StepContext> steps =
         testContextStore(ScenarioRuntime.class, KarateTracingListener.StepContext.class);
-    KarateTracingListener hook =
-        new KarateTracingListener(
-            testContextStore(Scenario.class, ExecutionContext.class),
-            testContextStore(FeatureRuntime.class, FeatureSuite.class),
-            steps);
+    KarateTracingListener hook = new KarateTracingListener(
+        testContextStore(Scenario.class, ExecutionContext.class),
+        testContextStore(FeatureRuntime.class, FeatureSuite.class),
+        steps
+    );
     hook.onEvent(StepRunEvent.enter(step, runtime));
     DDSpan stepSpan = (DDSpan) AgentTracer.activeSpan();
     DDSpan applicationSpan = (DDSpan) tracer.startSpan("test", "application");

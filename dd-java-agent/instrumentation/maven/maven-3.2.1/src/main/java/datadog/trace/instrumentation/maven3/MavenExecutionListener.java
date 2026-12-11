@@ -33,12 +33,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class MavenExecutionListener extends AbstractExecutionListener {
-
   private static final Logger log = LoggerFactory.getLogger(MavenExecutionListener.class);
   private static final String KOTLIN_MAVEN_PLUGIN_KEY = "org.jetbrains.kotlin:kotlin-maven-plugin";
   private static final String TESTS_SKIPPED_BY_CONFIGURATION_REASON =
       "Tests were skipped by Maven configuration";
-
   private final BuildEventsHandler<MavenExecutionRequest> buildEventsHandler;
 
   public MavenExecutionListener(BuildEventsHandler<MavenExecutionRequest> buildEventsHandler) {
@@ -97,49 +95,55 @@ public class MavenExecutionListener extends AbstractExecutionListener {
     Build build = project.getBuild();
     SourceSet classes =
         getSourceSet(SourceSet.Type.CODE, getCodeSourceRoots(project), build.getOutputDirectory());
-    SourceSet tests =
-        getSourceSet(
-            SourceSet.Type.TEST,
-            getSourceRoots(
-                build.getTestSourceDirectory(),
-                project.getTestCompileSourceRoots(),
-                build.getDirectory(),
-                project.getBasedir()),
-            build.getTestOutputDirectory());
+    SourceSet tests = getSourceSet(
+        SourceSet.Type.TEST,
+        getSourceRoots(
+            build.getTestSourceDirectory(),
+            project.getTestCompileSourceRoots(),
+            build.getDirectory(),
+            project.getBasedir()
+        ),
+        build.getTestOutputDirectory()
+    );
     BuildModuleLayout moduleLayout = new BuildModuleLayout(Arrays.asList(classes, tests));
 
     Path forkedJvmPath = MavenUtils.getForkedJvmPath(session, mojoExecution);
     List<Path> classpath = MavenUtils.getClasspath(session, mojoExecution);
-    String executionId =
-        mojoExecution.getPlugin().getArtifactId()
-            + ":"
-            + mojoExecution.getGoal()
-            + ":"
-            + mojoExecution.getExecutionId();
+    String executionId = mojoExecution.getPlugin().getArtifactId()
+        + ":"
+        + mojoExecution.getGoal()
+        + ":"
+        + mojoExecution.getExecutionId();
     Map<String, Object> additionalTags = Collections.singletonMap(Tags.TEST_EXECUTION, executionId);
     JavaAgent jacocoAgent = MavenUtils.getJacocoAgent(session, project, mojoExecution);
 
-    BuildModuleSettings moduleSettings =
-        buildEventsHandler.onTestModuleStart(
-            request,
-            moduleName,
-            moduleLayout,
-            forkedJvmPath,
-            classpath,
-            jacocoAgent,
-            additionalTags);
+    BuildModuleSettings moduleSettings = buildEventsHandler.onTestModuleStart(
+        request,
+        moduleName,
+        moduleLayout,
+        forkedJvmPath,
+        classpath,
+        jacocoAgent,
+        additionalTags
+    );
 
     String forkCount = MavenUtils.getConfigurationValue(session, mojoExecution, "forkCount");
     if ("0".equals(forkCount)) {
       log.warn(
           "Tests execution {} does not run in a forked JVM, this configuration is not supported",
-          executionId);
+          executionId
+      );
       return;
     }
 
     Map<String, String> systemProperties = moduleSettings.getSystemProperties();
     MavenProjectConfigurator.INSTANCE.configureTracer(
-        session, project, mojoExecution, systemProperties, Config.get());
+        session,
+        project,
+        mojoExecution,
+        systemProperties,
+        Config.get()
+    );
   }
 
   @Nullable
@@ -163,7 +167,11 @@ public class MavenExecutionListener extends AbstractExecutionListener {
     }
     compileSourceRoots.addAll(getKotlinCompileSourceRoots(project));
     return getSourceRoots(
-        build.getSourceDirectory(), compileSourceRoots, build.getDirectory(), project.getBasedir());
+        build.getSourceDirectory(),
+        compileSourceRoots,
+        build.getDirectory(),
+        project.getBasedir()
+    );
   }
 
   private static List<String> getKotlinCompileSourceRoots(MavenProject project) {
@@ -213,16 +221,16 @@ public class MavenExecutionListener extends AbstractExecutionListener {
       @Nullable String sourceDirectory,
       @Nullable List<String> compileSourceRoots,
       @Nullable String buildDirectory,
-      @Nullable File basedir) {
+      @Nullable File basedir
+  ) {
     Set<File> sourceRoots = new LinkedHashSet<>();
     if (sourceDirectory != null) {
       sourceRoots.add(resolveFile(sourceDirectory, basedir));
     }
     if (compileSourceRoots != null) {
-      Path buildPath =
-          buildDirectory != null
-              ? resolveFile(buildDirectory, basedir).toPath().toAbsolutePath().normalize()
-              : null;
+      Path buildPath = buildDirectory != null
+          ? resolveFile(buildDirectory, basedir).toPath().toAbsolutePath().normalize()
+          : null;
       for (String compileSourceRoot : compileSourceRoots) {
         if (compileSourceRoot == null || compileSourceRoot.isEmpty()) {
           continue;
@@ -257,18 +265,27 @@ public class MavenExecutionListener extends AbstractExecutionListener {
       // Surefire/Failsafe complete successfully when explicitly configured to skip tests;
       // Maven does not send mojoSkipped for these executions. Read the resolved plugin
       // configuration, since a POM can override the command-line skip properties.
-      if (Boolean.parseBoolean(
-              MavenUtils.getConfigurationValue(session, mojoExecution, "skipTests"))
+      if (Boolean.parseBoolean(MavenUtils.getConfigurationValue(session, mojoExecution, "skipTests")
+          )
           || Boolean.parseBoolean(MavenUtils.getConfigurationValue(session, mojoExecution, "skip"))
           || (("maven-surefire-plugin".equals(mojoExecution.getArtifactId())
-                  || "maven-failsafe-plugin".equals(mojoExecution.getArtifactId()))
-              && Boolean.parseBoolean(
-                  MavenUtils.getConfigurationValue(session, mojoExecution, "skipExec")))
+          || "maven-failsafe-plugin".equals(mojoExecution.getArtifactId()))
+          && Boolean.parseBoolean(MavenUtils.getConfigurationValue(
+              session,
+              mojoExecution,
+              "skipExec"
+          )))
           || ("maven-failsafe-plugin".equals(mojoExecution.getArtifactId())
-              && Boolean.parseBoolean(
-                  MavenUtils.getConfigurationValue(session, mojoExecution, "skipITs")))) {
+          && Boolean.parseBoolean(MavenUtils.getConfigurationValue(
+              session,
+              mojoExecution,
+              "skipITs"
+          )))) {
         buildEventsHandler.onTestModuleSkip(
-            request, moduleName, TESTS_SKIPPED_BY_CONFIGURATION_REASON);
+            request,
+            moduleName,
+            TESTS_SKIPPED_BY_CONFIGURATION_REASON
+        );
       }
       buildEventsHandler.onTestModuleFinish(request, moduleName);
     } else {

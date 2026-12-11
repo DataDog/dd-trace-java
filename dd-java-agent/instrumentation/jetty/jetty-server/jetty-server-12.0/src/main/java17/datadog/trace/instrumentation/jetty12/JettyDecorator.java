@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.jetty12;
 
 import static datadog.trace.bootstrap.ActiveSubsystems.APPSEC_ACTIVE;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_IGNORE_COMMIT_ATTRIBUTE;
-
 import datadog.context.Context;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTags;
@@ -27,11 +26,9 @@ public class JettyDecorator extends HttpServerDecorator<Request, Request, Respon
   public static final JettyDecorator DECORATE = new JettyDecorator();
   public static final CharSequence SERVLET_REQUEST =
       UTF8BytesString.create(DECORATE.operationName());
-
   public static final String DD_CONTEXT_PATH_ATTRIBUTE = "datadog.context.path";
   public static final String DD_SERVLET_PATH_ATTRIBUTE = "datadog.servlet.path";
   public static final String DD_PARENT_CONTEXT_ATTRIBUTE = "datadog.parent-context";
-
   private static final Class<?> JAVAX_SERVLET_EXCEPTION_CLS =
       findClassIfExists("javax.servlet.ServletException");
   private static final Class<?> JAKARTA_SERVLET_EXCEPTION_CLS =
@@ -142,7 +139,10 @@ public class JettyDecorator extends HttpServerDecorator<Request, Request, Respon
    * request, and the core request has no public path to its response.
    */
   public void registerBlockResponseFunction(
-      final AgentSpan span, final Request request, final Response response) {
+      final AgentSpan span,
+      final Request request,
+      final Response response
+  ) {
     if (!APPSEC_ACTIVE || request == null || response == null) {
       return;
     }
@@ -160,15 +160,23 @@ public class JettyDecorator extends HttpServerDecorator<Request, Request, Respon
     return true;
   }
 
-  /** Returns the response status, mapping the unset status {@code 0} to the implicit 200. */
+  /**
+   * Returns the response status, mapping the unset status {@code 0} to the implicit 200.
+   */
   static int effectiveStatus(final Response response) {
     final int status = response.getStatus();
     return status == 0 ? HttpStatus.OK_200 : status;
   }
 
-  /** Decorates the span with the response and finishes it. */
+  /**
+   * Decorates the span with the response and finishes it.
+   */
   public void finishSpan(
-      final Context context, final AgentSpan span, final Request request, final Response response) {
+      final Context context,
+      final AgentSpan span,
+      final Request request,
+      final Response response
+  ) {
     onResponse(span, request, response);
     beforeFinish(context);
     span.finish();
@@ -188,9 +196,10 @@ public class JettyDecorator extends HttpServerDecorator<Request, Request, Respon
     }
     if (ex instanceof Throwable) {
       Throwable throwable = (Throwable) ex;
-      if ((JAVAX_SERVLET_EXCEPTION_CLS != null && JAVAX_SERVLET_EXCEPTION_CLS.isInstance(throwable))
+      if ((JAVAX_SERVLET_EXCEPTION_CLS != null
+          && JAVAX_SERVLET_EXCEPTION_CLS.isInstance(throwable))
           || (JAKARTA_SERVLET_EXCEPTION_CLS != null
-              && JAKARTA_SERVLET_EXCEPTION_CLS.isInstance(throwable))) {
+          && JAKARTA_SERVLET_EXCEPTION_CLS.isInstance(throwable))) {
         // unwrap using getCause that's equivalent to servletException.getRootCause
         throwable = throwable.getCause();
       }
@@ -200,7 +209,11 @@ public class JettyDecorator extends HttpServerDecorator<Request, Request, Respon
       // the commit hook never saw this response (e.g. a core handler committing it without any
       // write, or AppSec instrumentation not applied): keep response monitoring, too late to block
       callIGCallbackResponseAndHeaders(
-          span, response, effectiveStatus(response), ExtractAdapter.Response.GETTER);
+          span,
+          response,
+          effectiveStatus(response),
+          ExtractAdapter.Response.GETTER
+      );
     }
     super.onResponse(span, response);
   }

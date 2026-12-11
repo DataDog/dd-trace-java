@@ -6,7 +6,6 @@ import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.sp
 import static datadog.trace.bootstrap.instrumentation.decorator.http.HttpResourceDecorator.HTTP_RESOURCE_DECORATOR;
 import static datadog.trace.instrumentation.springwebflux.server.AdviceUtils.constructOperationName;
 import static datadog.trace.instrumentation.springwebflux.server.SpringWebfluxHttpServerDecorator.DECORATE;
-
 import datadog.context.ContextScope;
 import datadog.trace.api.appsec.route.NormalizedRouteHelper;
 import datadog.trace.bootstrap.InstrumentationContext;
@@ -23,12 +22,11 @@ import org.springframework.web.util.pattern.PathPattern;
 import reactor.core.publisher.Mono;
 
 public class HandlerAdapterAdvice {
-
   @Advice.OnMethodEnter(suppress = Throwable.class)
   public static ContextScope methodEnter(
       @Advice.Argument(0) final ServerWebExchange exchange,
-      @Advice.Argument(1) final Object handler) {
-
+      @Advice.Argument(1) final Object handler
+  ) {
     ContextScope scope = null;
     final AgentSpan span = exchange.getAttribute(AdviceUtils.SPAN_ATTRIBUTE);
     if (handler != null && span != null) {
@@ -59,7 +57,10 @@ public class HandlerAdapterAdvice {
         && !bestPattern.getPatternString().equals("/**")) {
       final HttpMethod method = exchange.getRequest().getMethod();
       HTTP_RESOURCE_DECORATOR.withRoute(
-          parentSpan, method != null ? method.name() : null, bestPattern.getPatternString());
+          parentSpan,
+          method != null ? method.name() : null,
+          bestPattern.getPatternString()
+      );
       if (NormalizedRouteHelper.isEnabled()) {
         WebfluxNormalizedRoute.tagAnnotated(parentSpan, exchange, bestPattern, handler);
       }
@@ -73,13 +74,15 @@ public class HandlerAdapterAdvice {
       @Advice.Return(readOnly = false) Mono<HandlerResult> mono,
       @Advice.Argument(0) final ServerWebExchange exchange,
       @Advice.Enter final ContextScope scope,
-      @Advice.Thrown final Throwable throwable) {
+      @Advice.Thrown final Throwable throwable
+  ) {
     if (scope != null) {
       if (throwable != null) {
         DECORATE.onError(scope, throwable);
       } else if (mono != null) {
-        InstrumentationContext.get(Publisher.class, HandoffContext.class)
-            .put(mono, HandoffContext.anyThread(spanFromScope(scope)));
+        InstrumentationContext
+          .get(Publisher.class, HandoffContext.class)
+          .put(mono, HandoffContext.anyThread(spanFromScope(scope)));
       }
       scope.close();
       // span finished in SpanFinishingSubscriber

@@ -11,7 +11,6 @@ import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import java.util.AbstractMap;
 import java.util.HashMap;
 import java.util.Map;
@@ -20,7 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class BoundValuesPresenceResolverTest {
-
   private static final RouteTemplate OPTIONAL_ID =
       RouteTemplate.builder().segment(literal("p")).segment(optionalParam("id")).build();
 
@@ -107,8 +105,7 @@ class BoundValuesPresenceResolverTest {
     "named catch-all before    | '/a/{*p}/**'          | 'x/y'     | '/a'            ",
     "trailing slash, * before  | '/a/*/**/'            | 'x/y'     | '/a/{param1}/'  "
   })
-  void remainderIgnoredWhenTheMatcherStartsEarlier(
-      String route, String remainder, String expected) {
+  void remainderIgnoredWhenTheMatcherStartsEarlier(String route, String remainder, String expected) {
     assertEquals(expected, render(SpringRouteParser.parse(route), null, remainder));
   }
 
@@ -169,41 +166,42 @@ class BoundValuesPresenceResolverTest {
 
   @Test
   void groupsAreUnknown() {
-    RouteTemplate template =
-        RouteTemplate.builder()
-            .segment(literal("posts"), group(literal("."), param("format")))
-            .build();
+    RouteTemplate template = RouteTemplate
+      .builder()
+      .segment(literal("posts"), group(literal("."), param("format")))
+      .build();
 
     assertEquals("/posts", render(template, singletonMap("format", "json"), null));
   }
 
   @Test
   void staticTemplateDoesNotReadTheMap() {
-    Map<String, Object> unreadable =
-        new AbstractMap<String, Object>() {
-          @Override
-          public Set<Entry<String, Object>> entrySet() {
-            throw new AssertionError("map read");
-          }
+    Map<String, Object> unreadable = new AbstractMap<String, Object>() {
+      @Override
+      public Set<Entry<String, Object>> entrySet() {
+        throw new AssertionError("map read");
+      }
 
-          @Override
-          public Object get(Object key) {
-            throw new AssertionError("map read");
-          }
-        };
+      @Override
+      public Object get(Object key) {
+        throw new AssertionError("map read");
+      }
+    };
     RouteTemplate template = SpringRouteParser.parse("/users/{id}");
 
     assertSame(PresenceResolver.UNKNOWN, BoundValuesPresenceResolver.of(template, unreadable, "x"));
     assertSame(
         PresenceResolver.UNKNOWN,
-        BoundValuesPresenceResolver.fromRaw(template, unreadable, "x", true));
+        BoundValuesPresenceResolver.fromRaw(template, unreadable, "x", true)
+    );
   }
 
   @Test
   void nullTemplateIsUnknown() {
     assertSame(
         PresenceResolver.UNKNOWN,
-        BoundValuesPresenceResolver.of(null, singletonMap("id", "1"), "x"));
+        BoundValuesPresenceResolver.of(null, singletonMap("id", "1"), "x")
+    );
   }
 
   @TableTest({
@@ -215,13 +213,19 @@ class BoundValuesPresenceResolverTest {
     "not computed                     |           | true                   | '/files'         "
   })
   void rawRemainderAppliesTheTrailingSlashRule(
-      String remainder, boolean endsWithSlash, String expected) {
+      String remainder,
+      boolean endsWithSlash,
+      String expected
+  ) {
     RouteTemplate template = SpringRouteParser.parse("/files/**");
 
     assertEquals(
         expected,
         template.render(
-            null, BoundValuesPresenceResolver.fromRaw(template, null, remainder, endsWithSlash)));
+            null,
+            BoundValuesPresenceResolver.fromRaw(template, null, remainder, endsWithSlash)
+        )
+    );
   }
 
   @TableTest({
@@ -231,13 +235,19 @@ class BoundValuesPresenceResolverTest {
     "empty remainder, no slash   | ''          | false                  | '/files/'         "
   })
   void rawRemainderWithDeclaredTrailingSlash(
-      String remainder, boolean endsWithSlash, String expected) {
+      String remainder,
+      boolean endsWithSlash,
+      String expected
+  ) {
     RouteTemplate template = SpringRouteParser.parse("/files/**/");
 
     assertEquals(
         expected,
         template.render(
-            null, BoundValuesPresenceResolver.fromRaw(template, null, remainder, endsWithSlash)));
+            null,
+            BoundValuesPresenceResolver.fromRaw(template, null, remainder, endsWithSlash)
+        )
+    );
   }
 
   @Test
@@ -247,10 +257,12 @@ class BoundValuesPresenceResolverTest {
 
     assertEquals(
         "/files/{path}",
-        template.render(null, BoundValuesPresenceResolver.fromRaw(template, vars, null, false)));
+        template.render(null, BoundValuesPresenceResolver.fromRaw(template, vars, null, false))
+    );
     assertSame(
         PresenceResolver.UNKNOWN,
-        BoundValuesPresenceResolver.fromRaw(template, "not a map", null, false));
+        BoundValuesPresenceResolver.fromRaw(template, "not a map", null, false)
+    );
   }
 
   private static String render(RouteTemplate template, Map<String, ?> vars, String remainder) {

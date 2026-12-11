@@ -2,7 +2,6 @@ package datadog.trace.civisibility.ipc.serialization;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import java.nio.ByteBuffer;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -10,20 +9,17 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class PolymorphicSerializerTest {
-
   @ParameterizedTest(name = "{0}")
   @MethodSource("polymorphicSerializationArguments")
   void polymorphicSerialization(String description, Parent original) {
     // given
     PolymorphicSerializer<Parent> serializer =
         new PolymorphicSerializer<>(ChildA.class, ChildB.class);
-
     // when
     Serializer serializerOutput = new Serializer();
     serializer.serialize(original, serializerOutput);
     ByteBuffer buffer = serializerOutput.flush();
     Parent copy = serializer.deserialize(buffer);
-
     // then
     assertEquals(original, copy);
   }
@@ -32,10 +28,12 @@ class PolymorphicSerializerTest {
     return Stream.of(
         arguments("null", null),
         arguments("child A", new ChildA(123)),
-        arguments("child B", new ChildB("test")));
+        arguments("child B", new ChildB("test"))
+    );
   }
 
-  private interface Parent extends SerializableType {}
+  private interface Parent extends SerializableType {
+  }
 
   private static class ChildA implements Parent {
     private final int intField;

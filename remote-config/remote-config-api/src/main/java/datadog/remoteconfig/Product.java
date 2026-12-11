@@ -13,5 +13,5 @@ public enum Product {
   ASM_FEATURES,
   FFE_FLAGS,
   APM_PROFILING,
-  _UNKNOWN,
+  _UNKNOWN
 }

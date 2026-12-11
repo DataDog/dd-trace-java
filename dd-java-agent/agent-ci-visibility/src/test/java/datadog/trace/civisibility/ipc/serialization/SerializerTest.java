@@ -3,7 +3,6 @@ package datadog.trace.civisibility.ipc.serialization;
 import static datadog.trace.civisibility.TestUtils.bitset;
 import static datadog.trace.civisibility.TestUtils.nullIfToken;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -26,68 +25,76 @@ import org.tabletest.junit.TableTest;
 import org.tabletest.junit.TypeConverter;
 
 public class SerializerTest {
-
   @ParameterizedTest(name = "{0}")
-  @ValueSource(
-      ints = {-1, 0, 1, 2, 3, 4, 8, 16, 255, 500, 1000, 2000, 16000, 33000, 1000000, 2000000000})
+  @ValueSource(ints = {
+      -1,
+      0,
+      1,
+      2,
+      3,
+      4,
+      8,
+      16,
+      255,
+      500,
+      1000,
+      2000,
+      16000,
+      33000,
+      1000000,
+      2000000000
+  })
   void intSerialization(int value) {
     // given
     Serializer serializer = new Serializer();
-
     // when
     serializer.write(value);
     ByteBuffer buffer = serializer.flush();
-
     // then
     assertEquals(value, Serializer.readInt(buffer));
   }
 
   @ParameterizedTest(name = "{0}")
-  @ValueSource(
-      longs = {
-        -1,
-        0,
-        1,
-        2,
-        3,
-        255,
-        500,
-        1000,
-        0xABL,
-        0xABCDL,
-        0xABCD1234L,
-        0xAB12CD34EF56A18BL,
-        0xFFFFFFFFFFFFFFFFL
-      })
+  @ValueSource(longs = {
+      -1,
+      0,
+      1,
+      2,
+      3,
+      255,
+      500,
+      1000,
+      0xABL,
+      0xABCDL,
+      0xABCD1234L,
+      0xAB12CD34EF56A18BL,
+      0xFFFFFFFFFFFFFFFFL
+  })
   void longSerialization(long value) {
     // given
     Serializer serializer = new Serializer();
-
     // when
     serializer.write(value);
     ByteBuffer buffer = serializer.flush();
-
     // then
     assertEquals(value, Serializer.readLong(buffer));
   }
 
   @ParameterizedTest(name = "[{index}] {0}")
   @NullSource
-  @ValueSource(
-      strings = {
-        "",
-        "a",
-        "abc",
-        "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefgh"
-      })
+  @ValueSource(strings = {
+      "",
+      "a",
+      "abc",
+      "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghab"
+      + "cdefghabcdefghabcdefgh"
+  })
   void stringSerialization(String value) {
     // given
     Serializer serializer = new Serializer();
-
     // when
     serializer.write(value);
     ByteBuffer buffer = serializer.flush();
-
     // then
     assertEquals(value, Serializer.readString(buffer));
   }
@@ -104,11 +111,9 @@ public class SerializerTest {
     // given
     List<String> collection = withNulls(elements);
     Serializer serializer = new Serializer();
-
     // when
     serializer.write(collection);
     ByteBuffer buffer = serializer.flush();
-
     // then
     assertEquals(collection, Serializer.readStringList(buffer));
   }
@@ -123,11 +128,9 @@ public class SerializerTest {
   void collectionOfPojoSerialization(List<MyPojo> collection) {
     // given
     Serializer serializer = new Serializer();
-
     // when
     serializer.write(collection, MyPojo::serialize);
     ByteBuffer buffer = serializer.flush();
-
     // then
     assertEquals(collection, Serializer.readList(buffer, MyPojo::deserialize));
   }
@@ -144,21 +147,24 @@ public class SerializerTest {
     // given
     Map<String, String> map = withNulls(entries);
     Serializer serializer = new Serializer();
-
     // when
     serializer.write(map);
     ByteBuffer buffer = serializer.flush();
-
     // then
     assertEquals(map, Serializer.readStringMap(buffer));
   }
 
   @TableTest({
-    "scenario           | mapType                                                         | entries     ",
-    "empty string-keyed | {java.util.HashMap, java.util.LinkedHashMap, java.util.TreeMap} | [:]         ",
-    "string-keyed       | {java.util.HashMap, java.util.LinkedHashMap, java.util.TreeMap} | [a: 1, b: 2]",
-    "empty enum-keyed   | java.util.EnumMap                                               | [:]         ",
-    "enum-keyed         | java.util.EnumMap                                               | [A: 1, B: 2]"
+      "scenario           | mapType                                                      "
+      + "   | entries     ",
+      "empty string-keyed | {java.util.HashMap, java.util.LinkedHashMap, java.util."
+      + "TreeMap} | [:]         ",
+      "string-keyed       | {java.util.HashMap, java.util.LinkedHashMap, java.util."
+      + "TreeMap} | [a: 1, b: 2]",
+      "empty enum-keyed   | java.util.EnumMap                                            "
+      + "   | [:]         ",
+      "enum-keyed         | java.util.EnumMap                                            "
+      + "   | [A: 1, B: 2]"
   })
   void mapDeserializationWithProvider(Class<?> mapType, Map<String, String> entries) {
     if (mapType == EnumMap.class) {
@@ -167,14 +173,16 @@ public class SerializerTest {
           () -> new EnumMap<>(MyEnum.class),
           MyEnum::serialize,
           MyEnum::deserialize,
-          mapType);
+          mapType
+      );
     } else {
       assertMapRoundTrip(
           entries,
           stringKeyedMapProvider(mapType),
           Serializer::write,
           Serializer::readString,
-          mapType);
+          mapType
+      );
     }
   }
 
@@ -187,7 +195,6 @@ public class SerializerTest {
     Map<String, String> stringMap = new HashMap<>();
     stringMap.put("a", "b");
     stringMap.put("1", "2");
-
     // when
     serializer.write((byte) 3);
     serializer.write(123);
@@ -201,7 +208,6 @@ public class SerializerTest {
     ByteBuffer buffer = ByteBuffer.allocate(serializer.length());
     serializer.flush(buffer);
     buffer.flip();
-
     // then
     assertEquals(3, Serializer.readByte(buffer));
     assertEquals(123, Serializer.readInt(buffer));
@@ -226,23 +232,25 @@ public class SerializerTest {
     // given
     BitSet bitSet = setBits != null ? bitset(setBits) : null;
     Serializer serializer = new Serializer();
-
     // when
     serializer.write(bitSet);
     ByteBuffer buffer = serializer.flush();
-
     // then
     assertEquals(bitSet, Serializer.readBitSet(buffer));
   }
 
-  /** Parses a {@code "number / text"} cell into a {@link MyPojo}. */
+  /**
+   * Parses a {@code "number / text"} cell into a {@link MyPojo}.
+   */
   @TypeConverter
   public static MyPojo toMyPojo(String value) {
     String[] parts = value.split(" / ");
     return new MyPojo(Integer.parseInt(parts[0]), parts[1]);
   }
 
-  /** Replaces {@code null} tokens with null references, as table collections cannot hold nulls. */
+  /**
+   * Replaces {@code null} tokens with null references, as table collections cannot hold nulls.
+   */
   private static List<String> withNulls(List<String> elements) {
     if (elements == null) {
       return null;
@@ -254,7 +262,9 @@ public class SerializerTest {
     return result;
   }
 
-  /** Replaces {@code null} tokens with null references, as table maps cannot hold nulls. */
+  /**
+   * Replaces {@code null} tokens with null references, as table maps cannot hold nulls.
+   */
   private static Map<String, String> withNulls(Map<String, String> entries) {
     if (entries == null) {
       return null;
@@ -271,14 +281,13 @@ public class SerializerTest {
       Supplier<Map<K, String>> provider,
       BiConsumer<Serializer, K> keySerializer,
       Function<ByteBuffer, K> keyDeserializer,
-      Class<?> expectedClass) {
+      Class<?> expectedClass
+  ) {
     // given
     Serializer serializer = new Serializer();
-
     // when
     serializer.write(map, keySerializer, Serializer::write);
     ByteBuffer buffer = serializer.flush();
-
     // then
     Map<K, String> deserializedMap =
         Serializer.readMap(buffer, provider, keyDeserializer, Serializer::readString);
@@ -353,7 +362,6 @@ public class SerializerTest {
     A(1),
     B(2),
     C(3);
-
     public final int val;
 
     MyEnum(int val) {

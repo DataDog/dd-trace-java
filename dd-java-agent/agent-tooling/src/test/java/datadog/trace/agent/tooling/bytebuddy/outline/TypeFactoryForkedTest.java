@@ -8,7 +8,6 @@ import static datadog.trace.agent.tooling.bytebuddy.outline.TypeFactory.findType
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.tooling.bytebuddy.ClassFileLocators;
 import datadog.trace.agent.tooling.bytebuddy.matcher.DDElementMatchers;
 import java.io.IOException;
@@ -25,17 +24,16 @@ class TypeFactoryForkedTest {
 
   private static final ElementMatcher<TypeDescription> HAS_SUPER_TYPE =
       hasSuperType(named("java.util.concurrent.Future"));
-
   private static final ElementMatcher<MethodDescription> HAS_SUPER_METHOD =
       hasSuperMethod(named("tryFire"));
-
   private static final ElementMatcher<TypeDescription> HAS_CONTEXT_FIELD =
       declaresContextField("java.lang.Runnable", "java.lang.String");
 
   @Test
   void canMixFullTypesWithOutlines() throws IOException {
     // expect
-    assertTrue(TypeDescription.AbstractBase.RAW_TYPES); // this test relies on raw-types
+    // this test relies on raw-types
+    assertTrue(TypeDescription.AbstractBase.RAW_TYPES);
 
     TypeFactory typeFactory = TypeFactory.typeFactory.get();
     try {
@@ -59,17 +57,17 @@ class TypeFactoryForkedTest {
       typeFactory.endTransform();
       typeFactory.beginTransform(signaller, systemLocator.locate(signaller).resolve());
       TypeDescription target = findType(signaller);
-
       // then
       // exercise going from outline (signaller) to full types (forkJoinTask, completion)
       // and back again to outline (future)
       assertFalse(HAS_CONTEXT_FIELD.matches(target));
-      String superMethodName =
-          target.getDeclaredMethods().stream()
-              .filter(HAS_SUPER_METHOD::matches)
-              .findFirst()
-              .map(MethodDescription::getName)
-              .orElse(null);
+      String superMethodName = target
+        .getDeclaredMethods()
+        .stream()
+        .filter(HAS_SUPER_METHOD::matches)
+        .findFirst()
+        .map(MethodDescription::getName)
+        .orElse(null);
       assertEquals("tryFire", superMethodName);
       assertTrue(HAS_SUPER_TYPE.matches(target));
     } finally {

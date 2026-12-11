@@ -1,12 +1,10 @@
 package datadog.trace.civisibility.ci;
 
 import static datadog.trace.civisibility.ci.BuddyInfo.BUDDY;
-
 import java.util.HashMap;
 import java.util.Map;
 
 class BuddyInfoTest extends CITagsProviderTest {
-
   @Override
   String getProviderName() {
     return BuddyInfo.BUDDY_PROVIDER_NAME;

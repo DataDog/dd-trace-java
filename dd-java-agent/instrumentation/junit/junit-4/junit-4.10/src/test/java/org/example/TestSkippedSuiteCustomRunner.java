@@ -8,7 +8,6 @@ import org.junit.runner.notification.RunNotifier;
 
 @RunWith(TestSkippedSuiteCustomRunner.SuiteAssumptionFailureRunner.class)
 public class TestSkippedSuiteCustomRunner {
-
   public static class SuiteAssumptionFailureRunner extends TestSucceedCustomRunner.CustomRunner {
     public SuiteAssumptionFailureRunner(Class<?> testClass) {
       super(testClass);
@@ -18,7 +17,8 @@ public class TestSkippedSuiteCustomRunner {
     protected void emitTestEvents(RunNotifier notifier) {
       Description suite = Description.createSuiteDescription(testClass.getName());
       notifier.fireTestAssumptionFailed(
-          new Failure(suite, new AssumptionViolatedException("suite skipped")));
+          new Failure(suite, new AssumptionViolatedException("suite skipped"))
+      );
       notifier.fireTestFinished(suite);
     }
   }

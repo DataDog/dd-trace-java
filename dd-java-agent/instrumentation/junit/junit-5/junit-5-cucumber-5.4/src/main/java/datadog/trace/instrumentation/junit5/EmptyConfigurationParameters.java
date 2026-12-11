@@ -12,7 +12,6 @@ import org.junit.platform.engine.ConfigurationParameters;
  */
 @SuppressWarnings("deprecation") // ConfigurationParameters#size() is deprecated in newer platforms
 public final class EmptyConfigurationParameters implements ConfigurationParameters {
-
   @Override
   public Optional<String> get(String key) {
     return Optional.empty();

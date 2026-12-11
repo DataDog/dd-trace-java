@@ -4,21 +4,25 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Line and branch coverage of one source file. */
+/**
+ * Line and branch coverage of one source file.
+ */
 public final class LinesCoverage {
   public final BitSet coveredLines = new BitSet();
   public final BitSet executableLines = new BitSet();
-
   /**
    * Lines that were executed only in part: some of their instructions or branches were missed
    * (JaCoCo's "partly covered" status).
    */
   public final BitSet partiallyCoveredLines = new BitSet();
-
-  /** Branch counts of the lines that have branches, keyed by line number. */
+  /**
+   * Branch counts of the lines that have branches, keyed by line number.
+   */
   public final Map<Integer, Branches> branches = new HashMap<>();
 
-  /** Number of branches on a line, and how many of them were taken. */
+  /**
+   * Number of branches on a line, and how many of them were taken.
+   */
   public static final class Branches {
     public final int total;
     public final int covered;
@@ -45,10 +49,10 @@ public final class LinesCoverage {
     partiallyCoveredLines.andNot(fullyCovered);
 
     for (Map.Entry<Integer, Branches> e : other.branches.entrySet()) {
-      branches.merge(
-          e.getKey(),
-          e.getValue(),
-          (a, b) -> new Branches(Math.max(a.total, b.total), Math.max(a.covered, b.covered)));
+      branches.merge(e.getKey(), e.getValue(), (a, b) -> new Branches(
+          Math.max(a.total, b.total),
+          Math.max(a.covered, b.covered)
+      ));
     }
   }
 

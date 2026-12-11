@@ -2,12 +2,10 @@ package datadog.trace.civisibility.ci;
 
 import static datadog.trace.civisibility.ci.JenkinsInfo.JENKINS;
 import static datadog.trace.civisibility.ci.JenkinsInfo.JENKINS_WORKSPACE_PATH;
-
 import java.util.HashMap;
 import java.util.Map;
 
 class JenkinsInfoTest extends CITagsProviderTest {
-
   @Override
   String getProviderName() {
     return JenkinsInfo.JENKINS_PROVIDER_NAME;

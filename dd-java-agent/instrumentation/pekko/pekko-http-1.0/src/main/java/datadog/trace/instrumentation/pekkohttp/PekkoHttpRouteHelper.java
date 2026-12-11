@@ -5,15 +5,19 @@ import org.apache.pekko.http.scaladsl.model.Uri;
 import org.apache.pekko.http.scaladsl.server.PathMatcher;
 import org.apache.pekko.http.scaladsl.server.PathMatchers;
 
-/** Records successful leaf matches without allocating frames for matcher invocations. */
+/**
+ * Records successful leaf matches without allocating frames for matcher invocations.
+ */
 public final class PekkoHttpRouteHelper {
-  private PekkoHttpRouteHelper() {}
+  private PekkoHttpRouteHelper() {
+  }
 
   public static void matched(
       PathMatcher<?> matcher,
       Uri.Path before,
       PathMatcher.Matching<?> result,
-      ContextStore<PathMatcher, String> prefixes) {
+      ContextStore<PathMatcher, String> prefixes
+  ) {
     PekkoHttpRouteState state = PekkoHttpRouteState.current();
     if (state == null || state.remaining == null) {
       return;

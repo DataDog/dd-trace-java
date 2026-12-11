@@ -38,14 +38,13 @@ public final class CosmosApp {
   private static final PartitionKey MISSING_KEY = new PartitionKey("missing");
 
   public static void main(String[] args) {
-    CosmosClientBuilder builder =
-        new CosmosClientBuilder()
-            .endpoint(required("cosmos.endpoint", "COSMOS_ENDPOINT"))
-            .key(required("cosmos.key", "COSMOS_KEY"))
-            .endpointDiscoveryEnabled(
-                Boolean.parseBoolean(
-                    setting("cosmos.endpoint-discovery", "COSMOS_ENDPOINT_DISCOVERY", "true")))
-            .consistencyLevel(ConsistencyLevel.SESSION);
+    CosmosClientBuilder builder = new CosmosClientBuilder()
+      .endpoint(required("cosmos.endpoint", "COSMOS_ENDPOINT"))
+      .key(required("cosmos.key", "COSMOS_KEY"))
+      .endpointDiscoveryEnabled(Boolean.parseBoolean(
+          setting("cosmos.endpoint-discovery", "COSMOS_ENDPOINT_DISCOVERY", "true")
+      ))
+      .consistencyLevel(ConsistencyLevel.SESSION);
     String mode = setting("cosmos.mode", "COSMOS_MODE", "gateway");
     builder = "direct".equalsIgnoreCase(mode) ? builder.directMode() : builder.gatewayMode();
     String runId = Long.toString(System.currentTimeMillis());
@@ -71,8 +70,8 @@ public final class CosmosApp {
       container.readItem("item1", ITEM_KEY, Item.class);
       container.upsertItem(new Item("item1", "upserted"));
       container
-          .queryItems("SELECT * FROM c", new CosmosQueryRequestOptions(), Item.class)
-          .forEach(item -> {});
+        .queryItems("SELECT * FROM c", new CosmosQueryRequestOptions(), Item.class)
+        .forEach(item -> {});
       expectStatus(409, () -> container.createItem(new Item("item1", "duplicate")));
       expectStatus(404, () -> container.readItem("missing", MISSING_KEY, Item.class));
       container.deleteItem("item1", ITEM_KEY, new CosmosItemRequestOptions());
@@ -92,9 +91,9 @@ public final class CosmosApp {
       container.readItem("item1", ITEM_KEY, Item.class).block();
       container.upsertItem(new Item("item1", "upserted")).block();
       container
-          .queryItems("SELECT * FROM c", new CosmosQueryRequestOptions(), Item.class)
-          .collectList()
-          .block();
+        .queryItems("SELECT * FROM c", new CosmosQueryRequestOptions(), Item.class)
+        .collectList()
+        .block();
       expectStatus(409, () -> container.createItem(new Item("item1", "duplicate")).block());
       expectStatus(404, () -> container.readItem("missing", MISSING_KEY, Item.class).block());
       container.deleteItem("item1", ITEM_KEY, new CosmosItemRequestOptions()).block();
@@ -131,12 +130,15 @@ public final class CosmosApp {
     return value == null ? defaultValue : value;
   }
 
-  /** A document stored by the scenario. */
+  /**
+   * A document stored by the scenario.
+   */
   public static class Item {
     public String id;
     public String value;
 
-    public Item() {}
+    public Item() {
+    }
 
     Item(String id, String value) {
       this.id = id;

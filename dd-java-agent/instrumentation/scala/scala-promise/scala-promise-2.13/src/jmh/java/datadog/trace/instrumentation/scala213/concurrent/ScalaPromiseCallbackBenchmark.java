@@ -4,7 +4,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.Collections.emptyList;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.InstrumenterConfig;
@@ -61,7 +60,6 @@ import scala.util.Try;
 public class ScalaPromiseCallbackBenchmark {
   @Param({"pending", "completed"})
   public String completion;
-
   private final QueuedExecutionContext executor = new QueuedExecutionContext();
   private final CountingDiscardInterceptor interceptor = new CountingDiscardInterceptor();
   private final Try<Object> result = new Success<>(new Object());
@@ -77,11 +75,15 @@ public class ScalaPromiseCallbackBenchmark {
     String priority =
         System.getProperty("dd.trace.integration.scala_promise_completion_priority.enabled");
     require(
-        "true".equals(priority) || "false".equals(priority), "Set completion-priority explicitly");
+        "true".equals(priority) || "false".equals(priority),
+        "Set completion-priority explicitly"
+    );
     require(
-        InstrumenterConfig.get().isScalaPromiseCompletionPriorityEnabled()
-            == Boolean.parseBoolean(priority),
-        "Completion-priority configuration mismatch");
+        InstrumenterConfig.get().isScalaPromiseCompletionPriorityEnabled() == Boolean.parseBoolean(
+            priority
+        ),
+        "Completion-priority configuration mismatch"
+    );
     require(AgentTracer.isRegistered(), "Run with a real -javaagent");
     require(Context.current() == Context.root(), "Benchmark must start at root");
     require(AgentTracer.get().addTraceInterceptor(interceptor), "Discard interceptor rejected");
@@ -100,7 +102,8 @@ public class ScalaPromiseCallbackBenchmark {
     require(callback.calls == 1, "Callback did not execute once");
     require(
         exclude ? callback.active == null : callback.active == callback.span,
-        "Callback propagation does not match exclusion mode");
+        "Callback propagation does not match exclusion mode"
+    );
     require(interceptor.spans.get() == before + 1, "Callback did not finish its span");
     require(Context.current() == Context.root(), "Preflight leaked context");
   }
@@ -169,7 +172,8 @@ public class ScalaPromiseCallbackBenchmark {
   }
 
   private static final class SkippingFinishingCallback extends FinishingCallback
-      implements SkipScalaPromiseContextCapture {
+      implements SkipScalaPromiseContextCapture
+  {
     private SkippingFinishingCallback(AgentSpan span) {
       super(span);
     }
@@ -212,7 +216,8 @@ public class ScalaPromiseCallbackBenchmark {
 
     @Override
     public Collection<? extends MutableSpan> onTraceComplete(
-        Collection<? extends MutableSpan> trace) {
+        Collection<? extends MutableSpan> trace
+    ) {
       spans.addAndGet(trace.size());
       return emptyList();
     }

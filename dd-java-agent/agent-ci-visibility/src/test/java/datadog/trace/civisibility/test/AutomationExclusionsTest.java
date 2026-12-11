@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.NoAutoRetry;
 import datadog.trace.api.civisibility.PreventFailureSuppression;
@@ -40,27 +39,27 @@ class AutomationExclusionsTest {
     when(settings.isAttemptToFix(id.toFQN())).thenReturn(true);
     when(settings.isFlakyTestRetriesEnabled()).thenReturn(true);
     when(settings.getEarlyFlakeDetectionSettings()).thenReturn(EarlyFlakeDetectionSettings.DEFAULT);
-    ExecutionStrategy strategy =
-        new ExecutionStrategy(
-            mock(Config.class),
-            settings,
-            mock(SourcePathResolver.class),
-            mock(LinesResolver.class));
+    ExecutionStrategy strategy = new ExecutionStrategy(
+        mock(Config.class),
+        settings,
+        mock(SourcePathResolver.class),
+        mock(LinesResolver.class)
+    );
     TestSourceData source = new TestSourceData(getClass(), getClass().getMethod("protectedTest"));
     assertNull(strategy.skipReason(id, source, Collections.emptyList()));
     assertFalse(strategy.executionPolicy(id, source, Collections.emptyList()).suppressFailures());
-    assertTrue(
-        strategy
-            .executionPolicy(id, source, Collections.emptyList())
-            .registerExecution(TestStatus.fail, 0)
-            .lastExecution());
+    assertTrue(strategy
+      .executionPolicy(id, source, Collections.emptyList())
+      .registerExecution(TestStatus.fail, 0)
+      .lastExecution()
+    );
     assertTrue(strategy.isDisabled(id));
     assertTrue(strategy.isQuarantined(id));
     assertTrue(strategy.isAttemptToFix(id));
     // TIA still applies after the excluded attempt-to-fix assignment is removed from policy.
     when(settings.isTestSkippingEnabled()).thenReturn(true);
     when(settings.getSkippableTests())
-        .thenReturn(Collections.singletonMap(id, new TestMetadata(false)));
+      .thenReturn(Collections.singletonMap(id, new TestMetadata(false)));
     assertEquals(SkipReason.ITR, strategy.skipReason(id, source, Collections.emptyList()));
     // Without declarations the existing attempt-to-fix policy is restored.
     assertNull(strategy.skipReason(id, TestSourceData.UNKNOWN, Collections.emptyList()));
@@ -76,20 +75,27 @@ class AutomationExclusionsTest {
     when(settings.isDisabled(id.toFQN())).thenReturn(true);
     when(settings.isQuarantined(id.toFQN())).thenReturn(true);
     when(settings.isAttemptToFix(id.toFQN())).thenReturn(true);
-    ExecutionStrategy strategy =
-        new ExecutionStrategy(
-            mock(Config.class),
-            settings,
-            mock(SourcePathResolver.class),
-            mock(LinesResolver.class));
+    ExecutionStrategy strategy = new ExecutionStrategy(
+        mock(Config.class),
+        settings,
+        mock(SourcePathResolver.class),
+        mock(LinesResolver.class)
+    );
     assertEquals(
         SkipReason.DISABLED,
         strategy.skipReason(
-            id, TestSourceData.UNKNOWN, Collections.singletonList("datadog_no_auto_retry")));
-    assertTrue(
-        strategy
-            .executionPolicy(
-                id, TestSourceData.UNKNOWN, Collections.singletonList("datadog_no_auto_retry"))
-            .suppressFailures());
+            id,
+            TestSourceData.UNKNOWN,
+            Collections.singletonList("datadog_no_auto_retry")
+        )
+    );
+    assertTrue(strategy
+      .executionPolicy(
+          id,
+          TestSourceData.UNKNOWN,
+          Collections.singletonList("datadog_no_auto_retry")
+      )
+      .suppressFailures()
+    );
   }
 }

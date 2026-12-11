@@ -9,7 +9,6 @@ import static net.bytebuddy.matcher.ElementMatchers.isSynthetic;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -30,7 +29,9 @@ import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.method.MethodDescription;
 import net.bytebuddy.matcher.ElementMatcher;
 
-/** Traces Vert.x gRPC client calls and propagates their context through the gRPC metadata. */
+/**
+ * Traces Vert.x gRPC client calls and propagates their context through the gRPC metadata.
+ */
 @AutoService(InstrumenterModule.class)
 public final class VertxGrpcIoClientInstrumentation extends InstrumenterModule.Tracing {
   private static final String VERTX_CLIENT_CALL = "io.vertx.grpcio.client.VertxClientCall";
@@ -61,11 +62,11 @@ public final class VertxGrpcIoClientInstrumentation extends InstrumenterModule.T
 
   private static ElementMatcher.Junction<MethodDescription> requestCompletion() {
     return nameStartsWith("lambda$start$")
-        .and(isSynthetic())
-        .and(takesArguments(3))
-        .and(takesArgument(0, named("io.grpc.Metadata")))
-        .and(takesArgument(1, named("io.grpc.ClientCall$Listener")))
-        .and(takesArgument(2, named("io.vertx.core.AsyncResult")));
+      .and(isSynthetic())
+      .and(takesArguments(3))
+      .and(takesArgument(0, named("io.grpc.Metadata")))
+      .and(takesArgument(1, named("io.grpc.ClientCall$Listener")))
+      .and(takesArgument(2, named("io.vertx.core.AsyncResult")));
   }
 
   @Override
@@ -74,7 +75,9 @@ public final class VertxGrpcIoClientInstrumentation extends InstrumenterModule.T
   }
 
   static final class ChannelInstrumentation
-      implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+      implements Instrumenter.ForSingleType,
+      Instrumenter.HasMethodAdvice
+  {
     @Override
     public String instrumentedType() {
       return "io.vertx.grpcio.client.GrpcIoClientChannel";
@@ -84,15 +87,18 @@ public final class VertxGrpcIoClientInstrumentation extends InstrumenterModule.T
     public void methodAdvice(MethodTransformer transformer) {
       transformer.applyAdvice(
           named("newCall")
-              .and(takesArguments(2))
-              .and(takesArgument(0, named("io.grpc.MethodDescriptor")))
-              .and(takesArgument(1, named("io.grpc.CallOptions"))),
-          VertxGrpcIoClientInstrumentation.class.getName() + "$BridgeAdvice");
+            .and(takesArguments(2))
+            .and(takesArgument(0, named("io.grpc.MethodDescriptor")))
+            .and(takesArgument(1, named("io.grpc.CallOptions"))),
+          VertxGrpcIoClientInstrumentation.class.getName() + "$BridgeAdvice"
+      );
     }
   }
 
   static final class CallInstrumentation
-      implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+      implements Instrumenter.ForSingleType,
+      Instrumenter.HasMethodAdvice
+  {
     @Override
     public String instrumentedType() {
       return VERTX_CLIENT_CALL;
@@ -102,32 +108,40 @@ public final class VertxGrpcIoClientInstrumentation extends InstrumenterModule.T
     public void methodAdvice(MethodTransformer transformer) {
       transformer.applyAdvices(
           named("start")
-              .and(takesArguments(2))
-              .and(takesArgument(0, named("io.grpc.ClientCall$Listener")))
-              .and(takesArgument(1, named("io.grpc.Metadata"))),
+            .and(takesArguments(2))
+            .and(takesArgument(0, named("io.grpc.ClientCall$Listener")))
+            .and(takesArgument(1, named("io.grpc.Metadata"))),
           VertxGrpcIoClientInstrumentation.class.getName() + "$StartAdvice",
-          GrpcClientCallAdvice.class.getName() + "$InjectContext");
+          GrpcClientCallAdvice.class.getName() + "$InjectContext"
+      );
       transformer.applyAdvice(
           namedOneOf("request", "sendMessage", "halfClose", "cancel").and(isPublic()),
-          GrpcClientCallAdvice.class.getName() + "$ActivateSpan");
+          GrpcClientCallAdvice.class.getName() + "$ActivateSpan"
+      );
       // The request future's callback receives the connected request before the response starts.
       transformer.applyAdvice(
-          requestCompletion(), VertxGrpcIoClientInstrumentation.class.getName() + "$PeerAdvice");
+          requestCompletion(),
+          VertxGrpcIoClientInstrumentation.class.getName() + "$PeerAdvice"
+      );
       transformer.applyAdvice(
           named("doClose")
-              .and(takesArguments(2))
-              .and(takesArgument(0, named("io.grpc.Status")))
-              .and(takesArgument(1, named("io.grpc.Metadata"))),
-          VertxGrpcIoClientInstrumentation.class.getName() + "$CloseAdvice");
+            .and(takesArguments(2))
+            .and(takesArgument(0, named("io.grpc.Status")))
+            .and(takesArgument(1, named("io.grpc.Metadata"))),
+          VertxGrpcIoClientInstrumentation.class.getName() + "$CloseAdvice"
+      );
     }
   }
 
   public static final class BridgeAdvice {
     @Advice.OnMethodExit(suppress = Throwable.class)
     public static void exit(
-        @Advice.Argument(0) MethodDescriptor<?, ?> method, @Advice.Return ClientCall<?, ?> call) {
-      InstrumentationContext.get(VERTX_CLIENT_CALL, CALL_STATE)
-          .put(call, new VertxGrpcClientState(method));
+        @Advice.Argument(0) MethodDescriptor<?, ?> method,
+        @Advice.Return ClientCall<?, ?> call
+    ) {
+      InstrumentationContext
+        .get(VERTX_CLIENT_CALL, CALL_STATE)
+        .put(call, new VertxGrpcClientState(method));
     }
   }
 
@@ -136,7 +150,8 @@ public final class VertxGrpcIoClientInstrumentation extends InstrumenterModule.T
     public static <RespT> ContextScope enter(
         @Advice.This ClientCall<?, ?> call,
         @Advice.Argument(value = 0, readOnly = false) ClientCall.Listener<RespT> listener,
-        @Advice.Local("callState") VertxGrpcClientState state) {
+        @Advice.Local("callState") VertxGrpcClientState state
+    ) {
       ContextStore<ClientCall<?, ?>, VertxGrpcClientState> calls =
           InstrumentationContext.get(VERTX_CLIENT_CALL, CALL_STATE);
       state = calls.get(call);
@@ -155,7 +170,8 @@ public final class VertxGrpcIoClientInstrumentation extends InstrumenterModule.T
         @Advice.This ClientCall<?, ?> call,
         @Advice.Enter ContextScope scope,
         @Advice.Thrown Throwable error,
-        @Advice.Local("callState") VertxGrpcClientState state) {
+        @Advice.Local("callState") VertxGrpcClientState state
+    ) {
       if (scope != null) {
         scope.close();
       }
@@ -173,7 +189,8 @@ public final class VertxGrpcIoClientInstrumentation extends InstrumenterModule.T
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void enter(
         @Advice.This ClientCall<?, ?> call,
-        @Advice.Argument(2) AsyncResult<GrpcClientRequest<?, ?>> result) {
+        @Advice.Argument(2) AsyncResult<GrpcClientRequest<?, ?>> result
+    ) {
       if (result.succeeded()) {
         ContextStore<ClientCall<?, ?>, VertxGrpcClientState> calls =
             InstrumentationContext.get(VERTX_CLIENT_CALL, CALL_STATE);

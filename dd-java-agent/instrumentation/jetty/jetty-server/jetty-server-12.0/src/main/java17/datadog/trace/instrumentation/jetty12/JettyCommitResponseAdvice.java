@@ -10,10 +10,11 @@ import org.eclipse.jetty.util.Callback;
  * blocking response instead and skips the original write.
  */
 public class JettyCommitResponseAdvice {
-
   @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class, suppress = Throwable.class)
   public static boolean /* skip */ onEnter(
-      @Advice.This final Response response, @Advice.Argument(2) final Callback callback) {
+      @Advice.This final Response response,
+      @Advice.Argument(2) final Callback callback
+  ) {
     return JettyCommitResponseHelper.tryBlockOnCommit(response, callback);
   }
 }

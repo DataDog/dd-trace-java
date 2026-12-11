@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.scopediag.ScopeDiagnostics;
@@ -40,17 +39,18 @@ class Resilience4jCallbackExclusionTest extends AbstractInstrumentationTest {
     DDSpan[] delegateChild = new DDSpan[1];
     Supplier<CompletableFuture<String>> delegate =
         () -> {
-          resilience[0] = activeSpan();
-          delegateChild[0] = (DDSpan) startSpan("test", "delegate.child");
-          delegateChild[0].finish();
-          return source;
-        };
-    Supplier<?> wrapper =
-        "stage".equals(kind)
-            ? new SupplierOfCompletionStageWithContext<>(
-                delegate::get, Resilience4jSpanDecorator.DECORATE, null)
-            : new SupplierOfFutureWithContext<>(
-                delegate::get, Resilience4jSpanDecorator.DECORATE, null);
+      resilience[0] = activeSpan();
+      delegateChild[0] = (DDSpan) startSpan("test", "delegate.child");
+      delegateChild[0].finish();
+      return source;
+    };
+    Supplier<?> wrapper = "stage".equals(kind)
+        ? new SupplierOfCompletionStageWithContext<>(
+            delegate::get,
+            Resilience4jSpanDecorator.DECORATE,
+            null
+    )
+        : new SupplierOfFutureWithContext<>(delegate::get, Resilience4jSpanDecorator.DECORATE, null);
     AgentSpan application = startSpan("test", "application");
     AgentSpan existing = nested ? Resilience4jSpan.start() : null;
     ContextScope scope = existing == null ? null : activateSpan(existing);

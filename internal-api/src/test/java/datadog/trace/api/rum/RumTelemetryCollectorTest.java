@@ -5,14 +5,12 @@ import static java.util.Collections.emptyList;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.telemetry.MetricCollector.DistributionSeriesPoint;
 import datadog.trace.api.telemetry.MetricCollector.Metric;
 import java.util.Collection;
 import org.junit.jupiter.api.Test;
 
 class RumTelemetryCollectorTest {
-
   @Test
   void testDefaultNoOpDoesNotThrowException() {
     assertDoesNotThrow(() -> {
@@ -40,39 +38,38 @@ class RumTelemetryCollectorTest {
 
   @Test
   void testDefiningACustomImplementationDoesNotThrowException() {
-    RumTelemetryCollector customCollector =
-        new RumTelemetryCollector() {
-          @Override
-          public void onInjectionSucceed(String integrationVersion) {}
+    RumTelemetryCollector customCollector = new RumTelemetryCollector() {
+      @Override
+      public void onInjectionSucceed(String integrationVersion) {}
 
-          @Override
-          public void onInjectionFailed(String integrationVersion, String contentEncoding) {}
+      @Override
+      public void onInjectionFailed(String integrationVersion, String contentEncoding) {}
 
-          @Override
-          public void onInjectionSkipped(String integrationVersion) {}
+      @Override
+      public void onInjectionSkipped(String integrationVersion) {}
 
-          @Override
-          public void onInitializationSucceed() {}
+      @Override
+      public void onInitializationSucceed() {}
 
-          @Override
-          public void onContentSecurityPolicyDetected(String integrationVersion) {}
+      @Override
+      public void onContentSecurityPolicyDetected(String integrationVersion) {}
 
-          @Override
-          public void onInjectionResponseSize(String integrationVersion, long bytes) {}
+      @Override
+      public void onInjectionResponseSize(String integrationVersion, long bytes) {}
 
-          @Override
-          public void onInjectionTime(String integrationVersion, long milliseconds) {}
+      @Override
+      public void onInjectionTime(String integrationVersion, long milliseconds) {}
 
-          @Override
-          public Collection<Metric> drain() {
-            return emptyList();
-          }
+      @Override
+      public Collection<Metric> drain() {
+        return emptyList();
+      }
 
-          @Override
-          public Collection<DistributionSeriesPoint> drainDistributionSeries() {
-            return emptyList();
-          }
-        };
+      @Override
+      public Collection<DistributionSeriesPoint> drainDistributionSeries() {
+        return emptyList();
+      }
+    };
 
     assertDoesNotThrow(customCollector::close);
   }
@@ -91,7 +88,6 @@ class RumTelemetryCollectorTest {
     // when
     Collection<Metric> drainedCounts = NO_OP.drain();
     Collection<DistributionSeriesPoint> drainedDistributions = NO_OP.drainDistributionSeries();
-
     // then
     assertNotNull(drainedCounts);
     assertTrue(drainedCounts.isEmpty());

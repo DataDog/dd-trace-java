@@ -2,7 +2,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.amazonaws.auth.AWSStaticCredentialsProvider;
 import com.amazonaws.auth.AnonymousAWSCredentials;
 import com.amazonaws.client.builder.AwsClientBuilder;
@@ -24,18 +23,20 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Data Streams off at startup, then toggled at runtime the way remote config does. */
+/**
+ * Data Streams off at startup, then toggled at runtime the way remote config does.
+ */
 @WithConfig(key = "data.streams.enabled", value = "false")
 class SqsDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest {
   private static final String QUEUE = "dsmremoteconfig";
   private static final String PATHWAY_KEY = "dd-pathway-ctx-base64";
-
   private static DataStreamsRemoteConfigTracer dataStreams;
-
   private static SQSRestServer server;
   private static AwsClientBuilder.EndpointConfiguration endpoint;
 
-  /** Installs a tracer with a recording DSM, since AbstractInstrumentationTest has none. */
+  /**
+   * Installs a tracer with a recording DSM, since AbstractInstrumentationTest has none.
+   */
   @BeforeAll
   static void installDataStreamsTracer() {
     dataStreams = DataStreamsRemoteConfigTracer.install(tracer, writer);
@@ -68,27 +69,23 @@ class SqsDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest {
 
   @Test
   void dataStreamsFollowsTheLiveConfigForClientsBuiltWhileItWasOff() throws Exception {
-    AmazonSQS client =
-        AmazonSQSClientBuilder.standard()
-            .withEndpointConfiguration(endpoint)
-            .withCredentials(new AWSStaticCredentialsProvider(new AnonymousAWSCredentials()))
-            .build();
+    AmazonSQS client = AmazonSQSClientBuilder
+      .standard()
+      .withEndpointConfiguration(endpoint)
+      .withCredentials(new AWSStaticCredentialsProvider(new AnonymousAWSCredentials()))
+      .build();
     try {
       String queueUrl = client.createQueue(QUEUE).getQueueUrl();
-
       // data streams is off
       assertFalse(sendAndReceive(client, queueUrl, "off").contains(PATHWAY_KEY));
       assertEquals(0, dataStreams.settledGroupCount());
-
       // remote config enables data streams
       dataStreams.toggleDataStreams(true);
       assertTrue(sendAndReceive(client, queueUrl, "on").contains(PATHWAY_KEY));
-      new PollingConditions(5)
-          .eventually(() -> {
-            assertTrue(dataStreams.hasGroup("direction:out", "topic:" + QUEUE, "type:sqs"));
-            assertTrue(dataStreams.hasGroup("direction:in", "topic:" + QUEUE, "type:sqs"));
-          });
-
+      new PollingConditions(5).eventually(() -> {
+        assertTrue(dataStreams.hasGroup("direction:out", "topic:" + QUEUE, "type:sqs"));
+        assertTrue(dataStreams.hasGroup("direction:in", "topic:" + QUEUE, "type:sqs"));
+      });
       // remote config disables data streams again
       dataStreams.toggleDataStreams(false);
       int groupsBeforeOffAgain = dataStreams.settledGroupCount();
@@ -100,7 +97,9 @@ class SqsDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest {
     }
   }
 
-  /** Sends one message and returns its received {@code _datadog} attribute value. */
+  /**
+   * Sends one message and returns its received {@code _datadog} attribute value.
+   */
   private static String sendAndReceive(AmazonSQS client, String queueUrl, String body) {
     client.sendMessage(queueUrl, body);
     List<Message> messages =

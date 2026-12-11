@@ -7,7 +7,6 @@ import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.mockito.Mockito.mock;
-
 import datadog.communication.BackendApi;
 import datadog.communication.EvpProxyApi;
 import datadog.communication.http.HttpRetryPolicy;
@@ -34,26 +33,19 @@ import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
 
 class GitDataApiTest {
-
   private static final int REQUEST_TIMEOUT_MILLIS = 15_000;
-
   private static final String REPOSITORY_URL = "gitRemoteUrl";
-
   private static final String PACK_FILE_CONTENTS = "pack file contents";
-
   private static JavaTestHttpServer intakeServer;
-
-  @TempDir Path tempDir;
+  @TempDir
+  Path tempDir;
 
   @BeforeAll
   static void startIntakeServer() {
-    intakeServer =
-        httpServer(server ->
-            server.handlers(handlers -> {
-              handlers.prefix(
-                  "/api/v2/git/repository/search_commits", GitDataApiTest::handleSearchCommits);
-              handlers.prefix("/api/v2/git/repository/packfile", GitDataApiTest::handlePackFile);
-            }));
+    intakeServer = httpServer(server -> server.handlers(handlers -> {
+      handlers.prefix("/api/v2/git/repository/search_commits", GitDataApiTest::handleSearchCommits);
+      handlers.prefix("/api/v2/git/repository/packfile", GitDataApiTest::handlePackFile);
+    }));
   }
 
   @AfterAll
@@ -66,11 +58,9 @@ class GitDataApiTest {
     // given
     CiVisibilityMetricCollector metricCollector = mock(CiVisibilityMetricCollector.class);
     BackendApi evpProxy = givenEvpProxy();
-
     // when
     GitDataApi gitDataApi = new GitDataApi(evpProxy, metricCollector);
     Collection<String> commits = gitDataApi.searchCommits(REPOSITORY_URL, asList("sha1", "sha2"));
-
     // then
     assertIterableEquals(singletonList("sha2"), commits);
   }
@@ -81,11 +71,9 @@ class GitDataApiTest {
     CiVisibilityMetricCollector metricCollector = mock(CiVisibilityMetricCollector.class);
     BackendApi evpProxy = givenEvpProxy();
     Path packFile = givenPackFile();
-
     // when
     GitDataApi gitDataApi = new GitDataApi(evpProxy, metricCollector);
     gitDataApi.uploadPackFile(REPOSITORY_URL, "sha1", packFile);
-
     // then
     // if mock server does not receive expected request, tested method will throw an exception
   }
@@ -93,11 +81,14 @@ class GitDataApiTest {
   private static void handleSearchCommits(HandlerApi api) throws JSONException {
     String expectedRequest =
         "{\"meta\": {\"repository_url\": \"gitRemoteUrl\"},"
-            + " \"data\": [{\"id\": \"sha1\", \"type\": \"commit\"},"
-            + " {\"id\": \"sha2\", \"type\": \"commit\"}]}";
+        + " \"data\": [{\"id\": \"sha1\", \"type\": \"commit\"},"
+        + " {\"id\": \"sha2\", \"type\": \"commit\"}]}";
     try {
       JSONAssert.assertEquals(
-          expectedRequest, new String(api.getRequest().getBody(), UTF_8), JSONCompareMode.STRICT);
+          expectedRequest,
+          new String(api.getRequest().getBody(), UTF_8),
+          JSONCompareMode.STRICT
+      );
     } catch (AssertionError error) {
       api.getResponse().status(400).send();
       return;
@@ -106,19 +97,23 @@ class GitDataApiTest {
   }
 
   private static void handlePackFile(HandlerApi api) throws Exception {
-    Map<String, List<FileItem>> parsed =
-        MultipartRequestParser.parseRequest(
-            api.getRequest().getBody(), api.getRequest().getHeader("Content-Type"));
+    Map<String, List<FileItem>> parsed = MultipartRequestParser.parseRequest(
+        api.getRequest().getBody(),
+        api.getRequest().getHeader("Content-Type")
+    );
     List<FileItem> pushedShas = parsed.get("pushedSha");
     List<FileItem> packFiles = parsed.get("packfile");
     String expectedPushedSha =
         "{\"meta\": {\"repository_url\": \"gitRemoteUrl\"},"
-            + " \"data\": {\"id\": \"sha1\", \"type\": \"commit\"}}";
+        + " \"data\": {\"id\": \"sha1\", \"type\": \"commit\"}}";
     try {
       assertEquals(1, pushedShas.size());
       assertEquals(1, packFiles.size());
       JSONAssert.assertEquals(
-          expectedPushedSha, new String(pushedShas.get(0).get(), UTF_8), JSONCompareMode.STRICT);
+          expectedPushedSha,
+          new String(pushedShas.get(0).get(), UTF_8),
+          JSONCompareMode.STRICT
+      );
       assertEquals(PACK_FILE_CONTENTS, new String(packFiles.get(0).get(), UTF_8));
     } catch (AssertionError error) {
       api.getResponse().status(400).send();

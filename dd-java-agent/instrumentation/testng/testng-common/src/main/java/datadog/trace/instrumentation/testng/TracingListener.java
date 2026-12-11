@@ -16,13 +16,12 @@ import org.testng.ITestListener;
 import org.testng.ITestResult;
 
 public class TracingListener extends TestNGClassListener
-    implements ITestListener, IConfigurationListener {
-
+    implements ITestListener,
+    IConfigurationListener
+{
   public static final String FRAMEWORK_NAME = "testng";
   public static final String FRAMEWORK_VERSION = TestNGUtils.getTestNGVersion();
-
   private static final String DEFAULT_SKIP_REASON = "Skipped by TestNG";
-
   private static final boolean TEST_START_MISSING_ON_SKIP =
       TestNGUtils.isTestStartMissingOnSkip(FRAMEWORK_VERSION);
 
@@ -51,7 +50,8 @@ public class TracingListener extends TestNGClassListener
         groups,
         parallelized,
         TestFrameworkInstrumentation.TESTNG,
-        null);
+        null
+    );
   }
 
   @Override
@@ -71,7 +71,9 @@ public class TracingListener extends TestNGClassListener
     TestSuiteDescriptor suiteDescriptor =
         TestNGUtils.toSuiteDescriptor(result.getMethod().getTestClass());
     TestEventsHandlerHolder.TEST_EVENTS_HANDLER.onTestSuiteFailure(
-        suiteDescriptor, result.getThrowable());
+        suiteDescriptor,
+        result.getThrowable()
+    );
   }
 
   @Override
@@ -98,7 +100,8 @@ public class TracingListener extends TestNGClassListener
         groups,
         testSourceData,
         null,
-        executionTracker(result));
+        executionTracker(result)
+    );
   }
 
   @Nullable
@@ -148,7 +151,9 @@ public class TracingListener extends TestNGClassListener
       // Typically the way of skipping a TestNG test is throwing a SkipException
       String reason = throwable != null ? throwable.getMessage() : null;
       TestEventsHandlerHolder.TEST_EVENTS_HANDLER.onTestSkip(
-          result, Strings.isNotBlank(reason) ? reason : DEFAULT_SKIP_REASON);
+          result,
+          Strings.isNotBlank(reason) ? reason : DEFAULT_SKIP_REASON
+      );
     }
     TestExecutionTracker executionTracker = executionTracker(result);
     TestEventsHandlerHolder.TEST_EVENTS_HANDLER.onTestFinish(result, null, executionTracker);

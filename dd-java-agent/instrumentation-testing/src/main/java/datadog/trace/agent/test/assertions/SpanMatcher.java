@@ -11,7 +11,6 @@ import static datadog.trace.test.junit.utils.assertions.Matchers.matches;
 import static datadog.trace.test.junit.utils.assertions.Matchers.validates;
 import static java.time.Duration.ofNanos;
 import static org.junit.jupiter.api.AssertionFailureBuilder.assertionFailure;
-
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.TagMap;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanLink;
@@ -73,7 +72,6 @@ public final class SpanMatcher {
   private TagsMatcher[] tagMatchers;
   private SpanLinkMatcher[] linkMatchers;
   private SpanEventMatcher[] eventMatchers;
-
   private static final Matcher<Long> CHILD_OF_PREVIOUS_MATCHER = is(0L);
 
   private SpanMatcher() {
@@ -468,10 +466,10 @@ public final class SpanMatcher {
     int expectedLinkCount = this.linkMatchers.length;
     if (linkCount != expectedLinkCount) {
       throw assertionFailure()
-          .message("Unexpected span link count")
-          .expected(expectedLinkCount)
-          .actual(linkCount)
-          .build();
+        .message("Unexpected span link count")
+        .expected(expectedLinkCount)
+        .actual(linkCount)
+        .build();
     }
     for (int i = 0; i < expectedLinkCount; i++) {
       SpanLinkMatcher linkMatcher = this.linkMatchers[i];
@@ -493,10 +491,10 @@ public final class SpanMatcher {
     int expectedEventCount = this.eventMatchers.length;
     if (eventCount != expectedEventCount) {
       throw assertionFailure()
-          .message("Unexpected span event count")
-          .expected(expectedEventCount)
-          .actual(eventCount)
-          .build();
+        .message("Unexpected span event count")
+        .expected(expectedEventCount)
+        .actual(eventCount)
+        .build();
     }
     for (int i = 0; i < expectedEventCount; i++) {
       this.eventMatchers[i].assertEvent(span, events.get(i));

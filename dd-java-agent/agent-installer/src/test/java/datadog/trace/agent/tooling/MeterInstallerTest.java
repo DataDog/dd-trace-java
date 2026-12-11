@@ -21,7 +21,6 @@ import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.metrics.agent.AgentMeter;
 import datadog.metrics.api.Monitoring;
 import datadog.metrics.api.statsd.StatsDClient;
@@ -35,7 +34,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
 class MeterInstallerTest extends DDJavaSpecification {
-
   @TableTest({
     "scenario              | service     | env     | version",
     "no tags               |             |         |        ",
@@ -60,10 +58,8 @@ class MeterInstallerTest extends DDJavaSpecification {
       injectSysConfig(VERSION, version);
       expectedSize += 1;
     }
-
     // when
     List<String> constantTags = asList(generateConstantTags(Config.get()));
-
     // then
     assertEquals(expectedSize, constantTags.size());
     assertTrue(constantTags.contains(LANG_STATSD_TAG + ":java"));
@@ -90,16 +86,16 @@ class MeterInstallerTest extends DDJavaSpecification {
   void verifyDisablingHealthMonitor() {
     // when
     MeterInstaller.installMeter();
-
     // then
     assertEquals(Monitoring.DISABLED, AgentMeter.monitoring());
     assertEquals(StatsDClient.NO_OP, AgentMeter.statsDClient());
   }
 
   private static void assertHasTagWithPrefix(List<String> tags, String prefix) {
-    assertTrue(
-        tags.stream().anyMatch(tag -> tag.startsWith(prefix)),
-        () -> "No tag starting with '" + prefix + "' in " + tags);
+    assertTrue(tags.stream().anyMatch(tag -> tag.startsWith(prefix)), () -> "No tag starting with '"
+        + prefix
+        + "' in "
+        + tags);
   }
 
   private static final String CSI_DOGSTATSD_URL = "unix:///var/run/datadog/dsd/dsd.socket";
@@ -124,13 +120,12 @@ class MeterInstallerTest extends DDJavaSpecification {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "udp://10.0.0.5:8125",
-        "http://10.0.0.5:8125",
-        "udp://10.0.0.5",
-        "http://10.0.0.5"
-      })
+  @ValueSource(strings = {
+      "udp://10.0.0.5:8125",
+      "http://10.0.0.5:8125",
+      "udp://10.0.0.5",
+      "http://10.0.0.5"
+  })
   void healthMetricsPortOverrideKeepsDogStatsDUrlHost(String url) {
     injectSysConfig(DOGSTATSD_URL, url);
     injectSysConfig(HEALTH_METRICS_STATSD_PORT, "9125");
@@ -140,17 +135,29 @@ class MeterInstallerTest extends DDJavaSpecification {
   }
 
   @TableTest({
-    "scenario               | url                                    | legacyPort | healthPort | expectedPort",
-    "legacy explicit port   |                                        | 9125       |            | 9125        ",
-    "legacy discovered port |                                        |            |            |             ",
-    "socket discovered port | unix:///var/run/datadog/dsd/dsd.socket |            |            |             ",
-    "socket legacy port     | unix:///var/run/datadog/dsd/dsd.socket | 9125       |            | 9125        ",
-    "explicit health port   | unix:///var/run/datadog/dsd/dsd.socket | 9125       | 9225       | 9225        ",
-    "UDP URL port           | udp://10.0.0.5:8225                    | 9125       |            | 8225        ",
-    "HTTP URL port          | http://10.0.0.5:8225                   | 9125       |            | 8225        "
+      "scenario               | url                                    | legacyPort | "
+      + "healthPort | expectedPort",
+      "legacy explicit port   |                                        | 9125       |    "
+      + "        | 9125        ",
+      "legacy discovered port |                                        |            |    "
+      + "        |             ",
+      "socket discovered port | unix:///var/run/datadog/dsd/dsd.socket |            |    "
+      + "        |             ",
+      "socket legacy port     | unix:///var/run/datadog/dsd/dsd.socket | 9125       |    "
+      + "        | 9125        ",
+      "explicit health port   | unix:///var/run/datadog/dsd/dsd.socket | 9125       | "
+      + "9225       | 9225        ",
+      "UDP URL port           | udp://10.0.0.5:8225                    | 9125       |    "
+      + "        | 8225        ",
+      "HTTP URL port          | http://10.0.0.5:8225                   | 9125       |    "
+      + "        | 8225        "
   })
   void healthMetricsHostOverrideResolvesPort(
-      String url, String legacyPort, String healthPort, Integer expectedPort) {
+      String url,
+      String legacyPort,
+      String healthPort,
+      Integer expectedPort
+  ) {
     if (url != null) {
       injectSysConfig(DOGSTATSD_URL, url);
     }

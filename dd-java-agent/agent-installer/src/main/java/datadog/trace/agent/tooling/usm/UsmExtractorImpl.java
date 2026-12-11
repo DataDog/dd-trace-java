@@ -25,12 +25,14 @@ public class UsmExtractorImpl implements UsmExtractor {
       BaseUsmMessage bm = (BaseUsmMessage) message;
 
       log.debug(
-          " sending ioctl: {}", Strings.format("%08x", UsmMessageImpl.USM_IOCTL_ID.intValue()));
-      NativeLong res =
-          CLibrary.Instance.ioctl(
-              new NativeLong(0),
-              UsmMessageImpl.USM_IOCTL_ID,
-              Pointer.nativeValue(bm.getBufferPtr()));
+          " sending ioctl: {}",
+          Strings.format("%08x", UsmMessageImpl.USM_IOCTL_ID.intValue())
+      );
+      NativeLong res = CLibrary.Instance.ioctl(
+          new NativeLong(0),
+          UsmMessageImpl.USM_IOCTL_ID,
+          Pointer.nativeValue(bm.getBufferPtr())
+      );
       log.debug("ioctl result: {}", Strings.format("%08x", res.intValue()));
     } else {
       log.debug("INVALID MESSAGE: {}", message.getClass());

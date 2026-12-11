@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.Config;
@@ -42,7 +41,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Each subclass runs in its own JVM with the agent installed for its configuration. */
+/**
+ * Each subclass runs in its own JVM with the agent installed for its configuration.
+ */
 @WithConfig(key = AGENTLESS_LOG_SUBMISSION_ENABLED, value = "true")
 @WithConfig(key = LOGS_INJECTION_ENABLED, value = "true")
 @WithConfig(key = AGENTLESS_LOG_SUBMISSION_LEVEL, value = "WARN")
@@ -52,7 +53,6 @@ import org.junit.jupiter.api.Test;
 abstract class AbstractLog4j1LogsIntakeForkedTest extends AbstractInstrumentationTest {
   static final String LOGGER_NAME = "test.log4j1.intake";
   static final List<Map<String, Object>> MESSAGES = new CopyOnWriteArrayList<>();
-
   final Logger parent = Logger.getLogger(LOGGER_NAME);
   final Logger logger = Logger.getLogger(LOGGER_NAME + ".child");
   final ContextAppender appender = new ContextAppender();
@@ -136,8 +136,11 @@ abstract class AbstractLog4j1LogsIntakeForkedTest extends AbstractInstrumentatio
     Map<?, ?> thrown = (Map<?, ?>) MESSAGES.get(1).get("thrown");
     assertEquals(IllegalStateException.class.getName(), thrown.get("name"));
     assertEquals("failure", thrown.get("message"));
-    assertTrue(
-        thrown.get("extendedStackTrace").toString().contains("IllegalStateException: failure"));
+    assertTrue(thrown
+      .get("extendedStackTrace")
+      .toString()
+      .contains("IllegalStateException: failure")
+    );
     assertFalse(MESSAGES.get(0).containsKey("thrown"));
   }
 
@@ -205,15 +208,14 @@ abstract class AbstractLog4j1LogsIntakeForkedTest extends AbstractInstrumentatio
   void submitsDistinctEventsLoggedByAppenders() {
     Logger nested = Logger.getLogger(LOGGER_NAME + ".nested");
     nested.setLevel(Level.DEBUG);
-    logger.addAppender(
-        new ContextAppender() {
-          @Override
-          protected void append(LoggingEvent event) {
-            if (event.categoryName.equals(logger.getName())) {
-              nested.error("nested");
-            }
-          }
-        });
+    logger.addAppender(new ContextAppender() {
+      @Override
+      protected void append(LoggingEvent event) {
+        if (event.categoryName.equals(logger.getName())) {
+          nested.error("nested");
+        }
+      }
+    });
 
     logger.warn("outer");
 
@@ -226,24 +228,21 @@ abstract class AbstractLog4j1LogsIntakeForkedTest extends AbstractInstrumentatio
     CountDownLatch delivered = new CountDownLatch(1);
     ContextAppender asyncTarget = new ContextAppender();
     // AsyncAppender's dispatcher thread is globally ignored by the instrumentation test harness
-    AppenderSkeleton async =
-        new ContextAppender() {
-          @Override
-          protected void append(LoggingEvent event) {
-            event.getMDCCopy();
-            new Thread(
-                    () -> {
-                      try {
-                        release.await(5, TimeUnit.SECONDS);
-                      } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                      }
-                      asyncTarget.doAppend(event);
-                      delivered.countDown();
-                    })
-                .start();
+    AppenderSkeleton async = new ContextAppender() {
+      @Override
+      protected void append(LoggingEvent event) {
+        event.getMDCCopy();
+        new Thread(() -> {
+          try {
+            release.await(5, TimeUnit.SECONDS);
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
           }
-        };
+          asyncTarget.doAppend(event);
+          delivered.countDown();
+        }).start();
+      }
+    };
     logger.removeAllAppenders();
     logger.addAppender(async);
     AgentSpan span = AgentTracer.startSpan("test", "log4j1-async");
@@ -270,14 +269,19 @@ abstract class AbstractLog4j1LogsIntakeForkedTest extends AbstractInstrumentatio
   }
 
   static List<Object> values(String key) {
-    return MESSAGES.stream().map(message -> message.get(key)).collect(Collectors.toList());
+    return MESSAGES
+      .stream()
+      .map(message -> message.get(key))
+      .collect(Collectors.toList());
   }
 
   static Map<?, ?> contextMap(int index) {
     return (Map<?, ?>) MESSAGES.get(index).get("contextMap");
   }
 
-  /** Records the correlation context seen by Log4j 1 appenders. */
+  /**
+   * Records the correlation context seen by Log4j 1 appenders.
+   */
   static class ContextAppender extends AppenderSkeleton {
     final List<Map<String, Object>> contexts = new CopyOnWriteArrayList<>();
 
@@ -315,13 +319,17 @@ abstract class AbstractLog4j1LogsIntakeForkedTest extends AbstractInstrumentatio
   }
 }
 
-class Log4j1LogsIntakeForkedTest extends AbstractLog4j1LogsIntakeForkedTest {}
+class Log4j1LogsIntakeForkedTest extends AbstractLog4j1LogsIntakeForkedTest {
+}
 
 @WithConfig(key = AGENTLESS_LOG_SUBMISSION_ENABLED, value = "false")
-class Log4j1NoSubmissionForkedTest extends AbstractLog4j1LogsIntakeForkedTest {}
+class Log4j1NoSubmissionForkedTest extends AbstractLog4j1LogsIntakeForkedTest {
+}
 
 @WithConfig(key = LOGS_INJECTION_ENABLED, value = "false")
-class Log4j1NoInjectionForkedTest extends AbstractLog4j1LogsIntakeForkedTest {}
+class Log4j1NoInjectionForkedTest extends AbstractLog4j1LogsIntakeForkedTest {
+}
 
 @WithConfig(key = TRACE_ENABLED, value = "false")
-class Log4j1TraceDisabledForkedTest extends AbstractLog4j1LogsIntakeForkedTest {}
+class Log4j1TraceDisabledForkedTest extends AbstractLog4j1LogsIntakeForkedTest {
+}

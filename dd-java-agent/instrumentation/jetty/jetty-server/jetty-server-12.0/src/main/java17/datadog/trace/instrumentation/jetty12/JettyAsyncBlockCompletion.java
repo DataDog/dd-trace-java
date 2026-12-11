@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.jetty12;
 
 import static datadog.trace.instrumentation.jetty12.JettyBlockResponseHelper.spanFrom;
-
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -22,7 +21,8 @@ import org.slf4j.LoggerFactory;
 public final class JettyAsyncBlockCompletion {
   private static final Logger log = LoggerFactory.getLogger(JettyAsyncBlockCompletion.class);
 
-  private JettyAsyncBlockCompletion() {}
+  private JettyAsyncBlockCompletion() {
+  }
 
   /**
    * Called when {@code onError} returned {@code false} (Jetty will not abort). Completes the
@@ -39,7 +39,9 @@ public final class JettyAsyncBlockCompletion {
    * <p>Never throws.
    */
   public static void completeSuspendedBlock(
-      final ServletChannelState state, final Throwable failure) {
+      final ServletChannelState state,
+      final Throwable failure
+  ) {
     try {
       if (JettyBlockingExceptions.findBlockingException(failure) == null
           || state.isSendError()
@@ -56,7 +58,9 @@ public final class JettyAsyncBlockCompletion {
     }
   }
 
-  /** Returns whether AppSec initiated the blocking response of this request. */
+  /**
+   * Returns whether AppSec initiated the blocking response of this request.
+   */
   private static boolean isBlockingResponseInitiated(final ServletChannelState state) {
     AgentSpan span = spanFrom(state.getServletChannel().getRequest());
     RequestContext reqCtx = span == null ? null : span.getRequestContext();

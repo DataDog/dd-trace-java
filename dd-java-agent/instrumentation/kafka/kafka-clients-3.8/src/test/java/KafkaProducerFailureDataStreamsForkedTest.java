@@ -1,7 +1,6 @@
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.datastreams.MockFeaturesDiscovery;
 import datadog.trace.agent.tooling.TracerInstaller;
@@ -58,31 +57,30 @@ class KafkaProducerFailureDataStreamsForkedTest extends AbstractInstrumentationT
   private static final String OK_TOPIC = "ok.topic";
   private static final String REJECTING_TOPIC = "rejecting.topic";
   private static final Duration COMMIT_TIMEOUT = Duration.ofSeconds(15);
-
   private static final List<Payload> dataStreamsPayloads = new CopyOnWriteArrayList<>();
-
   private KafkaTestBroker embeddedKafka;
 
   // AbstractInstrumentationTest has no data streams support, so swap in a tracer whose data
   // streams monitoring records the payloads it flushes.
   @BeforeAll
   static void installDataStreamsTracer() {
-    DefaultDataStreamsMonitoring dataStreamsMonitoring =
-        new DefaultDataStreamsMonitoring(
-            new NoopSink(),
-            new MockFeaturesDiscovery(true),
-            SystemTimeSource.INSTANCE,
-            new DataStreamsEnabledTraceConfig(),
-            (data, serviceNameOverride) ->
-                dataStreamsPayloads.add(new Payload(data, serviceNameOverride)),
-            TimeUnit.MILLISECONDS.toNanos(50));
-    CoreTracer coreTracer =
-        CoreTracer.builder()
-            .writer(writer)
-            .idGenerationStrategy(IdGenerationStrategy.fromName("SEQUENTIAL"))
-            .strictTraceWrites(true)
-            .dataStreamsMonitoring(dataStreamsMonitoring)
-            .build();
+    DefaultDataStreamsMonitoring dataStreamsMonitoring = new DefaultDataStreamsMonitoring(
+        new NoopSink(),
+        new MockFeaturesDiscovery(true),
+        SystemTimeSource.INSTANCE,
+        new DataStreamsEnabledTraceConfig(),
+        (data, serviceNameOverride) -> dataStreamsPayloads.add(
+            new Payload(data, serviceNameOverride)
+        ),
+        TimeUnit.MILLISECONDS.toNanos(50)
+    );
+    CoreTracer coreTracer = CoreTracer
+      .builder()
+      .writer(writer)
+      .idGenerationStrategy(IdGenerationStrategy.fromName("SEQUENTIAL"))
+      .strictTraceWrites(true)
+      .dataStreamsMonitoring(dataStreamsMonitoring)
+      .build();
     TracerInstaller.forceInstallGlobalTracer(coreTracer);
     tracer = coreTracer;
   }
@@ -92,9 +90,9 @@ class KafkaProducerFailureDataStreamsForkedTest extends AbstractInstrumentationT
     dataStreamsPayloads.clear();
     embeddedKafka = new KafkaTestBroker(1, 1, OK_TOPIC);
     embeddedKafka.afterPropertiesSet();
-    embeddedKafka.addTopics(
-        new NewTopic(REJECTING_TOPIC, 1, (short) 1)
-            .configs(Collections.singletonMap("max.message.bytes", "512")));
+    embeddedKafka.addTopics(new NewTopic(REJECTING_TOPIC, 1, (short) 1)
+      .configs(Collections.singletonMap("max.message.bytes", "512"))
+    );
   }
 
   @AfterEach
@@ -107,36 +105,41 @@ class KafkaProducerFailureDataStreamsForkedTest extends AbstractInstrumentationT
   @Test
   void produceRejectedByTheBrokerDoesNotReportAKafkaProduceBacklog() throws Exception {
     try (KafkaProducer<String, String> producer = newProducer(Collections.emptyMap())) {
-      assertThrows(
-          ExecutionException.class,
-          () -> producer.send(new ProducerRecord<>(REJECTING_TOPIC, repeat('x', 2048))).get());
+      assertThrows(ExecutionException.class, () -> producer
+        .send(new ProducerRecord<>(REJECTING_TOPIC, repeat('x', 2048)))
+        .get());
 
       RecordMetadata ok = producer.send(new ProducerRecord<>(OK_TOPIC, "hello")).get();
       waitForProduceBacklog(OK_TOPIC);
 
       assertEquals(
           Collections.singletonList(
-              "topic:" + OK_TOPIC + " partition:" + ok.partition() + " offset:" + ok.offset()),
-          produceBacklogs());
+              "topic:" + OK_TOPIC + " partition:" + ok.partition() + " offset:" + ok.offset()
+          ),
+          produceBacklogs()
+      );
     }
   }
 
   @Test
   void produceRejectedByTheClientDoesNotReportAKafkaProduceBacklog() throws Exception {
     try (KafkaProducer<String, String> failingProducer =
-            newProducer(Collections.singletonMap(ProducerConfig.MAX_REQUEST_SIZE_CONFIG, 10));
-        KafkaProducer<String, String> producer = newProducer(Collections.emptyMap())) {
-      assertThrows(
-          ExecutionException.class,
-          () -> failingProducer.send(new ProducerRecord<>(REJECTING_TOPIC, "hello")).get());
+        newProducer(Collections.singletonMap(ProducerConfig.MAX_REQUEST_SIZE_CONFIG, 10));
+        KafkaProducer<String, String> producer = newProducer(Collections.emptyMap())
+    ) {
+      assertThrows(ExecutionException.class, () -> failingProducer
+        .send(new ProducerRecord<>(REJECTING_TOPIC, "hello"))
+        .get());
 
       RecordMetadata ok = producer.send(new ProducerRecord<>(OK_TOPIC, "hello")).get();
       waitForProduceBacklog(OK_TOPIC);
 
       assertEquals(
           Collections.singletonList(
-              "topic:" + OK_TOPIC + " partition:" + ok.partition() + " offset:" + ok.offset()),
-          produceBacklogs());
+              "topic:" + OK_TOPIC + " partition:" + ok.partition() + " offset:" + ok.offset()
+          ),
+          produceBacklogs()
+      );
     }
   }
 
@@ -146,20 +149,22 @@ class KafkaProducerFailureDataStreamsForkedTest extends AbstractInstrumentationT
     String acceptedGroup = "accepted-commit";
     TopicPartition partition = new TopicPartition(OK_TOPIC, 0);
     try (KafkaConsumer<String, String> rejected = newClassicConsumer(rejectedGroup);
-        KafkaConsumer<String, String> accepted = newClassicConsumer(acceptedGroup)) {
+        KafkaConsumer<String, String> accepted = newClassicConsumer(acceptedGroup)
+    ) {
       rejected.assign(Collections.singleton(partition));
       accepted.assign(Collections.singleton(partition));
-      assertThrows(
-          OffsetMetadataTooLarge.class,
-          () ->
-              rejected.commitSync(
-                  Collections.singletonMap(
-                      partition, new OffsetAndMetadata(99L, repeat('x', 8192))),
-                  COMMIT_TIMEOUT));
-      assertNull(
-          rejected.committed(Collections.singleton(partition), COMMIT_TIMEOUT).get(partition));
+      assertThrows(OffsetMetadataTooLarge.class, () -> rejected.commitSync(
+          Collections.singletonMap(partition, new OffsetAndMetadata(99L, repeat('x', 8192))),
+          COMMIT_TIMEOUT
+      ));
+      assertNull(rejected
+        .committed(Collections.singleton(partition), COMMIT_TIMEOUT)
+        .get(partition)
+      );
       accepted.commitSync(
-          Collections.singletonMap(partition, new OffsetAndMetadata(2L)), COMMIT_TIMEOUT);
+          Collections.singletonMap(partition, new OffsetAndMetadata(2L)),
+          COMMIT_TIMEOUT
+      );
       waitForCommitBacklog(acceptedGroup, 2L, null);
       assertEquals(Collections.emptyList(), commitBacklogs(rejectedGroup, null));
     }
@@ -177,25 +182,28 @@ class KafkaProducerFailureDataStreamsForkedTest extends AbstractInstrumentationT
     try {
       future.addListener(
           new OffsetCommitBacklogListener(
-              Collections.singletonMap(partition, new OffsetAndMetadata(5L)), null, group));
+              Collections.singletonMap(partition, new OffsetAndMetadata(5L)),
+              null,
+              group
+          )
+      );
     } finally {
       monitoring.clearThreadServiceName();
     }
 
     String restoredService =
-        CompletableFuture.supplyAsync(
-                () -> {
-                  AgentDataStreamsMonitoring completionMonitoring =
-                      tracer.getDataStreamsMonitoring();
-                  completionMonitoring.setThreadServiceName(completionService);
-                  try {
-                    future.complete(null);
-                    return completionMonitoring.getThreadServiceName();
-                  } finally {
-                    completionMonitoring.clearThreadServiceName();
-                  }
-                })
-            .get(COMMIT_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        CompletableFuture
+      .supplyAsync(() -> {
+        AgentDataStreamsMonitoring completionMonitoring = tracer.getDataStreamsMonitoring();
+        completionMonitoring.setThreadServiceName(completionService);
+        try {
+          future.complete(null);
+          return completionMonitoring.getThreadServiceName();
+        } finally {
+          completionMonitoring.clearThreadServiceName();
+        }
+      })
+      .get(COMMIT_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
     assertEquals(completionService, restoredService);
     waitForCommitBacklog(group, 5L, submittingService);
   }
@@ -204,17 +212,17 @@ class KafkaProducerFailureDataStreamsForkedTest extends AbstractInstrumentationT
     return new KafkaConsumer<>(
         KafkaTestUtils.consumerProps(embeddedKafka.getBrokersAsString(), group, "false"),
         new StringDeserializer(),
-        new StringDeserializer());
+        new StringDeserializer()
+    );
   }
 
   private static List<Long> commitBacklogs(String group, String serviceName) {
-    String[] tags = {
-      "type:kafka_commit", "topic:" + OK_TOPIC, "partition:0", "consumer_group:" + group
-    };
+    String[] tags =
+        {"type:kafka_commit", "topic:" + OK_TOPIC, "partition:0", "consumer_group:" + group};
     return backlogs(serviceName)
-        .filter(backlog -> backlog.getKey().hasAllTags(tags))
-        .map(Map.Entry::getValue)
-        .collect(Collectors.toList());
+      .filter(backlog -> backlog.getKey().hasAllTags(tags))
+      .map(Map.Entry::getValue)
+      .collect(Collectors.toList());
   }
 
   private static void waitForCommitBacklog(String group, long offset, String serviceName)
@@ -227,7 +235,8 @@ class KafkaProducerFailureDataStreamsForkedTest extends AbstractInstrumentationT
       Thread.sleep(20);
     }
     throw new AssertionError(
-        "No kafka_commit backlog reported for " + group + " at offset " + offset);
+        "No kafka_commit backlog reported for " + group + " at offset " + offset
+    );
   }
 
   private KafkaProducer<String, String> newProducer(Map<String, Object> overrides) {
@@ -240,22 +249,22 @@ class KafkaProducerFailureDataStreamsForkedTest extends AbstractInstrumentationT
   private static List<String> produceBacklogs() {
     String[] tags = {"type:kafka_produce"};
     return backlogs(null)
-        .filter(backlog -> backlog.getKey().hasAllTags(tags))
-        .map(backlog ->
-            backlog.getKey().getTopic()
-                + " "
-                + backlog.getKey().getPartition()
-                + " offset:"
-                + backlog.getValue())
-        .sorted()
-        .collect(Collectors.toList());
+      .filter(backlog -> backlog.getKey().hasAllTags(tags))
+      .map(backlog -> backlog.getKey().getTopic()
+          + " "
+          + backlog.getKey().getPartition()
+          + " offset:"
+          + backlog.getValue())
+      .sorted()
+      .collect(Collectors.toList());
   }
 
   private static Stream<Map.Entry<DataStreamsTags, Long>> backlogs(String serviceName) {
-    return dataStreamsPayloads.stream()
-        .filter(payload -> serviceName == null || serviceName.equals(payload.serviceName))
-        .flatMap(payload -> payload.buckets.stream())
-        .flatMap(bucket -> bucket.getBacklogs().stream());
+    return dataStreamsPayloads
+      .stream()
+      .filter(payload -> serviceName == null || serviceName.equals(payload.serviceName))
+      .flatMap(payload -> payload.buckets.stream())
+      .flatMap(bucket -> bucket.getBacklogs().stream());
   }
 
   // Backlogs recorded before this one sit in the same or an earlier bucket, so they are flushed by
@@ -298,7 +307,9 @@ class KafkaProducerFailureDataStreamsForkedTest extends AbstractInstrumentationT
   }
 
   private static final class DataStreamsEnabledTraceConfig
-      implements TraceConfig, Supplier<TraceConfig> {
+      implements TraceConfig,
+      Supplier<TraceConfig>
+  {
     @Override
     public TraceConfig get() {
       return this;

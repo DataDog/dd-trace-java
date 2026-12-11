@@ -20,7 +20,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import com.datadog.appsec.config.AppSecFeatures;
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.metrics.api.Monitoring;
@@ -46,9 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class AppSecSystemLifecycleForkedTest extends DDJavaSpecification {
-
   private static final long LIFECYCLE_TIMEOUT_SECONDS = 10;
-
   private final InstrumentationGateway gateway = new InstrumentationGateway();
   private final SubscriptionService subscriptions = gateway.getSubscriptionService(APPSEC);
   private final ConfigurationPoller poller = mock(ConfigurationPoller.class);
@@ -84,9 +81,10 @@ class AppSecSystemLifecycleForkedTest extends DDJavaSpecification {
   void concurrentStartsShareTheGateway() throws Exception {
     SubscriptionService pausedRegistration = pauseGatewayRegistration();
 
-    runOverlappingLifecycleCalls(
-        () -> AppSecSystem.start(pausedRegistration, communication),
-        () -> AppSecSystem.start(subscriptions, communication));
+    runOverlappingLifecycleCalls(() -> AppSecSystem.start(pausedRegistration, communication), () -> AppSecSystem.start(
+        subscriptions,
+        communication
+    ));
 
     assertTrue(AppSecSystem.isActive());
     assertNotNull(requestStartedCallback());
@@ -112,7 +110,9 @@ class AppSecSystemLifecycleForkedTest extends DDJavaSpecification {
     SubscriptionService pausedRegistration = pauseGatewayRegistration();
 
     runOverlappingLifecycleCalls(
-        () -> AppSecSystem.start(pausedRegistration, communication), AppSecSystem::stop);
+        () -> AppSecSystem.start(pausedRegistration, communication),
+        AppSecSystem::stop
+    );
 
     assertFalse(AppSecSystem.isStarted());
     assertNull(requestStartedCallback());
@@ -121,22 +121,21 @@ class AppSecSystemLifecycleForkedTest extends DDJavaSpecification {
   @Test
   void restartWaitsForGatewayCleanup() throws Exception {
     SubscriptionService pausedReset = mock(SubscriptionService.class, delegatesTo(subscriptions));
-    doAnswer(
-            invocation -> {
-              gatewayPaused.countDown();
-              resumeGateway.await();
-              subscriptions.reset();
-              return null;
-            })
-        .when(pausedReset)
-        .reset();
+    doAnswer(invocation -> {
+      gatewayPaused.countDown();
+      resumeGateway.await();
+      subscriptions.reset();
+      return null;
+    }).when(pausedReset).reset();
 
     AppSecSystem.start(pausedReset, communication);
     Object first = requestStartedCallback();
     assertNotNull(first);
 
-    runOverlappingLifecycleCalls(
-        AppSecSystem::stop, () -> AppSecSystem.start(subscriptions, communication));
+    runOverlappingLifecycleCalls(AppSecSystem::stop, () -> AppSecSystem.start(
+        subscriptions,
+        communication
+    ));
 
     Object restarted = requestStartedCallback();
     assertNotNull(restarted);
@@ -179,17 +178,15 @@ class AppSecSystemLifecycleForkedTest extends DDJavaSpecification {
   private SubscriptionService pauseGatewayRegistration() {
     SubscriptionService pausedRegistration =
         mock(SubscriptionService.class, delegatesTo(subscriptions));
-    doAnswer(
-            invocation -> {
-              Subscription registration =
-                  subscriptions.registerCallback(
-                      EVENTS.requestStarted(), invocation.getArgument(1));
-              gatewayPaused.countDown();
-              resumeGateway.await();
-              return registration;
-            })
-        .when(pausedRegistration)
-        .registerCallback(eq(EVENTS.requestStarted()), any());
+    doAnswer(invocation -> {
+      Subscription registration =
+          subscriptions.registerCallback(EVENTS.requestStarted(), invocation.getArgument(1));
+      gatewayPaused.countDown();
+      resumeGateway.await();
+      return registration;
+    })
+      .when(pausedRegistration)
+      .registerCallback(eq(EVENTS.requestStarted()), any());
     return pausedRegistration;
   }
 
@@ -212,17 +209,17 @@ class AppSecSystemLifecycleForkedTest extends DDJavaSpecification {
       }
 
       secondThread.start();
-      new PollingConditions(LIFECYCLE_TIMEOUT_SECONDS)
-          .eventually(() -> {
-            if (!secondTask.isDone()) {
-              ThreadInfo secondInfo = threads.getThreadInfo(secondThread.getId());
-              assertNotNull(secondInfo, "Second lifecycle thread is not observable");
-              assertEquals(
-                  firstThread.getId(),
-                  secondInfo.getLockOwnerId(),
-                  "Second lifecycle call is not waiting for the first thread's lock");
-            }
-          });
+      new PollingConditions(LIFECYCLE_TIMEOUT_SECONDS).eventually(() -> {
+        if (!secondTask.isDone()) {
+          ThreadInfo secondInfo = threads.getThreadInfo(secondThread.getId());
+          assertNotNull(secondInfo, "Second lifecycle thread is not observable");
+          assertEquals(
+              firstThread.getId(),
+              secondInfo.getLockOwnerId(),
+              "Second lifecycle call is not waiting for the first thread's lock"
+          );
+        }
+      });
       if (secondTask.isDone()) {
         secondTask.get(LIFECYCLE_TIMEOUT_SECONDS, SECONDS);
         fail("Second lifecycle call completed while the gateway was paused");

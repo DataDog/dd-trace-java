@@ -1,7 +1,6 @@
 package com.datadog.openfeature.internal;
 
 import static com.datadog.openfeature.internal.config.Settings.CONFIGURATION_SOURCE_REMOTE_CONFIG;
-
 import com.datadog.openfeature.internal.bridge.v1.AgentBridge;
 import com.datadog.openfeature.internal.bridge.v1.ConfigurationSource;
 import com.datadog.openfeature.internal.bridge.v1.EventTransport;
@@ -38,22 +37,23 @@ import org.slf4j.LoggerFactory;
  */
 public final class FeatureFlagsRuntime {
   private static final Logger LOGGER = LoggerFactory.getLogger(FeatureFlagsRuntime.class);
-
   private static final Object SHARED_LOCK = new Object();
   private static FeatureFlagsRuntime shared;
   private static int references;
-
   private final ConfigurationService source;
   private final RuntimeServices services;
   private final FlagSelectionRequest claimedSelection;
   private final FlagSelectionRequest sentSelection;
   private final ExposureDeduplicationCache exposureCache = new ExposureDeduplicationCache();
-  @Nullable private final ExposurePipeline exposures;
-  @Nullable private final FlagEvaluationPipeline evaluations;
+  @Nullable
+  private final ExposurePipeline exposures;
+  @Nullable
+  private final FlagEvaluationPipeline evaluations;
   private final List<Consumer<ServerConfiguration>> listeners = new CopyOnWriteArrayList<>();
   private volatile ServerConfiguration configuration;
   private final AtomicBoolean stopped = new AtomicBoolean();
-  @Nullable private volatile AutoCloseable shutdownRegistration;
+  @Nullable
+  private volatile AutoCloseable shutdownRegistration;
 
   /**
    * @param claimedSelection the selection of the provider starting the runtime.
@@ -65,7 +65,8 @@ public final class FeatureFlagsRuntime {
       final FlagSelectionRequest claimedSelection,
       final FlagSelectionRequest sentSelection,
       @Nullable final ExposurePipeline exposures,
-      @Nullable final FlagEvaluationPipeline evaluations) {
+      @Nullable final FlagEvaluationPipeline evaluations
+  ) {
     this.source = source;
     this.services = services;
     this.claimedSelection = claimedSelection;
@@ -74,7 +75,9 @@ public final class FeatureFlagsRuntime {
     this.evaluations = evaluations;
   }
 
-  /** Acquires the shared runtime for a provider without a flag selection. */
+  /**
+   * Acquires the shared runtime for a provider without a flag selection.
+   */
   public static FeatureFlagsRuntime acquire(final AgentBridge bridge, final Settings settings) {
     return acquire(bridge, settings, FlagSelectionRequest.NONE);
   }
@@ -91,7 +94,10 @@ public final class FeatureFlagsRuntime {
    * @throws IllegalStateException if Feature Flags is disabled or misconfigured.
    */
   public static FeatureFlagsRuntime acquire(
-      final AgentBridge bridge, final Settings settings, final FlagSelectionRequest selection) {
+      final AgentBridge bridge,
+      final Settings settings,
+      final FlagSelectionRequest selection
+  ) {
     synchronized (SHARED_LOCK) {
       if (shared == null) {
         final FeatureFlagsRuntime created = create(bridge, settings, selection);
@@ -107,7 +113,9 @@ public final class FeatureFlagsRuntime {
     }
   }
 
-  /** Releases the shared runtime, stopping it on last release. */
+  /**
+   * Releases the shared runtime, stopping it on last release.
+   */
   public static void release() {
     final FeatureFlagsRuntime stopped;
     synchronized (SHARED_LOCK) {
@@ -125,7 +133,10 @@ public final class FeatureFlagsRuntime {
   }
 
   static FeatureFlagsRuntime create(
-      final AgentBridge bridge, final Settings settings, final FlagSelectionRequest selection) {
+      final AgentBridge bridge,
+      final Settings settings,
+      final FlagSelectionRequest selection
+  ) {
     final String sourceName = settings.configurationSource();
     if (sourceName == null) {
       throw new IllegalStateException("Feature Flags is disabled");
@@ -167,42 +178,51 @@ public final class FeatureFlagsRuntime {
       sentSelection = cdn.selection();
       final EventTransport proxy = bridge.eventProxy();
       final EventTransport direct = DirectIntakeTransport.create(settings);
-      transport =
-          proxy == null ? direct : direct == null ? proxy : new FallbackTransport(proxy, direct);
+      transport = proxy == null
+          ? direct
+          : direct == null ? proxy : new FallbackTransport(proxy, direct);
     }
     if (transport == null) {
       LOGGER.warn(
-          "Feature Flags event delivery is disabled: set DD_API_KEY or attach the Datadog Java agent");
+          "Feature Flags event delivery is disabled: set DD_API_KEY or attach the Datadog Java agent"
+      );
       return new FeatureFlagsRuntime(source, services, selection, sentSelection, null, null);
     }
     final Map<String, String> context = eventContext(settings);
-    final ExposurePipeline exposures =
-        settings.isExposuresDatadogLoggingEnabled()
-            ? new ExposurePipeline(
-                ExposurePipeline.DEFAULT_CAPACITY,
-                ExposurePipeline.DEFAULT_FLUSH_INTERVAL_IN_SECONDS,
-                TimeUnit.SECONDS,
-                transport,
-                context,
-                services)
-            : null;
-    final FlagEvaluationPipeline evaluations =
-        settings.isEvaluationCountsEnabled()
-            ? new FlagEvaluationPipeline(
-                FlagEvaluationPipeline.DEFAULT_CAPACITY,
-                FlagEvaluationPipeline.FLUSH_INTERVAL_SECONDS,
-                TimeUnit.SECONDS,
-                transport,
-                context,
-                services)
-            : null;
+    final ExposurePipeline exposures = settings.isExposuresDatadogLoggingEnabled()
+        ? new ExposurePipeline(
+            ExposurePipeline.DEFAULT_CAPACITY,
+            ExposurePipeline.DEFAULT_FLUSH_INTERVAL_IN_SECONDS,
+            TimeUnit.SECONDS,
+            transport,
+            context,
+            services
+    )
+        : null;
+    final FlagEvaluationPipeline evaluations = settings.isEvaluationCountsEnabled()
+        ? new FlagEvaluationPipeline(
+            FlagEvaluationPipeline.DEFAULT_CAPACITY,
+            FlagEvaluationPipeline.FLUSH_INTERVAL_SECONDS,
+            TimeUnit.SECONDS,
+            transport,
+            context,
+            services
+    )
+        : null;
     LOGGER.debug(
         "Feature Flags event delivery: transport={}, exposures={}, evaluationCounts={}",
         transport.getClass().getSimpleName(),
         exposures != null ? "enabled" : "disabled",
-        evaluations != null ? "enabled" : "disabled");
+        evaluations != null ? "enabled" : "disabled"
+    );
     return new FeatureFlagsRuntime(
-        source, services, selection, sentSelection, exposures, evaluations);
+        source,
+        services,
+        selection,
+        sentSelection,
+        exposures,
+        evaluations
+    );
   }
 
   /**
@@ -228,14 +248,17 @@ public final class FeatureFlagsRuntime {
     }
   }
 
-  /** Signals an unavailable RC connector before any runtime resources have been started. */
+  /**
+   * Signals an unavailable RC connector before any runtime resources have been started.
+   */
   public static final class RemoteConfigurationUnavailableException extends IllegalStateException {
     private RemoteConfigurationUnavailableException(@Nullable final LinkageError cause) {
       super(
           "Feature Flags Remote Configuration requires a compatible Datadog Java agent with"
-              + " Remote Configuration enabled; attach a compatible agent or configure"
-              + " DD_FEATURE_FLAGS_CONFIGURATION_SOURCE=agentless for CDN delivery",
-          cause);
+          + " Remote Configuration enabled; attach a compatible agent or configure"
+          + " DD_FEATURE_FLAGS_CONFIGURATION_SOURCE=agentless for CDN delivery",
+          cause
+      );
     }
   }
 
@@ -247,9 +270,10 @@ public final class FeatureFlagsRuntime {
     private MissingApiKeyException() {
       super(
           "DD_API_KEY is required for the default Datadog Feature Flagging endpoint; set DD_API_KEY,"
-              + " set DD_FEATURE_FLAGS_CONFIGURATION_SOURCE_AGENTLESS_BASE_URL, or attach"
-              + " dd-java-agent and set DD_FEATURE_FLAGS_CONFIGURATION_SOURCE=remote_config to load"
-              + " flags through the Datadog Agent");
+          + " set DD_FEATURE_FLAGS_CONFIGURATION_SOURCE_AGENTLESS_BASE_URL, or attach"
+          + " dd-java-agent and set DD_FEATURE_FLAGS_CONFIGURATION_SOURCE=remote_config to load"
+          + " flags through the Datadog Agent"
+      );
     }
   }
 
@@ -262,7 +286,10 @@ public final class FeatureFlagsRuntime {
   }
 
   private static void putIfNotNull(
-      final Map<String, String> map, final String key, @Nullable final String value) {
+      final Map<String, String> map,
+      final String key,
+      @Nullable final String value
+  ) {
     if (value != null) {
       map.put(key, value);
     }
@@ -372,7 +399,8 @@ public final class FeatureFlagsRuntime {
           configuration.flags == null ? "missing" : configuration.flags.size(),
           configuration.invalidFlags == null ? 0 : configuration.invalidFlags.size(),
           configuration.environment == null ? null : configuration.environment.name,
-          configuration.createdAt);
+          configuration.createdAt
+      );
     }
   }
 

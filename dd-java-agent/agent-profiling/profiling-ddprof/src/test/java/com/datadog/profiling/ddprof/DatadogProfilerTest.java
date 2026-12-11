@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
-
 import com.datadog.profiling.controller.OngoingRecording;
 import com.datadog.profiling.utils.ProfilingMode;
 import datadog.environment.OperatingSystem;
@@ -51,7 +50,9 @@ class DatadogProfilerTest {
   @Test
   void test() throws Exception {
     assertDoesNotThrow(
-        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(),
+        "Profiler not available"
+    );
     DatadogProfiler profiler = DatadogProfiler.newInstance(ConfigProvider.getInstance());
     assertFalse(profiler.enabledModes().isEmpty());
 
@@ -88,7 +89,9 @@ class DatadogProfilerTest {
   @MethodSource("profilingModes")
   void testStartCmd(boolean cpu, boolean wall, boolean alloc, boolean memleak) throws Exception {
     assertDoesNotThrow(
-        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(),
+        "Profiler not available"
+    );
     DatadogProfiler profiler =
         DatadogProfiler.newInstance(configProvider(cpu, wall, alloc, memleak));
 
@@ -110,15 +113,22 @@ class DatadogProfilerTest {
   }
 
   private static Stream<Arguments> profilingModes() {
-    return IntStream.range(0, 1 << 4)
-        .mapToObj(x ->
-            Arguments.of((x & 0x1000) != 0, (x & 0x100) != 0, (x & 0x10) != 0, (x & 0x1) != 0));
+    return IntStream
+      .range(0, 1 << 4)
+      .mapToObj(x -> Arguments.of(
+          (x & 0x1000) != 0,
+          (x & 0x100) != 0,
+          (x & 0x10) != 0,
+          (x & 0x1) != 0
+      ));
   }
 
   @Test
   void testStartCmdEnableJMethodIDOptim() throws Exception {
     assertDoesNotThrow(
-        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(),
+        "Profiler not available"
+    );
 
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED, "true");
@@ -131,7 +141,9 @@ class DatadogProfilerTest {
   @Test
   void testStartCmdExperimentalOptionsExtendAndOverrideDerivedOptions() throws Exception {
     assertDoesNotThrow(
-        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(),
+        "Profiler not available"
+    );
 
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_OPTIONS, "cpu=7m,nativemem=131072");
@@ -157,7 +169,9 @@ class DatadogProfilerTest {
   @Test
   void testExperimentalEventOptionOverridesDerivedCpuOption() throws Exception {
     assertDoesNotThrow(
-        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(),
+        "Profiler not available"
+    );
 
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_OPTIONS, "event=cycles");
@@ -173,7 +187,9 @@ class DatadogProfilerTest {
   @Test
   void testExperimentalNoopEventDisablesCpuMode() throws Exception {
     assertDoesNotThrow(
-        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(),
+        "Profiler not available"
+    );
 
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_SCHEDULING_EVENT, "cycles");
@@ -190,7 +206,9 @@ class DatadogProfilerTest {
   @Test
   void testExperimentalMemoryOptionUpdatesEnabledModes() throws Exception {
     assertDoesNotThrow(
-        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(),
+        "Profiler not available"
+    );
 
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_ALLOCATION_ENABLED, "false");
@@ -219,7 +237,9 @@ class DatadogProfilerTest {
   @Test
   void testStartCmdNativeMemDisabledByDefault() throws Exception {
     assertDoesNotThrow(
-        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(),
+        "Profiler not available"
+    );
 
     DatadogProfiler profiler = DatadogProfiler.newInstance(ConfigProvider.getInstance());
     assertFalse(profiler.enabledModes().contains(ProfilingMode.NATIVEMEM));
@@ -230,7 +250,9 @@ class DatadogProfilerTest {
   @Test
   void testStartCmdNativeMemEnabled() throws Exception {
     assertDoesNotThrow(
-        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(),
+        "Profiler not available"
+    );
 
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_NATIVEMEM_ENABLED, "true");
@@ -245,7 +267,9 @@ class DatadogProfilerTest {
   @Test
   void testStartCmdNativeSocketDisabledByDefault() throws Exception {
     assertDoesNotThrow(
-        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(),
+        "Profiler not available"
+    );
 
     DatadogProfiler profiler = DatadogProfiler.newInstance(ConfigProvider.getInstance());
     assertFalse(profiler.enabledModes().contains(ProfilingMode.NATIVESOCKET));
@@ -256,7 +280,9 @@ class DatadogProfilerTest {
   @Test
   void testStartCmdNativeSocketEnabledWithoutInterval() throws Exception {
     assertDoesNotThrow(
-        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(),
+        "Profiler not available"
+    );
 
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_NATIVESOCKET_ENABLED, "true");
@@ -272,7 +298,9 @@ class DatadogProfilerTest {
   @Test
   void testStartCmdNativeSocketEnabledWithInterval() throws Exception {
     assertDoesNotThrow(
-        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(),
+        "Profiler not available"
+    );
 
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_NATIVESOCKET_ENABLED, "true");
@@ -291,8 +319,7 @@ class DatadogProfilerTest {
 
   @ParameterizedTest
   @MethodSource("wallContextFilterModes")
-  void testWallContextFilter(boolean tracingEnabled, boolean contextFilterEnabled)
-      throws Exception {
+  void testWallContextFilter(boolean tracingEnabled, boolean contextFilterEnabled) throws Exception {
     // Skip test if profiler native library is not available (e.g., on macOS)
     try {
       Throwable reason = DdprofLibraryLoader.jvmAccess().getReasonNotLoaded();
@@ -308,7 +335,8 @@ class DatadogProfilerTest {
     props.put(TraceInstrumentationConfig.TRACE_ENABLED, Boolean.toString(tracingEnabled));
     props.put(
         ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_CONTEXT_FILTER,
-        Boolean.toString(contextFilterEnabled));
+        Boolean.toString(contextFilterEnabled)
+    );
 
     DatadogProfiler profiler =
         DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
@@ -321,29 +349,33 @@ class DatadogProfilerTest {
     if (tracingEnabled && contextFilterEnabled) {
       assertTrue(
           cmd.contains(",filter=0"),
-          "Command should contain ',filter=0' when tracing and context filter are enabled: " + cmd);
+          "Command should contain ',filter=0' when tracing and context filter are enabled: " + cmd
+      );
     } else {
       assertTrue(
           cmd.contains(",filter="),
           "Command should contain ',filter=' when tracing is disabled or context filter is disabled: "
-              + cmd);
+          + cmd
+      );
       if (cmd.contains(",filter=0")) {
         throw new AssertionError(
             "Command should not contain ',filter=0' when tracing is disabled or context filter is disabled: "
-                + cmd);
+            + cmd
+        );
       }
     }
   }
 
   private static Stream<Arguments> wallContextFilterModes() {
-    return Stream.of(
-        Arguments.of(true, true), // tracing enabled, context filter enabled -> filter=0
-        Arguments.of(true, false), // tracing enabled, context filter disabled -> filter=
-        Arguments.of(
-            false, true), // tracing disabled, context filter enabled -> filter= (tracing disabled
-        // overrides)
-        Arguments.of(false, false) // tracing disabled, context filter disabled -> filter=
-        );
+    return Stream
+      .of(
+          Arguments.of(true, true), // tracing enabled, context filter enabled -> filter=0
+          Arguments.of(true, false), // tracing enabled, context filter disabled -> filter=
+          Arguments.of(false, true), // tracing disabled, context filter enabled -> filter= (tracing disabled
+          // overrides)
+          Arguments.of(false, false)
+          // tracing disabled, context filter disabled -> filter=
+      );
   }
 
   @Test
@@ -381,7 +413,6 @@ class DatadogProfilerTest {
         assertFalse(Arrays.equals(snapshot2, profiler.snapshot()));
       }
     }
-
     // setSpanContext wipes all custom slots and automatically calls reapplyAppContext() to restore
     // them.
     int fooOffset = profiler.offsetOf("foo");
@@ -393,7 +424,6 @@ class DatadogProfilerTest {
 
     profiler.reapplyAppContext();
     assertNotEquals(0, profiler.snapshot()[fooOffset]);
-
     // Scenario A: clearContextValue must clear the snapshot so reapply has nothing to restore
     profiler.clearContextValue("foo");
     assertEquals(0, profiler.snapshot()[fooOffset], "clearContextValue must clear ddprof slot");
@@ -401,8 +431,8 @@ class DatadogProfilerTest {
     assertEquals(
         0,
         profiler.snapshot()[fooOffset],
-        "after clearContextValue, reapplyAppContext must not restore foo");
-
+        "after clearContextValue, reapplyAppContext must not restore foo"
+    );
     // Scenario B: scope opened when snapshot is null — close() restores null (pre-scope state)
     {
       DatadogProfilingScope scope = new DatadogProfilingScope(profiler);
@@ -415,8 +445,8 @@ class DatadogProfilerTest {
     assertEquals(
         0,
         profiler.snapshot()[fooOffset],
-        "scope.close() restores pre-scope snapshot (null here), so reapply has nothing to restore");
-
+        "scope.close() restores pre-scope snapshot (null here), so reapply has nothing to restore"
+    );
     // Scenario B2: scope.close() immediately clears native slot — no span re-activation needed
     {
       DatadogProfilingScope scope = new DatadogProfilingScope(profiler);
@@ -426,9 +456,9 @@ class DatadogProfilerTest {
       assertEquals(
           0,
           profiler.snapshot()[fooOffset],
-          "scope.close() must immediately clear native slot without waiting for reapplyAppContext");
+          "scope.close() must immediately clear native slot without waiting for reapplyAppContext"
+      );
     }
-
     // Scenario B3: scope.close() immediately restores prior context to native slot
     fooSetter.set("outer-val");
     int outerEncoding = profiler.snapshot()[fooOffset];
@@ -442,10 +472,10 @@ class DatadogProfilerTest {
       assertEquals(
           outerEncoding,
           profiler.snapshot()[fooOffset],
-          "scope.close() must immediately restore prior native slot value");
+          "scope.close() must immediately restore prior native slot value"
+      );
     }
     profiler.clearContextValue("foo");
-
     // Scenario C: reapplyAppContext is idempotent
     fooSetter.set("idempotent-value");
     profiler.setSpanContext(1L, 1L, 0L, 1L);
@@ -456,8 +486,8 @@ class DatadogProfilerTest {
     assertEquals(
         afterFirst,
         profiler.snapshot()[fooOffset],
-        "calling reapplyAppContext twice must produce the same result");
-
+        "calling reapplyAppContext twice must produce the same result"
+    );
     // Scenario D: re-activation after child activation restores app attr
     int parentEncoding = profiler.snapshot()[fooOffset];
     assertNotEquals(0, parentEncoding, "foo must be set before child activation");
@@ -465,14 +495,15 @@ class DatadogProfilerTest {
     assertEquals(
         parentEncoding,
         profiler.snapshot()[fooOffset],
-        "setSpanContext auto-reapplies app context on child activation");
+        "setSpanContext auto-reapplies app context on child activation"
+    );
     profiler.setSpanContext(1L, 1L, 0L, 1L);
     profiler.reapplyAppContext();
     assertEquals(
         parentEncoding,
         profiler.snapshot()[fooOffset],
-        "re-activation + reapply must restore parent app attr");
-
+        "re-activation + reapply must restore parent app attr"
+    );
     // Scenario E: app attr set in child survives into next activation
     profiler.setSpanContext(2L, 2L, 0L, 2L);
     fooSetter.set("child-val");
@@ -482,13 +513,14 @@ class DatadogProfilerTest {
     assertEquals(
         childEncoding,
         profiler.snapshot()[fooOffset],
-        "setSpanContext auto-reapplies app context (child-val) on re-activation");
+        "setSpanContext auto-reapplies app context (child-val) on re-activation"
+    );
     profiler.reapplyAppContext();
     assertEquals(
         childEncoding,
         profiler.snapshot()[fooOffset],
-        "ThreadLocal ambient value must survive into the next activation");
-
+        "ThreadLocal ambient value must survive into the next activation"
+    );
     // Scenario F: app attributes are visible after the last span scope closes.
     // clearSpanContext() wipes all custom slots and automatically calls reapplyAppContext(),
     // restoring app attrs immediately.
@@ -496,13 +528,16 @@ class DatadogProfilerTest {
     assertNotEquals(0, profiler.snapshot()[fooOffset], "foo must be live before clearSpanContext");
     profiler.clearSpanContext();
     assertNotEquals(
-        0, profiler.snapshot()[fooOffset], "clearSpanContext must auto-reapply app context");
+        0,
+        profiler.snapshot()[fooOffset],
+        "clearSpanContext must auto-reapply app context"
+    );
     profiler.reapplyAppContext();
     assertNotEquals(
         0,
         profiler.snapshot()[fooOffset],
-        "reapplyAppContext after clearSpanContext must restore foo");
-
+        "reapplyAppContext after clearSpanContext must restore foo"
+    );
     // Scenario G: no app value set — clearSpanContext + reapplyAppContext leaves slot empty
     profiler.clearContextValue("foo");
     profiler.clearAppContextSnapshot();
@@ -511,8 +546,8 @@ class DatadogProfilerTest {
     assertEquals(
         0,
         profiler.snapshot()[fooOffset],
-        "reapplyAppContext with no snapshot must leave foo at 0");
-
+        "reapplyAppContext with no snapshot must leave foo at 0"
+    );
     // Scenario H: scope.close() restores ambient context set before scope was opened
     fooSetter.set("ambient-val");
     // Activate a span so reapplyAppContext can write the value (validOffset=1 after
@@ -525,20 +560,23 @@ class DatadogProfilerTest {
       DatadogProfilingScope scope = new DatadogProfilingScope(profiler);
       scope.setContextValue("foo", "scope-override");
       assertNotEquals(
-          ambientEncoding, profiler.snapshot()[fooOffset], "scope must override ambient");
-      scope.close(); // must restore ambient snapshot, not nuke it
+          ambientEncoding,
+          profiler.snapshot()[fooOffset],
+          "scope must override ambient"
+      );
+      // must restore ambient snapshot, not nuke it
+      scope.close();
     }
     profiler.setSpanContext(1L, 1L, 0L, 1L);
     profiler.reapplyAppContext();
     assertEquals(
         ambientEncoding,
         profiler.snapshot()[fooOffset],
-        "scope.close() must restore ambient context, not clear it");
-
+        "scope.close() must restore ambient context, not clear it"
+    );
     // Clean up after Scenario H so Acceptance tests start from a neutral state.
     profiler.clearContextValue("foo");
     profiler.clearSpanContext();
-
     // Acceptance 1: reapply happens automatically inside setSpanContext — no manual call needed.
     fooSetter.set("auto-reapply-val");
     assertNotEquals(0, profiler.snapshot()[fooOffset], "foo must be live before setSpanContext");
@@ -547,9 +585,9 @@ class DatadogProfilerTest {
     assertNotEquals(
         0,
         profiler.snapshot()[fooOffset],
-        "Acceptance 1: setSpanContext must auto-restore app slot without explicit reapplyAppContext");
+        "Acceptance 1: setSpanContext must auto-restore app slot without explicit reapplyAppContext"
+    );
     profiler.clearContextValue("foo");
-
     // Acceptance 2: reapply happens automatically inside clearSpanContext — no manual call needed.
     fooSetter.set("clear-reapply-val");
     assertNotEquals(0, profiler.snapshot()[fooOffset], "foo must be live before clearSpanContext");
@@ -558,9 +596,9 @@ class DatadogProfilerTest {
     assertNotEquals(
         0,
         profiler.snapshot()[fooOffset],
-        "Acceptance 2: clearSpanContext must auto-restore app slot without explicit reapplyAppContext");
+        "Acceptance 2: clearSpanContext must auto-restore app slot without explicit reapplyAppContext"
+    );
     profiler.clearContextValue("foo");
-
     // Acceptance 3: no app value set — clearSpanContext leaves slot empty.
     profiler.clearContextValue("foo");
     profiler.clearAppContextSnapshot();
@@ -569,8 +607,8 @@ class DatadogProfilerTest {
     assertEquals(
         0,
         profiler.snapshot()[fooOffset],
-        "Acceptance 3: clearSpanContext with no app value must leave foo at 0");
-
+        "Acceptance 3: clearSpanContext with no app value must leave foo at 0"
+    );
     // Acceptance 4: nonZeroCount accuracy — cleared snapshot is considered empty so a new
     // scope's save/restore does not leak a stale entry.
     fooSetter.set("v1");
@@ -586,8 +624,8 @@ class DatadogProfilerTest {
     assertEquals(
         0,
         profiler.snapshot()[fooOffset],
-        "Acceptance 4: scope.close() must restore pre-scope empty state; nonZeroCount must not drift");
-
+        "Acceptance 4: scope.close() must restore pre-scope empty state; nonZeroCount must not drift"
+    );
     // Acceptance 5: clearAppContextSnapshot() fully resets per-thread state so no stale value
     // leaks through.
     fooSetter.set("leak-check");
@@ -605,21 +643,22 @@ class DatadogProfilerTest {
     assertEquals(
         0,
         profiler.snapshot()[fooOffset],
-        "Acceptance 5: after clearAppContextSnapshot, scope.close() restores empty state; no stale value leaks");
-
+        "Acceptance 5: after clearAppContextSnapshot, scope.close() restores empty state; "
+        + "no stale value leaks"
+    );
     // Acceptance 6: restoreAppContext does not throw when scope stack is absent on the restoring
     // thread. The guard is verified by the absence of an exception on the normal close path.
     profiler.clearSpanContext();
     profiler.clearContextValue("foo");
     profiler.clearAppContextSnapshot();
     assertDoesNotThrow(
-        () -> {
-          DatadogProfilingScope scope6 = new DatadogProfilingScope(profiler);
-          scope6.setContextValue("foo", "guard-val");
-          scope6.close();
-        },
-        "Acceptance 6: DatadogProfilingScope.close() must not throw even when scopeStack is absent");
-
+          () -> {
+            DatadogProfilingScope scope6 = new DatadogProfilingScope(profiler);
+            scope6.setContextValue("foo", "guard-val");
+            scope6.close();
+          },
+        "Acceptance 6: DatadogProfilingScope.close() must not throw even when scopeStack is absent"
+    );
     // Guard: a zero span id must not throw and must degrade to a clean clear that still reapplies
     // app context. The native setTraceContext rejects spanId==0 (IllegalArgumentException); the
     // bridge routes a zero span to clearTraceContext rather than letting that throw be swallowed
@@ -633,16 +672,20 @@ class DatadogProfilerTest {
     profiler.clearAppContextSnapshot();
     fooSetter.set("zero-span-guard");
     assertNotEquals(
-        0, profiler.snapshot()[fooOffset], "foo must be live before the zero-span activation");
+        0,
+        profiler.snapshot()[fooOffset],
+        "foo must be live before the zero-span activation"
+    );
     assertDoesNotThrow(
         () -> profiler.setSpanContext(1L, 0L, 0L, 1L),
-        "Guard: a zero span id must not throw (routed to clearTraceContext, not a swallowed IAE)");
+        "Guard: a zero span id must not throw (routed to clearTraceContext, not a swallowed IAE)"
+    );
     assertNotEquals(
         0,
         profiler.snapshot()[fooOffset],
-        "Guard: zero-span activation must degrade to a clean clear that still reapplies app context");
+        "Guard: zero-span activation must degrade to a clean clear that still reapplies app context"
+    );
     profiler.clearContextValue("foo");
-
     // Regression: a native setContextValue rejection (e.g. an oversized value, >255 UTF-8 bytes)
     // clears the native slot; the prior value must be resynced immediately instead of only
     // reappearing on the next span boundary (a flicker the pre-migration DBB path never had,
@@ -656,13 +699,14 @@ class DatadogProfilerTest {
     }
     assertFalse(
         profiler.setContextValue("foo", oversized.toString()),
-        "an oversized (>255 UTF-8 bytes) value must be rejected");
+        "an oversized (>255 UTF-8 bytes) value must be rejected"
+    );
     assertEquals(
         validEncoding,
         profiler.snapshot()[fooOffset],
-        "a rejected write must not blank the slot; the prior value must stay visible immediately");
+        "a rejected write must not blank the slot; the prior value must stay visible immediately"
+    );
     profiler.clearContextValue("foo");
-
     // Regression: setTraceContext's trailing reapplyAppContext must not clobber the span-derived
     // value it just wrote natively to operationOffset/resourceOffset, even when that offset is
     // also app-owned (e.g. profiling.context.attributes names _dd.trace.operation/resource while
@@ -680,14 +724,16 @@ class DatadogProfilerTest {
     assertNotEquals(
         spanDerivedEncoding,
         appEncoding,
-        "fixture sanity: span-derived and app values must have distinct encodings");
+        "fixture sanity: span-derived and app values must have distinct encodings"
+    );
 
     profiler.setTraceContext(1L, 1L, 0L, 1L, fooOffset, "span-derived-value", -1, null);
     assertEquals(
         spanDerivedEncoding,
         profiler.snapshot()[fooOffset],
         "setTraceContext's trailing reapplyAppContext must skip operationOffset/resourceOffset so"
-            + " it doesn't overwrite the span-derived value just written to an app-owned offset");
+        + " it doesn't overwrite the span-derived value just written to an app-owned offset"
+    );
     profiler.clearSpanContext();
     profiler.clearContextValue("foo");
   }
@@ -717,10 +763,11 @@ class DatadogProfilerTest {
     doThrow(new IllegalArgumentException("bad option")).when(profiler).executeProfilerCmd(any());
 
     assertThrows(IllegalArgumentException.class, profiler::newRecording);
-
     // the failed start doesn't keep the profiler from being reconfigured, or started again
-    assertDoesNotThrow(
-        () -> profiler.reconfigure(configProvider(false, true, false, false), emptyMap()));
+    assertDoesNotThrow(() -> profiler.reconfigure(
+        configProvider(false, true, false, false),
+        emptyMap()
+    ));
     assertThrows(IllegalArgumentException.class, profiler::newRecording);
   }
 
@@ -736,9 +783,10 @@ class DatadogProfilerTest {
     OngoingRecording first = profiler.start();
     assertNotNull(first);
     try {
-      assertThrows(
-          IllegalStateException.class,
-          () -> profiler.reconfigure(configProvider(false, true, false, false), emptyMap()));
+      assertThrows(IllegalStateException.class, () -> profiler.reconfigure(
+          configProvider(false, true, false, false),
+          emptyMap()
+      ));
     } finally {
       first.stop().release();
       first.close();
@@ -757,13 +805,19 @@ class DatadogProfilerTest {
   }
 
   private static ConfigProvider configProvider(
-      boolean cpu, boolean wall, boolean alloc, boolean memleak) {
+      boolean cpu,
+      boolean wall,
+      boolean alloc,
+      boolean memleak
+  ) {
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_CPU_ENABLED, Boolean.toString(cpu));
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_ENABLED, Boolean.toString(wall));
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_ALLOC_ENABLED, Boolean.toString(alloc));
     props.put(
-        ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_ENABLED, Boolean.toString(memleak));
+        ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_ENABLED,
+        Boolean.toString(memleak)
+    );
     return ConfigProvider.withPropertiesOverride(props);
   }
 }

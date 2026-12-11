@@ -6,7 +6,6 @@ import io.opentracing.util.GlobalTracer;
 import java.util.concurrent.TimeUnit;
 
 public class Worker {
-
   // spotless:off - Keep Javadoc before declaration modifiers with Prince 2.4.1.
   @Trace
   /** Simulate work for the give number of milliseconds. */

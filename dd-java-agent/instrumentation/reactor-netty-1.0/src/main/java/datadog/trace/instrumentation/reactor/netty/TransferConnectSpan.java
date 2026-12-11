@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.reactor.netty;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.REQUEST_HANDOFF_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.reactor.netty.CaptureConnectSpan.CONNECT_CONTEXT;
-
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.trace.bootstrap.ContextStore;

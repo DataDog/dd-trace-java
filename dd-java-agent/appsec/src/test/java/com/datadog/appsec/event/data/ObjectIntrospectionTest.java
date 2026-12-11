@@ -19,7 +19,6 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-
 import com.datadog.appsec.gateway.AppSecRequestContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.NullTextJsonNode;
@@ -48,9 +47,7 @@ import org.slf4j.LoggerFactory;
 import org.tabletest.junit.TableTest;
 
 class ObjectIntrospectionTest {
-
   private static final ObjectMapper MAPPER = new ObjectMapper();
-
   private WafMetricCollector originalMetricCollector;
   private AppSecRequestContext ctx;
   private WafMetricCollector wafMetricCollector;
@@ -78,7 +75,6 @@ class ObjectIntrospectionTest {
   void typeIsPreserved(Object input, Class<?> type) {
     // when
     Object result = convert(input, ctx);
-
     // then
     assertEquals(type, input.getClass());
     assertEquals(type, result.getClass());
@@ -96,7 +92,8 @@ class ObjectIntrospectionTest {
         arguments(1.0F, Float.class),
         arguments(1.0D, Double.class),
         arguments(BigInteger.ONE, BigInteger.class),
-        arguments(new BigDecimal("1.0"), BigDecimal.class));
+        arguments(new BigDecimal("1.0"), BigDecimal.class)
+    );
   }
 
   @ParameterizedTest(name = "type {1} is converted to string")
@@ -104,7 +101,6 @@ class ObjectIntrospectionTest {
   void typeIsConvertedToString(Object input, Class<?> type, String output) {
     // when
     Object result = convert(input, ctx);
-
     // then
     assertTrue(type.isAssignableFrom(input.getClass()));
     assertInstanceOf(String.class, result);
@@ -114,7 +110,8 @@ class ObjectIntrospectionTest {
   static Stream<Arguments> typeIsConvertedToStringArguments() {
     return Stream.of(
         arguments('a', Character.class, "a"),
-        arguments(createCharBuffer("hello"), CharBuffer.class, "hello"));
+        arguments(createCharBuffer("hello"), CharBuffer.class, "hello")
+    );
   }
 
   private static CharBuffer createCharBuffer(String content) {
@@ -137,13 +134,12 @@ class ObjectIntrospectionTest {
   @Test
   void mapsAreConvertedToHashMaps() {
     Map<String, String> expected = singletonMap("a", "b");
-    Map<String, String> map =
-        new AbstractMap<String, String>() {
-          @Override
-          public Set<Entry<String, String>> entrySet() {
-            return expected.entrySet();
-          }
-        };
+    Map<String, String> map = new AbstractMap<String, String>() {
+      @Override
+      public Set<Entry<String, String>> entrySet() {
+        return expected.entrySet();
+      }
+    };
 
     assertInstanceOf(HashMap.class, convert(map, ctx));
     assertEquals(expected, convert(map, ctx));
@@ -210,7 +206,8 @@ class ObjectIntrospectionTest {
 
     assertEquals(
         singletonMap("invalid_key:1", "a"),
-        convert(singletonMap(new ClassToBeConverted(), "a"), ctx));
+        convert(singletonMap(new ClassToBeConverted(), "a"), ctx)
+    );
     assertEquals(expected, convert(twoInvalidKeys, ctx));
     assertEquals(singletonMap("invalid_key:1", "a"), convert(singletonMap(asList(1, 2), "a"), ctx));
   }
@@ -224,16 +221,17 @@ class ObjectIntrospectionTest {
     }
     String[] letters = new String[255];
     Arrays.fill(letters, "a");
-
     // when
     List<?> result1 = (List<?>) ((List<?>) convert(singletonList(asList(letters)), ctx)).get(0);
     List<?> result2 = (List<?>) ((List<?>) convert(singletonList(letters), ctx)).get(0);
     Map<?, ?> result3 = (Map<?, ?>) convert(map, ctx);
-
     // then
-    assertEquals(254, result1.size()); // +2 for the lists
-    assertEquals(254, result2.size()); // +2 for the lists
-    assertEquals(127, result3.size()); // +1 for the map, 2 for each entry (key and value)
+    // +2 for the lists
+    assertEquals(254, result1.size());
+    // +2 for the lists
+    assertEquals(254, result2.size());
+    // +1 for the map, 2 for each entry (key and value)
+    assertEquals(127, result3.size());
     verify(ctx, times(2)).setWafTruncated();
     verify(wafMetricCollector, times(2)).wafInputTruncated(false, true, false);
   }
@@ -249,19 +247,17 @@ class ObjectIntrospectionTest {
       current[0] = child;
       current = child;
     }
-
     // when
     // Invoke conversion with context
     Object result = convert(objArray, ctx);
-
     // then
     // Traverse converted arrays to count actual depth
     int depth = 0;
     for (Object node = result; node != null; node = ((List<?>) node).get(0)) {
       depth++;
     }
-    assertEquals(21, depth); // after max depth we have nulls
-
+    // after max depth we have nulls
+    assertEquals(21, depth);
     // Should record a truncation due to depth
     verify(ctx).setWafTruncated();
     verify(wafMetricCollector).wafInputTruncated(false, false, true);
@@ -278,19 +274,17 @@ class ObjectIntrospectionTest {
       current.add(child);
       current = child;
     }
-
     // when
     // Invoke conversion with context
     Object result = convert(list, ctx);
-
     // then
     // Traverse converted lists to count actual depth
     int depth = 0;
     for (Object node = result; node != null; node = ((List<?>) node).get(0)) {
       depth++;
     }
-    assertEquals(21, depth); // after max depth we have nulls
-
+    // after max depth we have nulls
+    assertEquals(21, depth);
     // Should record a truncation due to depth
     verify(ctx).setWafTruncated();
     verify(wafMetricCollector).wafInputTruncated(false, false, true);
@@ -307,19 +301,17 @@ class ObjectIntrospectionTest {
       current.put("a", child);
       current = child;
     }
-
     // when
     // Invoke conversion with context
     Object result = convert(map, ctx);
-
     // then
     // Traverse converted maps to count actual depth
     int depth = 0;
     for (Object node = result; node != null; node = ((Map<?, ?>) node).get("a")) {
       depth++;
     }
-    assertEquals(21, depth); // after max depth we have nulls
-
+    // after max depth we have nulls
+    assertEquals(21, depth);
     // Should record a truncation due to depth
     verify(ctx).setWafTruncated();
     verify(wafMetricCollector).wafInputTruncated(false, false, true);
@@ -328,35 +320,33 @@ class ObjectIntrospectionTest {
   @ParameterizedTest(name = "truncate long {0} to 4096 chars and set truncation flag")
   @MethodSource("longCharSequenceArguments")
   void truncateLongCharSequenceTo4096CharsAndSetTruncationFlag(
-      String typeName, CharSequence longInput) {
+      String typeName,
+      CharSequence longInput
+  ) {
     // when
     Object converted = convert(longInput, ctx);
-
     // then
     // Should always produce a String of exactly 4096 chars
     assertInstanceOf(String.class, converted);
     assertEquals(4096, ((String) converted).length());
-
     // Should record a truncation due to string length
     verify(ctx).setWafTruncated();
     verify(wafMetricCollector).wafInputTruncated(true, false, false);
   }
 
   @ParameterizedTest(
-      name = "truncate long {0} when used as map key to 4096 chars and set truncation flag")
+      name = "truncate long {0} when used as map key to 4096 chars and set truncation flag"
+  )
   @MethodSource("longCharSequenceArguments")
   void truncateLongMapKeyTo4096CharsAndSetTruncationFlag(String typeName, CharSequence longKey) {
     // setup
     // Build a map whose only key is a very long string/CharSequence
     Map<CharSequence, String> inputMap = singletonMap(longKey, "value");
-
     // when
     Map<?, ?> converted = (Map<?, ?>) convert(inputMap, ctx);
-
     // then
     // Extract the single truncated key
     String truncatedKey = (String) converted.keySet().iterator().next();
-
     // Key must be exactly 4096 characters
     assertEquals(4096, truncatedKey.length());
 
@@ -367,33 +357,33 @@ class ObjectIntrospectionTest {
   static Stream<Arguments> longCharSequenceArguments() {
     return Stream.of(
         arguments("String", repeat('A', 5000)),
-        arguments("StringBuilder", new StringBuilder(repeat('B', 6000))));
+        arguments("StringBuilder", new StringBuilder(repeat('B', 6000)))
+    );
   }
 
   @Test
   void conversionOfAnElementThrows() {
-    CharSequence charSequence =
-        new CharSequence() {
-          @Override
-          public int length() {
-            return 0;
-          }
+    CharSequence charSequence = new CharSequence() {
+      @Override
+      public int length() {
+        return 0;
+      }
 
-          @Override
-          public char charAt(int index) {
-            return "".charAt(index);
-          }
+      @Override
+      public char charAt(int index) {
+        return "".charAt(index);
+      }
 
-          @Override
-          public CharSequence subSequence(int start, int end) {
-            return "".subSequence(start, end);
-          }
+      @Override
+      public CharSequence subSequence(int start, int end) {
+        return "".subSequence(start, end);
+      }
 
-          @Override
-          public String toString() {
-            throw new RuntimeException("my exception");
-          }
-        };
+      @Override
+      public String toString() {
+        throw new RuntimeException("my exception");
+      }
+    };
 
     assertEquals(singletonList("error:my exception"), convert(singletonList(charSequence), ctx));
   }
@@ -404,10 +394,8 @@ class ObjectIntrospectionTest {
     ObjectIntrospection.TruncationListener listener =
         mock(ObjectIntrospection.TruncationListener.class);
     String object = repeat('A', 5000);
-
     // when
     convert(object, ctx, listener);
-
     // then
     verify(ctx).setWafTruncated();
     verify(wafMetricCollector).wafInputTruncated(true, false, false);
@@ -431,14 +419,14 @@ class ObjectIntrospectionTest {
         arguments("[]", emptyList()),
         arguments("{}", emptyMap()),
         arguments("[1, 2, 3]", asList(1, 2, 3)),
-        arguments("{\"key\": \"value\"}", singletonMap("key", "value")));
+        arguments("{\"key\": \"value\"}", singletonMap("key", "value"))
+    );
   }
 
   @Test
   void jacksonTextNodesWithNullTextualValueAreHandledGracefully() {
     // given
     NullTextJsonNode node = new NullTextJsonNode();
-
     // expect
     assertNull(convert(node, ctx));
   }
@@ -453,12 +441,15 @@ class ObjectIntrospectionTest {
     return Stream.of(
         arguments(
             "{\"a\": {\"b\": {\"c\": 123}}}",
-            singletonMap("a", singletonMap("b", singletonMap("c", 123)))),
+            singletonMap("a", singletonMap("b", singletonMap("c", 123)))
+        ),
         arguments(
             "[[[1, 2]], [[3, 4]]]",
-            asList(singletonList(asList(1, 2)), singletonList(asList(3, 4)))),
+            asList(singletonList(asList(1, 2)), singletonList(asList(3, 4)))
+        ),
         arguments("{\"arr\": [1, null, true]}", singletonMap("arr", asList(1, null, true))),
-        arguments("[{\"x\": 1}, {\"y\": 2}]", asList(singletonMap("x", 1), singletonMap("y", 2))));
+        arguments("[{\"x\": 1}, {\"y\": 2}]", asList(singletonMap("x", 1), singletonMap("y", 2)))
+    );
   }
 
   @ParameterizedTest(name = "jackson edge case {0}")
@@ -475,7 +466,8 @@ class ObjectIntrospectionTest {
         arguments("9223372036854775807", Long.MAX_VALUE),
         arguments("1.7976931348623157E308", Double.MAX_VALUE),
         arguments("{\"\": \"empty_key\"}", singletonMap("", "empty_key")),
-        arguments("{\"null_value\": null}", singletonMap("null_value", null)));
+        arguments("{\"null_value\": null}", singletonMap("null_value", null))
+    );
   }
 
   @Test
@@ -483,10 +475,8 @@ class ObjectIntrospectionTest {
     // setup
     String longString = repeat('A', MAX_STRING_SIZE + 1);
     String jsonInput = "{\"long\": \"" + longString + "\"}";
-
     // when
     Map<?, ?> result = (Map<?, ?>) convert(MAPPER.readTree(jsonInput), ctx);
-
     // then
     verify(ctx).setWafTruncated();
     verify(wafMetricCollector).wafInputTruncated(true, false, false);
@@ -502,10 +492,8 @@ class ObjectIntrospectionTest {
       nested = singletonMap("child_" + i, nested);
     }
     String json = MAPPER.writeValueAsString(nested);
-
     // when
     Object result = convert(MAPPER.readTree(json), ctx);
-
     // then
     // Should truncate at max depth and set truncation flag
     verify(ctx).setWafTruncated();
@@ -522,10 +510,8 @@ class ObjectIntrospectionTest {
       largeArray.add(i);
     }
     String json = MAPPER.writeValueAsString(largeArray);
-
     // when
     List<?> result = (List<?>) convert(MAPPER.readTree(json), ctx);
-
     // then
     // Should truncate and set truncation flag
     verify(ctx).setWafTruncated();
@@ -548,7 +534,8 @@ class ObjectIntrospectionTest {
         arguments("1.5", 1.5),
         arguments("-1.5", -1.5),
         arguments("1e10", 1e10),
-        arguments("1.23e-4", 1.23e-4));
+        arguments("1.23e-4", 1.23e-4)
+    );
   }
 
   @TableTest({
@@ -567,7 +554,8 @@ class ObjectIntrospectionTest {
   static Stream<Arguments> jacksonSpecialStringValuesArguments() {
     return Stream.of(
         arguments(named("newline", "\"\\n\""), named("\\n", "\n")),
-        arguments(named("carriage return", "\"\\r\""), named("\\r", "\r")));
+        arguments(named("carriage return", "\"\\r\""), named("\\r", "\r"))
+    );
   }
 
   @Test
@@ -583,10 +571,8 @@ class ObjectIntrospectionTest {
     // but the trie also covers org.apache.logging.slf4j.Log4jLogger directly via
     // org.apache.logging.* in case the field is declared as the concrete class.
     DtoWithLogger input = new DtoWithLogger();
-
     // when
     Map<?, ?> result = (Map<?, ?>) convert(input, ctx);
-
     // then
     assertEquals("user123", result.get("userId"));
     assertEquals("data", result.get("payload"));
@@ -621,10 +607,8 @@ class ObjectIntrospectionTest {
     // Fix: skip inaccessible fields (continue) instead of aborting the whole object.
     // Accessible fields on the same object are still reported to the WAF.
     WrapperWithSoftRef input = new WrapperWithSoftRef();
-
     // when
     Map<?, ?> result = (Map<?, ?>) convert(input, ctx);
-
     // then
     // The accessible field 'name' must be preserved regardless of JVM version
     assertEquals("test", result.get("name"));
@@ -650,10 +634,8 @@ class ObjectIntrospectionTest {
     Map<String, Object> map = new HashMap<>();
     map.put("name", "This is just a test");
     map.put("list", asList(1, 2, 3, 4, 5));
-
     // when
     Object result = convert(new IterableJsonObject(map), ctx);
-
     // then
     assertEquals(map, result);
   }
@@ -661,7 +643,6 @@ class ObjectIntrospectionTest {
   private void assertJacksonConversion(String json, Object expected) throws Exception {
     // when
     Object result = convert(MAPPER.readTree(json), ctx);
-
     // then
     assertEquals(expected, result);
   }
@@ -684,7 +665,6 @@ class ObjectIntrospectionTest {
   }
 
   private static class IterableJsonObject implements Iterable<Map.Entry<String, Object>> {
-
     private final Map<String, Object> map;
 
     IterableJsonObject(Map<String, Object> map) {

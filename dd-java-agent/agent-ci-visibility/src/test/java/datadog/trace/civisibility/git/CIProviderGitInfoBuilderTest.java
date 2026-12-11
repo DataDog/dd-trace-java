@@ -1,7 +1,6 @@
 package datadog.trace.civisibility.git;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.git.GitInfo;
 import datadog.trace.civisibility.ci.env.CiEnvironmentImpl;
@@ -11,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class CIProviderGitInfoBuilderTest {
-
   private ControllableEnvironmentVariables env;
 
   @BeforeEach
@@ -29,10 +27,8 @@ class CIProviderGitInfoBuilderTest {
     // setup
     CIProviderGitInfoBuilder builder =
         new CIProviderGitInfoBuilder(Config.get(), new CiEnvironmentImpl(env.getAll()));
-
     // when
     GitInfo gitInfo = builder.build(null);
-
     // then
     assertTrue(gitInfo.isEmpty());
   }

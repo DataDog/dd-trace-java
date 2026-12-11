@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.context.Context;
 import datadog.trace.api.appsec.AppSecContext;
@@ -38,12 +37,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
-/** Unit tests for {@link JettyBlockResponseHelper#tryBlockRequest}. */
+/**
+ * Unit tests for {@link JettyBlockResponseHelper#tryBlockRequest}.
+ */
 class JettyRequestBlockingTest {
-
   private static final Flow.Action.RequestBlockingAction RBA =
       new Flow.Action.RequestBlockingAction(403, BlockingContentType.AUTO);
-
   private final TraceSegment segment = fake(TraceSegment.class);
   private int callbackSucceeded;
   private int callbackFailed;
@@ -99,7 +98,12 @@ class JettyRequestBlockingTest {
     "no BRF             | true    | true  | true            | true            | false"
   })
   void doesNothingWhenNothingToBlock(
-      boolean context, boolean span, boolean blockingAction, boolean requestContext, boolean brf) {
+      boolean context,
+      boolean span,
+      boolean blockingAction,
+      boolean requestContext,
+      boolean brf
+  ) {
     boolean blocked =
         tryBlock(context, span, blockingAction, requestContext, brf ? brf(true) : null);
 
@@ -112,16 +116,14 @@ class JettyRequestBlockingTest {
 
   @Test
   void stillBlocksWhenCallbackThrows() {
-    Callback throwingCallback =
-        proxy(
-            Callback.class,
-            (name, args) -> {
-              throw new IllegalStateException("already completed");
-            });
+    Callback throwingCallback = proxy(Callback.class, (name, args) -> {
+      throw new IllegalStateException("already completed");
+    });
 
-    boolean blocked =
-        JettyBlockResponseHelper.tryBlockRequest(
-            request(true, true, true, true, brf(true)), throwingCallback);
+    boolean blocked = JettyBlockResponseHelper.tryBlockRequest(
+        request(true, true, true, true, brf(true)),
+        throwingCallback
+    );
 
     assertTrue(blocked, "the blocking response was written, the handler chain must not run");
   }
@@ -149,8 +151,10 @@ class JettyRequestBlockingTest {
     "BRF throws | throws     "
   })
   void commitReturnsFalseAndReportsWhenBrfFails(String brfOutcome) {
-    assertFalse(
-        JettyBlockResponseHelper.tryCommitBlockingResponse(requestContext(brf(brfOutcome)), RBA));
+    assertFalse(JettyBlockResponseHelper.tryCommitBlockingResponse(
+        requestContext(brf(brfOutcome)),
+        RBA
+    ));
 
     assertEquals(1, commits);
     assertEquals(1, blockFailures);
@@ -168,7 +172,8 @@ class JettyRequestBlockingTest {
     assertSame(
         InvocationType.EITHER,
         f.response.pending.getInvocationType(),
-        "the write callback keeps the invocation type of the Jetty callback");
+        "the write callback keeps the invocation type of the Jetty callback"
+    );
     assertTrue(f.events.isEmpty(), "the Jetty callback must wait for the write");
     assertTrue(f.brf.isBlockingResponseInitiated());
 
@@ -180,7 +185,8 @@ class JettyRequestBlockingTest {
     assertInstanceOf(
         JettyDeferredCompletion.class,
         f.brf.deferCompletion(fake(Callback.class)),
-        "the request phase does not wrap the callback");
+        "the request phase does not wrap the callback"
+    );
   }
 
   @Test
@@ -205,7 +211,11 @@ class JettyRequestBlockingTest {
     "foreign BRF        | true          | true    | true            | foreign"
   })
   void deferCompletionKeepsTheCallback(
-      boolean appSecActive, boolean context, boolean requestContext, String brfKind) {
+      boolean appSecActive,
+      boolean context,
+      boolean requestContext,
+      String brfKind
+  ) {
     ActiveSubsystems.APPSEC_ACTIVE = appSecActive;
     JettyBlockResponseFunction jettyBrf =
         new JettyBlockResponseFunction(fake(Request.class), new FakeResponse().proxy);
@@ -225,22 +235,23 @@ class JettyRequestBlockingTest {
     assertSame(
         callback,
         JettyBlockResponseHelper.deferCompletion(
-            request(context, true, false, requestContext, brf), callback));
+            request(context, true, false, requestContext, brf),
+            callback
+        )
+    );
     assertInstanceOf(
         JettyDeferredCompletion.class,
         jettyBrf.deferCompletion(fake(Callback.class)),
-        "nothing was installed");
+        "nothing was installed"
+    );
   }
 
   @Test
   void deferCompletionKeepsTheCallbackWhenTheLookupThrows() {
     ActiveSubsystems.APPSEC_ACTIVE = true;
-    Request request =
-        proxy(
-            Request.class,
-            (name, args) -> {
-              throw new IllegalStateException("recycled");
-            });
+    Request request = proxy(Request.class, (name, args) -> {
+      throw new IllegalStateException("recycled");
+    });
     Callback callback = fake(Callback.class);
 
     assertSame(callback, JettyBlockResponseHelper.deferCompletion(request, callback));
@@ -252,14 +263,17 @@ class JettyRequestBlockingTest {
     JettyBrfFixture f = new JettyBrfFixture(null);
     List<Object> completions = new ArrayList<>();
     Callback handlerCallback = recording(completions);
-
     // what the Server.handle advice does on the non-skip path
     assertFalse(JettyBlockResponseHelper.tryBlockRequest(f.request.proxy, handlerCallback));
     Callback callback = JettyBlockResponseHelper.deferCompletion(f.request.proxy, handlerCallback);
 
-    assertTrue(
-        f.brf.tryCommitBlockingResponse(
-            f.segment, 403, BlockingContentType.AUTO, emptyMap(), null));
+    assertTrue(f.brf.tryCommitBlockingResponse(
+        f.segment,
+        403,
+        BlockingContentType.AUTO,
+        emptyMap(),
+        null
+    ));
     IllegalStateException blocking = new IllegalStateException("blocked");
     callback.failed(blocking);
     assertTrue(completions.isEmpty(), "the completion waits for the pending block write");
@@ -277,11 +291,14 @@ class JettyRequestBlockingTest {
     List<Object> completions = new ArrayList<>();
     Callback callback =
         JettyBlockResponseHelper.deferCompletion(f.request.proxy, recording(completions));
-    assertTrue(
-        f.brf.tryCommitBlockingResponse(
-            f.segment, 403, BlockingContentType.AUTO, emptyMap(), null));
+    assertTrue(f.brf.tryCommitBlockingResponse(
+        f.segment,
+        403,
+        BlockingContentType.AUTO,
+        emptyMap(),
+        null
+    ));
     IllegalStateException thrown = new IllegalStateException("blocked");
-
     // what the Server.handle exit advice does when a core handler lets the throwable escape
     assertTrue(JettyBlockResponseHelper.failDeferred(callback, thrown));
     assertTrue(completions.isEmpty(), "the failure waits for the pending block write");
@@ -317,9 +334,10 @@ class JettyRequestBlockingTest {
   void escapedThrowableIsLeftToJettyWithoutTheWrapper() {
     List<Object> completions = new ArrayList<>();
 
-    assertFalse(
-        JettyBlockResponseHelper.failDeferred(
-            recording(completions), new IllegalStateException("boom")));
+    assertFalse(JettyBlockResponseHelper.failDeferred(
+        recording(completions),
+        new IllegalStateException("boom")
+    ));
     assertFalse(JettyBlockResponseHelper.failDeferred(null, new IllegalStateException("boom")));
 
     assertTrue(completions.isEmpty(), "Jetty fails its own callback reference");
@@ -332,15 +350,18 @@ class JettyRequestBlockingTest {
     List<Object> completions = new ArrayList<>();
     Callback callback =
         JettyBlockResponseHelper.deferCompletion(f.request.proxy, recording(completions));
-    assertTrue(
-        f.brf.tryCommitBlockingResponse(
-            f.segment, 403, BlockingContentType.AUTO, emptyMap(), null));
+    assertTrue(f.brf.tryCommitBlockingResponse(
+        f.segment,
+        403,
+        BlockingContentType.AUTO,
+        emptyMap(),
+        null
+    ));
     IllegalStateException parked = new IllegalStateException("parked");
     callback.failed(parked);
-
     // a core handler that failed the callback and then let a throwable escape
-    assertTrue(
-        JettyBlockResponseHelper.failDeferred(callback, new IllegalStateException("escaped")));
+    assertTrue(JettyBlockResponseHelper.failDeferred(callback, new IllegalStateException("escaped"))
+    );
     assertTrue(completions.isEmpty(), "the parked failure waits for the pending block write");
 
     f.response.pending.succeeded();
@@ -356,10 +377,13 @@ class JettyRequestBlockingTest {
     List<Object> completions = new ArrayList<>();
     Callback callback =
         JettyBlockResponseHelper.deferCompletion(f.request.proxy, recording(completions));
-    assertTrue(
-        f.brf.tryCommitBlockingResponse(
-            f.segment, 403, BlockingContentType.AUTO, emptyMap(), null));
-
+    assertTrue(f.brf.tryCommitBlockingResponse(
+        f.segment,
+        403,
+        BlockingContentType.AUTO,
+        emptyMap(),
+        null
+    ));
     // what the Server.handle exit advice does when a core handler returns false
     assertTrue(JettyBlockResponseHelper.completeUnhandledBlock(f.request.proxy, callback));
     assertTrue(completions.isEmpty(), "the completion waits for the pending block write");
@@ -389,30 +413,36 @@ class JettyRequestBlockingTest {
   void unhandledRequestIsLeftToJettyWithoutTheWrapper() {
     JettyBrfFixture f = new JettyBrfFixture(null);
     List<Object> completions = new ArrayList<>();
-    assertTrue(
-        f.brf.tryCommitBlockingResponse(
-            f.segment, 403, BlockingContentType.AUTO, emptyMap(), null));
+    assertTrue(f.brf.tryCommitBlockingResponse(
+        f.segment,
+        403,
+        BlockingContentType.AUTO,
+        emptyMap(),
+        null
+    ));
 
-    assertFalse(
-        JettyBlockResponseHelper.completeUnhandledBlock(f.request.proxy, recording(completions)));
+    assertFalse(JettyBlockResponseHelper.completeUnhandledBlock(
+        f.request.proxy,
+        recording(completions)
+    ));
     assertFalse(JettyBlockResponseHelper.completeUnhandledBlock(f.request.proxy, null));
 
     assertTrue(completions.isEmpty());
   }
 
-  /** Records {@code succeeded} and {@code failed} calls, followed by the failure, if any. */
+  /**
+   * Records {@code succeeded} and {@code failed} calls, followed by the failure, if any.
+   */
   private static Callback recording(List<Object> completions) {
-    return proxy(
-        Callback.class,
-        (name, args) -> {
-          if ("succeeded".equals(name)) {
-            completions.add(name);
-          } else if ("failed".equals(name)) {
-            completions.add(name);
-            completions.add(args[0]);
-          }
-          return null;
-        });
+    return proxy(Callback.class, (name, args) -> {
+      if ("succeeded".equals(name)) {
+        completions.add(name);
+      } else if ("failed".equals(name)) {
+        completions.add(name);
+        completions.add(args[0]);
+      }
+      return null;
+    });
   }
 
   @Test
@@ -487,23 +517,22 @@ class JettyRequestBlockingTest {
     assertEquals(0, blockFailures);
   }
 
-  /** Request-phase blocking with a registered {@link JettyBlockResponseFunction}. */
+  /**
+   * Request-phase blocking with a registered {@link JettyBlockResponseFunction}.
+   */
   private final class JettyBrfFixture {
     final FakeRequest request = new FakeRequest("GET", null);
     final FakeResponse response = new FakeResponse();
     final JettyBlockResponseFunction brf =
         new JettyBlockResponseFunction(request.proxy, response.proxy);
-
-    /** Records Jetty callback completions and {@code effectivelyBlocked()} calls, in order. */
+    /**
+     * Records Jetty callback completions and {@code effectivelyBlocked()} calls, in order.
+     */
     final List<String> events = new ArrayList<>();
-
-    final TraceSegment segment =
-        proxy(
-            TraceSegment.class,
-            (name, args) -> {
-              events.add(name);
-              return null;
-            });
+    final TraceSegment segment = proxy(TraceSegment.class, (name, args) -> {
+      events.add(name);
+      return null;
+    });
     Throwable callbackFailure;
 
     JettyBrfFixture() {
@@ -513,43 +542,38 @@ class JettyRequestBlockingTest {
     JettyBrfFixture(Flow.Action.RequestBlockingAction rba) {
       response.completeWrites = false;
       RequestContext reqCtx = requestContext(brf, segment);
-      AgentSpan span =
-          proxy(
-              AgentSpan.class,
-              (name, args) -> {
-                switch (name) {
-                  case "getRequestBlockingAction":
-                    return rba;
-                  case "getRequestContext":
-                    return reqCtx;
-                  default:
-                    return null;
-                }
-              });
+      AgentSpan span = proxy(AgentSpan.class, (name, args) -> {
+        switch (name) {
+          case "getRequestBlockingAction":
+            return rba;
+          case "getRequestContext":
+            return reqCtx;
+          default:
+            return null;
+        }
+      });
       request.attributes.put(
           DD_CONTEXT_ATTRIBUTE,
-          proxy(Context.class, (name, args) -> "get".equals(name) ? span : null));
+          proxy(Context.class, (name, args) -> "get".equals(name) ? span : null)
+      );
     }
 
     boolean tryBlock() {
-      Callback callback =
-          proxy(
-              Callback.class,
-              (name, args) -> {
-                switch (name) {
-                  case "getInvocationType":
-                    return InvocationType.EITHER;
-                  case "succeeded":
-                    events.add(name);
-                    return null;
-                  case "failed":
-                    events.add(name);
-                    callbackFailure = (Throwable) args[0];
-                    return null;
-                  default:
-                    return null;
-                }
-              });
+      Callback callback = proxy(Callback.class, (name, args) -> {
+        switch (name) {
+          case "getInvocationType":
+            return InvocationType.EITHER;
+          case "succeeded":
+            events.add(name);
+            return null;
+          case "failed":
+            events.add(name);
+            callbackFailure = (Throwable) args[0];
+            return null;
+          default:
+            return null;
+        }
+      });
       return JettyBlockResponseHelper.tryBlockRequest(request.proxy, callback);
     }
   }
@@ -559,20 +583,20 @@ class JettyRequestBlockingTest {
       boolean hasSpan,
       boolean hasRba,
       boolean hasReqCtx,
-      BlockResponseFunction brf) {
-    Callback callback =
-        proxy(
-            Callback.class,
-            (name, args) -> {
-              if ("succeeded".equals(name)) {
-                callbackSucceeded++;
-              } else if ("failed".equals(name)) {
-                callbackFailed++;
-              }
-              return null;
-            });
+      BlockResponseFunction brf
+  ) {
+    Callback callback = proxy(Callback.class, (name, args) -> {
+      if ("succeeded".equals(name)) {
+        callbackSucceeded++;
+      } else if ("failed".equals(name)) {
+        callbackFailed++;
+      }
+      return null;
+    });
     return JettyBlockResponseHelper.tryBlockRequest(
-        request(hasContext, hasSpan, hasRba, hasReqCtx, brf), callback);
+        request(hasContext, hasSpan, hasRba, hasReqCtx, brf),
+        callback
+    );
   }
 
   private Request request(
@@ -580,29 +604,26 @@ class JettyRequestBlockingTest {
       boolean hasSpan,
       boolean hasRba,
       boolean hasReqCtx,
-      BlockResponseFunction brf) {
+      BlockResponseFunction brf
+  ) {
     RequestContext reqCtx = requestContext(brf);
-    AgentSpan span =
-        proxy(
-            AgentSpan.class,
-            (name, args) -> {
-              switch (name) {
-                case "getRequestBlockingAction":
-                  return hasRba ? RBA : null;
-                case "getRequestContext":
-                  return hasReqCtx ? reqCtx : null;
-                default:
-                  return null;
-              }
-            });
+    AgentSpan span = proxy(AgentSpan.class, (name, args) -> {
+      switch (name) {
+        case "getRequestBlockingAction":
+          return hasRba ? RBA : null;
+        case "getRequestContext":
+          return hasReqCtx ? reqCtx : null;
+        default:
+          return null;
+      }
+    });
     Context context =
         proxy(Context.class, (name, args) -> "get".equals(name) && hasSpan ? span : null);
-    return proxy(
-        Request.class,
-        (name, args) ->
-            "getAttribute".equals(name) && DD_CONTEXT_ATTRIBUTE.equals(args[0]) && hasContext
-                ? context
-                : null);
+    return proxy(Request.class, (name, args) -> "getAttribute".equals(name)
+        && DD_CONTEXT_ATTRIBUTE.equals(args[0])
+        && hasContext
+        ? context
+        : null);
   }
 
   private RequestContext requestContext(BlockResponseFunction brf) {
@@ -610,29 +631,24 @@ class JettyRequestBlockingTest {
   }
 
   private RequestContext requestContext(BlockResponseFunction brf, TraceSegment traceSegment) {
-    AppSecContext appSecCtx =
-        proxy(
-            AppSecContext.class,
-            (name, args) -> {
-              if ("reportBlockFailure".equals(name)) {
-                blockFailures++;
-              }
-              return null;
-            });
-    return proxy(
-        RequestContext.class,
-        (name, args) -> {
-          switch (name) {
-            case "getBlockResponseFunction":
-              return brf;
-            case "getTraceSegment":
-              return traceSegment;
-            case "getData":
-              return args[0] == RequestContextSlot.APPSEC ? appSecCtx : null;
-            default:
-              return null;
-          }
-        });
+    AppSecContext appSecCtx = proxy(AppSecContext.class, (name, args) -> {
+      if ("reportBlockFailure".equals(name)) {
+        blockFailures++;
+      }
+      return null;
+    });
+    return proxy(RequestContext.class, (name, args) -> {
+      switch (name) {
+        case "getBlockResponseFunction":
+          return brf;
+        case "getTraceSegment":
+          return traceSegment;
+        case "getData":
+          return args[0] == RequestContextSlot.APPSEC ? appSecCtx : null;
+        default:
+          return null;
+      }
+    });
   }
 
   private BlockResponseFunction brf(String outcome) {

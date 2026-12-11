@@ -10,17 +10,21 @@ import java.net.SocketTimeoutException;
  */
 final class ErrorTypes {
   static final String TIMEOUT = "timeout";
-
-  /** Items an OTLP receiver rejected in a partial success. */
+  /**
+   * Items an OTLP receiver rejected in a partial success.
+   */
   static final String REJECTED = "rejected";
-
-  /** An OTLP response over the size limit, discarded. */
+  /**
+   * An OTLP response over the size limit, discarded.
+   */
   static final String RESPONSE_TOO_LARGE = "response_too_large";
-
-  /** Defensive fallback: current senders always report a status code or an exception. */
+  /**
+   * Defensive fallback: current senders always report a status code or an exception.
+   */
   static final String OTHER = "_OTHER";
 
-  private ErrorTypes() {}
+  private ErrorTypes() {
+  }
 
   /**
    * {@code timeout} for I/O timeouts: a {@link SocketTimeoutException}, or OkHttp's call timeout

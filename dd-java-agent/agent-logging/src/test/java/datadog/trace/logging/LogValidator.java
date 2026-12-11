@@ -1,12 +1,13 @@
 package datadog.trace.logging;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import org.slf4j.Marker;
 
-/** Captures logger output and validates it line by line. */
+/**
+ * Captures logger output and validates it line by line.
+ */
 public class LogValidator {
   private final String name;
   private final ByteArrayOutputStream output;
@@ -40,8 +41,7 @@ public class LogValidator {
     log(enabled, level, marker, msg, null);
   }
 
-  public void log(
-      boolean enabled, String level, String marker, String msg, String exceptionMessage) {
+  public void log(boolean enabled, String level, String marker, String msg, String exceptionMessage) {
     String current = output.toString();
     String expected = "";
     if (enabled) {

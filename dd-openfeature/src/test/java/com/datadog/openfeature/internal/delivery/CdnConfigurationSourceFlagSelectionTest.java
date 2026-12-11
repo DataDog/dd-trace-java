@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
-
 import com.datadog.openfeature.internal.LocalHttpServer;
 import com.datadog.openfeature.internal.config.TestSettings;
 import com.datadog.openfeature.internal.delivery.FlagSelectionTestSupport.RecordingHealthMetrics;
@@ -33,15 +32,14 @@ import org.tabletest.junit.TableTest;
 class CdnConfigurationSourceFlagSelectionTest {
   private static final String CONFIG =
       "{\"data\":{\"type\":\"universal-flag-configuration\",\"attributes\":"
-          + "{\"createdAt\":\"2024-04-17T19:40:53.716Z\",\"environment\":{\"name\":\"Test\"},"
-          + "\"flags\":{}}}}";
+      + "{\"createdAt\":\"2024-04-17T19:40:53.716Z\",\"environment\":{\"name\":\"Test\"},"
+      + "\"flags\":{}}}}";
   private static final String IGNORED = "DD-Flag-Selection-Ignored";
   private static final FlagSelectionRequest SELECTION =
       FlagSelectionRequest.of(asList("area:checkout", "a b"), singletonList("checkout.*"));
   private static final String SELECTION_QUERY =
       "selected_flag_tags=a%20b&selected_flag_tags=area%3Acheckout"
-          + "&selected_flag_key_patterns=checkout.%2A";
-
+      + "&selected_flag_key_patterns=checkout.%2A";
   private LocalHttpServer server;
   private final RecordingHealthMetrics metrics = new RecordingHealthMetrics();
   private final List<ServerConfiguration> dispatched = new CopyOnWriteArrayList<>();
@@ -66,27 +64,36 @@ class CdnConfigurationSourceFlagSelectionTest {
 
     assertEquals(
         "https://ufc-server.ff-cdn.datadoghq.com/api/v2/feature-flagging/config/rules-based/server"
-            + "?dd_env=a+b&"
-            + SELECTION_QUERY,
-        SELECTION.appendTo(managed).toString());
+        + "?dd_env=a+b&"
+        + SELECTION_QUERY,
+        SELECTION.appendTo(managed).toString()
+    );
   }
 
   @TableTest({
-    "scenario            | baseUrl                 | path                                                 | query         ",
-    "custom path         | '/ufc.json?token=a%2Bb' | '/ufc.json'                                          | 'token=a%2Bb&'",
-    "default path, query | '/?dd_env=test'         | '/api/v2/feature-flagging/config/rules-based/server' | 'dd_env=test&'",
-    "default path        | '/'                     | '/api/v2/feature-flagging/config/rules-based/server' | ''            "
+      "scenario            | baseUrl                 | path                              "
+      + "                   | query         ",
+      "custom path         | '/ufc.json?token=a%2Bb' | '/ufc.json'                       "
+      + "                   | 'token=a%2Bb&'",
+      "default path, query | '/?dd_env=test'         | '/api/v2/feature-"
+      + "flagging/config/rules-based/server' | 'dd_env=test&'",
+      "default path        | '/'                     | '/api/v2/feature-"
+      + "flagging/config/rules-based/server' | ''            "
   })
   void mergesTheSelectionIntoTheCustomEndpointQuery(
-      final String baseUrl, final String path, final String query) {
+      final String baseUrl,
+      final String path,
+      final String query
+  ) {
     this.server.enqueue(200, CONFIG);
-    final CdnConfigurationSource source =
-        new CdnConfigurationSource(
-            TestSettings.of(
-                "feature.flags.configuration.source.agentless.base.url",
-                this.server.uri(baseUrl).toString()),
-            this.metrics.services(),
-            SELECTION);
+    final CdnConfigurationSource source = new CdnConfigurationSource(
+        TestSettings.of(
+            "feature.flags.configuration.source.agentless.base.url",
+            this.server.uri(baseUrl).toString()
+        ),
+        this.metrics.services(),
+        SELECTION
+    );
     try {
       source.start(this.dispatched::add);
     } finally {
@@ -112,37 +119,41 @@ class CdnConfigurationSourceFlagSelectionTest {
     assertEquals(
         singletonList(
             "ERROR flagSelection was ignored by the server (tag_load_failed). Loaded the full flag"
-                + " configuration."),
-        messages());
+            + " configuration."
+        ),
+        messages()
+    );
     assertEquals(singletonList("flag_selection.ignored|1|tag_load_failed"), this.metrics.counts);
   }
 
   @Test
   void reportsEachIgnoredReasonOncePerClassLoader() {
     this.server
-        .enqueue(200, CONFIG, IGNORED, "too_many_values")
-        .enqueue(200, CONFIG, IGNORED, "too_many_values")
-        .enqueue(200, CONFIG, IGNORED, "invalid_tag");
+      .enqueue(200, CONFIG, IGNORED, "too_many_values")
+      .enqueue(200, CONFIG, IGNORED, "too_many_values")
+      .enqueue(200, CONFIG, IGNORED, "invalid_tag");
     final CdnConfigurationSource source = source(SELECTION, this.dispatched::add);
     final CdnConfigurationSource other = source(SELECTION, this.dispatched::add);
 
     assertTrue(source.pollOnce());
     assertTrue(other.pollOnce());
     assertTrue(source.pollOnce());
-
     // The third poll returns the body this source already applied: it is not dispatched again,
     // but its new ignored reason is still reported.
     assertEquals(2, this.dispatched.size());
     assertEquals(
         asList(
             "ERROR flagSelection was ignored by the server (too_many_values). Loaded the full flag"
-                + " configuration.",
+            + " configuration.",
             "ERROR flagSelection was ignored by the server (invalid_tag). Loaded the full flag"
-                + " configuration."),
-        messages());
+            + " configuration."
+        ),
+        messages()
+    );
     assertEquals(
         asList("flag_selection.ignored|1|too_many_values", "flag_selection.ignored|1|invalid_tag"),
-        this.metrics.counts);
+        this.metrics.counts
+    );
   }
 
   @TableTest({
@@ -159,8 +170,10 @@ class CdnConfigurationSourceFlagSelectionTest {
     assertEquals(
         singletonList(
             "ERROR flagSelection was ignored by the server (unknown). Loaded the full flag"
-                + " configuration."),
-        messages());
+            + " configuration."
+        ),
+        messages()
+    );
     assertEquals(singletonList("flag_selection.ignored|1|unknown"), this.metrics.counts);
   }
 
@@ -179,21 +192,23 @@ class CdnConfigurationSourceFlagSelectionTest {
     assertEquals(
         singletonList(
             "ERROR flagSelection was ignored by the server (unknown). Loaded the full flag"
-                + " configuration."),
-        messages());
+            + " configuration."
+        ),
+        messages()
+    );
     assertEquals(singletonList("flag_selection.ignored|1|unknown"), this.metrics.counts);
   }
 
   @Test
   void readsTheIgnoredHeaderOnlyOnAnAppliedConfiguration() {
     this.server
-        .enqueue(304, null, IGNORED, "invalid_tag")
-        .enqueue(404, null, IGNORED, "invalid_tag")
-        .enqueue(500, null, IGNORED, "invalid_tag")
-        .enqueue(500, null, IGNORED, "invalid_tag")
-        .enqueue(500, null, IGNORED, "invalid_tag")
-        .enqueue(200, "{not json", IGNORED, "invalid_tag")
-        .enqueue(200, CONFIG, IGNORED, "");
+      .enqueue(304, null, IGNORED, "invalid_tag")
+      .enqueue(404, null, IGNORED, "invalid_tag")
+      .enqueue(500, null, IGNORED, "invalid_tag")
+      .enqueue(500, null, IGNORED, "invalid_tag")
+      .enqueue(500, null, IGNORED, "invalid_tag")
+      .enqueue(200, "{not json", IGNORED, "invalid_tag")
+      .enqueue(200, CONFIG, IGNORED, "");
     final CdnConfigurationSource source = source(SELECTION, this.dispatched::add);
 
     assertTrue(source.pollOnce());
@@ -270,35 +285,40 @@ class CdnConfigurationSourceFlagSelectionTest {
   }
 
   private CdnConfigurationSource source(
-      final FlagSelectionRequest selection, final Consumer<ServerConfiguration> listener) {
+      final FlagSelectionRequest selection,
+      final Consumer<ServerConfiguration> listener
+  ) {
     return source(this.server.uri("/ufc"), selection, listener);
   }
 
   private CdnConfigurationSource source(
       final URI endpoint,
       final FlagSelectionRequest selection,
-      final Consumer<ServerConfiguration> listener) {
-    final CdnConfigurationSource source =
-        new CdnConfigurationSource(
-            endpoint,
-            selection,
-            null,
-            null,
-            30_000,
-            Duration.ofSeconds(5),
-            HttpClient.newHttpClient(),
-            mock(ScheduledExecutorService.class),
-            delay -> {},
-            () -> 1.0,
-            this.metrics.services());
+      final Consumer<ServerConfiguration> listener
+  ) {
+    final CdnConfigurationSource source = new CdnConfigurationSource(
+        endpoint,
+        selection,
+        null,
+        null,
+        30_000,
+        Duration.ofSeconds(5),
+        HttpClient.newHttpClient(),
+        mock(ScheduledExecutorService.class),
+          delay -> {},
+        () -> 1.0,
+        this.metrics.services()
+    );
     source.setListenerForTest(listener);
     return source;
   }
 
   private static List<String> messages() {
-    return CapturingServiceProvider.events().stream()
-        .filter(e -> e.message.startsWith("flagSelection"))
-        .map(e -> e.level + " " + e.message)
-        .collect(Collectors.toList());
+    return CapturingServiceProvider
+      .events()
+      .stream()
+      .filter(e -> e.message.startsWith("flagSelection"))
+      .map(e -> e.level + " " + e.message)
+      .collect(Collectors.toList());
   }
 }

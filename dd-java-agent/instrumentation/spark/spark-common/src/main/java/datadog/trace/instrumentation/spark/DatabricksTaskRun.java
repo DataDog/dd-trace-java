@@ -10,16 +10,16 @@ import java.util.Properties;
  */
 final class DatabricksTaskRun {
   final DatabricksTaskRunKey key;
-
-  /** Span-link target when the span is closed. */
+  /**
+   * Span-link target when the span is closed.
+   */
   final DatabricksParentContext databricksContext;
-
-  /** Synthetic parent for children of the span built at close. */
+  /**
+   * Synthetic parent for children of the span built at close.
+   */
   final PredeterminedTraceIdContext spanContext;
-
   final Properties firstJobProperties;
   final SparkApplicationRollup rollup;
-
   private long firstActivityMs;
   private long lastActivityMs;
 
@@ -30,7 +30,8 @@ final class DatabricksTaskRun {
       long spanId,
       Properties firstJobProperties,
       long firstActivityMs,
-      int currentExecutorCount) {
+      int currentExecutorCount
+  ) {
     this.key = key;
     this.databricksContext = databricksContext;
     this.spanContext = new PredeterminedTraceIdContext(traceId, spanId);
@@ -40,12 +41,16 @@ final class DatabricksTaskRun {
     this.lastActivityMs = firstActivityMs;
   }
 
-  /** Moves the last activity time forward to {@code timeMs}, never backwards. */
+  /**
+   * Moves the last activity time forward to {@code timeMs}, never backwards.
+   */
   void touch(long timeMs) {
     lastActivityMs = Math.max(lastActivityMs, timeMs);
   }
 
-  /** Moves the first activity time back to {@code timeMs}, never forwards. */
+  /**
+   * Moves the first activity time back to {@code timeMs}, never forwards.
+   */
   void extendStart(long timeMs) {
     firstActivityMs = Math.min(firstActivityMs, timeMs);
   }

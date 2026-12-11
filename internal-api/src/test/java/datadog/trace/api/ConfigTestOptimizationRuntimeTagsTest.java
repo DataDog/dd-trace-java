@@ -3,7 +3,6 @@ package datadog.trace.api;
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_OPTIMIZATION_RUNTIME_TAGS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -22,7 +21,6 @@ import org.slf4j.LoggerFactory;
 
 @ExtendWith(WithConfigExtension.class)
 class ConfigTestOptimizationRuntimeTagsTest {
-
   @Test
   void reportsDetectedTagsByDefault() {
     Config config = Config.get();
@@ -33,11 +31,11 @@ class ConfigTestOptimizationRuntimeTagsTest {
 
   @Test
   void overridesEverySupportedTag() {
-    Config config =
-        configWithRuntimeTags(
-            "{\"os.platform\":\"Linux\",\"os.architecture\":\"amd64\",\"os.version\":\"6.12.0\","
-                + "\"runtime.name\":\"OpenJDK Runtime Environment\",\"runtime.version\":\"11.0.0\","
-                + "\"runtime.vendor\":\"Eclipse Adoptium\"}");
+    Config config = configWithRuntimeTags(
+        "{\"os.platform\":\"Linux\",\"os.architecture\":\"amd64\",\"os.version\":\"6.12.0\","
+        + "\"runtime.name\":\"OpenJDK Runtime Environment\",\"runtime.version\":\"11.0.0\","
+        + "\"runtime.vendor\":\"Eclipse Adoptium\"}"
+    );
 
     CiVisibilityWellKnownTags tags = config.getCiVisibilityWellKnownTags();
     assertEquals("Linux", tags.getOsPlatform().toString());
@@ -60,11 +58,11 @@ class ConfigTestOptimizationRuntimeTagsTest {
 
   @Test
   void trimsValuesAndIgnoresUnsupportedKeysAndUnusableValues() {
-    Config config =
-        configWithRuntimeTags(
-            "{\"os.version\":\" 6.12.0 \",\"runtime.version\":\"\",\"runtime.vendor\":\"  \","
-                + "\"runtime.name\":null,\"os.platform\":11,\"os.architecture\":[\"amd64\"],"
-                + "\"runtime.architecture\":\"x64\",\"custom.tag\":\"value\"}");
+    Config config = configWithRuntimeTags(
+        "{\"os.version\":\" 6.12.0 \",\"runtime.version\":\"\",\"runtime.vendor\":\"  \","
+        + "\"runtime.name\":null,\"os.platform\":11,\"os.architecture\":[\"amd64\"],"
+        + "\"runtime.architecture\":\"x64\",\"custom.tag\":\"value\"}"
+    );
 
     Map<String, String> expected = new HashMap<>();
     expected.put("os.version", "6.12.0");
@@ -74,7 +72,10 @@ class ConfigTestOptimizationRuntimeTagsTest {
   @Test
   void readsTagsFromEnvironmentVariable() {
     WithConfigExtension.injectEnvConfig(
-        "DD_TEST_OPTIMIZATION_RUNTIME_TAGS", "{\"os.version\":\"6.12.0\"}", false);
+        "DD_TEST_OPTIMIZATION_RUNTIME_TAGS",
+        "{\"os.version\":\"6.12.0\"}",
+        false
+    );
 
     assertEquals("6.12.0", Config.get().getCiVisibilityWellKnownTags().getOsVersion().toString());
   }
@@ -92,13 +93,11 @@ class ConfigTestOptimizationRuntimeTagsTest {
 
       assertEquals(Collections.emptyMap(), config.getTestOptimizationRuntimeTags());
       assertDetectedTags(config.getCiVisibilityWellKnownTags());
-      assertTrue(
-          appender.list.stream()
-              .anyMatch(event ->
-                  event.getLevel() == Level.WARN
-                      && event
-                          .getFormattedMessage()
-                          .contains("DD_TEST_OPTIMIZATION_RUNTIME_TAGS")));
+      assertTrue(appender.list
+        .stream()
+        .anyMatch(event -> event.getLevel() == Level.WARN
+            && event.getFormattedMessage().contains("DD_TEST_OPTIMIZATION_RUNTIME_TAGS"))
+      );
     } finally {
       logger.detachAppender(appender);
     }

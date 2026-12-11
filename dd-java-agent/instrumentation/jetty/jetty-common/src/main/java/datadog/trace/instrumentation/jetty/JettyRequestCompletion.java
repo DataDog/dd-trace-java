@@ -1,15 +1,17 @@
 package datadog.trace.instrumentation.jetty;
 
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
-
 import datadog.context.Context;
 import org.eclipse.jetty.server.Request;
 
-/** Coordinates span completion across Jetty channel lifecycle hooks. */
+/**
+ * Coordinates span completion across Jetty channel lifecycle hooks.
+ */
 public final class JettyRequestCompletion {
   private static final String COMPLETION = "datadog.jetty.completion";
 
-  private JettyRequestCompletion() {}
+  private JettyRequestCompletion() {
+  }
 
   public static void recordFailure(Request request, Throwable failure) {
     if (request.getAttribute(DD_CONTEXT_ATTRIBUTE) instanceof Context

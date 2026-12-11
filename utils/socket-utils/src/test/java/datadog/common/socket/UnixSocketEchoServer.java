@@ -11,7 +11,9 @@ import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 import org.opentest4j.TestAbortedException;
 
-/** A Unix domain socket server that echoes the bytes of each connection, one at a time. */
+/**
+ * A Unix domain socket server that echoes the bytes of each connection, one at a time.
+ */
 final class UnixSocketEchoServer implements AutoCloseable {
   private final Path path;
   private final ServerSocketChannel serverChannel;

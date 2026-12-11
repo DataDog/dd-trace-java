@@ -55,13 +55,12 @@ import org.openjdk.jmh.annotations.Warmup;
 @Threads(8)
 @State(Scope.Benchmark)
 public class SharedDBCommenterLeadingCommentBenchmark {
-
   private static final String LEADING_COMMENT = "/* app='orders-service',route='/api/v1/orders' */";
-
-  /** Total statement length, including the leading comment. */
+  /**
+   * Total statement length, including the leading comment.
+   */
   @Param({"200", "2000", "20000"})
   int sqlLength;
-
   String sql;
   int from;
   int to;

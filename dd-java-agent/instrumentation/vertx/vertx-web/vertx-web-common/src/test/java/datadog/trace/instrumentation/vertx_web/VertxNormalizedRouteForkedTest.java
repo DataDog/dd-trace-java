@@ -10,7 +10,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.bootstrap.ActiveSubsystems;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
@@ -22,9 +21,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.tabletest.junit.TableTest;
 
-/** Mutates the global {@link ActiveSubsystems#APPSEC_ACTIVE}, so it runs in its own JVM. */
+/**
+ * Mutates the global {@link ActiveSubsystems#APPSEC_ACTIVE}, so it runs in its own JVM.
+ */
 class VertxNormalizedRouteForkedTest {
-
   private boolean previousAppSecActive;
 
   @BeforeEach
@@ -43,7 +43,13 @@ class VertxNormalizedRouteForkedTest {
     AgentSpan span = spanWithRoute("/sub/catch-all/");
 
     VertxNormalizedRoute.tag(
-        span, "/catch-all/*", Grammar.DEFAULT, "/sub/", "/sub/catch-all/a", singletonMap("*", "a"));
+        span,
+        "/catch-all/*",
+        Grammar.DEFAULT,
+        "/sub/",
+        "/sub/catch-all/a",
+        singletonMap("*", "a")
+    );
 
     InOrder order = inOrder(span);
     order.verify(span).setTag(NORMALIZED_ROUTE_TAG, (String) null);
@@ -51,14 +57,23 @@ class VertxNormalizedRouteForkedTest {
   }
 
   @TableTest({
-    "Scenario               | Declared     | Mount        | Path                | Params                 ",
-    "null declared path     |              |              | '/a'                | [:]                    ",
-    "regex-like route       | '/a/:id?'    |              | '/a/1'              | [:]                    ",
-    "param mount            | '/users/:id' | '/acme/api/' | '/acme/api/users/1' | [tenant: acme, id: '1']",
-    "mount inside a segment | '/*'         | '/sub'       | '/subway/x'         | [:]                    "
+      "Scenario               | Declared     | Mount        | Path                | "
+      + "Params                 ",
+      "null declared path     |              |              | '/a'                | [:]  "
+      + "                  ",
+      "regex-like route       | '/a/:id?'    |              | '/a/1'              | [:]  "
+      + "                  ",
+      "param mount            | '/users/:id' | '/acme/api/' | '/acme/api/users/1' | "
+      + "[tenant: acme, id: '1']",
+      "mount inside a segment | '/*'         | '/sub'       | '/subway/x'         | [:]  "
+      + "                  "
   })
   void onlyClearsWhenThereIsNoTag(
-      String declared, String mount, String path, Map<String, String> params) {
+      String declared,
+      String mount,
+      String path,
+      Map<String, String> params
+  ) {
     AgentSpan span = spanWithRoute("/route");
 
     VertxNormalizedRoute.tag(span, declared, Grammar.DEFAULT, mount, path, params);

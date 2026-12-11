@@ -10,7 +10,9 @@ import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.featureflag.FeatureFlaggingGateway;
 import javax.annotation.Nullable;
 
-/** The bridge backed by the agent Feature Flags backend. */
+/**
+ * The bridge backed by the agent Feature Flags backend.
+ */
 public final class JavaAgentBridge implements AgentBridge {
   private final FeatureFlaggingGateway.Backend backend;
   private final HealthMetrics healthMetrics;

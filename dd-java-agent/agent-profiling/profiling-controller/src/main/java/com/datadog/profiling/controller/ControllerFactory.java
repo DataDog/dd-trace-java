@@ -1,6 +1,8 @@
 package com.datadog.profiling.controller;
 
-/** Creates the {@link Controller} used by the {@link ProfilingSystem}. */
+/**
+ * Creates the {@link Controller} used by the {@link ProfilingSystem}.
+ */
 @FunctionalInterface
 public interface ControllerFactory {
   /**

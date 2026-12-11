@@ -5,12 +5,17 @@ import de.thetaphi.forbiddenapis.SuppressForbidden;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Test environment variable provider that replaces the real one while tests run. */
+/**
+ * Test environment variable provider that replaces the real one while tests run.
+ */
 public class ControllableEnvironmentVariables
-    extends EnvironmentVariables.EnvironmentVariablesProvider {
+    extends EnvironmentVariables.EnvironmentVariablesProvider
+{
   private final Map<String, String> env = new HashMap<>();
 
-  /** Creates a provider seeded with alternating name/value pairs. */
+  /**
+   * Creates a provider seeded with alternating name/value pairs.
+   */
   public ControllableEnvironmentVariables(String... kv) {
     if (kv != null) {
       for (int i = 0; i + 1 < kv.length; i += 2) {

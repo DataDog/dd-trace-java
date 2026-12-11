@@ -26,18 +26,20 @@ import java.util.stream.Collectors;
  * the test classpath.
  */
 public final class OtelMetricCollector
-    implements OtlpMetricsVisitor, OtlpScopedMetricsVisitor, OtlpMetricVisitor {
-
-  /** One collected data point; attribute values are their {@code toString()}. */
+    implements OtlpMetricsVisitor,
+    OtlpScopedMetricsVisitor,
+    OtlpMetricVisitor
+{
+  /**
+   * One collected data point; attribute values are their {@code toString()}.
+   */
   public static final class DataPointEntry {
     public final Map<String, Object> attrs;
-
     /**
      * The value of a long or double point, or {@code null} for other point types (such as
      * histograms): read those from {@link #point}.
      */
     public final Number value;
-
     public final OtlpDataPoint point;
 
     DataPointEntry(Map<String, Object> attrs, Number value, OtlpDataPoint point) {
@@ -47,25 +49,32 @@ public final class OtelMetricCollector
     }
   }
 
-  /** Metric names in collection order, including metrics that reported no data points. */
+  /**
+   * Metric names in collection order, including metrics that reported no data points.
+   */
   public final Set<String> metricNames = new LinkedHashSet<>();
-
-  /** Data points by metric name. */
+  /**
+   * Data points by metric name.
+   */
   public final Map<String, List<DataPointEntry>> points = new LinkedHashMap<>();
-
-  /** Instrument descriptor (kind, unit, description) by metric name. */
+  /**
+   * Instrument descriptor (kind, unit, description) by metric name.
+   */
   public final Map<String, OtelInstrumentDescriptor> descriptors = new LinkedHashMap<>();
-
-  /** Instrumentation scope name by metric name. */
+  /**
+   * Instrumentation scope name by metric name.
+   */
   public final Map<String, String> scopes = new LinkedHashMap<>();
-
   private final Map<String, Object> currentAttrs = new LinkedHashMap<>();
   private String currentScope = "";
   private String currentInstrument = "";
 
-  private OtelMetricCollector() {}
+  private OtelMetricCollector() {
+  }
 
-  /** Collects the bootstrap registry once. */
+  /**
+   * Collects the bootstrap registry once.
+   */
   public static OtelMetricCollector collect() {
     OtelMetricCollector collector = new OtelMetricCollector();
     OtelMetricRegistry.INSTANCE.collectMetrics(collector);
@@ -104,21 +113,26 @@ public final class OtelMetricCollector
       value = ((OtlpDoublePoint) point).value;
     }
     points
-        .computeIfAbsent(currentInstrument, k -> new ArrayList<>())
-        .add(new DataPointEntry(attrs, value, point));
+      .computeIfAbsent(currentInstrument, k -> new ArrayList<>())
+      .add(new DataPointEntry(attrs, value, point));
   }
 
-  /** Data points of the given metric, or an empty list. */
+  /**
+   * Data points of the given metric, or an empty list.
+   */
   public List<DataPointEntry> points(String metricName) {
     return points.getOrDefault(metricName, Collections.emptyList());
   }
 
-  /** Distinct values of one attribute across the given metric's data points. */
+  /**
+   * Distinct values of one attribute across the given metric's data points.
+   */
   public Set<String> attributeValues(String metricName, String attrKey) {
-    return points(metricName).stream()
-        .map(e -> e.attrs.get(attrKey))
-        .filter(Objects::nonNull)
-        .map(Object::toString)
-        .collect(Collectors.toCollection(LinkedHashSet::new));
+    return points(metricName)
+      .stream()
+      .map(e -> e.attrs.get(attrKey))
+      .filter(Objects::nonNull)
+      .map(Object::toString)
+      .collect(Collectors.toCollection(LinkedHashSet::new));
   }
 }

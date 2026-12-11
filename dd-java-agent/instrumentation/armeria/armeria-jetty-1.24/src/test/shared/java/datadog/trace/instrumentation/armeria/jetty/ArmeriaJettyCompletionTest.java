@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.linecorp.armeria.server.Server;
 import com.linecorp.armeria.server.jetty.JettyService;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -46,35 +45,32 @@ class ArmeriaJettyCompletionTest extends AbstractInstrumentationTest {
     CountDownLatch requestLogged = new CountDownLatch(1);
     AtomicReference<org.eclipse.jetty.server.Request> loggedRequest = new AtomicReference<>();
     AtomicInteger requestEnds = new AtomicInteger();
-    Server armeria =
-        armeriaServer((request, response) -> {
-          loggedRequest.set(request);
-          requestLogged.countDown();
-          throw new IllegalStateException("Request log failed");
-        });
+    Server armeria = armeriaServer((request, response) -> {
+      loggedRequest.set(request);
+      requestLogged.countDown();
+      throw new IllegalStateException("Request log failed");
+    });
     Events<Object> events = Events.get();
     SubscriptionService subscriptions = tracer.getSubscriptionService(RequestContextSlot.IAST);
     Subscription requestStart =
-        subscriptions.registerCallback(
-            events.requestStarted(),
-            new Supplier<Flow<Object>>() {
-              @Override
-              public Flow<Object> get() {
-                return new Flow.ResultFlow<>(requestEnds);
-              }
-            });
-    Subscription requestEnd =
-        subscriptions.registerCallback(
-            events.requestEnded(),
-            new BiFunction<RequestContext, IGSpanInfo, Flow<Void>>() {
-              @Override
-              public Flow<Void> apply(RequestContext context, IGSpanInfo span) {
-                if (context.getData(RequestContextSlot.IAST) == requestEnds) {
-                  requestEnds.incrementAndGet();
-                }
-                return Flow.ResultFlow.empty();
-              }
-            });
+        subscriptions.registerCallback(events.requestStarted(), new Supplier<Flow<Object>>() {
+      @Override
+      public Flow<Object> get() {
+        return new Flow.ResultFlow<>(requestEnds);
+      }
+    });
+    Subscription requestEnd = subscriptions.registerCallback(
+        events.requestEnded(),
+        new BiFunction<RequestContext, IGSpanInfo, Flow<Void>>() {
+          @Override
+          public Flow<Void> apply(RequestContext context, IGSpanInfo span) {
+            if (context.getData(RequestContextSlot.IAST) == requestEnds) {
+              requestEnds.incrementAndGet();
+            }
+            return Flow.ResultFlow.empty();
+          }
+        }
+    );
     try {
       armeria.start().get(10, SECONDS);
       Request request =
@@ -85,7 +81,11 @@ class ArmeriaJettyCompletionTest extends AbstractInstrumentationTest {
 
       assertTrue(requestLogged.await(10, SECONDS), "Jetty did not reach the request log");
       // Drain the single worker after the request reaches Jetty's completion path.
-      armeria.config().blockingTaskExecutor().submit(() -> {}).get(10, SECONDS);
+      armeria
+        .config()
+        .blockingTaskExecutor()
+        .submit(() -> {})
+        .get(10, SECONDS);
       assertNull(loggedRequest.get().getAttribute(DD_CONTEXT_ATTRIBUTE), "Armeria did not recycle");
       assertEquals(1, requestEnds.get(), "Expected one servlet span completion");
       assertServletRequestSpan();
@@ -113,17 +113,15 @@ class ArmeriaJettyCompletionTest extends AbstractInstrumentationTest {
             new BufferedReader(new InputStreamReader(socket.getInputStream(), US_ASCII));
         OutputStream output = socket.getOutputStream();
         byte[] body = "hello".getBytes(US_ASCII);
-        String headers =
-            "POST / HTTP/1.1\r\n"
-                + "Host: localhost\r\n"
-                + "Expect: 100-continue\r\n"
-                + "Content-Length: "
-                + body.length
-                + "\r\n"
-                + "Connection: close\r\n\r\n";
+        String headers = "POST / HTTP/1.1\r\n"
+            + "Host: localhost\r\n"
+            + "Expect: 100-continue\r\n"
+            + "Content-Length: "
+            + body.length
+            + "\r\n"
+            + "Connection: close\r\n\r\n";
         output.write(headers.getBytes(US_ASCII));
         output.flush();
-
         // Armeria 1.43 sends 100 Continue when JettyService starts aggregating the request.
         // With the body still pending, serve() returns before the Jetty channel is created.
         assertHttpStatus(input, 100);
@@ -146,25 +144,27 @@ class ArmeriaJettyCompletionTest extends AbstractInstrumentationTest {
     org.eclipse.jetty.server.Server jetty = new org.eclipse.jetty.server.Server();
     jetty.setHandler(new DefaultHandler());
     jetty.setRequestLog(requestLog);
-    return Server.builder()
-        .http(0)
-        .blockingTaskExecutor(1)
-        .serviceUnder("/", JettyService.of(jetty))
-        .build();
+    return Server
+      .builder()
+      .http(0)
+      .blockingTaskExecutor(1)
+      .serviceUnder("/", JettyService.of(jetty))
+      .build();
   }
 
   private void assertServletRequestSpan() {
     assertTraces(
-        trace(span().root().operationName(Pattern.compile("servlet\\.request")).type("web")));
+        trace(span().root().operationName(Pattern.compile("servlet\\.request")).type("web"))
+    );
   }
 
-  private static void assertHttpStatus(BufferedReader input, int expectedStatus)
-      throws IOException {
+  private static void assertHttpStatus(BufferedReader input, int expectedStatus) throws IOException {
     String statusLine = input.readLine();
     assertNotNull(statusLine, "Missing HTTP status line");
-    assertTrue(
-        statusLine.startsWith("HTTP/1.1 " + expectedStatus + " "),
-        () -> "Expected HTTP " + expectedStatus + " but received " + statusLine);
+    assertTrue(statusLine.startsWith("HTTP/1.1 " + expectedStatus + " "), () -> "Expected HTTP "
+        + expectedStatus
+        + " but received "
+        + statusLine);
     String header;
     do {
       header = input.readLine();

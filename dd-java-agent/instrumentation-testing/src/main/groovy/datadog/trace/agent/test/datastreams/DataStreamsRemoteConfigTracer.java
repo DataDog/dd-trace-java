@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.api.DynamicConfig;
 import datadog.trace.api.IdGenerationStrategy;
@@ -48,14 +47,17 @@ public final class DataStreamsRemoteConfigTracer {
       CoreTracer tracer,
       ListWriter writer,
       DefaultDataStreamsMonitoring dataStreamsMonitoring,
-      RecordingDatastreamsPayloadWriter dataStreamsWriter) {
+      RecordingDatastreamsPayloadWriter dataStreamsWriter
+  ) {
     this.tracer = tracer;
     this.writer = writer;
     this.dataStreamsMonitoring = dataStreamsMonitoring;
     this.dataStreamsWriter = dataStreamsWriter;
   }
 
-  /** Closes {@code previous} and installs a tracer writing to {@code writer} as the global one. */
+  /**
+   * Closes {@code previous} and installs a tracer writing to {@code writer} as the global one.
+   */
   public static DataStreamsRemoteConfigTracer install(TracerAPI previous, ListWriter writer) {
     if (previous != null) {
       previous.close();
@@ -63,28 +65,32 @@ public final class DataStreamsRemoteConfigTracer {
     AtomicReference<CoreTracer> tracerRef = new AtomicReference<>();
     RecordingDatastreamsPayloadWriter dataStreamsWriter = new RecordingDatastreamsPayloadWriter();
     // Same live config as production (CoreTracer passes this::captureTraceConfig)
-    DefaultDataStreamsMonitoring dataStreamsMonitoring =
-        new DefaultDataStreamsMonitoring(
-            new NoopSink(),
-            new MockFeaturesDiscovery(true),
-            SystemTimeSource.INSTANCE,
-            () -> {
-              CoreTracer tracer = tracerRef.get();
-              return tracer == null ? NoopTraceConfig.INSTANCE : tracer.captureTraceConfig();
-            },
-            dataStreamsWriter,
-            TimeUnit.MILLISECONDS.toNanos(50));
-    CoreTracer tracer =
-        CoreTracer.builder()
-            .writer(writer)
-            .idGenerationStrategy(IdGenerationStrategy.fromName("SEQUENTIAL"))
-            .strictTraceWrites(true)
-            .dataStreamsMonitoring(dataStreamsMonitoring)
-            .build();
+    DefaultDataStreamsMonitoring dataStreamsMonitoring = new DefaultDataStreamsMonitoring(
+        new NoopSink(),
+        new MockFeaturesDiscovery(true),
+        SystemTimeSource.INSTANCE,
+          () -> {
+            CoreTracer tracer = tracerRef.get();
+            return tracer == null ? NoopTraceConfig.INSTANCE : tracer.captureTraceConfig();
+          },
+        dataStreamsWriter,
+        TimeUnit.MILLISECONDS.toNanos(50)
+    );
+    CoreTracer tracer = CoreTracer
+      .builder()
+      .writer(writer)
+      .idGenerationStrategy(IdGenerationStrategy.fromName("SEQUENTIAL"))
+      .strictTraceWrites(true)
+      .dataStreamsMonitoring(dataStreamsMonitoring)
+      .build();
     tracerRef.set(tracer);
     TracerInstaller.forceInstallGlobalTracer(tracer);
     return new DataStreamsRemoteConfigTracer(
-        tracer, writer, dataStreamsMonitoring, dataStreamsWriter);
+        tracer,
+        writer,
+        dataStreamsMonitoring,
+        dataStreamsWriter
+    );
   }
 
   public CoreTracer tracer() {
@@ -95,7 +101,9 @@ public final class DataStreamsRemoteConfigTracer {
     return dataStreamsMonitoring;
   }
 
-  /** Drops recorded payloads and pending stats. */
+  /**
+   * Drops recorded payloads and pending stats.
+   */
   public void clear() {
     dataStreamsWriter.clear();
     dataStreamsMonitoring.clear();
@@ -110,16 +118,19 @@ public final class DataStreamsRemoteConfigTracer {
     dynamicConfig.setAccessible(true);
     ((DynamicConfig<?>) dynamicConfig.get(tracer)).current().setDataStreamsEnabled(enabled).apply();
     new PollingConditions(5)
-        .eventually(() ->
-            assertNotEquals(
-                enabled, dataStreamsMonitoring.newPathwayContext() instanceof NoopPathwayContext));
+      .eventually(() -> assertNotEquals(
+          enabled,
+          dataStreamsMonitoring.newPathwayContext() instanceof NoopPathwayContext
+      ));
   }
 
   public boolean hasGroup(String... tags) {
     return group(tags) != null;
   }
 
-  /** The first recorded group having all {@code tags}, or null if none was recorded. */
+  /**
+   * The first recorded group having all {@code tags}, or null if none was recorded.
+   */
   public StatsGroup group(String... tags) {
     for (StatsGroup group : dataStreamsWriter.getGroups()) {
       if (group.getTags().hasAllTags(tags)) {
@@ -136,26 +147,27 @@ public final class DataStreamsRemoteConfigTracer {
   public int settledGroupCount() {
     AtomicInteger count = new AtomicInteger();
     new PollingConditions()
-        .initialDelay(0.5)
-        .eventually(() -> count.set(dataStreamsWriter.getGroups().size()));
+      .initialDelay(0.5)
+      .eventually(() -> count.set(dataStreamsWriter.getGroups().size()));
     return count.get();
   }
 
-  /** Runs {@code pollClients} so client metadata refreshes, until both Kafka configs report. */
+  /**
+   * Runs {@code pollClients} so client metadata refreshes, until both Kafka configs report.
+   */
   public void waitForKafkaConfigReports(Runnable pollClients) {
-    new PollingConditions(15)
-        .eventually(() -> {
-          pollClients.run();
-          Set<String> types = new HashSet<>();
-          for (StatsBucket bucket : dataStreamsWriter.getPayloads()) {
-            for (KafkaConfigReport report : bucket.getKafkaConfigs()) {
-              if (!report.getConfig().isEmpty()) {
-                types.add(report.getType());
-              }
-            }
+    new PollingConditions(15).eventually(() -> {
+      pollClients.run();
+      Set<String> types = new HashSet<>();
+      for (StatsBucket bucket : dataStreamsWriter.getPayloads()) {
+        for (KafkaConfigReport report : bucket.getKafkaConfigs()) {
+          if (!report.getConfig().isEmpty()) {
+            types.add(report.getType());
           }
-          assertTrue(types.containsAll(Arrays.asList("kafka_producer", "kafka_consumer")));
-        });
+        }
+      }
+      assertTrue(types.containsAll(Arrays.asList("kafka_producer", "kafka_consumer")));
+    });
   }
 
   /**
@@ -163,11 +175,10 @@ public final class DataStreamsRemoteConfigTracer {
    * where duplicates would land; returns the membership reports.
    */
   public List<KafkaConfigReport> waitForKafkaConsumerGroupMemberReports(Runnable pollClients) {
-    new PollingConditions(15)
-        .eventually(() -> {
-          pollClients.run();
-          assertFalse(kafkaConsumerGroupMemberReports().isEmpty());
-        });
+    new PollingConditions(15).eventually(() -> {
+      pollClients.run();
+      assertFalse(kafkaConsumerGroupMemberReports().isEmpty());
+    });
     long settledAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
     while (System.nanoTime() < settledAt) {
       pollClients.run();
@@ -175,7 +186,9 @@ public final class DataStreamsRemoteConfigTracer {
     return kafkaConsumerGroupMemberReports();
   }
 
-  /** Reported consumer group memberships, which carry a member ID instead of a config. */
+  /**
+   * Reported consumer group memberships, which carry a member ID instead of a config.
+   */
   private List<KafkaConfigReport> kafkaConsumerGroupMemberReports() {
     List<KafkaConfigReport> reports = new ArrayList<>();
     for (StatsBucket bucket : dataStreamsWriter.getPayloads()) {
@@ -188,7 +201,9 @@ public final class DataStreamsRemoteConfigTracer {
     return reports;
   }
 
-  /** The first non-empty reported Kafka config of {@code type}, or null if none was reported. */
+  /**
+   * The first non-empty reported Kafka config of {@code type}, or null if none was reported.
+   */
   public Map<String, String> kafkaConfig(String type) {
     for (StatsBucket bucket : dataStreamsWriter.getPayloads()) {
       for (KafkaConfigReport report : bucket.getKafkaConfigs()) {
@@ -200,17 +215,21 @@ public final class DataStreamsRemoteConfigTracer {
     return null;
   }
 
-  /** Waits for, then returns, the single written span named {@code operationName}. */
+  /**
+   * Waits for, then returns, the single written span named {@code operationName}.
+   */
   public DDSpan singleSpan(String operationName) {
     new PollingConditions(5)
-        .delay(0.02)
-        .eventually(() -> assertFalse(spans(operationName).isEmpty()));
+      .delay(0.02)
+      .eventually(() -> assertFalse(spans(operationName).isEmpty()));
     List<DDSpan> spans = spans(operationName);
     assertEquals(1, spans.size());
     return spans.get(0);
   }
 
-  /** Written spans named {@code operationName}. */
+  /**
+   * Written spans named {@code operationName}.
+   */
   private List<DDSpan> spans(String operationName) {
     List<DDSpan> spans = new ArrayList<>();
     for (List<DDSpan> trace : writer) {

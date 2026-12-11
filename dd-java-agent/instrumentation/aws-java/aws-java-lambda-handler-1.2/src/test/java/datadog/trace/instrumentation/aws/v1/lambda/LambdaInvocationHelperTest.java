@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.metrics.api.statsd.StatsDClient;
@@ -49,16 +48,15 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
     ListWriter writer = new ListWriter();
     CoreTracer tracer = tracerBuilder().writer(writer).build();
     try {
-
-      LambdaInvocationHelper invocation =
-          LambdaInvocationHelper.start(
-              tracer,
-              Config.get(),
-              "{}",
-              "request-1",
-              "MyFunction",
-              "42",
-              "arn:aws:lambda:us-east-1:123:function:MyFunction");
+      LambdaInvocationHelper invocation = LambdaInvocationHelper.start(
+          tracer,
+          Config.get(),
+          "{}",
+          "request-1",
+          "MyFunction",
+          "42",
+          "arn:aws:lambda:us-east-1:123:function:MyFunction"
+      );
       DDSpan span = (DDSpan) invocation.span();
       assertEquals("aws.lambda", span.getOperationName().toString());
       assertEquals("MyFunction", span.getResourceName().toString());
@@ -79,7 +77,6 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
       assertSame(before, Context.current());
       assertEquals(1, writer.size());
       assertEquals(2, writer.get(0).size());
-
     } finally {
       tracer.close();
     }
@@ -90,10 +87,16 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
     ListWriter writer = new ListWriter();
     CoreTracer tracer = tracerBuilder().writer(writer).build();
     try {
-
       LambdaInvocationHelper invocation =
           LambdaInvocationHelper.start(
-              tracer, Config.get(), "{}", "request-1", "function", "1", null);
+              tracer,
+              Config.get(),
+              "{}",
+              "request-1",
+              "function",
+              "1",
+              null
+      );
       try (ContextScope scope = invocation.activate()) {
         invocation.span().setResourceName("GET /route");
         invocation.onExit(null, new IllegalStateException("handler failed"));
@@ -122,7 +125,10 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
     "false          | false         | aws.lambda     "
   })
   void resolvesTheLambdaService(
-      boolean userConfigured, boolean resourceNames, String expectedService) {
+      boolean userConfigured,
+      boolean resourceNames,
+      String expectedService
+  ) {
     injectSysConfig(SERVICE_NAME_SET_BY_USER, Boolean.toString(userConfigured));
     injectSysConfig(TRACE_AWS_SERVICE_REPRESENTATION_ENABLED, Boolean.toString(resourceNames));
     Config config = Config.get();
@@ -146,50 +152,46 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
     IOException closeFailure = new IOException("cannot close AppSec data");
     Closeable appSecData =
         () -> {
-          closeCount.incrementAndGet();
-          if (closeFails) {
-            throw closeFailure;
-          }
-        };
+      closeCount.incrementAndGet();
+      if (closeFails) {
+        throw closeFailure;
+      }
+    };
     CoreTracer tracer = tracerBuilder().build();
-    AgentTracer.TracerAPI failingTracer =
-        (AgentTracer.TracerAPI)
-            Proxy.newProxyInstance(
-                AgentTracer.TracerAPI.class.getClassLoader(),
-                new Class<?>[] {AgentTracer.TracerAPI.class},
-                (proxy, method, args) -> {
-                  if (method.getName().equals("buildSpan")) {
-                    throw failure;
-                  }
-                  try {
-                    return method.invoke(tracer, args);
-                  } catch (InvocationTargetException wrapper) {
-                    throw wrapper.getCause();
-                  }
-                });
+    AgentTracer.TracerAPI failingTracer = (AgentTracer.TracerAPI) Proxy.newProxyInstance(AgentTracer.TracerAPI.class
+      .getClassLoader(), new Class<?>[] {AgentTracer.TracerAPI.class}, (proxy, method, args) -> {
+      if (method.getName().equals("buildSpan")) {
+        throw failure;
+      }
+      try {
+        return method.invoke(tracer, args);
+      } catch (InvocationTargetException wrapper) {
+        throw wrapper.getCause();
+      }
+    });
     AgentTracer.TracerAPI previousTracer = AgentTracer.get();
     boolean previousAppSec = ActiveSubsystems.APPSEC_ACTIVE;
     try {
       AgentTracer.forceRegister(tracer);
       ActiveSubsystems.APPSEC_ACTIVE = true;
       tracer
-          .getSubscriptionService(RequestContextSlot.APPSEC)
-          .registerCallback(EVENTS.requestStarted(), () -> new Flow.ResultFlow<>(appSecData));
+        .getSubscriptionService(RequestContextSlot.APPSEC)
+        .registerCallback(EVENTS.requestStarted(), () -> new Flow.ResultFlow<>(appSecData));
       String event =
-          "{\"version\":\"2.0\",\"rawPath\":\"/\",\"headers\":{\"host\":\"api.example.com\"},\"requestContext\":{\"http\":{\"method\":\"GET\",\"path\":\"/\"}}}";
+          "{\"version\":\"2.0\",\"rawPath\":\"/\",\"headers\":{\"host\":\"api.example.com\"},"
+          + "\"requestContext\":{\"http\":{\"method\":\"GET\",\"path\":\"/\"}}}";
       assertSame(
           failure,
-          assertThrows(
-              IllegalStateException.class,
-              () ->
-                  LambdaInvocationHelper.start(
-                      failingTracer,
-                      Config.get(),
-                      new ByteArrayInputStream(event.getBytes(StandardCharsets.UTF_8)),
-                      "request",
-                      "MyFunction",
-                      "1",
-                      null)));
+          assertThrows(IllegalStateException.class, () -> LambdaInvocationHelper.start(
+              failingTracer,
+              Config.get(),
+              new ByteArrayInputStream(event.getBytes(StandardCharsets.UTF_8)),
+              "request",
+              "MyFunction",
+              "1",
+              null
+          ))
+      );
       assertEquals(1, closeCount.get());
       assertEquals(closeFails ? 1 : 0, failure.getSuppressed().length);
       if (closeFails) {

@@ -2,7 +2,6 @@ package datadog.opentracing;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import ddtrot.dd.trace.bootstrap.instrumentation.api.http.ClientIpAddressResolver;
 import io.opentracing.Span;
 import io.opentracing.SpanContext;
@@ -15,12 +14,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Smoke tests for the shaded OpenTracing distribution and its public dependencies. */
+/**
+ * Smoke tests for the shaded OpenTracing distribution and its public dependencies.
+ */
 class ShadowJarSmokeTest {
   @Test
   void resolvesClientIpWithoutAgentBootstrap() {
-    assertEquals(
-        "1.2.3.4", ClientIpAddressResolver.resolve(null, null, "1.2.3.4").getHostAddress());
+    assertEquals("1.2.3.4", ClientIpAddressResolver
+      .resolve(null, null, "1.2.3.4")
+      .getHostAddress());
   }
 
   @ParameterizedTest
@@ -33,10 +35,11 @@ class ShadowJarSmokeTest {
     properties.setProperty("trace.propagation.style.extract", propagationStyle);
 
     try (DDTracer tracer =
-        DDTracer.builder()
-            .serviceName("shadow-jar-smoke-test")
-            .withProperties(properties)
-            .build()) {
+        DDTracer
+      .builder()
+      .serviceName("shadow-jar-smoke-test")
+      .withProperties(properties)
+      .build()) {
       Span span = tracer.buildSpan("propagate").start();
       try {
         Map<String, String> headers = new HashMap<>();

@@ -39,37 +39,34 @@ import org.openjdk.jmh.annotations.Warmup;
 public class TagMapInsertBenchmark {
   // Per-span tags a client or server decorator typically sets.
   static final String[] KNOWN_NAMES = {
-    KnownTags.COMPONENT_NAME,
-    KnownTags.SPAN_KIND_NAME,
-    KnownTags.HTTP_METHOD_NAME,
-    KnownTags.HTTP_URL_NAME,
-    KnownTags.HTTP_ROUTE_NAME,
-    KnownTags.HTTP_HOSTNAME_NAME,
-    KnownTags.HTTP_USERAGENT_NAME,
-    KnownTags.HTTP_CLIENT_IP_NAME,
-    KnownTags.PEER_HOSTNAME_NAME,
-    KnownTags.PEER_IPV4_NAME,
-    KnownTags.PEER_IPV6_NAME,
-    KnownTags.DD_INTEGRATION_NAME,
+      KnownTags.COMPONENT_NAME,
+      KnownTags.SPAN_KIND_NAME,
+      KnownTags.HTTP_METHOD_NAME,
+      KnownTags.HTTP_URL_NAME,
+      KnownTags.HTTP_ROUTE_NAME,
+      KnownTags.HTTP_HOSTNAME_NAME,
+      KnownTags.HTTP_USERAGENT_NAME,
+      KnownTags.HTTP_CLIENT_IP_NAME,
+      KnownTags.PEER_HOSTNAME_NAME,
+      KnownTags.PEER_IPV4_NAME,
+      KnownTags.PEER_IPV6_NAME,
+      KnownTags.DD_INTEGRATION_NAME
   };
-
   static final long[] KNOWN_IDS = {
-    KnownTags.COMPONENT,
-    KnownTags.SPAN_KIND,
-    KnownTags.HTTP_METHOD,
-    KnownTags.HTTP_URL,
-    KnownTags.HTTP_ROUTE,
-    KnownTags.HTTP_HOSTNAME,
-    KnownTags.HTTP_USERAGENT,
-    KnownTags.HTTP_CLIENT_IP,
-    KnownTags.PEER_HOSTNAME,
-    KnownTags.PEER_IPV4,
-    KnownTags.PEER_IPV6,
-    KnownTags.DD_INTEGRATION,
+      KnownTags.COMPONENT,
+      KnownTags.SPAN_KIND,
+      KnownTags.HTTP_METHOD,
+      KnownTags.HTTP_URL,
+      KnownTags.HTTP_ROUTE,
+      KnownTags.HTTP_HOSTNAME,
+      KnownTags.HTTP_USERAGENT,
+      KnownTags.HTTP_CLIENT_IP,
+      KnownTags.PEER_HOSTNAME,
+      KnownTags.PEER_IPV4,
+      KnownTags.PEER_IPV6,
+      KnownTags.DD_INTEGRATION
   };
-
   static final String[] CUSTOM_NAMES = new String[KNOWN_NAMES.length];
-
   static final Object[] VALUES = new Object[KNOWN_NAMES.length];
 
   static {
