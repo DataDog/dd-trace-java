@@ -143,12 +143,13 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
     initReleaseBranchWithLineTag()
     commit("backport")
 
+    val source = projectDir.toPath().toUri().toString()
     val checkout = File(gradleProjectDir, "release-checkout")
-    exec("git", "clone", "--single-branch", "--branch", "release/v1.69.x", projectDir.toURI().toString(), checkout.path)
+    exec("git", "clone", "--single-branch", "--branch", "release/v1.69.x", source, checkout.path)
     assertThat(computeVersion(checkout = checkout)).isEqualTo("1.69.1-rc.1")
 
     val shallowCheckout = File(gradleProjectDir, "shallow-checkout")
-    exec("git", "clone", "--depth=1", "--branch", "release/v1.69.x", projectDir.toURI().toString(), shallowCheckout.path)
+    exec("git", "clone", "--depth=1", "--branch", "release/v1.69.x", source, shallowCheckout.path)
     assertThatThrownBy { computeVersion(checkout = shallowCheckout, releaseCut = gitOutput("rev-parse", "HEAD~2")) }
       .isInstanceOf(GradleException::class.java)
       .hasMessageContaining("fetch the release branch history and tags")
