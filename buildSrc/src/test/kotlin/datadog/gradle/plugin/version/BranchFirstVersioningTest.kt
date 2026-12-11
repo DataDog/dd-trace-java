@@ -1,6 +1,8 @@
 package datadog.gradle.plugin.version
 
 import com.github.zafarkhaja.semver.Version
+import datadog.gradle.plugin.version.branchfirst.BranchFirstVersioning
+import datadog.gradle.plugin.version.branchfirst.ReleaseLine
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.gradle.api.GradleException

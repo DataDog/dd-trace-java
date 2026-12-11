@@ -1,7 +1,10 @@
 package datadog.gradle.plugin.version
 
 import datadog.gradle.plugin.version.TracerVersionPlugin.TracerVersionExtension
+import datadog.gradle.plugin.version.branchfirst.BranchFirstVersioning
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.gradle.api.GradleException
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -19,15 +22,12 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
   @TempDir
   lateinit var gradleProjectDir: File
 
-  private val warnings = mutableListOf<String>()
-
   @Test
   fun `should build first release candidate at recorded release cut`() {
     initMasterWithOrigin()
     val cut = cutReleaseBranch()
 
     assertVersion("1.69.0-rc.0", releaseCut = cut)
-    assertThat(warnings).isEmpty()
   }
 
   @Test
@@ -37,7 +37,6 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
     commit("pin-system-tests")
 
     assertVersion("1.69.0-rc.1", releaseCut = cut)
-    assertThat(warnings).isEmpty()
   }
 
   @Test
@@ -48,7 +47,6 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
     advanceOriginMaster(3)
 
     assertVersion("1.69.0-rc.1", releaseCut = cut)
-    assertThat(warnings).isEmpty()
   }
 
   @Test
@@ -61,7 +59,6 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
     commit("pin-system-tests")
 
     assertVersion("1.69.0-rc.1", releaseCut = cut)
-    assertThat(warnings).isEmpty()
   }
 
   @Test
@@ -73,7 +70,6 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
     exec("git", "branch", "-f", "master", "v1.68.0")
 
     assertVersion("1.69.0-rc.1", releaseCut = cut)
-    assertThat(warnings).isEmpty()
   }
 
   @Test
@@ -87,7 +83,6 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
 
     // The pin, merge and fix commits
     assertVersion("1.69.0-rc.3", releaseCut = cut)
-    assertThat(warnings).isEmpty()
   }
 
   @Test
@@ -102,7 +97,7 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
   }
 
   @Test
-  fun `should not warn on release branch with another branch merged into it`() {
+  fun `should count first-parent commits on a release branch with a merged fix`() {
     initMasterWithOrigin()
     val cut = cutReleaseBranch()
     commit("pin-system-tests")
@@ -113,111 +108,66 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
 
     // The pin and merge commits
     assertVersion("1.69.0-rc.2", releaseCut = cut)
-    assertThat(warnings).isEmpty()
   }
 
   @Test
-  fun `should warn and fall back to master merge base when recorded release cut is not on branch history`() {
+  fun `should require the recorded cut before the final tag`() {
+    initMasterWithOrigin()
+    cutReleaseBranch()
+    commit("pin-system-tests")
+
+    assertThatThrownBy { computeVersion() }
+      .isInstanceOf(GradleException::class.java)
+      .hasMessageContaining("Set tracerVersion.releaseCut to the full commit SHA")
+    assertThatThrownBy { computeVersion(releaseCut = "HEAD") }
+      .isInstanceOf(GradleException::class.java)
+      .hasMessageContaining("Set tracerVersion.releaseCut to the full commit SHA")
+  }
+
+  @Test
+  fun `should reject a cut only reachable through a merge`() {
     initMasterWithOrigin()
     cutReleaseBranch()
     commit("pin-system-tests")
     advanceOriginMaster(1)
-
-    assertVersion("1.69.0-rc.1", releaseCut = gitOutput("rev-parse", "origin/master"))
-    assertThat(warnings).singleElement().asString()
-      .startsWith("The recorded release cut ${gitOutput("rev-parse", "origin/master")} (tracerVersion.releaseCut)")
-      .contains("not on the first-parent history of release/v1.69.x")
-  }
-
-  @Test
-  fun `should warn and fall back to master merge base when recorded release cut is unknown`() {
-    initMasterWithOrigin()
-    cutReleaseBranch()
-    commit("pin-system-tests")
-
-    assertVersion("1.69.0-rc.1", releaseCut = "0123456789abcdef0123456789abcdef01234567")
-    assertThat(warnings).singleElement().asString().startsWith("The recorded release cut 0123456789abcdef")
-  }
-
-  @Test
-  fun `should warn and fall back to master merge base without recorded release cut`() {
-    initMasterWithOrigin()
-    cutReleaseBranch()
-    commit("pin-system-tests")
-    advanceOriginMaster(3)
-
-    assertVersion("1.69.0-rc.1")
-    assertThat(warnings).singleElement().asString().startsWith("No release cut is recorded (tracerVersion.releaseCut)")
-  }
-
-  @Test
-  fun `should prefer origin master over stale local master without recorded release cut`() {
-    initMasterWithOrigin()
-    repeat(2) { commit("master-before-cut-$it") }
-    exec("git", "push", "origin", "master")
-    exec("git", "fetch", "origin")
-    cutReleaseBranch()
-    commit("pin-system-tests")
-    // The local master branch was not updated before the release branch was cut
-    exec("git", "branch", "-f", "master", "v1.68.0")
-
-    assertVersion("1.69.0-rc.1")
-  }
-
-  @Test
-  fun `should use local master without origin nor recorded release cut`() {
-    initMasterRepo()
-    cutReleaseBranch()
-    commit("pin-system-tests")
-
-    assertVersion("1.69.0-rc.1")
-  }
-
-  @Test
-  fun `should count commits since last tag and warn without master ref nor recorded release cut`() {
-    // The repository default branch is main, and there is no origin
-    initRepo()
-    exec("git", "tag", "v1.68.0", "-m", "")
-    commit("main-commit")
-    cutReleaseBranch()
-    commit("pin-system-tests")
-
-    assertVersion("1.69.0-rc.2")
-    assertThat(warnings).satisfiesExactly(
-      { assertThat(it).startsWith("No release cut is recorded") },
-      { assertThat(it).startsWith("Master is missing from the git clone") },
-    )
-  }
-
-  @Test
-  fun `should warn about corrupted release branch with master merged into it without recorded release cut`() {
-    initMasterWithOrigin()
-    cutReleaseBranch()
-    commit("pin-system-tests")
-    advanceOriginMaster(2)
     exec("git", "merge", "--no-edit", "origin/master")
-    commit("fix")
 
-    // The first-parent count still starts from the original cut: pin, merge and fix commits
-    assertVersion("1.69.0-rc.3")
-    assertThat(warnings).satisfiesExactly(
-      { assertThat(it).startsWith("No release cut is recorded") },
-      {
-        assertThat(it)
-          .startsWith("release/v1.69.x looks corrupted, master was merged into it")
-          .contains(gitOutput("rev-parse", "origin/master"), gitOutput("rev-parse", "HEAD~3"))
-      },
-    )
+    val mergedCommit = gitOutput("rev-parse", "origin/master")
+    assertThatThrownBy { computeVersion(releaseCut = mergedCommit) }
+      .isInstanceOf(GradleException::class.java)
+      .hasMessageContaining("is not on the first-parent history of release/v1.69.x")
   }
 
   @Test
-  fun `should increment patch after line tag on release branch`() {
+  fun `should increment patch after line tag in a single-branch checkout`() {
     initReleaseBranchWithLineTag()
     commit("backport")
 
-    assertVersion("1.69.1-rc.1", releaseCut = "0123456789abcdef0123456789abcdef01234567")
-    // The release cut is only read before the line tag
-    assertThat(warnings).isEmpty()
+    val checkout = File(gradleProjectDir, "release-checkout")
+    exec("git", "clone", "--single-branch", "--branch", "release/v1.69.x", projectDir.toURI().toString(), checkout.path)
+    assertThat(computeVersion(checkout = checkout)).isEqualTo("1.69.1-rc.1")
+
+    val shallowCheckout = File(gradleProjectDir, "shallow-checkout")
+    exec("git", "clone", "--depth=1", "--branch", "release/v1.69.x", projectDir.toURI().toString(), shallowCheckout.path)
+    assertThatThrownBy { computeVersion(checkout = shallowCheckout, releaseCut = gitOutput("rev-parse", "HEAD~2")) }
+      .isInstanceOf(GradleException::class.java)
+      .hasMessageContaining("fetch the release branch history and tags")
+  }
+
+  @Test
+  fun `should ignore prerelease tags before and after the first final tag`() {
+    initMasterRepo()
+    val cut = cutReleaseBranch()
+    commit("pin-system-tests")
+    exec("git", "tag", "v1.69.0-RC1", "-m", "")
+
+    assertVersion("1.69.0-rc.1", releaseCut = cut)
+
+    exec("git", "tag", "v1.69.0", "-m", "")
+    commit("backport")
+    exec("git", "tag", "v1.69.1-RC1", "-m", "")
+
+    assertVersion("1.69.1-rc.1")
   }
 
   @Test
@@ -233,10 +183,9 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
     initReleaseBranchWithLineTag()
     exec("git", "switch", "--detach", "v1.69.0")
 
-    // The plugin keeps the release branch name when CI_COMMIT_BRANCH is unset
+    // GitLab omits CI_COMMIT_BRANCH in tag pipelines, leaving the branch as HEAD.
     assertVersion(
       "1.69.0",
-      branch = "release/v1.69.x",
       env = mapOf("GITLAB_CI" to "true", "CI_COMMIT_TAG" to "v1.69.0"),
     )
   }
@@ -369,7 +318,7 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
     initMasterRepo()
     exec(originDir, "git", "init", "--bare")
     exec("git", "remote", "add", "origin", originDir.absolutePath)
-    exec("git", "push", "origin", "master")
+    exec("git", "push", "origin", "master", "refs/tags/v1.68.0")
     exec("git", "fetch", "origin")
   }
 
@@ -431,6 +380,20 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
     nextDevelopment: String? = null,
     tagPrefix: String = "v",
   ) {
+    assertThat(computeVersion(branch, env, detectDirty, qualifier, releaseCut, nextDevelopment, tagPrefix))
+      .isEqualTo(expectedVersion)
+  }
+
+  private fun computeVersion(
+    branch: String = currentBranch(),
+    env: Map<String, String> = emptyMap(),
+    detectDirty: Boolean = false,
+    qualifier: String? = null,
+    releaseCut: String? = null,
+    nextDevelopment: String? = null,
+    tagPrefix: String = "v",
+    checkout: File = projectDir,
+  ): String {
     // A project outside the repository, so its files never make the repository dirty
     val project = ProjectBuilder.builder().withProjectDir(gradleProjectDir).build()
     val extension = project.objects.newInstance(TracerVersionExtension::class.java).apply {
@@ -440,9 +403,7 @@ class BranchFirstVersioningIntegrationTest : VersionPluginsFixture() {
     }
     val isReleaseTag = { tag: String -> "GITLAB_CI" !in env || tag == env["CI_COMMIT_TAG"] }
 
-    val version = BranchFirstVersioning(project.providers, projectDir) { warnings += it }
+    return BranchFirstVersioning(GitVersion(project.providers, checkout))
       .version(branch, extension, isReleaseTag, releaseCut, nextDevelopment)
-
-    assertThat(version).isEqualTo(expectedVersion)
   }
 }
