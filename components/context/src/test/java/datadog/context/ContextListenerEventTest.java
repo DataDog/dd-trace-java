@@ -2,10 +2,18 @@ package datadog.context;
 
 import static datadog.context.Context.current;
 import static datadog.context.Context.root;
+import static java.util.Arrays.asList;
+import static java.util.Collections.singletonList;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.tabletest.junit.TableTest;
 
 class ContextListenerEventTest extends ContextTestBase {
   @Test
@@ -94,5 +102,80 @@ class ContextListenerEventTest extends ContextTestBase {
     previous = root().swap();
     assertSame(context, previous);
     listener.assertNewEvents("update:value->{root}");
+  }
+
+  @TableTest({
+    "Scenario        | manual | resumed",
+    "automatic scope | false  | false  ",
+    "manual scope    | true   | false  ",
+    "resumed scope   | false  | true   "
+  })
+  void closeErrorReportsContextAndSource(boolean manual, boolean resumed) {
+    List<Context> contexts = new ArrayList<>();
+    List<Boolean> sources = new ArrayList<>();
+    ContextManager.register(
+        new ContextListener() {
+          @Override
+          public boolean onCloseError(Context context, boolean manualScope) {
+            contexts.add(context);
+            sources.add(manualScope);
+            return false;
+          }
+        });
+    Context outer = root().with(TEST_KEY, "outer");
+    Context inner = outer.with(TEST_KEY, "inner");
+    try (ContextScope scope =
+        resumed ? outer.capture().resume() : manual ? outer.manualAttach() : outer.attach()) {
+      try (ContextScope ignored = inner.attach()) {
+        assertDoesNotThrow(scope::close);
+        assertSame(inner, current());
+      }
+      assertSame(outer, current());
+    }
+    assertEquals(singletonList(outer), contexts);
+    assertEquals(singletonList(manual), sources);
+  }
+
+  @TableTest({
+    "Scenario               | first | second",
+    "neither requests throw | false | false ",
+    "first requests throw   | true  | false ",
+    "second requests throw  | false | true  ",
+    "both request throw     | true  | true  "
+  })
+  void closeErrorNotifiesAllListenersBeforeThrowing(boolean first, boolean second) {
+    List<String> calls = new ArrayList<>();
+    ContextManager.register(closeErrorListener(calls, "first", first));
+    ContextManager.register(closeErrorListener(calls, "second", second));
+    Context outer = root().with(TEST_KEY, "outer");
+    Context inner = outer.with(TEST_KEY, "inner");
+    try (ContextScope scope = outer.attach()) {
+      try (ContextScope ignored = inner.attach()) {
+        Context.setCaptureEnabled(false);
+        if (first || second) {
+          RuntimeException failure = assertThrows(RuntimeException.class, scope::close);
+          assertEquals("Tried to close " + outer + " scope when not on top", failure.getMessage());
+        } else {
+          assertDoesNotThrow(scope::close);
+        }
+        assertEquals(asList("first", "second"), calls);
+        assertSame(inner, current());
+        assertFalse(Context.isCaptureEnabled());
+      }
+      assertSame(outer, current());
+      assertDoesNotThrow(scope::close);
+    }
+    assertEquals(asList("first", "second"), calls);
+  }
+
+  private static ContextListener closeErrorListener(
+      List<String> calls, String name, boolean shouldThrow) {
+    return new ContextListener() {
+      @Override
+      public boolean onCloseError(Context context, boolean manual) {
+        calls.add(name);
+        return shouldThrow;
+      }
+    };
   }
 }

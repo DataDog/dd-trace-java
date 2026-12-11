@@ -24,4 +24,15 @@ public interface ContextListener {
    * @param context the released context.
    */
   default void onRelease(Context context) {}
+
+  /**
+   * Notifies that a scope was closed while its context was not current.
+   *
+   * @param context the scope's context.
+   * @param manual whether the scope was attached by manual instrumentation.
+   * @return {@code true} to throw an exception after notifying all listeners.
+   */
+  default boolean onCloseError(Context context, boolean manual) {
+    return false;
+  }
 }
