@@ -4,6 +4,7 @@ import static datadog.config.ConfigOrigin.ENV;
 import static datadog.config.ConfigOrigin.FLEET_STABLE_CONFIG;
 import static datadog.config.ConfigOrigin.JVM_PROP;
 import static datadog.config.Resolution.FIRST;
+import static datadog.config.Resolution.FIRST_NOT_BLANK;
 import static datadog.config.Resolution.MERGE;
 import static datadog.config.internal.TestSources.source;
 import static java.util.Arrays.asList;
@@ -12,6 +13,7 @@ import static java.util.Collections.emptyMap;
 import static java.util.Collections.emptySet;
 import static java.util.Collections.singleton;
 import static java.util.Collections.singletonList;
+import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -89,22 +91,33 @@ public class ConfigResolverTest {
   }
 
   @TableTest({
-    "scenario                           | spec        | high    | low   | value   | diagnostics                                                                                  ",
-    "invalid boolean reads false        | BOOLEAN     | yes     | true  | false   | [invalid DD_KEY yes JVM_PROP IllegalArgumentException]                                       ",
-    "valid boolean                      | BOOLEAN     | 0       | true  | false   | []                                                                                           ",
-    "blank boolean is unset             | BOOLEAN     | ' '     | false | false   | []                                                                                           ",
-    "blank boolean reads default        | BOOLEAN     | ' '     |       | true    | []                                                                                           ",
-    "invalid number falls through       | INTEGER     | 4.2     | 42    | 42      | [invalid DD_KEY 4.2 JVM_PROP NumberFormatException]                                          ",
-    "invalid numbers read default       | INTEGER     | x       | y     | 7       | [invalid DD_KEY x JVM_PROP NumberFormatException, invalid DD_KEY y ENV NumberFormatException]",
-    "blank number is unset              | INTEGER     | ' '     | 42    | 42      | []                                                                                           ",
-    "invalid enum reads default         | ENUM        | last    | merge | FIRST   | [invalid DD_KEY last JVM_PROP IllegalArgumentException]                                      ",
-    "blank enum reads default           | ENUM        | ''      | merge | FIRST   | ['invalid DD_KEY  JVM_PROP IllegalArgumentException']                                        ",
-    "valid enum                         | ENUM        | merge   | first | MERGE   | []                                                                                           ",
-    "invalid ranges read default        | RANGES      | 400-    | 405   | 1-2     | [invalid DD_KEY 400- JVM_PROP NumberFormatException]                                         ",
-    "invalid parsed value reads default | PARSED      | invalid | low   | default | [invalid DD_KEY invalid JVM_PROP IllegalArgumentException]                                   ",
-    "parser without value reads default | NULL_PARSED | high    | low   | default | [invalid DD_KEY high JVM_PROP null]                                                          "
+    "scenario                           | spec           | high    | low     | value      | diagnostics                                                                                                    ",
+    "invalid boolean skipped            | BOOLEAN        | yes     | false   | false      | [invalid DD_KEY yes JVM_PROP IllegalArgumentException]                                                         ",
+    "invalid booleans read default      | BOOLEAN        | yes     | no      | true       | [invalid DD_KEY yes JVM_PROP IllegalArgumentException, invalid DD_KEY no ENV IllegalArgumentException]         ",
+    "valid boolean                      | BOOLEAN        | 0       | true    | false      | []                                                                                                             ",
+    "blank boolean is unset             | BOOLEAN        | ' '     | false   | false      | []                                                                                                             ",
+    "blank boolean reads default        | BOOLEAN        | ' '     |         | true       | []                                                                                                             ",
+    "invalid int skipped                | INTEGER        | 4.2     | 42      | 42         | [invalid DD_KEY 4.2 JVM_PROP NumberFormatException]                                                            ",
+    "invalid ints read default          | INTEGER        | x       | y       | 7          | [invalid DD_KEY x JVM_PROP NumberFormatException, invalid DD_KEY y ENV NumberFormatException]                  ",
+    "valid int over invalid             | INTEGER        | 1       | x       | 1          | []                                                                                                             ",
+    "blank number is unset              | INTEGER        | ' '     | 42      | 42         | []                                                                                                             ",
+    "invalid long skipped               | LONG           | 4.2     | 42      | 42         | [invalid DD_KEY 4.2 JVM_PROP NumberFormatException]                                                            ",
+    "invalid float skipped              | FLOAT          | abc     | 4.5     | 4.5        | [invalid DD_KEY abc JVM_PROP NumberFormatException]                                                            ",
+    "invalid double skipped             | DOUBLE         | abc     | 4.5     | 4.5        | [invalid DD_KEY abc JVM_PROP NumberFormatException]                                                            ",
+    "invalid enum skipped               | ENUM           | last    | merge   | MERGE      | [invalid DD_KEY last JVM_PROP IllegalArgumentException]                                                        ",
+    "blank enum skipped                 | ENUM           | ''      | merge   | MERGE      | ['invalid DD_KEY  JVM_PROP IllegalArgumentException']                                                          ",
+    "invalid enums read default         | ENUM           | last    | other   | FIRST      | [invalid DD_KEY last JVM_PROP IllegalArgumentException, invalid DD_KEY other ENV IllegalArgumentException]     ",
+    "valid enum                         | ENUM           | merge   | first   | MERGE      | []                                                                                                             ",
+    "blank skipped before conversion    | NOT_BLANK_ENUM | ' '     | merge   | MERGE      | []                                                                                                             ",
+    "invalid after blank reads default  | NOT_BLANK_ENUM | ' '     | last    | FIRST      | [invalid DD_KEY last ENV IllegalArgumentException]                                                             ",
+    "invalid ranges skipped             | RANGES         | 400-    | 405     | 405        | [invalid DD_KEY 400- JVM_PROP NumberFormatException]                                                           ",
+    "invalid ranges read default        | RANGES         | 400-    | x       | 1-2        | [invalid DD_KEY 400- JVM_PROP NumberFormatException, invalid DD_KEY x ENV NumberFormatException]               ",
+    "invalid map skipped                | MAP            | 'a:b,c' | 'a:1'   | '{a=1}'    | ['invalid DD_KEY a:b,c JVM_PROP IllegalArgumentException']                                                     ",
+    "invalid parsed value skipped       | PARSED         | invalid | low     | parsed low | [invalid DD_KEY invalid JVM_PROP IllegalArgumentException]                                                     ",
+    "invalid parsed values read default | PARSED         | invalid | invalid | default    | [invalid DD_KEY invalid JVM_PROP IllegalArgumentException, invalid DD_KEY invalid ENV IllegalArgumentException]",
+    "parser without value reads default | NULL_PARSED    | high    | low     | default    | [invalid DD_KEY high JVM_PROP null, invalid DD_KEY low ENV null]                                               "
   })
-  void handlesInvalidValuesByType(
+  void skipsInvalidValuesThenReadsDefault(
       KeySpec<?> spec, String high, String low, String value, List<String> diagnostics) {
     Object resolved = resolver(source(JVM_PROP, KEY, high), source(ENV, KEY, low)).resolve(spec);
 
@@ -159,13 +172,52 @@ public class ConfigResolverTest {
         this.reporter.reports());
   }
 
+  @TableTest({
+    "scenario    | spec    | high | low   | reports                                                                                 ",
+    "boolean     | BOOLEAN | yes  | false | [DD_KEY 1 DEFAULT true, DD_KEY 2 ENV false, DD_KEY 3 JVM_PROP yes, DD_KEY 4 ENV false]  ",
+    "number      | INTEGER | x    | 42    | [DD_KEY 1 DEFAULT 7, DD_KEY 2 ENV 42, DD_KEY 3 JVM_PROP x, DD_KEY 4 ENV 42]             ",
+    "enum        | ENUM    | last | merge | [DD_KEY 1 DEFAULT FIRST, DD_KEY 2 ENV merge, DD_KEY 3 JVM_PROP last, DD_KEY 4 ENV MERGE]",
+    "all invalid | INTEGER | x    | y     | [DD_KEY 1 DEFAULT 7, DD_KEY 2 ENV y, DD_KEY 3 JVM_PROP x, DD_KEY 4 DEFAULT 7]           "
+  })
+  void reportsFirstValidValueOrDefaultAsValueInUse(
+      KeySpec<?> spec, String high, String low, List<String> reports) {
+    resolver(source(JVM_PROP, KEY, high), source(ENV, KEY, low)).resolve(spec);
+
+    assertEquals(reports, this.reporter.reports());
+  }
+
   @Test
-  void reportsInvalidBooleanAsCalculatedFalse() {
+  void reportsDefaultOfCallWithoutConfigIdWhenNoValueIsValid() {
     KeySpec<Boolean> spec = KeySpec.builder(KEY, Conversion.BOOLEAN).defaultValue(true).build();
 
     Boolean value =
         resolver(
-                source(JVM_PROP, KEY, null), stableSource("yes", "config-1"), source(ENV, KEY, "1"))
+                source(JVM_PROP, KEY, null),
+                stableSource("yes", "config-1"),
+                source(ENV, KEY, "maybe"))
+            .resolve(spec, false);
+
+    assertFalse(value);
+    assertEquals(
+        asList(
+            "DD_KEY 1 DEFAULT false",
+            "DD_KEY 2 ENV maybe",
+            "DD_KEY 3 FLEET_STABLE_CONFIG yes config-1",
+            "DD_KEY 5 DEFAULT false"),
+        this.reporter.reports());
+    assertEquals(
+        asList(
+            "invalid DD_KEY yes FLEET_STABLE_CONFIG IllegalArgumentException",
+            "invalid DD_KEY maybe ENV IllegalArgumentException"),
+        this.diagnostics.events);
+  }
+
+  @Test
+  void reportsConfigIdOfValidValueBelowInvalidOne() {
+    KeySpec<Boolean> spec = KeySpec.builder(KEY, Conversion.BOOLEAN).defaultValue(true).build();
+
+    Boolean value =
+        resolver(source(JVM_PROP, KEY, "yes"), stableSource("0", "config-1"), source(ENV, KEY, "1"))
             .resolve(spec);
 
     assertFalse(value);
@@ -173,34 +225,30 @@ public class ConfigResolverTest {
         asList(
             "DD_KEY 1 DEFAULT true",
             "DD_KEY 2 ENV 1",
-            "DD_KEY 3 FLEET_STABLE_CONFIG yes config-1",
-            "DD_KEY 5 CALCULATED false config-1"),
+            "DD_KEY 3 FLEET_STABLE_CONFIG 0 config-1",
+            "DD_KEY 4 JVM_PROP yes",
+            "DD_KEY 5 FLEET_STABLE_CONFIG false config-1"),
         this.reporter.reports());
   }
 
   @Test
-  void reportsLowerValueInUseWhenNumberIsInvalid() {
-    KeySpec<Integer> spec = KeySpec.builder(KEY, Conversion.INTEGER).defaultValue(7).build();
-
-    Integer value = resolver(source(JVM_PROP, KEY, "x"), source(ENV, KEY, "42")).resolve(spec);
-
-    assertEquals(42, value);
-    assertEquals(
-        asList("DD_KEY 1 DEFAULT 7", "DD_KEY 2 ENV 42", "DD_KEY 3 JVM_PROP x", "DD_KEY 4 ENV 42"),
-        this.reporter.reports());
-  }
-
-  @Test
-  void reportsNoValueInUseWhenDefaultIsUsed() {
-    KeySpec<Resolution> spec =
-        KeySpec.builder(KEY, Conversion.enumOf(Resolution.class)).defaultValue(FIRST).build();
-
-    resolver(source(JVM_PROP, KEY, "last"), source(ENV, KEY, null)).resolve(spec);
+  void reportsNoValueInUseWhenNoSourceSetsKey() {
     resolver(source(ENV, "DD_UNSET", null)).resolve(stringWithDefault());
 
+    assertEquals(singletonList("DD_KEY 1 DEFAULT default"), this.reporter.reports());
+  }
+
+  @Test
+  void reportsDefaultAsValueInUseWhenEveryValueIsBlank() {
+    KeySpec<Integer> spec = KeySpec.builder(KEY, Conversion.INTEGER).defaultValue(7).build();
+
+    Integer value = resolver(source(JVM_PROP, KEY, " "), source(ENV, KEY, "")).resolve(spec);
+
+    assertEquals(7, value);
     assertEquals(
-        asList("DD_KEY 1 DEFAULT FIRST", "DD_KEY 3 JVM_PROP last", "DD_KEY 1 DEFAULT default"),
+        asList("DD_KEY 1 DEFAULT 7", "DD_KEY 2 ENV ", "DD_KEY 3 JVM_PROP  ", "DD_KEY 4 DEFAULT 7"),
         this.reporter.reports());
+    assertEquals(emptyList(), this.diagnostics.events);
   }
 
   @Test
@@ -345,13 +393,13 @@ public class ConfigResolverTest {
     KeySpec<Boolean> otherSpec =
         KeySpec.builder(KEY, Conversion.BOOLEAN).defaultValue(false).build();
 
-    assertEquals(false, resolver.resolve(spec));
-    assertEquals(false, resolver.resolve(otherSpec));
-    assertEquals(false, resolver.resolve(spec));
+    assertTrue(resolver.resolve(spec));
+    assertFalse(resolver.resolve(otherSpec));
+    assertTrue(resolver.resolve(spec));
 
     assertEquals(singletonList(KEY), source.lookups);
     assertEquals(
-        asList("DD_KEY 1 DEFAULT true", "DD_KEY 2 ENV yes", "DD_KEY 3 CALCULATED false"),
+        asList("DD_KEY 1 DEFAULT true", "DD_KEY 2 ENV yes", "DD_KEY 3 DEFAULT true"),
         this.reporter.reports());
     assertEquals(
         singletonList("invalid DD_KEY yes ENV IllegalArgumentException"), this.diagnostics.events);
@@ -464,9 +512,24 @@ public class ConfigResolverTest {
         return KeySpec.builder(KEY, Conversion.BOOLEAN).defaultValue(true).build();
       case "INTEGER":
         return KeySpec.builder(KEY, Conversion.INTEGER).defaultValue(7).build();
+      case "LONG":
+        return KeySpec.builder(KEY, Conversion.LONG).defaultValue(7L).build();
+      case "FLOAT":
+        return KeySpec.builder(KEY, Conversion.FLOAT).defaultValue(7f).build();
+      case "DOUBLE":
+        return KeySpec.builder(KEY, Conversion.DOUBLE).defaultValue(7d).build();
       case "ENUM":
         return KeySpec.builder(KEY, Conversion.enumOf(Resolution.class))
             .defaultValue(FIRST)
+            .build();
+      case "NOT_BLANK_ENUM":
+        return KeySpec.builder(KEY, Conversion.enumOf(Resolution.class))
+            .defaultValue(FIRST)
+            .resolution(FIRST_NOT_BLANK)
+            .build();
+      case "MAP":
+        return KeySpec.builder(KEY, Conversion.map(MapFormat.KEY_VALUE))
+            .defaultValue(singletonMap("a", "default"))
             .build();
       case "RANGES":
         BitSet bits = new BitSet();

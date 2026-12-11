@@ -91,7 +91,8 @@ class ConfigTest {
             "DD_SITE 2 ENV datad0g.com",
             "DD_SITE 3 ENV datad0g.com",
             "DD_TRACE_AGENT_PORT 1 DEFAULT 8126",
-            "DD_TRACE_AGENT_PORT 2 ENV x"),
+            "DD_TRACE_AGENT_PORT 2 ENV x",
+            "DD_TRACE_AGENT_PORT 3 DEFAULT 8126"),
         this.reporter.reports());
     assertEquals(
         singletonList("invalid DD_TRACE_AGENT_PORT x ENV NumberFormatException"),
@@ -206,7 +207,7 @@ class ConfigTest {
     "live same value    | true  | 1     | true  | []                                         ",
     "live unset         | false |       | false | []                                         ",
     "built unset        |       | false | true  | [ignored DD_TRACE_KAFKA_ENABLED true false]",
-    "live invalid value | true  | yes   | true  | [ignored DD_TRACE_KAFKA_ENABLED true false]"
+    "live invalid value | false | yes   | false | []                                         "
   })
   void reportsLiveValuesThatFrozenKeysIgnore(
       @Nullable String built, @Nullable String live, boolean value, List<String> events) {
