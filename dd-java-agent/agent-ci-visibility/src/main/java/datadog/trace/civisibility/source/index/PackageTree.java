@@ -93,7 +93,7 @@ public class PackageTree {
           if (node == root && coverageIncludesAutoDetected) {
             LOGGER.warn(
                 "The repository has more than {} root packages, so the automatically detected code coverage includes were cleared. "
-                    + "Raise the limit with DD_CIVISIBILITY_CODE_COVERAGE_ROOT_PACKAGES_LIMIT or list the packages with DD_CIVISIBILITY_CODE_COVERAGE_INCLUDES",
+                    + "If code coverage is collected, raise the limit with DD_CIVISIBILITY_CODE_COVERAGE_ROOT_PACKAGES_LIMIT or list the packages with DD_CIVISIBILITY_CODE_COVERAGE_INCLUDES",
                 rootPackagesLimit);
           }
           node.truncate();
