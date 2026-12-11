@@ -24,3 +24,23 @@ tasks.named("generateNativeLibrary") {
   inputs.property("ciBuilderIdentity", ciBuilderInputs.identity)
 }
 ```
+
+## Config groups
+
+The `dd-trace-java.config-groups` convention generates the config groups of a module
+(see `components/config`). It adds the `config-processor` annotation processor of this build
+to the `main` source set and passes it the declaration file,
+`metadata/supported-configurations.json` by default. The file is an input of the compile tasks,
+tracked by content only.
+
+```Gradle Kotlin DSL
+plugins {
+  id("dd-trace-java.config-groups")
+}
+
+configGroups {
+  // Optional: another declaration file, and the groups of another source set
+  declarations = file("src/test/declarations/supported-configurations.json")
+  sourceSet(sourceSets.test)
+}
+```
