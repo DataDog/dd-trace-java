@@ -152,7 +152,7 @@ public class TestImpl implements DDTest {
       span.setTag(Tags.TEST_SOURCE_CLASS, testClass.getName());
     }
 
-    if (config.isCiVisibilitySourceDataEnabled()) {
+    if (config.getCiVisibilityConfig().sourceDataEnabled()) {
       populateSourceDataTags(
           span, testClass, testMethod, sourcePathResolver, linesResolver, codeowners);
     }

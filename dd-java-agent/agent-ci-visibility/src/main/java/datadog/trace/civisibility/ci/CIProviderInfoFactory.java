@@ -28,7 +28,7 @@ public class CIProviderInfoFactory {
       return new BazelInfo();
     }
 
-    if (!config.isCiVisibilityCiProviderIntegrationEnabled()) {
+    if (!config.getCiVisibilityConfig().ciProviderIntegrationEnabled()) {
       return new UnknownCIInfo(environment, targetFolder, currentPath);
     }
 

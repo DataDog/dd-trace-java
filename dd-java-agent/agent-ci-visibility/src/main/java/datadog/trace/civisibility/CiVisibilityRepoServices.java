@@ -252,7 +252,7 @@ public class CiVisibilityRepoServices {
 
   static String getModuleName(Config config, @Nullable String repoRoot, Path path) {
     // if parent process is instrumented, it will provide build system's module name
-    String parentModuleName = config.getCiVisibilityModuleName();
+    String parentModuleName = config.getCiVisibilityConfig().moduleName();
     if (parentModuleName != null) {
       return parentModuleName;
     }

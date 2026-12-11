@@ -1,6 +1,7 @@
 package datadog.trace.civisibility
 
 import datadog.trace.api.Config
+import datadog.trace.api.civisibility.CiVisibilityConfig
 import datadog.trace.api.git.CommitInfo
 import datadog.trace.api.git.PersonInfo
 import datadog.trace.civisibility.ci.CIProviderInfo
@@ -15,7 +16,9 @@ class CiVisibilityRepoServicesTest extends Specification {
   def "test get parent module name: #parentModuleName, #repoSubFolder, #serviceName"() {
     given:
     def config = Stub(Config)
-    config.getCiVisibilityModuleName() >> parentModuleName
+    def ciVisibility = Stub(CiVisibilityConfig)
+    ciVisibility.moduleName() >> parentModuleName
+    config.getCiVisibilityConfig() >> ciVisibility
     config.getServiceName() >> serviceName
 
     def repoRoot = "/path/to/repo/root/"

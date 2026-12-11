@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
+import datadog.trace.api.civisibility.CiVisibilityConfig;
 import datadog.trace.api.civisibility.config.TestSourceData;
 import datadog.trace.api.civisibility.coverage.CoveragePerTestBridge;
 import datadog.trace.api.civisibility.coverage.NoOpCoverageStore;
@@ -60,8 +61,10 @@ class InheritedTestSourceTest {
     when(tracer.buildSpan(anyString(), any())).thenReturn(builder);
     AgentSpanContext context = mock(AgentSpanContext.class);
     when(context.getTraceId()).thenReturn(DDTraceId.ONE);
+    CiVisibilityConfig ciVisibility = mock(CiVisibilityConfig.class);
+    when(ciVisibility.sourceDataEnabled()).thenReturn(true);
     Config config = mock(Config.class);
-    when(config.isCiVisibilitySourceDataEnabled()).thenReturn(true);
+    when(config.getCiVisibilityConfig()).thenReturn(ciVisibility);
     TestDecorator decorator = mock(TestDecorator.class);
     when(decorator.component()).thenReturn("spock");
     AgentTracer.TracerAPI original = AgentTracer.get();

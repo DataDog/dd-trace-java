@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDSpanTypes;
 import datadog.trace.api.IdGenerationStrategy;
+import datadog.trace.api.civisibility.CiVisibilityConfig;
 import datadog.trace.api.civisibility.DDTest;
 import datadog.trace.api.civisibility.coverage.NoOpCoverageStore;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
@@ -76,6 +77,7 @@ class ManualApiTest extends AbstractSpanWriterTest {
 
   private static ManualApiTestSession givenAManualApiSession(String component) {
     Config config = mock(Config.class);
+    when(config.getCiVisibilityConfig()).thenReturn(mock(CiVisibilityConfig.class));
     when(config.getIdGenerationStrategy()).thenReturn(IdGenerationStrategy.fromName("SEQUENTIAL"));
 
     return new ManualApiTestSession(

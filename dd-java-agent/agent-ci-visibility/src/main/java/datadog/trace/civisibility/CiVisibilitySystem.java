@@ -62,7 +62,7 @@ public class CiVisibilitySystem {
       return;
     }
 
-    String injectedTracerVersion = config.getCiVisibilityInjectedTracerVersion();
+    String injectedTracerVersion = config.getCiVisibilityConfig().injectedTracerVersion();
     if (injectedTracerVersion != null
         && !injectedTracerVersion.equals(TracerVersion.TRACER_VERSION)) {
       throw new FatalAgentMisconfigurationError(
@@ -80,7 +80,7 @@ public class CiVisibilitySystem {
     }
 
     CiVisibilityMetricCollector metricCollector =
-        config.isCiVisibilityTelemetryEnabled()
+        config.getCiVisibilityConfig().telemetryEnabled()
             ? new CiVisibilityMetricCollectorImpl()
             : NoOpMetricCollector.INSTANCE;
     InstrumentationBridge.registerMetricCollector(metricCollector);
@@ -228,7 +228,7 @@ public class CiVisibilitySystem {
 
       repoServices.gitDataUploader.startOrObserveGitDataUpload();
 
-      String sessionName = services.config.getCiVisibilitySessionName();
+      String sessionName = services.config.getCiVisibilityConfig().sessionName();
       TestDecorator testDecorator =
           new TestDecoratorImpl(buildSystemName, sessionName, startCommand, repoServices.ciTags);
 
@@ -266,8 +266,8 @@ public class CiVisibilitySystem {
         String component,
         Long startTime,
         Collection<LibraryCapability> capabilities) -> {
-      String sessionName = services.config.getCiVisibilitySessionName();
-      String testCommand = services.config.getCiVisibilityTestCommand();
+      String sessionName = services.config.getCiVisibilityConfig().sessionName();
+      String testCommand = services.config.getCiVisibilityConfig().testCommand();
       TestDecorator testDecorator =
           new TestDecoratorImpl(component, sessionName, testCommand, repoServices.ciTags);
 
@@ -310,7 +310,7 @@ public class CiVisibilitySystem {
         Collection<LibraryCapability> capabilities) -> {
       repoServices.gitDataUploader.startOrObserveGitDataUpload();
 
-      String sessionName = services.config.getCiVisibilitySessionName();
+      String sessionName = services.config.getCiVisibilityConfig().sessionName();
       TestDecorator testDecorator =
           new TestDecoratorImpl(component, sessionName, projectName, repoServices.ciTags);
 
@@ -341,7 +341,7 @@ public class CiVisibilitySystem {
     return (String projectName, Path projectRoot, String component, Long startTime) -> {
       CiVisibilityRepoServices repoServices = services.repoServices(projectRoot);
 
-      String sessionName = services.config.getCiVisibilitySessionName();
+      String sessionName = services.config.getCiVisibilityConfig().sessionName();
       TestDecorator testDecorator =
           new TestDecoratorImpl(component, sessionName, projectName, repoServices.ciTags);
 
