@@ -57,19 +57,6 @@ public class JUnit5SpockSkipInstrumentation extends InstrumenterModule.CiVisibil
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".JUnitPlatformUtils",
-      packageName + ".TestDataFactory",
-      packageName + ".execution.RetryDescriptorFactory",
-      packageName + ".execution.RetryDescriptorFactories",
-      packageName + ".SpockRetryDescriptorFactory",
-      packageName + ".SpockUtils",
-      packageName + ".TestEventsHandlerHolder",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("shouldBeSkipped").and(takesArguments(1)),

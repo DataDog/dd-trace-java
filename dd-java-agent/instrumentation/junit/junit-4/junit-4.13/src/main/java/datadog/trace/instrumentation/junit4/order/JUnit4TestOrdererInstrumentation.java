@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.junit4.order;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.instrumentation.junit4.JUnit4Instrumentation.JUNIT4_INST_PACKAGE;
 
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -34,17 +33,6 @@ public class JUnit4TestOrdererInstrumentation extends InstrumenterModule.CiVisib
   @Override
   public String instrumentedType() {
     return "org.junit.runner.manipulation.Orderer";
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      JUNIT4_INST_PACKAGE + ".SkippedByDatadog",
-      JUNIT4_INST_PACKAGE + ".TracingListener",
-      JUNIT4_INST_PACKAGE + ".JUnit4Utils",
-      JUNIT4_INST_PACKAGE + ".TestEventsHandlerHolder",
-      packageName + ".FailFastDescriptionComparator",
-    };
   }
 
   @Override

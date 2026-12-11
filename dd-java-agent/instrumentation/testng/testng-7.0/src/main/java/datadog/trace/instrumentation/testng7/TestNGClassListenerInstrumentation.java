@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.testng7;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.instrumentation.testng.TestNGInstrumentation.TESTNG_INST_PACKAGE;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
 import com.google.auto.service.AutoService;
@@ -47,13 +46,6 @@ public class TestNGClassListenerInstrumentation extends InstrumenterModule.CiVis
             .and(takesArgument(0, named("org.testng.ITestClass")))
             .and(takesArgument(1, named("org.testng.IMethodInstance"))),
         TestNGClassListenerInstrumentation.class.getName() + "$InvokeAfterClassAdvice");
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      TESTNG_INST_PACKAGE + ".TestNGUtils", TESTNG_INST_PACKAGE + ".TestNGClassListener"
-    };
   }
 
   @Override

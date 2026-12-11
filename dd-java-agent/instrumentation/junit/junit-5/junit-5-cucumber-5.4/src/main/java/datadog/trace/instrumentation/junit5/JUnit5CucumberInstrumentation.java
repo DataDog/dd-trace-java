@@ -35,22 +35,6 @@ public class JUnit5CucumberInstrumentation extends InstrumenterModule.CiVisibili
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".TestDataFactory",
-      packageName + ".JUnitPlatformUtils",
-      packageName + ".execution.RetryDescriptorFactory",
-      packageName + ".execution.RetryDescriptorFactories",
-      packageName + ".EmptyConfigurationParameters",
-      packageName + ".CucumberRetryDescriptorFactory",
-      packageName + ".CucumberUtils",
-      packageName + ".TestEventsHandlerHolder",
-      packageName + ".CucumberTracingListener",
-      packageName + ".CompositeEngineListener",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("execute").and(takesArgument(0, named("org.junit.platform.engine.ExecutionRequest"))),

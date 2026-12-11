@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.junit5.execution;
 
-import static datadog.trace.instrumentation.junit5.JUnit5Instrumentation.JUNIT5_INST_PACKAGE;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 
 import com.google.auto.service.AutoService;
@@ -34,15 +33,6 @@ public class JUnit5SpockParameterizedExecutionInstrumentation
   @Override
   public String instrumentedType() {
     return "org.spockframework.runtime.ParameterizedFeatureChildExecutor";
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      JUNIT5_INST_PACKAGE + ".JUnitPlatformUtils",
-      JUNIT5_INST_PACKAGE + ".TestDataFactory",
-      packageName + ".SpockParameterizedExecutionListener",
-    };
   }
 
   @Override
