@@ -11,6 +11,7 @@ import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_COMMAND_PATTERN;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
+import static datadog.trace.api.llmobs.LLMObsConfig.LLM_OBS_CONFIG_DESC;
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.JfrProfilerConfig.JFR_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
@@ -60,6 +61,7 @@ import datadog.trace.api.gateway.SubscriptionService;
 import datadog.trace.api.git.EmbeddedGitInfoBuilder;
 import datadog.trace.api.git.GitInfoProvider;
 import datadog.trace.api.intake.Intake;
+import datadog.trace.api.llmobs.LLMObsConfig;
 import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.api.profiling.JfrProfilerConfig;
 import datadog.trace.api.profiling.ProfilingEnablement;
@@ -1296,8 +1298,8 @@ public class Agent {
         final Class<?> llmObsSysClass =
             AGENT_CLASSLOADER.loadClass("datadog.trace.llmobs.LLMObsSystem");
         final Method llmObsInstallerMethod =
-            llmObsSysClass.getMethod("start", Instrumentation.class, scoClass);
-        llmObsInstallerMethod.invoke(null, inst, sco);
+            llmObsSysClass.getMethod("start", Instrumentation.class, scoClass, LLMObsConfig.class);
+        llmObsInstallerMethod.invoke(null, inst, sco, GlobalConfig.load(LLM_OBS_CONFIG_DESC));
       } catch (final Throwable e) {
         log.warn("Not starting LLM Observability subsystem", e);
       }

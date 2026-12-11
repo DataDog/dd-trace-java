@@ -4,7 +4,9 @@ import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.trace.api.Config;
 import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.llmobs.LLMObs;
+import datadog.trace.api.llmobs.LLMObsConfig;
 import datadog.trace.api.llmobs.LLMObsInternal;
+import datadog.trace.api.llmobs.LLMObsSampler;
 import datadog.trace.api.llmobs.LLMObsSpan;
 import datadog.trace.api.llmobs.LLMObsTags;
 import datadog.trace.api.telemetry.LLMObsMetricCollector;
@@ -35,12 +37,22 @@ public class LLMObsSystem {
   private static final int QUEUE_CAPACITY = 1024;
   private static final long FLUSH_INTERVAL_MS = 100;
 
-  public static void start(Instrumentation inst, SharedCommunicationObjects sco) {
-    Config config = Config.get();
-    if (!config.isLlmObsEnabled()) {
+  /**
+   * Starts LLM Observability.
+   *
+   * @param inst the instrumentation of the agent
+   * @param sco the shared communication objects
+   * @param llmObs the LLM Observability settings
+   */
+  public static void start(
+      Instrumentation inst, SharedCommunicationObjects sco, LLMObsConfig llmObs) {
+    if (!llmObs.enabled()) {
       LOGGER.debug("LLM Observability is disabled");
       return;
     }
+
+    // TODO(CFG-17) Receive the service identity settings as a config group.
+    Config config = Config.get();
 
     // LLMObs spans need a real tracer (buildSpan() returns null on the no-op one), so keep the
     // no-op SDK when none is installed. Mirrors TracerInstaller.installGlobalTracer, which still
@@ -52,15 +64,17 @@ public class LLMObsSystem {
 
     sco.createRemaining(config);
 
-    String mlApp = config.getLlmObsMlApp();
+    String mlApp = llmObs.mlApp(config.getServiceName());
     WellKnownTags wellKnownTags = config.getWellKnownTags();
-    // The span factory deliberately gets no default ml_app: DDLLMObsSpan applies it last, after
-    // in-process and propagated values have had their chance.
-    LLMObsInternal.setSpanFactory(new LLMObsManualSpanFactory(wellKnownTags));
+    // DDLLMObsSpan applies the default ml_app last, after in-process and propagated values have had
+    // their chance.
+    LLMObsInternal.setSpanFactory(
+        new LLMObsManualSpanFactory(wellKnownTags, mlApp, LLMObsSampler.fromConfig(llmObs)));
 
-    LLMObsInternal.setEvalProcessor(new LLMObsCustomEvalProcessor(mlApp, sco, config));
+    LLMObsInternal.setEvalProcessor(new LLMObsCustomEvalProcessor(mlApp, sco, config, llmObs));
 
-    LLMObsInternal.setFeedbackProcessor(new LLMObsCustomFeedbackProcessor(mlApp, sco, config));
+    LLMObsInternal.setFeedbackProcessor(
+        new LLMObsCustomFeedbackProcessor(mlApp, sco, config, llmObs));
 
     // Not a Propagator: nothing is written to the carrier here. The tracing codecs ask for these
     // values while serializing x-datadog-tags / tracestate, so they are resolved per injection and
@@ -73,7 +87,7 @@ public class LLMObsSystem {
     private final LLMObsIntakeWorker<LLMObsFeedbackEvent> feedbackProcessingWorker;
 
     public LLMObsCustomFeedbackProcessor(
-        String defaultMLApp, SharedCommunicationObjects sco, Config config) {
+        String defaultMLApp, SharedCommunicationObjects sco, Config config, LLMObsConfig llmObs) {
 
       this.defaultMLApp = defaultMLApp;
       this.feedbackProcessingWorker =
@@ -86,6 +100,7 @@ public class LLMObsSystem {
               TimeUnit.MILLISECONDS,
               sco,
               config,
+              llmObs,
               LLMObsFeedbackEvent.batchSerializer());
       this.feedbackProcessingWorker.start();
     }
@@ -142,7 +157,7 @@ public class LLMObsSystem {
     private final LLMObsIntakeWorker<LLMObsEval> evalProcessingWorker;
 
     public LLMObsCustomEvalProcessor(
-        String defaultMLApp, SharedCommunicationObjects sco, Config config) {
+        String defaultMLApp, SharedCommunicationObjects sco, Config config, LLMObsConfig llmObs) {
 
       this.defaultMLApp = defaultMLApp;
       this.evalProcessingWorker =
@@ -155,6 +170,7 @@ public class LLMObsSystem {
               TimeUnit.MILLISECONDS,
               sco,
               config,
+              llmObs,
               LLMObsEval.batchSerializer());
       this.evalProcessingWorker.start();
     }
@@ -248,10 +264,38 @@ public class LLMObsSystem {
 
     private final String serviceName;
     private final WellKnownTags wellKnownTags;
+    private final String defaultMlApp;
+    private final LLMObsSampler sampler;
 
-    public LLMObsManualSpanFactory(WellKnownTags wellKnownTags) {
+    /**
+     * @param wellKnownTags the tags of the spans
+     * @param defaultMlApp the ML application of the spans that name and inherit none
+     * @param sampler the sampler of the LLM Observability traces
+     */
+    public LLMObsManualSpanFactory(
+        WellKnownTags wellKnownTags, String defaultMlApp, LLMObsSampler sampler) {
       this.serviceName = wellKnownTags.getService().toString();
       this.wellKnownTags = wellKnownTags;
+      this.defaultMlApp = defaultMlApp;
+      this.sampler = sampler;
+    }
+
+    private DDLLMObsSpan span(
+        String kind,
+        String spanName,
+        @Nullable String mlApp,
+        @Nullable String sessionId,
+        @Nullable String version) {
+      return new DDLLMObsSpan(
+          kind,
+          spanName,
+          mlApp,
+          sessionId,
+          this.serviceName,
+          this.wellKnownTags,
+          version,
+          this.defaultMlApp,
+          this.sampler);
     }
 
     @Override
@@ -262,9 +306,7 @@ public class LLMObsSystem {
         @Nullable String mlApp,
         @Nullable String sessionId) {
 
-      DDLLMObsSpan span =
-          new DDLLMObsSpan(
-              Tags.LLMOBS_LLM_SPAN_KIND, spanName, mlApp, sessionId, serviceName, wellKnownTags);
+      DDLLMObsSpan span = span(Tags.LLMOBS_LLM_SPAN_KIND, spanName, mlApp, sessionId, null);
 
       if (modelName == null || modelName.isEmpty()) {
         modelName = CUSTOM_MODEL_VAL;
@@ -290,35 +332,25 @@ public class LLMObsSystem {
         @Nullable String mlApp,
         @Nullable String sessionId,
         @Nullable String version) {
-      return new DDLLMObsSpan(
-          Tags.LLMOBS_AGENT_SPAN_KIND,
-          spanName,
-          mlApp,
-          sessionId,
-          serviceName,
-          wellKnownTags,
-          version);
+      return span(Tags.LLMOBS_AGENT_SPAN_KIND, spanName, mlApp, sessionId, version);
     }
 
     @Override
     public LLMObsSpan startToolSpan(
         String spanName, @Nullable String mlApp, @Nullable String sessionId) {
-      return new DDLLMObsSpan(
-          Tags.LLMOBS_TOOL_SPAN_KIND, spanName, mlApp, sessionId, serviceName, wellKnownTags);
+      return span(Tags.LLMOBS_TOOL_SPAN_KIND, spanName, mlApp, sessionId, null);
     }
 
     @Override
     public LLMObsSpan startTaskSpan(
         String spanName, @Nullable String mlApp, @Nullable String sessionId) {
-      return new DDLLMObsSpan(
-          Tags.LLMOBS_TASK_SPAN_KIND, spanName, mlApp, sessionId, serviceName, wellKnownTags);
+      return span(Tags.LLMOBS_TASK_SPAN_KIND, spanName, mlApp, sessionId, null);
     }
 
     @Override
     public LLMObsSpan startWorkflowSpan(
         String spanName, @Nullable String mlApp, @Nullable String sessionId) {
-      return new DDLLMObsSpan(
-          Tags.LLMOBS_WORKFLOW_SPAN_KIND, spanName, mlApp, sessionId, serviceName, wellKnownTags);
+      return span(Tags.LLMOBS_WORKFLOW_SPAN_KIND, spanName, mlApp, sessionId, null);
     }
 
     @Override
@@ -332,13 +364,7 @@ public class LLMObsSystem {
         modelProvider = "custom";
       }
       DDLLMObsSpan embeddingSpan =
-          new DDLLMObsSpan(
-              Tags.LLMOBS_EMBEDDING_SPAN_KIND,
-              spanName,
-              mlApp,
-              sessionId,
-              serviceName,
-              wellKnownTags);
+          span(Tags.LLMOBS_EMBEDDING_SPAN_KIND, spanName, mlApp, sessionId, null);
       embeddingSpan.setTag(LLMObsTags.MODEL_PROVIDER, modelProvider);
       embeddingSpan.setTag(LLMObsTags.MODEL_NAME, modelName);
       return embeddingSpan;
@@ -346,8 +372,7 @@ public class LLMObsSystem {
 
     public LLMObsSpan startRetrievalSpan(
         String spanName, @Nullable String mlApp, @Nullable String sessionId) {
-      return new DDLLMObsSpan(
-          Tags.LLMOBS_RETRIEVAL_SPAN_KIND, spanName, mlApp, sessionId, serviceName, wellKnownTags);
+      return span(Tags.LLMOBS_RETRIEVAL_SPAN_KIND, spanName, mlApp, sessionId, null);
     }
   }
 }

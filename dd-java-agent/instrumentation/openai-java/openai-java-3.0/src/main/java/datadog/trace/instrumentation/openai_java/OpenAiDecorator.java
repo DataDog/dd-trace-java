@@ -11,6 +11,7 @@ import datadog.trace.api.DDTags;
 import datadog.trace.api.DDTraceApiInfo;
 import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.llmobs.GenAiApmTags;
+import datadog.trace.api.llmobs.LLMObsConfig;
 import datadog.trace.api.llmobs.LLMObsParent;
 import datadog.trace.api.llmobs.LLMObsSampler;
 import datadog.trace.api.telemetry.LLMObsMetricCollector;
@@ -50,7 +51,8 @@ public class OpenAiDecorator extends ClientDecorator {
 
   private final boolean llmObsEnabled = Config.get().isLlmObsEnabled();
   private final WellKnownTags wellKnownTags = Config.get().getWellKnownTags();
-  private final LLMObsSampler sampler = LLMObsSampler.fromConfig();
+  private final LLMObsConfig llmObs = Config.get().getLlmObsConfig();
+  private final LLMObsSampler sampler = LLMObsSampler.fromConfig(this.llmObs);
 
   public AgentSpan startSpan(ClientOptions clientOptions) {
     AgentSpan span = AgentTracer.startSpan(INTEGRATION, SPAN_NAME);
@@ -111,7 +113,7 @@ public class OpenAiDecorator extends ClientDecorator {
       span.setTag(CommonTags.VERSION, wellKnownTags.getVersion());
       span.setTag(CommonTags.DDTRACE_VERSION, DDTraceApiInfo.VERSION);
 
-      span.setTag(CommonTags.ML_APP, Config.get().getLlmObsMlApp());
+      span.setTag(CommonTags.ML_APP, mlApp());
       span.setTag(CommonTags.SOURCE, "integration");
       span.setTag(CommonTags.INTEGRATION, INTEGRATION);
 
@@ -174,10 +176,13 @@ public class OpenAiDecorator extends ClientDecorator {
       }
     } else if (span != null) {
       // Tracing still runs with LLM Observability off, where these remain resolvable.
-      GenAiApmTags.apply(
-          span, operationName(span), requestedModel(span), Config.get().getLlmObsMlApp());
+      GenAiApmTags.apply(span, operationName(span), requestedModel(span), mlApp());
     }
     super.doBeforeFinish(context);
+  }
+
+  private String mlApp() {
+    return this.llmObs.mlApp(Config.get().getServiceName());
   }
 
   private static String operationName(AgentSpan span) {

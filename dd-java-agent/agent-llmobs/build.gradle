@@ -20,6 +20,7 @@ dependencies {
 
 
   testImplementation project(':dd-java-agent:testing')
+  testImplementation testFixtures(project(':components:config'))
 }
 
 tasks.named("shadowJar", ShadowJar) {

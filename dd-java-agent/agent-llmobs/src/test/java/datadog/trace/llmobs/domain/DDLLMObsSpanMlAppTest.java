@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.TracerInstaller;
-import datadog.trace.api.Config;
 import datadog.trace.api.WellKnownTags;
+import datadog.trace.api.llmobs.LLMObsSampler;
 import datadog.trace.api.llmobs.LLMObsTags;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
  */
 class DDLLMObsSpanMlAppTest {
   private static final String ML_APP_TAG = "_ml_obs_tag." + LLMObsTags.ML_APP;
+  private static final String DEFAULT_ML_APP = "default-ml-app";
 
   private static final Field SPAN_FIELD;
 
@@ -109,7 +110,7 @@ class DDLLMObsSpanMlAppTest {
   void fallsBackToTheServiceDefaultWhenNothingNamesAnApplication() {
     DDLLMObsSpan span = llmObsSpan(Tags.LLMOBS_WORKFLOW_SPAN_KIND, "work", null);
     try {
-      assertEquals(Config.get().getLlmObsMlApp(), spanOf(span).getTag(ML_APP_TAG));
+      assertEquals(DEFAULT_ML_APP, spanOf(span).getTag(ML_APP_TAG));
     } finally {
       span.finish();
     }
@@ -118,7 +119,8 @@ class DDLLMObsSpanMlAppTest {
   private static DDLLMObsSpan llmObsSpan(String kind, String name, String mlApp) {
     WellKnownTags tags =
         new WellKnownTags("runtime-id", "hostname", "test", "service", "version", "java");
-    return new DDLLMObsSpan(kind, name, mlApp, null, "service", tags);
+    return new DDLLMObsSpan(
+        kind, name, mlApp, null, "service", tags, null, DEFAULT_ML_APP, new LLMObsSampler(1.0));
   }
 
   private static AgentSpan spanOf(DDLLMObsSpan llmObsSpan) {

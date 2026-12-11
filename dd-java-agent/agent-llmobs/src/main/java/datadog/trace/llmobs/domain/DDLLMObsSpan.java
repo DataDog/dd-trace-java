@@ -70,8 +70,6 @@ public class DDLLMObsSpan implements LLMObsSpan {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(DDLLMObsSpan.class);
 
-  private static final LLMObsSampler CONFIGURED_SAMPLER = LLMObsSampler.fromConfig();
-
   private final AgentSpan span;
   private final String spanKind;
   private final String mlApp;
@@ -88,16 +86,19 @@ public class DDLLMObsSpan implements LLMObsSpan {
 
   private boolean finished = false;
 
-  public DDLLMObsSpan(
-      @Nonnull String kind,
-      String spanName,
-      @Nullable String mlApp,
-      String sessionId,
-      @Nonnull String serviceName,
-      WellKnownTags wellKnownTags) {
-    this(kind, spanName, mlApp, sessionId, serviceName, wellKnownTags, null);
-  }
-
+  /**
+   * Starts an LLM Observability span.
+   *
+   * @param kind the span kind
+   * @param spanName the span name, or {@code null} to use the kind
+   * @param mlApp the ML application, or {@code null} to inherit or default it
+   * @param sessionId the session id, or {@code null} to inherit it
+   * @param serviceName the service name
+   * @param wellKnownTags the tags of the span
+   * @param agentVersion the agent version, or {@code null} to inherit it
+   * @param defaultMlApp the ML application when the span names and inherits none
+   * @param sampler the sampler of the LLM Observability trace, used by a root span
+   */
   public DDLLMObsSpan(
       @Nonnull String kind,
       String spanName,
@@ -105,26 +106,8 @@ public class DDLLMObsSpan implements LLMObsSpan {
       String sessionId,
       @Nonnull String serviceName,
       WellKnownTags wellKnownTags,
-      String agentVersion) {
-    this(
-        kind,
-        spanName,
-        mlApp,
-        sessionId,
-        serviceName,
-        wellKnownTags,
-        agentVersion,
-        CONFIGURED_SAMPLER);
-  }
-
-  DDLLMObsSpan(
-      @Nonnull String kind,
-      String spanName,
-      @Nullable String mlApp,
-      String sessionId,
-      @Nonnull String serviceName,
-      WellKnownTags wellKnownTags,
-      String agentVersion,
+      @Nullable String agentVersion,
+      @Nonnull String defaultMlApp,
       @Nonnull LLMObsSampler sampler) {
 
     if (null == spanName || spanName.isEmpty()) {
@@ -140,6 +123,7 @@ public class DDLLMObsSpan implements LLMObsSpan {
     span = spanBuilder.start();
 
     // set global dd_tags as base layer so UST and span-level tags can override them
+    // TODO(CFG-17) Receive the global tags from the service identity config group.
     for (Map.Entry<String, String> entry : Config.get().getGlobalTags().entrySet()) {
       span.setTag(LLMOBS_TAG_PREFIX + entry.getKey(), entry.getValue());
     }
@@ -205,12 +189,12 @@ public class DDLLMObsSpan implements LLMObsSpan {
 
     // The service default goes last, once the explicit, in-process and propagated values have all
     // had their chance — applying it any earlier is indistinguishable from the caller naming the
-    // service explicitly, which is what would silently discard an upstream ml_app. Config already
-    // resolves this to DD_LLMOBS_ML_APP or DD_SERVICE, so the full order is
+    // service explicitly, which is what would silently discard an upstream ml_app. The default is
+    // DD_LLMOBS_ML_APP or DD_SERVICE, so the full order is
     // explicit > in-process parent > propagated > DD_LLMOBS_ML_APP > DD_SERVICE, matching
     // dd-trace-py's documented precedence.
     if (resolvedMlApp == null || resolvedMlApp.isEmpty()) {
-      resolvedMlApp = Config.get().getLlmObsMlApp();
+      resolvedMlApp = defaultMlApp;
     }
     this.mlApp = resolvedMlApp;
     span.setTag(LLMOBS_TAG_PREFIX + LLMObsTags.ML_APP, resolvedMlApp);
