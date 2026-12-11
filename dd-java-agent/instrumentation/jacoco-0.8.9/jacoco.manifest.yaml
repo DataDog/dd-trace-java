@@ -1,0 +1,11 @@
+_v: 1
+name: jacoco
+display_name: JaCoCo
+description: Instruments the JaCoCo agent to collect per-test line coverage and report coverage percentages per test module
+  and session for Test Optimization.
+packages:
+- name: org.jacoco:org.jacoco.agent
+category:
+- other
+systems: []
+creation_date: '2023-06-19'

@@ -4,7 +4,12 @@ import static datadog.trace.core.monitor.OtelExporterId.Signal.SPAN;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -13,6 +18,7 @@ import datadog.metrics.api.statsd.StatsDClient;
 import datadog.trace.api.config.OtlpConfig.Protocol;
 import datadog.trace.api.sampling.PrioritySampling;
 import datadog.trace.common.writer.RemoteApi;
+import datadog.trace.common.writer.ddagent.SpanBudget;
 import datadog.trace.core.DDSpan;
 import java.util.Arrays;
 import java.util.Collections;
@@ -134,6 +140,55 @@ class HealthMetricsTest {
     verify(statsD).count("queue.partial.traces", 1L);
     verify(statsD).count("queue.dropped.spans", (long) droppedSpans, "priority:sampler_drop");
     verifyNoMoreInteractions(statsD);
+  }
+
+  @Test
+  void testReportsSpanLimitOnRegistrationAndUsageOnFlush() throws InterruptedException {
+    SpanBudget budget = SpanBudget.of(1000);
+    assertTrue(budget.tryAdmitKept(300));
+    // one registration gauge, then a flush
+    CountDownLatch latch = new CountDownLatch(2);
+    try (TracerHealthMetrics healthMetrics =
+        new TracerHealthMetrics(new Latched(statsD, latch), 100, TimeUnit.MILLISECONDS)) {
+      healthMetrics.onSpanBudget(budget);
+      // the limit is constant, so it is reported once, when the writer registers its budget
+      verify(statsD).gauge("queue.span_limit", 1000L);
+      healthMetrics.start();
+      assertTrue(latch.await(10, TimeUnit.SECONDS));
+    }
+    verify(statsD, atLeastOnce()).gauge("queue.spans", 300L);
+    verify(statsD, times(1)).gauge("queue.span_limit", 1000L);
+  }
+
+  @Test
+  void testReportsTheSumOfEachWritersSpanBudget() throws InterruptedException {
+    SpanBudget first = SpanBudget.of(1000);
+    SpanBudget second = SpanBudget.of(500);
+    assertTrue(first.tryAdmitKept(300));
+    assertTrue(second.tryAdmitKept(40));
+    // two registration gauges, then a flush
+    CountDownLatch latch = new CountDownLatch(3);
+    try (TracerHealthMetrics healthMetrics =
+        new TracerHealthMetrics(new Latched(statsD, latch), 100, TimeUnit.MILLISECONDS)) {
+      healthMetrics.onSpanBudget(first);
+      healthMetrics.onSpanBudget(second);
+      verify(statsD).gauge("queue.span_limit", 1500L);
+      healthMetrics.start();
+      assertTrue(latch.await(10, TimeUnit.SECONDS));
+    }
+    verify(statsD, atLeastOnce()).gauge("queue.spans", 340L);
+  }
+
+  @Test
+  void testUnlimitedSpanBudgetReportsNoSpanGauges() throws InterruptedException {
+    try (TracerHealthMetrics healthMetrics =
+        new TracerHealthMetrics(statsD, 100, TimeUnit.MILLISECONDS)) {
+      healthMetrics.onSpanBudget(SpanBudget.unlimited());
+      healthMetrics.start();
+      Thread.sleep(300);
+    }
+    verify(statsD, never()).gauge(eq("queue.spans"), anyLong());
+    verify(statsD, never()).gauge(eq("queue.span_limit"), anyLong());
   }
 
   @Test

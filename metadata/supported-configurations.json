@@ -1156,6 +1156,22 @@
         "aliases": []
       }
     ],
+    "DD_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
+    "DD_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS": [
+      {
+        "version": "A",
+        "type": "int",
+        "default": "60",
+        "aliases": []
+      }
+    ],
     "DD_DATA_JOBS_OPENLINEAGE_ENABLED": [
       {
         "version": "A",
@@ -1303,9 +1319,9 @@
     ],
     "DD_INTERNAL_DYNAMIC_INSTRUMENTATION_TIMEOUT_CHECKER_MODE": [
       {
-        "version": "A",
+        "version": "B",
         "type": "string",
-        "default": "WALL",
+        "default": "WALL-PAUSE-DETECTOR",
         "aliases": []
       }
     ],
@@ -11962,6 +11978,14 @@
         "type": "boolean",
         "default": "true",
         "aliases": ["DD_TRACE_INTEGRATION_WILDFLY_ENABLED", "DD_INTEGRATION_WILDFLY_ENABLED"]
+      }
+    ],
+    "DD_TRACE_WRITER_SPAN_BUDGET": [
+      {
+        "version": "A",
+        "type": "int",
+        "default": "20000",
+        "aliases": []
       }
     ],
     "DD_TRACE_X_DATADOG_TAGS_MAX_LENGTH": [

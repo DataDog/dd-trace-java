@@ -17,7 +17,7 @@ tracerJava {
 }
 
 addTestSuiteForDir("latestDepTest", "test")
-// Clean Spring 7 suite: registered directly because the test-suites.gradle helpers require an existing
+// Clean Spring 7 suite: registered directly because the test suite helpers require an existing
 // parent suite, and extending 'test' would put Boot 3 and tomcat-embed 10.1 (Servlet 6.0) on the classpath.
 testing {
   suites {

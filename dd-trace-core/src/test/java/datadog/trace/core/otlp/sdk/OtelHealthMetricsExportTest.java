@@ -5,10 +5,12 @@ import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.COUNTER;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.HISTOGRAM;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.UP_DOWN_COUNTER;
 import static datadog.trace.common.writer.RemoteApi.Response.failed;
+import static datadog.trace.common.writer.RemoteApi.Response.partialSuccess;
 import static datadog.trace.common.writer.RemoteApi.Response.success;
 import static datadog.trace.core.monitor.OtelExporterId.Signal.LOG;
 import static datadog.trace.core.monitor.OtelExporterId.Signal.METRIC_DATA_POINT;
 import static datadog.trace.core.monitor.OtelExporterId.Signal.SPAN;
+import static java.util.Collections.singletonMap;
 import static java.util.stream.Collectors.toList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -23,6 +25,7 @@ import datadog.trace.common.writer.RemoteApi;
 import datadog.trace.core.monitor.OtelComponentId;
 import datadog.trace.core.monitor.OtelExporterId;
 import datadog.trace.core.otlp.common.OtlpGrpcStatusException;
+import datadog.trace.core.otlp.common.OtlpResponseTooLargeException;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
@@ -138,6 +141,101 @@ class OtelHealthMetricsExportTest {
     expectedStatus.put("UNAVAILABLE", "UNAVAILABLE");
     expectedStatus.put("502", null);
     assertEquals(expectedStatus, rpcStatusByErrorType);
+  }
+
+  @Test
+  void partialSuccessSplitsExportedAndMarksTheDurationRejected() {
+    OtelExporterId id = exporter(SPAN, "otel_export_test_partial_http", DESTINATION, false);
+
+    SINK.onExportStart(id, 10);
+    end(id, 10, partialSuccess(200, 3), null);
+    OtelMetricCollector collector = collect();
+
+    assertEquals(0L, sum(collector, INFLIGHT, id));
+    assertEquals(
+        byErrorType(null, 7L, "rejected", 3L), valuesByErrorType(points(collector, EXPORTED, id)));
+    List<DataPointEntry> durations = points(collector, DURATION, id);
+    assertEquals(1, durations.size());
+    DataPointEntry duration = durations.get(0);
+    assertEquals(1.0, ((OtlpHistogramPoint) duration.point).count);
+    assertEquals("rejected", duration.attrs.get("error.type"));
+    assertEquals("200", duration.attrs.get("http.response.status_code"));
+  }
+
+  @Test
+  void tooLargeResponseFailsWithItsStatus() {
+    OtelExporterId id = exporter(SPAN, "otel_export_test_too_large", DESTINATION, false);
+
+    SINK.onExportStart(id, 4);
+    end(id, 4, failed(200, new OtlpResponseTooLargeException("over the limit")), null);
+    OtelMetricCollector collector = collect();
+
+    assertEquals(
+        singletonMap("response_too_large", 4L), valuesByErrorType(points(collector, EXPORTED, id)));
+    DataPointEntry duration = points(collector, DURATION, id).get(0);
+    assertEquals("response_too_large", duration.attrs.get("error.type"));
+    assertEquals("200", duration.attrs.get("http.response.status_code"));
+  }
+
+  @Test
+  void grpcPartialSuccessKeepsTheOkStatus() {
+    OtelExporterId id =
+        exporter(
+            LOG, "otel_export_test_partial_grpc", HttpUrl.get("http://collector:4317/x"), true);
+
+    SINK.onExportStart(id, 4);
+    end(id, 4, partialSuccess(200, 1), null);
+    OtelMetricCollector collector = collect();
+
+    assertEquals(0L, sum(collector, "otel.sdk.exporter.log.inflight", id));
+    assertEquals(
+        byErrorType(null, 3L, "rejected", 1L),
+        valuesByErrorType(points(collector, "otel.sdk.exporter.log.exported", id)));
+    DataPointEntry duration = points(collector, DURATION, id).get(0);
+    assertEquals("rejected", duration.attrs.get("error.type"));
+    assertEquals("OK", duration.attrs.get("rpc.status_code"));
+    assertFalse(duration.attrs.containsKey("http.response.status_code"));
+  }
+
+  @TableTest({
+    "scenario          | items | rejected | accepted | rejectedExported",
+    "all rejected      | 5     | 5        | 0        | 5               ",
+    "more than sent    | 5     | 8        | 0        | 5               ",
+    "uncounted payload | 0     | 2        | 0        | 0               "
+  })
+  void rejectedCountIsClampedToTheItemCount(
+      long items, long rejected, long accepted, long rejectedExported) {
+    OtelExporterId id =
+        exporter(
+            METRIC_DATA_POINT, "otel_export_test_clamp_" + items + "_" + rejected, null, false);
+
+    SINK.onExportStart(id, items);
+    end(id, items, partialSuccess(200, rejected), null);
+    OtelMetricCollector collector = collect();
+
+    assertEquals(0L, sum(collector, "otel.sdk.exporter.metric_data_point.inflight", id));
+    Map<String, Long> exported =
+        valuesByErrorType(points(collector, "otel.sdk.exporter.metric_data_point.exported", id));
+    assertEquals(rejectedExported, (long) exported.getOrDefault("rejected", 0L));
+    assertEquals(rejectedExported > 0, exported.containsKey("rejected")); // no zero-valued series
+    assertEquals(accepted, (long) exported.getOrDefault(null, 0L));
+    assertEquals("rejected", points(collector, DURATION, id).get(0).attrs.get("error.type"));
+  }
+
+  @Test
+  void nonPositiveRejectedCountIsAFullSuccess() {
+    OtelExporterId id = exporter(SPAN, "otel_export_test_partial_warning", DESTINATION, false);
+
+    end(id, 6, partialSuccess(200, 0), null);
+    end(id, 2, partialSuccess(200, -4), null);
+    OtelMetricCollector collector = collect();
+
+    Map<String, Long> expected = new HashMap<>();
+    expected.put(null, 8L);
+    assertEquals(expected, valuesByErrorType(points(collector, EXPORTED, id)));
+    for (DataPointEntry point : points(collector, DURATION, id)) {
+      assertFalse(point.attrs.containsKey("error.type"));
+    }
   }
 
   @Test

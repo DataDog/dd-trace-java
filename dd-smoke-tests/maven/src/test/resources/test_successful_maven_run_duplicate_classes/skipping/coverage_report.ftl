@@ -1,0 +1,15 @@
+SF:module-a/src/main/java/datadog/smoke/Shared.java
+DA:3,0
+DA:5,1
+LH:1
+LF:2
+end_of_record
+SF:module-b/src/main/java/datadog/smoke/Shared.java
+DA:3,0
+DA:5,1
+DA:9,1
+DA:10,1
+DA:12,0
+LH:3
+LF:5
+end_of_record

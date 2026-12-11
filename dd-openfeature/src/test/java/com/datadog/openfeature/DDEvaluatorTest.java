@@ -213,6 +213,10 @@ public class DDEvaluatorTest {
         executor.submit(() -> evaluator.initialize(60, SECONDS, null));
     try {
       assertTrue(subscribed.await(5, SECONDS));
+      // The subscription fires inside the evaluator's synchronized initialization, before it
+      // assigns the runtime: wait for the evaluator to release its monitor.
+      synchronized (evaluator) {
+      }
       assertFalse(other.initialize(0, MILLISECONDS, null));
       assertSame(other.runtime(), evaluator.runtime());
 
