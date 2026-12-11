@@ -310,6 +310,8 @@ def sharedShadowJar = tasks.register('sharedShadowJar', ShadowJar) {
     exclude(project(':dd-java-agent:agent-logging'))
     exclude(project(':dd-trace-api'))
     exclude(project(':internal-api'))
+    exclude(project(':internal-api:internal-api-common'))
+    exclude(project(':internal-api:internal-api-8'))
     exclude(project(':components:context'))
     exclude(project(':components:collections'))
     exclude(project(':components:function'))
