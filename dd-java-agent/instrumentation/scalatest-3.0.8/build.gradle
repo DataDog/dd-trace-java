@@ -11,9 +11,22 @@ muzzle {
     versions = '[3.0.8,)'
     extraDependency 'org.scala-lang:scala-library:2.12.15'
   }
+  pass {
+    group = 'org.scalatest'
+    module = 'scalatest_2.13'
+    versions = '[3.0.8,)'
+    extraDependency 'org.scala-lang:scala-library:2.13.11'
+  }
+  pass {
+    group = 'org.scalatest'
+    module = 'scalatest_3'
+    versions = '[3.2.9,)'
+  }
 }
 
 addTestSuiteForDir('latestDepTest', 'test')
+addTestSuiteForDir('scala3Test', 'test')
+addTestSuiteExtendingForDir('scala3LatestDepTest', 'scala3Test', 'test')
 
 dependencies {
   compileOnly group: 'org.scalatest', name: 'scalatest_2.13', version: '3.0.8'
@@ -25,16 +38,30 @@ dependencies {
   testImplementation group: 'org.scala-sbt', name: 'test-interface', version: '1.0'
 
   latestDepTestImplementation group: 'org.scalatest', name: 'scalatest_2.12', version: '+'
+
+  scala3TestImplementation libs.scala33
+  scala3TestImplementation group: 'org.scalatest', name: 'scalatest_3', version: '3.2.9'
+
+  scala3LatestDepTestImplementation group: 'org.scalatest', name: 'scalatest_3', version: '+'
 }
 
-tasks.named("compileTestGroovy", GroovyCompile) {
-  dependsOn 'compileTestScala'
-  classpath += files(sourceSets.test.scala.destinationDirectory)
+[
+  'scala3TestCompileClasspath',
+  'scala3TestRuntimeClasspath',
+  'scala3LatestDepTestCompileClasspath',
+  'scala3LatestDepTestRuntimeClasspath'
+].each { configName ->
+  configurations.named(configName).configure {
+    exclude group: 'org.scalatest', module: 'scalatest_2.12'
+  }
 }
 
-tasks.named("compileLatestDepTestGroovy", GroovyCompile) {
-  dependsOn 'compileLatestDepTestScala'
-  classpath += files(sourceSets.latestDepTest.scala.destinationDirectory)
+['test', 'latestDepTest', 'scala3Test', 'scala3LatestDepTest'].each { suiteName ->
+  def suite = sourceSets.named(suiteName)
+  tasks.named(sourceSets.getByName(suiteName).getCompileTaskName('groovy'), GroovyCompile) {
+    dependsOn sourceSets.getByName(suiteName).getCompileTaskName('scala')
+    classpath += files(suite.flatMap { it.scala.destinationDirectory })
+  }
 }
 
 tasks.withType(ScalaCompile).configureEach {
