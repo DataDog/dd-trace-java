@@ -131,10 +131,7 @@ public abstract class InstrumenterModule implements Instrumenter {
     return NO_HELPERS;
   }
 
-  /**
-   * Override this to claim helpers that discovery does not otherwise accept: classes outside both
-   * the module's compiled output and the {@code datadog.trace.instrumentation} package.
-   */
+  /** Override this to claim additional non-bootstrap helpers during build-time discovery. */
   public boolean isHelperClass(String className) {
     return false;
   }

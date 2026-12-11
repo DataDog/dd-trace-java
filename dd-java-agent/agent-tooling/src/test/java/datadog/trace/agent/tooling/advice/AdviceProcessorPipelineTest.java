@@ -101,6 +101,14 @@ class AdviceProcessorPipelineTest {
     assertTrue(
         Stream.of(muzzle)
             .noneMatch(reference -> asList(additional.helpers).contains(reference.className)));
+    assertTrue(
+        Stream.of(muzzle)
+            .filter(reference -> reference.className.equals("net.bytebuddy.jar.asm.Type"))
+            .flatMap(reference -> Stream.of(reference.methods))
+            .anyMatch(method ->
+                method.name.equals("getType")
+                    && method.methodType.equals("(Ljava/lang/Class;)Lnet/bytebuddy/jar/asm/Type;")),
+        "Muzzle should retain ExternalHelper's call to Type.getType(Class)");
   }
 
   @Test
