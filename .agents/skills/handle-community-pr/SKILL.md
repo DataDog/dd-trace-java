@@ -140,4 +140,6 @@ Immediately before a maintainer merges the mirror PR:
    approved (GitHub prevents the mirror PR's author from approving their own PR).
 3. **Squash and merge** into `<baseRefName>` (pinned to the verified mirror head SHA), keeping
    contributor attribution (`Co-authored-by:`) in the squash commit message.
-4. If `<baseRefName>` is not the default branch (`master`), close `#<N>` manually after merge.
+4. Merging into the default branch (`master`) auto-closes `#<N>` via the `Closes #<N>` line
+   added by the script (do not remove it); if `<baseRefName>` is not `master`, close `#<N>`
+   manually after merge.
