@@ -15,6 +15,7 @@ import datadog.trace.agent.tooling.context.FieldBackedContextMatcher;
 import datadog.trace.agent.tooling.context.FieldBackedContextRequestRewriter;
 import datadog.trace.agent.tooling.muzzle.MuzzleCheck;
 import datadog.trace.api.InstrumenterConfig;
+import datadog.trace.api.instrumentation.InstrumentationConfig;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
@@ -61,6 +62,7 @@ public final class CombiningTransformerBuilder
 
   private final AgentBuilder agentBuilder;
   private final InstrumenterIndex instrumenterIndex;
+  private final InstrumentationConfig instrumentation;
   private final int knownTransformationCount;
   private final Set<InstrumenterModule.TargetSystem> enabledSystems;
   private final boolean adviceTransformationDiagnosticsEnabled;
@@ -90,10 +92,12 @@ public final class CombiningTransformerBuilder
   public CombiningTransformerBuilder(
       AgentBuilder agentBuilder,
       InstrumenterIndex instrumenterIndex,
+      InstrumentationConfig instrumentation,
       Set<InstrumenterModule.TargetSystem> enabledSystems,
       boolean adviceTransformationDiagnosticsEnabled) {
     this.agentBuilder = agentBuilder;
     this.instrumenterIndex = instrumenterIndex;
+    this.instrumentation = instrumentation;
     int knownInstrumentationCount = instrumenterIndex.instrumentationCount();
     this.knownTransformationCount = instrumenterIndex.transformationCount();
     this.knownTypesMask = new BitSet(knownTransformationCount);
@@ -106,7 +110,7 @@ public final class CombiningTransformerBuilder
 
   /** Builds matchers and transformers for an instrumentation module and its members. */
   public void applyInstrumentation(InstrumenterModule module) {
-    if (module.isEnabled()) {
+    if (isEnabled(this.instrumentation, module)) {
       int instrumentationId = instrumenterIndex.instrumentationId(module);
       if (instrumentationId < 0) {
         // this is a non-indexed instrumentation configured at runtime
@@ -118,6 +122,19 @@ public final class CombiningTransformerBuilder
         buildTypeInstrumentation(member);
       }
     }
+  }
+
+  /**
+   * Tells whether a module is enabled: its integration toggles, which fall back to its default,
+   * must enable it, then its own conditions.
+   *
+   * @param instrumentation the instrumentation settings
+   * @param module the module
+   * @return {@code true} if the module is enabled
+   */
+  static boolean isEnabled(InstrumentationConfig instrumentation, InstrumenterModule module) {
+    return instrumentation.integrationEnabled(module.names(), module.defaultEnabled())
+        && module.isEnabled();
   }
 
   /** Prepares shared matchers and transformers defined by an instrumentation module. */

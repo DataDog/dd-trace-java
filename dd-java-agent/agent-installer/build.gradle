@@ -29,6 +29,7 @@ dependencies {
   compileOnly project(':products:metrics:metrics-lib')
 
   testImplementation project(':dd-java-agent:testing')
+  testImplementation testFixtures(project(':components:config'))
   testImplementation libs.bundles.mockito
 }
 

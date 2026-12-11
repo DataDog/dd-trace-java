@@ -1,6 +1,7 @@
-package datadog.trace.agent.test;
+package datadog.trace.agent.tooling;
 
 import static datadog.trace.api.config.TraceInstrumentationConfig.INTEGRATIONS_ENABLED;
+import static datadog.trace.api.instrumentation.InstrumentationConfig.INSTRUMENTATION_CONFIG_DESC;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectEnvConfig;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -8,9 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.environment.EnvironmentVariables;
-import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.agent.tooling.bytebuddy.matcher.DDElementMatchers;
 import datadog.trace.agent.tooling.bytebuddy.outline.TypePoolFacade;
+import datadog.trace.api.GlobalConfig;
 import datadog.trace.config.inversion.ConfigHelper;
 import datadog.trace.config.inversion.ConfigHelper.StrictnessPolicy;
 import datadog.trace.test.junit.utils.config.WithConfig;
@@ -43,7 +44,7 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
   void defaultEnabled() {
     TestDefaultInstrumenter target = new TestDefaultInstrumenter("test");
 
-    assertTrue(target.isEnabled());
+    assertTrue(isEnabled(target));
   }
 
   @TableTest({
@@ -54,7 +55,7 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
   void defaultEnabledOverride(boolean enabled) {
     TestDefaultInstrumenter target = instrumenterWithDefault(enabled);
 
-    assertEquals(enabled, target.isEnabled());
+    assertEquals(enabled, isEnabled(target));
   }
 
   @TableTest({
@@ -66,7 +67,7 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
     injectSysConfig("trace.test.enabled", String.valueOf(enabled));
     TestDefaultInstrumenter target = instrumenterWithDefault(false);
 
-    assertEquals(enabled, target.isEnabled());
+    assertEquals(enabled, isEnabled(target));
   }
 
   @TableTest({
@@ -82,7 +83,7 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
     TestDefaultInstrumenter target = new TestDefaultInstrumenter("test");
 
     // then
-    assertEquals(enabled, target.isEnabled());
+    assertEquals(enabled, isEnabled(target));
   }
 
   @TableTest({
@@ -95,7 +96,7 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
     injectEnvConfig("DD_INTEGRATIONS_ENABLED", value);
     TestDefaultInstrumenter target = new TestDefaultInstrumenter("test");
 
-    assertEquals(enabled, target.isEnabled());
+    assertEquals(enabled, isEnabled(target));
   }
 
   @TableTest({
@@ -114,7 +115,7 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
     injectSysConfig("trace." + value + ".enabled", "true");
     TestDefaultInstrumenter target = new TestDefaultInstrumenter(name, altName);
 
-    assertEquals(enabled, target.isEnabled());
+    assertEquals(enabled, isEnabled(target));
   }
 
   @TableTest({
@@ -138,7 +139,7 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
 
     // then
     assertEquals("true", EnvironmentVariables.get(envVarName));
-    assertEquals(enabled, target.isEnabled());
+    assertEquals(enabled, isEnabled(target));
   }
 
   /** Undeclared integrations have no declared alias, so only their trace spelling is read. */
@@ -152,7 +153,7 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
     injectSysConfig(key, "true");
     TestDefaultInstrumenter target = new TestDefaultInstrumenter("test");
 
-    assertFalse(target.isEnabled());
+    assertFalse(isEnabled(target));
   }
 
   @Test
@@ -161,7 +162,12 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
     injectEnvConfig("DD_INTEGRATION_TEST_ENABLED", "true");
     TestDefaultInstrumenter target = new TestDefaultInstrumenter("test");
 
-    assertFalse(target.isEnabled());
+    assertFalse(isEnabled(target));
+  }
+
+  private static boolean isEnabled(InstrumenterModule module) {
+    return CombiningTransformerBuilder.isEnabled(
+        GlobalConfig.load(INSTRUMENTATION_CONFIG_DESC), module);
   }
 
   private static TestDefaultInstrumenter instrumenterWithDefault(boolean defaultEnabled) {
