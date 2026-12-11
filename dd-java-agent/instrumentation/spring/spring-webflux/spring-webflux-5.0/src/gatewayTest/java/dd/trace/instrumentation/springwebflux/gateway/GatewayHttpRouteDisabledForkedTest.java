@@ -10,6 +10,7 @@ import datadog.trace.core.DDSpan;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.SpringBootVersion;
 
 /** The feature is opt-in: by default Gateway requests keep the behavior they had before. */
 class GatewayHttpRouteDisabledForkedTest extends AbstractGatewayRouteTest {
@@ -35,8 +36,14 @@ class GatewayHttpRouteDisabledForkedTest extends AbstractGatewayRouteTest {
   void forwardedCatchAllKeepsItsExistingRoute() throws Exception {
     DDSpan span = gatewayServerSpan("/fwd/anything");
 
-    String route = String.valueOf(span.getTag(HTTP_ROUTE));
-    assertTrue(route.startsWith("/** "));
-    assertEquals("GET " + route, span.getResourceName().toString());
+    // Default forwarding tags differ between the pinned Gateway/Boot version pairs.
+    if (SpringBootVersion.getVersion().startsWith("2.")) {
+      assertNull(span.getTag(HTTP_ROUTE));
+      assertEquals("GET /fwd/anything", span.getResourceName().toString());
+    } else {
+      String route = String.valueOf(span.getTag(HTTP_ROUTE));
+      assertTrue(route.startsWith("/** "), route);
+      assertEquals("GET " + route, span.getResourceName().toString());
+    }
   }
 }

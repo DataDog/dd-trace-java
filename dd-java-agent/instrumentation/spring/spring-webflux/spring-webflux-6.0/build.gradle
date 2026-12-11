@@ -14,6 +14,11 @@ addTestSuite('gatewayTest')
 addTestSuiteForDir('latestDepTest', 'test')
 addTestSuiteExtendingForDir('latestDepBootTest', 'latestDepTest', 'bootTest')
 
+// Run the same Gateway assertions against Spring 5 and Spring 6.
+sourceSets.named('gatewayTest') {
+  java.setSrcDirs(['../spring-webflux-5.0/src/gatewayTest/java'])
+}
+
 tasks.withType(GroovyCompile).configureEach {
   configureCompiler(it, JavaVersion.VERSION_17)
 }

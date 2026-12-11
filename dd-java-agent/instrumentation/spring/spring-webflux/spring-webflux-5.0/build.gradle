@@ -63,6 +63,7 @@ muzzle {
   }
 }
 
+addTestSuite('gatewayTest')
 addTestSuiteForDir('latestDepTest', 'test')
 addTestSuiteForDir('latestBoot20Test', 'bootTest')
 addTestSuiteForDir('latestBoot24Test', 'bootTest')
@@ -92,6 +93,10 @@ dependencies {
   testImplementation group: 'org.springframework', name: 'spring-webflux', version: '5.0.0.RELEASE'
   testImplementation group: 'io.projectreactor.ipc', name: 'reactor-netty', version: '0.7.0.RELEASE'
   testImplementation group: 'org.springframework', name: 'spring-test', version: '5.0.0.RELEASE'
+
+  gatewayTestImplementation 'org.springframework.boot:spring-boot-starter-webflux:2.7.8'
+  gatewayTestImplementation 'org.springframework.boot:spring-boot-starter-test:2.7.8'
+  gatewayTestImplementation 'org.springframework.cloud:spring-cloud-starter-gateway:3.1.5'
 
   testImplementation(libs.spock.spring)
 
