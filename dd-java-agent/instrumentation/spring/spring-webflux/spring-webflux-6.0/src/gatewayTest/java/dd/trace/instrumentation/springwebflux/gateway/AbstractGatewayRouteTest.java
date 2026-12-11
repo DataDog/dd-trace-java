@@ -53,6 +53,7 @@ abstract class AbstractGatewayRouteTest extends AbstractInstrumentationTest {
     String backendUri = "http://localhost:" + port(backend);
 
     Map<String, Object> routes = new HashMap<>();
+    routes.put("gateway.test.backend-uri", backendUri);
     routes.put("spring.cloud.gateway.routes[0].id", "api-service");
     routes.put("spring.cloud.gateway.routes[0].uri", backendUri);
     routes.put("spring.cloud.gateway.routes[0].predicates[0]", "Path=/api/**");

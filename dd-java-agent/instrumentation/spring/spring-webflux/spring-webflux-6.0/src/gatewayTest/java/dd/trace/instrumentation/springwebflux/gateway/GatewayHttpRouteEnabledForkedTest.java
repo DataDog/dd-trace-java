@@ -2,6 +2,7 @@ package dd.trace.instrumentation.springwebflux.gateway;
 
 import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_ROUTE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,6 +47,39 @@ class GatewayHttpRouteEnabledForkedTest extends AbstractGatewayRouteTest {
     DDSpan span = gatewayServerSpan("/tenant/x", "X-Tenant", "b");
 
     assertNull(span.getTag(HTTP_ROUTE));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"b", "async", "nested", "negated", "async-negated", "custom"})
+  void pathLeftByARejectedBranchOfTheSelectedRouteIsNotUsed(String branch) throws Exception {
+    DDSpan span = gatewayServerSpan("/branch/x", "X-Branch", branch);
+
+    assertNull(span.getTag(HTTP_ROUTE));
+    assertEquals("GET /branch/x", span.getResourceName().toString());
+  }
+
+  @Test
+  void largePredicateGraphUsesFallback() throws Exception {
+    DDSpan span = gatewayServerSpan("/branch/x", "X-Branch", "large");
+
+    assertNull(span.getTag(HTTP_ROUTE));
+    assertEquals("GET /branch/x", span.getResourceName().toString());
+  }
+
+  @Test
+  void asyncConjunctionKeepsItsMatchedPath() throws Exception {
+    DDSpan span = gatewayServerSpan("/branch/x", "X-Branch", "and");
+
+    assertEquals("/branch/**", String.valueOf(span.getTag(HTTP_ROUTE)));
+    assertEquals("GET /branch/**", span.getResourceName().toString());
+  }
+
+  @Test
+  void disjunctionUsesFallbackEvenWhenThePathBranchMatches() throws Exception {
+    DDSpan span = gatewayServerSpan("/branch/x", "X-Branch", "a");
+
+    assertNull(span.getTag(HTTP_ROUTE));
+    assertFalse(span.getResourceName().toString().contains("/branch/**"));
   }
 
   @Test

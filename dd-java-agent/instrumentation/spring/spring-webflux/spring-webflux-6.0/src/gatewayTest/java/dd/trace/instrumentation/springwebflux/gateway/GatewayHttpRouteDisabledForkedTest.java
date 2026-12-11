@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.core.DDSpan;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The feature is opt-in: by default Gateway requests keep the behavior they had before. */
 class GatewayHttpRouteDisabledForkedTest extends AbstractGatewayRouteTest {
@@ -18,6 +20,15 @@ class GatewayHttpRouteDisabledForkedTest extends AbstractGatewayRouteTest {
 
     assertNull(span.getTag(HTTP_ROUTE));
     assertFalse(span.getResourceName().toString().contains("/api/**"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"a", "and", "b", "async"})
+  void composedPredicatesKeepTheDefaultBehavior(String branch) throws Exception {
+    DDSpan span = gatewayServerSpan("/branch/x", "X-Branch", branch);
+
+    assertNull(span.getTag(HTTP_ROUTE));
+    assertEquals("GET /branch/x", span.getResourceName().toString());
   }
 
   @Test

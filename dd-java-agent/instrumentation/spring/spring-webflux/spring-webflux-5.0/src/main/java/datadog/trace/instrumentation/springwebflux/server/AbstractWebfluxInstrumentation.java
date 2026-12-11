@@ -15,6 +15,7 @@ public abstract class AbstractWebfluxInstrumentation extends InstrumenterModule.
       packageName + ".AdviceUtils",
       packageName + ".AdviceUtils$MonoSpanFinisher",
       packageName + ".GatewayRoute",
+      packageName + ".GatewayRoute$PredicateCheck",
       packageName + ".RouteOnSuccessOrError",
       packageName + ".WebfluxNormalizedRoute",
       packageName + ".WebfluxNormalizedRoute$FunctionalPathMode",
