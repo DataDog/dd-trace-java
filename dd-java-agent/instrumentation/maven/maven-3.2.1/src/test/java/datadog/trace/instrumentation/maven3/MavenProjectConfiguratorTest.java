@@ -16,6 +16,7 @@ import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
@@ -30,7 +31,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.jar.Attributes;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
 import java.util.stream.Stream;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
 import org.apache.maven.AbstractMavenLifecycleParticipant;
 import org.apache.maven.artifact.versioning.ComparableVersion;
 import org.apache.maven.execution.ExecutionEvent;
@@ -1171,6 +1178,236 @@ public class MavenProjectConfiguratorTest extends AbstractMavenTest {
     assertTrue(
         Files.exists(projectDir.resolve("target/jacoco.exec")),
         "jacoco.exec should be produced by forked test JVM");
+  }
+
+  public static Stream<Arguments> cliSharedPropertyCases() {
+    return Stream.of(
+        Arguments.of("", OLDEST_SUPPORTED_SUREFIRE_VERSION, MAVEN_3_0_0),
+        Arguments.of("-DcliCoverageProp=true", OLDEST_SUPPORTED_SUREFIRE_VERSION, MAVEN_3_0_0),
+        Arguments.of("", getLatestMavenSurefireVersion(), MAVEN_3_6_3),
+        Arguments.of("-DcliCoverageProp=true", getLatestMavenSurefireVersion(), MAVEN_3_6_3));
+  }
+
+  @ParameterizedTest
+  @MethodSource("cliSharedPropertyCases")
+  public void testSharedJacocoPropertySuppliedOnlyOnCommandLineKeepsSurefireWorking(
+      String cliCoverageArgsValue,
+      String pluginVersion,
+      ComparableVersion minRequiredMavenVersion,
+      @TempDir Path projectDir)
+      throws Exception {
+    assumeMavenVersion(minRequiredMavenVersion);
+    File pomFile =
+        createTempProject(
+            projectDir,
+            "",
+            "      <plugin>\n"
+                + "        <groupId>org.apache.maven.plugins</groupId>\n"
+                + "        <artifactId>maven-surefire-plugin</artifactId>\n"
+                + "        <version>"
+                + pluginVersion
+                + "</version>\n"
+                + "        <configuration>\n"
+                + "          <argLine>@{coverageArgs} -DunitProp=true</argLine>\n"
+                + "        </configuration>\n"
+                + "      </plugin>\n"
+                + "      <plugin>\n"
+                + "        <groupId>org.apache.maven.plugins</groupId>\n"
+                + "        <artifactId>maven-failsafe-plugin</artifactId>\n"
+                + "        <version>"
+                + pluginVersion
+                + "</version>\n"
+                + "        <configuration>\n"
+                + "          <argLine>@{coverageArgs} -DfailsafeProp=true</argLine>\n"
+                + "        </configuration>\n"
+                + "        <executions>\n"
+                + "          <execution>\n"
+                + "            <goals>\n"
+                + "              <goal>integration-test</goal>\n"
+                + "              <goal>verify</goal>\n"
+                + "            </goals>\n"
+                + "          </execution>\n"
+                + "        </executions>\n"
+                + "      </plugin>\n"
+                + "      <plugin>\n"
+                + "        <groupId>org.jacoco</groupId>\n"
+                + "        <artifactId>jacoco-maven-plugin</artifactId>\n"
+                + "        <version>0.8.11</version>\n"
+                + "        <executions>\n"
+                + "          <execution>\n"
+                + "            <id>prepare-agent-integration</id>\n"
+                + "            <goals>\n"
+                + "              <goal>prepare-agent-integration</goal>\n"
+                + "            </goals>\n"
+                + "          </execution>\n"
+                + "        </executions>\n"
+                + "      </plugin>\n",
+            "TestSucceed",
+            "ITSucceed");
+
+    Map<String, JavaAgent> detectedAgentsByArtifact = new HashMap<>();
+    String previousCoverageArgs = System.getProperty("coverageArgs");
+    try {
+      String buildOutput =
+          runMavenWithJacocoAndTracer(
+              pomFile,
+              "verify",
+              true,
+              detectedAgentsByArtifact,
+              new HashMap<>(),
+              new String[] {
+                "-Djacoco.propertyName=coverageArgs", "-DcoverageArgs=" + cliCoverageArgsValue
+              });
+
+      assertTrue(
+          buildOutput.contains("BUILD SUCCESS"),
+          "Build must succeed when shared property is supplied only on CLI:\n" + buildOutput);
+      assertNotNull(
+          detectedAgentsByArtifact.get("maven-surefire-plugin"),
+          "Surefire should detect tracer-injected JaCoCo");
+      assertNotNull(
+          detectedAgentsByArtifact.get("maven-failsafe-plugin"),
+          "Failsafe should detect prepare-agent-integration JaCoCo");
+
+      List<String> forkingLines = findForkingCommandLines(buildOutput);
+      assertEquals(2, forkingLines.size(), "Expected Surefire and Failsafe forks: " + forkingLines);
+
+      String surefireFork = forkingLines.get(0);
+      assertFalse(
+          surefireFork.contains("@{coverageArgs}"),
+          "Unresolved @{coverageArgs} must not reach Surefire JVM: " + surefireFork);
+      assertTrue(surefireFork.contains("-DunitProp=true"), "Surefire fork: " + surefireFork);
+      if (!cliCoverageArgsValue.isEmpty()) {
+        assertTrue(
+            surefireFork.contains(cliCoverageArgsValue),
+            "CLI coverageArgs value should be preserved in Surefire fork: " + surefireFork);
+      }
+      assertEquals(
+          2,
+          countOccurrences(surefireFork, "-javaagent:"),
+          "Surefire should have 1 JaCoCo + 1 tracer agent: " + surefireFork);
+      assertEquals(
+          1,
+          countOccurrences(surefireFork, "-runtime.jar="),
+          "Surefire should have 1 JaCoCo agent: " + surefireFork);
+
+      String failsafeFork = forkingLines.get(1);
+      assertFalse(
+          failsafeFork.contains("@{coverageArgs}"),
+          "Unresolved @{coverageArgs} must not reach Failsafe JVM: " + failsafeFork);
+      assertTrue(failsafeFork.contains("-DfailsafeProp=true"), "Failsafe fork: " + failsafeFork);
+      if (!cliCoverageArgsValue.isEmpty()) {
+        assertTrue(
+            failsafeFork.contains(cliCoverageArgsValue),
+            "CLI coverageArgs value should be preserved in Failsafe fork: " + failsafeFork);
+      }
+      assertEquals(
+          2,
+          countOccurrences(failsafeFork, "-javaagent:"),
+          "Failsafe should have 1 JaCoCo + 1 tracer agent: " + failsafeFork);
+      assertEquals(
+          1,
+          countOccurrences(failsafeFork, "-runtime.jar="),
+          "Failsafe should have 1 JaCoCo agent: " + failsafeFork);
+      assertTrue(
+          failsafeFork.contains("jacoco-it.exec"),
+          "Failsafe should keep prepare-agent-integration's jacoco-it.exec: " + failsafeFork);
+      assertTrue(Files.exists(projectDir.resolve("target/jacoco.exec")));
+      assertTrue(Files.exists(projectDir.resolve("target/jacoco-it.exec")));
+    } finally {
+      if (previousCoverageArgs == null) {
+        System.clearProperty("coverageArgs");
+      } else {
+        System.setProperty("coverageArgs", previousCoverageArgs);
+      }
+    }
+  }
+
+  @ParameterizedTest
+  @MethodSource("oldestAndNewestSurefirePluginVersions")
+  public void testRenamedRelativeJacocoAgentInCustomWorkingDirectoryIsDetectedAndNotDuplicated(
+      String surefireVersion, ComparableVersion minRequiredMavenVersion, @TempDir Path projectDir)
+      throws Exception {
+    assumeMavenVersion(minRequiredMavenVersion);
+    Path forkWorkingDir = projectDir.resolve("fork-workdir");
+    Path renamedAgentJar = forkWorkingDir.resolve("jacoco/coverage-agent.jar");
+    createExecutableJacocoAgentJar(renamedAgentJar, projectDir.resolve("agent-build"));
+
+    File pomFile =
+        createTempProject(
+            projectDir,
+            "",
+            "      <plugin>\n"
+                + "        <groupId>org.apache.maven.plugins</groupId>\n"
+                + "        <artifactId>maven-surefire-plugin</artifactId>\n"
+                + "        <version>"
+                + surefireVersion
+                + "</version>\n"
+                + "        <configuration>\n"
+                + "          <workingDirectory>fork-workdir</workingDirectory>\n"
+                + "          <argLine>-javaagent:jacoco/coverage-agent.jar=destfile=custom.exec -DexplicitProp=true</argLine>\n"
+                + "        </configuration>\n"
+                + "      </plugin>\n",
+            "TestSucceed");
+
+    AtomicReference<JavaAgent> detectedJacocoAgent = new AtomicReference<>();
+    AtomicReference<String> dedicatedProperty = new AtomicReference<>();
+    AtomicReference<String> projectArgLineProperty = new AtomicReference<>();
+
+    String buildOutput =
+        runMavenWithJacocoAndTracer(
+            pomFile, "test", true, detectedJacocoAgent, dedicatedProperty, projectArgLineProperty);
+
+    assertTrue(buildOutput.contains("BUILD SUCCESS"), "Build should succeed:\n" + buildOutput);
+    assertNotNull(
+        detectedJacocoAgent.get(),
+        "MavenUtils.getJacocoAgent must detect renamed relative JaCoCo agent in custom workingDirectory");
+    assertEquals("jacoco/coverage-agent.jar", detectedJacocoAgent.get().getPath());
+    assertEquals("destfile=custom.exec", detectedJacocoAgent.get().getArguments());
+
+    String forkingLine = findForkingCommandLine(buildOutput);
+    assertTrue(buildOutput.contains("TEST JAVA AGENT STARTED"), "Tracer wasn't injected");
+    assertEquals(
+        2,
+        countOccurrences(forkingLine, "-javaagent:"),
+        "Forked JVM should have only the existing renamed JaCoCo agent and tracer agent: "
+            + forkingLine);
+    assertEquals(
+        0,
+        countOccurrences(forkingLine, "-runtime.jar="),
+        "Tracer must not inject a duplicate JaCoCo agent when renamed relative agent exists in fork workingDirectory: "
+            + forkingLine);
+  }
+
+  private static Path createExecutableJacocoAgentJar(Path jarPath, Path workDir)
+      throws IOException {
+    String className = "org.jacoco.agent.rt.TestJacocoPreMain";
+    Path sourceFile = workDir.resolve("org/jacoco/agent/rt/TestJacocoPreMain.java");
+    Files.createDirectories(sourceFile.getParent());
+    String source =
+        "package org.jacoco.agent.rt;\n"
+            + "import java.lang.instrument.Instrumentation;\n"
+            + "public class TestJacocoPreMain {\n"
+            + "  public static void premain(String args, Instrumentation inst) {}\n"
+            + "}\n";
+    Files.write(sourceFile, source.getBytes(StandardCharsets.UTF_8));
+    JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+    assertNotNull(compiler, "JDK JavaCompiler is required to build test agent jar");
+    int rc = compiler.run(null, null, null, "-d", workDir.toString(), sourceFile.toString());
+    assertEquals(0, rc, "Failed to compile test JaCoCo agent class");
+
+    Path classFile = workDir.resolve("org/jacoco/agent/rt/TestJacocoPreMain.class");
+    Manifest manifest = new Manifest();
+    manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+    manifest.getMainAttributes().putValue("Premain-Class", className);
+    Files.createDirectories(jarPath.getParent());
+    try (JarOutputStream jos =
+        new JarOutputStream(new FileOutputStream(jarPath.toFile()), manifest)) {
+      jos.putNextEntry(new JarEntry("org/jacoco/agent/rt/TestJacocoPreMain.class"));
+      jos.write(Files.readAllBytes(classFile));
+      jos.closeEntry();
+    }
+    return jarPath;
   }
 
   private static void assumeMavenVersion(ComparableVersion minRequiredMavenVersion) {

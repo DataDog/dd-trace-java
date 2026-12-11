@@ -85,13 +85,13 @@ class MavenProjectConfigurator {
       addedArgLine.append(additionalArgs).append(' ');
     }
 
-    File baseDir = project.getBasedir();
-    if (MavenUtils.parseJacocoAgent(existingArgLine, baseDir) == null) {
+    File workingDir = MavenUtils.getWorkingDirectory(session, project, mojoExecution);
+    if (MavenUtils.parseJacocoAgent(existingArgLine, workingDir) == null) {
       Properties projectProperties = project.getProperties();
       String jacocoArgLineProperty = getInjectedJacocoArgLineProperty(project);
       String jacocoArgLine =
           projectProperties != null ? projectProperties.getProperty(jacocoArgLineProperty) : null;
-      String jacocoAgentArg = MavenUtils.extractJacocoAgentArg(jacocoArgLine, baseDir);
+      String jacocoAgentArg = MavenUtils.extractJacocoAgentArg(jacocoArgLine, workingDir);
       if (jacocoAgentArg != null) {
         addedArgLine.append(jacocoAgentArg).append(' ');
       }
@@ -355,13 +355,15 @@ class MavenProjectConfigurator {
             jacocoPlugin, explicitProperty, session, project)) {
       effectivePropertyName = explicitProperty;
     } else {
-      if (explicitProperty != null && !hasMavenProperty(session, project, explicitProperty)) {
+      if (explicitProperty != null) {
         // prepare-agent-integration will populate explicitProperty during pre-integration-test,
-        // after Surefire runs. Define it as empty so @{prop}/${prop} in Surefire's <argLine>
-        // resolves cleanly instead of passing a literal placeholder to the forked JVM.
-        Properties projectProperties = project.getProperties();
-        if (projectProperties != null) {
-          projectProperties.setProperty(explicitProperty, "");
+        // after Surefire runs. Surefire expands @{prop} strictly from project model properties,
+        // so initialize it in the model when absent (even if supplied only on the Maven command
+        // line / session) so a literal placeholder never reaches the forked JVM.
+        Properties modelProperties = getModelProperties(project);
+        if (modelProperties != null && modelProperties.getProperty(explicitProperty) == null) {
+          String sessionValue = getSessionProperty(session, explicitProperty);
+          modelProperties.setProperty(explicitProperty, sessionValue != null ? sessionValue : "");
         }
       }
       effectivePropertyName = JACOCO_ARG_LINE_PROPERTY;
@@ -438,19 +440,34 @@ class MavenProjectConfigurator {
     return trimmed;
   }
 
-  private static boolean hasMavenProperty(MavenSession session, MavenProject project, String key) {
-    if (session != null) {
-      Properties userProperties = session.getUserProperties();
-      if (userProperties != null && userProperties.getProperty(key) != null) {
-        return true;
-      }
-      Properties systemProperties = session.getSystemProperties();
-      if (systemProperties != null && systemProperties.getProperty(key) != null) {
-        return true;
+  @Nullable
+  private static Properties getModelProperties(MavenProject project) {
+    if (project.getModel() != null) {
+      Properties modelProperties = project.getModel().getProperties();
+      if (modelProperties != null) {
+        return modelProperties;
       }
     }
-    Properties projectProperties = project.getProperties();
-    return projectProperties != null && projectProperties.getProperty(key) != null;
+    return project.getProperties();
+  }
+
+  @Nullable
+  private static String getSessionProperty(@Nullable MavenSession session, String key) {
+    if (session == null) {
+      return null;
+    }
+    Properties userProperties = session.getUserProperties();
+    if (userProperties != null) {
+      String value = userProperties.getProperty(key);
+      if (value != null) {
+        return value;
+      }
+    }
+    Properties systemProperties = session.getSystemProperties();
+    if (systemProperties != null) {
+      return systemProperties.getProperty(key);
+    }
+    return null;
   }
 
   @Nullable

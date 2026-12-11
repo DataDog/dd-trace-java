@@ -323,6 +323,60 @@ public class MavenUtilsTest extends AbstractMavenTest {
     assertEquals("destfile=jacoco.exec", detectedRelative.getArguments());
   }
 
+  @Test
+  public void testGetJacocoAgentResolvesRelativePathFromCustomWorkingDirectory(
+      @TempDir Path tempDir) throws Exception {
+    Path forkDir = tempDir.resolve("custom-fork-dir");
+    Files.createDirectories(forkDir.resolve("jacoco"));
+    createAgentJar(
+        forkDir.resolve("jacoco/coverage-agent.jar"),
+        "org.jacoco.agent.rt.internal_c6d9594.PreMain");
+    createAgentJar(forkDir.resolve("jacoco-fake.jar"), "com.example.NotJacoco");
+
+    executeMaven(
+        executionEvent -> {
+          MojoExecution mojoExecution = executionEvent.getMojoExecution();
+          if (!MavenUtils.isTestExecution(mojoExecution)) {
+            return false;
+          }
+          MavenSession session = executionEvent.getSession();
+          MavenProject project = executionEvent.getProject();
+
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  forkDir.toAbsolutePath().toString(),
+                  mojoExecution.getConfiguration(),
+                  "workingDirectory"));
+
+          assertEquals(
+              forkDir.toFile(), MavenUtils.getWorkingDirectory(session, project, mojoExecution));
+
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  "-javaagent:jacoco/coverage-agent.jar=destfile=it.exec -Dfoo=bar",
+                  mojoExecution.getConfiguration(),
+                  "argLine"));
+          JavaAgent detected = MavenUtils.getJacocoAgent(session, project, mojoExecution);
+          assertNotNull(
+              detected,
+              "Relative renamed JaCoCo agent in custom workingDirectory must be detected");
+          assertEquals("jacoco/coverage-agent.jar", detected.getPath());
+          assertEquals("destfile=it.exec", detected.getArguments());
+
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  "-javaagent:jacoco-fake.jar -Dfoo=bar",
+                  mojoExecution.getConfiguration(),
+                  "argLine"));
+          assertNull(
+              MavenUtils.getJacocoAgent(session, project, mojoExecution),
+              "Non-JaCoCo JAR in custom workingDirectory must be rejected by manifest check");
+          return true;
+        },
+        "sampleProjectSurefireArgLine/pom.xml",
+        "test");
+  }
+
   private static Path createAgentJar(Path jarPath, String premainClass) throws IOException {
     Manifest manifest = new Manifest();
     manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");

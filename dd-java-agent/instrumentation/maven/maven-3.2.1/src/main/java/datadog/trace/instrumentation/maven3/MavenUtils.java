@@ -577,8 +577,9 @@ public abstract class MavenUtils {
 
   public static JavaAgent getJacocoAgent(
       MavenSession session, MavenProject project, MojoExecution mojoExecution) {
-    File baseDir = project != null ? project.getBasedir() : null;
-    JavaAgent jacocoAgent = parseJacocoAgent(getArgLine(session, project, mojoExecution), baseDir);
+    File workingDir = getWorkingDirectory(session, project, mojoExecution);
+    JavaAgent jacocoAgent =
+        parseJacocoAgent(getArgLine(session, project, mojoExecution), workingDir);
     if (jacocoAgent != null) {
       return jacocoAgent;
     }
@@ -586,9 +587,59 @@ public abstract class MavenUtils {
     if (projectProperties != null) {
       String jacocoArgLineProperty =
           MavenProjectConfigurator.getInjectedJacocoArgLineProperty(project);
-      return parseJacocoAgent(projectProperties.getProperty(jacocoArgLineProperty), baseDir);
+      return parseJacocoAgent(projectProperties.getProperty(jacocoArgLineProperty), workingDir);
     }
     return null;
+  }
+
+  @Nullable
+  static File getWorkingDirectory(
+      @Nullable MavenSession session,
+      @Nullable MavenProject project,
+      @Nullable MojoExecution mojoExecution) {
+    File baseDir = project != null ? project.getBasedir() : null;
+    if (session == null || mojoExecution == null) {
+      return baseDir;
+    }
+    try {
+      PlexusConfiguration pomConfiguration = MavenUtils.getConfiguration(mojoExecution);
+      PlexusConfiguration property = pomConfiguration.getChild("workingDirectory");
+      if (property == null) {
+        return baseDir;
+      }
+      String rawValue = property.getValue();
+      if (Strings.isBlank(rawValue)) {
+        rawValue = property.getAttribute("default-value", null);
+      }
+      if (Strings.isBlank(rawValue)) {
+        return baseDir;
+      }
+      ExpressionEvaluator expressionEvaluator =
+          new PluginParameterExpressionEvaluator(session, mojoExecution);
+      Object evaluated = expressionEvaluator.evaluate(rawValue);
+      File workingDir;
+      if (evaluated instanceof File) {
+        workingDir = (File) evaluated;
+      } else if (evaluated != null && Strings.isNotBlank(String.valueOf(evaluated))) {
+        workingDir = new File(String.valueOf(evaluated).trim());
+      } else {
+        return baseDir;
+      }
+      if (!workingDir.isAbsolute()) {
+        if (baseDir != null) {
+          workingDir = new File(baseDir, workingDir.getPath());
+        } else {
+          workingDir = expressionEvaluator.alignToBaseDirectory(workingDir);
+        }
+      }
+      return workingDir;
+    } catch (Exception e) {
+      LOGGER.debug(
+          "Error while trying to resolve workingDirectory config property for mojo {}",
+          mojoExecution,
+          e);
+      return baseDir;
+    }
   }
 
   @Nullable
