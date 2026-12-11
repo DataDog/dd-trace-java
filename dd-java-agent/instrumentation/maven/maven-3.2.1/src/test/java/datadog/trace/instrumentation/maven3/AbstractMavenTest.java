@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import javax.annotation.Nullable;
+import org.apache.maven.AbstractMavenLifecycleParticipant;
 import org.apache.maven.cli.MavenCli;
 import org.apache.maven.eventspy.AbstractEventSpy;
 import org.apache.maven.eventspy.EventSpy;
@@ -49,7 +51,18 @@ public abstract class AbstractMavenTest {
       String... additionalArgs)
       throws Exception {
     File pomFile = new File(AbstractMavenTest.class.getResource(pomPath).toURI());
+    executeMaven(mojoStartedHandler, null, pomFile, goal, stdOut, stderr, additionalArgs);
+  }
 
+  protected void executeMaven(
+      Function<ExecutionEvent, Boolean> mojoStartedHandler,
+      @Nullable AbstractMavenLifecycleParticipant lifecycleParticipant,
+      File pomFile,
+      String goal,
+      PrintStream stdOut,
+      PrintStream stderr,
+      String... additionalArgs)
+      throws Exception {
     List<String> arguments = new ArrayList<>();
     addAll(arguments, "-f", pomFile.getAbsolutePath(), goal);
     // Cap Aether's HTTP read timeout so a stalled Maven Central fetch fails fast.
@@ -63,21 +76,27 @@ public abstract class AbstractMavenTest {
     }
     addAll(arguments, additionalArgs);
 
-    MojoStartedSpy spy = runMaven(mojoStartedHandler, arguments, stdOut, stderr);
+    MojoStartedSpy spy =
+        runMaven(mojoStartedHandler, lifecycleParticipant, arguments, stdOut, stderr);
     for (int attempt = 1; attempt < MAVEN_BUILD_ATTEMPTS && spy.artifactTransferFailed; attempt++) {
       Thread.sleep(MAVEN_BUILD_RETRY_DELAY_MILLIS);
-      spy = runMaven(mojoStartedHandler, arguments, stdOut, stderr);
+      spy = runMaven(mojoStartedHandler, lifecycleParticipant, arguments, stdOut, stderr);
     }
 
-    Exception error = spy.handlerError.get();
-    if (error != null) {
-      throw error;
+    Throwable error = spy.handlerError.get();
+    if (error instanceof Exception) {
+      throw (Exception) error;
+    } else if (error instanceof Error) {
+      throw (Error) error;
+    } else if (error != null) {
+      throw new RuntimeException(error);
     }
     assertTrue(spy.handlerRan.get());
   }
 
   private static MojoStartedSpy runMaven(
       Function<ExecutionEvent, Boolean> mojoStartedHandler,
+      @Nullable AbstractMavenLifecycleParticipant lifecycleParticipant,
       List<String> arguments,
       PrintStream stdOut,
       PrintStream stderr) {
@@ -87,6 +106,12 @@ public abstract class AbstractMavenTest {
           @Override
           protected void customizeContainer(PlexusContainer container) {
             container.addComponent(spy, EventSpy.class, null);
+            if (lifecycleParticipant != null) {
+              container.addComponent(
+                  lifecycleParticipant,
+                  AbstractMavenLifecycleParticipant.class,
+                  "test-lifecycle-participant");
+            }
           }
         };
     mavenCli.doMain(
@@ -111,7 +136,7 @@ public abstract class AbstractMavenTest {
   private static final class MojoStartedSpy extends AbstractEventSpy {
     private final Function<ExecutionEvent, Boolean> mojoStartedHandler;
     private final AtomicBoolean handlerRan = new AtomicBoolean(false);
-    private final AtomicReference<Exception> handlerError = new AtomicReference<>(null);
+    private final AtomicReference<Throwable> handlerError = new AtomicReference<>(null);
     private boolean artifactTransferFailed;
 
     private MojoStartedSpy(Function<ExecutionEvent, Boolean> mojoStartedHandler) {
@@ -133,7 +158,7 @@ public abstract class AbstractMavenTest {
       }
       try {
         handlerRan.compareAndSet(false, mojoStartedHandler.apply(executionEvent));
-      } catch (Exception error) {
+      } catch (Throwable error) {
         handlerError.compareAndSet(null, error);
       }
     }

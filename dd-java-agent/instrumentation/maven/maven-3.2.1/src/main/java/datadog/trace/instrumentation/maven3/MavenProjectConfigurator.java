@@ -44,6 +44,7 @@ class MavenProjectConfigurator {
   private static final String DATADOG_COMPILER_PLUGIN_ID = "DatadogCompilerPlugin";
 
   private static final String JACOCO_EXCL_CLASS_LOADERS_PROPERTY = "jacoco.exclClassLoaders";
+  static final String JACOCO_ARG_LINE_PROPERTY = "dd.jacoco.argLine";
 
   public void configureTracer(
       MavenSession session,
@@ -78,21 +79,25 @@ class MavenProjectConfigurator {
       addedArgLine.append(additionalArgs).append(' ');
     }
 
+    Properties projectProperties = project.getProperties();
+    String jacocoArgLine =
+        projectProperties != null ? projectProperties.getProperty(JACOCO_ARG_LINE_PROPERTY) : null;
+    if (Strings.isNotBlank(jacocoArgLine)) {
+      addedArgLine.append(jacocoArgLine.trim()).append(' ');
+    }
+
     File agentJar = config.getCiVisibilityAgentJarFile();
+    // -javaagent that injects the tracer
+    // has to be the last one,
+    // since if there are other agents
+    // we want to be able to instrument their code
+    // (namely Jacoco's)
     addedArgLine
         .append("-javaagent:")
         .append(escapeForCommandLine(String.valueOf(agentJar.toPath())));
 
     String existingArgLine = MavenUtils.getArgLine(session, project, mojoExecution);
-    String updatedArgLine =
-        (existingArgLine != null ? existingArgLine + " " : "")
-            +
-            // -javaagent that injects the tracer
-            // has to be the last one,
-            // since if there are other agents
-            // we want to be able to instrument their code
-            // (namely Jacoco's)
-            addedArgLine;
+    String updatedArgLine = (existingArgLine != null ? existingArgLine + " " : "") + addedArgLine;
 
     Xpp3Dom configuration = mojoExecution.getConfiguration();
     mojoExecution.setConfiguration(
@@ -244,8 +249,16 @@ class MavenProjectConfigurator {
 
   void configureJacoco(
       MavenSession session, MavenProject project, BuildSessionSettings sessionSettings) {
+    configureJacoco(session, project, sessionSettings, Config.get());
+  }
+
+  void configureJacoco(
+      MavenSession session,
+      MavenProject project,
+      BuildSessionSettings sessionSettings,
+      Config config) {
     excludeDatadogClassLoaderFromJacocoInstrumentation(project);
-    if (!Config.get().isCiVisibilityJacocoPluginVersionProvided()
+    if (!config.isCiVisibilityJacocoPluginVersionProvided()
         && !sessionSettings.isCoverageReportUploadEnabled()) {
       return;
     }
@@ -255,7 +268,7 @@ class MavenProjectConfigurator {
       return;
     }
 
-    configureJacocoPlugin(project, sessionSettings);
+    configureJacocoPlugin(project, sessionSettings, config);
   }
 
   private boolean runsWithJacoco(MavenSession session, MavenProject project) {
@@ -305,8 +318,8 @@ class MavenProjectConfigurator {
   }
 
   private static void configureJacocoPlugin(
-      MavenProject project, BuildSessionSettings sessionSettings) {
-    Plugin jacocoPlugin = getJacocoPlugin(project);
+      MavenProject project, BuildSessionSettings sessionSettings, Config config) {
+    Plugin jacocoPlugin = getJacocoPlugin(project, config);
     for (PluginExecution execution : jacocoPlugin.getExecutions()) {
       if (execution.getGoals().contains("prepare-agent")) {
         // prepare-agent goal is already configured
@@ -318,19 +331,17 @@ class MavenProjectConfigurator {
     prepareAgentExecution.addGoal("prepare-agent");
     jacocoPlugin.addExecution(prepareAgentExecution);
 
-    configureJacocoInstrumentedPackages(
+    configureJacocoExecution(
         prepareAgentExecution,
         sessionSettings.getCoverageIncludedPackages(),
         sessionSettings.getCoverageExcludedPackages());
   }
 
-  private static Plugin getJacocoPlugin(MavenProject project) {
+  private static Plugin getJacocoPlugin(MavenProject project, Config config) {
     Plugin existingPlugin = project.getPlugin("org.jacoco:jacoco-maven-plugin");
     if (existingPlugin != null) {
       return existingPlugin;
     }
-
-    Config config = Config.get();
 
     Plugin jacocoPlugin = new Plugin();
     jacocoPlugin.setGroupId("org.jacoco");
@@ -353,10 +364,18 @@ class MavenProjectConfigurator {
     return jacocoPlugin;
   }
 
-  private static void configureJacocoInstrumentedPackages(
+  private static void configureJacocoExecution(
       PluginExecution execution, List<String> includedPackages, List<String> excludedPackages) {
     Xpp3Dom configuration = new Xpp3Dom("configuration");
     execution.setConfiguration(configuration);
+
+    // Store JaCoCo's -javaagent in a dedicated property rather than Maven's default "argLine"
+    // so Surefire/Failsafe executions with an explicit <argLine> lacking @{argLine} still receive
+    // it via configureTracer, while executions referencing ${argLine}/@{argLine} do not get it
+    // twice and never pull in the project's own argLine property.
+    Xpp3Dom propertyName = new Xpp3Dom("propertyName");
+    propertyName.setValue(JACOCO_ARG_LINE_PROPERTY);
+    configuration.addChild(propertyName);
 
     if (!includedPackages.isEmpty()) {
       Xpp3Dom includes = new Xpp3Dom("includes");

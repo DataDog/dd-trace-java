@@ -570,10 +570,23 @@ public abstract class MavenUtils {
     }
   }
 
-  @SuppressForbidden // splitting by " " does not involve regexes
   public static JavaAgent getJacocoAgent(
       MavenSession session, MavenProject project, MojoExecution mojoExecution) {
-    String resolvedArgLineValue = getArgLine(session, project, mojoExecution);
+    JavaAgent jacocoAgent = parseJacocoAgent(getArgLine(session, project, mojoExecution));
+    if (jacocoAgent != null) {
+      return jacocoAgent;
+    }
+    Properties projectProperties = project.getProperties();
+    if (projectProperties != null) {
+      return parseJacocoAgent(
+          projectProperties.getProperty(MavenProjectConfigurator.JACOCO_ARG_LINE_PROPERTY));
+    }
+    return null;
+  }
+
+  @SuppressForbidden // splitting by " " does not involve regexes
+  @Nullable
+  private static JavaAgent parseJacocoAgent(@Nullable String resolvedArgLineValue) {
     if (resolvedArgLineValue == null) {
       return null;
     }
@@ -583,7 +596,10 @@ public abstract class MavenUtils {
       if (arg.startsWith(JAVAAGENT_PREFIX)) {
         int agentArgsBegin = arg.indexOf('=');
         if (agentArgsBegin < 0) {
-          return new JavaAgent(arg.substring(JAVAAGENT_PREFIX.length()), null);
+          String path = arg.substring(JAVAAGENT_PREFIX.length());
+          if (path.contains("jacoco")) {
+            return new JavaAgent(path, null);
+          }
         } else {
           String path = arg.substring(JAVAAGENT_PREFIX.length(), agentArgsBegin);
           if (path.contains("jacoco")) {

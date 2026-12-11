@@ -30,6 +30,7 @@ import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.PlexusContainer;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -228,6 +229,41 @@ public class MavenUtilsTest extends AbstractMavenTest {
     assertTrue(jacocoAgent.getPath().endsWith("org.jacoco.agent-0.8.11-runtime.jar"));
     assertNotNull(jacocoAgent.getArguments());
     return true;
+  }
+
+  @Test
+  public void testGetJacocoAgentFallsBackToDedicatedJacocoProperty() throws Exception {
+    executeMaven(
+        executionEvent -> {
+          MojoExecution mojoExecution = executionEvent.getMojoExecution();
+          if (!MavenUtils.isTestExecution(mojoExecution)) {
+            return false;
+          }
+          MavenSession session = executionEvent.getSession();
+          MavenProject project = executionEvent.getProject();
+
+          assertNull(MavenUtils.getJacocoAgent(session, project, mojoExecution));
+
+          // A non-JaCoCo -javaagent without '=' must not mask the dedicated JaCoCo property
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  "-javaagent:/tmp/other-agent.jar -Dfoo=bar",
+                  mojoExecution.getConfiguration(),
+                  "argLine"));
+          project
+              .getProperties()
+              .setProperty(
+                  MavenProjectConfigurator.JACOCO_ARG_LINE_PROPERTY,
+                  "-javaagent:/tmp/org.jacoco.agent-0.8.16-runtime.jar=destfile=/tmp/jacoco.exec");
+
+          JavaAgent jacocoAgent = MavenUtils.getJacocoAgent(session, project, mojoExecution);
+          assertNotNull(jacocoAgent);
+          assertEquals("/tmp/org.jacoco.agent-0.8.16-runtime.jar", jacocoAgent.getPath());
+          assertEquals("destfile=/tmp/jacoco.exec", jacocoAgent.getArguments());
+          return true;
+        },
+        "sampleProjectSurefireArgLine/pom.xml",
+        "test");
   }
 
   @ParameterizedTest
