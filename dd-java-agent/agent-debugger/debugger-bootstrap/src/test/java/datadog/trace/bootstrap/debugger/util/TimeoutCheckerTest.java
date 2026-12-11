@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.debugger.DynamicInstrumentationConfig;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
@@ -46,9 +47,11 @@ public class TimeoutCheckerTest {
   @Test
   public void configTimeout() {
     Config config = mock(Config.class);
-    when(config.getDynamicInstrumentationTimeoutCheckerMode()).thenReturn(TimeoutChecker.CPU);
+    DynamicInstrumentationConfig dynamicInstrumentation = mock(DynamicInstrumentationConfig.class);
+    when(config.getDynamicInstrumentationConfig()).thenReturn(dynamicInstrumentation);
+    when(dynamicInstrumentation.timeoutCheckerMode()).thenReturn(TimeoutChecker.CPU);
     assertInstanceOf(CpuTimeoutChecker.class, TimeoutChecker.create(config, Duration.ofMillis(50)));
-    when(config.getDynamicInstrumentationTimeoutCheckerMode()).thenReturn(TimeoutChecker.WALL);
+    when(dynamicInstrumentation.timeoutCheckerMode()).thenReturn(TimeoutChecker.WALL);
     assertInstanceOf(
         WallTimeoutChecker.class, TimeoutChecker.create(config, Duration.ofMillis(50)));
   }

@@ -180,6 +180,7 @@ import static datadog.trace.api.config.TracerConfig.TRACE_X_DATADOG_TAGS_MAX_LEN
 import static datadog.trace.api.config.TracerConfig.WRITER_TYPE;
 import static datadog.trace.api.env.FixedCapturedEnvironment.useFixedEnv;
 import static datadog.trace.bootstrap.config.provider.ConfigProvider.withPropertiesOverride;
+import static datadog.trace.util.ConfigStrings.toCanonicalEnvVar;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
@@ -747,10 +748,11 @@ class ConfigTest {
     assertFalse(config.isPeerServiceDefaultsEnabled());
     assertEquals(toBitSet(400, 599), config.getHttpClientErrorStatuses());
 
-    assertEquals("otlp", calculated.get(TRACE_OTEL_EXPORTER).value);
-    assertEquals("OtlpWriter", calculated.get(WRITER_TYPE).value);
-    assertEquals("v0", calculated.get(TRACE_SPAN_ATTRIBUTE_SCHEMA).value);
-    assertEquals(false, calculated.get(TRACE_PEER_SERVICE_DEFAULTS_ENABLED).value);
+    assertEquals("otlp", calculated.get(toCanonicalEnvVar(TRACE_OTEL_EXPORTER)).value);
+    assertEquals("OtlpWriter", calculated.get(toCanonicalEnvVar(WRITER_TYPE)).value);
+    assertEquals("v0", calculated.get(toCanonicalEnvVar(TRACE_SPAN_ATTRIBUTE_SCHEMA)).value);
+    assertEquals(
+        false, calculated.get(toCanonicalEnvVar(TRACE_PEER_SERVICE_DEFAULTS_ENABLED)).value);
   }
 
   @Test

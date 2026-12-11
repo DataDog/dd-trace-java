@@ -135,7 +135,7 @@ public class BatchUploader {
       String containerId,
       String entityId) {
     this.name = name;
-    instrumentTheWorld = config.getDynamicInstrumentationInstrumentTheWorld() != null;
+    instrumentTheWorld = config.getDynamicInstrumentationConfig().instrumentTheWorld() != null;
     if (endpoint == null || endpoint.length() == 0) {
       throw new IllegalArgumentException("Endpoint url is empty");
     }
@@ -155,7 +155,8 @@ public class BatchUploader {
     this.retryPolicy = retryPolicy;
     this.containerId = containerId;
     this.entityId = entityId;
-    Duration requestTimeout = Duration.ofSeconds(config.getDynamicInstrumentationUploadTimeout());
+    Duration requestTimeout =
+        Duration.ofSeconds(config.getDynamicInstrumentationConfig().uploadTimeout());
     client =
         OkHttpUtils.buildHttpClient(
             config,

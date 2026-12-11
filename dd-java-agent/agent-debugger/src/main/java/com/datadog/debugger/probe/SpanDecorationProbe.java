@@ -191,7 +191,7 @@ public class SpanDecorationProbe extends ProbeDefinition implements CapturedCont
         MethodLocation.DEFAULT,
         TargetSpan.ACTIVE,
         null,
-        Duration.ofMillis(Config.get().getDynamicInstrumentationEvalTimeout()));
+        Duration.ofMillis(Config.get().getDynamicInstrumentationConfig().evalTimeout()));
   }
 
   public SpanDecorationProbe(
@@ -449,7 +449,7 @@ public class SpanDecorationProbe extends ProbeDefinition implements CapturedCont
     private TargetSpan targetSpan;
     private List<Decoration> decorations;
     private Duration evalTimeout =
-        Duration.ofMillis(Config.get().getDynamicInstrumentationEvalTimeout());
+        Duration.ofMillis(Config.get().getDynamicInstrumentationConfig().evalTimeout());
 
     public Builder targetSpan(TargetSpan targetSpan) {
       this.targetSpan = targetSpan;

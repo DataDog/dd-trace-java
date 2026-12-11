@@ -136,7 +136,8 @@ public class TriggerProbe extends ProbeDefinition implements Sampled, CapturedCo
     }
     long start = System.nanoTime();
     try {
-      Duration timeout = Duration.ofMillis(Config.get().getDynamicInstrumentationEvalTimeout());
+      Duration timeout =
+          Duration.ofMillis(Config.get().getDynamicInstrumentationConfig().evalTimeout());
       return probeCondition.execute(capture, TimeoutChecker.create(Config.get(), timeout));
     } catch (Exception ex) {
       DebuggerAgent.getSink().getProbeStatusSink().addError(getProbeId(), ex);

@@ -2,6 +2,7 @@ package datadog.trace.api;
 
 import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_HOST;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
+import static datadog.trace.util.ConfigStrings.toCanonicalEnvVar;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -146,8 +147,10 @@ class ConfigDogStatsDUrlTest {
 
     assertStatsd(DEFAULT_AGENT_HOST, 9125);
     Map<ConfigOrigin, Map<String, ConfigSetting>> settings = ConfigCollector.get().collect();
-    ConfigSetting jvmPort = settings.get(ConfigOrigin.JVM_PROP).get("jmxfetch.statsd.port");
-    ConfigSetting envPort = settings.get(ConfigOrigin.ENV).get("jmxfetch.statsd.port");
+    ConfigSetting jvmPort =
+        settings.get(ConfigOrigin.JVM_PROP).get(toCanonicalEnvVar("jmxfetch.statsd.port"));
+    ConfigSetting envPort =
+        settings.get(ConfigOrigin.ENV).get(toCanonicalEnvVar("jmxfetch.statsd.port"));
     assertEquals("9125", jvmPort.stringValue());
     assertEquals("9126", envPort.stringValue());
     assertTrue(
@@ -162,7 +165,10 @@ class ConfigDogStatsDUrlTest {
     env("DD_JMXFETCH_STATSD_PORT", "9125");
 
     ConfigSetting defaultHost =
-        ConfigCollector.get().collect().get(ConfigOrigin.DEFAULT).get("jmxfetch.statsd.host");
+        ConfigCollector.get()
+            .collect()
+            .get(ConfigOrigin.DEFAULT)
+            .get(toCanonicalEnvVar("jmxfetch.statsd.host"));
     assertEquals(DEFAULT_AGENT_HOST, defaultHost.stringValue());
     assertStatsd(DEFAULT_AGENT_HOST, 9125);
   }
@@ -182,7 +188,11 @@ class ConfigDogStatsDUrlTest {
     ConfigCollector.get().collect();
     env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
 
-    ConfigSetting url = ConfigCollector.get().collect().get(ConfigOrigin.ENV).get("dogstatsd.url");
+    ConfigSetting url =
+        ConfigCollector.get()
+            .collect()
+            .get(ConfigOrigin.ENV)
+            .get(toCanonicalEnvVar("dogstatsd.url"));
     assertEquals("<hidden>", url.stringValue());
   }
 

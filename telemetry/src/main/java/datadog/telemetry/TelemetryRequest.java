@@ -118,7 +118,7 @@ public class TelemetryRequest {
           ActiveSubsystems.APPSEC_ACTIVE,
           isProfilerEnabledAtStartup(
               InstrumenterConfig.get().isProfilingEnabled(), Config.get().getProfilingEnablement()),
-          Config.get().isDynamicInstrumentationEnabled());
+          Config.get().getDynamicInstrumentationConfig().enabled());
     } catch (IOException e) {
       throw new TelemetryRequestBody.SerializationException("products", e);
     }

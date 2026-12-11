@@ -105,7 +105,7 @@ public class SymbolSink {
     this.symbolUploader = symbolUploader;
     this.maxPayloadSize = maxPayloadSize;
     this.maxQueuedScopesSize = maxQueuedScopesSize;
-    this.isCompressed = config.isSymbolDatabaseCompressed();
+    this.isCompressed = config.getSymbolDatabaseConfig().compressed();
   }
 
   /** Budget for the queued scopes: 1/64 of the max heap, clamped between 4MB and 128MB. */

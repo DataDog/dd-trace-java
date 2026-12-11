@@ -7,7 +7,7 @@ import static com.datadog.debugger.el.EvalContextHelper.TEST_TIMEOUT;
 import static com.datadog.debugger.el.EvalContextHelper.createEvalContext;
 import static com.datadog.debugger.el.EvalContextHelper.createResolver;
 import static com.datadog.debugger.el.PrettyPrintVisitor.print;
-import static com.datadog.debugger.el.TestHelper.setFieldInConfig;
+import static com.datadog.debugger.el.TestHelper.configWithRedactedTypes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -136,11 +136,9 @@ class ValueRefExpressionTest {
 
   @Test
   public void redactedType() {
-    Config config = Config.get();
-    setFieldInConfig(
-        config, "dynamicInstrumentationRedactedTypes", "com.datadog.debugger.el.expressions.*");
     try {
-      Redaction.addUserDefinedTypes(Config.get());
+      Redaction.addUserDefinedTypes(
+          configWithRedactedTypes("com.datadog.debugger.el.expressions.*"));
       ValueRefExpression valueRef = new ValueRefExpression("store");
       class Holder {
         StoreSecret store = new StoreSecret("secret123");

@@ -1,16 +1,20 @@
 package com.datadog.debugger.el;
 
+import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_REDACTED_TYPES;
+
 import datadog.trace.api.Config;
-import java.lang.reflect.Field;
+import java.util.Properties;
 
 public class TestHelper {
-  public static void setFieldInConfig(Config config, String fieldName, Object value) {
-    try {
-      Field field = config.getClass().getDeclaredField(fieldName);
-      field.setAccessible(true);
-      field.set(config, value); // TODO: JEP 500 - avoid mutating final fields
-    } catch (Throwable e) {
-      e.printStackTrace();
-    }
+  /**
+   * Creates a config that redacts some types.
+   *
+   * @param redactedTypes the comma-separated class names or package patterns to redact
+   * @return the config
+   */
+  public static Config configWithRedactedTypes(String redactedTypes) {
+    Properties properties = new Properties();
+    properties.setProperty(DYNAMIC_INSTRUMENTATION_REDACTED_TYPES, redactedTypes);
+    return Config.get(properties);
   }
 }

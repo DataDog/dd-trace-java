@@ -66,23 +66,8 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_DEBUGGER_EXCEPTION_ENABLE
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DEBUGGER_EXCEPTION_MAX_CAPTURED_FRAMES;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DEBUGGER_EXCEPTION_ONLY_LOCAL_ROOT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DEBUGGER_MAX_EXCEPTION_PER_SECOND;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DEBUGGER_SOURCE_FILE_TRACKING_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DISTRIBUTED_DEBUGGER_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DOGSTATSD_PORT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_CAPTURE_TIMEOUT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_DIAGNOSTICS_INTERVAL;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_EVAL_TIMEOUT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_LOCALVAR_HOISTING_LEVEL;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_MAX_PAYLOAD_SIZE;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_METRICS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_POLL_INTERVAL;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_TIMEOUT_CHECKER_MODE;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_UPLOAD_BATCH_SIZE;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_UPLOAD_FLUSH_INTERVAL;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_UPLOAD_TIMEOUT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_VERIFY_BYTECODE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_ELASTICSEARCH_BODY_AND_PARAMS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_ELASTICSEARCH_BODY_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_ELASTICSEARCH_PARAMS_ENABLED;
@@ -145,10 +130,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_SPARK_APP_NAME_AS_SERVICE
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SPARK_TASK_HISTOGRAM_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SSI_INJECTION_FORCE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_STARTUP_LOGS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_SYMBOL_DATABASE_COMPRESSED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_SYMBOL_DATABASE_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_SYMBOL_DATABASE_FLUSH_THRESHOLD;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_SYMBOL_DATABASE_FORCE_UPLOAD;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_DEBUG_REQUESTS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_DEPENDENCY_COLLECTION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_DEPENDENCY_RESOLUTION_QUEUE_SIZE;
@@ -309,38 +290,8 @@ import static datadog.trace.api.config.DebuggerConfig.DEBUGGER_EXCEPTION_ENABLED
 import static datadog.trace.api.config.DebuggerConfig.DEBUGGER_EXCEPTION_MAX_CAPTURED_FRAMES;
 import static datadog.trace.api.config.DebuggerConfig.DEBUGGER_EXCEPTION_ONLY_LOCAL_ROOT;
 import static datadog.trace.api.config.DebuggerConfig.DEBUGGER_MAX_EXCEPTION_PER_SECOND;
-import static datadog.trace.api.config.DebuggerConfig.DEBUGGER_SOURCE_FILE_TRACKING_ENABLED;
-import static datadog.trace.api.config.DebuggerConfig.DEBUGGER_SYNCHRONOUS_SOURCE_FILE_TRACKING_ENABLED;
 import static datadog.trace.api.config.DebuggerConfig.DISTRIBUTED_DEBUGGER_ENABLED;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_CAPTURE_TIMEOUT;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_CAPTURE_TIMEOUT_MS;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_DIAGNOSTICS_INTERVAL;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_ENABLED;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_EVAL_TIMEOUT_MS;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_EXCLUDE_FILES;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_INCLUDE_FILES;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_INSTRUMENT_THE_WORLD;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_LOCALVAR_HOISTING_LEVEL;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_MAX_PAYLOAD_SIZE;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_METRICS_ENABLED;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_POLL_INTERVAL;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_PROBE_FILE;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_REDACTED_IDENTIFIERS;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_REDACTED_TYPES;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_REDACTION_EXCLUDED_IDENTIFIERS;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_SNAPSHOT_URL;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_TIMEOUT_CHECKER_MODE;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_UPLOAD_BATCH_SIZE;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_UPLOAD_FLUSH_INTERVAL;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_UPLOAD_INTERVAL_SECONDS;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_UPLOAD_TIMEOUT;
-import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_VERIFY_BYTECODE;
 import static datadog.trace.api.config.DebuggerConfig.EXCEPTION_REPLAY_ENABLED;
-import static datadog.trace.api.config.DebuggerConfig.SYMBOL_DATABASE_COMPRESSED;
-import static datadog.trace.api.config.DebuggerConfig.SYMBOL_DATABASE_ENABLED;
-import static datadog.trace.api.config.DebuggerConfig.SYMBOL_DATABASE_FLUSH_THRESHOLD;
-import static datadog.trace.api.config.DebuggerConfig.SYMBOL_DATABASE_FORCE_UPLOAD;
 import static datadog.trace.api.config.DebuggerConfig.THIRD_PARTY_DETECTION_EXCLUDES;
 import static datadog.trace.api.config.DebuggerConfig.THIRD_PARTY_DETECTION_INCLUDES;
 import static datadog.trace.api.config.DebuggerConfig.THIRD_PARTY_EXCLUDES;
@@ -647,6 +598,8 @@ import static datadog.trace.api.config.TracerConfig.WRITER_LINKS_INJECT;
 import static datadog.trace.api.config.TracerConfig.WRITER_TYPE;
 import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING_CONFIG_DESC;
 import static datadog.trace.api.ddagent.AgentConnectionConfig.AGENT_CONNECTION_CONFIG_DESC;
+import static datadog.trace.api.debugger.DynamicInstrumentationConfig.DYNAMIC_INSTRUMENTATION_CONFIG_DESC;
+import static datadog.trace.api.debugger.SymbolDatabaseConfig.SYMBOL_DATABASE_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static datadog.trace.api.intake.IntakeConfig.INTAKE_CONFIG_DESC;
 import static datadog.trace.api.jmx.JmxFetchConfig.JMX_FETCH_CONFIG_DESC;
@@ -679,6 +632,8 @@ import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.api.config.TracerConfig;
 import datadog.trace.api.crashtracking.CrashTrackingConfig;
 import datadog.trace.api.ddagent.AgentConnectionConfig;
+import datadog.trace.api.debugger.DynamicInstrumentationConfig;
+import datadog.trace.api.debugger.SymbolDatabaseConfig;
 import datadog.trace.api.env.CapturedEnvironment;
 import datadog.trace.api.iast.IastContext;
 import datadog.trace.api.iast.IastDetectionMode;
@@ -1153,32 +1108,8 @@ public class Config {
   private final boolean dbMetadataFetchingOnQuery;
   private final boolean dbMetadataFetchingOnConnect;
 
-  private final boolean dynamicInstrumentationEnabled;
-  private final String dynamicInstrumentationSnapshotUrl;
-  private final int dynamicInstrumentationUploadTimeout;
-  private final int dynamicInstrumentationUploadFlushInterval;
-  private final boolean dynamicInstrumentationClassFileDumpEnabled;
-  private final int dynamicInstrumentationPollInterval;
-  private final int dynamicInstrumentationDiagnosticsInterval;
-  private final boolean dynamicInstrumentationMetricEnabled;
-  private final String dynamicInstrumentationProbeFile;
-  private final int dynamicInstrumentationUploadBatchSize;
-  private final long dynamicInstrumentationMaxPayloadSize;
-  private final boolean dynamicInstrumentationVerifyByteCode;
-  private final String dynamicInstrumentationInstrumentTheWorld;
-  private final String dynamicInstrumentationExcludeFiles;
-  private final String dynamicInstrumentationIncludeFiles;
-  private final String dynamicInstrumentationTimeoutCheckerMode;
-  private final int dynamicInstrumentationCaptureTimeout;
-  private final int dynamicInstrumentationEvaluationTimeout;
-  private final String dynamicInstrumentationRedactedIdentifiers;
-  private final Set<String> dynamicInstrumentationRedactionExcludedIdentifiers;
-  private final String dynamicInstrumentationRedactedTypes;
-  private final int dynamicInstrumentationLocalVarHoistingLevel;
-  private final boolean symbolDatabaseEnabled;
-  private final boolean symbolDatabaseForceUpload;
-  private final int symbolDatabaseFlushThreshold;
-  private final boolean symbolDatabaseCompressed;
+  private final DynamicInstrumentationConfig dynamicInstrumentation;
+  private final SymbolDatabaseConfig symbolDatabase;
   private final boolean debuggerExceptionEnabled;
   private final int debuggerMaxExceptionPerSecond;
   @Deprecated private final boolean debuggerExceptionOnlyLocalRoot;
@@ -1188,8 +1119,6 @@ public class Config {
   private final boolean debuggerCodeOriginEnabled;
   private final int debuggerCodeOriginMaxUserFrames;
   private final boolean distributedDebuggerEnabled;
-  private final boolean debuggerSourceFileTrackingEnabled;
-  private final boolean debuggerSynchronousSourceFileTrackingEnabled;
 
   private final Set<String> debuggerThirdPartyIncludes;
   private final Set<String> debuggerThirdPartyExcludes;
@@ -2686,99 +2615,11 @@ public class Config {
           source.load(FEATURE_FLAGGING_CONFIG_DESC).configuredConfigurationSource());
     }
 
-    dynamicInstrumentationEnabled =
-        configProvider.getBoolean(
-            DYNAMIC_INSTRUMENTATION_ENABLED, DEFAULT_DYNAMIC_INSTRUMENTATION_ENABLED);
-    dynamicInstrumentationSnapshotUrl =
-        configProvider.getString(DYNAMIC_INSTRUMENTATION_SNAPSHOT_URL);
+    this.dynamicInstrumentation = source.load(DYNAMIC_INSTRUMENTATION_CONFIG_DESC);
     distributedDebuggerEnabled =
         configProvider.getBoolean(
             DISTRIBUTED_DEBUGGER_ENABLED, DEFAULT_DISTRIBUTED_DEBUGGER_ENABLED);
-    dynamicInstrumentationUploadTimeout =
-        configProvider.getInteger(
-            DYNAMIC_INSTRUMENTATION_UPLOAD_TIMEOUT, DEFAULT_DYNAMIC_INSTRUMENTATION_UPLOAD_TIMEOUT);
-    if (configProvider.isSet(DYNAMIC_INSTRUMENTATION_UPLOAD_INTERVAL_SECONDS)) {
-      dynamicInstrumentationUploadFlushInterval =
-          (int)
-              (configProvider.getFloat(
-                      DYNAMIC_INSTRUMENTATION_UPLOAD_INTERVAL_SECONDS,
-                      DEFAULT_DYNAMIC_INSTRUMENTATION_UPLOAD_FLUSH_INTERVAL)
-                  * 1000);
-    } else {
-      dynamicInstrumentationUploadFlushInterval =
-          configProvider.getInteger(
-              DYNAMIC_INSTRUMENTATION_UPLOAD_FLUSH_INTERVAL,
-              DEFAULT_DYNAMIC_INSTRUMENTATION_UPLOAD_FLUSH_INTERVAL);
-    }
-    dynamicInstrumentationClassFileDumpEnabled =
-        configProvider.getBoolean(
-            DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED,
-            DEFAULT_DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED);
-    dynamicInstrumentationPollInterval =
-        configProvider.getInteger(
-            DYNAMIC_INSTRUMENTATION_POLL_INTERVAL, DEFAULT_DYNAMIC_INSTRUMENTATION_POLL_INTERVAL);
-    dynamicInstrumentationDiagnosticsInterval =
-        configProvider.getInteger(
-            DYNAMIC_INSTRUMENTATION_DIAGNOSTICS_INTERVAL,
-            DEFAULT_DYNAMIC_INSTRUMENTATION_DIAGNOSTICS_INTERVAL);
-    dynamicInstrumentationMetricEnabled =
-        runtimeMetricsEnabled
-            && configProvider.getBoolean(
-                DYNAMIC_INSTRUMENTATION_METRICS_ENABLED,
-                DEFAULT_DYNAMIC_INSTRUMENTATION_METRICS_ENABLED);
-    dynamicInstrumentationProbeFile = configProvider.getString(DYNAMIC_INSTRUMENTATION_PROBE_FILE);
-    dynamicInstrumentationUploadBatchSize =
-        configProvider.getInteger(
-            DYNAMIC_INSTRUMENTATION_UPLOAD_BATCH_SIZE,
-            DEFAULT_DYNAMIC_INSTRUMENTATION_UPLOAD_BATCH_SIZE);
-    dynamicInstrumentationMaxPayloadSize =
-        configProvider.getInteger(
-                DYNAMIC_INSTRUMENTATION_MAX_PAYLOAD_SIZE,
-                DEFAULT_DYNAMIC_INSTRUMENTATION_MAX_PAYLOAD_SIZE)
-            * 1024L;
-    dynamicInstrumentationVerifyByteCode =
-        configProvider.getBoolean(
-            DYNAMIC_INSTRUMENTATION_VERIFY_BYTECODE,
-            DEFAULT_DYNAMIC_INSTRUMENTATION_VERIFY_BYTECODE);
-    dynamicInstrumentationInstrumentTheWorld =
-        configProvider.getString(DYNAMIC_INSTRUMENTATION_INSTRUMENT_THE_WORLD);
-    dynamicInstrumentationExcludeFiles =
-        configProvider.getString(DYNAMIC_INSTRUMENTATION_EXCLUDE_FILES);
-    dynamicInstrumentationIncludeFiles =
-        configProvider.getString(DYNAMIC_INSTRUMENTATION_INCLUDE_FILES);
-    dynamicInstrumentationTimeoutCheckerMode =
-        configProvider.getString(
-            DYNAMIC_INSTRUMENTATION_TIMEOUT_CHECKER_MODE,
-            DEFAULT_DYNAMIC_INSTRUMENTATION_TIMEOUT_CHECKER_MODE);
-    dynamicInstrumentationCaptureTimeout =
-        configProvider.getInteger(
-            DYNAMIC_INSTRUMENTATION_CAPTURE_TIMEOUT,
-            DEFAULT_DYNAMIC_INSTRUMENTATION_CAPTURE_TIMEOUT,
-            DYNAMIC_INSTRUMENTATION_CAPTURE_TIMEOUT_MS);
-    dynamicInstrumentationEvaluationTimeout =
-        configProvider.getInteger(
-            DYNAMIC_INSTRUMENTATION_EVAL_TIMEOUT_MS, DEFAULT_DYNAMIC_INSTRUMENTATION_EVAL_TIMEOUT);
-    dynamicInstrumentationRedactedIdentifiers =
-        configProvider.getString(DYNAMIC_INSTRUMENTATION_REDACTED_IDENTIFIERS, null);
-    dynamicInstrumentationRedactionExcludedIdentifiers =
-        tryMakeImmutableSet(
-            configProvider.getList(DYNAMIC_INSTRUMENTATION_REDACTION_EXCLUDED_IDENTIFIERS));
-    dynamicInstrumentationRedactedTypes =
-        configProvider.getString(DYNAMIC_INSTRUMENTATION_REDACTED_TYPES, null);
-    dynamicInstrumentationLocalVarHoistingLevel =
-        configProvider.getInteger(
-            DYNAMIC_INSTRUMENTATION_LOCALVAR_HOISTING_LEVEL,
-            DEFAULT_DYNAMIC_INSTRUMENTATION_LOCALVAR_HOISTING_LEVEL);
-    symbolDatabaseEnabled =
-        configProvider.getBoolean(SYMBOL_DATABASE_ENABLED, DEFAULT_SYMBOL_DATABASE_ENABLED);
-    symbolDatabaseForceUpload =
-        configProvider.getBoolean(
-            SYMBOL_DATABASE_FORCE_UPLOAD, DEFAULT_SYMBOL_DATABASE_FORCE_UPLOAD);
-    symbolDatabaseFlushThreshold =
-        configProvider.getInteger(
-            SYMBOL_DATABASE_FLUSH_THRESHOLD, DEFAULT_SYMBOL_DATABASE_FLUSH_THRESHOLD);
-    symbolDatabaseCompressed =
-        configProvider.getBoolean(SYMBOL_DATABASE_COMPRESSED, DEFAULT_SYMBOL_DATABASE_COMPRESSED);
+    this.symbolDatabase = source.load(SYMBOL_DATABASE_CONFIG_DESC);
     debuggerExceptionEnabled =
         configProvider.getBoolean(
             DEBUGGER_EXCEPTION_ENABLED,
@@ -2808,11 +2649,6 @@ public class Config {
         configProvider.getInteger(
             DEBUGGER_EXCEPTION_CAPTURE_INTERVAL_SECONDS,
             DEFAULT_DEBUGGER_EXCEPTION_CAPTURE_INTERVAL_SECONDS);
-    debuggerSourceFileTrackingEnabled =
-        configProvider.getBoolean(
-            DEBUGGER_SOURCE_FILE_TRACKING_ENABLED, DEFAULT_DEBUGGER_SOURCE_FILE_TRACKING_ENABLED);
-    debuggerSynchronousSourceFileTrackingEnabled =
-        configProvider.getBoolean(DEBUGGER_SYNCHRONOUS_SOURCE_FILE_TRACKING_ENABLED, false);
 
     debuggerThirdPartyIncludes =
         tryMakeImmutableSet(
@@ -5057,84 +4893,243 @@ public class Config {
     return instrumenterConfig.getFeatureFlaggingConfigurationSource();
   }
 
+  /**
+   * Returns the Dynamic Instrumentation settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public DynamicInstrumentationConfig getDynamicInstrumentationConfig() {
+    return this.dynamicInstrumentation;
+  }
+
+  /**
+   * Returns the Symbol Database settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public SymbolDatabaseConfig getSymbolDatabaseConfig() {
+    return this.symbolDatabase;
+  }
+
+  /**
+   * Tells whether Dynamic Instrumentation is enabled at startup.
+   *
+   * @return whether Dynamic Instrumentation is enabled
+   * @deprecated Use {@link DynamicInstrumentationConfig#enabled()}.
+   */
+  @Deprecated
   public boolean isDynamicInstrumentationEnabled() {
-    return dynamicInstrumentationEnabled;
+    return this.dynamicInstrumentation.enabled();
   }
 
+  /**
+   * Returns the timeout of an upload request.
+   *
+   * @return the timeout, in seconds
+   * @deprecated Use {@link DynamicInstrumentationConfig#uploadTimeout()}.
+   */
+  @Deprecated
   public int getDynamicInstrumentationUploadTimeout() {
-    return dynamicInstrumentationUploadTimeout;
+    return this.dynamicInstrumentation.uploadTimeout();
   }
 
+  /**
+   * Returns the interval between two uploads of the snapshots.
+   *
+   * @return the interval, in milliseconds, {@code 0} to adapt it to the load
+   * @deprecated Use {@link DynamicInstrumentationConfig#uploadFlushInterval()}.
+   */
+  @Deprecated
   public int getDynamicInstrumentationUploadFlushInterval() {
-    return dynamicInstrumentationUploadFlushInterval;
+    return this.dynamicInstrumentation.uploadFlushInterval();
   }
 
+  /**
+   * Tells whether the instrumented class files are dumped to disk.
+   *
+   * @return whether the class files are dumped
+   * @deprecated Use {@link DynamicInstrumentationConfig#classFileDumpEnabled()}.
+   */
+  @Deprecated
   public boolean isDynamicInstrumentationClassFileDumpEnabled() {
-    return dynamicInstrumentationClassFileDumpEnabled;
+    return this.dynamicInstrumentation.classFileDumpEnabled();
   }
 
+  /**
+   * Returns the interval between two polls of the probe definitions.
+   *
+   * @return the interval, in seconds
+   * @deprecated Use {@link DynamicInstrumentationConfig#pollInterval()}.
+   */
+  @Deprecated
   public int getDynamicInstrumentationPollInterval() {
-    return dynamicInstrumentationPollInterval;
+    return this.dynamicInstrumentation.pollInterval();
   }
 
+  /**
+   * Returns the interval between two emissions of the probe statuses.
+   *
+   * @return the interval, in seconds
+   * @deprecated Use {@link DynamicInstrumentationConfig#diagnosticsInterval()}.
+   */
+  @Deprecated
   public int getDynamicInstrumentationDiagnosticsInterval() {
-    return dynamicInstrumentationDiagnosticsInterval;
+    return this.dynamicInstrumentation.diagnosticsInterval();
   }
 
+  /**
+   * Tells whether the probe metrics are sent, which also needs the runtime metrics.
+   *
+   * @return whether the probe metrics and the runtime metrics are enabled
+   * @deprecated Use {@link #isRuntimeMetricsEnabled()} and {@link
+   *     DynamicInstrumentationConfig#metricsEnabled()}.
+   */
+  @Deprecated
   public boolean isDynamicInstrumentationMetricsEnabled() {
-    return dynamicInstrumentationMetricEnabled;
+    return this.runtimeMetricsEnabled && this.dynamicInstrumentation.metricsEnabled();
   }
 
+  /**
+   * Returns the largest number of snapshots or diagnostics in an upload.
+   *
+   * @return the batch size
+   * @deprecated Use {@link DynamicInstrumentationConfig#uploadBatchSize()}.
+   */
+  @Deprecated
   public int getDynamicInstrumentationUploadBatchSize() {
-    return dynamicInstrumentationUploadBatchSize;
+    return this.dynamicInstrumentation.uploadBatchSize();
   }
 
+  /**
+   * Returns the largest size of a probe definitions payload.
+   *
+   * @return the size, in bytes
+   * @deprecated Use {@link DynamicInstrumentationConfig#maxPayloadSizeBytes()}.
+   */
+  @Deprecated
   public long getDynamicInstrumentationMaxPayloadSize() {
-    return dynamicInstrumentationMaxPayloadSize;
+    return this.dynamicInstrumentation.maxPayloadSizeBytes();
   }
 
+  /**
+   * Tells whether the instrumented bytecode is verified.
+   *
+   * @return whether the bytecode is verified
+   * @deprecated Use {@link DynamicInstrumentationConfig#verifyByteCode()}.
+   */
+  @Deprecated
   public boolean isDynamicInstrumentationVerifyByteCode() {
-    return dynamicInstrumentationVerifyByteCode;
+    return this.dynamicInstrumentation.verifyByteCode();
   }
 
+  /**
+   * Returns the probe type to instrument every method with, for testing.
+   *
+   * @return the probe type, or {@code null} for none
+   * @deprecated Use {@link DynamicInstrumentationConfig#instrumentTheWorld()}.
+   */
+  @Deprecated
   public String getDynamicInstrumentationInstrumentTheWorld() {
-    return dynamicInstrumentationInstrumentTheWorld;
+    return this.dynamicInstrumentation.instrumentTheWorld();
   }
 
+  /**
+   * Returns the file of the classes the instrument-the-world mode skips.
+   *
+   * @return the file path, or {@code null} for none
+   * @deprecated Use {@link DynamicInstrumentationConfig#excludeFiles()}.
+   */
+  @Deprecated
   public String getDynamicInstrumentationExcludeFiles() {
-    return dynamicInstrumentationExcludeFiles;
+    return this.dynamicInstrumentation.excludeFiles();
   }
 
+  /**
+   * Returns the file of the classes the instrument-the-world mode is limited to.
+   *
+   * @return the file path, or {@code null} for none
+   * @deprecated Use {@link DynamicInstrumentationConfig#includeFiles()}.
+   */
+  @Deprecated
   public String getDynamicInstrumentationIncludeFiles() {
-    return dynamicInstrumentationIncludeFiles;
+    return this.dynamicInstrumentation.includeFiles();
   }
 
+  /**
+   * Returns how the capture timeouts are measured.
+   *
+   * @return {@code CPU} for the thread CPU time, else the wall clock time
+   * @deprecated Use {@link DynamicInstrumentationConfig#timeoutCheckerMode()}.
+   */
+  @Deprecated
   public String getDynamicInstrumentationTimeoutCheckerMode() {
-    return dynamicInstrumentationTimeoutCheckerMode;
+    return this.dynamicInstrumentation.timeoutCheckerMode();
   }
 
+  /**
+   * Returns the time limit of a snapshot capture.
+   *
+   * @return the timeout, in milliseconds
+   * @deprecated Use {@link DynamicInstrumentationConfig#captureTimeout()}.
+   */
+  @Deprecated
   public int getDynamicInstrumentationCaptureTimeout() {
-    return dynamicInstrumentationCaptureTimeout;
+    return this.dynamicInstrumentation.captureTimeout();
   }
 
+  /**
+   * Returns the time limit of a probe expression evaluation.
+   *
+   * @return the timeout, in milliseconds
+   * @deprecated Use {@link DynamicInstrumentationConfig#evalTimeout()}.
+   */
+  @Deprecated
   public int getDynamicInstrumentationEvalTimeout() {
-    return dynamicInstrumentationEvaluationTimeout;
+    return this.dynamicInstrumentation.evalTimeout();
   }
 
+  /**
+   * Tells whether the symbols are uploaded.
+   *
+   * @return whether the Symbol Database is enabled
+   * @deprecated Use {@link SymbolDatabaseConfig#enabled()}.
+   */
+  @Deprecated
   public boolean isSymbolDatabaseEnabled() {
-    return symbolDatabaseEnabled;
+    return this.symbolDatabase.enabled();
   }
 
+  /**
+   * Tells whether the symbols are extracted at startup.
+   *
+   * @return whether the upload is forced
+   * @deprecated Use {@link SymbolDatabaseConfig#forceUpload()}.
+   */
+  @Deprecated
   public boolean isSymbolDatabaseForceUpload() {
-    return symbolDatabaseForceUpload;
+    return this.symbolDatabase.forceUpload();
   }
 
+  /**
+   * Returns the number of classes whose symbols are sent together.
+   *
+   * @return the number of classes
+   * @deprecated Use {@link SymbolDatabaseConfig#flushThreshold()}.
+   */
+  @Deprecated
   public int getSymbolDatabaseFlushThreshold() {
-    return symbolDatabaseFlushThreshold;
+    return this.symbolDatabase.flushThreshold();
   }
 
+  /**
+   * Tells whether the symbol uploads are compressed.
+   *
+   * @return whether the uploads are compressed
+   * @deprecated Use {@link SymbolDatabaseConfig#compressed()}.
+   */
+  @Deprecated
   public boolean isSymbolDatabaseCompressed() {
-    return symbolDatabaseCompressed;
+    return this.symbolDatabase.compressed();
   }
 
   public boolean isDebuggerExceptionEnabled() {
@@ -5173,12 +5168,26 @@ public class Config {
     return distributedDebuggerEnabled;
   }
 
+  /**
+   * Tells whether the loaded classes are tracked by source file.
+   *
+   * @return whether the source files are tracked
+   * @deprecated Use {@link DynamicInstrumentationConfig#sourceFileTrackingEnabled()}.
+   */
+  @Deprecated
   public boolean isDebuggerSourceFileTrackingEnabled() {
-    return debuggerSourceFileTrackingEnabled;
+    return this.dynamicInstrumentation.sourceFileTrackingEnabled();
   }
 
+  /**
+   * Tells whether the source files are tracked when the classes load.
+   *
+   * @return whether the source files are tracked synchronously
+   * @deprecated Use {@link DynamicInstrumentationConfig#synchronousSourceFileTrackingEnabled()}.
+   */
+  @Deprecated
   public boolean isDebuggerSynchronousSourceFileTrackingEnabled() {
-    return debuggerSynchronousSourceFileTrackingEnabled;
+    return this.dynamicInstrumentation.synchronousSourceFileTrackingEnabled();
   }
 
   public Set<String> getThirdPartyIncludes() {
@@ -5204,8 +5213,9 @@ public class Config {
   }
 
   public String getFinalDebuggerSnapshotUrl() {
-    if (Strings.isNotBlank(dynamicInstrumentationSnapshotUrl)) {
-      return dynamicInstrumentationSnapshotUrl;
+    String snapshotUrl = this.dynamicInstrumentation.snapshotUrl();
+    if (Strings.isNotBlank(snapshotUrl)) {
+      return snapshotUrl;
     } else if (isCiVisibilityAgentlessEnabled()) {
       return Intake.LOGS.getAgentlessUrl(this) + "logs";
     } else {
@@ -5221,24 +5231,59 @@ public class Config {
     }
   }
 
+  /**
+   * Returns the file the probe definitions are loaded from.
+   *
+   * @return the file path, or {@code null} for none
+   * @deprecated Use {@link DynamicInstrumentationConfig#probeFile()}.
+   */
+  @Deprecated
   public String getDynamicInstrumentationProbeFile() {
-    return dynamicInstrumentationProbeFile;
+    return this.dynamicInstrumentation.probeFile();
   }
 
+  /**
+   * Returns the identifiers redacted in addition to the predefined ones.
+   *
+   * @return the comma-separated identifiers, empty for none
+   * @deprecated Use {@link DynamicInstrumentationConfig#redactedIdentifiers()}.
+   */
+  @Deprecated
   public String getDynamicInstrumentationRedactedIdentifiers() {
-    return dynamicInstrumentationRedactedIdentifiers;
+    return this.dynamicInstrumentation.redactedIdentifiers();
   }
 
+  /**
+   * Returns the predefined identifiers that are not redacted.
+   *
+   * @return the identifiers
+   * @deprecated Use {@link DynamicInstrumentationConfig#redactionExcludedIdentifiers()}.
+   */
+  @Deprecated
   public Set<String> getDynamicInstrumentationRedactionExcludedIdentifiers() {
-    return dynamicInstrumentationRedactionExcludedIdentifiers;
+    return this.dynamicInstrumentation.redactionExcludedIdentifiers();
   }
 
+  /**
+   * Returns the types whose values are redacted.
+   *
+   * @return the comma-separated class names or package patterns, empty for none
+   * @deprecated Use {@link DynamicInstrumentationConfig#redactedTypes()}.
+   */
+  @Deprecated
   public String getDynamicInstrumentationRedactedTypes() {
-    return dynamicInstrumentationRedactedTypes;
+    return this.dynamicInstrumentation.redactedTypes();
   }
 
+  /**
+   * Returns how much the local variables are hoisted.
+   *
+   * @return the hoisting level
+   * @deprecated Use {@link DynamicInstrumentationConfig#localVarHoistingLevel()}.
+   */
+  @Deprecated
   public int getDynamicInstrumentationLocalVarHoistingLevel() {
-    return dynamicInstrumentationLocalVarHoistingLevel;
+    return this.dynamicInstrumentation.localVarHoistingLevel();
   }
 
   public boolean isAwsPropagationEnabled() {
@@ -7073,46 +7118,6 @@ public class Config {
         + isFeatureFlaggingProviderEnabled()
         + ", featureFlaggingConfigurationSource="
         + getFeatureFlaggingConfigurationSource()
-        + ", debuggerEnabled="
-        + dynamicInstrumentationEnabled
-        + ", debuggerUploadTimeout="
-        + dynamicInstrumentationUploadTimeout
-        + ", debuggerUploadFlushInterval="
-        + dynamicInstrumentationUploadFlushInterval
-        + ", debuggerClassFileDumpEnabled="
-        + dynamicInstrumentationClassFileDumpEnabled
-        + ", debuggerPollInterval="
-        + dynamicInstrumentationPollInterval
-        + ", debuggerDiagnosticsInterval="
-        + dynamicInstrumentationDiagnosticsInterval
-        + ", debuggerMetricEnabled="
-        + dynamicInstrumentationMetricEnabled
-        + ", debuggerProbeFileLocation="
-        + dynamicInstrumentationProbeFile
-        + ", debuggerUploadBatchSize="
-        + dynamicInstrumentationUploadBatchSize
-        + ", debuggerMaxPayloadSize="
-        + dynamicInstrumentationMaxPayloadSize
-        + ", debuggerVerifyByteCode="
-        + dynamicInstrumentationVerifyByteCode
-        + ", debuggerInstrumentTheWorld="
-        + dynamicInstrumentationInstrumentTheWorld
-        + ", debuggerExcludeFiles="
-        + dynamicInstrumentationExcludeFiles
-        + ", debuggerIncludeFiles="
-        + dynamicInstrumentationIncludeFiles
-        + ", debuggerCaptureTimeout="
-        + dynamicInstrumentationCaptureTimeout
-        + ", debuggerRedactIdentifiers="
-        + dynamicInstrumentationRedactedIdentifiers
-        + ", debuggerRedactTypes="
-        + dynamicInstrumentationRedactedTypes
-        + ", debuggerSymbolEnabled="
-        + symbolDatabaseEnabled
-        + ", debuggerSymbolForceUpload="
-        + symbolDatabaseForceUpload
-        + ", debuggerSymbolFlushThreshold="
-        + symbolDatabaseFlushThreshold
         + ", thirdPartyIncludes="
         + debuggerThirdPartyIncludes
         + ", thirdPartyExcludes="

@@ -8,10 +8,10 @@ import static org.junit.jupiter.api.condition.JRE.JAVA_8;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static utils.TestHelper.mockConfig;
 
 import com.datadog.debugger.util.RemoteConfigHelper;
 import datadog.common.container.ContainerInfo;
@@ -50,7 +50,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 public class DebuggerAgentTest {
 
   public static final String URL_PATH = "/foo";
-  @Mock Config config;
+  private final Config config = mockConfig();
   @Mock Instrumentation inst;
   final MockWebServer server = new MockWebServer();
   HttpUrl url;
@@ -110,7 +110,7 @@ public class DebuggerAgentTest {
   @Test
   @EnabledOnJre({JAVA_8, JAVA_11})
   public void runDisabled() {
-    when(config.isDynamicInstrumentationEnabled()).thenReturn(false);
+    when(config.getDynamicInstrumentationConfig().enabled()).thenReturn(false);
     DebuggerAgent.run(config, inst, new SharedCommunicationObjects());
     verify(inst, never()).addTransformer(any(), eq(true));
   }
@@ -118,11 +118,11 @@ public class DebuggerAgentTest {
   @Test
   @EnabledOnJre({JAVA_8, JAVA_11})
   public void runEnabledWithDatadogAgent() throws InterruptedException, IOException {
-    when(config.isDynamicInstrumentationEnabled()).thenReturn(true);
+    when(config.getDynamicInstrumentationConfig().enabled()).thenReturn(true);
     when(config.getAgentUrl()).thenReturn(url.toString());
-    when(config.getDynamicInstrumentationUploadBatchSize()).thenReturn(100);
+    when(config.getDynamicInstrumentationConfig().uploadBatchSize()).thenReturn(100);
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
-    assertTrue(config.isDynamicInstrumentationEnabled());
+    assertTrue(config.getDynamicInstrumentationConfig().enabled());
     setFieldInContainerInfo(ContainerInfo.get(), "containerId", "");
     String infoContent =
         "{\"endpoints\": [\"v0.4/traces\", \"debugger/v1/input\", \"debugger/v1/diagnostics\", \"v0.7/config\"] }";
@@ -152,11 +152,11 @@ public class DebuggerAgentTest {
   @Test
   @EnabledOnJre({JAVA_8, JAVA_11})
   public void runEnabledWithUnsupportedDatadogAgent() throws InterruptedException {
-    when(config.isDynamicInstrumentationEnabled()).thenReturn(true);
+    when(config.getDynamicInstrumentationConfig().enabled()).thenReturn(true);
     when(config.getAgentUrl()).thenReturn(url.toString());
     when(config.getFinalDebuggerSnapshotUrl())
         .thenReturn("http://localhost:8126/debugger/v1/input");
-    when(config.getDynamicInstrumentationUploadBatchSize()).thenReturn(100);
+    when(config.getDynamicInstrumentationConfig().uploadBatchSize()).thenReturn(100);
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
     String infoContent = "{\"endpoints\": [\"v0.4/traces\"]}";
     serveAgentEndpoints(infoContent, null);
@@ -170,13 +170,13 @@ public class DebuggerAgentTest {
     URL res = getClass().getClassLoader().getResource("test_probe_file.json");
     String probeDefinitionPath = Paths.get(res.toURI()).toFile().getAbsolutePath();
     when(config.getServiceName()).thenReturn("petclinic");
-    when(config.isDynamicInstrumentationEnabled()).thenReturn(true);
+    when(config.getDynamicInstrumentationConfig().enabled()).thenReturn(true);
     when(config.getAgentUrl()).thenReturn(url.toString());
     when(config.getFinalDebuggerSnapshotUrl())
         .thenReturn("http://localhost:8126/debugger/v1/input");
-    when(config.getDynamicInstrumentationMaxPayloadSize()).thenReturn(4096L);
-    when(config.getDynamicInstrumentationProbeFile()).thenReturn(probeDefinitionPath);
-    when(config.getDynamicInstrumentationUploadBatchSize()).thenReturn(100);
+    when(config.getDynamicInstrumentationConfig().maxPayloadSizeBytes()).thenReturn(4096L);
+    when(config.getDynamicInstrumentationConfig().probeFile()).thenReturn(probeDefinitionPath);
+    when(config.getDynamicInstrumentationConfig().uploadBatchSize()).thenReturn(100);
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
     // agent only exposes debugger/v1/input: no dedicated snapshot endpoint
     String infoContent = "{\"endpoints\": [\"v0.4/traces\", \"debugger/v1/input\"] }";
@@ -192,11 +192,11 @@ public class DebuggerAgentTest {
     URL res = getClass().getClassLoader().getResource("test_probe_file.json");
     String probeDefinitionPath = Paths.get(res.toURI()).toFile().getAbsolutePath();
     when(config.getServiceName()).thenReturn("petclinic");
-    when(config.isDynamicInstrumentationEnabled()).thenReturn(true);
+    when(config.getDynamicInstrumentationConfig().enabled()).thenReturn(true);
     when(config.getAgentUrl()).thenReturn(url.toString());
-    when(config.getDynamicInstrumentationMaxPayloadSize()).thenReturn(4096L);
-    when(config.getDynamicInstrumentationProbeFile()).thenReturn(probeDefinitionPath);
-    when(config.getDynamicInstrumentationUploadBatchSize()).thenReturn(100);
+    when(config.getDynamicInstrumentationConfig().maxPayloadSizeBytes()).thenReturn(4096L);
+    when(config.getDynamicInstrumentationConfig().probeFile()).thenReturn(probeDefinitionPath);
+    when(config.getDynamicInstrumentationConfig().uploadBatchSize()).thenReturn(100);
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
     String infoContent =
         "{\"endpoints\": [\"v0.4/traces\", \"debugger/v1/input\", \"debugger/v1/diagnostics\", \"v0.7/config\"] }";
@@ -209,7 +209,7 @@ public class DebuggerAgentTest {
   @Test
   @EnabledOnJre({JAVA_8, JAVA_11})
   public void tags() {
-    Config config = mock(Config.class);
+    Config config = mockConfig();
     when(config.getEnv()).thenReturn("staging");
     when(config.getVersion()).thenReturn("42.0");
     when(config.getHostName()).thenReturn("MyHost");
