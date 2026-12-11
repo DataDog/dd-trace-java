@@ -25,7 +25,6 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Owns the real invocation span in the native Lambda lifecycle. */
@@ -194,13 +193,25 @@ public final class LambdaInvocationHelper {
       }
       // Strict validation above enforces our depth budget; the reader's safe mode caps it at 64.
       try (JsonReader reader = new JsonReader(new StringReader(response), false)) {
-        Map<?, ?> payload = (Map<?, ?>) reader.nextValue();
-        Object value = payload.get("statusCode");
+        Number responseStatus = null;
+        reader.beginObject();
+        String name;
+        while ((name = reader.nextName()) != null) {
+          if ("statusCode".equals(name)) {
+            Object value = reader.nextValue();
+            // Keep the last duplicate, including an unsupported value that clears an earlier one.
+            responseStatus =
+                value instanceof Integer || value instanceof Long ? (Number) value : null;
+          } else {
+            reader.skipValue();
+          }
+        }
+        reader.endObject();
         // Bottlecap accepts signed integer JSON values, not strings or floating-point numbers.
-        if (!(value instanceof Integer) && !(value instanceof Long)) {
+        if (responseStatus == null) {
           return;
         }
-        status = ((Number) value).longValue();
+        status = responseStatus.longValue();
       }
     } catch (IOException | RuntimeException ignored) {
       // A response we cannot inspect must not affect the application or invocation cleanup.

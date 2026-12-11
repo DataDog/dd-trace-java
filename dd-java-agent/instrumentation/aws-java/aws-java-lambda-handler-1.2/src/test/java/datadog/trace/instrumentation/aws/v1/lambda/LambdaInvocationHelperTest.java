@@ -301,6 +301,80 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
     }
   }
 
+  @TableTest({
+    "Scenario                   | Json                                                       | Status",
+    "status before body         | '{\"statusCode\":200,\"body\":{\"statusCode\":503}}'       | 200   ",
+    "status after body          | '{\"body\":{\"statusCode\":200},\"statusCode\":503}'       | 503   ",
+    "nested object only         | '{\"body\":{\"statusCode\":503}}'                          |       ",
+    "nested array only          | '{\"records\":[{\"statusCode\":503}]}'                     |       ",
+    "case sensitive key         | '{\"StatusCode\":503}'                                     |       ",
+    "last duplicate wins        | '{\"statusCode\":200,\"statusCode\":503}'                  | 503   ",
+    "last duplicate clears 5xx  | '{\"statusCode\":503,\"statusCode\":200}'                  | 200   ",
+    "string clears earlier      | '{\"statusCode\":503,\"statusCode\":\"503\"}'              |       ",
+    "object clears earlier      | '{\"statusCode\":503,\"statusCode\":{\"statusCode\":503}}' |       ",
+    "valid after string         | '{\"statusCode\":\"bad\",\"statusCode\":503}'              | 503   ",
+    "valid after object         | '{\"statusCode\":{},\"statusCode\":503}'                   | 503   ",
+    "escaped status key         | '{\"\\u0073tatusCode\":503}'                               | 503   ",
+    "escaped duplicate wins     | '{\"statusCode\":503,\"\\u0073tatusCode\":200}'            | 200   ",
+    "invalid body after status  | '{\"statusCode\":503,\"body\":[1,]}'                       |       ",
+    "invalid body before status | '{\"body\":[1,],\"statusCode\":503}'                       |       "
+  })
+  void onlyTheLastTopLevelStatusIsRecorded(String json, Long expectedStatus) {
+    CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
+    try {
+      LambdaInvocationHelper invocation = invocation(tracer, "{}");
+      ByteArrayOutputStream response = response(json);
+      byte[] original = response.toByteArray();
+      invocation.onExit(response, null);
+      invocation.finish();
+      Object status = invocation.span().getTag(HTTP_STATUS);
+      assertEquals(
+          expectedStatus == null ? null : expectedStatus.toString(),
+          status == null ? null : status.toString());
+      assertEquals(
+          expectedStatus != null && expectedStatus >= 500 && expectedStatus <= 599,
+          invocation.span().isError());
+      assertArrayEquals(original, response.toByteArray());
+    } finally {
+      tracer.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"missing", "first", "last"})
+  void skipsLargeUnrelatedResponseValues(String statusPosition) {
+    StringBuilder json = new StringBuilder("{");
+    if ("first".equals(statusPosition)) {
+      json.append("\"statusCode\":503,");
+    }
+    json.append("\"records\":[");
+    for (int i = 0; i < 2048; i++) {
+      if (i > 0) {
+        json.append(',');
+      }
+      json.append("{\"text\":\"caf\u00e9\",\"values\":[true,null,2.5,{\"statusCode\":200}]}");
+    }
+    json.append(']');
+    if ("last".equals(statusPosition)) {
+      json.append(",\"statusCode\":503");
+    }
+    ByteArrayOutputStream response = response(json.append('}').toString());
+    byte[] original = response.toByteArray();
+    CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
+    try {
+      LambdaInvocationHelper invocation = invocation(tracer, "{}");
+      invocation.onExit(response, null);
+      invocation.finish();
+      Object status = invocation.span().getTag(HTTP_STATUS);
+      boolean hasStatus = !"missing".equals(statusPosition);
+      assertEquals(hasStatus ? "503" : null, status == null ? null : status.toString());
+      assertEquals(hasStatus, invocation.span().isError());
+      assertArrayEquals(original, response.toByteArray());
+    } finally {
+      tracer.close();
+    }
+  }
+
   @Test
   void thrownErrorTakesPrecedenceOverPartiallyWrittenResponse() {
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
