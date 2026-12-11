@@ -38,16 +38,6 @@ public class MetadataInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.kafka_common.KafkaConfigHelper",
-      "datadog.trace.instrumentation.kafka_common.PendingConfig",
-      "datadog.trace.instrumentation.kafka_common.PendingConsumerGroupMember",
-      "datadog.trace.instrumentation.kafka_common.MetadataState",
-    };
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     return singletonMap(
         "org.apache.kafka.clients.Metadata",
