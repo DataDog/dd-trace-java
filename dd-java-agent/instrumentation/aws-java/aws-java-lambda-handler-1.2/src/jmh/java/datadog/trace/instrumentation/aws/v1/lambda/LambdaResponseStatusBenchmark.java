@@ -33,8 +33,8 @@ import org.openjdk.jmh.annotations.Warmup;
     value = 1,
     jvmArgsAppend = {"-Xms256m", "-Xmx512m"})
 public class LambdaResponseStatusBenchmark {
-  @Param({"missing", "first", "last"})
-  String statusPosition;
+  @Param({"missing", "first", "last", "unsupportedArray", "unsupportedObject"})
+  String scenario;
 
   @Param({"1024", "1048576"})
   int bodySize;
@@ -68,10 +68,18 @@ public class LambdaResponseStatusBenchmark {
 
     StringBuilder json = new StringBuilder(bodySize + 100);
     json.append('{');
-    if ("first".equals(statusPosition)) {
+    boolean unsupportedArray = "unsupportedArray".equals(scenario);
+    boolean unsupportedObject = "unsupportedObject".equals(scenario);
+    if ("first".equals(scenario) || unsupportedArray || unsupportedObject) {
       json.append("\"statusCode\":503,");
     }
-    json.append("\"records\":[");
+    if (unsupportedArray) {
+      json.append("\"statusCode\":[");
+    } else if (unsupportedObject) {
+      json.append("\"statusCode\":{\"records\":[");
+    } else {
+      json.append("\"records\":[");
+    }
     String record = "{\"id\":7,\"name\":\"abcdefghijklmno\",\"active\":true}";
     while (json.length() < bodySize) {
       if (json.charAt(json.length() - 1) != '[') {
@@ -80,7 +88,10 @@ public class LambdaResponseStatusBenchmark {
       json.append(record);
     }
     json.append(']');
-    if ("last".equals(statusPosition)) {
+    if (unsupportedObject) {
+      json.append('}');
+    }
+    if ("last".equals(scenario)) {
       json.append(",\"statusCode\":503");
     }
     json.append('}');
@@ -89,7 +100,8 @@ public class LambdaResponseStatusBenchmark {
     response.write(bytes);
     arguments = new Object[] {response};
     recordResponseStatus.invoke(invocation, arguments);
-    if ("missing".equals(statusPosition) ? status != null : !"503".equals(status)) {
+    boolean hasStatus = "first".equals(scenario) || "last".equals(scenario);
+    if (hasStatus ? !"503".equals(status) : status != null) {
       throw new IllegalStateException("Benchmark response status was not inspected");
     }
   }

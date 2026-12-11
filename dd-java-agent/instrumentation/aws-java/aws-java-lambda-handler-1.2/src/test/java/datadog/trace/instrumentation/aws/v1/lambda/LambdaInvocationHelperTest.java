@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.Context;
 import datadog.context.ContextScope;
+import datadog.json.JsonMapper;
 import datadog.metrics.api.statsd.StatsDClient;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDSpanTypes;
@@ -311,6 +312,9 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
     "last duplicate wins        | '{\"statusCode\":200,\"statusCode\":503}'                  | 503   ",
     "last duplicate clears 5xx  | '{\"statusCode\":503,\"statusCode\":200}'                  | 200   ",
     "string clears earlier      | '{\"statusCode\":503,\"statusCode\":\"503\"}'              |       ",
+    "boolean clears earlier     | '{\"statusCode\":503,\"statusCode\":true}'                 |       ",
+    "null clears earlier        | '{\"statusCode\":503,\"statusCode\":null}'                 |       ",
+    "float clears earlier       | '{\"statusCode\":503,\"statusCode\":500.5}'                |       ",
     "object clears earlier      | '{\"statusCode\":503,\"statusCode\":{\"statusCode\":503}}' |       ",
     "valid after string         | '{\"statusCode\":\"bad\",\"statusCode\":503}'              | 503   ",
     "valid after object         | '{\"statusCode\":{},\"statusCode\":503}'                   | 503   ",
@@ -320,6 +324,76 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
     "invalid body before status | '{\"body\":[1,],\"statusCode\":503}'                       |       "
   })
   void onlyTheLastTopLevelStatusIsRecorded(String json, Long expectedStatus) {
+    assertResponseStatus(json, expectedStatus);
+  }
+
+  @TableTest({
+    "Scenario              | Shape  | Valid status | Expected",
+    "large array only      | array  | none         |         ",
+    "array clears earlier  | array  | before       |         ",
+    "valid after array     | array  | after        | 503     ",
+    "large object only     | object | none         |         ",
+    "object clears earlier | object | before       |         ",
+    "valid after object    | object | after        | 503     ",
+    "large string only     | string | none         |         ",
+    "string clears earlier | string | before       |         ",
+    "valid after string    | string | after        | 503     "
+  })
+  void skipsLargeUnsupportedStatusValues(String shape, String validStatus, Long expectedStatus) {
+    String records = largeResponseRecords();
+    String value;
+    switch (shape) {
+      case "array":
+        value = records;
+        break;
+      case "object":
+        value = "{\"records\":" + records + "}";
+        break;
+      case "string":
+        value = JsonMapper.toJson(records);
+        break;
+      default:
+        throw new IllegalArgumentException(shape);
+    }
+    String json =
+        "{"
+            + ("before".equals(validStatus) ? "\"statusCode\":503," : "")
+            + "\"statusCode\":"
+            + value
+            + ("after".equals(validStatus) ? ",\"statusCode\":503" : "")
+            + "}";
+    assertResponseStatus(json, expectedStatus);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"missing", "first", "last"})
+  void skipsLargeUnrelatedResponseValues(String statusPosition) {
+    StringBuilder json = new StringBuilder("{");
+    if ("first".equals(statusPosition)) {
+      json.append("\"statusCode\":503,");
+    }
+    json.append("\"records\":").append(largeResponseRecords());
+    if ("last".equals(statusPosition)) {
+      json.append(",\"statusCode\":503");
+    }
+    ByteArrayOutputStream response = response(json.append('}').toString());
+    byte[] original = response.toByteArray();
+    CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
+    try {
+      LambdaInvocationHelper invocation = invocation(tracer, "{}");
+      invocation.onExit(response, null);
+      invocation.finish();
+      Object status = invocation.span().getTag(HTTP_STATUS);
+      boolean hasStatus = !"missing".equals(statusPosition);
+      assertEquals(hasStatus ? "503" : null, status == null ? null : status.toString());
+      assertEquals(hasStatus, invocation.span().isError());
+      assertArrayEquals(original, response.toByteArray());
+    } finally {
+      tracer.close();
+    }
+  }
+
+  private void assertResponseStatus(String json, Long expectedStatus) {
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
     try {
       LambdaInvocationHelper invocation = invocation(tracer, "{}");
@@ -340,39 +414,15 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
     }
   }
 
-  @ParameterizedTest
-  @ValueSource(strings = {"missing", "first", "last"})
-  void skipsLargeUnrelatedResponseValues(String statusPosition) {
-    StringBuilder json = new StringBuilder("{");
-    if ("first".equals(statusPosition)) {
-      json.append("\"statusCode\":503,");
-    }
-    json.append("\"records\":[");
+  private String largeResponseRecords() {
+    StringBuilder records = new StringBuilder("[");
     for (int i = 0; i < 2048; i++) {
       if (i > 0) {
-        json.append(',');
+        records.append(',');
       }
-      json.append("{\"text\":\"caf\u00e9\",\"values\":[true,null,2.5,{\"statusCode\":200}]}");
+      records.append("{\"text\":\"caf\u00e9\",\"values\":[true,null,2.5,{\"statusCode\":200}]}");
     }
-    json.append(']');
-    if ("last".equals(statusPosition)) {
-      json.append(",\"statusCode\":503");
-    }
-    ByteArrayOutputStream response = response(json.append('}').toString());
-    byte[] original = response.toByteArray();
-    CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
-    try {
-      LambdaInvocationHelper invocation = invocation(tracer, "{}");
-      invocation.onExit(response, null);
-      invocation.finish();
-      Object status = invocation.span().getTag(HTTP_STATUS);
-      boolean hasStatus = !"missing".equals(statusPosition);
-      assertEquals(hasStatus ? "503" : null, status == null ? null : status.toString());
-      assertEquals(hasStatus, invocation.span().isError());
-      assertArrayEquals(original, response.toByteArray());
-    } finally {
-      tracer.close();
-    }
+    return records.append(']').toString();
   }
 
   @Test

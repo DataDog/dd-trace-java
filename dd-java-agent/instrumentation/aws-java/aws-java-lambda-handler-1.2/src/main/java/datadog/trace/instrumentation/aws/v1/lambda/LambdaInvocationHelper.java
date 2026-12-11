@@ -198,10 +198,15 @@ public final class LambdaInvocationHelper {
         String name;
         while ((name = reader.nextName()) != null) {
           if ("statusCode".equals(name)) {
-            Object value = reader.nextValue();
-            // Keep the last duplicate, including an unsupported value that clears an earlier one.
-            responseStatus =
-                value instanceof Integer || value instanceof Long ? (Number) value : null;
+            // The last duplicate wins, including unsupported values that clear an earlier one.
+            responseStatus = null;
+            if (reader.isNumber()) {
+              Object value = reader.nextValue();
+              responseStatus =
+                  value instanceof Integer || value instanceof Long ? (Number) value : null;
+            } else {
+              reader.skipValue();
+            }
           } else {
             reader.skipValue();
           }

@@ -50,6 +50,103 @@ class JsonReaderTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "-7",
+        "1.5",
+        "-0.5",
+        "5e2",
+        "-2.5E-3",
+        "9223372036854775807",
+        "-9223372036854775808"
+      })
+  void testIsNumberLeavesTheValueUnread(String json) throws IOException {
+    try (JsonReader reader = new JsonReader(" \n\t" + json + " ")) {
+      assertTrue(reader.isNumber());
+      assertTrue(reader.isNumber());
+      assertEquals(Double.parseDouble(json), ((Number) reader.nextValue()).doubleValue());
+      assertTrue(reader.isEndOfDocument());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "null",
+        "true",
+        "false",
+        "\"\"",
+        "\"503\"",
+        "\"-1\"",
+        "[]",
+        "{}",
+        "[1]",
+        "{\"n\":1}"
+      })
+  void testIsNumberLeavesOtherValuesUnread(String json) throws IOException {
+    try (JsonReader reader = new JsonReader(" \n\t" + json)) {
+      assertFalse(reader.isNumber());
+      assertFalse(reader.isNumber());
+      reader.skipValue();
+      assertTrue(reader.isEndOfDocument());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", " \n\t\r"})
+  void testIsNumberAtEndOfDocument(String json) throws IOException {
+    try (JsonReader reader = new JsonReader(json)) {
+      assertFalse(reader.isNumber());
+      assertFalse(reader.isNumber());
+      assertTrue(reader.isEndOfDocument());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"-", "1e", "-."})
+  void testIsNumberOnlyClassifiesTheLeadingCharacter(String json) throws IOException {
+    try (JsonReader reader = new JsonReader(json)) {
+      assertTrue(reader.isNumber());
+      assertThrows(IOException.class, reader::nextValue);
+    }
+  }
+
+  @Test
+  void testIsNumberBetweenArrayValues() throws IOException {
+    try (JsonReader reader = new JsonReader("[true, 503, {}, -1.5, \"500\", null, -2]")) {
+      reader.beginArray();
+      assertFalse(reader.isNumber());
+      reader.skipValue();
+      assertTrue(reader.isNumber());
+      assertEquals(503L, reader.nextLong());
+      assertFalse(reader.isNumber());
+      reader.skipValue();
+      assertTrue(reader.isNumber());
+      assertEquals(-1.5, reader.nextDouble());
+      assertFalse(reader.isNumber());
+      reader.skipValue();
+      assertFalse(reader.isNumber());
+      reader.skipValue();
+      assertTrue(reader.isNumber());
+      assertEquals(-2, reader.nextInt());
+      assertFalse(reader.hasNext());
+      reader.endArray();
+      assertTrue(reader.isEndOfDocument());
+    }
+  }
+
   @Test
   void testEndOfDocument() throws IOException {
     try (JsonReader reader = new JsonReader("{\"a\":1} \n")) {
