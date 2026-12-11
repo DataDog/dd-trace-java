@@ -11,6 +11,7 @@ import static org.springframework.web.reactive.function.server.RouterFunctions.r
 import java.util.function.Predicate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.cloud.gateway.filter.OrderedGatewayFilter;
 import org.springframework.cloud.gateway.handler.predicate.HeaderRoutePredicateFactory;
 import org.springframework.cloud.gateway.handler.predicate.PathRoutePredicateFactory;
 import org.springframework.cloud.gateway.route.RouteLocator;
@@ -27,6 +28,8 @@ import reactor.core.publisher.Flux;
 /** Applications used by the Spring Cloud Gateway {@code http.route} tests. */
 final class GatewayTestApplications {
 
+  static final String BACKEND_METHOD_HEADER = "X-Backend-Method";
+
   private GatewayTestApplications() {}
 
   /** The service that the gateway forwards to. Gateway auto-configuration is switched off. */
@@ -35,7 +38,12 @@ final class GatewayTestApplications {
   static class Backend {
     @Bean
     RouterFunction<ServerResponse> everything() {
-      return route(all(), request -> ServerResponse.ok().bodyValue("backend"));
+      return route(
+          all(),
+          request ->
+              ServerResponse.ok()
+                  .header(BACKEND_METHOD_HEADER, request.method().name())
+                  .bodyValue("backend"));
     }
   }
 
@@ -100,9 +108,15 @@ final class GatewayTestApplications {
                   .id("method-forward")
                   .uri("forward:/internal/method")
                   .predicate(pathPredicate("/method/**"))
-                  .filter((exchange, chain) ->
-                      chain.filter(
-                          exchange.mutate().request(request -> request.method(POST)).build()))
+                  .filter(
+                      new OrderedGatewayFilter(
+                          (exchange, chain) ->
+                              chain.filter(
+                                  exchange
+                                      .mutate()
+                                      .request(request -> request.method(POST))
+                                      .build()),
+                          -1))
                   .build());
     }
 

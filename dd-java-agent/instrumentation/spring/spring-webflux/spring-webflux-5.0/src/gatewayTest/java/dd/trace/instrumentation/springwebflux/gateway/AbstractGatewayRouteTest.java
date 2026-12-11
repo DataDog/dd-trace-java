@@ -1,5 +1,6 @@
 package dd.trace.instrumentation.springwebflux.gateway;
 
+import static dd.trace.instrumentation.springwebflux.gateway.GatewayTestApplications.BACKEND_METHOD_HEADER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.TestInstance.Lifecycle.PER_CLASS;
 
@@ -110,12 +111,21 @@ abstract class AbstractGatewayRouteTest extends AbstractInstrumentationTest {
    * @param headers alternating header names and values
    */
   DDSpan gatewayServerSpan(String path, String... headers) throws Exception {
+    return gatewayServerSpanWithBackendMethod(path, null, headers);
+  }
+
+  /** Also checks the method received by the backend when an expected method is supplied. */
+  DDSpan gatewayServerSpanWithBackendMethod(
+      String path, String expectedBackendMethod, String... headers) throws Exception {
     Request.Builder request = new Request.Builder().url("http://localhost:" + port(gateway) + path);
     for (int i = 0; i < headers.length; i += 2) {
       request.header(headers[i], headers[i + 1]);
     }
     try (Response response = client.newCall(request.get().build()).execute()) {
       assertEquals(200, response.code());
+      if (expectedBackendMethod != null) {
+        assertEquals(expectedBackendMethod, response.header(BACKEND_METHOD_HEADER));
+      }
     }
     // The gateway span is flushed in its own chunk, possibly after the backend's.
     blockUntilTracesMatch(traces -> findGatewayServerSpan(traces) != null);

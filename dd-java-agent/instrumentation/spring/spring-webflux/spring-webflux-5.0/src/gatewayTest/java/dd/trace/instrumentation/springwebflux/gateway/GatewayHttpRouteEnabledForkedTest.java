@@ -93,12 +93,13 @@ class GatewayHttpRouteEnabledForkedTest extends AbstractGatewayRouteTest {
   }
 
   @TableTest({
-    "Scenario           | path              | route     ",
-    "Gateway redispatch | /public/orders/42 | /public/**",
-    "method rewrite     | /method/orders/42 | /method/**"
+    "Scenario           | path              | route      | backendMethod",
+    "Gateway redispatch | /public/orders/42 | /public/** | GET          ",
+    "method rewrite     | /method/orders/42 | /method/** | POST         "
   })
-  void gatewayForwardKeepsIngressRouteAndMethod(String path, String route) throws Exception {
-    DDSpan span = gatewayServerSpan(path);
+  void gatewayForwardKeepsIngressRouteAndMethod(String path, String route, String backendMethod)
+      throws Exception {
+    DDSpan span = gatewayServerSpanWithBackendMethod(path, backendMethod);
 
     assertEquals(route, String.valueOf(span.getTag(HTTP_ROUTE)));
     assertEquals("GET " + route, span.getResourceName().toString());
