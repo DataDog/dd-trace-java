@@ -10,13 +10,7 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_AUTO_CONFIGU
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_BUILD_INSTRUMENTATION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_COMPILER_PLUGIN_AUTO_CONFIGURATION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_COMPILER_PLUGIN_VERSION;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_GIT_COMMAND_TIMEOUT_MILLIS;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_GIT_REMOTE_NAME;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_GIT_UNSHALLOW_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_GIT_UPLOAD_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_GIT_UPLOAD_TIMEOUT_MILLIS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_GRADLE_DEPENDENCY_VERIFICATION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_JACOCO_PLUGIN_EXCLUDES;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_JACOCO_PLUGIN_VERSION;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_SIGNAL_SERVER_HOST;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_SIGNAL_SERVER_PORT;
@@ -144,17 +138,12 @@ import static datadog.trace.api.appsec.ApiSecurityConfig.API_SECURITY_CONFIG_DES
 import static datadog.trace.api.appsec.AppSecConfig.APP_SEC_CONFIG_DESC;
 import static datadog.trace.api.appsec.ScaConfig.SCA_CONFIG_DESC;
 import static datadog.trace.api.civisibility.CiVisibilityConfig.CI_VISIBILITY_CONFIG_DESC;
+import static datadog.trace.api.civisibility.CiVisibilityCoverageConfig.CI_VISIBILITY_COVERAGE_CONFIG_DESC;
+import static datadog.trace.api.civisibility.CiVisibilityGitConfig.CI_VISIBILITY_GIT_CONFIG_DESC;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_ADDITIONAL_CHILD_PROCESS_JVM_ARGS;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_AGENT_JAR_URI;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_AUTO_CONFIGURATION_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_BUILD_INSTRUMENTATION_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_EXCLUDES;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_INCLUDES;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_LINES_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_REPORT_DUMP_DIR;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_REPORT_UPLOAD_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_ROOT_PACKAGES_LIMIT;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_COMPILER_PLUGIN_AUTO_CONFIGURATION_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_COMPILER_PLUGIN_VERSION;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_DEBUG_PORT;
@@ -165,13 +154,6 @@ import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_EARLY_FLA
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_FLAKY_RETRY_COUNT;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_FLAKY_RETRY_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_FLAKY_RETRY_ONLY_KNOWN_FLAKES;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GIT_CLIENT_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GIT_COMMAND_TIMEOUT_MILLIS;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GIT_REMOTE_NAME;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GIT_UNSHALLOW_DEFER;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GIT_UNSHALLOW_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GIT_UPLOAD_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GIT_UPLOAD_TIMEOUT_MILLIS;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GRADLE_DEPENDENCY_VERIFICATION_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GRADLE_SOURCE_SETS;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_IMPACTED_TESTS_DETECTION_ENABLED;
@@ -184,10 +166,6 @@ import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_SIGNAL_SE
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_TEST_ORDER;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_TEST_SKIPPING_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_TOTAL_FLAKY_RETRY_COUNT;
-import static datadog.trace.api.config.CiVisibilityConfig.CODE_COVERAGE_FLAGS;
-import static datadog.trace.api.config.CiVisibilityConfig.GIT_COMMIT_HEAD_SHA;
-import static datadog.trace.api.config.CiVisibilityConfig.GIT_PULL_REQUEST_BASE_BRANCH;
-import static datadog.trace.api.config.CiVisibilityConfig.GIT_PULL_REQUEST_BASE_BRANCH_SHA;
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_FAILED_TEST_REPLAY_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_MANAGEMENT_ATTEMPT_TO_FIX_RETRIES;
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_MANAGEMENT_ENABLED;
@@ -507,6 +485,8 @@ import datadog.trace.api.appsec.AppSecConfig;
 import datadog.trace.api.appsec.ScaConfig;
 import datadog.trace.api.civisibility.CIConstants;
 import datadog.trace.api.civisibility.CiVisibilityConfig;
+import datadog.trace.api.civisibility.CiVisibilityCoverageConfig;
+import datadog.trace.api.civisibility.CiVisibilityGitConfig;
 import datadog.trace.api.civisibility.CiVisibilityWellKnownTags;
 import datadog.trace.api.config.GeneralConfig;
 import datadog.trace.api.config.OtlpConfig;
@@ -611,11 +591,9 @@ import org.slf4j.LoggerFactory;
 public class Config {
 
   private static final Logger log = LoggerFactory.getLogger(Config.class);
-  private static final int MAX_CODE_COVERAGE_FLAGS = 32;
   private static final int DYNAMIC_ATR_BUCKET_COUNT = 5;
   private static final int MAX_DYNAMIC_ATR_RETRIES_PER_BUCKET = 20;
 
-  private static final Pattern COLON = Pattern.compile(":");
   private static final Pattern COMMA = Pattern.compile(",");
 
   // General OTLP settings, which the signals without their own fall back to. They have no
@@ -860,39 +838,24 @@ public class Config {
   private final String llmObsAgentlessUrl;
 
   private final CiVisibilityConfig ciVisibility;
+  private final CiVisibilityGitConfig ciVisibilityGit;
+  private final CiVisibilityCoverageConfig ciVisibilityCoverage;
   private final boolean ciVisibilityBuildInstrumentationEnabled;
   private final String ciVisibilityAgentJarUri;
   private final boolean ciVisibilityAutoConfigurationEnabled;
   private final String ciVisibilityAdditionalChildProcessJvmArgs;
   private final boolean ciVisibilityCompilerPluginAutoConfigurationEnabled;
   private final boolean ciVisibilityGradleDependencyVerificationEnabled;
-  private final boolean ciVisibilityCodeCoverageEnabled;
-  private final Boolean ciVisibilityCoverageLinesEnabled;
-  private final String ciVisibilityCodeCoverageReportDumpDir;
-  private final List<String> codeCoverageFlags;
   private final String ciVisibilityCompilerPluginVersion;
   private final String ciVisibilityJacocoPluginVersion;
   private final boolean ciVisibilityJacocoPluginVersionProvided;
-  private final List<String> ciVisibilityCodeCoverageIncludes;
-  private final List<String> ciVisibilityCodeCoverageExcludes;
-  private final String[] ciVisibilityCodeCoverageIncludedPackages;
-  private final String[] ciVisibilityCodeCoverageExcludedPackages;
   private final List<String> ciVisibilityJacocoGradleSourceSets;
-  private final boolean ciVisibilityCodeCoverageReportUploadEnabled;
   private final Integer ciVisibilityDebugPort;
-  private final boolean ciVisibilityGitClientEnabled;
-  private final boolean ciVisibilityGitUploadEnabled;
-  private final boolean ciVisibilityGitUnshallowEnabled;
-  private final boolean ciVisibilityGitUnshallowDefer;
-  private final long ciVisibilityGitCommandTimeoutMillis;
-  private final String ciVisibilityGitRemoteName;
-  private final long ciVisibilityGitUploadTimeoutMillis;
   private final String ciVisibilitySignalServerHost;
   private final int ciVisibilitySignalServerPort;
   private final int ciVisibilitySignalClientTimeoutMillis;
   private final boolean ciVisibilityItrEnabled;
   private final boolean ciVisibilityTestSkippingEnabled;
-  private final int ciVisibilityCoverageRootPackagesLimit;
   private final boolean ciVisibilityFlakyRetryEnabled;
   private final boolean ciVisibilityImpactedTestsDetectionEnabled;
   private final boolean ciVisibilityKnownTestsRequestEnabled;
@@ -906,9 +869,6 @@ public class Config {
   private final String ciVisibilityTestOrder;
   private final boolean ciVisibilityTestManagementEnabled;
   private final Integer ciVisibilityTestManagementAttemptToFixRetries;
-  private final String gitPullRequestBaseBranch;
-  private final String gitPullRequestBaseBranchSha;
-  private final String gitCommitHeadSha;
   private final boolean ciVisibilityFailedTestReplayEnabled;
 
   private final RemoteConfigConfig remoteConfig;
@@ -2105,6 +2065,8 @@ public class Config {
     }
 
     this.ciVisibility = source.load(CI_VISIBILITY_CONFIG_DESC);
+    this.ciVisibilityGit = source.load(CI_VISIBILITY_GIT_CONFIG_DESC);
+    this.ciVisibilityCoverage = source.load(CI_VISIBILITY_COVERAGE_CONFIG_DESC);
 
     ciVisibilityBuildInstrumentationEnabled =
         configProvider.getBoolean(
@@ -2126,13 +2088,6 @@ public class Config {
         configProvider.getBoolean(
             CIVISIBILITY_GRADLE_DEPENDENCY_VERIFICATION_ENABLED,
             DEFAULT_CIVISIBILITY_GRADLE_DEPENDENCY_VERIFICATION_ENABLED);
-    ciVisibilityCodeCoverageEnabled =
-        configProvider.getBoolean(CIVISIBILITY_CODE_COVERAGE_ENABLED, true);
-    ciVisibilityCoverageLinesEnabled =
-        configProvider.getBoolean(CIVISIBILITY_CODE_COVERAGE_LINES_ENABLED);
-    ciVisibilityCodeCoverageReportDumpDir =
-        configProvider.getString(CIVISIBILITY_CODE_COVERAGE_REPORT_DUMP_DIR);
-    codeCoverageFlags = parseCodeCoverageFlags(configProvider.getList(CODE_COVERAGE_FLAGS));
     ciVisibilityCompilerPluginVersion =
         configProvider.getString(
             CIVISIBILITY_COMPILER_PLUGIN_VERSION, DEFAULT_CIVISIBILITY_COMPILER_PLUGIN_VERSION);
@@ -2141,43 +2096,9 @@ public class Config {
             CIVISIBILITY_JACOCO_PLUGIN_VERSION, DEFAULT_CIVISIBILITY_JACOCO_PLUGIN_VERSION);
     ciVisibilityJacocoPluginVersionProvided =
         configProvider.getString(CIVISIBILITY_JACOCO_PLUGIN_VERSION) != null;
-    ciVisibilityCodeCoverageIncludes =
-        Arrays.asList(
-            COLON.split(configProvider.getString(CIVISIBILITY_CODE_COVERAGE_INCLUDES, ":")));
-    ciVisibilityCodeCoverageExcludes =
-        Arrays.asList(
-            COLON.split(
-                configProvider.getString(
-                    CIVISIBILITY_CODE_COVERAGE_EXCLUDES,
-                    DEFAULT_CIVISIBILITY_JACOCO_PLUGIN_EXCLUDES)));
-    ciVisibilityCodeCoverageIncludedPackages =
-        convertJacocoExclusionFormatToPackagePrefixes(ciVisibilityCodeCoverageIncludes);
-    ciVisibilityCodeCoverageExcludedPackages =
-        convertJacocoExclusionFormatToPackagePrefixes(ciVisibilityCodeCoverageExcludes);
     ciVisibilityJacocoGradleSourceSets =
         configProvider.getList(CIVISIBILITY_GRADLE_SOURCE_SETS, Arrays.asList("main", "test"));
-    ciVisibilityCodeCoverageReportUploadEnabled =
-        configProvider.getBoolean(CIVISIBILITY_CODE_COVERAGE_REPORT_UPLOAD_ENABLED, true);
     ciVisibilityDebugPort = configProvider.getInteger(CIVISIBILITY_DEBUG_PORT);
-    ciVisibilityGitClientEnabled = configProvider.getBoolean(CIVISIBILITY_GIT_CLIENT_ENABLED, true);
-    ciVisibilityGitUploadEnabled =
-        configProvider.getBoolean(
-            CIVISIBILITY_GIT_UPLOAD_ENABLED, DEFAULT_CIVISIBILITY_GIT_UPLOAD_ENABLED);
-    ciVisibilityGitUnshallowEnabled =
-        configProvider.getBoolean(
-            CIVISIBILITY_GIT_UNSHALLOW_ENABLED, DEFAULT_CIVISIBILITY_GIT_UNSHALLOW_ENABLED);
-    ciVisibilityGitUnshallowDefer =
-        configProvider.getBoolean(CIVISIBILITY_GIT_UNSHALLOW_DEFER, true);
-    ciVisibilityGitCommandTimeoutMillis =
-        configProvider.getLong(
-            CIVISIBILITY_GIT_COMMAND_TIMEOUT_MILLIS,
-            DEFAULT_CIVISIBILITY_GIT_COMMAND_TIMEOUT_MILLIS);
-    ciVisibilityGitUploadTimeoutMillis =
-        configProvider.getLong(
-            CIVISIBILITY_GIT_UPLOAD_TIMEOUT_MILLIS, DEFAULT_CIVISIBILITY_GIT_UPLOAD_TIMEOUT_MILLIS);
-    ciVisibilityGitRemoteName =
-        configProvider.getString(
-            CIVISIBILITY_GIT_REMOTE_NAME, DEFAULT_CIVISIBILITY_GIT_REMOTE_NAME);
     ciVisibilitySignalServerHost =
         configProvider.getString(
             CIVISIBILITY_SIGNAL_SERVER_HOST, DEFAULT_CIVISIBILITY_SIGNAL_SERVER_HOST);
@@ -2189,8 +2110,6 @@ public class Config {
     ciVisibilityItrEnabled = configProvider.getBoolean(CIVISIBILITY_ITR_ENABLED, true);
     ciVisibilityTestSkippingEnabled =
         configProvider.getBoolean(CIVISIBILITY_TEST_SKIPPING_ENABLED, true);
-    ciVisibilityCoverageRootPackagesLimit =
-        configProvider.getInteger(CIVISIBILITY_CODE_COVERAGE_ROOT_PACKAGES_LIMIT, 50);
     ciVisibilityFlakyRetryEnabled =
         configProvider.getBoolean(CIVISIBILITY_FLAKY_RETRY_ENABLED, true);
     ciVisibilityImpactedTestsDetectionEnabled =
@@ -2216,9 +2135,6 @@ public class Config {
     ciVisibilityTestManagementEnabled = configProvider.getBoolean(TEST_MANAGEMENT_ENABLED, true);
     ciVisibilityTestManagementAttemptToFixRetries =
         configProvider.getInteger(TEST_MANAGEMENT_ATTEMPT_TO_FIX_RETRIES);
-    gitPullRequestBaseBranch = configProvider.getString(GIT_PULL_REQUEST_BASE_BRANCH);
-    gitPullRequestBaseBranchSha = configProvider.getString(GIT_PULL_REQUEST_BASE_BRANCH_SHA);
-    gitCommitHeadSha = configProvider.getString(GIT_COMMIT_HEAD_SHA);
     ciVisibilityFailedTestReplayEnabled =
         configProvider.getBoolean(TEST_FAILED_TEST_REPLAY_ENABLED, true);
 
@@ -2643,14 +2559,16 @@ public class Config {
   }
 
   /**
-   * Converts a list of packages in Jacoco exclusion format ({@code
-   * my.package.*,my.other.package.*}) to list of package prefixes suitable for use with ASM ({@code
-   * my/package/,my/other/package/})
+   * Converts packages in the JaCoCo format ({@code my.package.*}) to class name prefixes ({@code
+   * my/package/}).
+   *
+   * @param packages the packages, in the JaCoCo format
+   * @return the class name prefixes
+   * @deprecated Use {@link CiVisibilityCoverageConfig#toPackagePrefixes(List)}.
    */
+  @Deprecated
   public static String[] convertJacocoExclusionFormatToPackagePrefixes(List<String> packages) {
-    return packages.stream()
-        .map(s -> (s.endsWith("*") ? s.substring(0, s.length() - 1) : s).replace('.', '/'))
-        .toArray(String[]::new);
+    return CiVisibilityCoverageConfig.toPackagePrefixes(packages);
   }
 
   public ConfigProvider configProvider() {
@@ -4324,6 +4242,24 @@ public class Config {
     return this.ciVisibility;
   }
 
+  /**
+   * Returns the CI Visibility git settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public CiVisibilityGitConfig getCiVisibilityGitConfig() {
+    return this.ciVisibilityGit;
+  }
+
+  /**
+   * Returns the CI Visibility code coverage settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public CiVisibilityCoverageConfig getCiVisibilityCoverageConfig() {
+    return this.ciVisibilityCoverage;
+  }
+
   public boolean isUsmEnabled() {
     return instrumenterConfig.isUsmEnabled();
   }
@@ -4416,30 +4352,59 @@ public class Config {
     return ciVisibilityCompilerPluginAutoConfigurationEnabled;
   }
 
+  /**
+   * Tells whether the per-test code coverage is collected.
+   *
+   * @return whether the code coverage is enabled
+   * @deprecated Use {@link CiVisibilityCoverageConfig#enabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityCodeCoverageEnabled() {
-    return ciVisibilityCodeCoverageEnabled;
+    return this.ciVisibilityCoverage.enabled();
   }
 
   /**
-   * @return {@code true} if code coverage line-granularity is explicitly enabled
+   * Tells whether the line coverage is explicitly enabled.
+   *
+   * @return whether the line coverage is enabled
+   * @deprecated Use {@link CiVisibilityCoverageConfig#linesEnabled()}.
    */
+  @Deprecated
   public boolean isCiVisibilityCoverageLinesEnabled() {
-    return ciVisibilityCoverageLinesEnabled != null && ciVisibilityCoverageLinesEnabled;
+    return this.ciVisibilityCoverage.linesEnabled();
   }
 
   /**
-   * @return {@code true} if code coverage line-granularity is explicitly disabled
+   * Tells whether the line coverage is explicitly disabled.
+   *
+   * @return whether the line coverage is disabled
+   * @deprecated Use {@link CiVisibilityCoverageConfig#linesDisabled()}.
    */
+  @Deprecated
   public boolean isCiVisibilityCoverageLinesDisabled() {
-    return ciVisibilityCoverageLinesEnabled != null && !ciVisibilityCoverageLinesEnabled;
+    return this.ciVisibilityCoverage.linesDisabled();
   }
 
+  /**
+   * Returns the folder where the coverage reports are dumped.
+   *
+   * @return the folder, or {@code null} for no dump
+   * @deprecated Use {@link CiVisibilityCoverageConfig#reportDumpDir()}.
+   */
+  @Deprecated
   public String getCiVisibilityCodeCoverageReportDumpDir() {
-    return ciVisibilityCodeCoverageReportDumpDir;
+    return this.ciVisibilityCoverage.reportDumpDir();
   }
 
+  /**
+   * Returns the flags of the uploaded coverage reports.
+   *
+   * @return the flags
+   * @deprecated Use {@link CiVisibilityCoverageConfig#flags()}.
+   */
+  @Deprecated
   public List<String> getCodeCoverageFlags() {
-    return codeCoverageFlags;
+    return this.ciVisibilityCoverage.flags();
   }
 
   public String getCiVisibilityCompilerPluginVersion() {
@@ -4454,22 +4419,48 @@ public class Config {
     return ciVisibilityJacocoPluginVersionProvided;
   }
 
+  /**
+   * Returns the packages that the coverage covers, in the JaCoCo format.
+   *
+   * @return the packages
+   * @deprecated Use {@link CiVisibilityCoverageConfig#includes()}.
+   */
+  @Deprecated
   public List<String> getCiVisibilityCodeCoverageIncludes() {
-    return ciVisibilityCodeCoverageIncludes;
+    return this.ciVisibilityCoverage.includes();
   }
 
+  /**
+   * Returns the packages that the coverage does not cover, in the JaCoCo format.
+   *
+   * @return the packages
+   * @deprecated Use {@link CiVisibilityCoverageConfig#excludes()}.
+   */
+  @Deprecated
   public List<String> getCiVisibilityCodeCoverageExcludes() {
-    return ciVisibilityCodeCoverageExcludes;
+    return this.ciVisibilityCoverage.excludes();
   }
 
+  /**
+   * Returns the prefixes of the classes that the coverage covers.
+   *
+   * @return a new array of the class name prefixes
+   * @deprecated Use {@link CiVisibilityCoverageConfig#includedPackages()}.
+   */
+  @Deprecated
   public String[] getCiVisibilityCodeCoverageIncludedPackages() {
-    return Arrays.copyOf(
-        ciVisibilityCodeCoverageIncludedPackages, ciVisibilityCodeCoverageIncludedPackages.length);
+    return this.ciVisibilityCoverage.includedPackages();
   }
 
+  /**
+   * Returns the prefixes of the classes that the coverage does not cover.
+   *
+   * @return a new array of the class name prefixes
+   * @deprecated Use {@link CiVisibilityCoverageConfig#excludedPackages()}.
+   */
+  @Deprecated
   public String[] getCiVisibilityCodeCoverageExcludedPackages() {
-    return Arrays.copyOf(
-        ciVisibilityCodeCoverageExcludedPackages, ciVisibilityCodeCoverageExcludedPackages.length);
+    return this.ciVisibilityCoverage.excludedPackages();
   }
 
   public List<String> getCiVisibilityJacocoGradleSourceSets() {
@@ -4480,32 +4471,74 @@ public class Config {
     return ciVisibilityGradleDependencyVerificationEnabled;
   }
 
+  /**
+   * Tells whether the coverage reports are uploaded.
+   *
+   * @return whether the report upload is enabled
+   * @deprecated Use {@link CiVisibilityCoverageConfig#reportUploadEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityCodeCoverageReportUploadEnabled() {
-    return ciVisibilityCodeCoverageReportUploadEnabled;
+    return this.ciVisibilityCoverage.reportUploadEnabled();
   }
 
   public Integer getCiVisibilityDebugPort() {
     return ciVisibilityDebugPort;
   }
 
+  /**
+   * Tells whether the git client is used to read the repository.
+   *
+   * @return whether the git client is enabled
+   * @deprecated Use {@link CiVisibilityGitConfig#clientEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityGitClientEnabled() {
-    return ciVisibilityGitClientEnabled;
+    return this.ciVisibilityGit.clientEnabled();
   }
 
+  /**
+   * Tells whether the git metadata is uploaded to the backend.
+   *
+   * @return whether the git upload is enabled
+   * @deprecated Use {@link CiVisibilityGitConfig#uploadEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityGitUploadEnabled() {
-    return ciVisibilityGitUploadEnabled;
+    return this.ciVisibilityGit.uploadEnabled();
   }
 
+  /**
+   * Tells whether the shallow clones are unshallowed before the git metadata is uploaded.
+   *
+   * @return whether the unshallowing is enabled
+   * @deprecated Use {@link CiVisibilityGitConfig#unshallowEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityGitUnshallowEnabled() {
-    return ciVisibilityGitUnshallowEnabled;
+    return this.ciVisibilityGit.unshallowEnabled();
   }
 
+  /**
+   * Tells whether the unshallowing waits until the backend asks for missing commits.
+   *
+   * @return whether the unshallowing is deferred
+   * @deprecated Use {@link CiVisibilityGitConfig#unshallowDefer()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityGitUnshallowDefer() {
-    return ciVisibilityGitUnshallowDefer;
+    return this.ciVisibilityGit.unshallowDefer();
   }
 
+  /**
+   * Returns the timeout of a git command.
+   *
+   * @return the timeout, in milliseconds
+   * @deprecated Use {@link CiVisibilityGitConfig#commandTimeoutMillis()}.
+   */
+  @Deprecated
   public long getCiVisibilityGitCommandTimeoutMillis() {
-    return ciVisibilityGitCommandTimeoutMillis;
+    return this.ciVisibilityGit.commandTimeoutMillis();
   }
 
   /**
@@ -4519,12 +4552,26 @@ public class Config {
     return this.ciVisibility.backendApiTimeoutMillis();
   }
 
+  /**
+   * Returns how long the upload of the git metadata is waited for.
+   *
+   * @return the timeout, in milliseconds
+   * @deprecated Use {@link CiVisibilityGitConfig#uploadTimeoutMillis()}.
+   */
+  @Deprecated
   public long getCiVisibilityGitUploadTimeoutMillis() {
-    return ciVisibilityGitUploadTimeoutMillis;
+    return this.ciVisibilityGit.uploadTimeoutMillis();
   }
 
+  /**
+   * Returns the name of the git remote of the repository.
+   *
+   * @return the remote name
+   * @deprecated Use {@link CiVisibilityGitConfig#remoteName()}.
+   */
+  @Deprecated
   public String getCiVisibilityGitRemoteName() {
-    return ciVisibilityGitRemoteName;
+    return this.ciVisibilityGit.remoteName();
   }
 
   public int getCiVisibilitySignalServerPort() {
@@ -4602,8 +4649,15 @@ public class Config {
     return this.ciVisibility.jvmInfoCacheSize();
   }
 
+  /**
+   * Returns the largest number of root packages that the coverage covers by default.
+   *
+   * @return the number of packages
+   * @deprecated Use {@link CiVisibilityCoverageConfig#rootPackagesLimit()}.
+   */
+  @Deprecated
   public int getCiVisibilityCoverageRootPackagesLimit() {
-    return ciVisibilityCoverageRootPackagesLimit;
+    return this.ciVisibilityCoverage.rootPackagesLimit();
   }
 
   /**
@@ -4805,16 +4859,37 @@ public class Config {
     return this.ciVisibility.runtimeTags();
   }
 
+  /**
+   * Returns the base branch of the pull request.
+   *
+   * @return the branch, or {@code null} to detect it
+   * @deprecated Use {@link CiVisibilityGitConfig#pullRequestBaseBranch()}.
+   */
+  @Deprecated
   public String getGitPullRequestBaseBranch() {
-    return gitPullRequestBaseBranch;
+    return this.ciVisibilityGit.pullRequestBaseBranch();
   }
 
+  /**
+   * Returns the commit SHA of the base branch of the pull request.
+   *
+   * @return the SHA, or {@code null} to detect it
+   * @deprecated Use {@link CiVisibilityGitConfig#pullRequestBaseBranchSha()}.
+   */
+  @Deprecated
   public String getGitPullRequestBaseBranchSha() {
-    return gitPullRequestBaseBranchSha;
+    return this.ciVisibilityGit.pullRequestBaseBranchSha();
   }
 
+  /**
+   * Returns the SHA of the head commit of the pull request.
+   *
+   * @return the SHA, or {@code null} to detect it
+   * @deprecated Use {@link CiVisibilityGitConfig#commitHeadSha()}.
+   */
+  @Deprecated
   public String getGitCommitHeadSha() {
-    return gitCommitHeadSha;
+    return this.ciVisibilityGit.commitHeadSha();
   }
 
   /**
@@ -6915,29 +6990,6 @@ public class Config {
         MAX_DYNAMIC_ATR_RETRIES_PER_BUCKET);
   }
 
-  private static List<String> parseCodeCoverageFlags(List<String> configuredFlags) {
-    if (configuredFlags.isEmpty()) {
-      return Collections.emptyList();
-    }
-
-    List<String> flags = new ArrayList<>(configuredFlags.size());
-    for (String configuredFlag : configuredFlags) {
-      if (!configuredFlag.isEmpty()) {
-        flags.add(configuredFlag);
-      }
-    }
-
-    if (flags.size() > MAX_CODE_COVERAGE_FLAGS) {
-      log.warn(
-          "Cannot apply {} code coverage report flags: the maximum supported number is {}. The report will be uploaded without flags.",
-          flags.size(),
-          MAX_CODE_COVERAGE_FLAGS);
-      return Collections.emptyList();
-    }
-
-    return Collections.unmodifiableList(flags);
-  }
-
   private static <T> Set<T> convertStringSetToSet(
       String setting, final Set<String> input, Function<String, T> mapper) {
     if (input.isEmpty()) {
@@ -7123,8 +7175,6 @@ public class Config {
         + experimentalFeaturesEnabled
         + ", integrationSynapseLegacyOperationName="
         + integrationSynapseLegacyOperationName
-        + ", codeCoverageFlags="
-        + codeCoverageFlags
         + ", writerType='"
         + writerType
         + '\''

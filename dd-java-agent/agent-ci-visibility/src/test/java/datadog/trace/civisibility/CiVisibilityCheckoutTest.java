@@ -23,6 +23,7 @@ import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.CiVisibilityConfig;
+import datadog.trace.api.civisibility.CiVisibilityGitConfig;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
 import datadog.trace.api.git.CommitInfo;
 import datadog.trace.api.git.GitInfo;
@@ -84,7 +85,9 @@ class CiVisibilityCheckoutTest {
     copyFolder(fixture, Files.createDirectory(nested.resolve(".git")));
     Path module = Files.createDirectory(nested.resolve("module"));
     Config config = mock(Config.class);
-    when(config.getCiVisibilityGitCommandTimeoutMillis()).thenReturn(GIT_COMMAND_TIMEOUT_MILLIS);
+    CiVisibilityGitConfig ciVisibilityGit = mock(CiVisibilityGitConfig.class);
+    when(config.getCiVisibilityGitConfig()).thenReturn(ciVisibilityGit);
+    when(ciVisibilityGit.commandTimeoutMillis()).thenReturn(GIT_COMMAND_TIMEOUT_MILLIS);
     assertEquals(
         nested.toRealPath().toString(),
         CiVisibilityRepoServices.getRepoRoot(
@@ -107,7 +110,9 @@ class CiVisibilityCheckoutTest {
     Path fixture = Paths.get(getClass().getResource("/ci/git/with_pack/git").toURI());
     copyFolder(fixture, Files.createDirectory(repository.resolve(".git")));
     Config config = mock(Config.class);
-    when(config.getCiVisibilityGitCommandTimeoutMillis()).thenReturn(GIT_COMMAND_TIMEOUT_MILLIS);
+    CiVisibilityGitConfig ciVisibilityGit = mock(CiVisibilityGitConfig.class);
+    when(config.getCiVisibilityGitConfig()).thenReturn(ciVisibilityGit);
+    when(ciVisibilityGit.commandTimeoutMillis()).thenReturn(GIT_COMMAND_TIMEOUT_MILLIS);
     CiVisibilityConfig ciVisibility = mock(CiVisibilityConfig.class);
     when(ciVisibility.ciProviderIntegrationEnabled()).thenReturn(true);
     when(config.getCiVisibilityConfig()).thenReturn(ciVisibility);
@@ -131,8 +136,10 @@ class CiVisibilityCheckoutTest {
     "invalid path | 'invalid\u0000path'"
   })
   void ignoresMissingOrInvalidWorkingDirectories(String path) {
+    Config config = mock(Config.class);
+    when(config.getCiVisibilityGitConfig()).thenReturn(mock(CiVisibilityGitConfig.class));
     GitClient.Factory clients =
-        new ShellGitClient.Factory(mock(Config.class), mock(CiVisibilityMetricCollector.class));
+        new ShellGitClient.Factory(config, mock(CiVisibilityMetricCollector.class));
     assertSame(NoOpGitClient.INSTANCE, clients.create(path));
   }
 
@@ -141,13 +148,15 @@ class CiVisibilityCheckoutTest {
   void missingCheckoutDoesNotBlockRemoteSettings(boolean uploadEnabled) throws Exception {
     String workspace = checkout.toRealPath().toString();
     Config config = mock(Config.class);
-    when(config.getCiVisibilityGitCommandTimeoutMillis()).thenReturn(GIT_COMMAND_TIMEOUT_MILLIS);
+    CiVisibilityGitConfig ciVisibilityGit = mock(CiVisibilityGitConfig.class);
+    when(config.getCiVisibilityGitConfig()).thenReturn(ciVisibilityGit);
+    when(ciVisibilityGit.commandTimeoutMillis()).thenReturn(GIT_COMMAND_TIMEOUT_MILLIS);
     CiVisibilityConfig ciVisibility = mock(CiVisibilityConfig.class);
     when(ciVisibility.ciProviderIntegrationEnabled()).thenReturn(true);
     when(config.getCiVisibilityConfig()).thenReturn(ciVisibility);
-    when(config.isCiVisibilityGitUploadEnabled()).thenReturn(uploadEnabled);
-    when(config.isCiVisibilityGitUnshallowEnabled()).thenReturn(true);
-    when(config.isCiVisibilityGitUnshallowDefer()).thenReturn(true);
+    when(ciVisibilityGit.uploadEnabled()).thenReturn(uploadEnabled);
+    when(ciVisibilityGit.unshallowEnabled()).thenReturn(true);
+    when(ciVisibilityGit.unshallowDefer()).thenReturn(true);
     CiEnvironment environment = new CiEnvironmentImpl(singletonMap(TEAMCITY, "2026.1"));
     CIProviderInfo provider =
         spy(new CIProviderInfoFactory(config, environment).createCIProviderInfo(checkout));
@@ -182,8 +191,10 @@ class CiVisibilityCheckoutTest {
   @Test
   void foreignCheckoutEnrichesExplicitHeadWithoutReadingProviderAncestry() throws Exception {
     Config config = mock(Config.class);
-    when(config.getGitPullRequestBaseBranch()).thenReturn("explicit-base");
-    when(config.getGitCommitHeadSha()).thenReturn(HEAD_SHA);
+    CiVisibilityGitConfig ciVisibilityGit = mock(CiVisibilityGitConfig.class);
+    when(config.getCiVisibilityGitConfig()).thenReturn(ciVisibilityGit);
+    when(ciVisibilityGit.pullRequestBaseBranch()).thenReturn("explicit-base");
+    when(ciVisibilityGit.commitHeadSha()).thenReturn(HEAD_SHA);
     CIProviderInfo provider = mock(CIProviderInfo.class);
     CiEnvironment env = mock(CiEnvironment.class);
     GitClient git = mock(GitClient.class);
@@ -215,6 +226,8 @@ class CiVisibilityCheckoutTest {
       boolean useTarget)
       throws Exception {
     Config config = mock(Config.class);
+    CiVisibilityGitConfig ciVisibilityGit = mock(CiVisibilityGitConfig.class);
+    when(config.getCiVisibilityGitConfig()).thenReturn(ciVisibilityGit);
     CiVisibilityConfig ciVisibility = mock(CiVisibilityConfig.class);
     when(ciVisibility.ciProviderIntegrationEnabled()).thenReturn(true);
     when(config.getCiVisibilityConfig()).thenReturn(ciVisibility);

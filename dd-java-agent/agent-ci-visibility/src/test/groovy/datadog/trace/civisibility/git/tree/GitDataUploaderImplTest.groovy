@@ -1,6 +1,7 @@
 package datadog.trace.civisibility.git.tree
 
 import datadog.trace.api.Config
+import datadog.trace.api.civisibility.CiVisibilityGitConfig
 import datadog.trace.civisibility.telemetry.CiVisibilityMetricCollectorImpl
 import datadog.trace.api.git.CommitInfo
 import datadog.trace.api.git.GitInfo
@@ -33,9 +34,10 @@ class GitDataUploaderImplTest extends Specification {
 
     def metricCollector = Stub(CiVisibilityMetricCollectorImpl)
 
-    def config = Stub(Config) {
-      getCiVisibilityGitUploadTimeoutMillis() >> 15_000
-    }
+    def ciVisibilityGit = Stub(CiVisibilityGitConfig)
+    ciVisibilityGit.uploadTimeoutMillis() >> 15_000
+    def config = Stub(Config)
+    config.getCiVisibilityGitConfig() >> ciVisibilityGit
     def api = Mock(GitDataApi)
     def gitInfoProvider = Stub(GitInfoProvider)
     gitInfoProvider.getGitInfo(repoRoot) >> new GitInfo(repoUrl, null, null, new CommitInfo("5b6f3a6dab5972d73a56dff737bd08d995255c08"))

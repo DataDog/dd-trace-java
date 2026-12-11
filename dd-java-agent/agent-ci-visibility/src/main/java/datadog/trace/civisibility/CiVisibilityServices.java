@@ -127,12 +127,13 @@ public class CiVisibilityServices {
 
   private static GitClient.Factory buildGitClientFactory(
       Config config, CiVisibilityMetricCollector metricCollector) {
-    if (!config.isCiVisibilityGitClientEnabled()) {
+    if (!config.getCiVisibilityGitConfig().clientEnabled()) {
       return r -> NoOpGitClient.INSTANCE;
     }
     try {
       ShellCommandExecutor shellCommandExecutor =
-          new ShellCommandExecutor(new File("."), config.getCiVisibilityGitCommandTimeoutMillis());
+          new ShellCommandExecutor(
+              new File("."), config.getCiVisibilityGitConfig().commandTimeoutMillis());
       String gitVersion = shellCommandExecutor.executeCommand(IOUtils::readFully, "git", "version");
       logger.debug("Detected git executable version {}", gitVersion);
       return new ShellGitClient.Factory(config, metricCollector);

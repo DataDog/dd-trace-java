@@ -36,7 +36,7 @@ public class PackageTree {
   private final int rootPackagesLimit;
 
   public PackageTree(Config config) {
-    rootPackagesLimit = config.getCiVisibilityCoverageRootPackagesLimit();
+    rootPackagesLimit = config.getCiVisibilityCoverageConfig().rootPackagesLimit();
   }
 
   void add(Path packagePath) {

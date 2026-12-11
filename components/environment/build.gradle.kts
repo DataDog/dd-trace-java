@@ -11,7 +11,7 @@ dependencies {
 /*
  * Add an addition gradle configuration to be consumed by bootstrap only.
  * "datadog.trace." prefix is required to be excluded from Jacoco instrumentation.
- * See ConfigDefaults.DEFAULT_CIVISIBILITY_JACOCO_PLUGIN_EXCLUDES for more details.
+ * See the default of DD_CIVISIBILITY_CODE_COVERAGE_EXCLUDES for more details.
  */
 tasks.shadowJar {
   relocate("datadog.environment", "datadog.trace.bootstrap.environment")

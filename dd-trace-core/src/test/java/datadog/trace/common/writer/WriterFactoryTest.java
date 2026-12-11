@@ -23,6 +23,7 @@ import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.trace.agent.test.server.http.JavaTestHttpServer;
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.CiVisibilityConfig;
+import datadog.trace.api.civisibility.CiVisibilityCoverageConfig;
 import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.api.intake.TrackType;
 import datadog.trace.api.llmobs.LLMObsConfig;
@@ -99,7 +100,7 @@ class WriterFactoryTest extends DDJavaSpecification {
             any(Prioritization.class));
     when(config.isTracerMetricsEnabled()).thenReturn(true);
     when(config.isCiVisibilityEnabled()).thenReturn(true);
-    when(config.isCiVisibilityCodeCoverageEnabled()).thenReturn(false);
+    when(config.getCiVisibilityCoverageConfig()).thenReturn(mock(CiVisibilityCoverageConfig.class));
     CiVisibilityConfig ciVisibility = mock(CiVisibilityConfig.class);
     when(config.getCiVisibilityConfig()).thenReturn(ciVisibility);
     when(ciVisibility.agentlessEnabled()).thenReturn(isCiVisibilityAgentlessEnabled);
@@ -183,6 +184,7 @@ class WriterFactoryTest extends DDJavaSpecification {
     when(llmObs.agentlessEnabled()).thenReturn(isLlmObsAgentlessEnabled);
     when(config.getLlmObsConfig()).thenReturn(llmObs);
     when(config.getCiVisibilityConfig()).thenReturn(mock(CiVisibilityConfig.class));
+    when(config.getCiVisibilityCoverageConfig()).thenReturn(mock(CiVisibilityCoverageConfig.class));
 
     // Mock agent info response
     Response response;

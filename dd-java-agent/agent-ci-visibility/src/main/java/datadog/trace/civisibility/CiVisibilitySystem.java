@@ -4,6 +4,7 @@ import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.communication.ddagent.TracerVersion;
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.CIVisibility;
+import datadog.trace.api.civisibility.CiVisibilityCoverageConfig;
 import datadog.trace.api.civisibility.DDTest;
 import datadog.trace.api.civisibility.DDTestSuite;
 import datadog.trace.api.civisibility.InstrumentationBridge;
@@ -102,7 +103,7 @@ public class CiVisibilitySystem {
           // lines coverage is built on top of Jacoco,
           // so if lines are explicitly enabled,
           // we rely on Jacoco instrumentation rather than on our own coverage mechanism
-          !config.isCiVisibilityCoverageLinesEnabled()) {
+          !config.getCiVisibilityCoverageConfig().linesEnabled()) {
         Predicate<String> instrumentationFilter =
             createCoverageInstrumentationFilter(services, repoServices);
         inst.addTransformer(new CoverageClassTransformer(instrumentationFilter));
@@ -137,13 +138,12 @@ public class CiVisibilitySystem {
 
   private static Predicate<String> createCoverageInstrumentationFilter(
       CiVisibilityServices services, CiVisibilityRepoServices repoServices) {
-    String[] includedPackages = services.config.getCiVisibilityCodeCoverageIncludedPackages();
+    String[] includedPackages = services.config.getCiVisibilityCoverageConfig().includedPackages();
     if (includedPackages.length == 0 && services.processHierarchy.isHeadless()) {
       RepoIndex repoIndex = repoServices.repoIndexProvider.getIndex();
-      includedPackages =
-          Config.convertJacocoExclusionFormatToPackagePrefixes(repoIndex.getRootPackages());
+      includedPackages = CiVisibilityCoverageConfig.toPackagePrefixes(repoIndex.getRootPackages());
     }
-    String[] excludedPackages = services.config.getCiVisibilityCodeCoverageExcludedPackages();
+    String[] excludedPackages = services.config.getCiVisibilityCoverageConfig().excludedPackages();
     return new CoverageInstrumentationFilter(includedPackages, excludedPackages);
   }
 

@@ -123,7 +123,8 @@ public class ExecutionStrategy {
     if (testMetadata == null) {
       return null;
     }
-    if (config.isCiVisibilityCoverageLinesEnabled() && testMetadata.isMissingLineCodeCoverage()) {
+    if (config.getCiVisibilityCoverageConfig().linesEnabled()
+        && testMetadata.isMissingLineCodeCoverage()) {
       return null;
     }
     return SkipReason.ITR;

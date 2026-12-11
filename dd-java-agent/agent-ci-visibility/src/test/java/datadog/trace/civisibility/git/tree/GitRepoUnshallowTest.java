@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityGitConfig;
 import datadog.trace.civisibility.utils.ShellCommandExecutor.ShellCommandFailedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,11 +19,13 @@ class GitRepoUnshallowTest {
 
   private final GitClient gitClient = mock(GitClient.class);
   private final Config config = mock(Config.class);
+  private final CiVisibilityGitConfig ciVisibilityGit = mock(CiVisibilityGitConfig.class);
   private final GitRepoUnshallow unshallow = new GitRepoUnshallow(config, gitClient);
 
   @BeforeEach
   void setUp() throws Exception {
-    when(config.isCiVisibilityGitUnshallowEnabled()).thenReturn(true);
+    when(this.config.getCiVisibilityGitConfig()).thenReturn(this.ciVisibilityGit);
+    when(ciVisibilityGit.unshallowEnabled()).thenReturn(true);
     when(gitClient.isShallow()).thenReturn(true);
     when(gitClient.getUpstreamBranchSha()).thenReturn(UPSTREAM);
   }

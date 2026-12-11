@@ -35,7 +35,7 @@ public class ProbeInserterInstrumentation extends InstrumenterModule.CiVisibilit
 
   @Override
   public boolean isEnabled() {
-    return super.isEnabled() && Config.get().isCiVisibilityCoverageLinesEnabled();
+    return super.isEnabled() && Config.get().getCiVisibilityCoverageConfig().linesEnabled();
   }
 
   @SuppressForbidden
@@ -135,14 +135,14 @@ public class ProbeInserterInstrumentation extends InstrumenterModule.CiVisibilit
       classNameField.setAccessible(true);
       String className = (String) classNameField.get(arrayStrategy);
 
-      String[] excludedPackages = Config.get().getCiVisibilityCodeCoverageExcludedPackages();
+      String[] excludedPackages = Config.get().getCiVisibilityCoverageConfig().excludedPackages();
       for (String excludedPackage : excludedPackages) {
         if (className.startsWith(excludedPackage)) {
           return;
         }
       }
 
-      String[] includedPackages = Config.get().getCiVisibilityCodeCoverageIncludedPackages();
+      String[] includedPackages = Config.get().getCiVisibilityCoverageConfig().includedPackages();
       if (includedPackages.length > 0) {
         boolean included = false;
         for (String includedPackage : includedPackages) {
