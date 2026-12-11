@@ -1,12 +1,14 @@
 package datadog.trace.civisibility.coverage.report;
 
 import static datadog.trace.civisibility.TestUtils.bitset;
+import static datadog.trace.civisibility.TestUtils.readResource;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -121,10 +123,151 @@ class LcovReportWriterTest {
     assertEquals("SF:Y.java\nLH:0\nLF:0\nend_of_record\n", LcovReportWriter.toString(coverage));
   }
 
+  @Test
+  void writesBranchDataForLinesWithBranches() throws IOException {
+    // given: line 2 has 2 of 4 branches taken, line 3 has 2 branches and was never executed
+    LinesCoverage linesCoverage = linesCoverage(bitset(1, 2, 3), bitset(1, 2));
+    linesCoverage.partiallyCoveredLines.set(2);
+    linesCoverage.branches.put(2, new LinesCoverage.Branches(4, 2));
+    linesCoverage.branches.put(3, new LinesCoverage.Branches(2, 0));
+    Map<String, LinesCoverage> coverage = singletonMap("B.java", linesCoverage);
+
+    // expect
+    assertEquals(expectedReport("branches.lcov"), LcovReportWriter.toString(coverage));
+  }
+
+  @Test
+  void fullyTakenBranchesAreNotPartial() throws IOException {
+    LinesCoverage linesCoverage = linesCoverage(bitset(1), bitset(1));
+    linesCoverage.branches.put(1, new LinesCoverage.Branches(2, 2));
+
+    assertEquals(
+        expectedReport("fully-taken-branches.lcov"),
+        LcovReportWriter.toString(singletonMap("C.java", linesCoverage)));
+  }
+
+  @Test
+  void partlyCoveredLineWithoutMixedBranchesGetsAnExceptionBlock() throws IOException {
+    // line 1: some instructions missed, no branches; line 2: all branches taken, but some
+    // instructions missed; line 3: executed, its branches none taken
+    LinesCoverage linesCoverage = linesCoverage(bitset(1, 2, 3), bitset(1, 2, 3));
+    linesCoverage.partiallyCoveredLines.or(bitset(1, 2, 3));
+    linesCoverage.branches.put(2, new LinesCoverage.Branches(2, 2));
+    linesCoverage.branches.put(3, new LinesCoverage.Branches(2, 0));
+
+    assertEquals(
+        expectedReport("partly-covered-exception-block.lcov"),
+        LcovReportWriter.toString(singletonMap("D.java", linesCoverage)));
+  }
+
+  @Test
+  void partlyCoveredLineWithoutBranchesEmitsBranchTotals() throws IOException {
+    LinesCoverage linesCoverage = linesCoverage(bitset(1), bitset(1));
+    linesCoverage.partiallyCoveredLines.set(1);
+
+    assertEquals(
+        expectedReport("partly-covered-exception-block-only.lcov"),
+        LcovReportWriter.toString(singletonMap("E.java", linesCoverage)));
+  }
+
+  @Test
+  void mergeOrsLinesAndKeepsTheLargerBranchCount() {
+    LinesCoverage first = linesCoverage(bitset(1, 2, 3), bitset(1, 2));
+    first.partiallyCoveredLines.set(2);
+    first.branches.put(2, new LinesCoverage.Branches(2, 1));
+    LinesCoverage second = linesCoverage(bitset(1, 2, 3, 4), bitset(2, 3));
+    second.branches.put(2, new LinesCoverage.Branches(2, 2));
+
+    first.merge(second);
+
+    assertEquals(bitset(1, 2, 3, 4), first.executableLines);
+    assertEquals(bitset(1, 2, 3), first.coveredLines);
+    // line 2 is fully covered in the second copy
+    assertEquals(new BitSet(), first.partiallyCoveredLines);
+    assertEquals(2, first.branches.get(2).covered);
+  }
+
+  @Test
+  void fullyCoveredLinesExcludesPartialAndNonExecutableLines() {
+    LinesCoverage linesCoverage = linesCoverage(bitset(1, 2, 3), bitset(1, 2, 4));
+    linesCoverage.partiallyCoveredLines.set(2);
+
+    // line 1: executable and fully covered; line 2: partly covered; line 3: uncovered; line 4:
+    // covered but not executable
+    assertEquals(bitset(1), linesCoverage.fullyCoveredLines());
+  }
+
+  @Test
+  void fullyCoveredMergedLineSuppressesIncompleteBranchesInReport() {
+    LinesCoverage first = linesCoverage(bitset(1, 2), bitset(1, 2));
+    first.partiallyCoveredLines.set(2);
+    first.branches.put(2, new LinesCoverage.Branches(4, 2));
+    LinesCoverage second = linesCoverage(bitset(1, 2), bitset(2));
+
+    first.merge(second);
+
+    assertEquals(bitset(1, 2), first.fullyCoveredLines());
+    assertEquals(new BitSet(), first.partiallyCoveredLines);
+    String report = LcovReportWriter.toString(singletonMap("M.java", first));
+    assertFalse(report.contains("BRDA:2,"), report);
+    assertTrue(report.contains("DA:2,1\n"), report);
+  }
+
+  @Test
+  void sharedSourceBranchCoverageIsIndependentOfMergeOrder() {
+    // Three copies of one line: two fully covered (2/2 branches) and one partly covered (2/4).
+    // Every merge order must produce identical fully-covered lines and identical LCOV output.
+    LinesCoverage fullFirst =
+        mergeCopies(
+            fullLineWithBranches(2, 2), fullLineWithBranches(2, 2), partialLineWithBranches(4, 2));
+    LinesCoverage partialFirst =
+        mergeCopies(
+            partialLineWithBranches(4, 2), fullLineWithBranches(2, 2), fullLineWithBranches(2, 2));
+    LinesCoverage partialMiddle =
+        mergeCopies(
+            fullLineWithBranches(2, 2), partialLineWithBranches(4, 2), fullLineWithBranches(2, 2));
+
+    assertEquals(bitset(2), fullFirst.fullyCoveredLines());
+    assertEquals(fullFirst.fullyCoveredLines(), partialFirst.fullyCoveredLines());
+    assertEquals(fullFirst.fullyCoveredLines(), partialMiddle.fullyCoveredLines());
+
+    String reportFullFirst = LcovReportWriter.toString(singletonMap("M.java", fullFirst));
+    String reportPartialFirst = LcovReportWriter.toString(singletonMap("M.java", partialFirst));
+    String reportPartialMiddle = LcovReportWriter.toString(singletonMap("M.java", partialMiddle));
+
+    assertEquals(reportFullFirst, reportPartialFirst);
+    assertEquals(reportFullFirst, reportPartialMiddle);
+    assertFalse(reportFullFirst.contains("BRDA:2,"), reportFullFirst);
+    assertTrue(reportFullFirst.contains("DA:2,1\n"), reportFullFirst);
+  }
+
+  private static LinesCoverage fullLineWithBranches(int total, int covered) {
+    LinesCoverage lc = linesCoverage(bitset(2), bitset(2));
+    lc.branches.put(2, new LinesCoverage.Branches(total, covered));
+    return lc;
+  }
+
+  private static LinesCoverage partialLineWithBranches(int total, int covered) {
+    LinesCoverage lc = fullLineWithBranches(total, covered);
+    lc.partiallyCoveredLines.set(2);
+    return lc;
+  }
+
+  private static LinesCoverage mergeCopies(LinesCoverage first, LinesCoverage... rest) {
+    for (LinesCoverage other : rest) {
+      first.merge(other);
+    }
+    return first;
+  }
+
   private static LinesCoverage linesCoverage(BitSet executableLines, BitSet coveredLines) {
     LinesCoverage linesCoverage = new LinesCoverage();
     linesCoverage.executableLines.or(executableLines);
     linesCoverage.coveredLines.or(coveredLines);
     return linesCoverage;
+  }
+
+  private static String expectedReport(String fixtureName) throws IOException {
+    return readResource(LcovReportWriterTest.class, "lcov-report-writer/" + fixtureName);
   }
 }

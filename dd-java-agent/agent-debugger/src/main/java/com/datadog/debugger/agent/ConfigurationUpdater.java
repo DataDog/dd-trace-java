@@ -38,6 +38,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
@@ -106,6 +107,8 @@ public class ConfigurationUpdater implements DebuggerContext.ProbeResolver, Conf
       new ConcurrentHashMap<>();
   private final RatelimitedLogger ratelimitedLogger =
       new RatelimitedLogger(LOGGER, MINUTES_BETWEEN_ERROR_LOG, TimeUnit.MINUTES);
+  private final List<ProbeConfigurationListener> probeConfigurationListeners =
+      new CopyOnWriteArrayList<>();
 
   public ConfigurationUpdater(
       Instrumentation instrumentation,
@@ -119,6 +122,11 @@ public class ConfigurationUpdater implements DebuggerContext.ProbeResolver, Conf
     this.config = config;
     this.sink = sink;
     this.finder = finder;
+  }
+
+  /** Registers a listener notified each time a new probe configuration is applied. */
+  public void addProbeConfigurationListener(ProbeConfigurationListener listener) {
+    probeConfigurationListeners.add(listener);
   }
 
   // /!\ Can be called by different threads and concurrently /!\
@@ -179,10 +187,37 @@ public class ConfigurationUpdater implements DebuggerContext.ProbeResolver, Conf
       // of probes requiring samplers
       applyRateLimiter(newConfiguration.getSampling());
     }
+    notifyBeforeApply(originalConfiguration, newConfiguration);
     currentConfiguration = newConfiguration;
-    if (changes.hasProbeRelatedChanges()) {
-      LOGGER.debug("Applying new probe configuration, changes: {}", changes);
-      handleProbesChanges(changes, newConfiguration);
+    try {
+      if (changes.hasProbeRelatedChanges()) {
+        LOGGER.debug("Applying new probe configuration, changes: {}", changes);
+        handleProbesChanges(changes, newConfiguration);
+      }
+    } finally {
+      // in a finally block so that listeners follow currentConfiguration even if
+      // re-transformation failed
+      notifyAfterApply(originalConfiguration, newConfiguration);
+    }
+  }
+
+  private void notifyBeforeApply(Configuration previous, Configuration current) {
+    for (ProbeConfigurationListener listener : probeConfigurationListeners) {
+      try {
+        listener.beforeApply(previous, current);
+      } catch (RuntimeException e) {
+        LOGGER.debug("Probe configuration listener {} failed before apply", listener, e);
+      }
+    }
+  }
+
+  private void notifyAfterApply(Configuration previous, Configuration current) {
+    for (ProbeConfigurationListener listener : probeConfigurationListeners) {
+      try {
+        listener.afterApply(previous, current);
+      } catch (RuntimeException e) {
+        LOGGER.debug("Probe configuration listener {} failed after apply", listener, e);
+      }
     }
   }
 
