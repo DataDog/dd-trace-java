@@ -1,17 +1,21 @@
 package datadog.trace.agent.tooling.bytebuddy.memoize;
 
 import static datadog.trace.util.AgentThreadFactory.AGENT_THREAD_GROUP;
+import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
+import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 
 import datadog.instrument.utils.ClassNameFilter;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceApiInfo;
 import datadog.trace.api.InstrumenterConfig;
+import datadog.trace.util.AgentTaskScheduler;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -26,6 +30,9 @@ final class NoMatchFilter {
   private static final String TRACER_VERSION_HEADER = "dd-java-agent";
   private static final String NO_MATCH_FILTER_HEADER = "NoMatchFilter";
 
+  /** Filter being collected by this run that still needs persisting; null when not collecting. */
+  private static volatile Persister pendingPersister;
+
   private NoMatchFilter() {}
 
   public static ClassNameFilter build() {
@@ -37,9 +44,11 @@ final class NoMatchFilter {
           // restore existing filter with previously collected results
           return seedNoMatchFilter(noMatchFile);
         } else {
-          // populate filter from current run and persist at shutdown
+          // populate filter from current run and persist after install and at shutdown
           ClassNameFilter filter = emptyNoMatchFilter();
-          Runtime.getRuntime().addShutdownHook(new ShutdownHook(noMatchFile, filter));
+          Persister persister = new Persister(noMatchFile, filter);
+          Runtime.getRuntime().addShutdownHook(new ShutdownHook(persister));
+          pendingPersister = persister;
           return filter;
         }
       } catch (Throwable e) {
@@ -47,6 +56,22 @@ final class NoMatchFilter {
       }
     }
     return emptyNoMatchFilter();
+  }
+
+  /**
+   * Persists a snapshot of the filter once the agent has finished matching already loaded types.
+   *
+   * <p>Applications restored from an AOT cache load most of their classes before the agent starts,
+   * so this snapshot already covers most of the matching work. Writing it now means the filter is
+   * kept even when the JVM exits without running shutdown hooks, such as {@code Runtime.halt} from
+   * {@code -Dspring.context.exit=onRefresh}. The shutdown hook still persists the complete filter.
+   */
+  static void persistAfterInstall() {
+    Persister persister = pendingPersister;
+    if (null != persister) {
+      // write from an agent thread to keep file I/O off the premain thread
+      AgentTaskScheduler.get().execute(persister);
+    }
   }
 
   private static Path discoverNoMatchFile() {
@@ -73,7 +98,7 @@ final class NoMatchFilter {
     return new ClassNameFilter(InstrumenterConfig.get().getResolverNoMatchesSize());
   }
 
-  private static ClassNameFilter seedNoMatchFilter(Path noMatchFile) {
+  static ClassNameFilter seedNoMatchFilter(Path noMatchFile) {
     log.debug("Seeding NoMatchFilter from {}", noMatchFile);
     try (DataInputStream in =
         new DataInputStream(new BufferedInputStream(Files.newInputStream(noMatchFile)))) {
@@ -106,34 +131,67 @@ final class NoMatchFilter {
 
   static void persistNoMatchFilter(Path noMatchFile, ClassNameFilter filter) {
     log.debug("Persisting NoMatchFilter to {}", noMatchFile);
-    try (DataOutputStream out =
-        new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(noMatchFile)))) {
-      out.writeUTF(TRACER_VERSION_HEADER);
-      out.writeUTF(DDTraceApiInfo.VERSION);
-      out.writeUTF(NO_MATCH_FILTER_HEADER);
-      filter.writeTo(out);
+    Path tempFile = null;
+    try {
+      // write to a temporary file first, so readers never see a partially written filter
+      Path dir = noMatchFile.toAbsolutePath().getParent();
+      tempFile = Files.createTempFile(dir, noMatchFile.getFileName().toString(), ".tmp");
+      try (DataOutputStream out =
+          new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(tempFile)))) {
+        out.writeUTF(TRACER_VERSION_HEADER);
+        out.writeUTF(DDTraceApiInfo.VERSION);
+        out.writeUTF(NO_MATCH_FILTER_HEADER);
+        filter.writeTo(out);
+      }
+      try {
+        Files.move(tempFile, noMatchFile, ATOMIC_MOVE);
+      } catch (AtomicMoveNotSupportedException e) {
+        Files.move(tempFile, noMatchFile, REPLACE_EXISTING);
+      }
+      tempFile = null;
     } catch (IOException e) {
       if (log.isDebugEnabled()) {
         log.info("Unable to persist NoMatchFilter to {}", noMatchFile, e);
       } else {
         log.info("Unable to persist NoMatchFilter to {}: {}", noMatchFile, e.getMessage());
       }
+    } finally {
+      if (null != tempFile) {
+        try {
+          Files.deleteIfExists(tempFile);
+        } catch (IOException ignore) {
+        }
+      }
     }
   }
 
-  private static final class ShutdownHook extends Thread {
+  /** Persists the filter collected by this run; writes are serialized. */
+  private static final class Persister implements Runnable {
     private final Path noMatchFile;
     private final ClassNameFilter filter;
 
-    ShutdownHook(Path noMatchFile, ClassNameFilter filter) {
-      super(AGENT_THREAD_GROUP, "dd-NoMatchFilter-persist-hook");
+    Persister(Path noMatchFile, ClassNameFilter filter) {
       this.noMatchFile = noMatchFile;
       this.filter = filter;
     }
 
     @Override
-    public void run() {
+    public synchronized void run() {
       persistNoMatchFilter(noMatchFile, filter);
+    }
+  }
+
+  private static final class ShutdownHook extends Thread {
+    private final Persister persister;
+
+    ShutdownHook(Persister persister) {
+      super(AGENT_THREAD_GROUP, "dd-NoMatchFilter-persist-hook");
+      this.persister = persister;
+    }
+
+    @Override
+    public void run() {
+      persister.run();
     }
   }
 }
