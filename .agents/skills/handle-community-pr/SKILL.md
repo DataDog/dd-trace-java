@@ -87,26 +87,34 @@ authorship and trailers, adds `tag: community`, and records/updates `Original Ba
   conflicts are possible):
   ```shell
   ./tooling/mirror-community-pull-request.sh \
-    --sha <reviewed-head-sha> --source-base <baseRefName> --no-push <N>
+    --sha <reviewed-head-sha> --source-base <baseRefName> --no-push <N> [<target-branch>]
   ```
-  Record the `Target Base SHA` (`<target-base-sha>`) printed by the script, inspect
-  `git log --patch <target-base-sha>..HEAD` and `git diff --numstat <target-base-sha>...HEAD`,
-  then switch off the mirror branch and publish that exact replay by passing
-  `--target-sha <target-base-sha>` (and `--yes` to replace the local branch):
+  Record both `Source Base SHA` (`<source-base-sha>`) and `Target Base SHA` (`<target-base-sha>`)
+  printed by the script, inspect `git log --patch <target-base-sha>..HEAD` and
+  `git diff --numstat <target-base-sha>...HEAD`, then switch off the mirror branch and publish
+  that exact replay by passing `--source-base-sha <source-base-sha> --target-sha <target-base-sha>`
+  (plus `--yes` to replace the local branch, and the same `<target-branch>` / `--branch` overrides
+  if used during preview):
   ```shell
   ./tooling/mirror-community-pull-request.sh \
-    --sha <reviewed-head-sha> --source-base <baseRefName> --target-sha <target-base-sha> \
-    --draft --yes <N>
+    --sha <reviewed-head-sha> --source-base <baseRefName> \
+    --source-base-sha <source-base-sha> --target-sha <target-base-sha> \
+    --draft --yes <N> [<target-branch>]
   ```
 - **Refresh an existing mirror** after `#<N>` receives new commits or is retargeted (repeat Step 1
-  on the new SHA and base first):
+  on the new SHA and base first). If you created the mirror with an intentional target override,
+  append the same `<target-branch>` as the second positional argument (and `--branch <name>` if a
+  custom branch name was used) so `--yes` keeps that destination instead of retargeting back to
+  `<new-baseRefName>`:
   ```shell
   ./tooling/mirror-community-pull-request.sh \
-    --sha <new-reviewed-head-sha> --source-base <new-baseRefName> --yes <N>
+    --sha <new-reviewed-head-sha> --source-base <new-baseRefName> --yes <N> [<target-branch>]
   ```
 - **Useful overrides:** pass `<target-branch>` as a second positional argument to replay onto a
   different destination branch (commits are still derived from `<baseRefName>`), or
-  `--branch <name>` if your environment restricts upstream branch prefixes.
+  `--branch <name>` if your environment restricts upstream branch prefixes (if a custom remote
+  branch already exists without an open mirror PR, omit `--yes` so you explicitly confirm the
+  overwrite).
 
 After opening the mirror PR, verify that it has required `type: *` and `comp: *` (or `inst: *`)
 labels (plus `tag: community`) and a compliant title (no `[TAG]` brackets) before marking it
@@ -131,7 +139,8 @@ CI failure caused by the change:
      the mirror will be refreshed once `#<N>` is updated. Do not mark the mirror ready to merge
      while waiting on `#<N>`.
   4. Once the contributor updates `#<N>`, repeat Steps 1–2 with the new `--sha` and
-     `--source-base` to refresh the mirror.
+     `--source-base` (plus the same `<target-branch>` and `--branch` overrides, if any) to refresh
+     the mirror.
 - **If the finding is not worth addressing** (false positive, pre-existing behavior, or already
   explicitly scoped out on `#<N>`):
   1. Reply concisely inside the mirror PR's review thread explaining why no change is being made.
