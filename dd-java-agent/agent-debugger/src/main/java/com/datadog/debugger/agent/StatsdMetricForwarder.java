@@ -24,7 +24,7 @@ public class StatsdMetricForwarder
             .statsDClient(
                 config.getJmxFetchStatsdHost(),
                 config.getJmxFetchStatsdPort(),
-                config.getDogStatsDNamedPipe(),
+                config.getDogStatsDConfig().namedPipe(),
                 METRICPROBE_PREFIX,
                 new String[0]);
     this.probeStatusSink = probeStatusSink;
