@@ -19,6 +19,7 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
 import org.openjdk.jmh.infra.Blackhole;
 
+// spotless:off - Keep Javadoc before declaration modifiers with Prince 2.4.1.
 @State(Scope.Benchmark)
 @Warmup(iterations = 1, time = 15, timeUnit = SECONDS)
 @Measurement(iterations = 3, time = 30, timeUnit = SECONDS)
@@ -31,6 +32,7 @@ import org.openjdk.jmh.infra.Blackhole;
  * CoreTracerClassloaderNamingBenchmark.benchSpanCreation true avgt 3 0.695 ± 0.106 us/op
  */
 public class CoreTracerClassloaderNamingBenchmark {
+  // spotless:on
   CoreTracer tracer;
 
   WeakHashMap<ClassLoader, String> weakCache;

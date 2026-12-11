@@ -227,9 +227,11 @@ public class NettyChannelPipelineInstrumentation extends InstrumenterModule.Trac
             NettyPipelineHelper.addHandlerAfter(
                 pipeline, handler, WebSocketServerOutboundTracingHandler.INSTANCE);
           }
+          // spotless:off - Keep the commented else branch header together with Prince 2.4.1.
         }
         // Client pipeline handlers
         else if (handler instanceof HttpClientCodec) {
+          // spotless:on
           NettyPipelineHelper.addHandlerAfter(pipeline, handler, new HttpClientTracingHandler());
         } else if (handler instanceof HttpRequestEncoder) {
           NettyPipelineHelper.addHandlerAfter(

@@ -49,7 +49,9 @@ public final class BsonScrubber31 implements BsonWriter, BsonScrubber {
         case "$in":
         case "$setOnInsert":
         case "$set":
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case "arrayFilters": // collapse long lists
+          // spotless:on
           context.discardSubTree();
           obfuscate = true;
           break;

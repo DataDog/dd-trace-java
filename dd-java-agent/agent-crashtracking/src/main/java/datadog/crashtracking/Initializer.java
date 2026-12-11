@@ -276,9 +276,11 @@ public final class Initializer {
       if (idx > -1) {
         agentPath = selfClass.substring(9, idx + 4);
       }
+      // spotless:off - Keep the commented else branch header together with Prince 2.4.1.
     }
     // test harness env is different; use the known project structure to locate the agent jar
     else if (selfClass.startsWith("file:")) {
+      // spotless:on
       int idx = selfClass.lastIndexOf("dd-java-agent");
       if (idx > -1) {
         File libsDir = new File(selfClass.substring(5, idx + 13), "build/libs");

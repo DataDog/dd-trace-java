@@ -168,9 +168,11 @@ public abstract class UsmMessageImpl {
         pointer.write(offset, buffer, bufferOffset, len);
         offset += len;
 
+        // spotless:off - Keep the commented else branch header together with Prince 2.4.1.
       }
       // if it is, use only max allowed bytes
       else {
+        // spotless:on
         pointer.setInt(offset, MAX_HTTPS_BUFFER_SIZE);
         offset += Integer.BYTES;
         pointer.write(offset, buffer, bufferOffset, MAX_HTTPS_BUFFER_SIZE);
