@@ -11,8 +11,8 @@ set -euo pipefail
 # This allows running CI with the maintainer's permissions.
 #
 # Few hints:
-# - Always review the PR diff at a specific commit SHA and base branch before mirroring onto an upstream branch,
-#   and pass --sha <sha> --source-base <base> so the mirrored head and commit range match what you reviewed.
+# - Always review the PR diff at a specific commit SHA and base branch/commit before mirroring onto an upstream branch,
+#   and pass --sha <sha> --source-base <base> --source-base-sha <base-sha> so the mirrored head and commit range match what you reviewed.
 # - Avoid merge commits with the target branch and rebase the contributor's branch instead.
 # - Avoid pushing changes directly to the mirror branch as it will be overwritten when rerunning the script.
 #
@@ -48,7 +48,7 @@ usage() {
     echo "                              (requires --source-base to also pin the reviewed PR base)"
     echo "  --source-base <branch>      Require the PR's base branch to match <branch>"
     echo "  --source-base-sha <sha>     Pin the 40-char ancestor commit of <source-base> used to select PR commits"
-    echo "                              (independent of --target-sha; useful when publishing a --no-push preview)"
+    echo "                              (independent of --target-sha; pins the reviewed commit range on mirrors/refreshes)"
     echo "  --target-sha <sha>          Replay onto this exact 40-char ancestor commit of <target-branch>"
     echo "                              (useful to publish the exact replay inspected with --no-push)"
     echo "  --branch <name>             Override mirror branch name (default: community-pr-<pr-number>)"
@@ -446,23 +446,6 @@ fi
 #
 echo "- Mirroring PR #$PR_NUMBER ($FORK_REF @ $PR_HEAD_SHA, source base: $SOURCE_BASE_BRANCH) onto $REPO:$MIRROR_BRANCH (target: $TARGET_BRANCH)"
 
-# Check if mirror branch already exists locally
-echo "- Checking if mirror branch $MIRROR_BRANCH already exists locally"
-if git show-ref --verify --quiet "refs/heads/$MIRROR_BRANCH" 2>/dev/null; then
-    if [ "$AUTO_YES" = true ]; then
-        git branch -D "$MIRROR_BRANCH"
-    else
-        echo -n "Branch $MIRROR_BRANCH already exists locally. Delete it to recreate? (y/n) "
-        read -r ANSWER
-        if [ "$ANSWER" = "y" ]; then
-            git branch -D "$MIRROR_BRANCH"
-        else
-            echo "Aborting."
-            exit 1
-        fi
-    fi
-fi
-
 # Fetch target branch, source base branch (when different), and PR head ref directly from origin and verify exact SHA
 echo "- Fetching $TARGET_BRANCH and PR #$PR_NUMBER head from origin"
 git fetch --quiet origin "+refs/heads/$TARGET_BRANCH:refs/remotes/origin/$TARGET_BRANCH"
@@ -527,6 +510,23 @@ if [ -z "$PR_COMMITS" ]; then
     exit 1
 fi
 
+# Check if mirror branch already exists locally (only after pins and commit range are validated so a rejected publish keeps any local preview branch intact)
+echo "- Checking if mirror branch $MIRROR_BRANCH already exists locally"
+if git show-ref --verify --quiet "refs/heads/$MIRROR_BRANCH" 2>/dev/null; then
+    if [ "$AUTO_YES" = true ]; then
+        git branch -D "$MIRROR_BRANCH"
+    else
+        echo -n "Branch $MIRROR_BRANCH already exists locally. Delete it to recreate? (y/n) "
+        read -r ANSWER
+        if [ "$ANSWER" = "y" ]; then
+            git branch -D "$MIRROR_BRANCH"
+        else
+            echo "Aborting."
+            exit 1
+        fi
+    fi
+fi
+
 # Create the mirror branch from target base commit (we'll cherry-pick commits)
 echo "- Creating mirror branch $MIRROR_BRANCH from $TARGET_BRANCH ($TARGET_BASE_SHA)"
 git checkout -b "$MIRROR_BRANCH" "$TARGET_BASE_SHA"
@@ -574,40 +574,11 @@ if [ "$NO_PUSH" = true ]; then
     exit 0
 fi
 
-# Retarget existing mirror PR before pushing so GitHub compares and runs CI against the updated base
-RETARGETED_EXISTING_PR=false
-if [ -n "$EXISTING_PR" ] && [ -n "$EXISTING_PR_BASE" ] && [ "$EXISTING_PR_BASE" != "$TARGET_BRANCH" ]; then
-    echo "- Retargeting existing mirror PR #$EXISTING_PR base from $EXISTING_PR_BASE to $TARGET_BRANCH"
-    if ! gh pr edit "$EXISTING_PR" -R "$REPO" --base "$TARGET_BRANCH" >/dev/null 2>&1; then
-        echo "❌ Failed to retarget existing mirror PR #$EXISTING_PR from '$EXISTING_PR_BASE' to '$TARGET_BRANCH'; aborting before push."
-        restore_checkout
-        exit 1
-    fi
-    RETARGETED_EXISTING_PR=true
-fi
-
-# Push the mirror branch to origin
+# Push the mirror branch to origin first using --force-with-lease so a rejected
+# concurrent refresh never modifies an existing mirror PR's base or body.
+PUSHED_MIRROR_SHA=$(git rev-parse HEAD | tr '[:upper:]' '[:lower:]')
 echo "- Pushing $MIRROR_BRANCH to origin"
 if ! git push -u origin "$MIRROR_BRANCH" --no-verify --force-with-lease="refs/heads/$MIRROR_BRANCH:$REMOTE_HEAD_SHA"; then
-    if [ "$RETARGETED_EXISTING_PR" = true ]; then
-        POST_FAIL_LS_RC=0
-        POST_FAIL_REMOTE_LINE=$(git ls-remote --exit-code --heads origin "refs/heads/$MIRROR_BRANCH" 2>/dev/null) || POST_FAIL_LS_RC=$?
-        POST_FAIL_REMOTE_SHA=""
-        POST_FAIL_REMOTE_KNOWN=false
-        if [ "$POST_FAIL_LS_RC" -eq 0 ]; then
-            POST_FAIL_REMOTE_SHA=$(printf '%s\n' "$POST_FAIL_REMOTE_LINE" | awk 'NR==1 { print $1 }')
-            POST_FAIL_REMOTE_KNOWN=true
-        elif [ "$POST_FAIL_LS_RC" -eq 2 ]; then
-            POST_FAIL_REMOTE_SHA=""
-            POST_FAIL_REMOTE_KNOWN=true
-        fi
-        if [ "$POST_FAIL_REMOTE_KNOWN" = true ] && [ "$POST_FAIL_REMOTE_SHA" = "$REMOTE_HEAD_SHA" ]; then
-            echo "⚠️  Push failed after retargeting PR #$EXISTING_PR (remote branch unchanged); attempting to restore base to '$EXISTING_PR_BASE'"
-            gh pr edit "$EXISTING_PR" -R "$REPO" --base "$EXISTING_PR_BASE" >/dev/null 2>&1 || true
-        else
-            echo "⚠️  Push failed after retargeting PR #$EXISTING_PR and remote branch '$MIRROR_BRANCH' changed or could not be verified; leaving PR base as '$TARGET_BRANCH' to avoid undoing a concurrent update."
-        fi
-    fi
     restore_checkout
     exit 1
 fi
@@ -619,13 +590,20 @@ PR_OP_FAILED=false
 PR_OP_ERROR=""
 if [ -n "$EXISTING_PR" ]; then
     MIRROR_PR_URL="https://github.com/$REPO/pull/$EXISTING_PR"
-    if ! FRESH_PR_VIEW=$(gh pr view "$EXISTING_PR" -R "$REPO" --json body 2>/dev/null); then
+    if ! FRESH_PR_VIEW=$(gh pr view "$EXISTING_PR" -R "$REPO" --json state,baseRefName,body 2>/dev/null); then
         PR_OP_FAILED=true
-        PR_OP_ERROR="Failed to re-read body of existing mirror PR #$EXISTING_PR before updating metadata"
+        PR_OP_ERROR="Failed to re-read existing mirror PR #$EXISTING_PR before updating metadata"
         echo "❌ $PR_OP_ERROR"
     else
+        FRESH_PR_STATE=$(printf '%s\n' "$FRESH_PR_VIEW" | jq -r '.state // empty')
+        FRESH_PR_BASE=$(printf '%s\n' "$FRESH_PR_VIEW" | jq -r '.baseRefName // empty')
         FRESH_EXISTING_BODY=$(printf '%s\n' "$FRESH_PR_VIEW" | jq -r '.body // empty')
-        if [ -z "$FRESH_EXISTING_BODY" ]; then
+        CURRENT_PR_BASE="${FRESH_PR_BASE:-$EXISTING_PR_BASE}"
+        if [ -n "$FRESH_PR_STATE" ] && [ "$FRESH_PR_STATE" != "OPEN" ]; then
+            PR_OP_FAILED=true
+            PR_OP_ERROR="Existing mirror PR #$EXISTING_PR is $FRESH_PR_STATE (expected OPEN) after push"
+            echo "❌ $PR_OP_ERROR"
+        elif [ -z "$FRESH_EXISTING_BODY" ]; then
             PR_OP_FAILED=true
             PR_OP_ERROR="Existing mirror PR #$EXISTING_PR returned an empty body before updating metadata"
             echo "❌ $PR_OP_ERROR"
@@ -691,12 +669,39 @@ if [ -n "$EXISTING_PR" ]; then
                 if (!wrote_base || !wrote_sha || !wrote_target) exit 1
             }
         '); then
-            if gh pr edit "$EXISTING_PR" -R "$REPO" --body "$UPDATED_BODY" >/dev/null 2>&1; then
-                echo "- Updated mirror metadata on existing mirror PR #$EXISTING_PR"
-            else
+            POST_PUSH_LS_RC=0
+            POST_PUSH_REMOTE_LINE=$(git ls-remote --exit-code --heads origin "refs/heads/$MIRROR_BRANCH" 2>/dev/null) || POST_PUSH_LS_RC=$?
+            POST_PUSH_REMOTE_SHA=""
+            if [ "$POST_PUSH_LS_RC" -eq 0 ]; then
+                POST_PUSH_REMOTE_SHA=$(printf '%s\n' "$POST_PUSH_REMOTE_LINE" | awk 'NR==1 { print $1 }' | tr '[:upper:]' '[:lower:]')
+            fi
+            if [ "$POST_PUSH_LS_RC" -ne 0 ] || [ "$POST_PUSH_REMOTE_SHA" != "$PUSHED_MIRROR_SHA" ]; then
                 PR_OP_FAILED=true
-                PR_OP_ERROR="Failed to update body metadata on existing mirror PR #$EXISTING_PR"
+                PR_OP_ERROR="Remote branch '$MIRROR_BRANCH' changed or could not be verified after push (expected $PUSHED_MIRROR_SHA, got ${POST_PUSH_REMOTE_SHA:-unverified}); skipping PR #$EXISTING_PR update to avoid overwriting a newer refresh"
                 echo "❌ $PR_OP_ERROR"
+            else
+                EDIT_ARGS=("$EXISTING_PR" -R "$REPO" --body "$UPDATED_BODY")
+                RETARGETING_PR=false
+                if [ -n "$CURRENT_PR_BASE" ] && [ "$CURRENT_PR_BASE" != "$TARGET_BRANCH" ]; then
+                    echo "- Retargeting existing mirror PR #$EXISTING_PR base from $CURRENT_PR_BASE to $TARGET_BRANCH and updating metadata"
+                    EDIT_ARGS+=(--base "$TARGET_BRANCH")
+                    RETARGETING_PR=true
+                fi
+                if gh pr edit "${EDIT_ARGS[@]}" >/dev/null 2>&1; then
+                    if [ "$RETARGETING_PR" = true ]; then
+                        echo "- Retargeted existing mirror PR #$EXISTING_PR to $TARGET_BRANCH and updated mirror metadata"
+                    else
+                        echo "- Updated mirror metadata on existing mirror PR #$EXISTING_PR"
+                    fi
+                else
+                    PR_OP_FAILED=true
+                    if [ "$RETARGETING_PR" = true ]; then
+                        PR_OP_ERROR="Failed to retarget existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH' and update body metadata"
+                    else
+                        PR_OP_ERROR="Failed to update body metadata on existing mirror PR #$EXISTING_PR"
+                    fi
+                    echo "❌ $PR_OP_ERROR"
+                fi
             fi
         else
             PR_OP_FAILED=true
@@ -754,7 +759,7 @@ restore_checkout
 
 if [ "$PR_OP_FAILED" = true ]; then
     echo ""
-    echo "❌ Partial failure while mirroring PR #$PR_NUMBER: branch $REPO:$MIRROR_BRANCH was pushed, but PR metadata could not be created/updated."
+    echo "❌ Partial failure while mirroring PR #$PR_NUMBER: branch $REPO:$MIRROR_BRANCH was pushed, but PR base/metadata could not be created/updated."
     echo "   Error: $PR_OP_ERROR"
     echo "   Original: https://github.com/$REPO/pull/$PR_NUMBER (@$PR_AUTHOR)"
     echo "   Original Base: $SOURCE_BASE_BRANCH"

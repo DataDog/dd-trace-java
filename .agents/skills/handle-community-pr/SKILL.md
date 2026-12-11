@@ -3,10 +3,10 @@ name: handle-community-pr
 description: >
   Handle external contributor (fork) pull requests in dd-trace-java using
   tooling/mirror-community-pull-request.sh: why fork PRs cannot run internal CI or merge directly,
-  mandatory security review before mirroring, running and refreshing mirrors with --sha and
-  --source-base, routing CI and review feedback back to the contributor PR without editing the
-  mirror branch, and pre-merge verification. Use when triaging, mirroring, refreshing, or preparing
-  a community PR for CI and merge.
+  mandatory security review before mirroring, running and refreshing mirrors with --sha,
+  --source-base, and --source-base-sha, routing CI and review feedback back to the contributor PR
+  without editing the mirror branch, and pre-merge verification. Use when triaging, mirroring,
+  refreshing, or preparing a community PR for CI and merge.
 ---
 
 # Handle community pull requests
@@ -37,10 +37,12 @@ squash-merge it.
   the exact `headRefOid` — paying close attention to `.github/workflows/`, `.gitlab*`, Gradle
   build/plugin scripts, dependency and `gradle.lockfile` changes, tests, and network or credential
   access. Stop and hand off to a maintainer if any changed content cannot be verified.
-- **Use `tooling/mirror-community-pull-request.sh` with `--sha` and `--source-base`.** Do not
-  manually re-implement the mirror branch creation, cherry-picking, signing, PR body, or label
-  wiring that the script already handles. Always pass `--sha <reviewed-head-sha> --source-base <baseRefName>`
-  so the script aborts if `#<N>` moved or was retargeted after your review.
+- **Use `tooling/mirror-community-pull-request.sh` with `--sha`, `--source-base`, and
+  `--source-base-sha`.** Do not manually re-implement the mirror branch creation, cherry-picking,
+  signing, PR body, or label wiring that the script already handles. Always pass
+  `--sha <reviewed-head-sha> --source-base <baseRefName> --source-base-sha <source-base-sha>`
+  so the script aborts if `#<N>` moved, was retargeted, or its reviewed source base changed after
+  your review.
 - **Keep the mirror branch a faithful mirror — never push fixes directly to it.** Do not commit
   maintainer or agent fixes onto the mirror branch to resolve review comments or CI failures;
   direct edits break the mirror and are overwritten when the script refreshes it. Route
@@ -56,19 +58,23 @@ squash-merge it.
      --json number,title,body,state,author,headRefName,headRefOid,baseRefName,labels
    ```
    Record the exact `headRefOid` (`<reviewed-head-sha>`) and `baseRefName`.
-2. Fetch the PR head into a local ref and confirm the fetched SHA matches `<reviewed-head-sha>`:
+2. Fetch the base branch and PR head into local refs, record `<source-base-sha>`, and confirm
+   the fetched PR head matches `<reviewed-head-sha>`:
    ```shell
    git fetch origin "+refs/heads/<baseRefName>:refs/remotes/origin/<baseRefName>"
    git fetch origin "+refs/pull/<N>/head:refs/remotes/origin/pr-<N>"
+   git rev-parse refs/remotes/origin/<baseRefName>
    git rev-parse refs/remotes/origin/pr-<N>
    ```
-   If it differs from `<reviewed-head-sha>`, restart inspection from the live SHA.
-3. Review the pinned change set against `origin/<baseRefName>`:
-   - `git log --diff-merges=first-parent --patch origin/<baseRefName>..<reviewed-head-sha>`
-   - `git diff origin/<baseRefName>...<reviewed-head-sha>`
-   - `git log --diff-merges=first-parent --numstat origin/<baseRefName>..<reviewed-head-sha>` and
-     `git diff --numstat origin/<baseRefName>...<reviewed-head-sha>` (binary files show `- -`)
-   - `git rev-list --merges origin/<baseRefName>..<reviewed-head-sha>` (if merge commits are
+   Record `refs/remotes/origin/<baseRefName>` as `<source-base-sha>`. If
+   `refs/remotes/origin/pr-<N>` differs from `<reviewed-head-sha>`, restart inspection from the
+   live SHA.
+3. Review the pinned change set against `<source-base-sha>`:
+   - `git log --diff-merges=first-parent --patch <source-base-sha>..<reviewed-head-sha>`
+   - `git diff <source-base-sha>...<reviewed-head-sha>`
+   - `git log --diff-merges=first-parent --numstat <source-base-sha>..<reviewed-head-sha>` and
+     `git diff --numstat <source-base-sha>...<reviewed-head-sha>` (binary files show `- -`)
+   - `git rev-list --merges <source-base-sha>..<reviewed-head-sha>` (if merge commits are
      present, prefer asking the contributor to rebase onto `<baseRefName>`)
 
 ### 2. Mirror or refresh with `tooling/mirror-community-pull-request.sh`
@@ -81,34 +87,37 @@ authorship and trailers, adds `tag: community`, and records/updates `Original Ba
 - **Initial mirror** (prefer `--draft` first per [CONTRIBUTING.md](../../../CONTRIBUTING.md#draft-first)):
   ```shell
   ./tooling/mirror-community-pull-request.sh \
-    --sha <reviewed-head-sha> --source-base <baseRefName> --draft <N>
+    --sha <reviewed-head-sha> --source-base <baseRefName> \
+    --source-base-sha <source-base-sha> --draft <N>
   ```
 - **Inspect replayed commits before pushing** (recommended if `<target-branch>` has moved or
   conflicts are possible):
   ```shell
   ./tooling/mirror-community-pull-request.sh \
-    --sha <reviewed-head-sha> --source-base <baseRefName> --no-push <N> [<target-branch>]
+    --sha <reviewed-head-sha> --source-base <baseRefName> \
+    --source-base-sha <source-base-sha> --no-push <N> [<target-branch>]
   ```
-  Record both `Source Base SHA` (`<source-base-sha>`) and `Target Base SHA` (`<target-base-sha>`)
-  printed by the script, inspect `git log --patch <target-base-sha>..HEAD` and
+  Record the `Target Base SHA` (`<target-base-sha>`) printed by the script alongside your pinned
+  `Source Base SHA` (`<source-base-sha>`), inspect `git log --patch <target-base-sha>..HEAD` and
   `git diff --numstat <target-base-sha>...HEAD`, then switch off the mirror branch and publish
   that exact replay by passing `--source-base-sha <source-base-sha> --target-sha <target-base-sha>`
-  (plus `--yes` to replace the local branch, and the same `<target-branch>` / `--branch` overrides
-  if used during preview):
+  (plus `--yes` to replace the local branch). If you used a custom mirror branch, pass the same
+  `--branch <name>`. If you overrode the destination, append the same `<target-branch>` as the
+  second positional argument:
   ```shell
   ./tooling/mirror-community-pull-request.sh \
     --sha <reviewed-head-sha> --source-base <baseRefName> \
     --source-base-sha <source-base-sha> --target-sha <target-base-sha> \
-    --draft --yes <N> [<target-branch>]
+    [--branch <name>] --draft --yes <N> [<target-branch>]
   ```
 - **Refresh an existing mirror** after `#<N>` receives new commits or is retargeted (repeat Step 1
-  on the new SHA and base first). If you created the mirror with an intentional target override,
-  append the same `<target-branch>` as the second positional argument (and `--branch <name>` if a
-  custom branch name was used) so `--yes` keeps that destination instead of retargeting back to
-  `<new-baseRefName>`:
+  on the new SHA, base, and source base SHA first). If you used a custom mirror branch, pass the
+  same `--branch <name>`. If you overrode the destination, append the same `<target-branch>` as
+  the second positional argument so `--yes` keeps that destination:
   ```shell
   ./tooling/mirror-community-pull-request.sh \
-    --sha <new-reviewed-head-sha> --source-base <new-baseRefName> --yes <N> [<target-branch>]
+    --sha <new-reviewed-head-sha> --source-base <new-baseRefName> \
+    --source-base-sha <new-source-base-sha> [--branch <name>] --yes <N> [<target-branch>]
   ```
 - **Useful overrides:** pass `<target-branch>` as a second positional argument to replay onto a
   different destination branch (commits are still derived from `<baseRefName>`), or
@@ -138,9 +147,9 @@ CI failure caused by the change:
   3. Reply in the mirror PR's review thread linking to the comment on `#<N>` and stating that
      the mirror will be refreshed once `#<N>` is updated. Do not mark the mirror ready to merge
      while waiting on `#<N>`.
-  4. Once the contributor updates `#<N>`, repeat Steps 1–2 with the new `--sha` and
-     `--source-base` (plus the same `<target-branch>` and `--branch` overrides, if any) to refresh
-     the mirror.
+  4. Once the contributor updates `#<N>`, repeat Steps 1–2 with the new `--sha`, `--source-base`,
+     and `--source-base-sha` (plus the same `--branch` and `<target-branch>` overrides, if any) to
+     refresh the mirror.
 - **If the finding is not worth addressing** (false positive, pre-existing behavior, or already
   explicitly scoped out on `#<N>`):
   1. Reply concisely inside the mirror PR's review thread explaining why no change is being made.

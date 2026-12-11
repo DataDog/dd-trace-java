@@ -116,6 +116,18 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
 
                 if args[:2] == ["pr", "view"]:
                     pr_num = args[2]
+                    # Optional hook: simulate a concurrent push advancing a remote branch during post-push pr view
+                    view_hook = state_dir / "on_post_push_view_advance_ref.json"
+                    json_fields = get_flag("--json") or ""
+                    if "baseRefName" in json_fields and "body" in json_fields and view_hook.exists():
+                        hook = json.loads(view_hook.read_text(encoding="utf-8"))
+                        view_hook.unlink()
+                        import subprocess as _sp
+                        _sp.run(
+                            ["git", "update-ref", hook["ref"], hook["sha"]],
+                            cwd=hook["origin"],
+                            check=True,
+                        )
                     views_file = state_dir / f"pr_{{pr_num}}_views.json"
                     if views_file.exists():
                         views = json.loads(views_file.read_text(encoding="utf-8"))
@@ -135,6 +147,16 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
                     if (state_dir / "fail_pr_list").exists():
                         sys.stderr.write("API error listing PRs\\n")
                         sys.exit(1)
+                    list_hook = state_dir / "on_pr_list_advance_ref.json"
+                    if list_hook.exists():
+                        hook = json.loads(list_hook.read_text(encoding="utf-8"))
+                        list_hook.unlink()
+                        import subprocess as _sp
+                        _sp.run(
+                            ["git", "update-ref", hook["ref"], hook["sha"]],
+                            cwd=hook["origin"],
+                            check=True,
+                        )
                     head = get_flag("--head")
                     existing = state_dir / f"existing_{{head.replace('/', '_')}}.json"
                     if existing.exists():
@@ -164,17 +186,6 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
                     edits.append(args)
                     edits_file.write_text(json.dumps(edits), encoding="utf-8")
                     (state_dir / "edited.json").write_text(json.dumps(args), encoding="utf-8")
-                    # Optional hook: simulate a concurrent push advancing a remote branch right after retarget
-                    hook_file = state_dir / "on_edit_base_advance_ref.json"
-                    if "--base" in args and hook_file.exists():
-                        hook = json.loads(hook_file.read_text(encoding="utf-8"))
-                        hook_file.unlink()
-                        import subprocess as _sp
-                        _sp.run(
-                            ["git", "update-ref", hook["ref"], hook["sha"]],
-                            cwd=hook["origin"],
-                            check=True,
-                        )
                     sys.exit(0)
 
                 sys.stderr.write(f"Unhandled mock gh args: {{args}}\\n")
@@ -414,7 +425,7 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         self.assertNotEqual(res_bad.returncode, 0)
         self.assertIn("not an ancestor of origin/master", res_bad.stdout)
 
-    def test_refresh_with_yes_retargets_base_before_push_and_updates_metadata(self):
+    def test_refresh_with_yes_pushes_then_retargets_base_and_updates_metadata_together(self):
         first_sha = self._create_pr_commits(14004, "master", [{"files": {"c.txt": "v1\n"}, "message": "v1"}])
         self._write_pr_metadata(14004, first_sha, base_branch="master")
         res1 = self._run_script(["--sha", first_sha, "--source-base", "master", "14004"])
@@ -439,7 +450,8 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
             encoding="utf-8",
         )
         (self.state_dir / "pr_99999.json").write_text(
-            json.dumps({"number": 99999, "body": existing_body}), encoding="utf-8"
+            json.dumps({"number": 99999, "state": "OPEN", "baseRefName": "master", "body": existing_body}),
+            encoding="utf-8",
         )
 
         # Contributor rebases and retargets PR #14004 onto release/v1.42.x
@@ -448,29 +460,26 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         )
         self._write_pr_metadata(14004, second_sha, base_branch="release/v1.42.x")
 
-        # First verify that if retargeting the existing PR fails, we abort BEFORE pushing
-        old_remote_sha = self._git(["rev-parse", "refs/heads/community-pr-14004"], cwd=self.origin)
+        # First verify that if retargeting the existing PR fails after push, we exit nonzero with Partial failure and restore checkout
         fail_flag = self.state_dir / "fail_pr_edit_base"
         fail_flag.write_text("1", encoding="utf-8")
         res_fail = self._run_script(["--sha", second_sha, "--source-base", "release/v1.42.x", "--yes", "14004"])
         fail_flag.unlink()
         self.assertNotEqual(res_fail.returncode, 0)
-        self.assertIn("aborting before push", res_fail.stdout)
-        self.assertEqual(
-            self._git(["rev-parse", "refs/heads/community-pr-14004"], cwd=self.origin),
-            old_remote_sha,
-            "remote branch must not be overwritten when retargeting fails",
-        )
+        self.assertIn("Partial failure", res_fail.stdout)
         self.assertEqual(self._git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=self.work), "master")
 
-        # Now succeed: retargets base before push, then updates body markers together
+        # Now succeed: pushes first, then retargets base and updates body markers together in one edit
+        edits_file = self.state_dir / "edits.json"
+        if edits_file.exists():
+            edits_file.unlink()
         res2 = self._run_script(["--sha", second_sha, "--source-base", "release/v1.42.x", "--yes", "14004"])
         self.assertEqual(res2.returncode, 0, res2.stdout + res2.stderr)
 
-        edits = json.loads((self.state_dir / "edits.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(edits), 2)
+        edits = json.loads(edits_file.read_text(encoding="utf-8"))
+        self.assertEqual(len(edits), 1, f"expected single combined base+body edit: {edits}")
         self.assertEqual(edits[0][edits[0].index("--base") + 1], "release/v1.42.x")
-        updated_body = edits[1][edits[1].index("--body") + 1]
+        updated_body = edits[0][edits[0].index("--body") + 1]
         self.assertIn("Maintainer summary.", updated_body)
         self.assertIn("**Original Base:** release/v1.42.x", updated_body)
         self.assertIn(f"**Mirrored Head SHA:** {second_sha}", updated_body)
@@ -803,7 +812,7 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         self.assertEqual(res_confirm.returncode, 0, res_confirm.stdout + res_confirm.stderr)
         self.assertNotEqual(self._git(["rev-parse", "refs/heads/teammate/wip"], cwd=self.origin), master_sha)
 
-    def test_failed_push_after_retarget_skips_rollback_on_concurrent_update_and_rolls_back_when_unchanged(self):
+    def test_rejected_or_superseded_refresh_never_edits_winning_pr_target_or_body(self):
         first_sha = self._create_pr_commits(14015, "master", [{"files": {"r.txt": "v1\n"}, "message": "v1"}])
         self._write_pr_metadata(14015, first_sha, base_branch="master")
         res1 = self._run_script(["--sha", first_sha, "--source-base", "master", "14015"])
@@ -820,7 +829,8 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
             encoding="utf-8",
         )
         (self.state_dir / "pr_99995.json").write_text(
-            json.dumps({"number": 99995, "body": existing_body}), encoding="utf-8"
+            json.dumps({"number": 99995, "state": "OPEN", "baseRefName": "master", "body": existing_body}),
+            encoding="utf-8",
         )
 
         second_sha = self._create_pr_commits(
@@ -828,9 +838,9 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         )
         self._write_pr_metadata(14015, second_sha, base_branch="release/v1.42.x")
 
-        # Case 1: concurrent refresh advances the remote branch after retarget -> lease fails, MUST NOT roll back base
+        # Case 1: concurrent refresh wins push before our push -> lease fails, ZERO gh pr edit calls (winning target untouched)
         concurrent_sha = self._git(["rev-parse", "origin/release/v1.42.x"], cwd=self.work)
-        (self.state_dir / "on_edit_base_advance_ref.json").write_text(
+        (self.state_dir / "on_pr_list_advance_ref.json").write_text(
             json.dumps(
                 {
                     "origin": str(self.origin),
@@ -845,13 +855,11 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
             edits_file.unlink()
         res_race = self._run_script(["--sha", second_sha, "--source-base", "release/v1.42.x", "--yes", "14015"])
         self.assertNotEqual(res_race.returncode, 0)
-        self.assertIn("leaving PR base as 'release/v1.42.x'", res_race.stdout)
-        edits_race = json.loads(edits_file.read_text(encoding="utf-8"))
-        self.assertEqual(len(edits_race), 1, f"expected only initial retarget, no rollback: {edits_race}")
-        self.assertEqual(edits_race[0][edits_race[0].index("--base") + 1], "release/v1.42.x")
+        self.assertFalse(edits_file.exists(), "rejected concurrent refresh must not call gh pr edit at all")
+        self.assertEqual(self._git(["rev-parse", "refs/heads/community-pr-14015"], cwd=self.origin), concurrent_sha)
+        self.assertEqual(self._git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=self.work), "master")
 
-        # Case 2: push rejected while remote branch is unchanged -> MUST roll back base to master
-        edits_file.unlink()
+        # Case 2: push rejected by remote hook -> ZERO gh pr edit calls
         hook_path = self.origin / "hooks" / "pre-receive"
         self._write_executable(hook_path, "#!/bin/bash\necho 'rejected by hook' >&2\nexit 1\n")
         try:
@@ -859,11 +867,89 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         finally:
             hook_path.unlink()
         self.assertNotEqual(res_reject.returncode, 0)
-        self.assertIn("attempting to restore base to 'master'", res_reject.stdout)
-        edits_reject = json.loads(edits_file.read_text(encoding="utf-8"))
-        self.assertEqual(len(edits_reject), 2, f"expected retarget + rollback: {edits_reject}")
-        self.assertEqual(edits_reject[0][edits_reject[0].index("--base") + 1], "release/v1.42.x")
-        self.assertEqual(edits_reject[1][edits_reject[1].index("--base") + 1], "master")
+        self.assertFalse(edits_file.exists(), "rejected push must not call gh pr edit at all")
+        self.assertEqual(self._git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=self.work), "master")
+
+        # Case 3: push succeeds, then a newer refresh moves remote ref before gh pr edit -> post-push check skips gh pr edit
+        master_sha = self._git(["rev-parse", "origin/master"], cwd=self.work)
+        (self.state_dir / "on_post_push_view_advance_ref.json").write_text(
+            json.dumps(
+                {
+                    "origin": str(self.origin),
+                    "ref": "refs/heads/community-pr-14015",
+                    "sha": master_sha,
+                }
+            ),
+            encoding="utf-8",
+        )
+        res_superseded = self._run_script(["--sha", second_sha, "--source-base", "release/v1.42.x", "--yes", "14015"])
+        self.assertNotEqual(res_superseded.returncode, 0)
+        self.assertIn("skipping PR #99995 update to avoid overwriting a newer refresh", res_superseded.stdout)
+        self.assertFalse(edits_file.exists(), "superseded refresh must not overwrite newer refresh PR base/body")
+        self.assertEqual(self._git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=self.work), "master")
+
+    def test_invalid_source_or_target_pin_preserves_local_preview_branch(self):
+        head_sha = self._create_pr_commits(14017, "master", [{"files": {"preview.txt": "p\n"}, "message": "Preview"}])
+        self._write_pr_metadata(14017, head_sha, base_branch="master")
+
+        res_preview = self._run_script(["--sha", head_sha, "--source-base", "master", "--no-push", "14017"])
+        self.assertEqual(res_preview.returncode, 0, res_preview.stdout + res_preview.stderr)
+        preview_head = self._git(["rev-parse", "refs/heads/community-pr-14017"], cwd=self.work)
+        src_match = re.search(r"Source Base SHA:\s+([0-9a-f]{40})", res_preview.stdout)
+        tgt_match = re.search(r"Target Base SHA:\s+([0-9a-f]{40})", res_preview.stdout)
+        self.assertIsNotNone(src_match, res_preview.stdout)
+        self.assertIsNotNone(tgt_match, res_preview.stdout)
+        assert src_match is not None and tgt_match is not None
+        source_base_sha = src_match.group(1)
+        target_base_sha = tgt_match.group(1)
+        self._git(["checkout", "master"], cwd=self.work)
+
+        # Rejecting --source-base-sha with --yes must keep the local preview branch intact
+        release_tip = self._git(["rev-parse", "origin/release/v1.42.x"], cwd=self.work)
+        res_bad_src = self._run_script(
+            [
+                "--sha",
+                head_sha,
+                "--source-base",
+                "master",
+                "--source-base-sha",
+                release_tip,
+                "--target-sha",
+                target_base_sha,
+                "--yes",
+                "14017",
+            ]
+        )
+        self.assertNotEqual(res_bad_src.returncode, 0)
+        self.assertIn("not an ancestor of origin/master", res_bad_src.stdout)
+        self.assertEqual(
+            self._git(["rev-parse", "refs/heads/community-pr-14017"], cwd=self.work),
+            preview_head,
+            "local preview branch must remain intact when --source-base-sha fails validation",
+        )
+
+        # Rejecting --target-sha with --yes must also keep the local preview branch intact
+        res_bad_tgt = self._run_script(
+            [
+                "--sha",
+                head_sha,
+                "--source-base",
+                "master",
+                "--source-base-sha",
+                source_base_sha,
+                "--target-sha",
+                release_tip,
+                "--yes",
+                "14017",
+            ]
+        )
+        self.assertNotEqual(res_bad_tgt.returncode, 0)
+        self.assertIn("not an ancestor of origin/master", res_bad_tgt.stdout)
+        self.assertEqual(
+            self._git(["rev-parse", "refs/heads/community-pr-14017"], cwd=self.work),
+            preview_head,
+            "local preview branch must remain intact when --target-sha fails validation",
+        )
 
     def test_refresh_rereads_pr_body_before_updating_metadata_to_preserve_concurrent_notes(self):
         first_sha = self._create_pr_commits(14016, "master", [{"files": {"n.txt": "v1\n"}, "message": "v1"}])
