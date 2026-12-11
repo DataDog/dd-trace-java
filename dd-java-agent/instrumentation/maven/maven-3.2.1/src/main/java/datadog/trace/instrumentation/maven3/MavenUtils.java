@@ -4,7 +4,6 @@ import datadog.trace.api.civisibility.domain.JavaAgent;
 import datadog.trace.config.inversion.ConfigHelper;
 import datadog.trace.util.MethodHandles;
 import datadog.trace.util.Strings;
-import de.thetaphi.forbiddenapis.SuppressForbidden;
 import java.io.File;
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Method;
@@ -13,6 +12,7 @@ import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
@@ -578,38 +578,90 @@ public abstract class MavenUtils {
     }
     Properties projectProperties = project.getProperties();
     if (projectProperties != null) {
-      return parseJacocoAgent(
-          projectProperties.getProperty(MavenProjectConfigurator.JACOCO_ARG_LINE_PROPERTY));
+      String jacocoArgLineProperty =
+          MavenProjectConfigurator.getInjectedJacocoArgLineProperty(project);
+      return parseJacocoAgent(projectProperties.getProperty(jacocoArgLineProperty));
     }
     return null;
   }
 
-  @SuppressForbidden // splitting by " " does not involve regexes
   @Nullable
-  private static JavaAgent parseJacocoAgent(@Nullable String resolvedArgLineValue) {
+  static JavaAgent parseJacocoAgent(@Nullable String resolvedArgLineValue) {
+    String rawArg = extractJacocoAgentArg(resolvedArgLineValue);
+    if (rawArg == null) {
+      return null;
+    }
+    String unquoted = stripOuterQuotes(rawArg);
+    int agentArgsBegin = unquoted.indexOf('=');
+    if (agentArgsBegin < 0) {
+      return new JavaAgent(unquoted.substring(JAVAAGENT_PREFIX.length()), null);
+    }
+    String path = unquoted.substring(JAVAAGENT_PREFIX.length(), agentArgsBegin);
+    String agentArgs = unquoted.substring(agentArgsBegin + 1);
+    return new JavaAgent(path, agentArgs);
+  }
+
+  @Nullable
+  static String extractJacocoAgentArg(@Nullable String resolvedArgLineValue) {
     if (resolvedArgLineValue == null) {
       return null;
     }
-
-    String[] args = resolvedArgLineValue.split(" ");
-    for (String arg : args) {
-      if (arg.startsWith(JAVAAGENT_PREFIX)) {
-        int agentArgsBegin = arg.indexOf('=');
-        if (agentArgsBegin < 0) {
-          String path = arg.substring(JAVAAGENT_PREFIX.length());
-          if (path.contains("jacoco")) {
-            return new JavaAgent(path, null);
+    int len = resolvedArgLineValue.length();
+    int i = 0;
+    while (i < len) {
+      while (i < len && Character.isWhitespace(resolvedArgLineValue.charAt(i))) {
+        i++;
+      }
+      if (i >= len) {
+        break;
+      }
+      int start = i;
+      char quote = 0;
+      while (i < len) {
+        char c = resolvedArgLineValue.charAt(i);
+        if (quote != 0) {
+          if (c == quote) {
+            quote = 0;
+          } else if (c == '\\' && quote == '"' && i + 1 < len) {
+            i++;
           }
-        } else {
-          String path = arg.substring(JAVAAGENT_PREFIX.length(), agentArgsBegin);
-          if (path.contains("jacoco")) {
-            String agentArgs = arg.substring(agentArgsBegin + 1);
-            return new JavaAgent(path, agentArgs);
-          }
+        } else if (c == '"' || c == '\'') {
+          quote = c;
+        } else if (Character.isWhitespace(c)) {
+          break;
         }
+        i++;
+      }
+      String rawToken = resolvedArgLineValue.substring(start, i);
+      String unquoted = stripOuterQuotes(rawToken);
+      if (isJacocoJavaAgentArg(unquoted)) {
+        return rawToken;
       }
     }
     return null;
+  }
+
+  private static boolean isJacocoJavaAgentArg(String arg) {
+    if (!arg.startsWith(JAVAAGENT_PREFIX)) {
+      return false;
+    }
+    int agentArgsBegin = arg.indexOf('=');
+    String path =
+        agentArgsBegin < 0
+            ? arg.substring(JAVAAGENT_PREFIX.length())
+            : arg.substring(JAVAAGENT_PREFIX.length(), agentArgsBegin);
+    return path.toLowerCase(Locale.ROOT).contains("jacoco");
+  }
+
+  private static String stripOuterQuotes(String token) {
+    if (token.length() >= 2) {
+      char first = token.charAt(0);
+      char last = token.charAt(token.length() - 1);
+      if ((first == '"' && last == '"') || (first == '\'' && last == '\'')) {
+        return token.substring(1, token.length() - 1);
+      }
+    }
+    return token;
   }
 
   @Nullable
