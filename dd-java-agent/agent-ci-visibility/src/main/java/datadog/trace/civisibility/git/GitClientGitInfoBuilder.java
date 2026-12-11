@@ -52,7 +52,7 @@ public class GitClientGitInfoBuilder implements GitInfoBuilder {
 
     GitClient gitClient = gitClientFactory.create(repositoryPath);
     try {
-      String remoteName = config.getCiVisibilityGitRemoteName();
+      String remoteName = config.getCiVisibilityGitConfig().remoteName();
       String remoteUrl = null;
       try {
         remoteUrl = gitClient.getRemoteUrl(remoteName);

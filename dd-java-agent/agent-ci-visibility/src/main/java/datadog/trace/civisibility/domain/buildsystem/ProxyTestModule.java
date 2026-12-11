@@ -162,7 +162,7 @@ public class ProxyTestModule implements TestFrameworkModule {
         signalClient.send(coverageSignal);
       }
 
-      boolean coverageEnabled = config.isCiVisibilityCodeCoverageEnabled();
+      boolean coverageEnabled = config.getCiVisibilityCoverageConfig().enabled();
       boolean testSkippingEnabled = config.isCiVisibilityTestSkippingEnabled();
 
       ExecutionSettings executionSettings = executionStrategy.getExecutionSettings();

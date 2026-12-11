@@ -159,7 +159,7 @@ public class ExecutionSettingsFactoryImpl implements ExecutionSettingsFactory {
         isFeatureEnabled(
             settings,
             CiVisibilitySettings::isCodeCoverageEnabled,
-            Config::isCiVisibilityCodeCoverageEnabled);
+            c -> c.getCiVisibilityCoverageConfig().enabled());
     boolean testSkippingEnabled =
         isFeatureEnabled(
             settings,
@@ -189,7 +189,7 @@ public class ExecutionSettingsFactoryImpl implements ExecutionSettingsFactory {
         isFeatureEnabled(
             settings,
             CiVisibilitySettings::isCoverageReportUploadEnabled,
-            Config::isCiVisibilityCodeCoverageReportUploadEnabled);
+            c -> c.getCiVisibilityCoverageConfig().reportUploadEnabled());
     boolean failedTestReplayEnabled =
         isFeatureEnabled(
             settings,
@@ -325,7 +325,7 @@ public class ExecutionSettingsFactoryImpl implements ExecutionSettingsFactory {
         LOGGER.debug("Git data upload needs to finish before remote settings can be retrieved");
         gitDataUploader
             .startOrObserveGitDataUpload()
-            .get(config.getCiVisibilityGitUploadTimeoutMillis(), TimeUnit.MILLISECONDS);
+            .get(config.getCiVisibilityGitConfig().uploadTimeoutMillis(), TimeUnit.MILLISECONDS);
 
         return configurationApi.getSettings(tracerEnvironment);
       } else {
@@ -383,7 +383,7 @@ public class ExecutionSettingsFactoryImpl implements ExecutionSettingsFactory {
       // ensure git data upload is finished before asking for tests
       gitDataUploader
           .startOrObserveGitDataUpload()
-          .get(config.getCiVisibilityGitUploadTimeoutMillis(), TimeUnit.MILLISECONDS);
+          .get(config.getCiVisibilityGitConfig().uploadTimeoutMillis(), TimeUnit.MILLISECONDS);
 
       SkippableTests skippableTests = configurationApi.getSkippableTests(tracerEnvironment);
 

@@ -1,6 +1,7 @@
 package datadog.trace.civisibility.git
 
 import datadog.trace.api.Config
+import datadog.trace.api.civisibility.CiVisibilityGitConfig
 import datadog.trace.civisibility.telemetry.CiVisibilityMetricCollectorImpl
 import datadog.trace.civisibility.git.tree.ShellGitClient
 import datadog.communication.util.IOUtils
@@ -25,9 +26,11 @@ class GitClientGitInfoBuilderTest extends Specification {
     givenGitRepo()
 
     def metricCollector = Stub(CiVisibilityMetricCollectorImpl)
+    def ciVisibilityGit = Stub(CiVisibilityGitConfig)
+    ciVisibilityGit.remoteName() >> "origin"
+    ciVisibilityGit.commandTimeoutMillis() >> GIT_COMMAND_TIMEOUT_MILLIS
     def config = Stub(Config)
-    config.getCiVisibilityGitRemoteName() >> "origin"
-    config.getCiVisibilityGitCommandTimeoutMillis() >> GIT_COMMAND_TIMEOUT_MILLIS
+    config.getCiVisibilityGitConfig() >> ciVisibilityGit
 
     def gitClientFactory = new ShellGitClient.Factory(config, metricCollector)
     def infoBuilder = new GitClientGitInfoBuilder(config, gitClientFactory)

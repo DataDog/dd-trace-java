@@ -107,7 +107,9 @@ public class WriterFactory {
       BazelMode bazelMode = BazelMode.get();
       String testsDir = bazelMode.getTestPayloadsDir();
       String coverageDir =
-          config.isCiVisibilityCodeCoverageEnabled() ? bazelMode.getCoveragePayloadsDir() : null;
+          config.getCiVisibilityCoverageConfig().enabled()
+              ? bazelMode.getCoveragePayloadsDir()
+              : null;
       log.info("[bazel mode] Payloads-in-files enabled, writing to {}", bazelMode.getPayloadsDir());
 
       PayloadDispatcher dispatcher = createCiVisBazelPayloadDispatcher(testsDir, coverageDir);
@@ -166,7 +168,7 @@ public class WriterFactory {
         builder.flushTimeout(5, TimeUnit.SECONDS);
       }
 
-      if (config.isCiVisibilityCodeCoverageEnabled()) {
+      if (config.getCiVisibilityCoverageConfig().enabled()) {
         final RemoteApi coverageApi =
             createDDIntakeRemoteApi(
                 config, llmObs, commObjects, featuresDiscovery, TrackType.CITESTCOV);

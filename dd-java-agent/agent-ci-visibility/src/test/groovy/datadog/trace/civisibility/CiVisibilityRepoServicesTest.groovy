@@ -2,6 +2,7 @@ package datadog.trace.civisibility
 
 import datadog.trace.api.Config
 import datadog.trace.api.civisibility.CiVisibilityConfig
+import datadog.trace.api.civisibility.CiVisibilityGitConfig
 import datadog.trace.api.git.CommitInfo
 import datadog.trace.api.git.PersonInfo
 import datadog.trace.civisibility.ci.CIProviderInfo
@@ -48,8 +49,10 @@ class CiVisibilityRepoServicesTest extends Specification {
       "42"
       )
 
+    def ciVisibilityGit = Stub(CiVisibilityGitConfig)
+    ciVisibilityGit.pullRequestBaseBranch() >> expectedInfo.getBaseBranch()
     def config = Stub(Config)
-    config.getGitPullRequestBaseBranch() >> expectedInfo.getBaseBranch()
+    config.getCiVisibilityGitConfig() >> ciVisibilityGit
 
     def environment = Stub(CiEnvironment)
     environment.get(Constants.DDCI_PULL_REQUEST_TARGET_SHA) >> "targetSha"
