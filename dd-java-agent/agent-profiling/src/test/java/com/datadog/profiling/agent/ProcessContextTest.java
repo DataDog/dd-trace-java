@@ -1,8 +1,9 @@
 package com.datadog.profiling.agent;
 
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
+import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalMatchers.aryEq;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -10,40 +11,40 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.datadoghq.profiler.OTelContext;
+import datadog.config.test.TestConfigs;
 import datadog.libs.ddprof.DdprofLibraryLoader;
 import datadog.trace.api.Config;
-import datadog.trace.api.config.ProfilingConfig;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
+import datadog.trace.api.profiling.ProfilingConfig;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.LinkedHashSet;
+import java.util.HashSet;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
 /**
- * Tests {@link ProcessContext#register(ConfigProvider)}, the entry point that publishes the process
- * context attributes to the ddprof native {@link OTelContext}.
+ * Tests {@link ProcessContext#register(ProfilingConfig)}, the entry point that publishes the
+ * process context attributes to the ddprof native {@link OTelContext}.
  *
  * <p>This method has two independent callers: {@code ProfilingAgent.run()} (the historical caller,
  * only reachable when profiling is enabled) and {@code Agent.createProfilingContextIntegration()},
  * which now invokes it reflectively whenever OTel context exposure is enabled - including the
  * AppSec-only, profiling-disabled case where {@code ProfilingAgent.run()} never executes. The
- * signature {@code register(ConfigProvider)} is pinned by a GraalVM {@code @Substitute} and by that
- * reflective lookup, so it must not change.
+ * signature {@code register(ProfilingConfig)} is pinned by a GraalVM {@code @Substitute} and by
+ * that reflective lookup, so it must not change.
  */
 class ProcessContextTest {
 
   @Test
   void testRegisterSetsProcessContextValues() {
-    ConfigProvider configProvider = mock(ConfigProvider.class);
-    when(configProvider.getBoolean(
-            eq(ProfilingConfig.PROFILING_PROCESS_CONTEXT_ENABLED),
-            eq(ProfilingConfig.PROFILING_PROCESS_CONTEXT_ENABLED_DEFAULT)))
-        .thenReturn(true);
-    when(configProvider.getSet(eq(ProfilingConfig.PROFILING_CONTEXT_ATTRIBUTES), any()))
-        .thenReturn(new LinkedHashSet<>(Arrays.asList("http.route", "db.system")));
+    ProfilingConfig profiling =
+        TestConfigs.create(
+            PROFILING_CONFIG_DESC,
+            "DD_PROFILING_EXPERIMENTAL_PROCESS_CONTEXT_ENABLED",
+            "true",
+            "DD_PROFILING_CONTEXT_ATTRIBUTES",
+            "http.route,db.system",
+            "DD_PROFILING_CONTEXT_ATTRIBUTES_SPAN_NAME_ENABLED",
+            "false");
 
     Config config = mock(Config.class);
     when(config.getEnv()).thenReturn("test-env");
@@ -65,7 +66,7 @@ class ProcessContextTest {
       configMock.when(Config::get).thenReturn(config);
       ddprofMock.when(DdprofLibraryLoader::otelContext).thenReturn(holder);
 
-      ProcessContext.register(configProvider);
+      ProcessContext.register(profiling);
 
       verify(otelContext)
           .initializeAllContext(
@@ -75,17 +76,15 @@ class ProcessContextTest {
               eq("test-service"),
               eq("test-runtime-version"),
               eq("test-version"),
-              aryEq(new String[] {"http.route", "db.system"}));
+              aryEq(new HashSet<>(asList("http.route", "db.system")).toArray(new String[0])));
     }
   }
 
   @Test
   void testRegisterSkipsWhenDisabled() {
-    ConfigProvider configProvider = mock(ConfigProvider.class);
-    when(configProvider.getBoolean(
-            eq(ProfilingConfig.PROFILING_PROCESS_CONTEXT_ENABLED),
-            eq(ProfilingConfig.PROFILING_PROCESS_CONTEXT_ENABLED_DEFAULT)))
-        .thenReturn(false);
+    ProfilingConfig profiling =
+        TestConfigs.create(
+            PROFILING_CONFIG_DESC, "DD_PROFILING_EXPERIMENTAL_PROCESS_CONTEXT_ENABLED", "false");
 
     DdprofLibraryLoader.OTelContextHolder holder =
         mock(DdprofLibraryLoader.OTelContextHolder.class);
@@ -93,7 +92,7 @@ class ProcessContextTest {
     try (MockedStatic<DdprofLibraryLoader> ddprofMock = mockStatic(DdprofLibraryLoader.class)) {
       ddprofMock.when(DdprofLibraryLoader::otelContext).thenReturn(holder);
 
-      ProcessContext.register(configProvider);
+      ProcessContext.register(profiling);
 
       verify(holder, org.mockito.Mockito.never()).getReasonNotLoaded();
       verify(holder, org.mockito.Mockito.never()).getComponent();
@@ -102,12 +101,12 @@ class ProcessContextTest {
 
   @Test
   void testEnabledByDefault() {
-    assertTrue(ProfilingConfig.PROFILING_PROCESS_CONTEXT_ENABLED_DEFAULT);
+    assertTrue(TestConfigs.create(PROFILING_CONFIG_DESC).processContextEnabled());
   }
 
   /**
    * Covers the call path introduced for AppSec-only deployments: {@code
-   * Agent.createProfilingContextIntegration()} reflectively calls {@code register(ConfigProvider)}
+   * Agent.createProfilingContextIntegration()} reflectively calls {@code register(ProfilingConfig)}
    * when OTel context exposure is enabled, even though {@code profiling.enabled} is {@code false}
    * and {@code ProfilingAgent.run()} is therefore never executed.
    *
@@ -120,13 +119,15 @@ class ProcessContextTest {
    */
   @Test
   void testRegisterWorksIndependentlyOfProfilingEnabledState() {
-    ConfigProvider configProvider = mock(ConfigProvider.class);
-    when(configProvider.getBoolean(
-            eq(ProfilingConfig.PROFILING_PROCESS_CONTEXT_ENABLED),
-            eq(ProfilingConfig.PROFILING_PROCESS_CONTEXT_ENABLED_DEFAULT)))
-        .thenReturn(true);
-    when(configProvider.getSet(eq(ProfilingConfig.PROFILING_CONTEXT_ATTRIBUTES), any()))
-        .thenReturn(new LinkedHashSet<>(Collections.singletonList("http.route")));
+    ProfilingConfig profiling =
+        TestConfigs.create(
+            PROFILING_CONFIG_DESC,
+            "DD_PROFILING_EXPERIMENTAL_PROCESS_CONTEXT_ENABLED",
+            "true",
+            "DD_PROFILING_CONTEXT_ATTRIBUTES",
+            "http.route",
+            "DD_PROFILING_CONTEXT_ATTRIBUTES_SPAN_NAME_ENABLED",
+            "false");
 
     Config config = mock(Config.class);
     when(config.isProfilingEnabled()).thenReturn(false);
@@ -149,7 +150,7 @@ class ProcessContextTest {
       configMock.when(Config::get).thenReturn(config);
       ddprofMock.when(DdprofLibraryLoader::otelContext).thenReturn(holder);
 
-      ProcessContext.register(configProvider);
+      ProcessContext.register(profiling);
 
       verify(otelContext)
           .initializeAllContext(
@@ -165,14 +166,14 @@ class ProcessContextTest {
 
   /**
    * The reflective call site in {@code Agent.createProfilingContextIntegration()} looks up {@code
-   * register} by the exact signature {@code register(ConfigProvider)} and is unable to fail at
+   * register} by the exact signature {@code register(ProfilingConfig)} and is unable to fail at
    * compile time if that signature changes. The same signature is pinned by a GraalVM
    * {@code @Substitute}. This test fails fast if the method is renamed or its parameter type
    * changes.
    */
   @Test
   void testRegisterSignatureIsStableForReflectiveLookup() throws NoSuchMethodException {
-    Method register = ProcessContext.class.getMethod("register", ConfigProvider.class);
+    Method register = ProcessContext.class.getMethod("register", ProfilingConfig.class);
 
     assertTrue(Modifier.isStatic(register.getModifiers()));
     assertTrue(Modifier.isPublic(register.getModifiers()));
@@ -180,11 +181,9 @@ class ProcessContextTest {
 
   @Test
   void testRegisterHandlesLibraryLoadFailure() {
-    ConfigProvider configProvider = mock(ConfigProvider.class);
-    when(configProvider.getBoolean(
-            eq(ProfilingConfig.PROFILING_PROCESS_CONTEXT_ENABLED),
-            eq(ProfilingConfig.PROFILING_PROCESS_CONTEXT_ENABLED_DEFAULT)))
-        .thenReturn(true);
+    ProfilingConfig profiling =
+        TestConfigs.create(
+            PROFILING_CONFIG_DESC, "DD_PROFILING_EXPERIMENTAL_PROCESS_CONTEXT_ENABLED", "true");
 
     Throwable loadError = new RuntimeException("Library load failed");
     DdprofLibraryLoader.OTelContextHolder holder =
@@ -194,7 +193,7 @@ class ProcessContextTest {
     try (MockedStatic<DdprofLibraryLoader> ddprofMock = mockStatic(DdprofLibraryLoader.class)) {
       ddprofMock.when(DdprofLibraryLoader::otelContext).thenReturn(holder);
 
-      ProcessContext.register(configProvider);
+      ProcessContext.register(profiling);
 
       verify(holder).getReasonNotLoaded();
       verify(holder, org.mockito.Mockito.never()).getComponent();

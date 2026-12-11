@@ -12,6 +12,7 @@ import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
+import static datadog.trace.api.profiling.JfrProfilerConfig.JFR_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.bootstrap.Library.WILDFLY;
@@ -59,10 +60,10 @@ import datadog.trace.api.git.EmbeddedGitInfoBuilder;
 import datadog.trace.api.git.GitInfoProvider;
 import datadog.trace.api.intake.Intake;
 import datadog.trace.api.profiling.DatadogProfilerConfig;
+import datadog.trace.api.profiling.JfrProfilerConfig;
 import datadog.trace.api.profiling.ProfilingEnablement;
 import datadog.trace.api.scopemanager.ScopeListener;
 import datadog.trace.bootstrap.benchmark.StaticEventLogger;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.config.provider.StableConfigSource;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
@@ -1584,8 +1585,8 @@ public class Agent {
     try {
       classLoader
           .loadClass("com.datadog.profiling.agent.ProcessContext")
-          .getMethod("register", ConfigProvider.class)
-          .invoke(null, ConfigProvider.getInstance());
+          .getMethod("register", datadog.trace.api.profiling.ProfilingConfig.class)
+          .invoke(null, GlobalConfig.load(PROFILING_CONFIG_DESC));
     } catch (Throwable t) {
       log.debug("Process context registration not available. {}", t.getMessage());
     }
@@ -1615,7 +1616,8 @@ public class Agent {
                 Boolean.TYPE,
                 Instrumentation.class,
                 datadog.trace.api.profiling.ProfilingConfig.class,
-                DatadogProfilerConfig.class);
+                DatadogProfilerConfig.class,
+                JfrProfilerConfig.class);
         requestRetry =
             (boolean)
                 profilingInstallerMethod.invoke(
@@ -1623,7 +1625,8 @@ public class Agent {
                     earlyStart,
                     inst,
                     GlobalConfig.load(PROFILING_CONFIG_DESC),
-                    GlobalConfig.load(DATADOG_PROFILER_CONFIG_DESC));
+                    GlobalConfig.load(DATADOG_PROFILER_CONFIG_DESC),
+                    GlobalConfig.load(JFR_PROFILER_CONFIG_DESC));
       } catch (final Throwable ex) {
         log.error(SEND_TELEMETRY, "Throwable thrown while starting profiling agent", ex);
       } finally {
@@ -1668,8 +1671,16 @@ public class Agent {
       final Class<?> profilingAgentClass =
           AGENT_CLASSLOADER.loadClass("com.datadog.profiling.agent.ProfilingAgent");
       final Method startRemoteConfigMethod =
-          profilingAgentClass.getMethod("startRemoteConfig", scoClass, DatadogProfilerConfig.class);
-      startRemoteConfigMethod.invoke(null, sco, GlobalConfig.load(DATADOG_PROFILER_CONFIG_DESC));
+          profilingAgentClass.getMethod(
+              "startRemoteConfig",
+              scoClass,
+              datadog.trace.api.profiling.ProfilingConfig.class,
+              DatadogProfilerConfig.class);
+      startRemoteConfigMethod.invoke(
+          null,
+          sco,
+          GlobalConfig.load(PROFILING_CONFIG_DESC),
+          GlobalConfig.load(DATADOG_PROFILER_CONFIG_DESC));
     } catch (final Throwable e) {
       log.warn("Not starting profiling remote config", e);
     }

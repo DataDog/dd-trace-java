@@ -2,22 +2,32 @@ package datadog.trace.api.profiling;
 
 import static datadog.config.Lifecycle.BUILD_TIME;
 import static datadog.config.Resolution.MERGE;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_PROCESS_CONTEXT_ENABLED_DEFAULT;
 import static datadog.trace.api.profiling.ProfilingEnablement.AUTO;
+import static datadog.trace.util.CollectionUtils.tryMakeImmutableList;
+import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
+import static java.util.Collections.unmodifiableSet;
 
 import datadog.config.ConfigGroup;
 import datadog.config.ConfigGroupKey;
 import datadog.config.ConfigKey;
 import datadog.config.Derived;
 import datadog.environment.SystemProperties;
+import de.thetaphi.forbiddenapis.SuppressForbidden;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * The profiler settings shared by its engines: the activation, the start, the uploads and the
- * sampling of the instrumentation-based events. The activation and the direct allocation switch
+ * sampling of the instrumentation-based events, the recorded features and the processing of the
+ * recordings. The activation, the direct allocation, queueing time and ultra minimal switches
  * decide which instrumentations are applied, so they are build-time.
  */
 @ConfigGroup
@@ -231,6 +241,185 @@ public abstract class ProfilingConfig {
   public abstract String tempDir();
 
   /**
+   * Tells whether the profiler records the fewest events, which also disables its instrumentations.
+   *
+   * @return whether the ultra minimal mode is enabled
+   */
+  @ConfigKey(value = "DD_PROFILING_ULTRA_MINIMAL", lifecycle = BUILD_TIME)
+  public abstract boolean ultraMinimal();
+
+  // TODO(CFG-3) Declare no default in the registry: the profiler engines compute it from the JVM
+  @ConfigKey(value = "DD_PROFILING_HEAP_ENABLED", defaultMethod = "unsetBoolean")
+  @Nullable
+  abstract Boolean configuredHeapEnabled();
+
+  // TODO(CFG-3) Declare no default in the registry: the profiler engines compute it from the JVM
+  @ConfigKey(value = "DD_PROFILING_ALLOCATION_ENABLED", defaultMethod = "unsetBoolean")
+  @Nullable
+  abstract Boolean configuredAllocationEnabled();
+
+  /**
+   * Tells whether the profiler records the endpoints of the traces.
+   *
+   * @return whether endpoint collection is enabled
+   */
+  @ConfigKey("DD_PROFILING_ENDPOINT_COLLECTION_ENABLED")
+  public abstract boolean endpointCollectionEnabled();
+
+  /**
+   * Tells whether the profiler records the time tasks spend queued. A build-time key: it decides
+   * which executor instrumentations are applied.
+   *
+   * @return whether queueing time profiling is enabled
+   */
+  @ConfigKey(value = "DD_PROFILING_QUEUEING_TIME_ENABLED", lifecycle = BUILD_TIME)
+  public abstract boolean queueingTimeEnabled();
+
+  /**
+   * Returns the shortest queueing time that the profiler records.
+   *
+   * @return the threshold, in milliseconds
+   */
+  @ConfigKey("DD_PROFILING_QUEUEING_TIME_THRESHOLD_MILLIS")
+  public abstract long queueingTimeThresholdMillis();
+
+  // TODO(CFG-2) Bind the lists below as List<String> and drop items() once the configuration
+  // registry declares them as arrays instead of strings.
+  @ConfigKey("DD_PROFILING_CONTEXT_ATTRIBUTES")
+  @Nullable
+  abstract String configuredContextAttributes();
+
+  @ConfigKey("DD_PROFILING_SCRUB_EXCLUDE_EVENTS")
+  @Nullable
+  abstract String configuredScrubExcludeEvents();
+
+  /**
+   * Tells whether the span name is a context attribute of the samples.
+   *
+   * @return whether the span name attribute is enabled
+   */
+  @ConfigKey("DD_PROFILING_CONTEXT_ATTRIBUTES_SPAN_NAME_ENABLED")
+  public abstract boolean spanNameContextAttributeEnabled();
+
+  /**
+   * Tells whether the resource name is a context attribute of the samples.
+   *
+   * @return whether the resource name attribute is enabled
+   */
+  @ConfigKey("DD_PROFILING_CONTEXT_ATTRIBUTES_RESOURCE_NAME_ENABLED")
+  public abstract boolean resourceNameContextAttributeEnabled();
+
+  /**
+   * Tells whether the profiler logs the details of its operations at debug level.
+   *
+   * @return whether detailed debug logging is enabled
+   */
+  @ConfigKey("DD_PROFILING_DETAILED_DEBUG_LOGGING")
+  public abstract boolean detailedDebugLogging();
+
+  /**
+   * Tells whether the profiler records the code hotspots of the traces.
+   *
+   * @return whether code hotspots are enabled
+   */
+  @ConfigKey("DD_PROFILING_HOTSPOTS_ENABLED")
+  public abstract boolean hotspotsEnabled();
+
+  // TODO(CFG-3) Declare no default in the registry: it follows the Datadog profiler activation
+  @ConfigKey(value = "DD_PROFILING_AUXILIARY", defaultMethod = "unsetString")
+  @Nullable
+  abstract String configuredAuxiliaryType();
+
+  /**
+   * Tells whether the recordings are scrubbed of sensitive values before they are sent.
+   *
+   * @return whether scrubbing is enabled
+   */
+  @ConfigKey("DD_PROFILING_SCRUB_ENABLED")
+  public abstract boolean scrubEnabled();
+
+  /**
+   * Tells whether a recording that cannot be scrubbed is sent as it is rather than dropped.
+   *
+   * @return whether scrubbing fails open
+   */
+  @ConfigKey("DD_PROFILING_SCRUB_FAIL_OPEN")
+  public abstract boolean scrubFailOpen();
+
+  /**
+   * Returns the directory where a copy of each recording is written, for debugging.
+   *
+   * @return the directory, or {@code null} for none
+   */
+  @ConfigKey("DD_PROFILING_DEBUG_DUMP_PATH")
+  @Nullable
+  public abstract String debugDumpPath();
+
+  /**
+   * Tells whether the process context is published for the OpenTelemetry profilers.
+   *
+   * @return whether the process context is enabled
+   */
+  // TODO(CFG-5) Declare the true default of the profiler in the registry
+  @ConfigKey(
+      value = "DD_PROFILING_EXPERIMENTAL_PROCESS_CONTEXT_ENABLED",
+      defaultMethod = "defaultProcessContextEnabled")
+  public abstract boolean processContextEnabled();
+
+  /**
+   * Tells whether live heap profiling is enabled.
+   *
+   * @param enabledByDefault whether it is enabled when not set
+   * @return whether live heap profiling is enabled
+   */
+  public boolean heapEnabled(boolean enabledByDefault) {
+    Boolean enabled = configuredHeapEnabled();
+    return enabled != null ? enabled : enabledByDefault;
+  }
+
+  /**
+   * Tells whether allocation profiling is enabled.
+   *
+   * @param enabledByDefault whether it is enabled when not set
+   * @return whether allocation profiling is enabled
+   */
+  public boolean allocationEnabled(boolean enabledByDefault) {
+    Boolean enabled = configuredAllocationEnabled();
+    return enabled != null ? enabled : enabledByDefault;
+  }
+
+  /**
+   * Returns the auxiliary profiler.
+   *
+   * @param defaultType the auxiliary profiler when not set
+   * @return the auxiliary profiler, such as {@code ddprof} or {@code none}
+   */
+  public String auxiliaryType(String defaultType) {
+    String type = configuredAuxiliaryType();
+    return type != null ? type : defaultType;
+  }
+
+  /**
+   * Returns the context attributes of the samples, besides the span and resource names.
+   *
+   * @return the unmodifiable attribute names
+   */
+  @Derived
+  public Set<String> contextAttributes() {
+    return unmodifiableSet(new HashSet<>(items(configuredContextAttributes())));
+  }
+
+  /**
+   * Returns the event types that scrubbing leaves as they are.
+   *
+   * @return the unmodifiable event type names
+   */
+  @Derived
+  public List<String> scrubExcludeEvents() {
+    return items(configuredScrubExcludeEvents());
+  }
+
+  /**
    * Returns the activation.
    *
    * @return the activation, {@link ProfilingEnablement#DISABLED} if the value is not supported
@@ -293,5 +482,39 @@ public abstract class ProfilingConfig {
 
   static String defaultTempDir() {
     return SystemProperties.get("java.io.tmpdir");
+  }
+
+  static boolean defaultProcessContextEnabled() {
+    return PROFILING_PROCESS_CONTEXT_ENABLED_DEFAULT;
+  }
+
+  @Nullable
+  static Boolean unsetBoolean() {
+    return null;
+  }
+
+  @Nullable
+  static String unsetString() {
+    return null;
+  }
+
+  /**
+   * Splits a comma-separated list, trimming each item and keeping empty ones.
+   *
+   * @param value the list, or {@code null}
+   * @return the unmodifiable items, none if the list is blank
+   */
+  @SuppressForbidden // split on single-character uses a fast path
+  static List<String> items(@Nullable String value) {
+    String trimmed = value == null ? "" : value.trim();
+    if (trimmed.isEmpty()) {
+      return emptyList();
+    }
+    String[] parts = trimmed.split(",", -1);
+    List<String> items = new ArrayList<>(parts.length);
+    for (String part : parts) {
+      items.add(part.trim());
+    }
+    return tryMakeImmutableList(items);
   }
 }

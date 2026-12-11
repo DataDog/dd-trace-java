@@ -1,6 +1,7 @@
 package com.datadog.profiling.agent;
 
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
+import static datadog.trace.api.profiling.JfrProfilerConfig.JFR_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -33,6 +34,7 @@ public class CompositeControllerTest {
       CompositeController.build(
           TestConfigs.create(PROFILING_CONFIG_DESC),
           TestConfigs.create(DATADOG_PROFILER_CONFIG_DESC),
+          TestConfigs.create(JFR_PROFILER_CONFIG_DESC),
           ConfigProvider.getInstance(),
           new ControllerContext());
       // successfully created controller, return

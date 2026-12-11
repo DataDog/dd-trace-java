@@ -6,8 +6,7 @@ import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.agent.tooling.bytebuddy.profiling.UnwrappingVisitor;
-import datadog.trace.api.config.ProfilingConfig;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
+import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.bootstrap.instrumentation.api.TaskWrapper;
 
 @AutoService(InstrumenterModule.class)
@@ -21,11 +20,7 @@ public class TaskUnwrappingInstrumentation extends InstrumenterModule.Profiling
 
   @Override
   public boolean isEnabled() {
-    return super.isEnabled()
-        && ConfigProvider.getInstance()
-            .getBoolean(
-                ProfilingConfig.PROFILING_QUEUEING_TIME_ENABLED,
-                ProfilingConfig.PROFILING_QUEUEING_TIME_ENABLED_DEFAULT);
+    return super.isEnabled() && InstrumenterConfig.get().isProfilingQueueingTimeEnabled();
   }
 
   private static final String[] TYPES_WITH_FIELDS = {

@@ -41,7 +41,9 @@ class DatadogProfilingIntegrationTest {
     when(PROFILER.operationNameOffset()).thenReturn(5);
     when(PROFILER.resourceNameOffset()).thenReturn(6);
     profilerStatics = mockStatic(DatadogProfiler.class);
-    profilerStatics.when(() -> DatadogProfiler.newInstance(any(), any())).thenReturn(PROFILER);
+    profilerStatics
+        .when(() -> DatadogProfiler.newInstance(any(), any(), any()))
+        .thenReturn(PROFILER);
   }
 
   @AfterEach

@@ -1,6 +1,7 @@
 package com.datadog.profiling.ddprof;
 
 import static com.datadog.profiling.ddprof.DdprofTestConfigs.ddprof;
+import static com.datadog.profiling.ddprof.DdprofTestConfigs.profiling;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
@@ -278,10 +279,12 @@ class DatadogProfilerRecordingSettingsTest {
 
   /** A configuration given to the Datadog profiler: its settings and the provider of the others. */
   private static final class Config {
+    final datadog.trace.api.profiling.ProfilingConfig profiling;
     final DatadogProfilerConfig ddprof;
     final ConfigProvider provider;
 
     Config(Properties props) {
+      this.profiling = profiling(props);
       this.ddprof = ddprof(props);
       this.provider = ConfigProvider.withPropertiesOverride(props);
     }
@@ -292,20 +295,21 @@ class DatadogProfilerRecordingSettingsTest {
   }
 
   private static RecordingSettings from(Config config) {
-    return RecordingSettings.from(config.ddprof, config.provider);
+    return RecordingSettings.from(config.profiling, config.ddprof, config.provider);
   }
 
   private static RecordingSettings from(Config config, Map<ProfilingMode, Boolean> overrides) {
-    return RecordingSettings.from(config.ddprof, config.provider, overrides);
+    return RecordingSettings.from(config.profiling, config.ddprof, config.provider, overrides);
   }
 
   private static RecordingSettings of(Config config, Map<ProfilingMode, Boolean> overrides) {
-    return RecordingSettings.of(config.ddprof, config.provider, overrides);
+    return RecordingSettings.of(config.profiling, config.ddprof, config.provider, overrides);
   }
 
   private static boolean anyProfilingModeEnabled(
       Config config, Map<ProfilingMode, Boolean> overrides) {
-    return DatadogProfiler.isAnyProfilingModeEnabled(config.ddprof, config.provider, overrides);
+    return DatadogProfiler.isAnyProfilingModeEnabled(
+        config.profiling, config.ddprof, config.provider, overrides);
   }
 
   private static RecordingSettings settings(Properties props) {

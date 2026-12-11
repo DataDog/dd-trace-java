@@ -8,7 +8,9 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_AUXILIARY_TYPE;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_AUXILIARY_TYPE_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_HEAP_ENABLED;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_TEMPLATE_OVERRIDE_FILE;
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
+import static datadog.trace.api.profiling.JfrProfilerConfig.JFR_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -18,9 +20,11 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import com.datadog.profiling.controller.ControllerContext;
 import com.datadog.profiling.controller.jfr.JfpTestResources;
 import com.datadog.profiling.utils.ProfilingMode;
+import datadog.config.ConfigGroupKey;
 import datadog.config.test.TestConfigs;
 import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.profiling.DatadogProfilerConfig;
+import datadog.trace.api.profiling.JfrProfilerConfig;
 import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
@@ -51,8 +55,7 @@ public class OpenJdkControllerTest {
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
     OpenJdkController controller =
-        new OpenJdkController(
-            TestConfigs.create(PROFILING_CONFIG_DESC), ddprof(props), configProvider);
+        new OpenJdkController(profiling(props), ddprof(props), jfr(props), configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
     assertTrue(data instanceof OpenJdkRecordingData);
@@ -70,8 +73,7 @@ public class OpenJdkControllerTest {
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
     OpenJdkController controller =
-        new OpenJdkController(
-            TestConfigs.create(PROFILING_CONFIG_DESC), ddprof(props), configProvider);
+        new OpenJdkController(profiling(props), ddprof(props), jfr(props), configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
     assertTrue(data instanceof OpenJdkRecordingData);
@@ -90,8 +92,9 @@ public class OpenJdkControllerTest {
 
     OpenJdkController controller =
         new OpenJdkController(
-            templateOverride(JfpTestResources.overridesOldObjectSample()),
+            templateOverride(props, JfpTestResources.overridesOldObjectSample()),
             ddprof(props),
+            jfr(props),
             configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
@@ -114,8 +117,7 @@ public class OpenJdkControllerTest {
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
     OpenJdkController controller =
-        new OpenJdkController(
-            TestConfigs.create(PROFILING_CONFIG_DESC), ddprof(props), configProvider);
+        new OpenJdkController(profiling(props), ddprof(props), jfr(props), configProvider);
     try (final Recording recording =
         ((OpenJdkRecordingData)
                 controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop())
@@ -135,8 +137,7 @@ public class OpenJdkControllerTest {
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
     OpenJdkController controller =
-        new OpenJdkController(
-            TestConfigs.create(PROFILING_CONFIG_DESC), ddprof(props), configProvider);
+        new OpenJdkController(profiling(props), ddprof(props), jfr(props), configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
     assertTrue(data instanceof OpenJdkRecordingData);
@@ -178,8 +179,9 @@ public class OpenJdkControllerTest {
 
     OpenJdkController controller =
         new OpenJdkController(
-            templateOverride(JfpTestResources.overridesObjectAllocation()),
+            templateOverride(props, JfpTestResources.overridesObjectAllocation()),
             ddprof(props),
+            jfr(props),
             configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
@@ -206,8 +208,7 @@ public class OpenJdkControllerTest {
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
     OpenJdkController controller =
-        new OpenJdkController(
-            TestConfigs.create(PROFILING_CONFIG_DESC), ddprof(props), configProvider);
+        new OpenJdkController(profiling(props), ddprof(props), jfr(props), configProvider);
     try (final Recording recording =
         ((OpenJdkRecordingData)
                 controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop())
@@ -233,8 +234,7 @@ public class OpenJdkControllerTest {
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
     OpenJdkController controller =
-        new OpenJdkController(
-            TestConfigs.create(PROFILING_CONFIG_DESC), ddprof(props), configProvider);
+        new OpenJdkController(profiling(props), ddprof(props), jfr(props), configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
     assertTrue(data instanceof OpenJdkRecordingData);
@@ -251,8 +251,7 @@ public class OpenJdkControllerTest {
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
     OpenJdkController controller =
-        new OpenJdkController(
-            TestConfigs.create(PROFILING_CONFIG_DESC), ddprof(props), configProvider);
+        new OpenJdkController(profiling(props), ddprof(props), jfr(props), configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
     assertTrue(data instanceof OpenJdkRecordingData);
@@ -276,8 +275,7 @@ public class OpenJdkControllerTest {
     context.setDatadogProfilingModes(EnumSet.of(ProfilingMode.MEMLEAK));
 
     OpenJdkController controller =
-        new OpenJdkController(
-            TestConfigs.create(PROFILING_CONFIG_DESC), ddprof(props), configProvider);
+        new OpenJdkController(profiling(props), ddprof(props), jfr(props), configProvider);
     try (final Recording recording =
         ((OpenJdkRecordingData) controller.createRecording(TEST_NAME, context.snapshot()).stop())
             .getRecording()) {
@@ -293,8 +291,7 @@ public class OpenJdkControllerTest {
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
     OpenJdkController controller =
-        new OpenJdkController(
-            TestConfigs.create(PROFILING_CONFIG_DESC), ddprof(props), configProvider);
+        new OpenJdkController(profiling(props), ddprof(props), jfr(props), configProvider);
     RecordingData data =
         controller.createRecording(TEST_NAME, new ControllerContext().snapshot()).stop();
     assertTrue(data instanceof OpenJdkRecordingData);
@@ -305,19 +302,31 @@ public class OpenJdkControllerTest {
     }
   }
 
-  private static ProfilingConfig templateOverride(String file) {
-    return TestConfigs.create(
-        PROFILING_CONFIG_DESC, "DD_PROFILING_JFR_TEMPLATE_OVERRIDE_FILE", file);
+  private static ProfilingConfig templateOverride(Properties props, String file) {
+    props.put(PROFILING_TEMPLATE_OVERRIDE_FILE, file);
+    return profiling(props);
+  }
+
+  private static ProfilingConfig profiling(Properties props) {
+    return load(props, PROFILING_CONFIG_DESC);
   }
 
   private static DatadogProfilerConfig ddprof(Properties props) {
+    return load(props, DATADOG_PROFILER_CONFIG_DESC);
+  }
+
+  private static JfrProfilerConfig jfr(Properties props) {
+    return load(props, JFR_PROFILER_CONFIG_DESC);
+  }
+
+  private static <G> G load(Properties props, ConfigGroupKey<G> key) {
     TestConfigs.Builder builder = TestConfigs.builder();
     for (String name : props.stringPropertyNames()) {
       builder.set(
           "DD_" + name.replace('.', '_').replace('-', '_').toUpperCase(Locale.ROOT),
           props.getProperty(name));
     }
-    return builder.build().load(DATADOG_PROFILER_CONFIG_DESC);
+    return builder.build().load(key);
   }
 
   private static Properties getConfigProperties() {

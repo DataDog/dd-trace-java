@@ -15,6 +15,7 @@
  */
 package com.datadog.profiling.controller.openjdk;
 
+import static com.datadog.profiling.controller.ProfilerSettingsSupport.getRequestedStackDepth;
 import static com.datadog.profiling.controller.ProfilingSupport.isFileWriteDurationCorrect;
 import static com.datadog.profiling.controller.ProfilingSupport.isJmethodIDSafe;
 import static com.datadog.profiling.controller.ProfilingSupport.isLiveHeapProfilingSafe;
@@ -23,15 +24,6 @@ import static com.datadog.profiling.controller.ProfilingSupport.isObjectAllocati
 import static com.datadog.profiling.controller.ProfilingSupport.isObjectCountParallelized;
 import static com.datadog.profiling.controller.ProfilingSupport.isOldObjectSampleAvailable;
 import static datadog.environment.JavaVirtualMachine.isJavaVersionAtLeast;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_HEAP_HISTOGRAM_ENABLED;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_HEAP_HISTOGRAM_ENABLED_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_HEAP_HISTOGRAM_MODE;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_HEAP_HISTOGRAM_MODE_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_QUEUEING_TIME_ENABLED;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_QUEUEING_TIME_ENABLED_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_QUEUEING_TIME_THRESHOLD_MILLIS;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_QUEUEING_TIME_THRESHOLD_MILLIS_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_ULTRA_MINIMAL;
 
 import com.datadog.profiling.controller.ConfigurationException;
 import com.datadog.profiling.controller.Controller;
@@ -43,6 +35,7 @@ import datadog.environment.JavaVirtualMachine;
 import datadog.environment.OperatingSystem;
 import datadog.trace.api.config.ProfilingConfig;
 import datadog.trace.api.profiling.DatadogProfilerConfig;
+import datadog.trace.api.profiling.JfrProfilerConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.jfr.backpressure.BackpressureProfiling;
 import datadog.trace.bootstrap.instrumentation.jfr.exceptions.ExceptionProfiling;
@@ -78,13 +71,15 @@ public final class OpenJdkController implements Controller {
   private final ConfigProvider configProvider;
   private final Map<String, String> recordingSettings;
   private final boolean jfrStackDepthApplied;
+  private final int maxSize;
 
   public static Controller instance(
       datadog.trace.api.profiling.ProfilingConfig profiling,
       DatadogProfilerConfig ddprof,
+      JfrProfilerConfig jfr,
       ConfigProvider configProvider)
       throws ConfigurationException, ClassNotFoundException {
-    return new OpenJdkController(profiling, ddprof, configProvider);
+    return new OpenJdkController(profiling, ddprof, jfr, configProvider);
   }
 
   /**
@@ -96,12 +91,13 @@ public final class OpenJdkController implements Controller {
   public OpenJdkController(
       final datadog.trace.api.profiling.ProfilingConfig profiling,
       final DatadogProfilerConfig ddprof,
+      final JfrProfilerConfig jfr,
       final ConfigProvider configProvider)
       throws ConfigurationException, ClassNotFoundException {
     // configure the JFR stackdepth before we try to load any JFR classes
-    int requestedStackDepth = getConfiguredStackDepth(configProvider);
+    int requestedStackDepth = getRequestedStackDepth(configProvider);
     this.jfrStackDepthApplied = JFRAccess.instance().setStackDepth(requestedStackDepth);
-    String jfrRepositoryBase = getJfrRepositoryBase(configProvider);
+    String jfrRepositoryBase = getJfrRepositoryBase(jfr);
     JFRAccess.instance().setBaseLocation(jfrRepositoryBase);
     // Make sure we can load JFR classes before declaring that we have successfully created
     // factory and can use it.
@@ -111,8 +107,9 @@ public final class OpenJdkController implements Controller {
     this.profiling = profiling;
     this.ddprof = ddprof;
     this.configProvider = configProvider;
+    this.maxSize = jfr.repositoryMaxSize();
 
-    boolean ultraMinimal = configProvider.getBoolean(PROFILING_ULTRA_MINIMAL, false);
+    boolean ultraMinimal = profiling.ultraMinimal();
 
     Map<String, String> recordingSettings;
 
@@ -146,17 +143,13 @@ public final class OpenJdkController implements Controller {
       disableEvent(recordingSettings, "jdk.FileWrite", EXPENSIVE_ON_CURRENT_JVM);
     }
 
-    if (configProvider.getBoolean(
-        PROFILING_HEAP_HISTOGRAM_ENABLED, PROFILING_HEAP_HISTOGRAM_ENABLED_DEFAULT)) {
+    if (jfr.heapHistogramEnabled()) {
       if (!isObjectCountParallelized()) {
         log.warn(
             "enabling Datadog heap histogram on JVM without an efficient implementation of the jdk.ObjectCount event. "
                 + "This may increase p99 latency. Consider upgrading to JDK 17.0.9+ or 21+ to reduce latency impact.");
       }
-      String mode =
-          configProvider.getString(
-              PROFILING_HEAP_HISTOGRAM_MODE, PROFILING_HEAP_HISTOGRAM_MODE_DEFAULT);
-      if ("periodic".equalsIgnoreCase(mode)) {
+      if ("periodic".equalsIgnoreCase(jfr.heapHistogramMode())) {
         enableEvent(recordingSettings, "jdk.ObjectCount", "user enabled histogram heap collection");
       } else {
         enableEvent(
@@ -164,13 +157,9 @@ public final class OpenJdkController implements Controller {
       }
     }
 
-    if (configProvider.getBoolean(
-        PROFILING_QUEUEING_TIME_ENABLED, PROFILING_QUEUEING_TIME_ENABLED_DEFAULT)) {
-      long threshold =
-          configProvider.getLong(
-              PROFILING_QUEUEING_TIME_THRESHOLD_MILLIS,
-              PROFILING_QUEUEING_TIME_THRESHOLD_MILLIS_DEFAULT);
-      recordingSettings.put("datadog.QueueTime#threshold", threshold + " ms");
+    if (profiling.queueingTimeEnabled()) {
+      recordingSettings.put(
+          "datadog.QueueTime#threshold", profiling.queueingTimeThresholdMillis() + " ms");
     }
 
     // Toggle settings from override file
@@ -190,18 +179,12 @@ public final class OpenJdkController implements Controller {
 
     // Toggle settings from override args
 
-    String disabledEventsArgs = configProvider.getString(ProfilingConfig.PROFILING_DISABLED_EVENTS);
-    if (disabledEventsArgs != null && !disabledEventsArgs.isEmpty()) {
-      for (String disabledEvent : disabledEventsArgs.trim().split(",")) {
-        disableEvent(recordingSettings, disabledEvent, EXPLICITLY_DISABLED);
-      }
+    for (String disabledEvent : jfr.disabledEvents()) {
+      disableEvent(recordingSettings, disabledEvent, EXPLICITLY_DISABLED);
     }
 
-    String enabledEventsArgs = configProvider.getString(ProfilingConfig.PROFILING_ENABLED_EVENTS);
-    if (enabledEventsArgs != null && !enabledEventsArgs.isEmpty()) {
-      for (String enabledEvent : enabledEventsArgs.trim().split(",")) {
-        enableEvent(recordingSettings, enabledEvent, EXPLICITLY_ENABLED);
-      }
+    for (String enabledEvent : jfr.enabledEvents()) {
+      enableEvent(recordingSettings, enabledEvent, EXPLICITLY_ENABLED);
     }
 
     // Toggle settings from config
@@ -211,8 +194,7 @@ public final class OpenJdkController implements Controller {
     // proactively disable OldObjectSample to avoid double collection.
     // disableOverriddenEvents() at recording start is the definitive safety net,
     // but we disable here too so the settings map is consistent from the start.
-    if (!configProvider.getBoolean(
-        ProfilingConfig.PROFILING_HEAP_ENABLED, isLiveHeapProfilingSafe())) {
+    if (!profiling.heapEnabled(isLiveHeapProfilingSafe())) {
       disableEvent(recordingSettings, "jdk.OldObjectSample", "live heap profiling is disabled");
     } else {
       // ddprof live heap requires Java 11+ (JVMTI Allocation Sampler)
@@ -229,15 +211,14 @@ public final class OpenJdkController implements Controller {
             "ddprof live heap profiling is expected to handle live heap data");
       } else if (isOldObjectSampleAvailable()) {
         enableEvent(recordingSettings, "jdk.OldObjectSample", "heap profiling is enabled");
-      } else if (configProvider.getBoolean(ProfilingConfig.PROFILING_HEAP_ENABLED, false)) {
+      } else if (profiling.heapEnabled(false)) {
         log.warn(
             "Live heap profiling was explicitly requested but is not supported on this JVM version;"
                 + " no heap profiling data will be collected.");
       }
     }
 
-    if (configProvider.getBoolean(
-        ProfilingConfig.PROFILING_ALLOCATION_ENABLED, isObjectAllocationSampleAvailable())) {
+    if (profiling.allocationEnabled(isObjectAllocationSampleAvailable())) {
       // jdk.ObjectAllocationSample is available and enabled by default
       if (!isObjectAllocationSampleAvailable()) {
         log.debug(
@@ -253,18 +234,14 @@ public final class OpenJdkController implements Controller {
       }
     }
 
-    if (configProvider.getBoolean(
-        ProfilingConfig.PROFILING_SMAP_COLLECTION_ENABLED,
-        ProfilingConfig.PROFILING_SMAP_COLLECTION_ENABLED_DEFAULT)) {
+    if (jfr.smapCollectionEnabled()) {
       enableEvent(
           recordingSettings, "datadog.SmapEntry", "Smaps collection is enabled in the config");
     } else {
       disableEvent(
           recordingSettings, "datadog.SmapEntry", "Smaps collection is disabled in the config");
     }
-    if (configProvider.getBoolean(
-        ProfilingConfig.PROFILING_SMAP_AGGREGATION_ENABLED,
-        ProfilingConfig.PROFILING_SMAP_AGGREGATION_ENABLED_DEFAULT)) {
+    if (jfr.smapAggregationEnabled()) {
       enableEvent(
           recordingSettings,
           "datadog.AggregatedSmapEntry",
@@ -308,12 +285,8 @@ public final class OpenJdkController implements Controller {
     log.debug("JFR Recording Settings: {}", recordingSettings);
   }
 
-  private static String getJfrRepositoryBase(ConfigProvider configProvider) {
-    String legacy =
-        configProvider.getString(
-            ProfilingConfig.PROFILING_JFR_REPOSITORY_BASE,
-            ProfilingConfig.PROFILING_JFR_REPOSITORY_BASE_DEFAULT);
-    if (!legacy.equals(ProfilingConfig.PROFILING_JFR_REPOSITORY_BASE_DEFAULT)) {
+  private static String getJfrRepositoryBase(JfrProfilerConfig jfr) {
+    if (!jfr.repositoryBase().equals(ProfilingConfig.PROFILING_JFR_REPOSITORY_BASE_DEFAULT)) {
       log.warn(
           "The configuration key {} is deprecated. Please use {} instead.",
           ProfilingConfig.PROFILING_JFR_REPOSITORY_BASE,
@@ -334,10 +307,7 @@ public final class OpenJdkController implements Controller {
   }
 
   int getMaxSize() {
-    return ConfigProvider.getInstance()
-        .getInteger(
-            ProfilingConfig.PROFILING_JFR_REPOSITORY_MAXSIZE,
-            ProfilingConfig.PROFILING_JFR_REPOSITORY_MAXSIZE_DEFAULT);
+    return this.maxSize;
   }
 
   @Override
@@ -373,10 +343,5 @@ public final class OpenJdkController implements Controller {
 
   private static boolean isEventEnabled(Map<String, String> recordingSettings, String event) {
     return Boolean.parseBoolean(recordingSettings.get(event + "#enabled"));
-  }
-
-  private int getConfiguredStackDepth(ConfigProvider configProvider) {
-    return configProvider.getInteger(
-        ProfilingConfig.PROFILING_STACKDEPTH, ProfilingConfig.PROFILING_STACKDEPTH_DEFAULT);
   }
 }

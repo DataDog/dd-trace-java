@@ -3,10 +3,6 @@ package com.datadog.profiling.agent;
 import static datadog.environment.JavaVirtualMachine.isJavaVersion;
 import static datadog.environment.JavaVirtualMachine.isJavaVersionAtLeast;
 import static datadog.environment.JavaVirtualMachine.isOracleJDK8;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_SCRUB_ENABLED;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_SCRUB_ENABLED_DEFAULT;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_SCRUB_FAIL_OPEN;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_SCRUB_FAIL_OPEN_DEFAULT;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.util.AgentThreadFactory.AGENT_THREAD_GROUP;
 
@@ -21,8 +17,8 @@ import com.datadog.profiling.utils.Timestamper;
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.trace.api.Config;
 import datadog.trace.api.Platform;
-import datadog.trace.api.config.ProfilingConfig;
 import datadog.trace.api.profiling.DatadogProfilerConfig;
+import datadog.trace.api.profiling.JfrProfilerConfig;
 import datadog.trace.api.profiling.ProfilerFlareLogger;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.api.profiling.RecordingDataListener;
@@ -104,7 +100,8 @@ public class ProfilingAgent {
       final boolean earlyStart,
       Instrumentation inst,
       datadog.trace.api.profiling.ProfilingConfig profiling,
-      DatadogProfilerConfig ddprof)
+      DatadogProfilerConfig ddprof,
+      JfrProfilerConfig jfr)
       throws IllegalArgumentException, IOException {
     if (profiler == null) {
       final Config config = Config.get();
@@ -112,8 +109,8 @@ public class ProfilingAgent {
 
       // Register the profiler flare before we start the profiling system, but early during the
       // profiler lifecycle
-      ProfilerFlareReporter.register(profiling, ddprof);
-      ProcessContext.register(configProvider);
+      ProfilerFlareReporter.register(profiling, ddprof, jfr);
+      ProcessContext.register(profiling);
 
       boolean startForceFirst = Platform.isNativeImage() || profiling.configuredStartForceFirst();
 
@@ -142,10 +139,10 @@ public class ProfilingAgent {
         JFRAccess.setup(inst);
         Timestamper.override(JFRAccess.instance());
 
-        String dumpPath = configProvider.getString(ProfilingConfig.PROFILING_DEBUG_DUMP_PATH);
+        String dumpPath = profiling.debugDumpPath();
         DataDumper dumper = dumpPath != null ? new DataDumper(Paths.get(dumpPath)) : null;
 
-        uploader = new ProfileUploader(config, configProvider);
+        uploader = new ProfileUploader(config, profiling);
 
         RecordingDataListener listener = uploader::upload;
         if (dumper != null) {
@@ -159,14 +156,9 @@ public class ProfilingAgent {
         // Scrubber wraps the combined dumper+uploader so debug dumps also contain scrubbed data
         // Oracle JDK 8 JFR format has quirks that make scrubbing unreliable — skip it to avoid
         // corrupting customer data
-        if (configProvider.getBoolean(PROFILING_SCRUB_ENABLED, PROFILING_SCRUB_ENABLED_DEFAULT)
-            && !isOracleJDK8()) {
-          List<String> excludeEventTypes =
-              configProvider.getList(ProfilingConfig.PROFILING_SCRUB_EXCLUDE_EVENTS);
-          boolean failOpen =
-              configProvider.getBoolean(
-                  PROFILING_SCRUB_FAIL_OPEN, PROFILING_SCRUB_FAIL_OPEN_DEFAULT);
-          listener = wrapWithScrubber(listener, excludeEventTypes, failOpen);
+        if (profiling.scrubEnabled() && !isOracleJDK8()) {
+          listener =
+              wrapWithScrubber(listener, profiling.scrubExcludeEvents(), profiling.scrubFailOpen());
         }
 
         final Duration startupDelay = Duration.ofSeconds(profiling.startDelay());
@@ -179,7 +171,8 @@ public class ProfilingAgent {
         final ProfilingSystem system =
             new ProfilingSystem(
                 configProvider,
-                context -> CompositeController.build(profiling, ddprof, configProvider, context),
+                context ->
+                    CompositeController.build(profiling, ddprof, jfr, configProvider, context),
                 listener,
                 startupDelay,
                 startupDelayRandomRange,
@@ -187,7 +180,7 @@ public class ProfilingAgent {
                 startForceFirst);
         system.init();
         profiler = system;
-        if (ProfilingConfigPoller.isEnabled(config)) {
+        if (ProfilingConfigPoller.isEnabled(profiling)) {
           // initialized, but recording only starts when requested by remote config
           log.debug("Profiling lifecycle: initialized -> idle (armed)");
           if (config.isTelemetryEnabled()) {
@@ -230,21 +223,27 @@ public class ProfilingAgent {
    * received before the profiler is initialized are kept, and applied once it is.
    *
    * @param sco the shared communication objects
+   * @param profiling the profiler settings, which remote config overrides
    * @param ddprof the Datadog profiler settings, which remote config overrides
    */
   public static void startRemoteConfig(
-      SharedCommunicationObjects sco, DatadogProfilerConfig ddprof) {
+      SharedCommunicationObjects sco,
+      datadog.trace.api.profiling.ProfilingConfig profiling,
+      DatadogProfilerConfig ddprof) {
     Config config = Config.get();
     // checked before taking the lock, which the profiler initialization holds
-    if (!ProfilingConfigPoller.isEnabled(config)) {
+    if (!ProfilingConfigPoller.isEnabled(profiling)) {
       log.debug("Profiling remote config is only enabled with profiling enablement 'armed'");
       return;
     }
-    subscribeToRemoteConfig(config, sco, ddprof);
+    subscribeToRemoteConfig(config, sco, profiling, ddprof);
   }
 
   private static synchronized void subscribeToRemoteConfig(
-      Config config, SharedCommunicationObjects sco, DatadogProfilerConfig ddprof) {
+      Config config,
+      SharedCommunicationObjects sco,
+      datadog.trace.api.profiling.ProfilingConfig profiling,
+      DatadogProfilerConfig ddprof) {
     if (remoteConfigHandler != null) {
       return; // already subscribed
     }
@@ -255,7 +254,7 @@ public class ProfilingAgent {
     // start first.
     ProfilingRemoteConfigHandler handler =
         new ProfilingRemoteConfigHandler(
-            ddprof, ConfigProvider.getInstance(), isStartForceFirstSafe());
+            profiling, ddprof, ConfigProvider.getInstance(), isStartForceFirstSafe());
     ProfilingConfigPoller poller = new ProfilingConfigPoller(handler);
     if (!poller.start(config, sco)) {
       // nothing will ever ask the profiler to start
