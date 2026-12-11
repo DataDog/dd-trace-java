@@ -118,7 +118,7 @@ public abstract class CiVisibilityPlugin implements Plugin<Project> {
   }
 
   private void disableDependencyVerificationIfConfigured(Configuration configuration) {
-    if (Config.get().isCiVisibilityGradleDependencyVerificationEnabled()) {
+    if (Config.get().getCiVisibilityBuildConfig().gradleDependencyVerificationEnabled()) {
       return;
     }
 

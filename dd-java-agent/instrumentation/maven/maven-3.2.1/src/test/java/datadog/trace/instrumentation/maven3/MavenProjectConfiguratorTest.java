@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityBuildConfig;
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -93,9 +94,11 @@ public class MavenProjectConfiguratorTest extends AbstractMavenTest {
 
     try {
       Config config = mock(Config.class);
-      when(config.isCiVisibilityAutoConfigurationEnabled()).thenReturn(true);
-      when(config.getCiVisibilityDebugPort()).thenReturn(null);
-      when(config.getCiVisibilityAgentJarFile())
+      CiVisibilityBuildConfig ciVisibilityBuild = mock(CiVisibilityBuildConfig.class);
+      when(config.getCiVisibilityBuildConfig()).thenReturn(ciVisibilityBuild);
+      when(ciVisibilityBuild.autoConfigurationEnabled()).thenReturn(true);
+      when(ciVisibilityBuild.debugPort()).thenReturn(null);
+      when(ciVisibilityBuild.agentJarFile())
           .thenReturn(new File(MavenUtilsTest.class.getResource("simple-agent.jar").toURI()));
       MavenProjectConfigurator.INSTANCE.configureTracer(
           session, project, mojoExecution, Collections.emptyMap(), config);

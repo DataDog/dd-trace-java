@@ -41,7 +41,8 @@ public class GradlePluginInjectorInstrumentation extends InstrumenterModule.CiVi
 
   @Override
   public boolean isEnabled() {
-    return super.isEnabled() && Config.get().isCiVisibilityBuildInstrumentationEnabled();
+    return super.isEnabled()
+        && Config.get().getCiVisibilityBuildConfig().buildInstrumentationEnabled();
   }
 
   @Override

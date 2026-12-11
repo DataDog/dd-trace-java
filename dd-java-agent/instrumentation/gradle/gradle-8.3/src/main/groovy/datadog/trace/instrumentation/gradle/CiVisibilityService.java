@@ -33,20 +33,20 @@ public abstract class CiVisibilityService
       InstrumentationBridge.createBuildEventsHandler();
 
   public boolean isCompilerPluginEnabled() {
-    return config.isCiVisibilityCompilerPluginAutoConfigurationEnabled();
+    return config.getCiVisibilityBuildConfig().compilerPluginAutoConfigurationEnabled();
   }
 
   public String getCompilerPluginVersion() {
-    return config.getCiVisibilityCompilerPluginVersion();
+    return config.getCiVisibilityBuildConfig().compilerPluginVersion();
   }
 
   public boolean isJacocoInjectionEnabled() {
-    return config.isCiVisibilityJacocoPluginVersionProvided()
+    return config.getCiVisibilityBuildConfig().jacocoPluginVersionProvided()
         || buildEventsHandler.getSessionSettings(SESSION_KEY).isCoverageReportUploadEnabled();
   }
 
   public String getJacocoVersion() {
-    return config.getCiVisibilityJacocoPluginVersion();
+    return config.getCiVisibilityBuildConfig().jacocoPluginVersion();
   }
 
   public List<String> getExcludeClassLoaders() {
@@ -54,7 +54,7 @@ public abstract class CiVisibilityService
   }
 
   public List<String> getCoverageEnabledSourceSets() {
-    return config.getCiVisibilityJacocoGradleSourceSets();
+    return config.getCiVisibilityBuildConfig().gradleSourceSets();
   }
 
   public List<String> getCoverageIncludedPackages() {
@@ -79,19 +79,19 @@ public abstract class CiVisibilityService
       jvmArgs.add("-D" + e.getKey() + '=' + e.getValue());
     }
 
-    Integer ciVisibilityDebugPort = config.getCiVisibilityDebugPort();
+    Integer ciVisibilityDebugPort = config.getCiVisibilityBuildConfig().debugPort();
     if (ciVisibilityDebugPort != null) {
       jvmArgs.add(
           "-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=" + ciVisibilityDebugPort);
     }
 
-    String additionalArgs = config.getCiVisibilityAdditionalChildProcessJvmArgs();
+    String additionalArgs = config.getCiVisibilityBuildConfig().additionalChildProcessJvmArgs();
     if (additionalArgs != null) {
       List<String> splitArgs = Arrays.asList(additionalArgs.split(" "));
       jvmArgs.addAll(splitArgs);
     }
 
-    jvmArgs.add("-javaagent:" + config.getCiVisibilityAgentJarFile().toPath());
+    jvmArgs.add("-javaagent:" + config.getCiVisibilityBuildConfig().agentJarFile().toPath());
 
     return jvmArgs;
   }
