@@ -377,8 +377,9 @@ class MavenProjectConfigurator {
         // so initialize it to "" in the model when absent so a literal placeholder never reaches
         // the forked JVM, without seeding any CLI-supplied JaCoCo agent into
         // prepare-agent-integration's output property. Any CLI/session value is kept in project
-        // context and applied when resolving @{explicitProperty} before prepare-agent-integration
-        // populates it.
+        // context and applied when resolving @{explicitProperty} (preserving ordinary CLI flags
+        // even after prepare-agent-integration populates the property, while excluding any
+        // duplicate CLI JaCoCo agent).
         Properties modelProperties = getModelProperties(project);
         if (modelProperties != null && modelProperties.getProperty(explicitProperty) == null) {
           modelProperties.setProperty(explicitProperty, "");

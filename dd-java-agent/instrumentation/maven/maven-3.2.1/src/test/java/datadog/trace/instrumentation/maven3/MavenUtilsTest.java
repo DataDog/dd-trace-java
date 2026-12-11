@@ -332,10 +332,16 @@ public class MavenUtilsTest extends AbstractMavenTest {
         forkDir.resolve("jacoco/coverage-agent.jar"),
         "org.jacoco.agent.rt.internal_c6d9594.PreMain");
     createAgentJar(forkDir.resolve("jacoco-fake.jar"), "com.example.NotJacoco");
-    Path numberedForkDir = tempDir.resolve("numbered-fork-1");
+    Path numberedForkDir = tempDir.resolve("numbered-fork-2");
     Files.createDirectories(numberedForkDir);
     createAgentJar(
         numberedForkDir.resolve("coverage-agent.jar"),
+        "org.jacoco.agent.rt.internal_c6d9594.PreMain");
+    createAgentJar(numberedForkDir.resolve("jacoco-fake.jar"), "com.example.NotJacoco");
+    Path sharedParentAgentsDir = tempDir.resolve("shared-agents");
+    Files.createDirectories(sharedParentAgentsDir);
+    createAgentJar(
+        sharedParentAgentsDir.resolve("coverage-agent.jar"),
         "org.jacoco.agent.rt.internal_c6d9594.PreMain");
 
     executeMaven(
@@ -377,14 +383,14 @@ public class MavenUtilsTest extends AbstractMavenTest {
               MavenUtils.getJacocoAgent(session, project, mojoExecution),
               "Non-JaCoCo JAR in custom workingDirectory must be rejected by manifest check");
 
-          // Numbered fork directory placeholder (${surefire.forkNumber})
+          // Numbered fork directory placeholder (${surefire.forkNumber}) with only fork 2 present
+          String forkTemplateDir =
+              tempDir.toAbsolutePath() + "/numbered-fork-${surefire.forkNumber}";
           mojoExecution.setConfiguration(
               MavenUtils.setXmlConfigurationValue(
-                  tempDir.toAbsolutePath() + "/numbered-fork-${surefire.forkNumber}",
-                  mojoExecution.getConfiguration(),
-                  "workingDirectory"));
+                  forkTemplateDir, mojoExecution.getConfiguration(), "workingDirectory"));
           assertEquals(
-              numberedForkDir.toFile(),
+              new File(forkTemplateDir),
               MavenUtils.getWorkingDirectory(session, project, mojoExecution));
           mojoExecution.setConfiguration(
               MavenUtils.setXmlConfigurationValue(
@@ -394,9 +400,36 @@ public class MavenUtilsTest extends AbstractMavenTest {
           JavaAgent detectedInForkDir = MavenUtils.getJacocoAgent(session, project, mojoExecution);
           assertNotNull(
               detectedInForkDir,
-              "Relative renamed JaCoCo agent in numbered fork workingDirectory must be detected");
+              "Relative renamed JaCoCo agent in numbered fork-2 directory must be detected even when fork-1 is absent");
           assertEquals("coverage-agent.jar", detectedInForkDir.getPath());
           assertEquals("destfile=fork.exec", detectedInForkDir.getArguments());
+
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  "-javaagent:jacoco-fake.jar -Dfoo=bar",
+                  mojoExecution.getConfiguration(),
+                  "argLine"));
+          assertNull(
+              MavenUtils.getJacocoAgent(session, project, mojoExecution),
+              "Non-JaCoCo JAR in numbered fork-2 directory must be rejected by manifest check");
+
+          // Uncreated numbered fork directory with relative ../ path into parent
+          String uncreatedForkDir =
+              tempDir.toAbsolutePath() + "/uncreated-fork-${surefire.forkNumber}";
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  uncreatedForkDir, mojoExecution.getConfiguration(), "workingDirectory"));
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  "-javaagent:../shared-agents/coverage-agent.jar=destfile=parent.exec",
+                  mojoExecution.getConfiguration(),
+                  "argLine"));
+          JavaAgent detectedViaParent = MavenUtils.getJacocoAgent(session, project, mojoExecution);
+          assertNotNull(
+              detectedViaParent,
+              "Relative agent climbing out of uncreated fork directory must be detected");
+          assertEquals("../shared-agents/coverage-agent.jar", detectedViaParent.getPath());
+          assertEquals("destfile=parent.exec", detectedViaParent.getArguments());
 
           // Unnormalized relative workingDirectory (unused/.. where unused does not exist)
           Path normalizedTargetDir = project.getBasedir().toPath();
@@ -410,6 +443,64 @@ public class MavenUtilsTest extends AbstractMavenTest {
         },
         "sampleProjectSurefireArgLine/pom.xml",
         "test");
+  }
+
+  @Test
+  public void testParseJacocoAgentPreservesSymlinkResolution(@TempDir Path tempDir)
+      throws Exception {
+    Path realRoot = tempDir.resolve("real");
+    Path realSub = realRoot.resolve("sub");
+    Files.createDirectories(realSub);
+
+    // Real target via symlink/.. is a renamed JaCoCo agent, whereas lexical collapse hits a
+    // non-JaCoCo jar directly under tempDir.
+    createAgentJar(
+        realRoot.resolve("coverage-agent.jar"), "org.jacoco.agent.rt.internal_c6d9594.PreMain");
+    createAgentJar(tempDir.resolve("coverage-agent.jar"), "com.example.LexicalDecoy");
+
+    // Inverse: real target via symlink/.. is non-JaCoCo, whereas lexical collapse hits JaCoCo.
+    createAgentJar(realRoot.resolve("other-agent.jar"), "com.example.NotJacoco");
+    createAgentJar(
+        tempDir.resolve("other-agent.jar"), "org.jacoco.agent.rt.internal_c6d9594.PreMain");
+
+    Path symlink = tempDir.resolve("link");
+    try {
+      Files.createSymbolicLink(symlink, realSub);
+    } catch (UnsupportedOperationException | IOException e) {
+      assumeTrue(false, "Filesystem does not support symlinks: " + e.getMessage());
+    }
+
+    JavaAgent detectedThroughSymlink =
+        MavenUtils.parseJacocoAgent(
+            "-javaagent:link/../coverage-agent.jar=destfile=sym.exec", tempDir.toFile());
+    assertNotNull(
+        detectedThroughSymlink,
+        "Symlink traversal must inspect real/coverage-agent.jar rather than collapsing link/..");
+    assertEquals("link/../coverage-agent.jar", detectedThroughSymlink.getPath());
+    assertEquals("destfile=sym.exec", detectedThroughSymlink.getArguments());
+
+    assertNull(
+        MavenUtils.parseJacocoAgent("-javaagent:link/../other-agent.jar", tempDir.toFile()),
+        "Symlink traversal must inspect non-JaCoCo real/other-agent.jar rather than collapsing link/..");
+  }
+
+  @Test
+  public void testRemoveJacocoAgentArgsPreservesOrdinaryFlags(@TempDir Path tempDir)
+      throws Exception {
+    Path renamedJacoco =
+        createAgentJar(
+            tempDir.resolve("custom-cov.jar"), "org.jacoco.agent.rt.internal_c6d9594.PreMain");
+    Path otherAgent = createAgentJar(tempDir.resolve("other-agent.jar"), "com.example.OtherAgent");
+
+    String cliValue =
+        "-javaagent:"
+            + renamedJacoco.toAbsolutePath()
+            + "=destfile=cli.exec --add-opens java.base/java.lang=ALL-UNNAMED -Dmsg=\"hello world\" -javaagent:"
+            + otherAgent.toAbsolutePath();
+    assertEquals(
+        "--add-opens java.base/java.lang=ALL-UNNAMED -Dmsg=\"hello world\" -javaagent:"
+            + otherAgent.toAbsolutePath(),
+        MavenUtils.removeJacocoAgentArgs(cliValue, tempDir.toFile()));
   }
 
   private static Path createAgentJar(Path jarPath, String premainClass) throws IOException {

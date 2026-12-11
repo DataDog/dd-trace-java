@@ -8,10 +8,16 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -22,6 +28,8 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import org.apache.maven.BuildFailureException;
@@ -71,6 +79,8 @@ public abstract class MavenUtils {
   private static final String SUREFIRE_FORK_NUMBER_PLACEHOLDER = "${surefire.forkNumber}";
 
   private static final String SUREFIRE_THREAD_NUMBER_PLACEHOLDER = "${surefire.threadNumber}";
+
+  private static final int MAX_FORK_AGENT_CANDIDATES = 64;
 
   /**
    * Returns command line used to start the build. Depending on Maven version the actual command
@@ -635,11 +645,10 @@ public abstract class MavenUtils {
       if (!workingDir.isAbsolute()) {
         workingDir = expressionEvaluator.alignToBaseDirectory(workingDir);
         if (!workingDir.isAbsolute() && baseDir != null) {
-          workingDir = new File(baseDir, workingDir.getPath());
+          workingDir = normalizeFile(new File(baseDir, workingDir.getPath()));
         }
       }
-      workingDir = normalizeFile(workingDir);
-      return replaceForkPlaceholdersInPath(workingDir);
+      return workingDir;
     } catch (Exception e) {
       LOGGER.debug(
           "Error while trying to resolve workingDirectory config property for mojo {}",
@@ -662,30 +671,10 @@ public abstract class MavenUtils {
         || value.contains(SUREFIRE_THREAD_NUMBER_PLACEHOLDER);
   }
 
-  private static String replaceForkPlaceholders(String value) {
+  private static String replaceForkPlaceholders(String value, String forkNumber) {
     return value
-        .replace(SUREFIRE_THREAD_NUMBER_PLACEHOLDER, "1")
-        .replace(SUREFIRE_FORK_NUMBER_PLACEHOLDER, "1");
-  }
-
-  private static File replaceForkPlaceholdersInPath(File path) {
-    if (!containsForkPlaceholder(path.getPath())) {
-      return path;
-    }
-    Deque<String> segments = new ArrayDeque<>();
-    File current = path;
-    while (current != null && current.getParentFile() != null && !current.exists()) {
-      segments.addFirst(replaceForkPlaceholders(current.getName()));
-      current = current.getParentFile();
-    }
-    if (current == null) {
-      return path;
-    }
-    File resolved = current;
-    for (String segment : segments) {
-      resolved = new File(resolved, segment);
-    }
-    return resolved;
+        .replace(SUREFIRE_THREAD_NUMBER_PLACEHOLDER, forkNumber)
+        .replace(SUREFIRE_FORK_NUMBER_PLACEHOLDER, forkNumber);
   }
 
   @Nullable
@@ -730,22 +719,7 @@ public abstract class MavenUtils {
         break;
       }
       int start = i;
-      char quote = 0;
-      while (i < len) {
-        char c = resolvedArgLineValue.charAt(i);
-        if (quote != 0) {
-          if (c == quote) {
-            quote = 0;
-          } else if (c == '\\' && quote == '"' && i + 1 < len) {
-            i++;
-          }
-        } else if (c == '"' || c == '\'') {
-          quote = c;
-        } else if (Character.isWhitespace(c)) {
-          break;
-        }
-        i++;
-      }
+      i = scanArgTokenEnd(resolvedArgLineValue, start);
       String rawToken = resolvedArgLineValue.substring(start, i);
       String unquoted = stripOuterQuotes(rawToken);
       if (isJacocoJavaAgentArg(unquoted, baseDir)) {
@@ -753,6 +727,56 @@ public abstract class MavenUtils {
       }
     }
     return null;
+  }
+
+  static String removeJacocoAgentArgs(@Nullable String argLine, @Nullable File baseDir) {
+    if (argLine == null) {
+      return "";
+    }
+    StringBuilder result = new StringBuilder();
+    int len = argLine.length();
+    int i = 0;
+    while (i < len) {
+      while (i < len && Character.isWhitespace(argLine.charAt(i))) {
+        i++;
+      }
+      if (i >= len) {
+        break;
+      }
+      int start = i;
+      i = scanArgTokenEnd(argLine, start);
+      String rawToken = argLine.substring(start, i);
+      String unquoted = stripOuterQuotes(rawToken);
+      if (!isJacocoJavaAgentArg(unquoted, baseDir)) {
+        if (result.length() > 0) {
+          result.append(' ');
+        }
+        result.append(rawToken);
+      }
+    }
+    return result.toString();
+  }
+
+  private static int scanArgTokenEnd(String argLine, int start) {
+    int len = argLine.length();
+    int i = start;
+    char quote = 0;
+    while (i < len) {
+      char c = argLine.charAt(i);
+      if (quote != 0) {
+        if (c == quote) {
+          quote = 0;
+        } else if (c == '\\' && quote == '"' && i + 1 < len) {
+          i++;
+        }
+      } else if (c == '"' || c == '\'') {
+        quote = c;
+      } else if (Character.isWhitespace(c)) {
+        break;
+      }
+      i++;
+    }
+    return i;
   }
 
   private static boolean isJacocoJavaAgentArg(String arg, @Nullable File baseDir) {
@@ -768,34 +792,213 @@ public abstract class MavenUtils {
     if (Strings.isBlank(path)) {
       return false;
     }
-    File jarFile = resolveAgentFile(path, baseDir);
-    if (jarFile != null && jarFile.isFile()) {
-      Boolean verifiedByManifest = isJacocoAgentJar(jarFile);
-      if (verifiedByManifest != null) {
-        return verifiedByManifest;
+    List<File> jarFiles = resolveAgentFiles(path, baseDir);
+    boolean sawNonJacoco = false;
+    boolean sawUnreadable = false;
+    for (File jarFile : jarFiles) {
+      if (jarFile.isFile()) {
+        Boolean verifiedByManifest = isJacocoAgentJar(jarFile);
+        if (Boolean.TRUE.equals(verifiedByManifest)) {
+          return true;
+        }
+        if (Boolean.FALSE.equals(verifiedByManifest)) {
+          sawNonJacoco = true;
+        } else {
+          sawUnreadable = true;
+        }
       }
+    }
+    if (sawNonJacoco && !sawUnreadable) {
+      return false;
     }
     int lastSeparator = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
     String fileName = lastSeparator >= 0 ? path.substring(lastSeparator + 1) : path;
     return fileName.toLowerCase(Locale.ROOT).contains("jacoco");
   }
 
-  @Nullable
-  private static File resolveAgentFile(String path, @Nullable File baseDir) {
-    File file = new File(path);
-    if (!file.isAbsolute() && baseDir != null) {
-      file = new File(baseDir, path);
+  private static List<File> resolveAgentFiles(String path, @Nullable File baseDir) {
+    File rawFile = new File(path);
+    boolean isRelative = !rawFile.isAbsolute();
+    // Do not lexically normalize agent paths so symlink/.. resolution matches the JVM on POSIX.
+    File directFile = isRelative && baseDir != null ? new File(baseDir, path) : rawFile;
+    if (directFile.isFile()) {
+      return Collections.singletonList(directFile);
     }
-    file = normalizeFile(file);
-    if (!file.isFile() && containsForkPlaceholder(path)) {
-      String resolvedPath = replaceForkPlaceholders(path);
-      File forkFile = new File(resolvedPath);
-      if (!forkFile.isAbsolute() && baseDir != null) {
-        forkFile = new File(baseDir, resolvedPath);
+
+    boolean hasForkPlaceholder =
+        containsForkPlaceholder(path)
+            || (isRelative && baseDir != null && containsForkPlaceholder(baseDir.getPath()));
+    if (!hasForkPlaceholder) {
+      if (isRelative && baseDir != null) {
+        File peeled = peelUncreatedBaseDir(baseDir, path);
+        if (peeled != null && peeled.isFile()) {
+          return Collections.singletonList(peeled);
+        }
       }
-      return normalizeFile(forkFile);
+      return Collections.emptyList();
     }
-    return file;
+
+    // Surefire draws fork numbers dynamically at fork time (and may assign fork > 1 in parallel
+    // reactor builds even with forkCount=1), so inspect all matching numbered fork candidates
+    // staged on disk rather than assuming fork 1.
+    List<File> matches = new ArrayList<>();
+    collectForkTemplateFiles(directFile, matches);
+    if (isRelative && baseDir != null) {
+      File peeled = peelUncreatedBaseDir(baseDir, path);
+      if (peeled != null) {
+        if (!containsForkPlaceholder(peeled.getPath())) {
+          if (peeled.isFile() && !matches.contains(peeled)) {
+            matches.add(peeled);
+          }
+        } else if (matches.isEmpty()) {
+          collectForkTemplateFiles(peeled, matches);
+        }
+      }
+    }
+    return matches;
+  }
+
+  private static void collectForkTemplateFiles(File templateFile, List<File> matches) {
+    List<String> segments = new ArrayList<>();
+    File root = extractRootAndSegments(templateFile, segments);
+    if (root == null) {
+      return;
+    }
+    collectForkTemplateFiles(root, segments, 0, null, matches);
+  }
+
+  @Nullable
+  private static File extractRootAndSegments(File file, List<String> segmentsOut) {
+    Deque<String> stack = new ArrayDeque<>();
+    File current = file;
+    while (current != null && current.getParentFile() != null) {
+      stack.addFirst(current.getName());
+      current = current.getParentFile();
+    }
+    if (current == null) {
+      return null;
+    }
+    if (!current.isAbsolute()) {
+      stack.addFirst(current.getName());
+      segmentsOut.addAll(stack);
+      return new File(".");
+    }
+    segmentsOut.addAll(stack);
+    return current;
+  }
+
+  private static void collectForkTemplateFiles(
+      File currentDir,
+      List<String> segments,
+      int index,
+      @Nullable String boundForkNumber,
+      List<File> matches) {
+    if (matches.size() >= MAX_FORK_AGENT_CANDIDATES) {
+      return;
+    }
+    if (index == segments.size()) {
+      if (currentDir.isFile()) {
+        matches.add(currentDir);
+      }
+      return;
+    }
+    String segment = segments.get(index);
+    if (!containsForkPlaceholder(segment)) {
+      collectForkTemplateFiles(
+          new File(currentDir, segment), segments, index + 1, boundForkNumber, matches);
+      return;
+    }
+    if (boundForkNumber != null) {
+      String substituted = replaceForkPlaceholders(segment, boundForkNumber);
+      collectForkTemplateFiles(
+          new File(currentDir, substituted), segments, index + 1, boundForkNumber, matches);
+      return;
+    }
+    File[] children = currentDir.listFiles();
+    if (children == null || children.length == 0) {
+      return;
+    }
+    Arrays.sort(children, Comparator.comparing(File::getName));
+    Pattern pattern = compileForkSegmentPattern(segment);
+    for (File child : children) {
+      if (matches.size() >= MAX_FORK_AGENT_CANDIDATES) {
+        return;
+      }
+      Matcher matcher = pattern.matcher(child.getName());
+      if (matcher.matches()) {
+        String forkNumber = matcher.group(1);
+        collectForkTemplateFiles(
+            new File(currentDir, child.getName()), segments, index + 1, forkNumber, matches);
+      }
+    }
+  }
+
+  private static Pattern compileForkSegmentPattern(String segment) {
+    StringBuilder regex = new StringBuilder("^");
+    int pos = 0;
+    boolean hasCaptureGroup = false;
+    while (pos < segment.length()) {
+      int forkIdx = segment.indexOf(SUREFIRE_FORK_NUMBER_PLACEHOLDER, pos);
+      int threadIdx = segment.indexOf(SUREFIRE_THREAD_NUMBER_PLACEHOLDER, pos);
+      int nextIdx;
+      int placeholderLen;
+      if (forkIdx >= 0 && (threadIdx < 0 || forkIdx < threadIdx)) {
+        nextIdx = forkIdx;
+        placeholderLen = SUREFIRE_FORK_NUMBER_PLACEHOLDER.length();
+      } else if (threadIdx >= 0) {
+        nextIdx = threadIdx;
+        placeholderLen = SUREFIRE_THREAD_NUMBER_PLACEHOLDER.length();
+      } else {
+        regex.append(Pattern.quote(segment.substring(pos)));
+        break;
+      }
+      if (nextIdx > pos) {
+        regex.append(Pattern.quote(segment.substring(pos, nextIdx)));
+      }
+      regex.append(hasCaptureGroup ? "\\1" : "([1-9][0-9]*)");
+      hasCaptureGroup = true;
+      pos = nextIdx + placeholderLen;
+    }
+    regex.append('$');
+    return Pattern.compile(regex.toString());
+  }
+
+  @Nullable
+  private static File peelUncreatedBaseDir(File baseDir, String relativePath) {
+    File currentBase = baseDir;
+    String remaining = relativePath;
+    boolean peeledAny = false;
+    while (currentBase != null) {
+      while (remaining.startsWith("./") || remaining.startsWith(".\\")) {
+        remaining = remaining.substring(2);
+      }
+      if (remaining.startsWith("../") || remaining.startsWith("..\\")) {
+        if (!isDefinitelyNonExistent(currentBase)) {
+          break;
+        }
+        File parent = currentBase.getParentFile();
+        if (parent == null) {
+          break;
+        }
+        currentBase = parent;
+        remaining = remaining.substring(3);
+        peeledAny = true;
+      } else {
+        break;
+      }
+    }
+    if (!peeledAny || remaining.isEmpty()) {
+      return null;
+    }
+    return new File(currentBase, remaining);
+  }
+
+  private static boolean isDefinitelyNonExistent(File file) {
+    try {
+      return Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS);
+    } catch (InvalidPathException e) {
+      return false;
+    }
   }
 
   @Nullable
@@ -843,14 +1046,28 @@ public abstract class MavenUtils {
           MavenProjectConfigurator.getSharedJacocoCliPropertyName(project);
       String sharedCliPropertyValue =
           MavenProjectConfigurator.getSharedJacocoCliPropertyValue(project);
+      File workingDir = null;
+      boolean workingDirResolved = false;
       for (String key : projectProperties.stringPropertyNames()) {
         String field = "@{" + key + "}";
         if (resolvedArgLineValue.contains(field)) {
           String value = projectProperties.getProperty(key, "");
-          if (value.isEmpty()
-              && key.equals(sharedCliPropertyName)
-              && sharedCliPropertyValue != null) {
-            value = sharedCliPropertyValue;
+          if (key.equals(sharedCliPropertyName) && sharedCliPropertyValue != null) {
+            if (value.isEmpty()) {
+              value = sharedCliPropertyValue;
+            } else {
+              if (!workingDirResolved) {
+                workingDir = getWorkingDirectory(session, project, mojoExecution);
+                workingDirResolved = true;
+              }
+              String cliContribution =
+                  extractJacocoAgentArg(value, workingDir) != null
+                      ? removeJacocoAgentArgs(sharedCliPropertyValue, workingDir)
+                      : sharedCliPropertyValue;
+              if (Strings.isNotBlank(cliContribution)) {
+                value = value + " " + cliContribution;
+              }
+            }
           }
           resolvedArgLineValue = resolvedArgLineValue.replace(field, value);
         }
