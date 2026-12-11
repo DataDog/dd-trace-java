@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
+import datadog.trace.api.civisibility.CiVisibilityExecutionConfig;
 import datadog.trace.api.civisibility.config.TestIdentifier;
 import datadog.trace.api.civisibility.coverage.CoverageStore;
 import datadog.trace.api.civisibility.execution.TestExecutionPolicy;
@@ -82,10 +83,14 @@ class HeadlessTestModuleTest extends AbstractSpanWriterTest {
     when(executionSettings.isFlakyTestRetriesEnabled()).thenReturn(true);
 
     Config config = mock(Config.class);
+
+    CiVisibilityExecutionConfig ciVisibilityExecution = mock(CiVisibilityExecutionConfig.class);
+
+    when(config.getCiVisibilityExecutionConfig()).thenReturn(ciVisibilityExecution);
     // this counts all executions of a test case (first attempt is counted too)
-    when(config.getCiVisibilityFlakyRetryCount()).thenReturn(2);
+    when(ciVisibilityExecution.flakyRetryCount()).thenReturn(2);
     // this counts retries across all tests (first attempt is not a retry, so it is not counted)
-    when(config.getCiVisibilityTotalFlakyRetryCount()).thenReturn(2);
+    when(ciVisibilityExecution.totalFlakyRetryCount()).thenReturn(2);
 
     ExecutionStrategy executionStrategy =
         new ExecutionStrategy(

@@ -28,7 +28,7 @@ public class JUnit4TestOrdererInstrumentation extends InstrumenterModule.CiVisib
 
   @Override
   public boolean isEnabled() {
-    return super.isEnabled() && Config.get().getCiVisibilityTestOrder() != null;
+    return super.isEnabled() && Config.get().getCiVisibilityExecutionConfig().testOrder() != null;
   }
 
   @Override
@@ -59,7 +59,7 @@ public class JUnit4TestOrdererInstrumentation extends InstrumenterModule.CiVisib
         justification = "descriptions is the return value of the instrumented method")
     @Advice.OnMethodExit
     public static void onOrdering(@Advice.Return(readOnly = false) List<Description> descriptions) {
-      String testOrder = Config.get().getCiVisibilityTestOrder();
+      String testOrder = Config.get().getCiVisibilityExecutionConfig().testOrder();
       TestEventsHandler<TestSuiteDescriptor, TestDescriptor> handler =
           TestEventsHandlerHolder.HANDLERS.get(TestFrameworkInstrumentation.JUNIT4);
       if (CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(testOrder) && handler != null) {

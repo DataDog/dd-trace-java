@@ -25,7 +25,7 @@ public class TestNGOrderInstrumentation extends InstrumenterModule.CiVisibility
 
   @Override
   public boolean isEnabled() {
-    return super.isEnabled() && Config.get().getCiVisibilityTestOrder() != null;
+    return super.isEnabled() && Config.get().getCiVisibilityExecutionConfig().testOrder() != null;
   }
 
   @Override
@@ -65,7 +65,7 @@ public class TestNGOrderInstrumentation extends InstrumenterModule.CiVisibility
     @Advice.OnMethodExit
     public static void prependFailFastInterceptor(
         @Advice.FieldValue("m_methodInterceptors") List<IMethodInterceptor> methodInterceptors) {
-      String testOrder = Config.get().getCiVisibilityTestOrder();
+      String testOrder = Config.get().getCiVisibilityExecutionConfig().testOrder();
       if (CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(testOrder)) {
         for (IMethodInterceptor methodInterceptor : methodInterceptors) {
           if (methodInterceptor instanceof FailFastOrderInterceptor) {

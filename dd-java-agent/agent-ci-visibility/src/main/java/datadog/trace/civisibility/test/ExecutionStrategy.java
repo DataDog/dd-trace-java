@@ -162,7 +162,7 @@ public class ExecutionStrategy {
             executionSettings.getDynamicAutoTestRetrySettings(), quarantined, autoRetriesUsed);
       }
       return new AutoTestRetry(
-          config.getCiVisibilityFlakyRetryCount(), quarantined, autoRetriesUsed);
+          config.getCiVisibilityExecutionConfig().flakyRetryCount(), quarantined, autoRetriesUsed);
     }
 
     if (quarantined) {
@@ -177,10 +177,10 @@ public class ExecutionStrategy {
       return false;
     }
 
-    return (!config.isCiVisibilityFlakyRetryOnlyKnownFlakes()
+    return (!config.getCiVisibilityExecutionConfig().flakyRetryOnlyKnownFlakes()
             || !executionSettings.isFlakyTestsDataAvailable()
             || executionSettings.isFlaky(test.toFQN()))
-        && autoRetriesUsed.get() < config.getCiVisibilityTotalFlakyRetryCount();
+        && autoRetriesUsed.get() < config.getCiVisibilityExecutionConfig().totalFlakyRetryCount();
   }
 
   private boolean isEFDApplicable(
@@ -204,7 +204,7 @@ public class ExecutionStrategy {
         executionSettings.getEarlyFlakeDetectionSettings();
     int threshold =
         Math.max(
-            config.getCiVisibilityEarlyFlakeDetectionLowerLimit(),
+            config.getCiVisibilityExecutionConfig().earlyFlakeDetectionLowerLimit(),
             totalTests * earlyFlakeDetectionSettings.getFaultySessionThreshold() / 100);
 
     return detectionsUsed > threshold;

@@ -30,7 +30,7 @@ public class JUnit5TestOrderInstrumentation extends InstrumenterModule.CiVisibil
 
   @Override
   public boolean isEnabled() {
-    return super.isEnabled() && Config.get().getCiVisibilityTestOrder() != null;
+    return super.isEnabled() && Config.get().getCiVisibilityExecutionConfig().testOrder() != null;
   }
 
   @Override
@@ -78,7 +78,7 @@ public class JUnit5TestOrderInstrumentation extends InstrumenterModule.CiVisibil
         // nested call
         return;
       }
-      String testOrder = Config.get().getCiVisibilityTestOrder();
+      String testOrder = Config.get().getCiVisibilityExecutionConfig().testOrder();
       if (CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(testOrder)) {
         classOrderer =
             Optional.of(
@@ -104,7 +104,7 @@ public class JUnit5TestOrderInstrumentation extends InstrumenterModule.CiVisibil
         // nested call
         return;
       }
-      String testOrder = Config.get().getCiVisibilityTestOrder();
+      String testOrder = Config.get().getCiVisibilityExecutionConfig().testOrder();
       if (CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(testOrder)) {
         methodOrderer =
             Optional.of(

@@ -139,6 +139,7 @@ import static datadog.trace.api.appsec.AppSecConfig.APP_SEC_CONFIG_DESC;
 import static datadog.trace.api.appsec.ScaConfig.SCA_CONFIG_DESC;
 import static datadog.trace.api.civisibility.CiVisibilityConfig.CI_VISIBILITY_CONFIG_DESC;
 import static datadog.trace.api.civisibility.CiVisibilityCoverageConfig.CI_VISIBILITY_COVERAGE_CONFIG_DESC;
+import static datadog.trace.api.civisibility.CiVisibilityExecutionConfig.CI_VISIBILITY_EXECUTION_CONFIG_DESC;
 import static datadog.trace.api.civisibility.CiVisibilityGitConfig.CI_VISIBILITY_GIT_CONFIG_DESC;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_ADDITIONAL_CHILD_PROCESS_JVM_ARGS;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_AGENT_JAR_URI;
@@ -147,28 +148,12 @@ import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_BUILD_INS
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_COMPILER_PLUGIN_AUTO_CONFIGURATION_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_COMPILER_PLUGIN_VERSION;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_DEBUG_PORT;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_DYNAMIC_ATR_BUCKETS;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_DYNAMIC_ATR_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_EARLY_FLAKE_DETECTION_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_EARLY_FLAKE_DETECTION_LOWER_LIMIT;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_FLAKY_RETRY_COUNT;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_FLAKY_RETRY_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_FLAKY_RETRY_ONLY_KNOWN_FLAKES;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GRADLE_DEPENDENCY_VERIFICATION_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GRADLE_SOURCE_SETS;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_IMPACTED_TESTS_DETECTION_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_ITR_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_JACOCO_PLUGIN_VERSION;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_KNOWN_TESTS_REQUEST_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_SIGNAL_CLIENT_TIMEOUT_MILLIS;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_SIGNAL_SERVER_HOST;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_SIGNAL_SERVER_PORT;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_TEST_ORDER;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_TEST_SKIPPING_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_TOTAL_FLAKY_RETRY_COUNT;
-import static datadog.trace.api.config.CiVisibilityConfig.TEST_FAILED_TEST_REPLAY_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.TEST_MANAGEMENT_ATTEMPT_TO_FIX_RETRIES;
-import static datadog.trace.api.config.CiVisibilityConfig.TEST_MANAGEMENT_ENABLED;
 import static datadog.trace.api.config.CwsConfig.CWS_ENABLED;
 import static datadog.trace.api.config.CwsConfig.CWS_TLS_REFRESH;
 import static datadog.trace.api.config.FeatureFlaggingConfig.EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED;
@@ -486,6 +471,7 @@ import datadog.trace.api.appsec.ScaConfig;
 import datadog.trace.api.civisibility.CIConstants;
 import datadog.trace.api.civisibility.CiVisibilityConfig;
 import datadog.trace.api.civisibility.CiVisibilityCoverageConfig;
+import datadog.trace.api.civisibility.CiVisibilityExecutionConfig;
 import datadog.trace.api.civisibility.CiVisibilityGitConfig;
 import datadog.trace.api.civisibility.CiVisibilityWellKnownTags;
 import datadog.trace.api.config.GeneralConfig;
@@ -591,8 +577,6 @@ import org.slf4j.LoggerFactory;
 public class Config {
 
   private static final Logger log = LoggerFactory.getLogger(Config.class);
-  private static final int DYNAMIC_ATR_BUCKET_COUNT = 5;
-  private static final int MAX_DYNAMIC_ATR_RETRIES_PER_BUCKET = 20;
 
   private static final Pattern COMMA = Pattern.compile(",");
 
@@ -840,6 +824,7 @@ public class Config {
   private final CiVisibilityConfig ciVisibility;
   private final CiVisibilityGitConfig ciVisibilityGit;
   private final CiVisibilityCoverageConfig ciVisibilityCoverage;
+  private final CiVisibilityExecutionConfig ciVisibilityExecution;
   private final boolean ciVisibilityBuildInstrumentationEnabled;
   private final String ciVisibilityAgentJarUri;
   private final boolean ciVisibilityAutoConfigurationEnabled;
@@ -854,22 +839,6 @@ public class Config {
   private final String ciVisibilitySignalServerHost;
   private final int ciVisibilitySignalServerPort;
   private final int ciVisibilitySignalClientTimeoutMillis;
-  private final boolean ciVisibilityItrEnabled;
-  private final boolean ciVisibilityTestSkippingEnabled;
-  private final boolean ciVisibilityFlakyRetryEnabled;
-  private final boolean ciVisibilityImpactedTestsDetectionEnabled;
-  private final boolean ciVisibilityKnownTestsRequestEnabled;
-  private final boolean ciVisibilityFlakyRetryOnlyKnownFlakes;
-  private final int ciVisibilityFlakyRetryCount;
-  private final int ciVisibilityTotalFlakyRetryCount;
-  private final boolean ciVisibilityDynamicAtrEnabled;
-  private final List<Integer> ciVisibilityDynamicAtrBuckets;
-  private final boolean ciVisibilityEarlyFlakeDetectionEnabled;
-  private final int ciVisibilityEarlyFlakeDetectionLowerLimit;
-  private final String ciVisibilityTestOrder;
-  private final boolean ciVisibilityTestManagementEnabled;
-  private final Integer ciVisibilityTestManagementAttemptToFixRetries;
-  private final boolean ciVisibilityFailedTestReplayEnabled;
 
   private final RemoteConfigConfig remoteConfig;
 
@@ -2067,6 +2036,7 @@ public class Config {
     this.ciVisibility = source.load(CI_VISIBILITY_CONFIG_DESC);
     this.ciVisibilityGit = source.load(CI_VISIBILITY_GIT_CONFIG_DESC);
     this.ciVisibilityCoverage = source.load(CI_VISIBILITY_COVERAGE_CONFIG_DESC);
+    this.ciVisibilityExecution = source.load(CI_VISIBILITY_EXECUTION_CONFIG_DESC);
 
     ciVisibilityBuildInstrumentationEnabled =
         configProvider.getBoolean(
@@ -2107,36 +2077,6 @@ public class Config {
             CIVISIBILITY_SIGNAL_SERVER_PORT, DEFAULT_CIVISIBILITY_SIGNAL_SERVER_PORT);
     ciVisibilitySignalClientTimeoutMillis =
         configProvider.getInteger(CIVISIBILITY_SIGNAL_CLIENT_TIMEOUT_MILLIS, 10_000);
-    ciVisibilityItrEnabled = configProvider.getBoolean(CIVISIBILITY_ITR_ENABLED, true);
-    ciVisibilityTestSkippingEnabled =
-        configProvider.getBoolean(CIVISIBILITY_TEST_SKIPPING_ENABLED, true);
-    ciVisibilityFlakyRetryEnabled =
-        configProvider.getBoolean(CIVISIBILITY_FLAKY_RETRY_ENABLED, true);
-    ciVisibilityImpactedTestsDetectionEnabled =
-        configProvider.getBoolean(CIVISIBILITY_IMPACTED_TESTS_DETECTION_ENABLED, true);
-    ciVisibilityKnownTestsRequestEnabled =
-        configProvider.getBoolean(CIVISIBILITY_KNOWN_TESTS_REQUEST_ENABLED, true);
-    ciVisibilityFlakyRetryOnlyKnownFlakes =
-        configProvider.getBoolean(CIVISIBILITY_FLAKY_RETRY_ONLY_KNOWN_FLAKES, false);
-    ciVisibilityEarlyFlakeDetectionEnabled =
-        configProvider.getBoolean(CIVISIBILITY_EARLY_FLAKE_DETECTION_ENABLED, true);
-    ciVisibilityEarlyFlakeDetectionLowerLimit =
-        configProvider.getInteger(CIVISIBILITY_EARLY_FLAKE_DETECTION_LOWER_LIMIT, 30);
-    ciVisibilityFlakyRetryCount = configProvider.getInteger(CIVISIBILITY_FLAKY_RETRY_COUNT, 5);
-    ciVisibilityTotalFlakyRetryCount =
-        configProvider.getInteger(CIVISIBILITY_TOTAL_FLAKY_RETRY_COUNT, 1000);
-    ciVisibilityDynamicAtrEnabled =
-        configProvider.getBoolean(CIVISIBILITY_DYNAMIC_ATR_ENABLED, false);
-    ciVisibilityDynamicAtrBuckets =
-        ciVisibilityDynamicAtrEnabled
-            ? parseDynamicAtrBuckets(configProvider.getString(CIVISIBILITY_DYNAMIC_ATR_BUCKETS))
-            : null;
-    ciVisibilityTestOrder = configProvider.getString(CIVISIBILITY_TEST_ORDER);
-    ciVisibilityTestManagementEnabled = configProvider.getBoolean(TEST_MANAGEMENT_ENABLED, true);
-    ciVisibilityTestManagementAttemptToFixRetries =
-        configProvider.getInteger(TEST_MANAGEMENT_ATTEMPT_TO_FIX_RETRIES);
-    ciVisibilityFailedTestReplayEnabled =
-        configProvider.getBoolean(TEST_FAILED_TEST_REPLAY_ENABLED, true);
 
     // Must be kept in sync with Agent.isRemoteConfigEnabled().
     this.remoteConfig = source.load(REMOTE_CONFIG_CONFIG_DESC);
@@ -4260,6 +4200,15 @@ public class Config {
     return this.ciVisibilityCoverage;
   }
 
+  /**
+   * Returns the CI Visibility test execution settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public CiVisibilityExecutionConfig getCiVisibilityExecutionConfig() {
+    return this.ciVisibilityExecution;
+  }
+
   public boolean isUsmEnabled() {
     return instrumenterConfig.isUsmEnabled();
   }
@@ -4586,12 +4535,26 @@ public class Config {
     return ciVisibilitySignalServerHost;
   }
 
+  /**
+   * Tells whether the Intelligent Test Runner is enabled.
+   *
+   * @return whether the Intelligent Test Runner is enabled
+   * @deprecated Use {@link CiVisibilityExecutionConfig#itrEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityItrEnabled() {
-    return ciVisibilityItrEnabled;
+    return this.ciVisibilityExecution.itrEnabled();
   }
 
+  /**
+   * Tells whether the tests that the backend selects are skipped.
+   *
+   * @return whether the test skipping is enabled
+   * @deprecated Use {@link CiVisibilityExecutionConfig#testSkippingEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityTestSkippingEnabled() {
-    return ciVisibilityTestSkippingEnabled;
+    return this.ciVisibilityExecution.testSkippingEnabled();
   }
 
   /**
@@ -4682,39 +4645,82 @@ public class Config {
     return this.ciVisibility.resourceFolderNames();
   }
 
+  /**
+   * Tells whether the failed tests are retried.
+   *
+   * @return whether the automatic test retries are enabled
+   * @deprecated Use {@link CiVisibilityExecutionConfig#flakyRetryEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityFlakyRetryEnabled() {
-    return ciVisibilityFlakyRetryEnabled;
-  }
-
-  public boolean isCiVisibilityImpactedTestsDetectionEnabled() {
-    return ciVisibilityImpactedTestsDetectionEnabled;
-  }
-
-  public boolean isCiVisibilityKnownTestsRequestEnabled() {
-    return ciVisibilityKnownTestsRequestEnabled;
-  }
-
-  public boolean isCiVisibilityFlakyRetryOnlyKnownFlakes() {
-    return ciVisibilityFlakyRetryOnlyKnownFlakes;
-  }
-
-  public boolean isCiVisibilityEarlyFlakeDetectionEnabled() {
-    return ciVisibilityEarlyFlakeDetectionEnabled;
-  }
-
-  public int getCiVisibilityEarlyFlakeDetectionLowerLimit() {
-    return ciVisibilityEarlyFlakeDetectionLowerLimit;
+    return this.ciVisibilityExecution.flakyRetryEnabled();
   }
 
   /**
-   * @return {@code true} if any of the features that require CI Visibility execution policies are
-   *     enabled. This is used to enable corresponding instrumentations only when they're needed,
-   *     avoiding unnecessary overhead.
+   * Tells whether the tests impacted by the changes are detected.
+   *
+   * @return whether the impacted tests detection is enabled
+   * @deprecated Use {@link CiVisibilityExecutionConfig#impactedTestsDetectionEnabled()}.
    */
+  @Deprecated
+  public boolean isCiVisibilityImpactedTestsDetectionEnabled() {
+    return this.ciVisibilityExecution.impactedTestsDetectionEnabled();
+  }
+
+  /**
+   * Tells whether the known tests are requested from the backend.
+   *
+   * @return whether the known tests request is enabled
+   * @deprecated Use {@link CiVisibilityExecutionConfig#knownTestsRequestEnabled()}.
+   */
+  @Deprecated
+  public boolean isCiVisibilityKnownTestsRequestEnabled() {
+    return this.ciVisibilityExecution.knownTestsRequestEnabled();
+  }
+
+  /**
+   * Tells whether only the tests known to be flaky are retried.
+   *
+   * @return whether only the known flaky tests are retried
+   * @deprecated Use {@link CiVisibilityExecutionConfig#flakyRetryOnlyKnownFlakes()}.
+   */
+  @Deprecated
+  public boolean isCiVisibilityFlakyRetryOnlyKnownFlakes() {
+    return this.ciVisibilityExecution.flakyRetryOnlyKnownFlakes();
+  }
+
+  /**
+   * Tells whether the new tests are run several times to detect flakiness.
+   *
+   * @return whether the early flake detection is enabled
+   * @deprecated Use {@link CiVisibilityExecutionConfig#earlyFlakeDetectionEnabled()}.
+   */
+  @Deprecated
+  public boolean isCiVisibilityEarlyFlakeDetectionEnabled() {
+    return this.ciVisibilityExecution.earlyFlakeDetectionEnabled();
+  }
+
+  /**
+   * Returns the smallest number of tests from which the early flake detection is limited.
+   *
+   * @return the number of tests
+   * @deprecated Use {@link CiVisibilityExecutionConfig#earlyFlakeDetectionLowerLimit()}.
+   */
+  @Deprecated
+  public int getCiVisibilityEarlyFlakeDetectionLowerLimit() {
+    return this.ciVisibilityExecution.earlyFlakeDetectionLowerLimit();
+  }
+
+  /**
+   * Tells whether a policy can change how the tests are executed: the automatic test retries, the
+   * early flake detection or the test management.
+   *
+   * @return whether the execution policies are enabled
+   * @deprecated Use {@link CiVisibilityExecutionConfig#executionPoliciesEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityExecutionPoliciesEnabled() {
-    return ciVisibilityFlakyRetryEnabled
-        || ciVisibilityEarlyFlakeDetectionEnabled
-        || ciVisibilityTestManagementEnabled;
+    return this.ciVisibilityExecution.executionPoliciesEnabled();
   }
 
   /**
@@ -4728,20 +4734,50 @@ public class Config {
     return this.ciVisibility.scalatestForkMonitorEnabled();
   }
 
+  /**
+   * Returns the largest number of executions of a failed test, the first one included.
+   *
+   * @return the number of executions
+   * @deprecated Use {@link CiVisibilityExecutionConfig#flakyRetryCount()}.
+   */
+  @Deprecated
   public int getCiVisibilityFlakyRetryCount() {
-    return ciVisibilityFlakyRetryCount;
+    return this.ciVisibilityExecution.flakyRetryCount();
   }
 
+  /**
+   * Returns the largest number of retries of all the failed tests.
+   *
+   * @return the number of retries
+   * @deprecated Use {@link CiVisibilityExecutionConfig#totalFlakyRetryCount()}.
+   */
+  @Deprecated
   public int getCiVisibilityTotalFlakyRetryCount() {
-    return ciVisibilityTotalFlakyRetryCount;
+    return this.ciVisibilityExecution.totalFlakyRetryCount();
   }
 
+  /**
+   * Tells whether the number of retries of a failed test depends on its duration.
+   *
+   * @return whether the dynamic automatic test retries are enabled
+   * @deprecated Use {@link CiVisibilityExecutionConfig#dynamicAtrEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityDynamicAtrEnabled() {
-    return ciVisibilityDynamicAtrEnabled;
+    return this.ciVisibilityExecution.dynamicAtrEnabled();
   }
 
+  /**
+   * Returns the numbers of retries of the dynamic automatic test retries, one per test duration
+   * bucket.
+   *
+   * @return the five unmodifiable numbers of retries, or {@code null} if the dynamic retries are
+   *     disabled, or the buckets unset or invalid
+   * @deprecated Use {@link CiVisibilityExecutionConfig#dynamicAtrBuckets()}.
+   */
+  @Deprecated
   public List<Integer> getCiVisibilityDynamicAtrBuckets() {
-    return ciVisibilityDynamicAtrBuckets;
+    return this.ciVisibilityExecution.dynamicAtrBuckets();
   }
 
   /**
@@ -4810,20 +4846,48 @@ public class Config {
     return this.ciVisibility.autoInjected();
   }
 
+  /**
+   * Returns the order the tests run in.
+   *
+   * @return the order, such as {@code FAILFAST}, or {@code null} for the framework order
+   * @deprecated Use {@link CiVisibilityExecutionConfig#testOrder()}.
+   */
+  @Deprecated
   public String getCiVisibilityTestOrder() {
-    return ciVisibilityTestOrder;
+    return this.ciVisibilityExecution.testOrder();
   }
 
+  /**
+   * Tells whether the tests are quarantined, disabled or attempted to fix as the backend says.
+   *
+   * @return whether the test management is enabled
+   * @deprecated Use {@link CiVisibilityExecutionConfig#testManagementEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityTestManagementEnabled() {
-    return ciVisibilityTestManagementEnabled;
+    return this.ciVisibilityExecution.testManagementEnabled();
   }
 
+  /**
+   * Returns the number of attempts to fix a test.
+   *
+   * @return the number of attempts, or {@code null} for the backend one
+   * @deprecated Use {@link CiVisibilityExecutionConfig#testManagementAttemptToFixRetries()}.
+   */
+  @Deprecated
   public Integer getCiVisibilityTestManagementAttemptToFixRetries() {
-    return ciVisibilityTestManagementAttemptToFixRetries;
+    return this.ciVisibilityExecution.testManagementAttemptToFixRetries();
   }
 
+  /**
+   * Tells whether the failed tests are replayed with Dynamic Instrumentation.
+   *
+   * @return whether the failed test replay is enabled
+   * @deprecated Use {@link CiVisibilityExecutionConfig#failedTestReplayEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityFailedTestReplayEnabled() {
-    return ciVisibilityFailedTestReplayEnabled;
+    return this.ciVisibilityExecution.failedTestReplayEnabled();
   }
 
   /**
@@ -6953,43 +7017,6 @@ public class Config {
     return Collections.unmodifiableSet(result);
   }
 
-  private static List<Integer> parseDynamicAtrBuckets(String configuredBuckets) {
-    if (configuredBuckets == null || configuredBuckets.isEmpty()) {
-      return null;
-    }
-
-    String[] values = COMMA.split(configuredBuckets, -1);
-    if (values.length != DYNAMIC_ATR_BUCKET_COUNT) {
-      logInvalidDynamicAtrBuckets(configuredBuckets);
-      return null;
-    }
-
-    List<Integer> buckets = new ArrayList<>(values.length);
-    try {
-      for (String value : values) {
-        int retries = Integer.parseInt(value.trim());
-        if (retries < 1 || retries > MAX_DYNAMIC_ATR_RETRIES_PER_BUCKET) {
-          logInvalidDynamicAtrBuckets(configuredBuckets);
-          return null;
-        }
-        buckets.add(retries);
-      }
-      return Collections.unmodifiableList(buckets);
-
-    } catch (NumberFormatException e) {
-      logInvalidDynamicAtrBuckets(configuredBuckets);
-      return null;
-    }
-  }
-
-  private static void logInvalidDynamicAtrBuckets(String configuredBuckets) {
-    log.warn(
-        "Invalid {} value '{}'; expected five comma-separated integers in [1, {}]",
-        propertyNameToEnvironmentVariableName(CIVISIBILITY_DYNAMIC_ATR_BUCKETS),
-        configuredBuckets,
-        MAX_DYNAMIC_ATR_RETRIES_PER_BUCKET);
-  }
-
   private static <T> Set<T> convertStringSetToSet(
       String setting, final Set<String> input, Function<String, T> mapper) {
     if (input.isEmpty()) {
@@ -7544,10 +7571,6 @@ public class Config {
         + otlpProtocol
         + ", ciVisibilityGradleDependencyVerificationEnabled="
         + ciVisibilityGradleDependencyVerificationEnabled
-        + ", ciVisibilityDynamicAtrEnabled="
-        + ciVisibilityDynamicAtrEnabled
-        + ", ciVisibilityDynamicAtrBuckets="
-        + ciVisibilityDynamicAtrBuckets
         + ", serviceDiscoveryEnabled="
         + serviceDiscoveryEnabled
         + ", sfnInjectDatadogAttributeEnabled="

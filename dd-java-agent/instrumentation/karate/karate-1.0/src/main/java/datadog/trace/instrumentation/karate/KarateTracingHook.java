@@ -185,8 +185,8 @@ public class KarateTracingHook implements RuntimeHook {
     String parameters = KarateUtils.getParameters(scenario);
     Collection<String> categories = scenario.getTagsEffective().getTagKeys();
 
-    if (Config.get().isCiVisibilityTestSkippingEnabled()
-        || Config.get().isCiVisibilityTestManagementEnabled()) {
+    if (Config.get().getCiVisibilityExecutionConfig().testSkippingEnabled()
+        || Config.get().getCiVisibilityExecutionConfig().testManagementEnabled()) {
       TestIdentifier skippableTest = KarateUtils.toTestIdentifier(scenario);
       SkipReason skipReason =
           TestEventsHandlerHolder.TEST_EVENTS_HANDLER.skipReason(

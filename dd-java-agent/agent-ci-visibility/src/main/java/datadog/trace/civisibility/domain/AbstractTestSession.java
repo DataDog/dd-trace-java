@@ -136,7 +136,8 @@ public abstract class AbstractTestSession {
         ciProvider,
         config.getCiVisibilityConfig().autoInjected() ? AutoInjected.TRUE : null,
         config.isAgentlessLogSubmissionEnabled() ? AgentlessLogSubmissionEnabled.TRUE : null,
-        CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(config.getCiVisibilityTestOrder())
+        CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(
+                config.getCiVisibilityExecutionConfig().testOrder())
             ? FailFastTestOrderEnabled.TRUE
             : null);
 
