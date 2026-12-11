@@ -5,13 +5,18 @@ import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.Map;
 import java.util.function.Function;
+import org.springframework.http.HttpMethod;
 import org.springframework.web.server.ServerWebExchange;
 
 /**
- * Reads the route that Spring Cloud Gateway matched for a request, so it can be used as {@code
- * http.route}. Gateway does not set {@code HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE}, it
- * keeps its routing state in its own exchange attributes instead.
+ * Captures the ingress Spring Cloud Gateway route for use as {@code http.route}. Gateway keeps
+ * routing state in its own exchange attributes instead of {@code
+ * HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE}.
+ *
+ * <p>Forwarding shares those attributes and can select another Gateway route. Keep the first
+ * decision, including an ineligible path, and the request method from before Gateway filters run.
  *
  * <p>Gateway classes are not on the compile classpath: attributes are read by name and the route id
  * through its public {@code getId()} method. The attribute names are {@code
@@ -42,6 +47,9 @@ public final class GatewayRoute {
       PREFIX + "gatewayPredicateMatchedPathRouteIdAttr";
 
   private static final boolean ENABLED = Config.get().isSpringCloudGatewayHttpRouteEnabled();
+  private static final String INGRESS_ROUTE_ATTR =
+      "datadog.trace.instrumentation.springwebflux.GatewayIngressRoute";
+  private static final GatewayRoute UNMATCHED = new GatewayRoute(null, null);
 
   private static final DDCache<Object, Boolean> CONJUNCTIONS =
       DDCaches.newFixedSizeIdentityCache(64);
@@ -54,26 +62,61 @@ public final class GatewayRoute {
    */
   private static volatile Method getId;
 
-  private GatewayRoute() {}
+  private final String path;
+  private final String method;
+
+  private GatewayRoute(final String path, final String method) {
+    this.path = path;
+    this.method = method;
+  }
+
+  /** Returns the ingress path pattern. */
+  public String getPath() {
+    return path;
+  }
+
+  /** Returns the ingress HTTP method name, or {@code null} when unavailable. */
+  public String getMethod() {
+    return method;
+  }
 
   /**
-   * @return the Gateway path pattern that matched the request, e.g. {@code /api/**}, or {@code
-   *     null} when the feature is disabled, the request did not go through Gateway, or the matched
-   *     path cannot be trusted.
+   * @return the first eligible Gateway path and ingress method, or {@code null} when disabled, the
+   *     exchange has no Gateway route, or the first Gateway selection cannot be trusted.
    */
-  public static String matchedPath(final ServerWebExchange exchange) {
+  public static GatewayRoute ingressRoute(final ServerWebExchange exchange) {
     if (!ENABLED) {
       return null;
     }
     try {
-      final Object route = exchange.getAttribute(ROUTE_ATTR);
-      if (route == null || !CONJUNCTIONS.computeIfAbsent(route, PREDICATE_CHECK)) {
+      final Map<String, Object> attributes = exchange.getAttributes();
+      final GatewayRoute recorded = (GatewayRoute) attributes.get(INGRESS_ROUTE_ATTR);
+      if (recorded != null) {
+        return recorded == UNMATCHED ? null : recorded;
+      }
+      final Object route = attributes.get(ROUTE_ATTR);
+      if (route == null) {
         return null;
       }
-      return resolve(
-          route,
-          exchange.getAttribute(MATCHED_PATH_ATTR),
-          exchange.getAttribute(MATCHED_PATH_ROUTE_ID_ATTR));
+      // Reserve fallback first so an inspection failure also remains ineligible on redispatch.
+      final GatewayRoute previous =
+          (GatewayRoute) attributes.putIfAbsent(INGRESS_ROUTE_ATTR, UNMATCHED);
+      if (previous != null) {
+        return previous == UNMATCHED ? null : previous;
+      }
+      if (!CONJUNCTIONS.computeIfAbsent(route, PREDICATE_CHECK)) {
+        return null;
+      }
+      final String path =
+          resolve(
+              route, attributes.get(MATCHED_PATH_ATTR), attributes.get(MATCHED_PATH_ROUTE_ID_ATTR));
+      if (path == null) {
+        return null;
+      }
+      final HttpMethod method = exchange.getRequest().getMethod();
+      final GatewayRoute ingress = new GatewayRoute(path, method != null ? method.name() : null);
+      attributes.replace(INGRESS_ROUTE_ATTR, UNMATCHED, ingress);
+      return ingress;
     } catch (final Throwable ignored) {
       // never break the request, fall back to the default resource name
       return null;

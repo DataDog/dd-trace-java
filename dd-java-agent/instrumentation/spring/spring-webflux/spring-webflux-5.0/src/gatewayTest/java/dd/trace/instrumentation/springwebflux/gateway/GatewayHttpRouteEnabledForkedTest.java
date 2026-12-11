@@ -12,6 +12,7 @@ import datadog.trace.test.junit.utils.config.WithConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.tabletest.junit.TableTest;
 
 /** With {@code DD_TRACE_SPRING_CLOUD_GATEWAY_HTTP_ROUTE_ENABLED=true}. */
 @WithConfig(
@@ -89,6 +90,35 @@ class GatewayHttpRouteEnabledForkedTest extends AbstractGatewayRouteTest {
 
     assertEquals("/fwd/**", String.valueOf(span.getTag(HTTP_ROUTE)));
     assertEquals("GET /fwd/**", span.getResourceName().toString());
+  }
+
+  @Test
+  void gatewayForwardKeepsTheIngressPath() throws Exception {
+    DDSpan span = gatewayServerSpan("/public/orders/42");
+
+    assertEquals("/public/**", String.valueOf(span.getTag(HTTP_ROUTE)));
+    assertEquals("GET /public/**", span.getResourceName().toString());
+  }
+
+  @TableTest({
+    "Scenario    | path            | header         | value  ",
+    "header-only | /header-forward | X-Forward-Only | true   ",
+    "ambiguous   | /branch/x       | X-Branch       | forward"
+  })
+  void gatewayForwardDoesNotEnrichAnIneligibleIngress(String path, String header, String value)
+      throws Exception {
+    DDSpan span = gatewayServerSpan(path, header, value);
+
+    assertNull(span.getTag(HTTP_ROUTE));
+    assertEquals("GET " + path, span.getResourceName().toString());
+  }
+
+  @Test
+  void gatewayForwardKeepsTheIngressMethod() throws Exception {
+    DDSpan span = gatewayServerSpan("/method/orders/42");
+
+    assertEquals("/method/**", String.valueOf(span.getTag(HTTP_ROUTE)));
+    assertEquals("GET /method/**", span.getResourceName().toString());
   }
 
   @Test

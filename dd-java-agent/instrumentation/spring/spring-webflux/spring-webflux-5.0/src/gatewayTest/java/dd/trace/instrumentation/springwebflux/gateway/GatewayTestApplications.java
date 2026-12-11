@@ -3,7 +3,9 @@ package dd.trace.instrumentation.springwebflux.gateway;
 import static java.util.Collections.singletonList;
 import static org.springframework.cloud.gateway.handler.AsyncPredicate.from;
 import static org.springframework.cloud.gateway.route.Route.async;
+import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.web.reactive.function.server.RequestPredicates.GET;
+import static org.springframework.web.reactive.function.server.RequestPredicates.all;
 import static org.springframework.web.reactive.function.server.RouterFunctions.route;
 
 import java.util.function.Predicate;
@@ -33,7 +35,7 @@ final class GatewayTestApplications {
   static class Backend {
     @Bean
     RouterFunction<ServerResponse> everything() {
-      return route(GET("/**"), request -> ServerResponse.ok().bodyValue("backend"));
+      return route(all(), request -> ServerResponse.ok().bodyValue("backend"));
     }
   }
 
@@ -43,10 +45,7 @@ final class GatewayTestApplications {
   static class Gateway {
     @Bean
     RouteLocator composedRoutes(@Value("${gateway.test.backend-uri}") String backendUri) {
-      Predicate<ServerWebExchange> path =
-          new PathRoutePredicateFactory()
-              .apply(
-                  new PathRoutePredicateFactory.Config().setPatterns(singletonList("/branch/**")));
+      Predicate<ServerWebExchange> path = pathPredicate("/branch/**");
       Predicate<ServerWebExchange> headerA = header("a");
       Predicate<ServerWebExchange> headerB = header("b");
       Predicate<ServerWebExchange> nested = header("nested");
@@ -91,7 +90,25 @@ final class GatewayTestApplications {
                   .id("async-conjunction")
                   .uri(backendUri)
                   .asyncPredicate(from(path).and(from(header("and"))))
+                  .build(),
+              async()
+                  .id("ambiguous-forward")
+                  .uri("forward:/internal/ambiguous")
+                  .predicate(path.and(headerA).or(header("forward")).and(path))
+                  .build(),
+              async()
+                  .id("method-forward")
+                  .uri("forward:/internal/method")
+                  .predicate(pathPredicate("/method/**"))
+                  .filter((exchange, chain) ->
+                      chain.filter(
+                          exchange.mutate().request(request -> request.method(POST)).build()))
                   .build());
+    }
+
+    private static Predicate<ServerWebExchange> pathPredicate(String pattern) {
+      return new PathRoutePredicateFactory()
+          .apply(new PathRoutePredicateFactory.Config().setPatterns(singletonList(pattern)));
     }
 
     private static Predicate<ServerWebExchange> header(String branch) {

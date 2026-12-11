@@ -24,7 +24,7 @@ import org.springframework.context.ConfigurableApplicationContext;
  * Runs a Spring Cloud Gateway in front of a backend, both on Reactor Netty in this JVM, and returns
  * the gateway's server span for a request.
  *
- * <p>Routes, in evaluation order:
+ * <p>The configured route scenarios include:
  *
  * <ol>
  *   <li>{@code api-service}: {@code Path=/api/**}, {@code StripPrefix=1}
@@ -68,6 +68,15 @@ abstract class AbstractGatewayRouteTest extends AbstractInstrumentationTest {
     routes.put("spring.cloud.gateway.routes[3].id", "forwarded");
     routes.put("spring.cloud.gateway.routes[3].uri", "forward:/forwarded-target");
     routes.put("spring.cloud.gateway.routes[3].predicates[0]", "Path=/fwd/**");
+    routes.put("spring.cloud.gateway.routes[4].id", "ingress-forward");
+    routes.put("spring.cloud.gateway.routes[4].uri", "forward:/internal/target");
+    routes.put("spring.cloud.gateway.routes[4].predicates[0]", "Path=/public/**");
+    routes.put("spring.cloud.gateway.routes[5].id", "internal-target");
+    routes.put("spring.cloud.gateway.routes[5].uri", backendUri);
+    routes.put("spring.cloud.gateway.routes[5].predicates[0]", "Path=/internal/**");
+    routes.put("spring.cloud.gateway.routes[6].id", "header-forward");
+    routes.put("spring.cloud.gateway.routes[6].uri", "forward:/internal/fallback");
+    routes.put("spring.cloud.gateway.routes[6].predicates[0]", "Header=X-Forward-Only,true");
     gateway = run(GatewayTestApplications.Gateway.class, routes);
   }
 

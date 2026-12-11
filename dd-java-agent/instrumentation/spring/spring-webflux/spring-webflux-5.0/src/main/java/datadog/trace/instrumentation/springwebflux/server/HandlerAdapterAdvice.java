@@ -65,11 +65,9 @@ public class HandlerAdapterAdvice {
     } else if (parentSpan != null) {
       // No usable pattern: none, or the catch-all /**. Spring Cloud Gateway does not set
       // BEST_MATCHING_PATTERN_ATTRIBUTE, it keeps its matched Path predicate in its own attributes.
-      final String gatewayPath = GatewayRoute.matchedPath(exchange);
-      if (gatewayPath != null) {
-        final HttpMethod method = exchange.getRequest().getMethod();
-        HTTP_RESOURCE_DECORATOR.withRoute(
-            parentSpan, method != null ? method.name() : null, gatewayPath);
+      final GatewayRoute ingress = GatewayRoute.ingressRoute(exchange);
+      if (ingress != null) {
+        HTTP_RESOURCE_DECORATOR.withRoute(parentSpan, ingress.getMethod(), ingress.getPath());
       }
     }
 
