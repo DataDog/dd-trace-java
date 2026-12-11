@@ -5,8 +5,6 @@ import static java.util.Arrays.asList;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.datadog.openfeature.internal.ufc.ServerConfiguration;
@@ -14,34 +12,20 @@ import com.datadog.openfeature.internal.ufc.UniversalFlagConfigParser;
 import dev.openfeature.sdk.MutableContext;
 import dev.openfeature.sdk.MutableStructure;
 import dev.openfeature.sdk.ProviderEvaluation;
-import dev.openfeature.sdk.Structure;
 import dev.openfeature.sdk.Value;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.function.Executable;
 
-/** JSON variants are converted once, at parse time, and shared by every evaluation. */
+/** JSON variants keep exact integers, and other flag types keep doubles. */
 class FlagEvaluatorJsonValueTest {
   private static final String VARIANT =
       "{\"name\":\"blue\",\"count\":5,\"big\":9007199254740993,\"ratio\":1.5,\"on\":true,"
           + "\"none\":null,\"tags\":[\"a\",\"b\"],\"nested\":{\"items\":[1,{\"n\":2}]}}";
 
   private final FlagEvaluator evaluator = new FlagEvaluator(false, (f, s, a, v, id) -> false);
-
-  @Test
-  void returnsTheSameValueForEachEvaluation() throws Exception {
-    final ServerConfiguration config = config(VARIANT);
-
-    final Value first = evaluate(config).getValue();
-    final Value second = evaluate(config).getValue();
-
-    assertSame(first, second);
-  }
 
   @Test
   void returnsTheValueThatObjectToValueReturns() throws Exception {
@@ -71,13 +55,6 @@ class FlagEvaluatorJsonValueTest {
   }
 
   @Test
-  void sharesThePlainMapForm() throws Exception {
-    final Value value = evaluate(config(VARIANT)).getValue();
-
-    assertSame(value.asStructure().asObjectMap(), value.asStructure().asObjectMap());
-  }
-
-  @Test
   void keepsIntegersExact() throws Exception {
     final Value value = evaluate(config(VARIANT)).getValue();
     final Map<String, Object> map = value.asStructure().asObjectMap();
@@ -86,25 +63,6 @@ class FlagEvaluatorJsonValueTest {
     assertEquals(9007199254740993L, map.get("big"));
     assertEquals(1.5, map.get("ratio"));
     assertEquals(5, value.asStructure().getValue("count").asObject());
-  }
-
-  @Test
-  void cannotBeChangedByTheCaller() throws Exception {
-    final Value value = evaluate(config(VARIANT)).getValue();
-    final MutableStructure structure = (MutableStructure) value.asStructure();
-    final Map<String, Object> map = structure.asObjectMap();
-    @SuppressWarnings("unchecked")
-    final Map<String, Object> nested = (Map<String, Object>) map.get("nested");
-    @SuppressWarnings("unchecked")
-    final List<Object> items = (List<Object>) nested.get("items");
-
-    assertThrows(UnsupportedOperationException.class, () -> structure.add("k", "v"));
-    assertThrows(
-        UnsupportedOperationException.class,
-        () -> structure.getValue("tags").asList().add(new Value("c")));
-    assertThrows(UnsupportedOperationException.class, () -> map.put("k", "v"));
-    assertThrows(UnsupportedOperationException.class, () -> nested.put("k", "v"));
-    assertThrows(UnsupportedOperationException.class, () -> items.add(3));
   }
 
   @Test
@@ -124,36 +82,12 @@ class FlagEvaluatorJsonValueTest {
   }
 
   @Test
-  void explainsWhyAValueCannotBeChanged() throws Exception {
-    final MutableStructure structure =
-        (MutableStructure) evaluate(config(VARIANT)).getValue().asStructure();
-
-    final List<Executable> changes =
-        asList(
-            () -> structure.add("k", new Value("v")),
-            () -> structure.add("k", Boolean.TRUE),
-            () -> structure.add("k", "v"),
-            () -> structure.add("k", 1),
-            () -> structure.add("k", 1.5),
-            () -> structure.add("k", Instant.EPOCH),
-            () -> structure.add("k", (Structure) new MutableStructure()),
-            () -> structure.add("k", asList(new Value(1))));
-
-    for (final Executable change : changes) {
-      final UnsupportedOperationException error =
-          assertThrows(UnsupportedOperationException.class, change);
-      assertTrue(error.getMessage().contains("read-only"), error.getMessage());
-    }
-  }
-
-  @Test
   void returnsAJsonArrayVariant() throws Exception {
     final Value value = evaluate(config("[1,\"two\",{\"three\":3}]")).getValue();
 
     assertTrue(value.isList());
     assertEquals(1, value.asList().get(0).asObject());
     assertEquals(3, value.asList().get(2).asStructure().getValue("three").asObject());
-    assertThrows(UnsupportedOperationException.class, () -> value.asList().add(new Value()));
   }
 
   @Test

@@ -7,6 +7,9 @@ import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParseException;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
+import dev.openfeature.sdk.MutableStructure;
+import dev.openfeature.sdk.Structure;
+import dev.openfeature.sdk.Value;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
@@ -23,8 +26,10 @@ import org.slf4j.LoggerFactory;
  * Parses Universal Flag Configuration (UFC) documents.
  *
  * <p>The document is first read as a generic JSON tree (objects, arrays, strings, {@link Double}
- * numbers, booleans and nulls; an integer in a variant value that fits in a long is read as {@link
- * Integer} or {@link Long}), then mapped onto the UFC model. Malformed flags are dropped
+ * numbers, booleans and nulls), then mapped onto the UFC model. In the variant values of a JSON
+ * flag, an integer in the {@link Integer} range is read as an {@link Integer}, and one in the
+ * {@link Long} range as a {@link Long} when the OpenFeature SDK supports it (see {@link
+ * #LONG_VALUES}); decimal and exponent numbers stay {@link Double}. Malformed flags are dropped
  * individually and reported through {@link ServerConfiguration#invalidFlags}; a malformed envelope
  * fails the whole document.
  */
@@ -42,7 +47,23 @@ public final class UniversalFlagConfigParser {
   private static final JsonFactory JSON_FACTORY =
       new JsonFactory().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
 
+  /**
+   * Tells whether the loaded OpenFeature SDK supports {@link Long} values. 1.22.0 added {@code
+   * Value(Long)}, and 1.22.1 taught {@link Structure#convertValue} to convert it back.
+   */
+  static final boolean LONG_VALUES = hasLongValues();
+
   private UniversalFlagConfigParser() {}
+
+  private static boolean hasLongValues() {
+    try {
+      // Not new Value(1L): that constructor is missing before 1.22.0.
+      return Long.valueOf(1L).equals(new MutableStructure().convertValue(Value.objectToValue(1L)));
+    } catch (final RuntimeException e) {
+      // Before 1.22.0 objectToValue rejects a Long; 1.22.0 cannot convert it back.
+      return false;
+    }
+  }
 
   /**
    * Parses a raw UFC document, as delivered by Remote Configuration.
@@ -172,7 +193,7 @@ public final class UniversalFlagConfigParser {
               return parser.getIntValue();
             case LONG:
               // OpenFeature SDKs before 1.22.0 have no Long values: keep the double there.
-              if (FrozenValues.LONG_VALUES) {
+              if (LONG_VALUES) {
                 return parser.getLongValue();
               }
               break;
@@ -304,10 +325,7 @@ public final class UniversalFlagConfigParser {
       // Only JSON flags keep exact integers.
       return new Variant(key, withDoubles(variantValue));
     }
-    // Convert an object or array once, here, so that each evaluation shares it.
-    return new Variant(
-        key,
-        FrozenValues.isContainer(variantValue) ? FrozenValues.freeze(variantValue) : variantValue);
+    return new Variant(key, variantValue);
   }
 
   /**
