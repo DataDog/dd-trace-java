@@ -39,8 +39,8 @@ public class SqsInterceptor implements ExecutionInterceptor {
 
   @Override
   public SdkRequest modifyRequest(ModifyRequest context, ExecutionAttributes executionAttributes) {
-    // Always installed: with injection off, do nothing unless DSM is on and there is a tracing
-    // context to propagate. Static flag first, as this runs for every AWS client's requests.
+    // With injection off, no-op unless DSM is on and a tracing context exists. Inject flag first:
+    // this runs for every AWS request.
     if (!Config.get().isSqsInjectDatadogAttributeEnabled()
         && (!traceConfig().isDataStreamsEnabled()
             || executionAttributes.getAttribute(CONTEXT_ATTRIBUTE) == null)) {

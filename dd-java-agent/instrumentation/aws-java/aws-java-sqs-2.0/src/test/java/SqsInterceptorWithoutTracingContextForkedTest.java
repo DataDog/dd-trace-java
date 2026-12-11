@@ -1,6 +1,7 @@
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.datastreams.DataStreamsRemoteConfigTracer;
@@ -52,6 +53,8 @@ class SqsInterceptorWithoutTracingContextForkedTest extends AbstractInstrumentat
         assertDoesNotThrow(
             () -> interceptor.modifyRequest(modifyRequest(send), new ExecutionAttributes()));
     assertEquals("body", ((SendMessageRequest) modifiedSend).messageBody());
+    // Nothing to propagate without a context
+    assertFalse(((SendMessageRequest) modifiedSend).messageAttributes().containsKey("_datadog"));
 
     SendMessageBatchRequest batch =
         SendMessageBatchRequest.builder()
@@ -62,6 +65,12 @@ class SqsInterceptorWithoutTracingContextForkedTest extends AbstractInstrumentat
         assertDoesNotThrow(
             () -> interceptor.modifyRequest(modifyRequest(batch), new ExecutionAttributes()));
     assertEquals(1, ((SendMessageBatchRequest) modifiedBatch).entries().size());
+    assertFalse(
+        ((SendMessageBatchRequest) modifiedBatch)
+            .entries()
+            .get(0)
+            .messageAttributes()
+            .containsKey("_datadog"));
   }
 
   private static Context.ModifyRequest modifyRequest(SdkRequest request) {
