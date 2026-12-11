@@ -51,7 +51,7 @@ class MavenProjectConfigurator {
       MojoExecution mojoExecution,
       Map<String, String> systemProperties,
       Config config) {
-    if (!config.isCiVisibilityAutoConfigurationEnabled()) {
+    if (!config.getCiVisibilityBuildConfig().autoConfigurationEnabled()) {
       return;
     }
 
@@ -65,7 +65,7 @@ class MavenProjectConfigurator {
           .append(' ');
     }
 
-    Integer ciVisibilityDebugPort = config.getCiVisibilityDebugPort();
+    Integer ciVisibilityDebugPort = config.getCiVisibilityBuildConfig().debugPort();
     if (ciVisibilityDebugPort != null) {
       addedArgLine
           .append("-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=")
@@ -73,12 +73,12 @@ class MavenProjectConfigurator {
           .append(' ');
     }
 
-    String additionalArgs = config.getCiVisibilityAdditionalChildProcessJvmArgs();
+    String additionalArgs = config.getCiVisibilityBuildConfig().additionalChildProcessJvmArgs();
     if (additionalArgs != null) {
       addedArgLine.append(additionalArgs).append(' ');
     }
 
-    File agentJar = config.getCiVisibilityAgentJarFile();
+    File agentJar = config.getCiVisibilityBuildConfig().agentJarFile();
     addedArgLine
         .append("-javaagent:")
         .append(escapeForCommandLine(String.valueOf(agentJar.toPath())));
@@ -105,7 +105,7 @@ class MavenProjectConfigurator {
 
   void configureCompilerPlugin(MavenProject project) {
     Config config = Config.get();
-    if (!config.isCiVisibilityCompilerPluginAutoConfigurationEnabled()) {
+    if (!config.getCiVisibilityBuildConfig().compilerPluginAutoConfigurationEnabled()) {
       return;
     }
 
@@ -114,7 +114,7 @@ class MavenProjectConfigurator {
       return;
     }
 
-    String compilerPluginVersion = config.getCiVisibilityCompilerPluginVersion();
+    String compilerPluginVersion = config.getCiVisibilityBuildConfig().compilerPluginVersion();
     if (compilerPluginVersion == null) {
       return;
     }
@@ -245,7 +245,7 @@ class MavenProjectConfigurator {
   void configureJacoco(
       MavenSession session, MavenProject project, BuildSessionSettings sessionSettings) {
     excludeDatadogClassLoaderFromJacocoInstrumentation(project);
-    if (!Config.get().isCiVisibilityJacocoPluginVersionProvided()
+    if (!Config.get().getCiVisibilityBuildConfig().jacocoPluginVersionProvided()
         && !sessionSettings.isCoverageReportUploadEnabled()) {
       return;
     }
@@ -335,7 +335,7 @@ class MavenProjectConfigurator {
     Plugin jacocoPlugin = new Plugin();
     jacocoPlugin.setGroupId("org.jacoco");
     jacocoPlugin.setArtifactId("jacoco-maven-plugin");
-    jacocoPlugin.setVersion(config.getCiVisibilityJacocoPluginVersion());
+    jacocoPlugin.setVersion(config.getCiVisibilityBuildConfig().jacocoPluginVersion());
 
     // a little trick to avoid triggering
     // Maven Enforcer Plugin's "Require Plugin Versions" rule:

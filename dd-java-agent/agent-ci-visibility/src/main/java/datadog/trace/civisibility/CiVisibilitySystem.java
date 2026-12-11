@@ -76,7 +76,7 @@ public class CiVisibilitySystem {
 
     sco.createRemaining(config);
 
-    if (config.isCiVisibilityCompilerPluginAutoConfigurationEnabled()) {
+    if (config.getCiVisibilityBuildConfig().compilerPluginAutoConfigurationEnabled()) {
       inst.addTransformer(new CompilerModuleExporter(inst));
     }
 
@@ -232,8 +232,8 @@ public class CiVisibilitySystem {
       TestDecorator testDecorator =
           new TestDecoratorImpl(buildSystemName, sessionName, startCommand, repoServices.ciTags);
 
-      String signalServerHost = services.config.getCiVisibilitySignalServerHost();
-      int signalServerPort = services.config.getCiVisibilitySignalServerPort();
+      String signalServerHost = services.config.getCiVisibilityBuildConfig().signalServerHost();
+      int signalServerPort = services.config.getCiVisibilityBuildConfig().signalServerPort();
       SignalServer signalServer = new SignalServer(signalServerHost, signalServerPort);
 
       CiVisibilityCoverageServices.Parent coverageServices =

@@ -168,7 +168,7 @@ public class CiVisibilityGradleListener extends BuildAdapter
 
   @Override
   public void projectsEvaluated(Gradle gradle) {
-    if (!config.isCiVisibilityAutoConfigurationEnabled()) {
+    if (!config.getCiVisibilityBuildConfig().autoConfigurationEnabled()) {
       return;
     }
 

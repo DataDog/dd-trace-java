@@ -6,14 +6,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_WRITER_TYPE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_ANALYTICS_SAMPLE_RATE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_APP_LOGS_COLLECTION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CASSANDRA_KEYSPACE_STATEMENT_EXTRACTION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_AUTO_CONFIGURATION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_BUILD_INSTRUMENTATION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_COMPILER_PLUGIN_AUTO_CONFIGURATION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_COMPILER_PLUGIN_VERSION;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_GRADLE_DEPENDENCY_VERIFICATION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_JACOCO_PLUGIN_VERSION;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_SIGNAL_SERVER_HOST;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_SIGNAL_SERVER_PORT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CLIENT_IP_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CLOCK_SYNC_PERIOD;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_COUCHBASE_INTERNAL_SPANS_ENABLED;
@@ -137,23 +129,11 @@ import static datadog.trace.api.aiguard.AIGuardConfig.AI_GUARD_CONFIG_DESC;
 import static datadog.trace.api.appsec.ApiSecurityConfig.API_SECURITY_CONFIG_DESC;
 import static datadog.trace.api.appsec.AppSecConfig.APP_SEC_CONFIG_DESC;
 import static datadog.trace.api.appsec.ScaConfig.SCA_CONFIG_DESC;
+import static datadog.trace.api.civisibility.CiVisibilityBuildConfig.CI_VISIBILITY_BUILD_CONFIG_DESC;
 import static datadog.trace.api.civisibility.CiVisibilityConfig.CI_VISIBILITY_CONFIG_DESC;
 import static datadog.trace.api.civisibility.CiVisibilityCoverageConfig.CI_VISIBILITY_COVERAGE_CONFIG_DESC;
 import static datadog.trace.api.civisibility.CiVisibilityExecutionConfig.CI_VISIBILITY_EXECUTION_CONFIG_DESC;
 import static datadog.trace.api.civisibility.CiVisibilityGitConfig.CI_VISIBILITY_GIT_CONFIG_DESC;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_ADDITIONAL_CHILD_PROCESS_JVM_ARGS;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_AGENT_JAR_URI;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_AUTO_CONFIGURATION_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_BUILD_INSTRUMENTATION_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_COMPILER_PLUGIN_AUTO_CONFIGURATION_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_COMPILER_PLUGIN_VERSION;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_DEBUG_PORT;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GRADLE_DEPENDENCY_VERIFICATION_ENABLED;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GRADLE_SOURCE_SETS;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_JACOCO_PLUGIN_VERSION;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_SIGNAL_CLIENT_TIMEOUT_MILLIS;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_SIGNAL_SERVER_HOST;
-import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_SIGNAL_SERVER_PORT;
 import static datadog.trace.api.config.CwsConfig.CWS_ENABLED;
 import static datadog.trace.api.config.CwsConfig.CWS_TLS_REFRESH;
 import static datadog.trace.api.config.FeatureFlaggingConfig.EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED;
@@ -469,6 +449,7 @@ import datadog.trace.api.appsec.ApiSecurityConfig;
 import datadog.trace.api.appsec.AppSecConfig;
 import datadog.trace.api.appsec.ScaConfig;
 import datadog.trace.api.civisibility.CIConstants;
+import datadog.trace.api.civisibility.CiVisibilityBuildConfig;
 import datadog.trace.api.civisibility.CiVisibilityConfig;
 import datadog.trace.api.civisibility.CiVisibilityCoverageConfig;
 import datadog.trace.api.civisibility.CiVisibilityExecutionConfig;
@@ -825,20 +806,7 @@ public class Config {
   private final CiVisibilityGitConfig ciVisibilityGit;
   private final CiVisibilityCoverageConfig ciVisibilityCoverage;
   private final CiVisibilityExecutionConfig ciVisibilityExecution;
-  private final boolean ciVisibilityBuildInstrumentationEnabled;
-  private final String ciVisibilityAgentJarUri;
-  private final boolean ciVisibilityAutoConfigurationEnabled;
-  private final String ciVisibilityAdditionalChildProcessJvmArgs;
-  private final boolean ciVisibilityCompilerPluginAutoConfigurationEnabled;
-  private final boolean ciVisibilityGradleDependencyVerificationEnabled;
-  private final String ciVisibilityCompilerPluginVersion;
-  private final String ciVisibilityJacocoPluginVersion;
-  private final boolean ciVisibilityJacocoPluginVersionProvided;
-  private final List<String> ciVisibilityJacocoGradleSourceSets;
-  private final Integer ciVisibilityDebugPort;
-  private final String ciVisibilitySignalServerHost;
-  private final int ciVisibilitySignalServerPort;
-  private final int ciVisibilitySignalClientTimeoutMillis;
+  private final CiVisibilityBuildConfig ciVisibilityBuild;
 
   private final RemoteConfigConfig remoteConfig;
 
@@ -2037,46 +2005,7 @@ public class Config {
     this.ciVisibilityGit = source.load(CI_VISIBILITY_GIT_CONFIG_DESC);
     this.ciVisibilityCoverage = source.load(CI_VISIBILITY_COVERAGE_CONFIG_DESC);
     this.ciVisibilityExecution = source.load(CI_VISIBILITY_EXECUTION_CONFIG_DESC);
-
-    ciVisibilityBuildInstrumentationEnabled =
-        configProvider.getBoolean(
-            CIVISIBILITY_BUILD_INSTRUMENTATION_ENABLED,
-            DEFAULT_CIVISIBILITY_BUILD_INSTRUMENTATION_ENABLED);
-
-    ciVisibilityAgentJarUri = configProvider.getString(CIVISIBILITY_AGENT_JAR_URI);
-    ciVisibilityAutoConfigurationEnabled =
-        configProvider.getBoolean(
-            CIVISIBILITY_AUTO_CONFIGURATION_ENABLED,
-            DEFAULT_CIVISIBILITY_AUTO_CONFIGURATION_ENABLED);
-    ciVisibilityAdditionalChildProcessJvmArgs =
-        configProvider.getString(CIVISIBILITY_ADDITIONAL_CHILD_PROCESS_JVM_ARGS);
-    ciVisibilityCompilerPluginAutoConfigurationEnabled =
-        configProvider.getBoolean(
-            CIVISIBILITY_COMPILER_PLUGIN_AUTO_CONFIGURATION_ENABLED,
-            DEFAULT_CIVISIBILITY_COMPILER_PLUGIN_AUTO_CONFIGURATION_ENABLED);
-    ciVisibilityGradleDependencyVerificationEnabled =
-        configProvider.getBoolean(
-            CIVISIBILITY_GRADLE_DEPENDENCY_VERIFICATION_ENABLED,
-            DEFAULT_CIVISIBILITY_GRADLE_DEPENDENCY_VERIFICATION_ENABLED);
-    ciVisibilityCompilerPluginVersion =
-        configProvider.getString(
-            CIVISIBILITY_COMPILER_PLUGIN_VERSION, DEFAULT_CIVISIBILITY_COMPILER_PLUGIN_VERSION);
-    ciVisibilityJacocoPluginVersion =
-        configProvider.getString(
-            CIVISIBILITY_JACOCO_PLUGIN_VERSION, DEFAULT_CIVISIBILITY_JACOCO_PLUGIN_VERSION);
-    ciVisibilityJacocoPluginVersionProvided =
-        configProvider.getString(CIVISIBILITY_JACOCO_PLUGIN_VERSION) != null;
-    ciVisibilityJacocoGradleSourceSets =
-        configProvider.getList(CIVISIBILITY_GRADLE_SOURCE_SETS, Arrays.asList("main", "test"));
-    ciVisibilityDebugPort = configProvider.getInteger(CIVISIBILITY_DEBUG_PORT);
-    ciVisibilitySignalServerHost =
-        configProvider.getString(
-            CIVISIBILITY_SIGNAL_SERVER_HOST, DEFAULT_CIVISIBILITY_SIGNAL_SERVER_HOST);
-    ciVisibilitySignalServerPort =
-        configProvider.getInteger(
-            CIVISIBILITY_SIGNAL_SERVER_PORT, DEFAULT_CIVISIBILITY_SIGNAL_SERVER_PORT);
-    ciVisibilitySignalClientTimeoutMillis =
-        configProvider.getInteger(CIVISIBILITY_SIGNAL_CLIENT_TIMEOUT_MILLIS, 10_000);
+    this.ciVisibilityBuild = source.load(CI_VISIBILITY_BUILD_CONFIG_DESC);
 
     // Must be kept in sync with Agent.isRemoteConfigEnabled().
     this.remoteConfig = source.load(REMOTE_CONFIG_CONFIG_DESC);
@@ -4209,6 +4138,15 @@ public class Config {
     return this.ciVisibilityExecution;
   }
 
+  /**
+   * Returns the CI Visibility build system settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public CiVisibilityBuildConfig getCiVisibilityBuildConfig() {
+    return this.ciVisibilityBuild;
+  }
+
   public boolean isUsmEnabled() {
     return instrumenterConfig.isUsmEnabled();
   }
@@ -4268,37 +4206,71 @@ public class Config {
     return this.ciVisibility.sourceDataEnabled();
   }
 
+  /**
+   * Tells whether the build systems are instrumented.
+   *
+   * @return whether the build system instrumentation is enabled
+   * @deprecated Use {@link CiVisibilityBuildConfig#buildInstrumentationEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityBuildInstrumentationEnabled() {
-    return ciVisibilityBuildInstrumentationEnabled;
+    return this.ciVisibilityBuild.buildInstrumentationEnabled();
   }
 
+  /**
+   * Returns the URI of the agent JAR, which the agent sets when CI Visibility is enabled.
+   *
+   * @return the URI, or {@code null} if unset
+   * @deprecated Use {@link CiVisibilityBuildConfig#agentJarUri()}.
+   */
+  @Deprecated
   public String getCiVisibilityAgentJarUri() {
-    return ciVisibilityAgentJarUri;
+    return this.ciVisibilityBuild.agentJarUri();
   }
 
+  /**
+   * Returns the agent JAR.
+   *
+   * @return the agent JAR file
+   * @throws IllegalArgumentException if the agent JAR URI is unset or malformed
+   * @deprecated Use {@link CiVisibilityBuildConfig#agentJarFile()}.
+   */
+  @Deprecated
   public File getCiVisibilityAgentJarFile() {
-    if (ciVisibilityAgentJarUri == null || ciVisibilityAgentJarUri.isEmpty()) {
-      throw new IllegalArgumentException("Agent JAR URI is not set in config");
-    }
-
-    try {
-      URI agentJarUri = new URI(ciVisibilityAgentJarUri);
-      return new File(agentJarUri);
-    } catch (URISyntaxException e) {
-      throw new IllegalArgumentException("Malformed agent JAR URI: " + ciVisibilityAgentJarUri, e);
-    }
+    return this.ciVisibilityBuild.agentJarFile();
   }
 
+  /**
+   * Tells whether the build systems are configured to run the tests with the tracer.
+   *
+   * @return whether the automatic configuration is enabled
+   * @deprecated Use {@link CiVisibilityBuildConfig#autoConfigurationEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityAutoConfigurationEnabled() {
-    return ciVisibilityAutoConfigurationEnabled;
+    return this.ciVisibilityBuild.autoConfigurationEnabled();
   }
 
+  /**
+   * Returns the arguments added to the child JVMs that run the tests.
+   *
+   * @return the arguments, or {@code null} for none
+   * @deprecated Use {@link CiVisibilityBuildConfig#additionalChildProcessJvmArgs()}.
+   */
+  @Deprecated
   public String getCiVisibilityAdditionalChildProcessJvmArgs() {
-    return ciVisibilityAdditionalChildProcessJvmArgs;
+    return this.ciVisibilityBuild.additionalChildProcessJvmArgs();
   }
 
+  /**
+   * Tells whether the build systems are configured to apply the compiler plugin.
+   *
+   * @return whether the compiler plugin automatic configuration is enabled
+   * @deprecated Use {@link CiVisibilityBuildConfig#compilerPluginAutoConfigurationEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityCompilerPluginAutoConfigurationEnabled() {
-    return ciVisibilityCompilerPluginAutoConfigurationEnabled;
+    return this.ciVisibilityBuild.compilerPluginAutoConfigurationEnabled();
   }
 
   /**
@@ -4356,16 +4328,37 @@ public class Config {
     return this.ciVisibilityCoverage.flags();
   }
 
+  /**
+   * Returns the version of the compiler plugin that the build systems apply.
+   *
+   * @return the version
+   * @deprecated Use {@link CiVisibilityBuildConfig#compilerPluginVersion()}.
+   */
+  @Deprecated
   public String getCiVisibilityCompilerPluginVersion() {
-    return ciVisibilityCompilerPluginVersion;
+    return this.ciVisibilityBuild.compilerPluginVersion();
   }
 
+  /**
+   * Returns the version of the JaCoCo plugin that the build systems apply.
+   *
+   * @return the version
+   * @deprecated Use {@link CiVisibilityBuildConfig#jacocoPluginVersion()}.
+   */
+  @Deprecated
   public String getCiVisibilityJacocoPluginVersion() {
-    return ciVisibilityJacocoPluginVersion;
+    return this.ciVisibilityBuild.jacocoPluginVersion();
   }
 
+  /**
+   * Tells whether the version of the JaCoCo plugin is set.
+   *
+   * @return whether the version is set
+   * @deprecated Use {@link CiVisibilityBuildConfig#jacocoPluginVersionProvided()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityJacocoPluginVersionProvided() {
-    return ciVisibilityJacocoPluginVersionProvided;
+    return this.ciVisibilityBuild.jacocoPluginVersionProvided();
   }
 
   /**
@@ -4412,12 +4405,26 @@ public class Config {
     return this.ciVisibilityCoverage.excludedPackages();
   }
 
+  /**
+   * Returns the Gradle source sets whose classes the coverage covers.
+   *
+   * @return the source set names
+   * @deprecated Use {@link CiVisibilityBuildConfig#gradleSourceSets()}.
+   */
+  @Deprecated
   public List<String> getCiVisibilityJacocoGradleSourceSets() {
-    return ciVisibilityJacocoGradleSourceSets;
+    return this.ciVisibilityBuild.gradleSourceSets();
   }
 
+  /**
+   * Tells whether the Gradle dependency verification accepts the injected dependencies.
+   *
+   * @return whether the dependency verification support is enabled
+   * @deprecated Use {@link CiVisibilityBuildConfig#gradleDependencyVerificationEnabled()}.
+   */
+  @Deprecated
   public boolean isCiVisibilityGradleDependencyVerificationEnabled() {
-    return ciVisibilityGradleDependencyVerificationEnabled;
+    return this.ciVisibilityBuild.gradleDependencyVerificationEnabled();
   }
 
   /**
@@ -4431,8 +4438,15 @@ public class Config {
     return this.ciVisibilityCoverage.reportUploadEnabled();
   }
 
+  /**
+   * Returns the port the child JVMs that run the tests listen to for a debugger.
+   *
+   * @return the port, or {@code null} for no debugger
+   * @deprecated Use {@link CiVisibilityBuildConfig#debugPort()}.
+   */
+  @Deprecated
   public Integer getCiVisibilityDebugPort() {
-    return ciVisibilityDebugPort;
+    return this.ciVisibilityBuild.debugPort();
   }
 
   /**
@@ -4523,16 +4537,37 @@ public class Config {
     return this.ciVisibilityGit.remoteName();
   }
 
+  /**
+   * Returns the port of the signal server that the child JVMs report to.
+   *
+   * @return the port, or zero for any free port
+   * @deprecated Use {@link CiVisibilityBuildConfig#signalServerPort()}.
+   */
+  @Deprecated
   public int getCiVisibilitySignalServerPort() {
-    return ciVisibilitySignalServerPort;
+    return this.ciVisibilityBuild.signalServerPort();
   }
 
+  /**
+   * Returns the timeout of the requests to the signal server.
+   *
+   * @return the timeout, in milliseconds
+   * @deprecated Use {@link CiVisibilityBuildConfig#signalClientTimeoutMillis()}.
+   */
+  @Deprecated
   public int getCiVisibilitySignalClientTimeoutMillis() {
-    return ciVisibilitySignalClientTimeoutMillis;
+    return this.ciVisibilityBuild.signalClientTimeoutMillis();
   }
 
+  /**
+   * Returns the host of the signal server that the child JVMs report to.
+   *
+   * @return the host
+   * @deprecated Use {@link CiVisibilityBuildConfig#signalServerHost()}.
+   */
+  @Deprecated
   public String getCiVisibilitySignalServerHost() {
-    return ciVisibilitySignalServerHost;
+    return this.ciVisibilityBuild.signalServerHost();
   }
 
   /**
@@ -7569,8 +7604,6 @@ public class Config {
         + otlpTracesTimeout
         + ", otlpProtocol="
         + otlpProtocol
-        + ", ciVisibilityGradleDependencyVerificationEnabled="
-        + ciVisibilityGradleDependencyVerificationEnabled
         + ", serviceDiscoveryEnabled="
         + serviceDiscoveryEnabled
         + ", sfnInjectDatadogAttributeEnabled="
