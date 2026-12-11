@@ -5,6 +5,7 @@ import datadog.trace.config.inversion.ConfigHelper;
 import datadog.trace.util.MethodHandles;
 import datadog.trace.util.Strings;
 import java.io.File;
+import java.io.IOException;
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
@@ -16,6 +17,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.jar.JarFile;
+import java.util.jar.Manifest;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import org.apache.maven.BuildFailureException;
@@ -59,6 +62,8 @@ public abstract class MavenUtils {
   private static final String MVN_CMD_LINE_INVOCATION = "mvn";
 
   private static final String JAVAAGENT_PREFIX = "-javaagent:";
+
+  private static final String JACOCO_AGENT_PACKAGE_PREFIX = "org.jacoco.agent.";
 
   /**
    * Returns command line used to start the build. Depending on Maven version the actual command
@@ -572,37 +577,49 @@ public abstract class MavenUtils {
 
   public static JavaAgent getJacocoAgent(
       MavenSession session, MavenProject project, MojoExecution mojoExecution) {
-    JavaAgent jacocoAgent = parseJacocoAgent(getArgLine(session, project, mojoExecution));
+    File baseDir = project != null ? project.getBasedir() : null;
+    JavaAgent jacocoAgent = parseJacocoAgent(getArgLine(session, project, mojoExecution), baseDir);
     if (jacocoAgent != null) {
       return jacocoAgent;
     }
-    Properties projectProperties = project.getProperties();
+    Properties projectProperties = project != null ? project.getProperties() : null;
     if (projectProperties != null) {
       String jacocoArgLineProperty =
           MavenProjectConfigurator.getInjectedJacocoArgLineProperty(project);
-      return parseJacocoAgent(projectProperties.getProperty(jacocoArgLineProperty));
+      return parseJacocoAgent(projectProperties.getProperty(jacocoArgLineProperty), baseDir);
     }
     return null;
   }
 
   @Nullable
   static JavaAgent parseJacocoAgent(@Nullable String resolvedArgLineValue) {
-    String rawArg = extractJacocoAgentArg(resolvedArgLineValue);
+    return parseJacocoAgent(resolvedArgLineValue, null);
+  }
+
+  @Nullable
+  static JavaAgent parseJacocoAgent(@Nullable String resolvedArgLineValue, @Nullable File baseDir) {
+    String rawArg = extractJacocoAgentArg(resolvedArgLineValue, baseDir);
     if (rawArg == null) {
       return null;
     }
     String unquoted = stripOuterQuotes(rawArg);
     int agentArgsBegin = unquoted.indexOf('=');
     if (agentArgsBegin < 0) {
-      return new JavaAgent(unquoted.substring(JAVAAGENT_PREFIX.length()), null);
+      return new JavaAgent(stripOuterQuotes(unquoted.substring(JAVAAGENT_PREFIX.length())), null);
     }
-    String path = unquoted.substring(JAVAAGENT_PREFIX.length(), agentArgsBegin);
+    String path = stripOuterQuotes(unquoted.substring(JAVAAGENT_PREFIX.length(), agentArgsBegin));
     String agentArgs = unquoted.substring(agentArgsBegin + 1);
     return new JavaAgent(path, agentArgs);
   }
 
   @Nullable
   static String extractJacocoAgentArg(@Nullable String resolvedArgLineValue) {
+    return extractJacocoAgentArg(resolvedArgLineValue, null);
+  }
+
+  @Nullable
+  static String extractJacocoAgentArg(
+      @Nullable String resolvedArgLineValue, @Nullable File baseDir) {
     if (resolvedArgLineValue == null) {
       return null;
     }
@@ -634,23 +651,63 @@ public abstract class MavenUtils {
       }
       String rawToken = resolvedArgLineValue.substring(start, i);
       String unquoted = stripOuterQuotes(rawToken);
-      if (isJacocoJavaAgentArg(unquoted)) {
+      if (isJacocoJavaAgentArg(unquoted, baseDir)) {
         return rawToken;
       }
     }
     return null;
   }
 
-  private static boolean isJacocoJavaAgentArg(String arg) {
+  private static boolean isJacocoJavaAgentArg(String arg, @Nullable File baseDir) {
     if (!arg.startsWith(JAVAAGENT_PREFIX)) {
       return false;
     }
     int agentArgsBegin = arg.indexOf('=');
-    String path =
+    String rawPath =
         agentArgsBegin < 0
             ? arg.substring(JAVAAGENT_PREFIX.length())
             : arg.substring(JAVAAGENT_PREFIX.length(), agentArgsBegin);
-    return path.toLowerCase(Locale.ROOT).contains("jacoco");
+    String path = stripOuterQuotes(rawPath);
+    if (Strings.isBlank(path)) {
+      return false;
+    }
+    File jarFile = resolveAgentFile(path, baseDir);
+    if (jarFile != null && jarFile.isFile()) {
+      Boolean verifiedByManifest = isJacocoAgentJar(jarFile);
+      if (verifiedByManifest != null) {
+        return verifiedByManifest;
+      }
+    }
+    int lastSeparator = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+    String fileName = lastSeparator >= 0 ? path.substring(lastSeparator + 1) : path;
+    return fileName.toLowerCase(Locale.ROOT).contains("jacoco");
+  }
+
+  @Nullable
+  private static File resolveAgentFile(String path, @Nullable File baseDir) {
+    File file = new File(path);
+    if (file.isAbsolute() || baseDir == null) {
+      return file;
+    }
+    return new File(baseDir, path);
+  }
+
+  @Nullable
+  private static Boolean isJacocoAgentJar(File jarFile) {
+    try (JarFile jar = new JarFile(jarFile)) {
+      Manifest manifest = jar.getManifest();
+      if (manifest == null) {
+        return Boolean.FALSE;
+      }
+      String premainClass = manifest.getMainAttributes().getValue("Premain-Class");
+      if (premainClass != null) {
+        return premainClass.trim().startsWith(JACOCO_AGENT_PACKAGE_PREFIX);
+      }
+      return Boolean.FALSE;
+    } catch (IOException e) {
+      LOGGER.debug("Could not inspect Java agent jar {}", jarFile, e);
+      return null;
+    }
   }
 
   private static String stripOuterQuotes(String token) {

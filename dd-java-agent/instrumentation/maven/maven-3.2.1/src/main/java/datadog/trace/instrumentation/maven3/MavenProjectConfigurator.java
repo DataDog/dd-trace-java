@@ -85,12 +85,13 @@ class MavenProjectConfigurator {
       addedArgLine.append(additionalArgs).append(' ');
     }
 
-    if (MavenUtils.parseJacocoAgent(existingArgLine) == null) {
+    File baseDir = project.getBasedir();
+    if (MavenUtils.parseJacocoAgent(existingArgLine, baseDir) == null) {
       Properties projectProperties = project.getProperties();
       String jacocoArgLineProperty = getInjectedJacocoArgLineProperty(project);
       String jacocoArgLine =
           projectProperties != null ? projectProperties.getProperty(jacocoArgLineProperty) : null;
-      String jacocoAgentArg = MavenUtils.extractJacocoAgentArg(jacocoArgLine);
+      String jacocoAgentArg = MavenUtils.extractJacocoAgentArg(jacocoArgLine, baseDir);
       if (jacocoAgentArg != null) {
         addedArgLine.append(jacocoAgentArg).append(' ');
       }
@@ -347,53 +348,47 @@ class MavenProjectConfigurator {
       }
     }
 
-    ExplicitJacocoProperty explicitProperty =
-        resolveExplicitJacocoPropertyName(session, project, jacocoPlugin);
+    String explicitProperty = resolveExplicitJacocoPropertyName(session, project, jacocoPlugin);
     String effectivePropertyName;
-    String executionPropertyName;
     if (explicitProperty != null
         && !isPropertyUsedByPrepareAgentIntegration(
-            jacocoPlugin, explicitProperty.name, session, project)) {
-      effectivePropertyName = explicitProperty.name;
-      // Preserve plugin-level or jacoco.propertyName configuration without overriding it; only set
-      // <propertyName> on the execution when it came solely from <pluginManagement> (which Maven
-      // does not retroactively merge onto plugins added in afterProjectsRead).
-      executionPropertyName = explicitProperty.fromPluginManagement ? explicitProperty.name : null;
+            jacocoPlugin, explicitProperty, session, project)) {
+      effectivePropertyName = explicitProperty;
     } else {
+      if (explicitProperty != null && !hasMavenProperty(session, project, explicitProperty)) {
+        // prepare-agent-integration will populate explicitProperty during pre-integration-test,
+        // after Surefire runs. Define it as empty so @{prop}/${prop} in Surefire's <argLine>
+        // resolves cleanly instead of passing a literal placeholder to the forked JVM.
+        Properties projectProperties = project.getProperties();
+        if (projectProperties != null) {
+          projectProperties.setProperty(explicitProperty, "");
+        }
+      }
       effectivePropertyName = JACOCO_ARG_LINE_PROPERTY;
-      executionPropertyName = JACOCO_ARG_LINE_PROPERTY;
     }
 
     PluginExecution prepareAgentExecution = new PluginExecution();
     prepareAgentExecution.addGoal("prepare-agent");
     jacocoPlugin.addExecution(prepareAgentExecution);
 
+    // Always set <propertyName> on the newly added execution: Maven has already merged plugin-level
+    // and <pluginManagement> configuration into declared executions before afterProjectsRead.
     configureJacocoExecution(
         prepareAgentExecution,
-        executionPropertyName,
+        effectivePropertyName,
         sessionSettings.getCoverageIncludedPackages(),
         sessionSettings.getCoverageExcludedPackages());
 
     project.setContextValue(INJECTED_JACOCO_PROPERTY_NAME_CONTEXT_KEY, effectivePropertyName);
   }
 
-  private static final class ExplicitJacocoProperty {
-    final String name;
-    final boolean fromPluginManagement;
-
-    ExplicitJacocoProperty(String name, boolean fromPluginManagement) {
-      this.name = name;
-      this.fromPluginManagement = fromPluginManagement;
-    }
-  }
-
   @Nullable
-  private static ExplicitJacocoProperty resolveExplicitJacocoPropertyName(
+  private static String resolveExplicitJacocoPropertyName(
       MavenSession session, MavenProject project, Plugin jacocoPlugin) {
     String pluginConfigured =
         getConfiguredPropertyName(jacocoPlugin.getConfiguration(), session, project);
     if (pluginConfigured != null) {
-      return new ExplicitJacocoProperty(pluginConfigured, false);
+      return pluginConfigured;
     }
 
     if (project.getPluginManagement() != null) {
@@ -403,16 +398,12 @@ class MavenProjectConfigurator {
         String managedConfigured =
             getConfiguredPropertyName(managedPlugin.getConfiguration(), session, project);
         if (managedConfigured != null) {
-          return new ExplicitJacocoProperty(managedConfigured, true);
+          return managedConfigured;
         }
       }
     }
 
-    String propertyValue = getMavenProperty(session, project, JACOCO_PROPERTY_NAME_PARAMETER);
-    if (propertyValue != null) {
-      return new ExplicitJacocoProperty(propertyValue, false);
-    }
-    return null;
+    return getMavenProperty(session, project, JACOCO_PROPERTY_NAME_PARAMETER);
   }
 
   private static boolean isPropertyUsedByPrepareAgentIntegration(
@@ -447,6 +438,21 @@ class MavenProjectConfigurator {
     return trimmed;
   }
 
+  private static boolean hasMavenProperty(MavenSession session, MavenProject project, String key) {
+    if (session != null) {
+      Properties userProperties = session.getUserProperties();
+      if (userProperties != null && userProperties.getProperty(key) != null) {
+        return true;
+      }
+      Properties systemProperties = session.getSystemProperties();
+      if (systemProperties != null && systemProperties.getProperty(key) != null) {
+        return true;
+      }
+    }
+    Properties projectProperties = project.getProperties();
+    return projectProperties != null && projectProperties.getProperty(key) != null;
+  }
+
   @Nullable
   private static String getMavenProperty(MavenSession session, MavenProject project, String key) {
     if (session != null) {
@@ -457,21 +463,19 @@ class MavenProjectConfigurator {
           return value.trim();
         }
       }
-    }
-    Properties projectProperties = project.getProperties();
-    if (projectProperties != null) {
-      String value = projectProperties.getProperty(key);
-      if (Strings.isNotBlank(value)) {
-        return value.trim();
-      }
-    }
-    if (session != null) {
       Properties systemProperties = session.getSystemProperties();
       if (systemProperties != null) {
         String value = systemProperties.getProperty(key);
         if (Strings.isNotBlank(value)) {
           return value.trim();
         }
+      }
+    }
+    Properties projectProperties = project.getProperties();
+    if (projectProperties != null) {
+      String value = projectProperties.getProperty(key);
+      if (Strings.isNotBlank(value)) {
+        return value.trim();
       }
     }
     return null;

@@ -13,14 +13,19 @@ import freemarker.template.Template;
 import freemarker.template.TemplateException;
 import freemarker.template.TemplateExceptionHandler;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.jar.Attributes;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
 import java.util.stream.Stream;
 import org.apache.maven.artifact.versioning.ComparableVersion;
 import org.apache.maven.execution.ExecutionEvent;
@@ -29,6 +34,7 @@ import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.PlexusContainer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -260,6 +266,10 @@ public class MavenUtilsTest extends AbstractMavenTest {
   public void testParseAndExtractJacocoAgentHandlesQuotesWhitespaceAndOtherAgents() {
     assertNull(MavenUtils.parseJacocoAgent("-javaagent:/tmp/other-agent.jar -Dfoo=bar"));
     assertNull(MavenUtils.parseJacocoAgent("-javaagent:/tmp/other-agent.jar=opt=jacoco"));
+    assertNull(
+        MavenUtils.parseJacocoAgent("-javaagent:/work/jacoco-demo/tools/other-agent.jar -Dfoo=1"));
+    assertNull(
+        MavenUtils.parseJacocoAgent("-javaagent:/work/jacoco-demo/tools/other-agent.jar=opt=1"));
 
     JavaAgent optionless =
         MavenUtils.parseJacocoAgent("-Dfoo=bar\n\t-javaagent:/tmp/org.jacoco.agent-runtime.jar");
@@ -276,6 +286,52 @@ public class MavenUtilsTest extends AbstractMavenTest {
     assertNotNull(quoted);
     assertEquals("/my path/org.jacoco.agent-0.8.16-runtime.jar", quoted.getPath());
     assertEquals("destfile=/my path/jacoco.exec", quoted.getArguments());
+  }
+
+  @Test
+  public void testParseJacocoAgentVerifiesExistingJarManifest(@TempDir Path tempDir)
+      throws Exception {
+    Path jacocoDir = tempDir.resolve("jacoco-demo/tools");
+    Files.createDirectories(jacocoDir);
+
+    Path unrelatedNamedJacoco =
+        createAgentJar(jacocoDir.resolve("jacoco-helper.jar"), "com.example.HelperAgent");
+    assertNull(
+        MavenUtils.parseJacocoAgent("-javaagent:" + unrelatedNamedJacoco.toAbsolutePath()),
+        "Non-JaCoCo JAR on disk must not match even if its filename contains jacoco");
+
+    Path unrelatedInJacocoDir =
+        createAgentJar(jacocoDir.resolve("other-agent.jar"), "com.example.OtherAgent");
+    assertNull(
+        MavenUtils.parseJacocoAgent("-javaagent:" + unrelatedInJacocoDir.toAbsolutePath()),
+        "Unrelated JAR in a jacoco* directory must not match");
+
+    Path renamedJacoco =
+        createAgentJar(
+            tempDir.resolve("custom-coverage.jar"), "org.jacoco.agent.rt.internal_c6d9594.PreMain");
+    JavaAgent detectedAbsolute =
+        MavenUtils.parseJacocoAgent("-javaagent:" + renamedJacoco.toAbsolutePath());
+    assertNotNull(detectedAbsolute, "Renamed JaCoCo JAR on disk should be detected via manifest");
+    assertEquals(renamedJacoco.toAbsolutePath().toString(), detectedAbsolute.getPath());
+    assertNull(detectedAbsolute.getArguments());
+
+    JavaAgent detectedRelative =
+        MavenUtils.parseJacocoAgent(
+            "-javaagent:custom-coverage.jar=destfile=jacoco.exec", tempDir.toFile());
+    assertNotNull(detectedRelative, "Relative renamed JaCoCo JAR should be resolved via baseDir");
+    assertEquals("custom-coverage.jar", detectedRelative.getPath());
+    assertEquals("destfile=jacoco.exec", detectedRelative.getArguments());
+  }
+
+  private static Path createAgentJar(Path jarPath, String premainClass) throws IOException {
+    Manifest manifest = new Manifest();
+    manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+    manifest.getMainAttributes().putValue("Premain-Class", premainClass);
+    try (JarOutputStream jos =
+        new JarOutputStream(new FileOutputStream(jarPath.toFile()), manifest)) {
+      jos.flush();
+    }
+    return jarPath;
   }
 
   @ParameterizedTest
