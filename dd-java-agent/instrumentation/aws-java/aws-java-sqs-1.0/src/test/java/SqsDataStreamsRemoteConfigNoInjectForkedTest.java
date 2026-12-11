@@ -121,8 +121,11 @@ class SqsDataStreamsRemoteConfigNoInjectForkedTest extends AbstractInstrumentati
   /** Sends one message and returns whether it carried a {@code _datadog} attribute. */
   private static boolean sendAndReceive(AmazonSQS client, String queueUrl, String body) {
     client.sendMessage(queueUrl, body);
+    // ask for all attributes so an injected _datadog attribute would be returned
     List<Message> messages =
-        client.receiveMessage(new ReceiveMessageRequest(queueUrl)).getMessages();
+        client
+            .receiveMessage(new ReceiveMessageRequest(queueUrl).withMessageAttributeNames("All"))
+            .getMessages();
     // iterating finishes the consume span and sets the inbound checkpoint
     Message received = null;
     for (Message message : messages) {
