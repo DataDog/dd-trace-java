@@ -8,8 +8,11 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Method;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -64,6 +67,10 @@ public abstract class MavenUtils {
   private static final String JAVAAGENT_PREFIX = "-javaagent:";
 
   private static final String JACOCO_AGENT_PACKAGE_PREFIX = "org.jacoco.agent.";
+
+  private static final String SUREFIRE_FORK_NUMBER_PLACEHOLDER = "${surefire.forkNumber}";
+
+  private static final String SUREFIRE_THREAD_NUMBER_PLACEHOLDER = "${surefire.threadNumber}";
 
   /**
    * Returns command line used to start the build. Depending on Maven version the actual command
@@ -626,13 +633,13 @@ public abstract class MavenUtils {
         return baseDir;
       }
       if (!workingDir.isAbsolute()) {
-        if (baseDir != null) {
+        workingDir = expressionEvaluator.alignToBaseDirectory(workingDir);
+        if (!workingDir.isAbsolute() && baseDir != null) {
           workingDir = new File(baseDir, workingDir.getPath());
-        } else {
-          workingDir = expressionEvaluator.alignToBaseDirectory(workingDir);
         }
       }
-      return workingDir;
+      workingDir = normalizeFile(workingDir);
+      return replaceForkPlaceholdersInPath(workingDir);
     } catch (Exception e) {
       LOGGER.debug(
           "Error while trying to resolve workingDirectory config property for mojo {}",
@@ -640,6 +647,45 @@ public abstract class MavenUtils {
           e);
       return baseDir;
     }
+  }
+
+  private static File normalizeFile(File file) {
+    try {
+      return file.toPath().normalize().toFile();
+    } catch (InvalidPathException e) {
+      return file;
+    }
+  }
+
+  private static boolean containsForkPlaceholder(String value) {
+    return value.contains(SUREFIRE_FORK_NUMBER_PLACEHOLDER)
+        || value.contains(SUREFIRE_THREAD_NUMBER_PLACEHOLDER);
+  }
+
+  private static String replaceForkPlaceholders(String value) {
+    return value
+        .replace(SUREFIRE_THREAD_NUMBER_PLACEHOLDER, "1")
+        .replace(SUREFIRE_FORK_NUMBER_PLACEHOLDER, "1");
+  }
+
+  private static File replaceForkPlaceholdersInPath(File path) {
+    if (!containsForkPlaceholder(path.getPath())) {
+      return path;
+    }
+    Deque<String> segments = new ArrayDeque<>();
+    File current = path;
+    while (current != null && current.getParentFile() != null && !current.exists()) {
+      segments.addFirst(replaceForkPlaceholders(current.getName()));
+      current = current.getParentFile();
+    }
+    if (current == null) {
+      return path;
+    }
+    File resolved = current;
+    for (String segment : segments) {
+      resolved = new File(resolved, segment);
+    }
+    return resolved;
   }
 
   @Nullable
@@ -737,10 +783,19 @@ public abstract class MavenUtils {
   @Nullable
   private static File resolveAgentFile(String path, @Nullable File baseDir) {
     File file = new File(path);
-    if (file.isAbsolute() || baseDir == null) {
-      return file;
+    if (!file.isAbsolute() && baseDir != null) {
+      file = new File(baseDir, path);
     }
-    return new File(baseDir, path);
+    file = normalizeFile(file);
+    if (!file.isFile() && containsForkPlaceholder(path)) {
+      String resolvedPath = replaceForkPlaceholders(path);
+      File forkFile = new File(resolvedPath);
+      if (!forkFile.isAbsolute() && baseDir != null) {
+        forkFile = new File(baseDir, resolvedPath);
+      }
+      return normalizeFile(forkFile);
+    }
+    return file;
   }
 
   @Nullable
@@ -784,11 +839,20 @@ public abstract class MavenUtils {
       // The @{propName} syntax is specific to Surefire/Failsafe plugins
       // so standard expression evaluators won't handle the resolution.
       Properties projectProperties = project.getModel().getProperties();
+      String sharedCliPropertyName =
+          MavenProjectConfigurator.getSharedJacocoCliPropertyName(project);
+      String sharedCliPropertyValue =
+          MavenProjectConfigurator.getSharedJacocoCliPropertyValue(project);
       for (String key : projectProperties.stringPropertyNames()) {
         String field = "@{" + key + "}";
         if (resolvedArgLineValue.contains(field)) {
-          resolvedArgLineValue =
-              resolvedArgLineValue.replace(field, projectProperties.getProperty(key, ""));
+          String value = projectProperties.getProperty(key, "");
+          if (value.isEmpty()
+              && key.equals(sharedCliPropertyName)
+              && sharedCliPropertyValue != null) {
+            value = sharedCliPropertyValue;
+          }
+          resolvedArgLineValue = resolvedArgLineValue.replace(field, value);
         }
       }
       return resolvedArgLineValue;

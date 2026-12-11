@@ -332,6 +332,11 @@ public class MavenUtilsTest extends AbstractMavenTest {
         forkDir.resolve("jacoco/coverage-agent.jar"),
         "org.jacoco.agent.rt.internal_c6d9594.PreMain");
     createAgentJar(forkDir.resolve("jacoco-fake.jar"), "com.example.NotJacoco");
+    Path numberedForkDir = tempDir.resolve("numbered-fork-1");
+    Files.createDirectories(numberedForkDir);
+    createAgentJar(
+        numberedForkDir.resolve("coverage-agent.jar"),
+        "org.jacoco.agent.rt.internal_c6d9594.PreMain");
 
     executeMaven(
         executionEvent -> {
@@ -371,6 +376,36 @@ public class MavenUtilsTest extends AbstractMavenTest {
           assertNull(
               MavenUtils.getJacocoAgent(session, project, mojoExecution),
               "Non-JaCoCo JAR in custom workingDirectory must be rejected by manifest check");
+
+          // Numbered fork directory placeholder (${surefire.forkNumber})
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  tempDir.toAbsolutePath() + "/numbered-fork-${surefire.forkNumber}",
+                  mojoExecution.getConfiguration(),
+                  "workingDirectory"));
+          assertEquals(
+              numberedForkDir.toFile(),
+              MavenUtils.getWorkingDirectory(session, project, mojoExecution));
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  "-javaagent:coverage-agent.jar=destfile=fork.exec -Dfoo=bar",
+                  mojoExecution.getConfiguration(),
+                  "argLine"));
+          JavaAgent detectedInForkDir = MavenUtils.getJacocoAgent(session, project, mojoExecution);
+          assertNotNull(
+              detectedInForkDir,
+              "Relative renamed JaCoCo agent in numbered fork workingDirectory must be detected");
+          assertEquals("coverage-agent.jar", detectedInForkDir.getPath());
+          assertEquals("destfile=fork.exec", detectedInForkDir.getArguments());
+
+          // Unnormalized relative workingDirectory (unused/.. where unused does not exist)
+          Path normalizedTargetDir = project.getBasedir().toPath();
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  "unused/..", mojoExecution.getConfiguration(), "workingDirectory"));
+          assertEquals(
+              normalizedTargetDir.toFile(),
+              MavenUtils.getWorkingDirectory(session, project, mojoExecution));
           return true;
         },
         "sampleProjectSurefireArgLine/pom.xml",

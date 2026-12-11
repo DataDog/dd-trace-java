@@ -48,6 +48,10 @@ class MavenProjectConfigurator {
   private static final String JACOCO_PROPERTY_NAME_PARAMETER = "jacoco.propertyName";
   private static final String INJECTED_JACOCO_PROPERTY_NAME_CONTEXT_KEY =
       "dd.injected.jacoco.propertyName";
+  private static final String SHARED_JACOCO_CLI_PROPERTY_NAME_CONTEXT_KEY =
+      "dd.shared.jacoco.cli.propertyName";
+  private static final String SHARED_JACOCO_CLI_PROPERTY_VALUE_CONTEXT_KEY =
+      "dd.shared.jacoco.cli.propertyValue";
   static final String JACOCO_ARG_LINE_PROPERTY = "dd.jacoco.argLine";
 
   public void configureTracer(
@@ -335,6 +339,18 @@ class MavenProjectConfigurator {
     return JACOCO_ARG_LINE_PROPERTY;
   }
 
+  @Nullable
+  static String getSharedJacocoCliPropertyName(MavenProject project) {
+    Object propertyName = project.getContextValue(SHARED_JACOCO_CLI_PROPERTY_NAME_CONTEXT_KEY);
+    return propertyName instanceof String ? (String) propertyName : null;
+  }
+
+  @Nullable
+  static String getSharedJacocoCliPropertyValue(MavenProject project) {
+    Object propertyValue = project.getContextValue(SHARED_JACOCO_CLI_PROPERTY_VALUE_CONTEXT_KEY);
+    return propertyValue instanceof String ? (String) propertyValue : null;
+  }
+
   private static void configureJacocoPlugin(
       MavenSession session,
       MavenProject project,
@@ -358,12 +374,19 @@ class MavenProjectConfigurator {
       if (explicitProperty != null) {
         // prepare-agent-integration will populate explicitProperty during pre-integration-test,
         // after Surefire runs. Surefire expands @{prop} strictly from project model properties,
-        // so initialize it in the model when absent (even if supplied only on the Maven command
-        // line / session) so a literal placeholder never reaches the forked JVM.
+        // so initialize it to "" in the model when absent so a literal placeholder never reaches
+        // the forked JVM, without seeding any CLI-supplied JaCoCo agent into
+        // prepare-agent-integration's output property. Any CLI/session value is kept in project
+        // context and applied when resolving @{explicitProperty} before prepare-agent-integration
+        // populates it.
         Properties modelProperties = getModelProperties(project);
         if (modelProperties != null && modelProperties.getProperty(explicitProperty) == null) {
+          modelProperties.setProperty(explicitProperty, "");
           String sessionValue = getSessionProperty(session, explicitProperty);
-          modelProperties.setProperty(explicitProperty, sessionValue != null ? sessionValue : "");
+          if (Strings.isNotBlank(sessionValue)) {
+            project.setContextValue(SHARED_JACOCO_CLI_PROPERTY_NAME_CONTEXT_KEY, explicitProperty);
+            project.setContextValue(SHARED_JACOCO_CLI_PROPERTY_VALUE_CONTEXT_KEY, sessionValue);
+          }
         }
       }
       effectivePropertyName = JACOCO_ARG_LINE_PROPERTY;
