@@ -25,18 +25,22 @@ import static com.datadog.debugger.el.DSL.startsWith;
 import static com.datadog.debugger.el.DSL.subString;
 import static com.datadog.debugger.el.DSL.value;
 import static com.datadog.debugger.util.LogProbeTestHelper.parseTemplate;
+import static datadog.trace.api.debugger.DebuggerMetricCollector.SkippedReason.BUDGET_EXCEEDED;
 import static datadog.trace.api.debugger.DebuggerMetricCollector.SkippedReason.EVALUATION_TIME_OUT;
 import static datadog.trace.api.debugger.DebuggerMetricCollector.SkippedReason.RATE_LIMIT;
 import static java.lang.String.format;
 import static java.lang.Thread.currentThread;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -45,7 +49,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.datadog.debugger.agent.DebuggerAgentHelper;
+import com.datadog.debugger.agent.MockSampler;
 import com.datadog.debugger.el.DSL;
+import com.datadog.debugger.el.EvaluationException;
 import com.datadog.debugger.el.EvaluationTimeOutException;
 import com.datadog.debugger.el.ProbeCondition;
 import com.datadog.debugger.el.ValueScript;
@@ -56,10 +62,12 @@ import com.datadog.debugger.probe.LogProbe.LogStatus;
 import com.datadog.debugger.sink.DebuggerSink;
 import com.datadog.debugger.sink.ProbeStatusSink;
 import com.datadog.debugger.sink.Snapshot;
+import com.datadog.debugger.util.ProbeBudget;
 import datadog.context.ContextScope;
 import datadog.trace.api.Config;
 import datadog.trace.api.IdGenerationStrategy;
 import datadog.trace.api.sampling.ConstantSampler;
+import datadog.trace.api.sampling.IntervalSampler;
 import datadog.trace.bootstrap.debugger.CapturedContext;
 import datadog.trace.bootstrap.debugger.EvaluationError;
 import datadog.trace.bootstrap.debugger.MethodLocation;
@@ -72,12 +80,15 @@ import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.CoreTracer;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.annotation.Nonnull;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -86,10 +97,19 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 public class LogProbeTest {
+  private static final long HOUR_MS = 3_600_000L;
+
   private static final String LANGUAGE = "java";
   private static final ProbeId PROBE_ID = new ProbeId("beae1807-f3b0-4ea8-a74f-826790c5e6f8", 0);
   private static final String DEBUG_SESSION_ID = "TestSession";
   private static final int BUDGET_RUNS = 1100;
+
+  private final List<TracerAPI> tracers = new ArrayList<>();
+
+  @AfterEach
+  void closeTracers() {
+    tracers.forEach(TracerAPI::close);
+  }
 
   @Test
   public void testCapture() {
@@ -331,6 +351,7 @@ public class LogProbeTest {
         .when(new ProbeCondition(DSL.when(DSL.TRUE), "true"))
         .capture(1, 2, 3, 4)
         .sampling(1.0)
+        .budget(100, "HOUR")
         .captureExpressions(
             singletonList(
                 new LogProbe.CaptureExpression(
@@ -350,6 +371,7 @@ public class LogProbeTest {
         .when(new ProbeCondition(DSL.when(DSL.FALSE), "false"))
         .capture(5, 6, 7, 8)
         .sampling(2.0)
+        .budget(200, "DAY")
         .captureExpressions(
             singletonList(
                 new LogProbe.CaptureExpression(
@@ -398,6 +420,7 @@ public class LogProbeTest {
               .idGenerationStrategy(IdGenerationStrategy.fromName("random"))
               .build();
       AgentTracer.registerIfAbsent(tracer);
+      tracers.add(tracer);
       String sessionId = "12345";
 
       Result result = getResult(tracer, sessionId, true, null);
@@ -415,6 +438,74 @@ public class LogProbeTest {
     } finally {
       ProbeRateLimiter.resetGlobalRate();
     }
+  }
+
+  @Test
+  public void probeBudgetDropsAreNotCountedInTraceBudget() {
+    try {
+      ProbeRateLimiter.setGlobalSnapshotRate(-1);
+      TracerAPI tracer = registerTracer();
+      BudgetSink sink = new BudgetSink(getConfig(), mock(ProbeStatusSink.class));
+      DebuggerAgentHelper.injectSink(sink);
+      LogProbe logProbe = sessionLogProbe("12345").budget(3, "TOTAL").build();
+      AgentSpan span = runSessionTrace(tracer, "12345", logProbe, 5);
+      assertEquals(3, sink.captures);
+      // the 2 hits dropped by the probe budget are not counted in the trace
+      assertEquals(3, span.getLocalRootSpan().getTag(format("_dd.ld.probe_id.%s", logProbe.id)));
+    } finally {
+      ProbeRateLimiter.resetGlobalRate();
+    }
+  }
+
+  @Test
+  public void traceBudgetDropsDoNotConsumeProbeBudget() {
+    try {
+      ProbeRateLimiter.setGlobalSnapshotRate(-1);
+      TracerAPI tracer = registerTracer();
+      BudgetSink sink = new BudgetSink(getConfig(), mock(ProbeStatusSink.class));
+      DebuggerAgentHelper.injectSink(sink);
+      LogProbe logProbe = sessionLogProbe("12345").budget(100, "TOTAL").build();
+      int runs = LogProbe.CAPTURING_PROBE_BUDGET + 5;
+      AgentSpan span = runSessionTrace(tracer, "12345", logProbe, runs);
+      assertEquals(LogProbe.CAPTURING_PROBE_BUDGET, sink.captures);
+      // hits over the trace budget are still counted in the trace...
+      assertEquals(runs, span.getLocalRootSpan().getTag(format("_dd.ld.probe_id.%s", logProbe.id)));
+      // ...but only the emitted snapshots consumed the probe budget
+      assertEquals(LogProbe.CAPTURING_PROBE_BUDGET, logProbe.probeBudget.usedUpperBound());
+    } finally {
+      ProbeRateLimiter.resetGlobalRate();
+    }
+  }
+
+  private TracerAPI registerTracer() {
+    TracerAPI tracer =
+        CoreTracer.builder().idGenerationStrategy(IdGenerationStrategy.fromName("random")).build();
+    AgentTracer.registerIfAbsent(tracer);
+    tracers.add(tracer);
+    return tracer;
+  }
+
+  private Builder sessionLogProbe(String sessionId) {
+    return createLog("Budget testing")
+        .probeId(ProbeId.newId())
+        .captureSnapshot(true)
+        .tags("session_id:" + sessionId);
+  }
+
+  private AgentSpan runSessionTrace(
+      TracerAPI tracer, String sessionId, LogProbe logProbe, int runs) {
+    AgentSpan span = tracer.startSpan("budget testing", "test span");
+    span.setTag(Tags.PROPAGATED_DEBUG, sessionId + ":1");
+    try (ContextScope scope = tracer.activateSpan(span)) {
+      CapturedContext entryContext = capturedContext(span, logProbe, MethodLocation.ENTRY);
+      CapturedContext exitContext = capturedContext(span, logProbe, MethodLocation.EXIT);
+      logProbe.evaluate(entryContext, new LogStatus(logProbe), MethodLocation.ENTRY, false);
+      logProbe.evaluate(exitContext, new LogStatus(logProbe), MethodLocation.EXIT, false);
+      for (int i = 0; i < runs; i++) {
+        logProbe.commit(entryContext, exitContext, emptyList());
+      }
+    }
+    return span;
   }
 
   @Nonnull
@@ -484,6 +575,7 @@ public class LogProbeTest {
     TracerAPI tracer =
         CoreTracer.builder().idGenerationStrategy(IdGenerationStrategy.fromName("random")).build();
     AgentTracer.registerIfAbsent(tracer);
+    tracers.add(tracer);
     AgentSpan span = tracer.startSpan("log probe debug session testing", "test span");
     try (ContextScope scope = tracer.activateSpan(span)) {
       if (status == DebugSessionStatus.ACTIVE) {
@@ -653,6 +745,7 @@ public class LogProbeTest {
     TracerAPI tracer =
         CoreTracer.builder().idGenerationStrategy(IdGenerationStrategy.fromName("random")).build();
     AgentTracer.registerIfAbsent(tracer);
+    tracers.add(tracer);
     AgentSpan span = tracer.startSpan("log probe capture expression testing", "test span");
     try (ContextScope scope = tracer.activateSpan(span)) {
       span.setTag(Tags.PROPAGATED_DEBUG, DEBUG_SESSION_ID + ":1");
@@ -696,6 +789,7 @@ public class LogProbeTest {
     TracerAPI tracer =
         CoreTracer.builder().idGenerationStrategy(IdGenerationStrategy.fromName("random")).build();
     AgentTracer.registerIfAbsent(tracer);
+    tracers.add(tracer);
     AgentSpan span = tracer.startSpan("coordinated sampling debug session testing", "test span");
     try (ContextScope scope = tracer.activateSpan(span)) {
       // every real sampling decision drops, so the first full-snapshot probe caches a DROP
@@ -746,6 +840,91 @@ public class LogProbeTest {
   }
 
   @Test
+  public void defaultProbeBudget() {
+    LogProbe logProbe = createLog(null).build();
+    assertNull(logProbe.getBudget());
+    assertEquals(10_000, logProbe.probeBudget.limit());
+    assertEquals("HOUR", logProbe.probeBudget.unit().name());
+  }
+
+  @Test
+  public void probeBudgetCapsEmittedEvents() {
+    ProbeStatusSink probeStatusSink = mock(ProbeStatusSink.class);
+    BudgetSink sink = spy(new BudgetSink(getConfig(), probeStatusSink));
+    DebuggerAgentHelper.injectSink(sink);
+    try {
+      ProbeRateLimiter.setSamplerSupplier(rate -> new ConstantSampler(true));
+      LogProbe logProbe = createLog("budget").budget(5, "TOTAL").build();
+      CapturedContext entryContext = capturedContext(null, logProbe, MethodLocation.ENTRY);
+      CapturedContext exitContext = capturedContext(null, logProbe, MethodLocation.EXIT);
+      for (int i = 0; i < 20; i++) {
+        logProbe.commit(entryContext, exitContext, emptyList());
+      }
+      assertEquals(5, sink.highRate);
+      // each dropped event is recorded, the status is reported once
+      verify(sink, times(15)).skipSnapshot(PROBE_ID.getId(), BUDGET_EXCEEDED);
+      verify(probeStatusSink, times(1)).addBudgetExceeded(eq(PROBE_ID), eq(logProbe.probeBudget));
+      // exhausted: skip before creating the captured context
+      Assertions.assertFalse(logProbe.isReadyToCapture());
+      verify(sink, times(16)).skipSnapshot(PROBE_ID.getId(), BUDGET_EXCEEDED);
+    } finally {
+      ProbeRateLimiter.setSamplerSupplier(null);
+    }
+  }
+
+  @Test
+  public void probeBudgetCapsLineProbeEvents() {
+    BudgetSink sink = new BudgetSink(getConfig(), mock(ProbeStatusSink.class));
+    DebuggerAgentHelper.injectSink(sink);
+    try {
+      ProbeRateLimiter.setSamplerSupplier(rate -> new ConstantSampler(true));
+      LogProbe logProbe = createLog("budget").budget(3, "DAY").build();
+      CapturedContext lineContext = capturedContext(null, logProbe, MethodLocation.DEFAULT);
+      for (int i = 0; i < 10; i++) {
+        logProbe.commit(lineContext, 42);
+      }
+      assertEquals(3, sink.highRate);
+    } finally {
+      ProbeRateLimiter.setSamplerSupplier(null);
+    }
+  }
+
+  @Test
+  public void invalidProbeBudgetIsRejected() {
+    assertThrows(IllegalArgumentException.class, () -> createLog(null).budget(0, "HOUR").build());
+    assertThrows(IllegalArgumentException.class, () -> createLog(null).budget(10, "WEEK").build());
+  }
+
+  @Test
+  public void deserializeProbeBudget() throws Exception {
+    LogProbe logProbe = deserialize("{\"limit\": 500, \"unit\": \"DAY\"}");
+    assertEquals(new LogProbe.Budget(500L, "DAY"), logProbe.getBudget());
+    assertEquals(500, logProbe.probeBudget.limit());
+    assertEquals("DAY", logProbe.probeBudget.unit().name());
+    // each attribute falls back to its default independently
+    logProbe = deserialize("{\"unit\": \"TOTAL\"}");
+    assertEquals(10_000, logProbe.probeBudget.limit());
+    assertEquals("TOTAL", logProbe.probeBudget.unit().name());
+    logProbe = deserialize("{\"limit\": 42}");
+    assertEquals(42, logProbe.probeBudget.limit());
+    assertEquals("HOUR", logProbe.probeBudget.unit().name());
+    assertThrows(IllegalArgumentException.class, () -> deserialize("{\"limit\": -1}"));
+    assertThrows(IllegalArgumentException.class, () -> deserialize("{\"unit\": \"WEEK\"}"));
+  }
+
+  private static LogProbe deserialize(String budgetJson) throws Exception {
+    String json =
+        "{\"id\": \""
+            + PROBE_ID.getId()
+            + "\", \"version\": 0, \"type\": \"LOG_PROBE\", \"language\": \"java\","
+            + " \"where\": {\"typeName\": \"Foo\", \"methodName\": \"bar\"},"
+            + " \"budget\": "
+            + budgetJson
+            + "}";
+    return ProbeDefinitionDeserializer.deserializeLogProbe(json.getBytes(StandardCharsets.UTF_8));
+  }
+
+  @Test
   public void isReadyToCaptureRateLimitedRecordsSkip() {
     DebuggerSink sink = spy(new DebuggerSink(getConfig(), mock(ProbeStatusSink.class)));
     DebuggerAgentHelper.injectSink(sink);
@@ -758,6 +937,103 @@ public class LogProbeTest {
     } finally {
       ProbeRateLimiter.setSamplerSupplier(null);
     }
+  }
+
+  @Test
+  public void budgetSkippedEvaluationIsNotCommittedInActiveSession() {
+    TracerAPI tracer = registerTracer();
+    BudgetSink sink = spy(new BudgetSink(getConfig(), mock(ProbeStatusSink.class)));
+    DebuggerAgentHelper.injectSink(sink);
+    AtomicLong now = new AtomicLong();
+    LogProbe logProbe = sessionLogProbe("12345").evaluateAt(MethodLocation.ENTRY).build();
+    logProbe.probeBudget = ProbeBudget.create(1, ProbeBudget.Unit.HOUR, null, now::get, 1024, 0L);
+    assertTrue(logProbe.probeBudget.tryAcquire());
+    Assertions.assertFalse(logProbe.probeBudget.tryAcquire());
+    AgentSpan span = tracer.startSpan("budget testing", "test span");
+    span.setTag(Tags.PROPAGATED_DEBUG, "12345:1");
+    try (ContextScope scope = tracer.activateSpan(span)) {
+      // multi-probe evaluation: entry is skipped because the budget is exhausted
+      CapturedContext entryContext = capturedContext(span, logProbe, MethodLocation.ENTRY);
+      LogStatus entryStatus =
+          (LogStatus) entryContext.getStatus(logProbe.getProbeId().getEncodedId());
+      assertTrue(entryStatus.getDebugSessionStatus().isActive());
+      assertTrue(entryStatus.isBudgetSkipped());
+      // capacity returns before the method exits
+      now.set(HOUR_MS);
+      CapturedContext exitContext = capturedContext(span, logProbe, MethodLocation.EXIT);
+      logProbe.commit(entryContext, exitContext, emptyList());
+    }
+    // the active session must not send the unevaluated entry
+    assertEquals(0, sink.captures);
+    assertEquals(0, logProbe.probeBudget.usedUpperBound());
+    verify(sink, times(1)).skipSnapshot(logProbe.getProbeId().getId(), BUDGET_EXCEEDED);
+  }
+
+  @Test
+  public void budgetStatusListenerReportsToProbeStatusSink() {
+    ProbeStatusSink probeStatusSink = mock(ProbeStatusSink.class);
+    DebuggerAgentHelper.injectSink(new DebuggerSink(getConfig(), probeStatusSink));
+    ProbeBudget budget = ProbeBudget.create(5, ProbeBudget.Unit.HOUR, null);
+    LogProbe.BudgetStatusListener listener = new LogProbe.BudgetStatusListener(PROBE_ID);
+    listener.onBudgetExceeded(budget);
+    verify(probeStatusSink).addBudgetExceeded(PROBE_ID, budget);
+    listener.onEmitting(budget);
+    verify(probeStatusSink).addBudgetEmitting(PROBE_ID);
+  }
+
+  @Test
+  public void budgetStatusListenerIgnoresMissingSink() {
+    DebuggerAgentHelper.injectSink(null);
+    try {
+      ProbeBudget budget = ProbeBudget.create(5, ProbeBudget.Unit.HOUR, null);
+      LogProbe.BudgetStatusListener listener = new LogProbe.BudgetStatusListener(PROBE_ID);
+      assertDoesNotThrow(() -> listener.onBudgetExceeded(budget));
+      assertDoesNotThrow(() -> listener.onEmitting(budget));
+    } finally {
+      DebuggerAgentHelper.injectSink(new DebuggerSink(getConfig(), mock(ProbeStatusSink.class)));
+    }
+  }
+
+  @Test
+  public void multiProbeEvaluationSkipsExhaustedBudget() {
+    DebuggerSink sink = spy(new DebuggerSink(getConfig(), mock(ProbeStatusSink.class)));
+    DebuggerAgentHelper.injectSink(sink);
+    ProbeCondition condition = mock(ProbeCondition.class);
+    when(condition.execute(any(), any())).thenReturn(true);
+    LogProbe exhausted =
+        createLog("exhausted")
+            .evaluateAt(MethodLocation.EXIT)
+            .when(condition)
+            .budget(1, "TOTAL")
+            .build();
+    assertTrue(exhausted.probeBudget.tryAcquire());
+    Assertions.assertFalse(exhausted.probeBudget.tryAcquire());
+    LogProbe other =
+        createLog("other")
+            .probeId(ProbeId.newId())
+            .evaluateAt(MethodLocation.EXIT)
+            .when(condition)
+            .build();
+    CapturedContext context = new CapturedContext();
+    LogStatus exhaustedEntry = new LogStatus(exhausted);
+    LogStatus exhaustedExit = new LogStatus(exhausted);
+    LogStatus otherExit = new LogStatus(other);
+
+    // multi-probe instrumentation: singleProbe == false, isReadyToCapture was not called
+    exhausted.evaluate(context, exhaustedEntry, MethodLocation.ENTRY, false);
+    exhausted.evaluate(context, exhaustedExit, MethodLocation.EXIT, false);
+    other.evaluate(context, otherExit, MethodLocation.EXIT, false);
+
+    // the exhausted probe neither evaluates its condition nor its template
+    verify(condition, times(1)).execute(any(), any());
+    Assertions.assertFalse(exhaustedEntry.shouldSend());
+    Assertions.assertFalse(exhaustedExit.shouldSend());
+    assertNull(exhaustedExit.getMessage());
+    // the skip is recorded once per hit, at the evaluation location
+    verify(sink, times(1)).skipSnapshot(PROBE_ID.getId(), BUDGET_EXCEEDED);
+    // the other probe on the same method is unaffected
+    assertTrue(otherExit.shouldSend());
+    assertEquals("other", otherExit.getMessage());
   }
 
   @Test
@@ -783,6 +1059,49 @@ public class LogProbeTest {
     assertEquals("timeout after 100ms", status.getErrors().get(0).getMessage());
     verify(sink).skipSnapshot(PROBE_ID.getId(), EVALUATION_TIME_OUT);
     verify(sink, times(1)).skipSnapshot(anyString(), any());
+  }
+
+  @ParameterizedTest(name = "captureSnapshot={0}")
+  @ValueSource(booleans = {true, false})
+  public void conditionErrorsAreRateLimitedWithDedicatedSampler(boolean captureSnapshot) {
+    DebuggerSink sink = spy(new DebuggerSink(getConfig(), mock(ProbeStatusSink.class)));
+    DebuggerAgentHelper.injectSink(sink);
+    List<Double> requestedRates = new ArrayList<>();
+    MockSampler probeSampler = new MockSampler();
+    ProbeRateLimiter.setSamplerSupplier(rate -> {
+      requestedRates.add(rate);
+      // real interval sampler for condition errors: at most 1 sample every 5 minutes
+      return rate < 1 ? new IntervalSampler(rate) : probeSampler;
+    });
+    try {
+      ProbeCondition failingCondition = mock(ProbeCondition.class);
+      when(failingCondition.execute(any(), any()))
+          .thenThrow(new EvaluationException("Cannot dereference field: foo", "foo.bar"));
+      LogProbe logProbe =
+          createLog(null)
+              .evaluateAt(MethodLocation.EXIT)
+              .captureSnapshot(captureSnapshot)
+              .when(failingCondition)
+              .build();
+      assertTrue(requestedRates.contains(ProbeRateLimiter.DEFAULT_EVALUATION_ERROR_RATE));
+
+      LogStatus first = new LogStatus(logProbe);
+      logProbe.evaluate(new CapturedContext(), first, MethodLocation.EXIT, false);
+      assertTrue(first.hasConditionErrors());
+      assertTrue(first.isSampled());
+      assertTrue(first.shouldReportError());
+
+      LogStatus second = new LogStatus(logProbe);
+      logProbe.evaluate(new CapturedContext(), second, MethodLocation.EXIT, false);
+      assertTrue(second.hasConditionErrors());
+      Assertions.assertFalse(second.isSampled());
+      Assertions.assertFalse(second.shouldReportError());
+      verify(sink, times(1)).skipSnapshot(PROBE_ID.getId(), RATE_LIMIT);
+      // condition errors must not consume the regular probe sampler
+      assertEquals(0, probeSampler.getCallCount());
+    } finally {
+      ProbeRateLimiter.setSamplerSupplier(null);
+    }
   }
 
   @Test

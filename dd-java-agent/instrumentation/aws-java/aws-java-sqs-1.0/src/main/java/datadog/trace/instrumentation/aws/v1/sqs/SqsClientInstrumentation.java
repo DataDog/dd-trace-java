@@ -7,7 +7,6 @@ import com.amazonaws.handlers.RequestHandler2;
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
-import datadog.trace.api.Config;
 import datadog.trace.bootstrap.InstrumentationContext;
 import java.util.Collections;
 import java.util.List;
@@ -45,18 +44,17 @@ public final class SqsClientInstrumentation extends InstrumenterModule.Tracing
   public static class HandlerChainAdvice {
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void addHandler(@Advice.Return final List<RequestHandler2> handlers) {
-      if (Config.get().isDataStreamsEnabled()
-          || Config.get().isSqsInjectDatadogAttributeEnabled()) {
-        for (RequestHandler2 interceptor : handlers) {
-          if (interceptor instanceof SqsInterceptor) {
-            return; // list already has our interceptor, return to builder
-          }
+      // Always added so remote config can enable DSM later; the interceptor no-ops while both
+      // DSM and attribute injection are off.
+      for (RequestHandler2 interceptor : handlers) {
+        if (interceptor instanceof SqsInterceptor) {
+          return; // list already has our interceptor, return to builder
         }
-        handlers.add(
-            new SqsInterceptor(
-                InstrumentationContext.get(
-                    "com.amazonaws.AmazonWebServiceRequest", "datadog.context.Context")));
       }
+      handlers.add(
+          new SqsInterceptor(
+              InstrumentationContext.get(
+                  "com.amazonaws.AmazonWebServiceRequest", "datadog.context.Context")));
     }
   }
 }

@@ -21,6 +21,7 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -44,7 +45,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
 import org.tabletest.junit.TableTest;
 import org.tabletest.junit.TypeConverterSources;
 
@@ -89,7 +89,6 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
     "failed-legacy               | 7.6.4         | test-failed-legacy-instrumentation               | false           | 4              | 0                ",
     "corrupted-config-legacy     | 7.6.4         | test-corrupted-config-legacy-instrumentation     | false           | 1              | 0                "
   })
-  @ParameterizedTest
   void testLegacy(
       String gradleVersion,
       String projectName,
@@ -115,6 +114,7 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
     "scenario                   | gradleVersion | projectName                                   | configurationCache | successExpected | flakyRetries | expectedTraces | expectedCoverages",
     "succeed-new-8.3            | 8.3           | test-succeed-new-instrumentation              | {false, true}      | true            | false        | 5              | 1                ",
     "succeed-new-8.9            | 8.9           | test-succeed-new-instrumentation              | {false, true}      | true            | false        | 5              | 1                ",
+    "succeed-new-latest-8       | latest-8      | test-succeed-new-instrumentation              | {false, true}      | true            | false        | 5              | 1                ",
     "succeed-new-latest         | latest        | test-succeed-new-instrumentation              | {false, true}      | true            | false        | 5              | 1                ",
     "succeed-multi-module-new   | latest        | test-succeed-multi-module-new-instrumentation | false              | true            | false        | 7              | 2                ",
     "succeed-multi-forks-new    | latest        | test-succeed-multi-forks-new-instrumentation  | false              | true            | false        | 6              | 2                ",
@@ -125,7 +125,6 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
     "failed-flaky-retries       | latest        | test-failed-flaky-retries                     | false              | false           | true         | 8              | 0                ",
     "succeed-gradle-plugin-test | latest        | test-succeed-gradle-plugin-test               | false              | true            | false        | 5              | 0                "
   })
-  @ParameterizedTest
   void testNew(
       String gradleVersion,
       String projectName,
@@ -153,7 +152,6 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
     "uninstrumented | latest        | false          | true                   | false          | false              | pass           | 0            ",
     "empty-failure  | latest        | true           | false                  | true           | false              | fail           | 0            "
   })
-  @ParameterizedTest
   void testEmptyTestExecution(
       String gradleVersion,
       boolean emptySelection,
@@ -221,7 +219,6 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
     "robolectric-4.16   | latest        | 4.16.1             | 4.16.1          | test-succeed-robolectric | 7             ",
     "robolectric-latest | latest        | +                  | any             | test-succeed-robolectric | 7             "
   })
-  @ParameterizedTest
   void testRobolectric(
       String gradleVersion,
       String robolectricVersion,
@@ -288,7 +285,6 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
     "modern-default | 8.3           | false              ",
     "modern-enabled | 8.3           | true               "
   })
-  @ParameterizedTest
   void testInjectedDependencyVerification(String gradleVersion, boolean verificationEnabled)
       throws IOException {
     givenGradleVersionIsCompatibleWithCurrentJvm(gradleVersion);
@@ -327,7 +323,6 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
     "junit4-ordering-9.3.0  | 9.3.0         | test-succeed-junit-4-class-ordering | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedC:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another'] | 15          ",
     "junit4-ordering-latest | latest        | test-succeed-junit-4-class-ordering | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedC:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another'] | 15          "
   })
-  @ParameterizedTest
   void testJunit4ClassOrdering(
       String gradleVersion,
       String projectName,
@@ -355,11 +350,15 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
 
   // Resolves the symbolic versions used in the scenario tables:
   //  - "latest": the newest eligible Gradle release
+  //  - "latest-<major>": the latest eligible patch of the given Gradle major release
   //  - "oldest": the latest patch of the oldest major the current Gradle TestKit still supports
   // Any other value is treated as a concrete version and returned as-is.
   private static String resolveVersion(String gradleVersion) {
     if ("latest".equals(gradleVersion)) {
       return LATEST_GRADLE_VERSION;
+    }
+    if (gradleVersion != null && gradleVersion.startsWith("latest-")) {
+      return toolVersion("gradle.latest." + gradleVersion.substring("latest-".length()));
     }
     if ("oldest".equals(gradleVersion)) {
       return oldestSupportedGradleVersion();
@@ -385,6 +384,50 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
                 .compareTo(DefaultGradleConnector.MINIMUM_SUPPORTED_GRADLE_VERSION)
             >= 0,
         "Current Gradle TestKit does not support Gradle version " + gradleVersion);
+  }
+
+  @TableTest({
+    "scenario                  | testsSkipping | expectedReport",
+    "duplicate-classes         | false         | no-skipping   ",
+    "duplicate-classes-skipped | true          | skipping      "
+  })
+  void testDuplicateClassesInTwoModules(boolean testsSkipping, String expectedReport)
+      throws IOException {
+    // two submodules with a datadog.smoke.Shared class each, with different bytes
+    String projectName = "test-succeed-duplicate-classes-new-instrumentation";
+    String gradleVersion = resolveVersion("latest");
+    givenGradleVersionIsCompatibleWithCurrentJvm(gradleVersion);
+    givenGradleVersionIsSupportedByCurrentGradleTestKit(gradleVersion);
+    givenGradleProjectFiles(projectName);
+    givenGradleProjectProperties();
+    ensureDependenciesDownloaded(gradleVersion);
+
+    mockBackend.givenCodeCoverageReportUpload(true);
+    mockBackend.givenTestsSkipping(testsSkipping);
+    // the backend says the skipped test covers lines 9 and 10 of submodule B's copy
+    mockBackend.givenSkippableTest(
+        ":submodule-b:test",
+        "datadog.smoke.TestB",
+        "test_extra",
+        Collections.singletonMap(
+            "submodule-b/src/main/java/datadog/smoke/Shared.java", bits(9, 10)));
+
+    BuildResult buildResult = runGradleTests(gradleVersion, true, false);
+    assertBuildSuccessful(buildResult);
+
+    // one LCOV report with both copies of Shared.java under their own paths, with branch data
+    verifyCoverageReports(
+        projectName + "/" + expectedReport,
+        mockBackend.waitForCoverageReports(1),
+        Collections.singletonMap("ci_workspace_path", projectFolder.toRealPath().toString()));
+  }
+
+  private static BitSet bits(int... indices) {
+    BitSet bitSet = new BitSet();
+    for (int i : indices) {
+      bitSet.set(i);
+    }
+    return bitSet;
   }
 
   private void runGradleTest(

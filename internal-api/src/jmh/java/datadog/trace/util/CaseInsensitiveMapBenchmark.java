@@ -1,6 +1,7 @@
 package datadog.trace.util;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Random;
 import java.util.TreeMap;
 import java.util.function.Supplier;
@@ -28,9 +29,9 @@ import org.openjdk.jmh.infra.Blackhole;
  * zero allocation, but trails HashMap's look-up throughput by ~20-30%; its case is the allocation
  * win (no per-look-up folded String), not a throughput win. The case-insensitive hash is the
  * consistent-for-all-inputs two-way fold ({@link
- * datadog.trace.util.Strings#caseInsensitiveHashCode} — see its note); a cheaper ASCII-only fold
- * would recover a few percent for header-name-only hot paths, deliberately not the default. {@code
- * LOW_LOAD_FACTOR} makes no consistent difference here, so the default 0.5 is used.
+ * datadog.trace.util.HashingUtils#caseInsensitiveHashCode} — see its note); a cheaper ASCII-only
+ * fold would recover a few percent for header-name-only hot paths, deliberately not the default.
+ * {@code LOW_LOAD_FACTOR} makes no consistent difference here, so the default 0.5 is used.
  *
  * <p>Java 17 results (Zulu 17.0.7, MacBook M1, {@code @Fork(5)}, {@code @Threads(8)}, {@code -prof
  * gc}) with the front-loaded {@link BenchmarkUtils#warmUpHashDispatch} pollution design and the
@@ -80,7 +81,7 @@ public class CaseInsensitiveMapBenchmark {
       init(() -> {
         String[] upperPrefixes = new String[PREFIXES.length];
         for (int i = 0; i < PREFIXES.length; ++i) {
-          upperPrefixes[i] = PREFIXES[i].toUpperCase();
+          upperPrefixes[i] = PREFIXES[i].toUpperCase(Locale.ROOT);
         }
         return upperPrefixes;
       });
@@ -99,7 +100,7 @@ public class CaseInsensitiveMapBenchmark {
           int suffixIndex = curRandom.nextInt(NUM_SUFFIXES + 1);
 
           String key = PREFIXES[prefixIndex] + "-" + suffixIndex;
-          keys[i] = toUpper ? key.toUpperCase() : key.toLowerCase();
+          keys[i] = toUpper ? key.toUpperCase(Locale.ROOT) : key.toLowerCase(Locale.ROOT);
         }
         return keys;
       });
@@ -158,13 +159,13 @@ public class CaseInsensitiveMapBenchmark {
     for (int suffix = 0; suffix < NUM_SUFFIXES; ++suffix) {
       for (String prefix : PREFIXES) {
         map.put(
-            (prefix + "-" + suffix).toLowerCase(),
+            (prefix + "-" + suffix).toLowerCase(Locale.ROOT),
             suffix); // arguable, but real caller probably doesn't know the case ahead-of-time
       }
     }
     for (int suffix = 0; suffix < NUM_SUFFIXES; suffix += 2) {
       for (String prefix : UPPER_PREFIXES) {
-        map.put((prefix + "-" + suffix).toLowerCase(), suffix + 1);
+        map.put((prefix + "-" + suffix).toLowerCase(Locale.ROOT), suffix + 1);
       }
     }
     return map;
@@ -176,7 +177,7 @@ public class CaseInsensitiveMapBenchmark {
   public Integer lookup_hashMap() {
     // This benchmark is still "correct" in multi-threaded context,
     // Map is populated under the class initialization lock and not changed thereafter
-    return HASH_MAP.get(nextLookupKey().toLowerCase());
+    return HASH_MAP.get(nextLookupKey().toLowerCase(Locale.ROOT));
   }
 
   @Benchmark
@@ -223,7 +224,8 @@ public class CaseInsensitiveMapBenchmark {
     }
   }
 
-  // Dogfoods the shared toolbox pieces: the CI hash is Strings.caseInsensitiveHashCode (sealed by
+  // Dogfoods the shared toolbox pieces: the CI hash is HashingUtils.caseInsensitiveHashCode (sealed
+  // by
   // CaseInsensitiveStringStrategy), the table owns the spread. Only matches/hashOf are bespoke.
   static final class CaseInsensitiveKeyStrategy
       extends FlatHashtable.CaseInsensitiveStringStrategy<CIEntry> {

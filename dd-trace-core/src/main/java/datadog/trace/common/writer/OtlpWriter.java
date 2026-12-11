@@ -4,12 +4,17 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_GRPC_TRACES_ENDPOINT
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_HTTP_PORT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_HTTP_TRACES_ENDPOINT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_TRACES_TIMEOUT;
+import static datadog.trace.core.monitor.OtelExporterId.Signal.SPAN;
 
 import datadog.communication.ddagent.DroppingPolicy;
+import datadog.trace.api.Config;
 import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.common.sampling.SingleSpanSampler;
 import datadog.trace.common.writer.ddagent.Prioritization;
+import datadog.trace.common.writer.ddagent.SpanBudget;
+import datadog.trace.core.monitor.ExportRecorder;
 import datadog.trace.core.monitor.HealthMetrics;
+import datadog.trace.core.monitor.OtelExporterId;
 import datadog.trace.core.otlp.common.OtlpGrpcSender;
 import datadog.trace.core.otlp.common.OtlpHttpSender;
 import datadog.trace.core.otlp.common.OtlpSender;
@@ -38,10 +43,11 @@ public class OtlpWriter extends RemoteWriter {
       TraceProcessingWorker worker,
       PayloadDispatcher dispatcher,
       OtlpSender sender,
+      HealthMetrics healthMetrics,
       int flushTimeout,
       TimeUnit flushTimeoutUnit,
       boolean alwaysFlush) {
-    super(worker, dispatcher, HealthMetrics.NO_OP, flushTimeout, flushTimeoutUnit, alwaysFlush);
+    super(worker, dispatcher, healthMetrics, flushTimeout, flushTimeoutUnit, alwaysFlush);
     this.sender = sender;
   }
 
@@ -63,11 +69,13 @@ public class OtlpWriter extends RemoteWriter {
     private OtlpConfig.Protocol protocol = OtlpConfig.Protocol.HTTP_PROTOBUF;
     private OtlpConfig.Compression compression = OtlpConfig.Compression.NONE;
     private int traceBufferSize = BUFFER_SIZE;
+    private SpanBudget spanBudget;
     private int flushIntervalMilliseconds = 1000;
     private int flushTimeout = 1;
     private TimeUnit flushTimeoutUnit = TimeUnit.SECONDS;
     private boolean alwaysFlush = false;
     private SingleSpanSampler singleSpanSampler;
+    private HealthMetrics healthMetrics = HealthMetrics.NO_OP;
     private OtlpSender sender;
 
     public OtlpWriterBuilder endpoint(String endpoint) {
@@ -92,6 +100,12 @@ public class OtlpWriter extends RemoteWriter {
 
     public OtlpWriterBuilder compression(OtlpConfig.Compression compression) {
       this.compression = compression;
+      return this;
+    }
+
+    /** The span budget the writer's queues count traces against; by default, the configured one. */
+    public OtlpWriterBuilder spanBudget(SpanBudget spanBudget) {
+      this.spanBudget = spanBudget;
       return this;
     }
 
@@ -121,6 +135,11 @@ public class OtlpWriter extends RemoteWriter {
       return this;
     }
 
+    public OtlpWriterBuilder healthMetrics(HealthMetrics healthMetrics) {
+      this.healthMetrics = healthMetrics;
+      return this;
+    }
+
     OtlpWriterBuilder sender(OtlpSender sender) {
       this.sender = sender;
       return this;
@@ -140,11 +159,21 @@ public class OtlpWriter extends RemoteWriter {
           protocol == OtlpConfig.Protocol.HTTP_JSON
               ? new OtlpTraceJsonCollector()
               : new OtlpTraceProtoCollector();
-      final OtlpPayloadDispatcher dispatcher = new OtlpPayloadDispatcher(sender, collector);
+      // skip building the exporter identity when the sink won't record exports
+      final ExportRecorder exportRecorder =
+          healthMetrics.recordsExports()
+              ? ExportRecorder.create(
+                  healthMetrics, OtelExporterId.otlp(SPAN, protocol, sender.destination()))
+              : ExportRecorder.NO_OP;
+      final OtlpPayloadDispatcher dispatcher =
+          new OtlpPayloadDispatcher(sender, collector, exportRecorder);
       final TraceProcessingWorker worker =
           new TraceProcessingWorker(
               traceBufferSize,
-              HealthMetrics.NO_OP,
+              spanBudget != null
+                  ? spanBudget
+                  : (Prioritization.FAST_LANE).spanBudget(Config.get().getTraceWriterSpanBudget()),
+              healthMetrics,
               dispatcher,
               DroppingPolicy.DISABLED,
               Prioritization.FAST_LANE,
@@ -153,7 +182,7 @@ public class OtlpWriter extends RemoteWriter {
               singleSpanSampler);
 
       return new OtlpWriter(
-          worker, dispatcher, sender, flushTimeout, flushTimeoutUnit, alwaysFlush);
+          worker, dispatcher, sender, healthMetrics, flushTimeout, flushTimeoutUnit, alwaysFlush);
     }
   }
 }

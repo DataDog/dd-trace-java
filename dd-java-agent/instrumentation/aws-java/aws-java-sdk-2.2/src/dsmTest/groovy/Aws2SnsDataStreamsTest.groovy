@@ -187,9 +187,7 @@ abstract class Aws2SnsDataStreamsTest extends VersionedNamingTestBase {
             "aws.topic.name" "mytopic"
             "topicname" "mytopic"
             "aws.topic.arn" "arnprefix:mytopic"
-            "$DDTags.PATHWAY_HASH" {
-              String
-            }
+            "$DDTags.PATHWAY_HASH" String
             checkPeerService = true
             urlTags("${server.address}${path}", ExpectedQueryParams.getExpectedQueryParams(operation))
             defaultTags(false, checkPeerService)
@@ -298,9 +296,7 @@ abstract class Aws2SnsDataStreamsTest extends VersionedNamingTestBase {
             "aws.topic.name" "mytopic"
             "topicname" "mytopic"
             "aws.topic.arn" "arnprefix:mytopic"
-            "$DDTags.PATHWAY_HASH" {
-              String
-            }
+            "$DDTags.PATHWAY_HASH" String
             urlTags("${server.address}${path}", ExpectedQueryParams.getExpectedQueryParams(operation))
             defaultTags(false, true)
           }
@@ -328,6 +324,51 @@ abstract class Aws2SnsDataStreamsTest extends VersionedNamingTestBase {
     <MessageId>0967c76c-5cbb-5637-82f8-993ad81bed2b</MessageId>
   </Successful>
   <Failed/>"""
+  }
+
+  def "publishes to mobile platform endpoints share the application's DSM topic (async=#async)"() {
+    setup:
+    def client = (async ? SnsAsyncClient.builder() : SnsClient.builder())
+    .endpointOverride(server.address)
+    .region(Region.AP_NORTHEAST_1)
+    .credentialsProvider(CREDENTIALS_PROVIDER)
+    .build()
+    responseBody.set("""<?xml version="1.0" encoding="UTF-8" ?><MessageId>f2edefec-298a-58d7-bcc0-b1bd2077fccb</MessageId>""")
+    servedRequestId.set("7a62c49f-347e-4fc4-9331-6e8e7a96aa73")
+
+    when:
+    ["device-1", "device-2", "device-3"].each {
+      device ->
+      def response = client.publish(PublishRequest.builder()
+      .targetArn("arn:aws:sns:ap-northeast-1:123456789012:endpoint/APNS/my-app/" + device)
+      .message("hello").build())
+      if (response instanceof Future) {
+        response.get()
+      }
+    }
+    TEST_WRITER.waitForTraces(3)
+
+    then:
+    new PollingConditions(timeout: 3).eventually {
+      List<StatsGroup> results = TEST_DATA_STREAMS_WRITER.groups.findAll {
+        it.parentHash == 0
+      }
+      assert results.sum {
+        it.pathwayLatency.count
+      } == 3
+      assert results.every {
+        it.tags.hasAllTags("direction:out", "topic:my-app", "type:sns")
+      }
+      // one edge for the application, not one per device endpoint
+      assert results*.hash.toSet().size() == 1
+    }
+
+    cleanup:
+    servedRequestId.set(null)
+    client?.close()
+
+    where:
+    async << [false, true]
   }
 }
 

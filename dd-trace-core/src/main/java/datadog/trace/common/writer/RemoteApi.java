@@ -1,9 +1,15 @@
 package datadog.trace.common.writer;
 
+import datadog.common.socket.NamedPipeSocketFactory;
+import datadog.common.socket.UnixDomainSocketFactory;
 import datadog.logging.IOLogger;
 import java.io.IOException;
 import java.util.Optional;
 import java.util.OptionalInt;
+import javax.annotation.Nullable;
+import javax.net.SocketFactory;
+import okhttp3.HttpUrl;
+import okhttp3.OkHttpClient;
 import org.slf4j.Logger;
 
 public abstract class RemoteApi {
@@ -91,6 +97,29 @@ public abstract class RemoteApi {
   protected abstract Logger getLogger();
 
   /**
+   * The URL payloads are sent to, whose host and port identify the destination in self-monitoring
+   * metrics; null when unknown, such as over a unix domain socket or a named pipe.
+   */
+  @Nullable
+  public abstract HttpUrl destination();
+
+  /**
+   * Returns {@code url}, or null when {@code client} reaches it over a unix domain socket or a
+   * named pipe: the URL is then only a placeholder, so its host and port aren't the destination.
+   */
+  @Nullable
+  protected static HttpUrl destination(@Nullable OkHttpClient client, HttpUrl url) {
+    if (client == null) {
+      return url;
+    }
+    SocketFactory socketFactory = client.socketFactory();
+    return socketFactory instanceof UnixDomainSocketFactory
+            || socketFactory instanceof NamedPipeSocketFactory
+        ? null
+        : url;
+  }
+
+  /**
    * Encapsulates an attempted response from the remote location.
    *
    * <p>If communication fails or times out, the Response will NOT be successful and will lack
@@ -101,6 +130,9 @@ public abstract class RemoteApi {
    *
    * <p>NOTE: A successful communication may still contain an exception if there was a problem
    * parsing the response from the Datadog agent.
+   *
+   * <p>An OTLP export can partially succeed: the request is accepted, so the Response is
+   * successful, but the receiver rejected {@link #rejected()} of its items.
    */
   public static final class Response {
     /** Factory method for a successful request with a trivial response body */
@@ -128,22 +160,46 @@ public abstract class RemoteApi {
       return new Response(false, status, null, response);
     }
 
+    /** Factory method for a request that got a status, but failed on its response */
+    public static Response failed(final int status, final Throwable exception) {
+      return new Response(false, status, exception, null);
+    }
+
     /** Factory method for a failed communication attempt */
     public static Response failed(final Throwable exception) {
       return new Response(false, null, exception, null);
+    }
+
+    /**
+     * Factory method for an OTLP partial success: the request succeeded, but the receiver rejected
+     * {@code rejected} items.
+     */
+    public static Response partialSuccess(final int status, final long rejected) {
+      return new Response(true, status, null, null, rejected);
     }
 
     private final boolean success;
     private final Integer status;
     private final Throwable exception;
     private final String response;
+    private final long rejected;
 
     private Response(
         final boolean success, final Integer status, final Throwable exception, String response) {
+      this(success, status, exception, response, 0);
+    }
+
+    private Response(
+        final boolean success,
+        final Integer status,
+        final Throwable exception,
+        String response,
+        final long rejected) {
       this.success = success;
       this.status = status;
       this.exception = exception;
       this.response = response;
+      this.rejected = rejected;
     }
 
     public boolean success() {
@@ -160,6 +216,14 @@ public abstract class RemoteApi {
 
     public String response() {
       return response;
+    }
+
+    /**
+     * The number of items the receiver rejected in an OTLP partial success, as reported (not
+     * bounded by the number of items sent); 0 otherwise.
+     */
+    public long rejected() {
+      return rejected;
     }
   }
 }

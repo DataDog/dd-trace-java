@@ -19,13 +19,20 @@ import spock.lang.IgnoreIf
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass
 
 @IgnoreIf(reason = "Karate does not support Java 24+ yet: https://github.com/karatelabs/karate/blob/master/.github/workflows/jdk-compat.yml#L18", value = {
   JavaVirtualMachine.isJavaVersionAtLeast(24)
 })
 @DisableTestTrace(reason = "avoid self-tracing")
-class KarateTest extends CiVisibilityInstrumentationTest {
+class KarateForkedTest extends CiVisibilityInstrumentationTest {
+
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig("karate.output.dir", KarateReports.OUTPUT_DIRECTORY, false)
+  }
 
   def "test automation exclusions preserve a blocking failure and execute once"() {
     given:
@@ -266,7 +273,9 @@ class KarateTest extends CiVisibilityInstrumentationTest {
       def failedTests = listener.testsByStatus[TestExecutionResult.Status.FAILED]
       if (expectSuccess) {
         if (failedTests != null && !failedTests.isEmpty()) {
-          throw new AssertionError("Expected successful execution, the following tests were reported as failed: " + failedTests)
+          def failure = new AssertionError("Expected successful execution, the following tests were reported as failed: " + failedTests)
+          listener.failures.each { failure.addSuppressed(it) }
+          throw failure
         }
       } else {
         if (failedTests == null || failedTests.isEmpty()) {
@@ -290,9 +299,25 @@ class KarateTest extends CiVisibilityInstrumentationTest {
 
   private static final class TestResultListener implements TestExecutionListener {
     private final Map<TestExecutionResult.Status, Collection<org.junit.platform.launcher.TestIdentifier>> testsByStatus = new ConcurrentHashMap<>()
+    private final Collection<Throwable> failures = new CopyOnWriteArrayList<>()
 
     void executionFinished(org.junit.platform.launcher.TestIdentifier testIdentifier, TestExecutionResult testExecutionResult) {
       testsByStatus.computeIfAbsent(testExecutionResult.status, k -> new CopyOnWriteArrayList<>()).add(testIdentifier)
+      testExecutionResult.throwable.ifPresent {
+        failures.add(it)
+      }
     }
+  }
+}
+
+@IgnoreIf(reason = "Karate does not support Java 24+ yet", value = {
+  JavaVirtualMachine.isJavaVersionAtLeast(24)
+})
+@DisableTestTrace(reason = "avoid self-tracing")
+class ContextSwapKarateForkedTest extends KarateForkedTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
   }
 }
