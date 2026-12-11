@@ -31,14 +31,6 @@ public class OpensearchRestClientInstrumentation extends InstrumenterModule.Trac
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.opensearch.OpensearchRestClientDecorator",
-      packageName + ".RestResponseListener",
-    };
-  }
-
-  @Override
   public String instrumentedType() {
     return "org.opensearch.client.RestClient";
   }

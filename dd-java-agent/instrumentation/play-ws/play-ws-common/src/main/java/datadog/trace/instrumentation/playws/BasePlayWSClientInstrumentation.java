@@ -53,16 +53,6 @@ public abstract class BasePlayWSClientInstrumentation extends InstrumenterModule
         BasePlayWSClientInstrumentation.class.getName() + "$ClientContextPropagationAdvice");
   }
 
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.playws.PlayWSClientDecorator",
-      "datadog.trace.instrumentation.playws.HeadersInjectAdapter",
-      packageName + ".AsyncHandlerWrapper",
-      packageName + ".StreamedAsyncHandlerWrapper"
-    };
-  }
-
   @AppliesOn(CONTEXT_TRACKING)
   public static class ClientContextPropagationAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)

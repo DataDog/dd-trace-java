@@ -58,11 +58,6 @@ public final class NettyPromiseTaskInstrumentation extends InstrumenterModule.Co
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {packageName + ".ScheduledTaskScope"};
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     ElementMatcher.Junction<TypeDescription> promiseTask =
         nameEndsWith(".netty.util.concurrent.PromiseTask");

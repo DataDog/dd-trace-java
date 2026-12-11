@@ -56,15 +56,6 @@ public class LettuceReactiveClientInstrumentation extends InstrumenterModule.Tra
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".rx.RedisSubscriptionState",
-      packageName + ".LettuceInstrumentationUtil",
-      packageName + ".LettuceClientDecorator"
-    };
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     Map<String, String> store = new HashMap<>(3);
     store.put(

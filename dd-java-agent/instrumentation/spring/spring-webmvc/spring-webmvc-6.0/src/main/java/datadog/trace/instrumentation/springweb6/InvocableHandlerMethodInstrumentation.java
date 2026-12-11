@@ -23,13 +23,4 @@ public class InvocableHandlerMethodInstrumentation extends InstrumenterModule.Tr
     transformer.applyAdvice(
         named("invokeForRequest"), packageName + ".WrapContinuableResultAdvice");
   }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".SpringWebHttpServerDecorator",
-      packageName + ".SpringWebHttpServerDecorator$PathMatcherHolder",
-      packageName + ".ServletRequestURIAdapter",
-    };
-  }
 }

@@ -80,11 +80,4 @@ public final class MicronautInstrumentation extends InstrumenterModule.Tracing
             .and(takesArgument(1, named("io.micronaut.http.HttpResponse"))),
         packageName + ".EncodeHttpResponseAdvice3");
   }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".MicronautDecorator",
-    };
-  }
 }

@@ -41,11 +41,6 @@ public class JettyWebSocketUpgradeInstrumentation extends InstrumenterModule.Tra
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {packageName + ".JettyClientDecorator"};
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     return singletonMap("org.eclipse.jetty.client.Request", AgentSpan.class.getName());
   }

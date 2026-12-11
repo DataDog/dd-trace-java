@@ -29,16 +29,6 @@ public class DefaultServerConnection38Instrumentation extends InstrumenterModule
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".MongoDecorator",
-      packageName + ".MongoCommentInjector",
-      packageName + ".BsonScrubber",
-      packageName + ".MongoPendingSpan",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()

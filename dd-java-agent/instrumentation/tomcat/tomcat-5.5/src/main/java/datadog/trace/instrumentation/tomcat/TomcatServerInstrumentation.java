@@ -46,20 +46,6 @@ public final class TomcatServerInstrumentation extends InstrumenterModule.Tracin
     return "org.apache.catalina.connector.CoyoteAdapter";
   }
 
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".ExtractAdapter",
-      packageName + ".ExtractAdapter$Request",
-      packageName + ".ExtractAdapter$Response",
-      packageName + ".TomcatDecorator",
-      packageName + ".TomcatDecorator$TomcatBlockResponseFunction",
-      packageName + ".RequestURIDataAdapter",
-      packageName + ".TomcatBlockingHelper",
-      packageName + ".BlockFailureReporter",
-    };
-  }
-
   private static final Reference GET_OUTPUT_STREAM_REFERENCE =
       new Reference.Builder("org.apache.catalina.connector.Response")
           .withMethod(

@@ -43,14 +43,6 @@ public class OpensearchTransportClientInstrumentation extends InstrumenterModule
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.opensearch.OpensearchTransportClientDecorator",
-      packageName + ".TransportActionListener",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()

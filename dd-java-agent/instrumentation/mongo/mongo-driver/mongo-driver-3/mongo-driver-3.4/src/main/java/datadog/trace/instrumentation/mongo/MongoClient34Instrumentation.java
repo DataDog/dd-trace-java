@@ -60,22 +60,6 @@ public final class MongoClient34Instrumentation extends InstrumenterModule.Traci
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".BsonScrubber",
-      packageName + ".BsonScrubber34",
-      packageName + ".BsonScrubber34$1",
-      packageName + ".BsonScrubber34$2",
-      packageName + ".MongoDecorator",
-      packageName + ".MongoDecorator34",
-      packageName + ".Context",
-      packageName + ".MongoPendingSpan",
-      packageName + ".MongoCommandListener",
-      packageName + ".MongoCommandListener$SpanEntry"
-    };
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     Map<String, String> map = new HashMap<>(2);
     map.put("org.bson.BsonDocument", "org.bson.ByteBuf");

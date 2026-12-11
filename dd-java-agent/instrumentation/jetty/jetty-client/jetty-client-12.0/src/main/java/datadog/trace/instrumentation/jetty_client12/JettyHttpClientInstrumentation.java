@@ -38,16 +38,6 @@ public class JettyHttpClientInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".JettyClientDecorator",
-      packageName + ".HeadersInjectAdapter",
-      packageName + ".SpanFinishingCompleteListener",
-      packageName + ".CallbackWrapper",
-    };
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     return singletonMap("org.eclipse.jetty.client.Request", AgentSpan.class.getName());
   }

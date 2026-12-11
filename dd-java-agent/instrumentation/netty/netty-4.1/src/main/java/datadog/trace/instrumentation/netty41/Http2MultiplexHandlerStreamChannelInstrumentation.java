@@ -22,13 +22,6 @@ public class Http2MultiplexHandlerStreamChannelInstrumentation extends Instrumen
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".AttributeKeys",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         ElementMatchers.isConstructor(), getClass().getName() + "$PropagateContextAdvice");

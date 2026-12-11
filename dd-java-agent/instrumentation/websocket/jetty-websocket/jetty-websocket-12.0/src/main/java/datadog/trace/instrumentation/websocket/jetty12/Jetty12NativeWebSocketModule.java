@@ -33,19 +33,6 @@ public class Jetty12NativeWebSocketModule extends InstrumenterModule.Tracing {
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".NativeMethodHandleWrappers",
-      packageName + ".NativeMethodHandleWrappers$ReceiveContexts",
-      packageName + ".NativeMethodHandleWrappers$BinaryMessage",
-      packageName + ".NativeMethodHandleWrappers$ReceiveCallback",
-      packageName + ".NativeSendContext",
-      packageName + ".NativeSendContext$Message",
-      packageName + ".NativeSendContext$SendCallback"
-    };
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     Map<String, String> stores = new HashMap<>();
     stores.put(
