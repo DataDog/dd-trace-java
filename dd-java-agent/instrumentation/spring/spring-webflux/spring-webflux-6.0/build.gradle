@@ -53,10 +53,9 @@ dependencies {
   latestDepBootTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-test', version: '3.+'
   latestDepBootTestImplementation project(':dd-java-agent:instrumentation:spring:spring-webflux:spring-webflux-5.0')
 
-  gatewayTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-webflux', version: '3.0.0'
-  gatewayTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-test', version: '3.0.0'
-  gatewayTestImplementation group: 'org.springframework.cloud', name: 'spring-cloud-starter-gateway', version: '4.0.0'
-  gatewayTestImplementation project(':dd-java-agent:instrumentation:spring:spring-webflux:spring-webflux-5.0')
+  gatewayTestImplementation 'org.springframework.boot:spring-boot-starter-webflux:3.0.0'
+  gatewayTestImplementation 'org.springframework.boot:spring-boot-starter-test:3.0.0'
+  gatewayTestImplementation 'org.springframework.cloud:spring-cloud-starter-gateway:4.0.0'
 
   iastTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-reactor-netty', version: '3.0.0'
   iastTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-json', version: '3.0.0'
