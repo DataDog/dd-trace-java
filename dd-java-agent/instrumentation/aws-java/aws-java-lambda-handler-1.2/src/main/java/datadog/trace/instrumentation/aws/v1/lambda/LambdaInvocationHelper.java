@@ -1,10 +1,12 @@
 package datadog.trace.instrumentation.aws.v1.lambda;
 
+import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_STATUS;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_SERVER;
 
 import datadog.context.Context;
 import datadog.context.ContextScope;
+import datadog.json.JsonReader;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDSpanTypes;
 import datadog.trace.api.DDTags;
@@ -17,7 +19,11 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.ResourceNamePriorities;
 import datadog.trace.bootstrap.instrumentation.api.TagContext;
 import datadog.trace.config.inversion.ConfigHelper;
+import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
+import java.io.IOException;
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -25,6 +31,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class LambdaInvocationHelper {
   /** Temporary development gate; remove together with the legacy Lambda path. */
   private static final boolean NATIVE_LAMBDA_TRACING_ENABLED = false;
+
+  /** serde_json's default 128-slot budget rejects the container that consumes its last slot. */
+  private static final int MAX_RESPONSE_DEPTH = 127;
 
   private final AgentTracer.TracerAPI tracer;
   private final AgentSpan invocation;
@@ -160,8 +169,62 @@ public final class LambdaInvocationHelper {
       try {
         tracer.notifyAppSecEnd(invocation, error == null ? result : null);
       } finally {
-        invocation.setResourceName(functionName, ResourceNamePriorities.TAG_INTERCEPTOR);
+        try {
+          if (error == null) {
+            recordResponseStatus(result);
+          }
+        } finally {
+          invocation.setResourceName(functionName, ResourceNamePriorities.TAG_INTERCEPTOR);
+        }
       }
+    }
+  }
+
+  /** Records generic response status independently of the trigger and AppSec activation. */
+  private void recordResponseStatus(Object result) {
+    if (!(result instanceof ByteArrayOutputStream)) {
+      return;
+    }
+    final long status;
+    try {
+      String response = ((ByteArrayOutputStream) result).toString(StandardCharsets.UTF_8.name());
+      if (!StripInjectedContext.isJsonObject(response, MAX_RESPONSE_DEPTH)) {
+        return;
+      }
+      // Strict validation above enforces our depth budget; the reader's safe mode caps it at 64.
+      try (JsonReader reader = new JsonReader(new StringReader(response), false)) {
+        Number responseStatus = null;
+        reader.beginObject();
+        String name;
+        while ((name = reader.nextName()) != null) {
+          if ("statusCode".equals(name)) {
+            // The last duplicate wins, including unsupported values that clear an earlier one.
+            responseStatus = null;
+            if (reader.isNumber()) {
+              Object value = reader.nextValue();
+              responseStatus =
+                  value instanceof Integer || value instanceof Long ? (Number) value : null;
+            } else {
+              reader.skipValue();
+            }
+          } else {
+            reader.skipValue();
+          }
+        }
+        reader.endObject();
+        // Bottlecap accepts signed integer JSON values, not strings or floating-point numbers.
+        if (responseStatus == null) {
+          return;
+        }
+        status = responseStatus.longValue();
+      }
+    } catch (IOException | RuntimeException ignored) {
+      // A response we cannot inspect must not affect the application or invocation cleanup.
+      return;
+    }
+    invocation.setTag(HTTP_STATUS, Long.toString(status));
+    if (status >= 500 && status <= 599) {
+      invocation.setError(true);
     }
   }
 
