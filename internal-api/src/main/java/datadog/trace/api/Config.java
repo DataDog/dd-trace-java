@@ -1,8 +1,6 @@
 package datadog.trace.api;
 
 import static datadog.config.internal.ValueParsing.trim;
-import static datadog.environment.JavaVirtualMachine.isJavaVersion;
-import static datadog.environment.JavaVirtualMachine.isJavaVersionAtLeast;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_HOST;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_WRITER_TYPE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_ANALYTICS_SAMPLE_RATE;
@@ -502,7 +500,6 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_FILE_OL
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_FILE_VERY_OLD;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_OLD;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_VERY_OLD;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_ENABLED;
 import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIGURATION_ENABLED;
 import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIG_ENABLED;
 import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIG_INTEGRITY_CHECK_ENABLED;
@@ -689,6 +686,7 @@ import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING
 import static datadog.trace.api.ddagent.AgentConnectionConfig.AGENT_CONNECTION_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static datadog.trace.api.intake.IntakeConfig.INTAKE_CONFIG_DESC;
+import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static datadog.trace.api.service.ServiceIdentityConfig.SERVICE_IDENTITY_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
@@ -705,7 +703,6 @@ import static datadog.trace.util.Strings.percentDecode;
 import static datadog.trace.util.json.JsonPathParser.parseJsonPaths;
 
 import datadog.config.ConfigOrigin;
-import datadog.environment.JavaVirtualMachine;
 import datadog.environment.OperatingSystem;
 import datadog.environment.SystemProperties;
 import datadog.json.JsonReader;
@@ -724,6 +721,8 @@ import datadog.trace.api.iast.telemetry.Verbosity;
 import datadog.trace.api.intake.Intake;
 import datadog.trace.api.intake.IntakeConfig;
 import datadog.trace.api.naming.SpanNaming;
+import datadog.trace.api.profiling.DatadogProfilerConfig;
+import datadog.trace.api.profiling.DatadogProfilerEnvironment;
 import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.ProfilingEnablement;
 import datadog.trace.api.rum.RumInjectorConfig;
@@ -1052,8 +1051,7 @@ public class Config {
   private final String spanSamplingRulesFile;
 
   private final ProfilingConfig profiling;
-  private final boolean isDatadogProfilerSafeAndConfigured;
-  private final boolean otelThreadContextEnabled;
+  private final DatadogProfilerConfig datadogProfiler;
 
   private final CrashTrackingConfig crashTracking;
 
@@ -2331,11 +2329,7 @@ public class Config {
     this.profiling = source.load(PROFILING_CONFIG_DESC);
     // Warn once here rather than on each read of the activation
     ProfilingEnablement.validate(this.profiling.configuredEnabled());
-    isDatadogProfilerSafeAndConfigured =
-        !isDatadogProfilerEnablementOverridden()
-            && configProvider.getBoolean(
-                PROFILING_DATADOG_PROFILER_ENABLED, isDatadogProfilerSafeInCurrentEnvironment())
-            && !(Platform.isNativeImageBuilder() || Platform.isNativeImage());
+    this.datadogProfiler = source.load(DATADOG_PROFILER_CONFIG_DESC);
 
     // The native image builder cannot read the intake settings, which are runtime ones
     String legacyProfilingApiKey = null;
@@ -2500,12 +2494,6 @@ public class Config {
         traceResourceRenamingExplicit != null
             ? traceResourceRenamingExplicit
             : instrumenterConfig.getAppSecActivation() == ProductActivation.FULLY_ENABLED;
-
-    // No dedicated flag: kill switch is DD_PROFILING_ENABLED / DD_APPSEC_ENABLED.
-    this.otelThreadContextEnabled =
-        isDatadogProfilerSafeAndConfigured()
-            && (isProfilingEnabled()
-                || instrumenterConfig.getAppSecActivation() == ProductActivation.FULLY_ENABLED);
 
     this.traceResourceRenamingAlwaysSimplifiedEndpoint =
         configProvider.getBoolean(TRACE_RESOURCE_RENAMING_ALWAYS_SIMPLIFIED_ENDPOINT, false);
@@ -4396,7 +4384,7 @@ public class Config {
    * recording".
    */
   public boolean isDatadogProfilerEnabled() {
-    return isProfilingEnabled() && isDatadogProfilerSafeAndConfigured;
+    return isProfilingEnabled() && isDatadogProfilerSafeAndConfigured();
   }
 
   /**
@@ -4404,7 +4392,10 @@ public class Config {
    * AND-prefix: reused by {@link #isOtelThreadContextEnabled()}.
    */
   public boolean isDatadogProfilerSafeAndConfigured() {
-    return isDatadogProfilerSafeAndConfigured;
+    // The native image builder cannot read the setting, which is a runtime one
+    return !DatadogProfilerEnvironment.isEnablementOverridden()
+        && !(Platform.isNativeImageBuilder() || Platform.isNativeImage())
+        && this.datadogProfiler.configuredEnabled();
   }
 
   /**
@@ -4412,50 +4403,10 @@ public class Config {
    * library for external consumers such as eBPF/CWS.
    */
   public boolean isOtelThreadContextEnabled() {
-    return otelThreadContextEnabled;
-  }
-
-  public static boolean isDatadogProfilerEnablementOverridden() {
-    // old non-LTS versions without important backports
-    // also, we have no windows binaries
-    return OperatingSystem.isWindows()
-        || isJavaVersion(18)
-        || isJavaVersion(16)
-        || isJavaVersion(15)
-        || isJavaVersion(14)
-        || isJavaVersion(13)
-        || isJavaVersion(12)
-        || isJavaVersion(10)
-        || isJavaVersion(9);
-  }
-
-  public static boolean isDatadogProfilerSafeInCurrentEnvironment() {
-    // don't want to put this logic (which will evolve) in the public ProfilingConfig, and can't
-    // access Platform there
-    if (!JavaVirtualMachine.isJ9() && isJavaVersion(8)) {
-      String arch = SystemProperties.get("os.arch");
-      if ("aarch64".equalsIgnoreCase(arch) || "arm64".equalsIgnoreCase(arch)) {
-        return false;
-      }
-    }
-    if (JavaVirtualMachine.isGraalVM()) {
-      // let's be conservative about GraalVM and require opt-in from the users
-      return false;
-    }
-    boolean result = false;
-    if (JavaVirtualMachine.isJ9()) {
-      // OpenJ9 will activate only JVMTI GetAllStackTraces based profiling which is safe
-      result = true;
-    } else {
-      // JDK 18 is missing ASGCT fixes, so we can't use it
-      if (!isJavaVersion(18)) {
-        result =
-            isJavaVersionAtLeast(17, 0, 5)
-                || (isJavaVersion(11) && isJavaVersionAtLeast(11, 0, 17))
-                || (isJavaVersion(8) && isJavaVersionAtLeast(8, 0, 352));
-      }
-    }
-    return result;
+    // No dedicated flag: kill switch is DD_PROFILING_ENABLED / DD_APPSEC_ENABLED.
+    return isDatadogProfilerSafeAndConfigured()
+        && (isProfilingEnabled()
+            || instrumenterConfig.getAppSecActivation() == ProductActivation.FULLY_ENABLED);
   }
 
   public boolean isTelemetryEnabled() {
@@ -7090,7 +7041,7 @@ public class Config {
         + ", spanSamplingRulesFile="
         + spanSamplingRulesFile
         + ", otelThreadContextEnabled="
-        + otelThreadContextEnabled
+        + isOtelThreadContextEnabled()
         + ", remoteConfigEnabled="
         + remoteConfigEnabled
         + ", remoteConfigUrl="

@@ -6,6 +6,7 @@ import datadog.environment.JavaVirtualMachine;
 import datadog.environment.OperatingSystem;
 import datadog.trace.api.Config;
 import datadog.trace.api.config.ProfilingConfig;
+import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.api.profiling.ProfilingEnablement;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -118,6 +119,7 @@ public abstract class ProfilerSettingsSupport {
 
   protected ProfilerSettingsSupport(
       datadog.trace.api.profiling.ProfilingConfig profiling,
+      DatadogProfilerConfig ddprof,
       ConfigProvider configProvider,
       String ddprofUnavailableReason,
       boolean hasJfrStackDepthApplied) {
@@ -145,14 +147,7 @@ public abstract class ProfilerSettingsSupport {
         configProvider.getString(
             ProfilingConfig.PROFILING_AUXILIARY_TYPE, getDefaultAuxiliaryProfiler());
     perfEventsParanoid = readPerfEventsParanoidSetting();
-    hasNativeStacks =
-        !"no"
-            .equalsIgnoreCase(
-                configProvider.getString(
-                    ProfilingConfig.PROFILING_DATADOG_PROFILER_CSTACK,
-                    configProvider.getString(
-                        "profiling.async.cstack",
-                        ProfilingConfig.PROFILING_DATADOG_PROFILER_CSTACK_DEFAULT)));
+    hasNativeStacks = !"no".equalsIgnoreCase(ddprof.cstack());
     requestedStackDepth =
         configProvider.getInteger(
             ProfilingConfig.PROFILING_STACKDEPTH, ProfilingConfig.PROFILING_STACKDEPTH_DEFAULT);

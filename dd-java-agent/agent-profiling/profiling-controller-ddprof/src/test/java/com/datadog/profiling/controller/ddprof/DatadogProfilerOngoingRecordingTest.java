@@ -1,5 +1,6 @@
 package com.datadog.profiling.controller.ddprof;
 
+import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -10,6 +11,7 @@ import datadog.config.test.TestConfigs;
 import datadog.environment.OperatingSystem;
 import datadog.libs.ddprof.DdprofLibraryLoader;
 import datadog.trace.api.profiling.RecordingData;
+import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -48,7 +50,11 @@ public class DatadogProfilerOngoingRecordingTest {
   public void setup() throws Exception {
     ongoingRecording =
         new DatadogProfilerOngoingRecording(
-            TestConfigs.create(PROFILING_CONFIG_DESC), DatadogProfiler.newInstance(), TEST_NAME);
+            TestConfigs.create(PROFILING_CONFIG_DESC),
+            TestConfigs.create(DATADOG_PROFILER_CONFIG_DESC),
+            DatadogProfiler.newInstance(
+                TestConfigs.create(DATADOG_PROFILER_CONFIG_DESC), ConfigProvider.getInstance()),
+            TEST_NAME);
   }
 
   @AfterEach

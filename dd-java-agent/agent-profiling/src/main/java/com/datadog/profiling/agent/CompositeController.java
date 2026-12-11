@@ -19,6 +19,8 @@ import datadog.trace.api.Config;
 import datadog.trace.api.Platform;
 import datadog.trace.api.config.ProfilingConfig;
 import datadog.trace.api.internal.VisibleForTesting;
+import datadog.trace.api.profiling.DatadogProfilerConfig;
+import datadog.trace.api.profiling.DatadogProfilerEnvironment;
 import datadog.trace.api.profiling.ProfilerFlareLogger;
 import datadog.trace.api.profiling.ProfilingSnapshot;
 import datadog.trace.api.profiling.RecordingData;
@@ -202,6 +204,7 @@ public class CompositeController implements Controller {
    * Selects which profiler implementations are relevant for the given environment.
    *
    * @param profiling the profiler settings
+   * @param ddprof the Datadog profiler settings
    * @param provider the provider of the settings that are not in config groups yet
    * @param context the context shared by the controllers
    * @return a controller
@@ -209,6 +212,7 @@ public class CompositeController implements Controller {
   @SuppressForbidden
   public static Controller build(
       datadog.trace.api.profiling.ProfilingConfig profiling,
+      DatadogProfilerConfig ddprof,
       ConfigProvider provider,
       ControllerContext context)
       throws UnsupportedEnvironmentException {
@@ -231,7 +235,7 @@ public class CompositeController implements Controller {
       if (!isOracleJDK8) {
         try {
           if (Platform.hasJfr()) {
-            controllers.add(OpenJdkController.instance(profiling, provider));
+            controllers.add(OpenJdkController.instance(profiling, ddprof, provider));
           } else {
             ProfilerFlareLogger.getInstance()
                 .log(
@@ -250,7 +254,7 @@ public class CompositeController implements Controller {
         && isDatadogProfilerEnabled
         && !(Platform.isNativeImageBuilder() || Platform.isNativeImage())) {
       try {
-        controllers.add(DatadogProfilerController.instance(profiling, provider));
+        controllers.add(DatadogProfilerController.instance(profiling, ddprof, provider));
       } catch (Throwable error) {
         Throwable rootCause = error.getCause() == null ? error : error.getCause();
         context.setDatadogProfilerUnavailableReason(rootCause.getMessage());
@@ -272,7 +276,7 @@ public class CompositeController implements Controller {
       } else if (Platform.isNativeImageBuilder() || Platform.isNativeImage()) {
         context.setDatadogProfilerUnavailableReason("unavailable on GraalVM");
       } else if (!isDatadogProfilerEnabled) {
-        if (!Config.isDatadogProfilerSafeInCurrentEnvironment()) {
+        if (!DatadogProfilerEnvironment.isSafe()) {
           context.setDatadogProfilerUnavailableReason("not safe in current environment");
         } else {
           context.setDatadogProfilerUnavailableReason("disabled");

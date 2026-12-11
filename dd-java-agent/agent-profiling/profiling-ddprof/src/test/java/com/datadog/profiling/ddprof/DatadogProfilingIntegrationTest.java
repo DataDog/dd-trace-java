@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -40,7 +41,7 @@ class DatadogProfilingIntegrationTest {
     when(PROFILER.operationNameOffset()).thenReturn(5);
     when(PROFILER.resourceNameOffset()).thenReturn(6);
     profilerStatics = mockStatic(DatadogProfiler.class);
-    profilerStatics.when(DatadogProfiler::newInstance).thenReturn(PROFILER);
+    profilerStatics.when(() -> DatadogProfiler.newInstance(any(), any())).thenReturn(PROFILER);
   }
 
   @AfterEach

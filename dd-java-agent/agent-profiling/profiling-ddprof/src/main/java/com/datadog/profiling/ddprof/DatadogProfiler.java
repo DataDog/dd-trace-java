@@ -50,6 +50,7 @@ import com.datadoghq.profiler.JavaProfiler;
 import datadog.environment.JavaVirtualMachine;
 import datadog.libs.ddprof.DdprofLibraryLoader;
 import datadog.trace.api.config.ProfilingConfig;
+import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.TaskWrapper;
@@ -98,28 +99,18 @@ public final class DatadogProfiler {
   private final boolean detailedDebugLogging;
 
   /**
-   * Creates a profiler API with default configuration, may result in loading the profiler native
-   * library if that has not already happened, but this will not happen more than once. Applying
-   * default configuration will not prevent overloading any setting that would not require reloading
-   * the native library.
-   *
-   * @return a profiler with default configuration.
-   */
-  public static DatadogProfiler newInstance() {
-    return newInstance(ConfigProvider.getInstance());
-  }
-
-  /**
    * Creates a new instance of the Datadog profiler API, may result in loading the profiler native
    * library if that has not already happened, but this will not happen more than once. The
    * underlying configuration for where to load the library from cannot be overridden by providing
    * config here, but all other properties can be changed.
    *
-   * @param configProvider config
+   * @param ddprof the Datadog profiler settings
+   * @param configProvider the provider of the settings that are not in config groups yet
    * @return a profiler with the configuration applied.
    */
-  public static DatadogProfiler newInstance(ConfigProvider configProvider) {
-    return new DatadogProfiler(configProvider);
+  public static DatadogProfiler newInstance(
+      DatadogProfilerConfig ddprof, ConfigProvider configProvider) {
+    return new DatadogProfiler(ddprof, configProvider);
   }
 
   /**
@@ -149,6 +140,8 @@ public final class DatadogProfiler {
      */
     private static volatile RecordingSettings last;
 
+    final DatadogProfilerConfig ddprof;
+
     final ConfigProvider configProvider;
 
     /**
@@ -167,11 +160,13 @@ public final class DatadogProfiler {
     final EnumSet<ProfilingMode> profilingModes;
 
     private RecordingSettings(
+        DatadogProfilerConfig ddprof,
         ConfigProvider configProvider,
         Map<ProfilingMode, Boolean> modeOverrides,
         String profilerOptions,
         EnumSet<ProfilingMode> configuredProfilingModes,
         EnumSet<ProfilingMode> profilingModes) {
+      this.ddprof = ddprof;
       this.configProvider = configProvider;
       this.modeOverrides = modeOverrides;
       this.profilerOptions = profilerOptions;
@@ -181,19 +176,22 @@ public final class DatadogProfiler {
 
     /** The settings of the given configuration, computed again unless they are the last ones. */
     static RecordingSettings of(
-        ConfigProvider configProvider, Map<ProfilingMode, Boolean> modeOverrides) {
+        DatadogProfilerConfig ddprof,
+        ConfigProvider configProvider,
+        Map<ProfilingMode, Boolean> modeOverrides) {
       RecordingSettings settings = last;
       if (settings == null
+          || settings.ddprof != ddprof
           || settings.configProvider != configProvider
           || !settings.modeOverrides.equals(modeOverrides)) {
-        settings = from(configProvider, modeOverrides);
+        settings = from(ddprof, configProvider, modeOverrides);
         last = settings;
       }
       return settings;
     }
 
-    static RecordingSettings from(ConfigProvider configProvider) {
-      return from(configProvider, emptyMap());
+    static RecordingSettings from(DatadogProfilerConfig ddprof, ConfigProvider configProvider) {
+      return from(ddprof, configProvider, emptyMap());
     }
 
     /**
@@ -204,28 +202,30 @@ public final class DatadogProfiler {
      *     MEMLEAK} is switched off, since the profiler has no size-only mode.
      */
     static RecordingSettings from(
-        ConfigProvider configProvider, Map<ProfilingMode, Boolean> callerModeOverrides) {
+        DatadogProfilerConfig ddprof,
+        ConfigProvider configProvider,
+        Map<ProfilingMode, Boolean> callerModeOverrides) {
       // a copy, so that a caller changing its map afterwards can't change the settings, nor make a
       // reused map look like the one of the last settings, see of()
       final Map<ProfilingMode, Boolean> modeOverrides = copyOf(callerModeOverrides);
-      final String profilerOptions = getProfilerOptions(configProvider);
+      final String profilerOptions = getProfilerOptions(ddprof);
       final EnumSet<ProfilingMode> configured = EnumSet.noneOf(ProfilingMode.class);
       if (isAllocationProfilingEnabled(configProvider)) {
         configured.add(ALLOCATION);
       }
-      if (isMemoryLeakProfilingEnabled(configProvider)) {
+      if (isMemoryLeakProfilingEnabled(ddprof, configProvider)) {
         configured.add(MEMLEAK);
       }
-      if (isCpuProfilerEnabled(configProvider)) {
+      if (isCpuProfilerEnabled(ddprof)) {
         configured.add(CPU);
       }
-      if (isWallClockProfilerEnabled(configProvider)) {
+      if (isWallClockProfilerEnabled(ddprof, configProvider)) {
         configured.add(WALL);
       }
-      if (isNativeMemoryProfilingEnabled(configProvider)) {
+      if (isNativeMemoryProfilingEnabled(ddprof)) {
         configured.add(NATIVEMEM);
       }
-      if (isNativeSocketProfilingEnabled(configProvider)) {
+      if (isNativeSocketProfilingEnabled(ddprof)) {
         configured.add(NATIVESOCKET);
       }
       for (Map.Entry<ProfilingMode, Boolean> override : modeOverrides.entrySet()) {
@@ -238,13 +238,13 @@ public final class DatadogProfiler {
       Boolean liveHeapSize = modeOverrides.get(LIVEHEAP_SIZE);
       if (liveHeapSize == null
           && configured.contains(MEMLEAK)
-          && isLiveHeapSizeTrackingEnabled(configProvider)) {
+          && isLiveHeapSizeTrackingEnabled(ddprof)) {
         configured.add(LIVEHEAP_SIZE);
       }
       final EnumSet<ProfilingMode> effective = EnumSet.copyOf(configured);
       applyProfilerOptionModes(effective, profilerOptions);
       return new RecordingSettings(
-          configProvider, modeOverrides, profilerOptions, configured, effective);
+          ddprof, configProvider, modeOverrides, profilerOptions, configured, effective);
     }
 
     /** An unmodifiable copy of the mode overrides. */
@@ -360,8 +360,8 @@ public final class DatadogProfiler {
 
   private final Path recordingsPath;
 
-  private DatadogProfiler(ConfigProvider configProvider) {
-    this.settings = RecordingSettings.from(configProvider);
+  private DatadogProfiler(DatadogProfilerConfig ddprof, ConfigProvider configProvider) {
+    this.settings = RecordingSettings.from(ddprof, configProvider);
     warnIfProfilerOptionsConfigured(log, settings.profilerOptions);
     this.profiler = DdprofLibraryLoader.javaProfiler().getComponent();
     this.detailedDebugLogging =
@@ -482,8 +482,10 @@ public final class DatadogProfiler {
    *     options
    */
   public static boolean isAnyProfilingModeEnabled(
-      ConfigProvider configProvider, Map<ProfilingMode, Boolean> modeOverrides) {
-    return !RecordingSettings.of(configProvider, modeOverrides).profilingModes.isEmpty();
+      DatadogProfilerConfig ddprof,
+      ConfigProvider configProvider,
+      Map<ProfilingMode, Boolean> modeOverrides) {
+    return !RecordingSettings.of(ddprof, configProvider, modeOverrides).profilingModes.isEmpty();
   }
 
   /** The profiling modes of the current settings, as an {@code EnumSet} copy. */
@@ -496,16 +498,19 @@ public final class DatadogProfiler {
    * or off over what the configuration enables, e.g. by remote config. It can only be done while no
    * recording is running, since a running recording keeps the command it was started with. The
    * context attributes and the native library can't be changed at runtime, so these keep their
-   * initial configuration. See {@link RecordingSettings#from(ConfigProvider, Map)} for {@link
-   * ProfilingMode#LIVEHEAP_SIZE}.
+   * initial configuration. See {@link RecordingSettings#from(DatadogProfilerConfig, ConfigProvider,
+   * Map)} for {@link ProfilingMode#LIVEHEAP_SIZE}.
    *
-   * @param configProvider the new configuration
+   * @param ddprof the new Datadog profiler settings
+   * @param configProvider the new configuration of the other settings
    * @param modeOverrides the modes to switch on ({@code true}) or off ({@code false}), none to
    *     apply the configuration as it is
    * @throws IllegalStateException if a recording is running
    */
   public void reconfigure(
-      ConfigProvider configProvider, Map<ProfilingMode, Boolean> modeOverrides) {
+      DatadogProfilerConfig ddprof,
+      ConfigProvider configProvider,
+      Map<ProfilingMode, Boolean> modeOverrides) {
     List<String> requestedAttributes = getOrderedContextAttributes(configProvider);
     if (!requestedAttributes.equals(orderedContextAttributes)) {
       log.warn(
@@ -513,7 +518,7 @@ public final class DatadogProfiler {
           orderedContextAttributes,
           requestedAttributes);
     }
-    RecordingSettings newSettings = RecordingSettings.of(configProvider, modeOverrides);
+    RecordingSettings newSettings = RecordingSettings.of(ddprof, configProvider, modeOverrides);
     final RecordingSettings previousSettings;
     synchronized (settingsLock) {
       if (recordingFlag.get()) {
@@ -599,6 +604,7 @@ public final class DatadogProfiler {
   static String cmdStartProfiling(
       RecordingSettings settings, List<String> orderedContextAttributes, Path file)
       throws IllegalStateException {
+    final DatadogProfilerConfig ddprof = settings.ddprof;
     final ConfigProvider configProvider = settings.configProvider;
     // the derived options follow the config flags; the profiler options are merged over them
     final Set<ProfilingMode> configuredProfilingModes = settings.configuredProfilingModes;
@@ -607,7 +613,7 @@ public final class DatadogProfiler {
     StringBuilder cmd = new StringBuilder("start,jfr");
     cmd.append(",file=").append(file.toAbsolutePath());
     int derivedOptionsStart = cmd.length();
-    int safemode = getSafeMode(configProvider);
+    int safemode = getSafeMode(ddprof);
     if (safemode != ProfilingConfig.PROFILING_DATADOG_PROFILER_SAFEMODE_DEFAULT) {
       // be very vocal about messing around with the profiler safemode as it may induce crashes
       log.warn(
@@ -615,34 +621,34 @@ public final class DatadogProfiler {
               + "This is not recommended and may cause instability and crashes.",
           safemode);
     }
-    cmd.append(",loglevel=").append(getLogLevel(configProvider));
+    cmd.append(",loglevel=").append(getLogLevel(ddprof));
     cmd.append(",jstackdepth=").append(getStackDepth(configProvider));
-    cmd.append(",cstack=").append(getCStack(configProvider));
-    cmd.append(",safemode=").append(getSafeMode(configProvider));
+    cmd.append(",cstack=").append(getCStack(ddprof));
+    cmd.append(",safemode=").append(getSafeMode(ddprof));
     cmd.append(",attributes=").append(String.join(";", orderedContextAttributes));
     cmd.append(",generations=").append(isTrackingGenerations(configProvider));
-    if (omitLineNumbers(configProvider)) {
+    if (omitLineNumbers(ddprof)) {
       cmd.append(",linenumbers=f");
     }
 
     // Default is true
-    if (enableJMethodIDOptim(configProvider)) {
+    if (enableJMethodIDOptim(ddprof)) {
       cmd.append(",fjmethodid=false");
     }
 
     if (configuredProfilingModes.contains(CPU)) {
       // cpu profiling is enabled.
-      String schedulingEvent = getSchedulingEvent(configProvider);
+      String schedulingEvent = getSchedulingEvent(ddprof);
       if (schedulingEvent != null && !schedulingEvent.isEmpty()) {
         // using a user-specified event, e.g. L1-dcache-load-misses
         cmd.append(",event=").append(schedulingEvent);
-        int interval = getSchedulingEventInterval(configProvider);
+        int interval = getSchedulingEventInterval(ddprof);
         if (interval > 0) {
           cmd.append(",interval=").append(interval);
         }
       } else {
         // using cpu time schedule
-        int interval = getCpuInterval(configProvider);
+        int interval = getCpuInterval(ddprof);
         if (JavaVirtualMachine.isJ9())
           interval =
               interval == ProfilingConfig.PROFILING_DATADOG_PROFILER_CPU_INTERVAL_DEFAULT
@@ -654,45 +660,44 @@ public final class DatadogProfiler {
     if (configuredProfilingModes.contains(WALL)) {
       // wall profiling is enabled.
       cmd.append(",wall=");
-      if (getWallCollapsing(configProvider)) {
+      if (getWallCollapsing(ddprof)) {
         cmd.append('~');
       }
-      cmd.append(getWallInterval(configProvider)).append('m');
+      cmd.append(getWallInterval(ddprof)).append('m');
       // ddprof quirk: if filter parameter is omitted, it defaults to "0" (enabled),
       // not empty string (disabled). When enabled without tracing, no threads are added
       // to the filter, resulting in zero samples. We must explicitly pass filter= (empty)
       // to disable filtering and sample all threads.
-      if (getWallContextFilter(configProvider)) {
+      if (getWallContextFilter(ddprof, configProvider)) {
         cmd.append(",filter=0");
       } else {
         cmd.append(",filter=");
       }
     }
-    cmd.append(",loglevel=").append(getLogLevel(configProvider));
+    cmd.append(",loglevel=").append(getLogLevel(ddprof));
     // live heap size tracking is part of live heap profiling, which it enables
     final boolean liveHeap =
         configuredProfilingModes.contains(MEMLEAK)
             || configuredProfilingModes.contains(LIVEHEAP_SIZE);
     if (configuredProfilingModes.contains(ALLOCATION) || liveHeap) {
       // allocation profiling or live heap profiling is enabled
-      cmd.append(",memory=").append(getAllocationInterval(configProvider)).append('b');
+      cmd.append(",memory=").append(getAllocationInterval(ddprof)).append('b');
       cmd.append(':');
       if (configuredProfilingModes.contains(ALLOCATION)) {
         cmd.append('a');
       }
       if (liveHeap) {
         cmd.append(configuredProfilingModes.contains(LIVEHEAP_SIZE) ? 'L' : 'l');
-        cmd.append(':')
-            .append(Strings.format("%.2f", getLiveHeapSamplePercent(configProvider) / 100.0d));
+        cmd.append(':').append(Strings.format("%.2f", getLiveHeapSamplePercent(ddprof) / 100.0d));
       }
     }
     if (configuredProfilingModes.contains(NATIVEMEM)) {
       // native memory (malloc) profiling is enabled
-      cmd.append(",nativemem=").append(getNativeMemoryInterval(configProvider));
+      cmd.append(",nativemem=").append(getNativeMemoryInterval(ddprof));
     }
     if (configuredProfilingModes.contains(NATIVESOCKET)) {
       // native socket I/O profiling is enabled
-      String interval = getNativeSocketInterval(configProvider);
+      String interval = getNativeSocketInterval(ddprof);
       cmd.append(",natsock");
       if (interval != null && !interval.isEmpty()) {
         cmd.append('=').append(interval);

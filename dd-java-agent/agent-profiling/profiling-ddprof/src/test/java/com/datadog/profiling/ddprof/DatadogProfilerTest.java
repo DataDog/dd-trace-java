@@ -1,5 +1,6 @@
 package com.datadog.profiling.ddprof;
 
+import static com.datadog.profiling.ddprof.DdprofTestConfigs.ddprof;
 import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,7 +53,8 @@ class DatadogProfilerTest {
   void test() throws Exception {
     assertDoesNotThrow(
         () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
-    DatadogProfiler profiler = DatadogProfiler.newInstance(ConfigProvider.getInstance());
+    DatadogProfiler profiler =
+        DatadogProfiler.newInstance(ddprof(new Properties()), ConfigProvider.getInstance());
     assertFalse(profiler.enabledModes().isEmpty());
 
     if (profiler.isActive()) {
@@ -89,8 +91,7 @@ class DatadogProfilerTest {
   void testStartCmd(boolean cpu, boolean wall, boolean alloc, boolean memleak) throws Exception {
     assertDoesNotThrow(
         () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
-    DatadogProfiler profiler =
-        DatadogProfiler.newInstance(configProvider(cpu, wall, alloc, memleak));
+    DatadogProfiler profiler = newProfiler(props(cpu, wall, alloc, memleak));
 
     Path targetFile = Paths.get("/tmp/target.jfr");
     String cmd = profiler.cmdStartProfiling(targetFile);
@@ -122,8 +123,7 @@ class DatadogProfilerTest {
 
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED, "true");
-    DatadogProfiler profiler =
-        DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+    DatadogProfiler profiler = newProfiler(props);
 
     assertTrue(startCmd(profiler).contains(",fjmethodid=false"));
   }
@@ -139,8 +139,7 @@ class DatadogProfilerTest {
     // assertions JVM-independent
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_ENABLED, "true");
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_LOG_LEVEL, "DEBUG");
-    DatadogProfiler profiler =
-        DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+    DatadogProfiler profiler = newProfiler(props);
 
     Path targetFile = Paths.get("/tmp/target.jfr");
     String cmd = profiler.cmdStartProfiling(targetFile);
@@ -161,8 +160,7 @@ class DatadogProfilerTest {
 
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_OPTIONS, "event=cycles");
-    DatadogProfiler profiler =
-        DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+    DatadogProfiler profiler = newProfiler(props);
 
     String cmd = startCmd(profiler);
     assertFalse(cmd.contains(",cpu="), cmd);
@@ -178,8 +176,7 @@ class DatadogProfilerTest {
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_SCHEDULING_EVENT, "cycles");
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_OPTIONS, "event=noop");
-    DatadogProfiler profiler =
-        DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+    DatadogProfiler profiler = newProfiler(props);
 
     String cmd = startCmd(profiler);
     assertFalse(cmd.contains(",event=cycles"), cmd);
@@ -196,8 +193,7 @@ class DatadogProfilerTest {
     props.put(ProfilingConfig.PROFILING_ALLOCATION_ENABLED, "false");
     props.put(ProfilingConfig.PROFILING_HEAP_ENABLED, "false");
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_OPTIONS, "memory=262144b:a");
-    DatadogProfiler profiler =
-        DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+    DatadogProfiler profiler = newProfiler(props);
 
     assertTrue(profiler.enabledModes().contains(ProfilingMode.ALLOCATION));
     assertFalse(profiler.enabledModes().contains(ProfilingMode.MEMLEAK));
@@ -207,7 +203,7 @@ class DatadogProfilerTest {
 
     props.put(ProfilingConfig.PROFILING_ALLOCATION_ENABLED, "true");
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_OPTIONS, "memory=262144b:l:0.1");
-    profiler = DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+    profiler = newProfiler(props);
 
     assertFalse(profiler.enabledModes().contains(ProfilingMode.ALLOCATION));
     assertTrue(profiler.enabledModes().contains(ProfilingMode.MEMLEAK));
@@ -221,7 +217,8 @@ class DatadogProfilerTest {
     assertDoesNotThrow(
         () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
 
-    DatadogProfiler profiler = DatadogProfiler.newInstance(ConfigProvider.getInstance());
+    DatadogProfiler profiler =
+        DatadogProfiler.newInstance(ddprof(new Properties()), ConfigProvider.getInstance());
     assertFalse(profiler.enabledModes().contains(ProfilingMode.NATIVEMEM));
 
     assertFalse(startCmd(profiler).contains(",nativemem="));
@@ -235,8 +232,7 @@ class DatadogProfilerTest {
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_NATIVEMEM_ENABLED, "true");
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_NATIVEMEM_INTERVAL, "131072");
-    DatadogProfiler profiler =
-        DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+    DatadogProfiler profiler = newProfiler(props);
     assertTrue(profiler.enabledModes().contains(ProfilingMode.NATIVEMEM));
 
     assertTrue(startCmd(profiler).contains(",nativemem=131072"));
@@ -247,7 +243,8 @@ class DatadogProfilerTest {
     assertDoesNotThrow(
         () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
 
-    DatadogProfiler profiler = DatadogProfiler.newInstance(ConfigProvider.getInstance());
+    DatadogProfiler profiler =
+        DatadogProfiler.newInstance(ddprof(new Properties()), ConfigProvider.getInstance());
     assertFalse(profiler.enabledModes().contains(ProfilingMode.NATIVESOCKET));
 
     assertFalse(startCmd(profiler).contains(",natsock"));
@@ -260,8 +257,7 @@ class DatadogProfilerTest {
 
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_NATIVESOCKET_ENABLED, "true");
-    DatadogProfiler profiler =
-        DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+    DatadogProfiler profiler = newProfiler(props);
     assertTrue(profiler.enabledModes().contains(ProfilingMode.NATIVESOCKET));
 
     String cmd = startCmd(profiler);
@@ -277,8 +273,7 @@ class DatadogProfilerTest {
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_NATIVESOCKET_ENABLED, "true");
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_NATIVESOCKET_INTERVAL, "100us");
-    DatadogProfiler profiler =
-        DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+    DatadogProfiler profiler = newProfiler(props);
     assertTrue(profiler.enabledModes().contains(ProfilingMode.NATIVESOCKET));
 
     assertTrue(startCmd(profiler).contains(",natsock=100us"));
@@ -310,8 +305,7 @@ class DatadogProfilerTest {
         ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_CONTEXT_FILTER,
         Boolean.toString(contextFilterEnabled));
 
-    DatadogProfiler profiler =
-        DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+    DatadogProfiler profiler = newProfiler(props);
 
     Path targetFile = Paths.get("/tmp/target.jfr");
     String cmd = profiler.cmdStartProfiling(targetFile);
@@ -358,8 +352,7 @@ class DatadogProfilerTest {
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_ALLOC_ENABLED, "true");
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_ENABLED, "true");
     props.put(ProfilingConfig.PROFILING_CONTEXT_ATTRIBUTES, "foo,bar");
-    DatadogProfiler profiler =
-        DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+    DatadogProfiler profiler = newProfiler(props);
     assertTrue(profiler.setContextValue("foo", "abc"));
     assertTrue(profiler.setContextValue("bar", "abc"));
     assertTrue(profiler.setContextValue("foo", "xyz"));
@@ -694,14 +687,13 @@ class DatadogProfilerTest {
 
   @Test
   void reconfigureChangesStartCommand() throws Exception {
-    DatadogProfiler profiler =
-        DatadogProfiler.newInstance(configProvider(true, false, false, false));
+    DatadogProfiler profiler = newProfiler(props(true, false, false, false));
     Path targetFile = Paths.get("/tmp/target.jfr");
     String cpuCommand = profiler.cmdStartProfiling(targetFile);
     assertTrue(cpuCommand.contains(",cpu="), cpuCommand);
     assertFalse(cpuCommand.contains(",wall="), cpuCommand);
 
-    profiler.reconfigure(configProvider(false, true, false, false), emptyMap());
+    reconfigure(profiler, props(false, true, false, false));
 
     String wallCommand = profiler.cmdStartProfiling(targetFile);
     assertFalse(wallCommand.contains(",cpu="), wallCommand);
@@ -712,22 +704,19 @@ class DatadogProfilerTest {
 
   @Test
   void failedStartWhateverTheFailureAllowsALaterStart() throws Exception {
-    DatadogProfiler profiler =
-        spy(DatadogProfiler.newInstance(configProvider(true, false, false, false)));
+    DatadogProfiler profiler = spy(newProfiler(props(true, false, false, false)));
     doThrow(new IllegalArgumentException("bad option")).when(profiler).executeProfilerCmd(any());
 
     assertThrows(IllegalArgumentException.class, profiler::newRecording);
 
     // the failed start doesn't keep the profiler from being reconfigured, or started again
-    assertDoesNotThrow(
-        () -> profiler.reconfigure(configProvider(false, true, false, false), emptyMap()));
+    assertDoesNotThrow(() -> reconfigure(profiler, props(false, true, false, false)));
     assertThrows(IllegalArgumentException.class, profiler::newRecording);
   }
 
   @Test
   void restartWithNewConfiguration() throws Exception {
-    DatadogProfiler profiler =
-        DatadogProfiler.newInstance(configProvider(true, false, false, false));
+    DatadogProfiler profiler = newProfiler(props(true, false, false, false));
     if (profiler.isActive()) {
       log.warn("Datadog profiler is already running. Skipping the test.");
       return;
@@ -738,13 +727,13 @@ class DatadogProfilerTest {
     try {
       assertThrows(
           IllegalStateException.class,
-          () -> profiler.reconfigure(configProvider(false, true, false, false), emptyMap()));
+          () -> reconfigure(profiler, props(false, true, false, false)));
     } finally {
       first.stop().release();
       first.close();
     }
 
-    profiler.reconfigure(configProvider(false, true, false, false), emptyMap());
+    reconfigure(profiler, props(false, true, false, false));
     OngoingRecording second = profiler.start();
     assertNotNull(second);
     try {
@@ -756,14 +745,21 @@ class DatadogProfilerTest {
     }
   }
 
-  private static ConfigProvider configProvider(
-      boolean cpu, boolean wall, boolean alloc, boolean memleak) {
+  private static DatadogProfiler newProfiler(Properties props) {
+    return DatadogProfiler.newInstance(ddprof(props), ConfigProvider.withPropertiesOverride(props));
+  }
+
+  private static void reconfigure(DatadogProfiler profiler, Properties props) {
+    profiler.reconfigure(ddprof(props), ConfigProvider.withPropertiesOverride(props), emptyMap());
+  }
+
+  private static Properties props(boolean cpu, boolean wall, boolean alloc, boolean memleak) {
     Properties props = new Properties();
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_CPU_ENABLED, Boolean.toString(cpu));
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_ENABLED, Boolean.toString(wall));
     props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_ALLOC_ENABLED, Boolean.toString(alloc));
     props.put(
         ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_ENABLED, Boolean.toString(memleak));
-    return ConfigProvider.withPropertiesOverride(props);
+    return props;
   }
 }

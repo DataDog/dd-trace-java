@@ -1,5 +1,6 @@
 package com.datadog.profiling.controller;
 
+import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -25,6 +26,7 @@ public class InstantiationTest {
     Controller controller =
         CompositeController.build(
             TestConfigs.create(PROFILING_CONFIG_DESC),
+            TestConfigs.create(DATADOG_PROFILER_CONFIG_DESC),
             ConfigProvider.getInstance(),
             new ControllerContext());
     if (controller instanceof CompositeController) {
@@ -46,6 +48,10 @@ public class InstantiationTest {
             "some-path-that-is-not-supposed-to-exist!!!");
     assertThrows(
         ConfigurationException.class,
-        () -> OpenJdkController.instance(profiling, ConfigProvider.getInstance()));
+        () ->
+            OpenJdkController.instance(
+                profiling,
+                TestConfigs.create(DATADOG_PROFILER_CONFIG_DESC),
+                ConfigProvider.getInstance()));
   }
 }
