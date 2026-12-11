@@ -1,18 +1,23 @@
 package com.datadog.appsec.ddwaf;
 
+import static com.datadog.appsec.event.data.KnownAddresses.HEADERS_NO_COOKIES;
+import static com.datadog.appsec.event.data.KnownAddresses.USER_ID;
 import static java.util.Collections.emptyMap;
+import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -24,53 +29,50 @@ import com.datadog.appsec.config.AppSecModuleConfigurer;
 import com.datadog.appsec.config.TraceSegmentPostProcessor;
 import com.datadog.appsec.event.ChangeableFlow;
 import com.datadog.appsec.event.DataListener;
+import com.datadog.appsec.event.data.CaseInsensitiveMap;
+import com.datadog.appsec.event.data.DataBundle;
 import com.datadog.appsec.event.data.MapDataBundle;
 import com.datadog.appsec.gateway.AppSecRequestContext;
 import com.datadog.appsec.gateway.GatewayContext;
-import com.datadog.ddwaf.Waf;
 import com.datadog.ddwaf.WafBuilder;
 import com.datadog.ddwaf.WafContext;
 import com.datadog.ddwaf.WafHandle;
 import com.squareup.moshi.Moshi;
 import com.squareup.moshi.Types;
 import datadog.trace.api.telemetry.RuleType;
+import datadog.trace.api.telemetry.WafMetricCollector;
 import java.io.InputStream;
 import java.lang.reflect.Field;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.StampedLock;
 import okio.Okio;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
-/** Tests handle replacement against context creation without accessing retired native pointers. */
+/** Tests WAF context creation and reuse across handle replacement. */
 class WAFModuleHandleReloadRaceTest {
   private WafHandle initialHandle;
   private WafBuilder builder;
   private WAFModule module;
   private final AppSecRequestContext request = mock(AppSecRequestContext.class);
-  private final WafContext context = mock(WafContext.class);
+  private final WafMetricCollector metrics = mock(WafMetricCollector.class);
+  private WafMetricCollector originalMetrics;
   private AppSecModuleConfigurer.SubconfigListener listener;
   private DataListener callback;
 
   @BeforeEach
   void setup() throws Exception {
+    originalMetrics = WafMetricCollector.get();
     assertTrue(WafInitialization.ONLINE);
+    WafMetricCollector.INSTANCE = metrics;
     builder = new WafBuilder();
-    try (InputStream stream = getClass().getResourceAsStream("/test_multi_config.json")) {
-      Map<String, Object> config =
-          new Moshi.Builder()
-              .build()
-              .<Map<String, Object>>adapter(
-                  Types.newParameterizedType(Map.class, String.class, Object.class))
-              .fromJson(Okio.buffer(Okio.source(stream)));
-      builder.addOrUpdateConfig("test", config);
-    }
-    when(context.run(anyMap(), any(), any())).thenReturn(Waf.ResultWithData.OK_NULL);
+    loadConfig("/test_multi_config.json");
     module = new WAFModule();
     module.setWafBuilder(builder);
     module.config(
@@ -88,21 +90,30 @@ class WAFModuleHandleReloadRaceTest {
     initialHandle = currentHandle();
   }
 
-  private Object currentSnapshotField(String name) throws Exception {
-    Field referenceField = WAFModule.class.getDeclaredField("ctxAndAddresses");
-    referenceField.setAccessible(true);
-    Object snapshot = ((AtomicReference<?>) referenceField.get(module)).get();
-    Field field = snapshot.getClass().getDeclaredField(name);
-    field.setAccessible(true);
-    return field.get(snapshot);
+  private void loadConfig(String resource) throws Exception {
+    try (InputStream stream = getClass().getResourceAsStream(resource)) {
+      Map<String, Object> config =
+          new Moshi.Builder()
+              .build()
+              .<Map<String, Object>>adapter(
+                  Types.newParameterizedType(Map.class, String.class, Object.class))
+              .fromJson(Okio.buffer(Okio.source(stream)));
+      builder.addOrUpdateConfig("test", config);
+    }
   }
 
   private WafHandle currentHandle() throws Exception {
-    return (WafHandle) currentSnapshotField("ctx");
+    Field referenceField = WAFModule.class.getDeclaredField("ctxAndAddresses");
+    referenceField.setAccessible(true);
+    Object snapshot = ((AtomicReference<?>) referenceField.get(module)).get();
+    Field field = snapshot.getClass().getDeclaredField("ctx");
+    field.setAccessible(true);
+    return (WafHandle) field.get(snapshot);
   }
 
   @AfterEach
   void cleanup() throws Exception {
+    WafMetricCollector.INSTANCE = originalMetrics;
     if (module != null) {
       currentHandle().close();
     }
@@ -120,163 +131,84 @@ class WAFModuleHandleReloadRaceTest {
   }
 
   private void evaluate(AppSecRequestContext requestContext, GatewayContext gatewayContext) {
-    callback.onDataAvailable(
-        new ChangeableFlow(), requestContext, MapDataBundle.ofDelegate(emptyMap()), gatewayContext);
+    evaluate(requestContext, gatewayContext, MapDataBundle.ofDelegate(emptyMap()));
+  }
+
+  private ChangeableFlow evaluate(
+      AppSecRequestContext requestContext, GatewayContext gatewayContext, DataBundle data) {
+    ChangeableFlow flow = new ChangeableFlow();
+    callback.onDataAvailable(flow, requestContext, data, gatewayContext);
+    return flow;
   }
 
   @Test
-  void usesReplacementWhenReloadRetiresTheCapturedHandle() throws Exception {
-    when(request.isWafContextClosed())
-        .thenAnswer(invocation -> {
-          reload();
-          return false;
-        });
-    when(request.getOrCreateWafContext(any(), anyBoolean(), anyBoolean())).thenReturn(context);
-
-    evaluate();
-
-    verify(request)
-        .getOrCreateWafContext(
-            argThat(handle -> handle != initialHandle && handle.isOnline()),
-            anyBoolean(),
-            anyBoolean());
-    verify(request, never()).getOrCreateWafContext(eq(initialHandle), anyBoolean(), anyBoolean());
-    verify(context).run(anyMap(), any(), any());
-  }
-
-  @Test
-  void waitsForContextCreationBeforeClosingTheHandle() throws Exception {
+  void retriesWithTheReplacementWhenContextCreationRejectsTheRetiredHandle() throws Exception {
+    AppSecRequestContext requestContext = spy(new AppSecRequestContext());
     CountDownLatch creating = new CountDownLatch(1);
-    CountDownLatch finishCreation = new CountDownLatch(1);
-    when(request.getOrCreateWafContext(any(), anyBoolean(), anyBoolean()))
-        .thenAnswer(invocation -> {
-          creating.countDown();
-          assertTrue(finishCreation.await(10, TimeUnit.SECONDS));
-          return context;
-        });
-    FutureTask<Void> evaluation =
-        new FutureTask<>(() -> {
-          evaluate();
-          return null;
-        });
-    FutureTask<Void> update =
-        new FutureTask<>(() -> {
-          reload();
-          return null;
-        });
-    Thread evaluationThread = new Thread(evaluation, "waf-context-creation-test");
-    Thread updateThread = new Thread(update, "waf-handle-reload-test");
-    evaluationThread.start();
+    CountDownLatch replaced = new CountDownLatch(1);
+    GatewayContext rasp = new GatewayContext(false, RuleType.SQL_INJECTION);
+    doAnswer(
+            invocation -> {
+              creating.countDown();
+              assertTrue(replaced.await(10, TimeUnit.SECONDS));
+              return invocation.callRealMethod();
+            })
+        .when(requestContext)
+        .getOrCreateWafContext(eq(initialHandle), anyBoolean(), eq(true));
+    FutureTask<ChangeableFlow> evaluation =
+        new FutureTask<>(
+            () -> evaluate(requestContext, rasp, MapDataBundle.of(USER_ID, "user-to-block-1")));
+    Thread thread = new Thread(evaluation, "waf-context-creation-test");
+    thread.start();
     try {
       assertTrue(creating.await(10, TimeUnit.SECONDS));
-      updateThread.start();
-      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-      // keep the observed state: a parked thread can transiently leave WAITING, so don't resample
-      boolean blocked = false;
-      while (!update.isDone()
-          && !(blocked = blockedInHandleReplacement(updateThread))
-          && System.nanoTime() < deadline) {
-        Thread.yield();
-      }
-      assertFalse(update.isDone(), "reload must wait for context creation");
-      assertTrue(blocked, "reload must be parked in initOrUpdateWafHandle");
-      assertTrue(initialHandle.isOnline(), "handle must remain online during context creation");
-    } finally {
-      finishCreation.countDown();
-      evaluationThread.join(10000);
-      updateThread.join(10000);
-    }
-    evaluation.get(10, TimeUnit.SECONDS);
-    update.get(10, TimeUnit.SECONDS);
-    assertFalse(initialHandle.isOnline());
-    verify(context).run(anyMap(), any(), any());
-  }
+      // Only the replacement knows about USER_ID, so blocking also checks the retried snapshot.
+      loadConfig("/rules_with_data_config.json");
+      reload();
+      WafHandle replacement = currentHandle();
+      assertNotSame(initialHandle, replacement);
+      assertFalse(initialHandle.isOnline());
+      replaced.countDown();
 
-  private static boolean blockedInHandleReplacement(Thread thread) {
-    if (thread.getState() != Thread.State.WAITING) {
-      return false;
+      assertTrue(evaluation.get(10, TimeUnit.SECONDS).isBlocking());
+      InOrder creationOrder = inOrder(requestContext);
+      creationOrder.verify(requestContext).getOrCreateWafContext(initialHandle, true, true);
+      creationOrder.verify(requestContext).getOrCreateWafContext(replacement, true, true);
+      assertEquals(1, requestContext.getRaspMetricsCounter().get());
+      verify(metrics).raspRuleEval(rasp.raspRuleType);
+      verify(metrics, never()).raspRuleSkipped(rasp.raspRuleType);
+      verify(metrics, never()).raspErrorCode(eq(rasp.raspRuleType), anyInt());
+      verify(metrics, never()).wafContextClosedRace();
+    } finally {
+      replaced.countDown();
+      thread.join(10000);
+      requestContext.closeWafContext();
     }
-    for (StackTraceElement frame : thread.getStackTrace()) {
-      if (frame.getClassName().equals(WAFModule.class.getName())
-          && frame.getMethodName().equals("initOrUpdateWafHandle")) {
-        return true;
-      }
-    }
-    return false;
   }
 
   @Test
-  void retriesWithoutWaitingForRetiredHandleDestruction() throws Exception {
-    CountDownLatch captured = new CountDownLatch(1);
-    CountDownLatch replaced = new CountDownLatch(1);
-    when(request.isWafContextClosed())
+  void propagatesHandleRejectionWhenThereIsNoReplacement() throws Exception {
+    initialHandle.close();
+    IllegalStateException rejection =
+        assertThrows(IllegalStateException.class, () -> new WafContext(initialHandle));
+    when(request.getOrCreateWafContext(eq(initialHandle), anyBoolean(), anyBoolean()))
+        .thenThrow(rejection)
+        .thenThrow(new AssertionError("must not retry the same handle"));
+
+    assertSame(rejection, assertThrows(IllegalStateException.class, this::evaluate));
+  }
+
+  @Test
+  void propagatesUnrelatedCreationFailureEvenIfTheHandleWasReplaced() {
+    IllegalStateException failure = new IllegalStateException("unexpected creation failure");
+    when(request.getOrCreateWafContext(eq(initialHandle), anyBoolean(), anyBoolean()))
         .thenAnswer(invocation -> {
-          captured.countDown();
-          assertTrue(replaced.await(10, TimeUnit.SECONDS));
-          return false;
-        });
-    when(request.getOrCreateWafContext(any(), anyBoolean(), anyBoolean())).thenReturn(context);
-    StampedLock oldLock = (StampedLock) currentSnapshotField("handleLock");
-    FutureTask<Void> evaluation =
-        new FutureTask<>(() -> {
-          evaluate();
-          return null;
-        });
-    FutureTask<Void> update =
-        new FutureTask<>(() -> {
           reload();
-          return null;
+          throw failure;
         });
-    Thread evaluationThread = new Thread(evaluation, "waf-stale-snapshot-test");
-    Thread updateThread = new Thread(update, "waf-retired-handle-test");
-    long stamp = oldLock.writeLock();
-    try {
-      evaluationThread.start();
-      assertTrue(captured.await(10, TimeUnit.SECONDS));
-      updateThread.start();
-      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-      while (currentHandle() == initialHandle && !update.isDone() && System.nanoTime() < deadline) {
-        Thread.yield();
-      }
-      assertTrue(currentHandle() != initialHandle, "replacement must be published");
-      replaced.countDown();
-      evaluation.get(10, TimeUnit.SECONDS);
-      assertFalse(update.isDone(), "old-handle destruction is still blocked");
-      verify(request)
-          .getOrCreateWafContext(
-              argThat(handle -> handle != initialHandle && handle.isOnline()),
-              anyBoolean(),
-              anyBoolean());
-    } finally {
-      replaced.countDown();
-      oldLock.unlockWrite(stamp);
-      evaluationThread.join(10000);
-      updateThread.join(10000);
-    }
-    update.get(10, TimeUnit.SECONDS);
-    assertFalse(initialHandle.isOnline());
-  }
 
-  @Test
-  void usesAReadyContextWithoutTakingTheHandleLock() throws Exception {
-    when(request.getWafContextIfReady(anyBoolean(), anyBoolean())).thenReturn(context);
-    StampedLock handleLock = (StampedLock) currentSnapshotField("handleLock");
-    FutureTask<Void> evaluation =
-        new FutureTask<>(() -> {
-          evaluate();
-          return null;
-        });
-    long stamp = handleLock.writeLock();
-    try {
-      Thread thread = new Thread(evaluation, "waf-ready-context-test");
-      thread.start();
-      evaluation.get(10, TimeUnit.SECONDS);
-    } finally {
-      handleLock.unlockWrite(stamp);
-    }
-
-    verify(request, never()).getOrCreateWafContext(any(), anyBoolean(), anyBoolean());
-    verify(context).run(anyMap(), any(), any());
+    assertSame(failure, assertThrows(IllegalStateException.class, this::evaluate));
+    verify(request).getOrCreateWafContext(any(), anyBoolean(), anyBoolean());
   }
 
   @Test
@@ -339,24 +271,30 @@ class WAFModuleHandleReloadRaceTest {
   }
 
   @Test
-  void allowsReloadWhileAnExistingContextEvaluates() throws Exception {
-    when(request.getOrCreateWafContext(any(), anyBoolean(), anyBoolean())).thenReturn(context);
-    when(context.run(anyMap(), any(), any()))
-        .thenAnswer(invocation -> {
-          FutureTask<Void> update =
-              new FutureTask<>(() -> {
-                reload();
-                return null;
-              });
-          Thread thread = new Thread(update, "waf-reload-during-evaluation-test");
-          thread.start();
-          update.get(10, TimeUnit.SECONDS);
-          assertFalse(initialHandle.isOnline());
-          return Waf.ResultWithData.OK_NULL;
-        });
+  void reusesAnExistingContextAfterTheHandleCloses() throws Exception {
+    AppSecRequestContext requestContext = spy(new AppSecRequestContext());
+    AppSecRequestContext newRequest = spy(new AppSecRequestContext());
+    GatewayContext waf = new GatewayContext(false);
+    try {
+      evaluate(requestContext, waf);
+      WafContext original = requestContext.getWafContextIfReady(true, false);
+      assertNotNull(original);
 
-    evaluate();
+      reload();
+      assertFalse(initialHandle.isOnline());
 
-    verify(context).run(anyMap(), any(), any());
+      CaseInsensitiveMap<List<String>> headers = new CaseInsensitiveMap<>();
+      headers.put("user-agent", singletonList("Arachni/v0"));
+      DataBundle data = MapDataBundle.of(HEADERS_NO_COOKIES, headers);
+      assertTrue(evaluate(requestContext, waf, data).isBlocking());
+      assertSame(original, requestContext.getWafContextIfReady(true, false));
+      verify(requestContext).getOrCreateWafContext(any(), eq(true), eq(false));
+
+      assertTrue(evaluate(newRequest, waf, data).isBlocking());
+      verify(newRequest).getOrCreateWafContext(currentHandle(), true, false);
+    } finally {
+      requestContext.closeWafContext();
+      newRequest.closeWafContext();
+    }
   }
 }
