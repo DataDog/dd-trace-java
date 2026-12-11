@@ -14,6 +14,9 @@ public final class ConfigSetting {
   public static final int NON_DEFAULT_SEQ_ID = DEFAULT_SEQ_ID + 1;
   public static final int ABSENT_SEQ_ID = 0;
 
+  /** The value reported in place of a sensitive one. */
+  public static final String HIDDEN_VALUE = "<hidden>";
+
   public final String key;
   public final Object value;
   public final ConfigOrigin origin;
@@ -42,7 +45,7 @@ public final class ConfigSetting {
 
   private ConfigSetting(String key, Object value, ConfigOrigin origin, int seqId, String configId) {
     this.key = toCanonicalEnvVar(key);
-    this.value = (value != null && SENSITIVE_KEYS.contains(this.key)) ? "<hidden>" : value;
+    this.value = (value != null && SENSITIVE_KEYS.contains(this.key)) ? HIDDEN_VALUE : value;
     this.origin = origin;
     this.seqId = seqId;
     this.configId = configId;
