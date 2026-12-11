@@ -16,6 +16,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.DDSpanTypes;
 import datadog.trace.api.IdGenerationStrategy;
 import datadog.trace.api.civisibility.CiVisibilityConfig;
+import datadog.trace.api.civisibility.CiVisibilityExecutionConfig;
 import datadog.trace.api.civisibility.coverage.CoverageStore;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
 import datadog.trace.api.civisibility.telemetry.TagValue;
@@ -106,6 +107,8 @@ class HeadlessTestSessionTest extends AbstractSpanWriterTest {
       CiVisibilityMetricCollector metricCollector) {
     Config config = mock(Config.class);
     when(config.getCiVisibilityConfig()).thenReturn(mock(CiVisibilityConfig.class));
+    when(config.getCiVisibilityExecutionConfig())
+        .thenReturn(mock(CiVisibilityExecutionConfig.class));
     when(config.getIdGenerationStrategy()).thenReturn(IdGenerationStrategy.fromName("SEQUENTIAL"));
 
     ExecutionSettings executionSettings = mock(ExecutionSettings.class);

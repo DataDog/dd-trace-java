@@ -163,7 +163,7 @@ public class ProxyTestModule implements TestFrameworkModule {
       }
 
       boolean coverageEnabled = config.getCiVisibilityCoverageConfig().enabled();
-      boolean testSkippingEnabled = config.isCiVisibilityTestSkippingEnabled();
+      boolean testSkippingEnabled = config.getCiVisibilityExecutionConfig().testSkippingEnabled();
 
       ExecutionSettings executionSettings = executionStrategy.getExecutionSettings();
       EarlyFlakeDetectionSettings earlyFlakeDetectionSettings =
@@ -206,7 +206,7 @@ public class ProxyTestModule implements TestFrameworkModule {
         moduleName,
         testSuiteName,
         executionStrategy.getExecutionSettings().getItrCorrelationId(),
-        config.isCiVisibilityTestSkippingEnabled(),
+        config.getCiVisibilityExecutionConfig().testSkippingEnabled(),
         testClass,
         startTime,
         parallelized,
