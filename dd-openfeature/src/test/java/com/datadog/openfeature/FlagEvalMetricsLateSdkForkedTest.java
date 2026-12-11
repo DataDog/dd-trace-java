@@ -30,20 +30,8 @@ class FlagEvalMetricsLateSdkForkedTest {
     metrics.record("before", "on", "STATIC", null, null);
     assertFalse(GlobalOpenTelemetry.isSet());
 
-    final OpenTelemetry telemetry = mock(OpenTelemetry.class);
-    final MeterProvider provider = mock(MeterProvider.class);
-    final MeterBuilder meterBuilder = mock(MeterBuilder.class);
-    final Meter meter = mock(Meter.class);
-    final LongCounterBuilder counterBuilder = mock(LongCounterBuilder.class);
     final LongCounter counter = mock(LongCounter.class);
-    when(telemetry.getMeterProvider()).thenReturn(provider);
-    when(provider.meterBuilder("ddtrace.openfeature")).thenReturn(meterBuilder);
-    when(meterBuilder.build()).thenReturn(meter);
-    when(meter.counterBuilder("feature_flag.evaluations")).thenReturn(counterBuilder);
-    when(counterBuilder.setUnit("{evaluation}")).thenReturn(counterBuilder);
-    when(counterBuilder.setDescription("Number of feature flag evaluations"))
-        .thenReturn(counterBuilder);
-    when(counterBuilder.build()).thenReturn(counter);
+    final OpenTelemetry telemetry = recordingInto(counter);
     try {
       assertDoesNotThrow(() -> GlobalOpenTelemetry.set(telemetry));
       metrics.record("after", "on", "STATIC", null, null);
@@ -104,5 +92,64 @@ class FlagEvalMetricsLateSdkForkedTest {
       metrics.close();
       GlobalOpenTelemetry.resetForTest();
     }
+  }
+
+  @Test
+  void aRegisteredSdkIsLookedUpOnlyOnce() {
+    GlobalOpenTelemetry.resetForTest();
+    final LongCounter counter = mock(LongCounter.class);
+    final OpenTelemetry telemetry = recordingInto(counter);
+    GlobalOpenTelemetry.set(telemetry);
+    // No recheck interval: only the kept counter can stop the lookups.
+    final FlagEvalMetrics metrics = new FlagEvalMetrics(0);
+    try {
+      for (int i = 0; i < 10; i++) {
+        metrics.record("flag", "on", "STATIC", null, null);
+      }
+      verify(counter, times(10)).add(eq(1L), any(Attributes.class));
+      // Once to check for the no-op meter provider and once to build the counter, then never again.
+      verify(telemetry, times(2)).getMeterProvider();
+    } finally {
+      metrics.close();
+      GlobalOpenTelemetry.resetForTest();
+    }
+  }
+
+  @Test
+  void aGlobalThatRecordsNothingIsLookedUpOncePerInterval() {
+    GlobalOpenTelemetry.resetForTest();
+    final OpenTelemetry telemetry = mock(OpenTelemetry.class);
+    when(telemetry.getMeterProvider()).thenReturn(MeterProvider.noop());
+    GlobalOpenTelemetry.set(telemetry);
+    final FlagEvalMetrics metrics = new FlagEvalMetrics(TimeUnit.DAYS.toNanos(1));
+    try {
+      for (int i = 0; i < 10; i++) {
+        metrics.record("flag", "on", "STATIC", null, null);
+      }
+      verify(telemetry, times(1)).getMeterProvider();
+    } finally {
+      metrics.close();
+      GlobalOpenTelemetry.resetForTest();
+    }
+  }
+
+  /**
+   * An OpenTelemetry mock whose meter provider builds {@code counter} as the evaluation counter.
+   */
+  private static OpenTelemetry recordingInto(final LongCounter counter) {
+    final OpenTelemetry telemetry = mock(OpenTelemetry.class);
+    final MeterProvider provider = mock(MeterProvider.class);
+    final MeterBuilder meterBuilder = mock(MeterBuilder.class);
+    final Meter meter = mock(Meter.class);
+    final LongCounterBuilder counterBuilder = mock(LongCounterBuilder.class);
+    when(telemetry.getMeterProvider()).thenReturn(provider);
+    when(provider.meterBuilder("ddtrace.openfeature")).thenReturn(meterBuilder);
+    when(meterBuilder.build()).thenReturn(meter);
+    when(meter.counterBuilder("feature_flag.evaluations")).thenReturn(counterBuilder);
+    when(counterBuilder.setUnit("{evaluation}")).thenReturn(counterBuilder);
+    when(counterBuilder.setDescription("Number of feature flag evaluations"))
+        .thenReturn(counterBuilder);
+    when(counterBuilder.build()).thenReturn(counter);
+    return telemetry;
   }
 }
