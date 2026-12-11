@@ -1,6 +1,5 @@
 package datadog.trace.api;
 
-import static datadog.environment.JavaVirtualMachine.isJavaVersionAtLeast;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_API_SECURITY_ENDPOINT_COLLECTION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_RASP_ENABLED;
@@ -9,23 +8,17 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CODE_ORIGIN_FOR_SPANS_INTERFACE_SUPPORT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_INTEGRATIONS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LLM_OBS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_MEASURE_METHODS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_MEASURE_NATIVE_METHODS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_RESOLVER_RESET_INTERVAL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_RUM_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_RUNTIME_CONTEXT_FIELD_INJECTION;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_RUNTIME_CONTEXT_MAP_PER_STORE;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_SERIALVERSIONUID_FIELD_INJECTION;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ANNOTATIONS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ANNOTATION_ASYNC;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_EXECUTORS_ALL;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_METHODS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_NATIVE_METHODS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_USM_ENABLED;
@@ -66,39 +59,20 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.AXIS_TRANSPORT
 import static datadog.trace.api.config.TraceInstrumentationConfig.CODE_ORIGIN_FOR_SPANS_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.CODE_ORIGIN_FOR_SPANS_INTERFACE_SUPPORT;
 import static datadog.trace.api.config.TraceInstrumentationConfig.DETAILED_INSTRUMENTATION_ERRORS;
-import static datadog.trace.api.config.TraceInstrumentationConfig.EXPERIMENTAL_DEFER_INTEGRATIONS_UNTIL;
 import static datadog.trace.api.config.TraceInstrumentationConfig.HTTP_URL_CONNECTION_CLASS_NAME;
 import static datadog.trace.api.config.TraceInstrumentationConfig.INSTRUMENTATION_CONFIG_ID;
-import static datadog.trace.api.config.TraceInstrumentationConfig.INTEGRATIONS_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.JAX_RS_ADDITIONAL_ANNOTATIONS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.JDBC_CONNECTION_CLASS_NAME;
 import static datadog.trace.api.config.TraceInstrumentationConfig.JDBC_POOL_WAITING_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.JDBC_PREPARED_STATEMENT_CLASS_NAME;
-import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.MEASURE_METHODS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.MEASURE_NATIVE_METHODS;
-import static datadog.trace.api.config.TraceInstrumentationConfig.RESOLVER_CACHE_CONFIG;
-import static datadog.trace.api.config.TraceInstrumentationConfig.RESOLVER_CACHE_DIR;
-import static datadog.trace.api.config.TraceInstrumentationConfig.RESOLVER_NAMES_ARE_UNIQUE;
-import static datadog.trace.api.config.TraceInstrumentationConfig.RESOLVER_RESET_INTERVAL;
-import static datadog.trace.api.config.TraceInstrumentationConfig.RESOLVER_SIMPLE_METHOD_GRAPH;
-import static datadog.trace.api.config.TraceInstrumentationConfig.RESOLVER_USE_LOADCLASS;
-import static datadog.trace.api.config.TraceInstrumentationConfig.RESOLVER_USE_URL_CACHES;
-import static datadog.trace.api.config.TraceInstrumentationConfig.RUNTIME_CONTEXT_FIELD_INJECTION;
-import static datadog.trace.api.config.TraceInstrumentationConfig.RUNTIME_CONTEXT_MAP_PER_STORE;
-import static datadog.trace.api.config.TraceInstrumentationConfig.SERIALVERSIONUID_FIELD_INJECTION;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ANNOTATIONS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ANNOTATION_ASYNC;
-import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_CLASSES_EXCLUDE;
-import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_CLASSES_EXCLUDE_FILE;
-import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_CLASSLOADERS_DEFER;
-import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_CLASSLOADERS_EXCLUDE;
-import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_CODESOURCES_EXCLUDE;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_EXECUTORS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_EXECUTORS_ALL;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_EXTENSIONS_PATH;
-import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_METHODS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_NATIVE_METHODS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_PEKKO_SCHEDULER_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_THREAD_POOL_EXECUTORS_EXCLUDE;
@@ -106,12 +80,14 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_WEBSOCKE
 import static datadog.trace.api.config.TraceInstrumentationConfig.UNSAFE_CLASS_INJECTION;
 import static datadog.trace.api.config.TraceInstrumentationConfig.VISITOR_CLASS_PARSING;
 import static datadog.trace.api.config.UsmConfig.USM_ENABLED;
+import static datadog.trace.api.instrumentation.InstrumentationConfig.INSTRUMENTATION_CONFIG_DESC;
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableList;
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableSet;
 import static java.lang.Boolean.FALSE;
 import static java.util.Collections.singletonList;
 
 import datadog.environment.JavaVirtualMachine;
+import datadog.trace.api.instrumentation.InstrumentationConfig;
 import datadog.trace.api.profiling.ProfilingEnablement;
 import datadog.trace.api.telemetry.ConfigInversionMetricCollectorImpl;
 import datadog.trace.api.telemetry.ConfigInversionMetricCollectorProvider;
@@ -125,6 +101,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import javax.annotation.Nullable;
 
 /**
  * This config is needed before instrumentation is applied
@@ -163,6 +140,13 @@ public class InstrumenterConfig {
       "scala_promise_completion_priority";
 
   private final ConfigProvider configProvider;
+
+  /**
+   * The config to load the instrumentation settings from, or {@code null} for the process-wide one.
+   * The native image builder stores the process-wide instance in the image heap, which must not
+   * hold a config.
+   */
+  @Nullable private final datadog.config.Config source;
 
   private final boolean triageEnabled;
 
@@ -264,7 +248,20 @@ public class InstrumenterConfig {
   }
 
   InstrumenterConfig(ConfigProvider configProvider) {
+    this(configProvider, null);
+  }
+
+  /**
+   * Creates an instrumenter config.
+   *
+   * @param configProvider the provider of the settings that are not in config groups yet
+   * @param source the config to load the config groups from, or {@code null} for the process-wide
+   *     one
+   */
+  InstrumenterConfig(ConfigProvider configProvider, @Nullable datadog.config.Config source) {
     this.configProvider = configProvider;
+    this.source = source;
+    InstrumentationConfig instrumentation = instrumentation();
 
     if (null != configProvider.getString(TRIAGE_REPORT_TRIGGER)) {
       triageEnabled = true; // explicitly setting a trigger implies triage mode
@@ -274,8 +271,7 @@ public class InstrumenterConfig {
       triageEnabled = configProvider.getBoolean(TRACE_TRIAGE, debugEnabled);
     }
 
-    integrationsEnabled =
-        configProvider.getBoolean(INTEGRATIONS_ENABLED, DEFAULT_INTEGRATIONS_ENABLED);
+    integrationsEnabled = instrumentation.integrationsEnabled();
     detailedInstrumentationErrors =
         configProvider.getBoolean(DETAILED_INSTRUMENTATION_ERRORS, false);
 
@@ -368,52 +364,35 @@ public class InstrumenterConfig {
         configProvider.getBoolean(
             PROFILING_DIRECT_ALLOCATION_ENABLED, PROFILING_DIRECT_ALLOCATION_ENABLED_DEFAULT);
 
-    excludedClasses = tryMakeImmutableList(configProvider.getList(TRACE_CLASSES_EXCLUDE));
-    excludedClassesFile = configProvider.getString(TRACE_CLASSES_EXCLUDE_FILE);
-    excludedClassLoaders = tryMakeImmutableSet(configProvider.getList(TRACE_CLASSLOADERS_EXCLUDE));
-    excludedCodeSources = tryMakeImmutableList(configProvider.getList(TRACE_CODESOURCES_EXCLUDE));
-    deferredClassLoaders = tryMakeImmutableSet(configProvider.getList(TRACE_CLASSLOADERS_DEFER));
+    excludedClasses = instrumentation.excludedClasses();
+    excludedClassesFile = instrumentation.excludedClassesFile();
+    excludedClassLoaders = instrumentation.excludedClassLoaders();
+    excludedCodeSources = instrumentation.excludedCodeSources();
+    deferredClassLoaders = instrumentation.deferredClassLoaders();
 
-    deferIntegrationsUntil = configProvider.getString(EXPERIMENTAL_DEFER_INTEGRATIONS_UNTIL);
+    deferIntegrationsUntil = instrumentation.deferIntegrationsUntil();
 
-    resolverCacheConfig =
-        configProvider.getEnum(
-            RESOLVER_CACHE_CONFIG, ResolverCacheConfig.class, ResolverCacheConfig.MEMOS);
-    resolverCacheDir = configProvider.getString(RESOLVER_CACHE_DIR);
-    resolverNamesAreUnique = configProvider.getBoolean(RESOLVER_NAMES_ARE_UNIQUE, false);
-    resolverSimpleMethodGraph =
-        // use simpler approach everywhere except GraalVM, where it affects reachability analysis
-        configProvider.getBoolean(RESOLVER_SIMPLE_METHOD_GRAPH, !Platform.isNativeImageBuilder());
-    resolverUseLoadClass = configProvider.getBoolean(RESOLVER_USE_LOADCLASS, true);
-    resolverUseUrlCaches = configProvider.getBoolean(RESOLVER_USE_URL_CACHES);
-    resolverResetInterval =
-        Platform.isNativeImageBuilder()
-            ? 0
-            : configProvider.getInteger(RESOLVER_RESET_INTERVAL, DEFAULT_RESOLVER_RESET_INTERVAL);
+    resolverCacheConfig = instrumentation.resolverCacheConfig();
+    resolverCacheDir = instrumentation.resolverCacheDir();
+    resolverNamesAreUnique = instrumentation.resolverNamesAreUnique();
+    resolverSimpleMethodGraph = instrumentation.resolverSimpleMethodGraph();
+    resolverUseLoadClass = instrumentation.resolverUseLoadClass();
+    resolverUseUrlCaches = instrumentation.resolverUseUrlCaches();
+    resolverResetInterval = instrumentation.resolverResetInterval();
 
     unsafeClassInjection = configProvider.getBoolean(UNSAFE_CLASS_INJECTION, false);
     visitorClassParsing = configProvider.getBoolean(VISITOR_CLASS_PARSING, false);
 
-    runtimeContextFieldInjection =
-        configProvider.getBoolean(
-            RUNTIME_CONTEXT_FIELD_INJECTION, DEFAULT_RUNTIME_CONTEXT_FIELD_INJECTION);
-    serialVersionUIDFieldInjection =
-        configProvider.getBoolean(
-            SERIALVERSIONUID_FIELD_INJECTION, DEFAULT_SERIALVERSIONUID_FIELD_INJECTION);
-    runtimeContextMapPerStore =
-        configProvider.getBoolean(
-            RUNTIME_CONTEXT_MAP_PER_STORE,
-            // Gradually roll out shared context storage, starting with Java 17.
-            DEFAULT_RUNTIME_CONTEXT_MAP_PER_STORE && !isJavaVersionAtLeast(17));
+    runtimeContextFieldInjection = instrumentation.runtimeContextFieldInjection();
+    serialVersionUIDFieldInjection = instrumentation.serialVersionUIDFieldInjection();
+    runtimeContextMapPerStore = instrumentation.runtimeContextMapPerStore();
 
     instrumentationConfigId = configProvider.getString(INSTRUMENTATION_CONFIG_ID, "");
 
     traceAnnotations = configProvider.getString(TRACE_ANNOTATIONS, DEFAULT_TRACE_ANNOTATIONS);
     traceAnnotationAsync =
         configProvider.getBoolean(TRACE_ANNOTATION_ASYNC, DEFAULT_TRACE_ANNOTATION_ASYNC);
-    traceMethods =
-        MethodFilterConfigParser.parse(
-            configProvider.getString(TRACE_METHODS, DEFAULT_TRACE_METHODS));
+    traceMethods = instrumentation.traceMethods();
     traceNativeMethods =
         MethodFilterConfigParser.parse(
             configProvider.getString(TRACE_NATIVE_METHODS, DEFAULT_TRACE_NATIVE_METHODS));
@@ -443,10 +422,18 @@ public class InstrumenterConfig {
     appLogsCollectionEnabled =
         configProvider.getBoolean(APP_LOGS_COLLECTION_ENABLED, DEFAULT_APP_LOGS_COLLECTION_ENABLED);
 
-    legacyContextManagerEnabled = configProvider.getBoolean(LEGACY_CONTEXT_MANAGER_ENABLED, true);
+    legacyContextManagerEnabled = instrumentation.legacyContextManagerEnabled();
 
     scalaPromiseCompletionPriorityEnabled =
-        isIntegrationEnabled(singletonList(SCALA_PROMISE_COMPLETION_PRIORITY), false);
+        instrumentation.integrationEnabled(singletonList(SCALA_PROMISE_COMPLETION_PRIORITY), false);
+  }
+
+  /** Loads the instrumentation settings, never kept: see {@link #source}. */
+  private InstrumentationConfig instrumentation() {
+    datadog.config.Config source = this.source;
+    return source != null
+        ? source.load(INSTRUMENTATION_CONFIG_DESC)
+        : GlobalConfig.load(INSTRUMENTATION_CONFIG_DESC);
   }
 
   public boolean isCodeOriginEnabled() {
@@ -461,6 +448,10 @@ public class InstrumenterConfig {
     return triageEnabled;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#integrationsEnabled()}.
+   */
+  @Deprecated
   public boolean isIntegrationsEnabled() {
     return integrationsEnabled;
   }
@@ -470,34 +461,20 @@ public class InstrumenterConfig {
   }
 
   /**
-   * isIntegrationEnabled determines whether an integration under the specified name(s) is enabled
-   * according to the following list of configurations, from highest to lowest precedence:
-   * trace.name.enabled, trace.integration.name.enabled, integration.name.enabled. If none of these
-   * configurations is set, the defaultEnabled value is used. All system properties take precedence
-   * over all env vars.
+   * Tells whether an integration is enabled from the toggles of its names: {@code
+   * DD_TRACE_{name}_ENABLED}, then its {@code DD_TRACE_INTEGRATION_{name}_ENABLED} and {@code
+   * DD_INTEGRATION_{name}_ENABLED} aliases, in each source. When it is enabled by default, any name
+   * can disable it; else any name can enable it.
    *
-   * @param integrationNames the name(s) that represent(s) the integration
-   * @param defaultEnabled true if enabled by default, else false
-   * @return boolean on whether the integration is enabled
+   * @param integrationNames the names of the integration
+   * @param defaultEnabled whether the integration is enabled when no toggle is set
+   * @return {@code true} if the integration is enabled
+   * @deprecated Use {@link InstrumentationConfig#integrationEnabled(Iterable, boolean)}.
    */
+  @Deprecated
   public boolean isIntegrationEnabled(
       final Iterable<String> integrationNames, final boolean defaultEnabled) {
-    // If default is enabled, we want to disable individually.
-    // If default is disabled, we want to enable individually.
-    boolean anyEnabled = defaultEnabled;
-    for (final String name : integrationNames) {
-      final String primaryKey = "trace." + name + ".enabled";
-      final String[] aliases = {
-        "trace.integration." + name + ".enabled", "integration." + name + ".enabled"
-      }; // listed in order of precedence
-      final boolean configEnabled = configProvider.getBoolean(primaryKey, defaultEnabled, aliases);
-      if (defaultEnabled) {
-        anyEnabled &= configEnabled;
-      } else {
-        anyEnabled |= configEnabled;
-      }
-    }
-    return anyEnabled;
+    return instrumentation().integrationEnabled(integrationNames, defaultEnabled);
   }
 
   /**
@@ -652,26 +629,50 @@ public class InstrumenterConfig {
     return directAllocationProfilingEnabled;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#excludedClasses()}.
+   */
+  @Deprecated
   public List<String> getExcludedClasses() {
     return excludedClasses;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#excludedClassesFile()}.
+   */
+  @Deprecated
   public String getExcludedClassesFile() {
     return excludedClassesFile;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#excludedClassLoaders()}.
+   */
+  @Deprecated
   public Set<String> getExcludedClassLoaders() {
     return excludedClassLoaders;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#excludedCodeSources()}.
+   */
+  @Deprecated
   public List<String> getExcludedCodeSources() {
     return excludedCodeSources;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#deferredClassLoaders()}.
+   */
+  @Deprecated
   public Set<String> getDeferredClassLoaders() {
     return deferredClassLoaders;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#deferIntegrationsUntil()}.
+   */
+  @Deprecated
   public String deferIntegrationsUntil() {
     return deferIntegrationsUntil;
   }
@@ -704,6 +705,10 @@ public class InstrumenterConfig {
     return resolverCacheConfig.typePoolSize();
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#resolverCacheDir()}.
+   */
+  @Deprecated
   public String getResolverCacheDir() {
     return resolverCacheDir;
   }
@@ -720,34 +725,66 @@ public class InstrumenterConfig {
     return instrumentationConfigId;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#resolverNamesAreUnique()}.
+   */
+  @Deprecated
   public boolean isResolverNamesAreUnique() {
     return resolverNamesAreUnique;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#resolverSimpleMethodGraph()}.
+   */
+  @Deprecated
   public boolean isResolverSimpleMethodGraph() {
     return resolverSimpleMethodGraph;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#resolverUseLoadClass()}.
+   */
+  @Deprecated
   public boolean isResolverUseLoadClass() {
     return resolverUseLoadClass;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#resolverUseUrlCaches()}.
+   */
+  @Deprecated
   public Boolean isResolverUseUrlCaches() {
     return resolverUseUrlCaches;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#resolverResetInterval()}.
+   */
+  @Deprecated
   public int getResolverResetInterval() {
     return resolverResetInterval;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#runtimeContextFieldInjection()}.
+   */
+  @Deprecated
   public boolean isRuntimeContextFieldInjection() {
     return runtimeContextFieldInjection;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#serialVersionUIDFieldInjection()}.
+   */
+  @Deprecated
   public boolean isSerialVersionUIDFieldInjection() {
     return serialVersionUIDFieldInjection;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#runtimeContextMapPerStore()}.
+   */
+  @Deprecated
   public boolean isRuntimeContextMapPerStore() {
     return runtimeContextMapPerStore;
   }
@@ -777,6 +814,10 @@ public class InstrumenterConfig {
     return traceAnnotationAsync;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#traceMethods()}.
+   */
+  @Deprecated
   public Map<String, Set<String>> getTraceMethods() {
     return traceMethods;
   }
@@ -832,6 +873,10 @@ public class InstrumenterConfig {
     return appLogsCollectionEnabled;
   }
 
+  /**
+   * @deprecated Use {@link InstrumentationConfig#legacyContextManagerEnabled()}.
+   */
+  @Deprecated
   public boolean isLegacyContextManagerEnabled() {
     return legacyContextManagerEnabled;
   }
