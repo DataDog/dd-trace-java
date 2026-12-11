@@ -186,6 +186,20 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
                     edits.append(args)
                     edits_file.write_text(json.dumps(edits), encoding="utf-8")
                     (state_dir / "edited.json").write_text(json.dumps(args), encoding="utf-8")
+                    edit_log = state_dir / "events.log"
+                    if edit_log.exists():
+                        with edit_log.open("a", encoding="utf-8") as efh:
+                            efh.write("gh-pr-edit\\n")
+                    edit_hook = state_dir / "on_pr_edit_advance_ref.json"
+                    if edit_hook.exists():
+                        hook = json.loads(edit_hook.read_text(encoding="utf-8"))
+                        edit_hook.unlink()
+                        import subprocess as _sp
+                        _sp.run(
+                            ["git", "update-ref", hook["ref"], hook["sha"]],
+                            cwd=hook["origin"],
+                            check=True,
+                        )
                     sys.exit(0)
 
                 sys.stderr.write(f"Unhandled mock gh args: {{args}}\\n")
@@ -249,6 +263,7 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
 
     def _run_script(self, args: list[str], stdin_text: str | None = None):
         env = {k: v for k, v in os.environ.items() if not k.startswith("BASH_FUNC_")}
+        env.setdefault("GIT_CONFIG_NOSYSTEM", "1")
         env["PATH"] = f"{self.bin_dir}:{env['PATH']}"
         return subprocess.run(
             ["bash", str(SCRIPT_PATH), *args],
@@ -998,6 +1013,196 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         self.assertIn("Maintainer note added during replay.", updated_body)
         self.assertIn(f"**Mirrored Head SHA:** {second_sha}", updated_body)
         self.assertNotIn(first_sha, updated_body)
+
+    def test_retarget_triggers_post_edit_signed_synchronize_push_and_respects_lease(self):
+        first_sha = self._create_pr_commits(
+            14018,
+            "master",
+            [{"files": {"s.txt": "v1\n"}, "message": "v1\n\nCo-authored-by: Helper <h@example.com>"}],
+        )
+        self._write_pr_metadata(14018, first_sha, base_branch="master")
+        res1 = self._run_script(["--sha", first_sha, "--source-base", "master", "14018"])
+        self.assertEqual(res1.returncode, 0, res1.stdout + res1.stderr)
+
+        existing_body = (
+            "**Original PR:** https://github.com/DataDog/dd-trace-java/pull/14018\n"
+            "**Original Branch:** external-dev/dd-trace-java:fix-scala-pkg\n"
+            "**Original Base:** master\n"
+            f"**Mirrored Head SHA:** {first_sha}\n"
+            "**Target Branch:** master\n"
+        )
+        (self.state_dir / "existing_community-pr-14018.json").write_text(
+            json.dumps([{"number": 99993, "baseRefName": "master", "isCrossRepository": False}]),
+            encoding="utf-8",
+        )
+        (self.state_dir / "pr_99993.json").write_text(
+            json.dumps({"number": 99993, "state": "OPEN", "baseRefName": "master", "body": existing_body}),
+            encoding="utf-8",
+        )
+
+        # Install post-receive hook on bare origin to record exact push order and SHAs alongside gh pr edit
+        events_log = self.state_dir / "events.log"
+        hook_path = self.origin / "hooks" / "post-receive"
+        self._write_executable(
+            hook_path,
+            textwrap.dedent(
+                f"""\
+                #!/bin/bash
+                while read -r old new ref; do
+                    printf 'push:%s:%s\\n' "$ref" "$new" >> "{events_log}"
+                done
+                """
+            ),
+        )
+
+        # 1. Retargeting refresh: push #1 -> gh pr edit (--base release/v1.42.x) -> push #2 (distinct signed SHA)
+        second_sha = self._create_pr_commits(
+            14018,
+            "release/v1.42.x",
+            [{"files": {"s.txt": "v2\n"}, "message": "v2\n\nCo-authored-by: Helper <h@example.com>"}],
+        )
+        self._write_pr_metadata(14018, second_sha, base_branch="release/v1.42.x")
+        events_log.write_text("", encoding="utf-8")
+        gpg_lines_before = len(self.gpg_log.read_text(encoding="utf-8").splitlines())
+
+        res_retarget = self._run_script(
+            ["--sha", second_sha, "--source-base", "release/v1.42.x", "--yes", "14018"]
+        )
+        self.assertEqual(res_retarget.returncode, 0, res_retarget.stdout + res_retarget.stderr)
+        events = events_log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(events), 3, f"expected push -> gh-pr-edit -> synchronize push, got: {events}")
+        self.assertTrue(events[0].startswith("push:refs/heads/community-pr-14018:"), events)
+        self.assertEqual(events[1], "gh-pr-edit", events)
+        self.assertTrue(events[2].startswith("push:refs/heads/community-pr-14018:"), events)
+
+        sha1 = events[0].split(":")[-1]
+        sha2 = events[2].split(":")[-1]
+        self.assertNotEqual(sha1, sha2, "post-retarget push must advance HEAD to a distinct commit SHA")
+        self.assertEqual(self._git(["rev-parse", "refs/heads/community-pr-14018"], cwd=self.origin), sha2)
+        self.assertEqual(
+            self._git(["show", "-s", "--format=%an|%ae|%ad|%T|%P|%B", sha1], cwd=self.origin),
+            self._git(["show", "-s", "--format=%an|%ae|%ad|%T|%P|%B", sha2], cwd=self.origin),
+            "post-retarget synchronize commit must preserve author, tree, parent, and message identically",
+        )
+        ct1 = int(self._git(["show", "-s", "--format=%ct", sha1], cwd=self.origin))
+        ct2 = int(self._git(["show", "-s", "--format=%ct", sha2], cwd=self.origin))
+        self.assertEqual(ct2, ct1 + 1)
+        gpg_lines_after = len(self.gpg_log.read_text(encoding="utf-8").splitlines())
+        self.assertGreaterEqual(gpg_lines_after - gpg_lines_before, 2, "both replay and synchronize amend must be signed")
+
+        # 2. Non-retargeting refresh: single push only (no post-edit synchronize push)
+        third_sha = self._create_pr_commits(
+            14018,
+            "release/v1.42.x",
+            [{"files": {"s.txt": "v3\n"}, "message": "v3\n\nCo-authored-by: Helper <h@example.com>"}],
+        )
+        self._write_pr_metadata(14018, third_sha, base_branch="release/v1.42.x")
+        (self.state_dir / "existing_community-pr-14018.json").write_text(
+            json.dumps([{"number": 99993, "baseRefName": "release/v1.42.x", "isCrossRepository": False}]),
+            encoding="utf-8",
+        )
+        (self.state_dir / "pr_99993.json").write_text(
+            json.dumps({"number": 99993, "state": "OPEN", "baseRefName": "release/v1.42.x", "body": existing_body}),
+            encoding="utf-8",
+        )
+        events_log.write_text("", encoding="utf-8")
+        res_same_base = self._run_script(
+            ["--sha", third_sha, "--source-base", "release/v1.42.x", "--yes", "14018"]
+        )
+        self.assertEqual(res_same_base.returncode, 0, res_same_base.stdout + res_same_base.stderr)
+        same_base_events = events_log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(same_base_events), 2, f"expected single push -> gh-pr-edit, got: {same_base_events}")
+        self.assertTrue(same_base_events[0].startswith("push:refs/heads/community-pr-14018:"), same_base_events)
+        self.assertEqual(same_base_events[1], "gh-pr-edit")
+
+        # 3. Retargeting refresh where a concurrent push moves the remote branch before push #2:
+        #    push #2 must be rejected by --force-with-lease and never overwrite the concurrent refresh
+        fourth_sha = self._create_pr_commits(
+            14018,
+            "release/v1.42.x",
+            [{"files": {"s.txt": "v4\n"}, "message": "v4\n\nCo-authored-by: Helper <h@example.com>"}],
+        )
+        self._write_pr_metadata(14018, fourth_sha, base_branch="release/v1.42.x")
+        (self.state_dir / "existing_community-pr-14018.json").write_text(
+            json.dumps([{"number": 99993, "baseRefName": "master", "isCrossRepository": False}]),
+            encoding="utf-8",
+        )
+        (self.state_dir / "pr_99993.json").write_text(
+            json.dumps({"number": 99993, "state": "OPEN", "baseRefName": "master", "body": existing_body}),
+            encoding="utf-8",
+        )
+        concurrent_sha = self._git(["rev-parse", "origin/master"], cwd=self.work)
+        (self.state_dir / "on_pr_edit_advance_ref.json").write_text(
+            json.dumps(
+                {
+                    "origin": str(self.origin),
+                    "ref": "refs/heads/community-pr-14018",
+                    "sha": concurrent_sha,
+                }
+            ),
+            encoding="utf-8",
+        )
+        res_race = self._run_script(
+            ["--sha", fourth_sha, "--source-base", "release/v1.42.x", "--yes", "14018"]
+        )
+        self.assertNotEqual(res_race.returncode, 0)
+        self.assertIn("Partial failure", res_race.stdout)
+        self.assertIn("failed to push synchronize commit", res_race.stdout)
+        self.assertEqual(
+            self._git(["rev-parse", "refs/heads/community-pr-14018"], cwd=self.origin),
+            concurrent_sha,
+            "post-retarget synchronize push must not overwrite a concurrent refresh",
+        )
+        self.assertEqual(self._git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=self.work), "master")
+
+    def test_interactive_refresh_refuses_silent_retarget_when_live_pr_base_changes_during_replay(self):
+        first_sha = self._create_pr_commits(14019, "master", [{"files": {"m.txt": "v1\n"}, "message": "v1"}])
+        self._write_pr_metadata(14019, first_sha, base_branch="master")
+        res1 = self._run_script(["--sha", first_sha, "--source-base", "master", "14019"])
+        self.assertEqual(res1.returncode, 0, res1.stdout + res1.stderr)
+
+        existing_body = (
+            "**Original PR:** https://github.com/DataDog/dd-trace-java/pull/14019\n"
+            "**Original Branch:** external-dev/dd-trace-java:fix-scala-pkg\n"
+            "**Original Base:** master\n"
+            f"**Mirrored Head SHA:** {first_sha}\n"
+            "**Target Branch:** master\n"
+        )
+        # Preflight sees baseRefName=master (matching TARGET_BRANCH=master, so no retarget prompt is shown)
+        (self.state_dir / "existing_community-pr-14019.json").write_text(
+            json.dumps([{"number": 99992, "baseRefName": "master", "isCrossRepository": False}]),
+            encoding="utf-8",
+        )
+        # First gh pr view (preflight body check) sees master; second gh pr view (post-push) sees release/v1.42.x
+        (self.state_dir / "pr_99992_views.json").write_text(
+            json.dumps(
+                [
+                    {"number": 99992, "state": "OPEN", "baseRefName": "master", "body": existing_body},
+                    {"number": 99992, "state": "OPEN", "baseRefName": "release/v1.42.x", "body": existing_body},
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        second_sha = self._create_pr_commits(14019, "master", [{"files": {"m.txt": "v2\n"}, "message": "v2"}])
+        self._write_pr_metadata(14019, second_sha, base_branch="master")
+        edits_file = self.state_dir / "edits.json"
+        if edits_file.exists():
+            edits_file.unlink()
+
+        # Interactive refresh (no --yes): confirm remote overwrite and local branch delete
+        res_interactive = self._run_script(
+            ["--sha", second_sha, "--source-base", "master", "14019"],
+            stdin_text="y\ny\n",
+        )
+        self.assertNotEqual(res_interactive.returncode, 0)
+        self.assertIn("Partial failure", res_interactive.stdout)
+        self.assertIn(
+            "changed base from 'master' to 'release/v1.42.x' during refresh; skipping PR update without confirmation",
+            res_interactive.stdout,
+        )
+        self.assertFalse(edits_file.exists(), "interactive refresh must not silently reverse a maintainer's retarget")
+        self.assertEqual(self._git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=self.work), "master")
 
 
 if __name__ == "__main__":

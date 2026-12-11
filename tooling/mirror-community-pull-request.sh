@@ -679,6 +679,10 @@ if [ -n "$EXISTING_PR" ]; then
                 PR_OP_FAILED=true
                 PR_OP_ERROR="Remote branch '$MIRROR_BRANCH' changed or could not be verified after push (expected $PUSHED_MIRROR_SHA, got ${POST_PUSH_REMOTE_SHA:-unverified}); skipping PR #$EXISTING_PR update to avoid overwriting a newer refresh"
                 echo "❌ $PR_OP_ERROR"
+            elif [ "$AUTO_YES" != true ] && [ -n "$CURRENT_PR_BASE" ] && [ "$CURRENT_PR_BASE" != "$TARGET_BRANCH" ] && [ "$CURRENT_PR_BASE" != "$EXISTING_PR_BASE" ]; then
+                PR_OP_FAILED=true
+                PR_OP_ERROR="Existing mirror PR #$EXISTING_PR changed base from '$EXISTING_PR_BASE' to '$CURRENT_PR_BASE' during refresh; skipping PR update without confirmation"
+                echo "❌ $PR_OP_ERROR"
             else
                 EDIT_ARGS=("$EXISTING_PR" -R "$REPO" --body "$UPDATED_BODY")
                 RETARGETING_PR=false
@@ -690,6 +694,50 @@ if [ -n "$EXISTING_PR" ]; then
                 if gh pr edit "${EDIT_ARGS[@]}" >/dev/null 2>&1; then
                     if [ "$RETARGETING_PR" = true ]; then
                         echo "- Retargeted existing mirror PR #$EXISTING_PR to $TARGET_BRANCH and updated mirror metadata"
+                        # The initial push ran while the PR still pointed at the old base, and
+                        # pull_request workflows with default activity types (e.g. Run system tests)
+                        # do not re-trigger on base edits. Re-sign HEAD with a +1s committer timestamp
+                        # and push with --force-with-lease pinned to PUSHED_MIRROR_SHA so GitHub emits
+                        # a pull_request synchronize event against the new base without clobbering a
+                        # newer concurrent refresh.
+                        if [ "$PUSHED_MIRROR_SHA" = "$TARGET_BASE_SHA" ]; then
+                            PR_OP_FAILED=true
+                            PR_OP_ERROR="Retargeted existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH', but mirror branch has no replayed commit above $TARGET_BASE_SHA to trigger post-retarget system tests"
+                            echo "❌ $PR_OP_ERROR"
+                        else
+                            echo "- Re-pushing signed head on $MIRROR_BRANCH to trigger pull_request synchronize checks against $TARGET_BRANCH"
+                            COMMITTER_RAW_DATE=$(git show -s --date=raw --format=%cd HEAD 2>/dev/null || echo "")
+                            COMMITTER_EPOCH=""
+                            COMMITTER_TZ=""
+                            if [ -n "$COMMITTER_RAW_DATE" ]; then
+                                read -r COMMITTER_EPOCH COMMITTER_TZ <<< "$COMMITTER_RAW_DATE"
+                            fi
+                            if ! [[ "$COMMITTER_EPOCH" =~ ^[0-9]+$ ]] || [ -z "$COMMITTER_TZ" ]; then
+                                PR_OP_FAILED=true
+                                PR_OP_ERROR="Retargeted existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH', but could not read committer timestamp to create a post-retarget synchronize commit"
+                                echo "❌ $PR_OP_ERROR"
+                            else
+                                NEXT_COMMITTER_EPOCH=$((COMMITTER_EPOCH + 1))
+                                if ! GIT_COMMITTER_DATE="${NEXT_COMMITTER_EPOCH} ${COMMITTER_TZ}" git commit --amend -S --no-edit --no-verify --quiet; then
+                                    PR_OP_FAILED=true
+                                    PR_OP_ERROR="Retargeted existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH', but failed to create a signed synchronize commit to re-trigger system tests against '$TARGET_BRANCH'"
+                                    echo "❌ $PR_OP_ERROR"
+                                else
+                                    RESYNCED_MIRROR_SHA=$(git rev-parse HEAD | tr '[:upper:]' '[:lower:]')
+                                    if [ "$RESYNCED_MIRROR_SHA" = "$PUSHED_MIRROR_SHA" ]; then
+                                        PR_OP_FAILED=true
+                                        PR_OP_ERROR="Retargeted existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH', but amended commit SHA did not change to re-trigger system tests"
+                                        echo "❌ $PR_OP_ERROR"
+                                    elif ! git push origin "$MIRROR_BRANCH" --no-verify --force-with-lease="refs/heads/$MIRROR_BRANCH:$PUSHED_MIRROR_SHA"; then
+                                        PR_OP_FAILED=true
+                                        PR_OP_ERROR="Retargeted existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH', but failed to push synchronize commit to re-trigger system tests against '$TARGET_BRANCH'"
+                                        echo "❌ $PR_OP_ERROR"
+                                    else
+                                        echo "- Triggered pull_request synchronize on $MIRROR_BRANCH ($RESYNCED_MIRROR_SHA) against $TARGET_BRANCH"
+                                    fi
+                                fi
+                            fi
+                        fi
                     else
                         echo "- Updated mirror metadata on existing mirror PR #$EXISTING_PR"
                     fi
