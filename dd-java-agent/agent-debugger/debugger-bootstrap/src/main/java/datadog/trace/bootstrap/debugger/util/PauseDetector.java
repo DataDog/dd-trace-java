@@ -135,8 +135,9 @@ public class PauseDetector {
   void onSleep(long elapsedMs) {
     long skew = elapsedMs - SLEEP_MS;
     if (skew >= SKEW_THRESHOLD_MS) {
-      LOGGER.debug("Detected skew of {}ms}", skew);
+      // published before logging so that a stalled log write does not delay compensation
       totalPauseMs.addAndGet(skew);
+      LOGGER.debug("Detected skew of {}ms", skew);
     }
   }
 
