@@ -70,6 +70,46 @@ restore_checkout() {
     fi
 }
 
+RESYNCED_MIRROR_SHA=""
+RESIGN_ERROR=""
+
+resign_head_for_synchronize() {
+    local prior_sha="$1"
+    RESYNCED_MIRROR_SHA=""
+    RESIGN_ERROR=""
+
+    if [ "$prior_sha" = "$TARGET_BASE_SHA" ]; then
+        RESIGN_ERROR="mirror branch has no replayed commit above $TARGET_BASE_SHA to create a synchronize commit"
+        return 1
+    fi
+
+    local committer_raw_date=""
+    local committer_epoch=""
+    local committer_tz=""
+    committer_raw_date=$(git show --no-show-signature -s --date=raw --format=%cd HEAD 2>/dev/null || echo "")
+    if [ -n "$committer_raw_date" ]; then
+        read -r committer_epoch committer_tz <<< "$committer_raw_date" || true
+    fi
+    if ! [[ "$committer_epoch" =~ ^[0-9]+$ ]] || [ -z "$committer_tz" ]; then
+        RESIGN_ERROR="could not read committer timestamp to create a synchronize commit"
+        return 1
+    fi
+
+    local next_committer_epoch=$((committer_epoch + 1))
+    if ! GIT_COMMITTER_DATE="${next_committer_epoch} ${committer_tz}" \
+        git -c core.hooksPath=/dev/null commit --amend --only -S --no-edit --cleanup=verbatim --quiet; then
+        RESIGN_ERROR="failed to create a signed synchronize commit"
+        return 1
+    fi
+
+    RESYNCED_MIRROR_SHA=$(git rev-parse HEAD | tr '[:upper:]' '[:lower:]')
+    if [ "$RESYNCED_MIRROR_SHA" = "$prior_sha" ]; then
+        RESIGN_ERROR="amended commit SHA did not change"
+        return 1
+    fi
+    return 0
+}
+
 #
 # Parse arguments.
 #
@@ -365,7 +405,7 @@ if [ "$NO_PUSH" = false ]; then
     LS_REMOTE_RC=0
     REMOTE_REF_LINE=$(git ls-remote --exit-code --heads origin "refs/heads/$MIRROR_BRANCH" 2>/dev/null) || LS_REMOTE_RC=$?
     if [ "$LS_REMOTE_RC" -eq 0 ]; then
-        REMOTE_HEAD_SHA=$(printf '%s\n' "$REMOTE_REF_LINE" | awk 'NR==1 { print $1 }')
+        REMOTE_HEAD_SHA=$(printf '%s\n' "$REMOTE_REF_LINE" | awk 'NR==1 { print $1 }' | tr '[:upper:]' '[:lower:]')
     elif [ "$LS_REMOTE_RC" -ne 2 ]; then
         echo "❌ Failed to query remote origin for branch $MIRROR_BRANCH (exit $LS_REMOTE_RC)"
         exit 1
@@ -544,7 +584,7 @@ for COMMIT in $PR_COMMITS; do
     if [ "$PARENT_COUNT" -gt 2 ]; then
         CHERRY_PICK_ARGS+=("-m" "1")
     fi
-    if ! git cherry-pick "${CHERRY_PICK_ARGS[@]}" "$COMMIT"; then
+    if ! git -c core.hooksPath=/dev/null -c commit.cleanup=verbatim cherry-pick "${CHERRY_PICK_ARGS[@]}" "$COMMIT"; then
         if [ -n "$(git ls-files -u)" ]; then
             echo "❌ Conflict while cherry-picking commit $COMMIT"
             echo "   Resolve conflicts on branch '$MIRROR_BRANCH' or abort with: git cherry-pick --abort && git checkout $CURRENT_BRANCH"
@@ -577,6 +617,21 @@ fi
 # Push the mirror branch to origin first using --force-with-lease so a rejected
 # concurrent refresh never modifies an existing mirror PR's base or body.
 PUSHED_MIRROR_SHA=$(git rev-parse HEAD | tr '[:upper:]' '[:lower:]')
+if [ -n "$EXISTING_PR" ] && [ -n "$REMOTE_HEAD_SHA" ] && [ "$PUSHED_MIRROR_SHA" = "$REMOTE_HEAD_SHA" ]; then
+    # If a refresh/retry replays to the exact SHA already on the remote branch
+    # (for example, retrying after a partial retarget whose second push failed,
+    # with a fixed GIT_COMMITTER_DATE and deterministic signing), git push would
+    # be a no-op and GitHub would not emit pull_request synchronize. Re-sign HEAD
+    # with a +1s committer timestamp so the push always advances the remote branch
+    # and triggers CI against the PR's current base.
+    echo "- Replayed head matches existing remote commit ($PUSHED_MIRROR_SHA); re-signing HEAD to trigger pull_request synchronize"
+    if ! resign_head_for_synchronize "$PUSHED_MIRROR_SHA"; then
+        echo "❌ Cannot trigger pull_request synchronize on '$MIRROR_BRANCH': $RESIGN_ERROR"
+        restore_checkout
+        exit 1
+    fi
+    PUSHED_MIRROR_SHA="$RESYNCED_MIRROR_SHA"
+fi
 echo "- Pushing $MIRROR_BRANCH to origin"
 if ! git push -u origin "$MIRROR_BRANCH" --no-verify --force-with-lease="refs/heads/$MIRROR_BRANCH:$REMOTE_HEAD_SHA"; then
     restore_checkout
@@ -700,43 +755,17 @@ if [ -n "$EXISTING_PR" ]; then
                         # and push with --force-with-lease pinned to PUSHED_MIRROR_SHA so GitHub emits
                         # a pull_request synchronize event against the new base without clobbering a
                         # newer concurrent refresh.
-                        if [ "$PUSHED_MIRROR_SHA" = "$TARGET_BASE_SHA" ]; then
+                        echo "- Re-pushing signed head on $MIRROR_BRANCH to trigger pull_request synchronize checks against $TARGET_BRANCH"
+                        if ! resign_head_for_synchronize "$PUSHED_MIRROR_SHA"; then
                             PR_OP_FAILED=true
-                            PR_OP_ERROR="Retargeted existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH', but mirror branch has no replayed commit above $TARGET_BASE_SHA to trigger post-retarget system tests"
+                            PR_OP_ERROR="Retargeted existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH', but $RESIGN_ERROR to re-trigger system tests against '$TARGET_BRANCH'"
+                            echo "❌ $PR_OP_ERROR"
+                        elif ! git push origin "$MIRROR_BRANCH" --no-verify --force-with-lease="refs/heads/$MIRROR_BRANCH:$PUSHED_MIRROR_SHA"; then
+                            PR_OP_FAILED=true
+                            PR_OP_ERROR="Retargeted existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH', but failed to push synchronize commit to re-trigger system tests against '$TARGET_BRANCH'"
                             echo "❌ $PR_OP_ERROR"
                         else
-                            echo "- Re-pushing signed head on $MIRROR_BRANCH to trigger pull_request synchronize checks against $TARGET_BRANCH"
-                            COMMITTER_RAW_DATE=$(git show -s --date=raw --format=%cd HEAD 2>/dev/null || echo "")
-                            COMMITTER_EPOCH=""
-                            COMMITTER_TZ=""
-                            if [ -n "$COMMITTER_RAW_DATE" ]; then
-                                read -r COMMITTER_EPOCH COMMITTER_TZ <<< "$COMMITTER_RAW_DATE"
-                            fi
-                            if ! [[ "$COMMITTER_EPOCH" =~ ^[0-9]+$ ]] || [ -z "$COMMITTER_TZ" ]; then
-                                PR_OP_FAILED=true
-                                PR_OP_ERROR="Retargeted existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH', but could not read committer timestamp to create a post-retarget synchronize commit"
-                                echo "❌ $PR_OP_ERROR"
-                            else
-                                NEXT_COMMITTER_EPOCH=$((COMMITTER_EPOCH + 1))
-                                if ! GIT_COMMITTER_DATE="${NEXT_COMMITTER_EPOCH} ${COMMITTER_TZ}" git commit --amend -S --no-edit --no-verify --quiet; then
-                                    PR_OP_FAILED=true
-                                    PR_OP_ERROR="Retargeted existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH', but failed to create a signed synchronize commit to re-trigger system tests against '$TARGET_BRANCH'"
-                                    echo "❌ $PR_OP_ERROR"
-                                else
-                                    RESYNCED_MIRROR_SHA=$(git rev-parse HEAD | tr '[:upper:]' '[:lower:]')
-                                    if [ "$RESYNCED_MIRROR_SHA" = "$PUSHED_MIRROR_SHA" ]; then
-                                        PR_OP_FAILED=true
-                                        PR_OP_ERROR="Retargeted existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH', but amended commit SHA did not change to re-trigger system tests"
-                                        echo "❌ $PR_OP_ERROR"
-                                    elif ! git push origin "$MIRROR_BRANCH" --no-verify --force-with-lease="refs/heads/$MIRROR_BRANCH:$PUSHED_MIRROR_SHA"; then
-                                        PR_OP_FAILED=true
-                                        PR_OP_ERROR="Retargeted existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH', but failed to push synchronize commit to re-trigger system tests against '$TARGET_BRANCH'"
-                                        echo "❌ $PR_OP_ERROR"
-                                    else
-                                        echo "- Triggered pull_request synchronize on $MIRROR_BRANCH ($RESYNCED_MIRROR_SHA) against $TARGET_BRANCH"
-                                    fi
-                                fi
-                            fi
+                            echo "- Triggered pull_request synchronize on $MIRROR_BRANCH ($RESYNCED_MIRROR_SHA) against $TARGET_BRANCH"
                         fi
                     else
                         echo "- Updated mirror metadata on existing mirror PR #$EXISTING_PR"

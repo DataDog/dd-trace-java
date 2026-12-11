@@ -40,6 +40,11 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
                 f"""\
                 #!/bin/bash
                 printf '%s\\n' "$*" >> "{self.gpg_log}"
+                if [[ "$*" == *"--verify"* ]]; then
+                    echo "gpg: Signature made Thu Jan  1 00:00:00 1970 UTC" >&2
+                    echo "[GNUPG:] ERRSIG FAKEKEY 1 8 00 1700000000 9" >&2
+                    exit 1
+                fi
                 cat >/dev/null
                 echo "[GNUPG:] SIG_CREATED D 1 8 00 1700000000 FAKEFINGERPRINT" >&2
                 printf '%s\\n' "-----BEGIN PGP SIGNATURE-----" "FAKE" "-----END PGP SIGNATURE-----"
@@ -200,6 +205,17 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
                             cwd=hook["origin"],
                             check=True,
                         )
+                    stage_hook = state_dir / "on_pr_edit_stage_files.json"
+                    if stage_hook.exists():
+                        hook = json.loads(stage_hook.read_text(encoding="utf-8"))
+                        stage_hook.unlink()
+                        import subprocess as _sp
+                        work_dir = Path(hook["work"])
+                        for rel_path, content in hook["files"].items():
+                            target = work_dir / rel_path
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            target.write_text(content, encoding="utf-8")
+                            _sp.run(["git", "add", rel_path], cwd=work_dir, check=True)
                     sys.exit(0)
 
                 sys.stderr.write(f"Unhandled mock gh args: {{args}}\\n")
@@ -261,10 +277,12 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         }
         (self.state_dir / f"pr_{pr_number}.json").write_text(json.dumps(payload), encoding="utf-8")
 
-    def _run_script(self, args: list[str], stdin_text: str | None = None):
+    def _run_script(self, args: list[str], stdin_text: str | None = None, extra_env: dict[str, str] | None = None):
         env = {k: v for k, v in os.environ.items() if not k.startswith("BASH_FUNC_")}
         env.setdefault("GIT_CONFIG_NOSYSTEM", "1")
         env["PATH"] = f"{self.bin_dir}:{env['PATH']}"
+        if extra_env:
+            env.update(extra_env)
         return subprocess.run(
             ["bash", str(SCRIPT_PATH), *args],
             cwd=self.work,
@@ -1203,6 +1221,223 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         )
         self.assertFalse(edits_file.exists(), "interactive refresh must not silently reverse a maintainer's retarget")
         self.assertEqual(self._git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=self.work), "master")
+
+    def test_resign_preserves_reviewed_tree_and_message_with_staged_files_hooks_and_show_signature(self):
+        first_sha = self._create_pr_commits(14020, "master", [{"files": {"z.txt": "v1\n"}, "message": "v1"}])
+        self._write_pr_metadata(14020, first_sha, base_branch="master")
+        res1 = self._run_script(["--sha", first_sha, "--source-base", "master", "14020"])
+        self.assertEqual(res1.returncode, 0, res1.stdout + res1.stderr)
+
+        existing_body = (
+            "**Original PR:** https://github.com/DataDog/dd-trace-java/pull/14020\n"
+            "**Original Branch:** external-dev/dd-trace-java:fix-scala-pkg\n"
+            "**Original Base:** master\n"
+            f"**Mirrored Head SHA:** {first_sha}\n"
+            "**Target Branch:** master\n"
+        )
+        (self.state_dir / "existing_community-pr-14020.json").write_text(
+            json.dumps([{"number": 99991, "baseRefName": "master", "isCrossRepository": False}]),
+            encoding="utf-8",
+        )
+        (self.state_dir / "pr_99991.json").write_text(
+            json.dumps({"number": 99991, "state": "OPEN", "baseRefName": "master", "body": existing_body}),
+            encoding="utf-8",
+        )
+
+        # Contributor commit includes a '#'-prefixed line that commit.cleanup=strip would drop
+        contrib_msg = "v2 fix\n\n# keep this verbatim line\nCo-authored-by: Helper <h@example.com>"
+        second_sha = self._create_pr_commits(
+            14020,
+            "release/v1.42.x",
+            [{"files": {"z.txt": "v2\n"}, "message": contrib_msg}],
+        )
+        self._write_pr_metadata(14020, second_sha, base_branch="release/v1.42.x")
+
+        # Enable log.showSignature and commit.cleanup=strip, and install a mutating prepare-commit-msg hook
+        self._git(["config", "log.showSignature", "true"], cwd=self.work)
+        self._git(["config", "commit.cleanup", "strip"], cwd=self.work)
+        hook = self.work / ".git" / "hooks" / "prepare-commit-msg"
+        self._write_executable(hook, "#!/bin/bash\necho 'HOOK_REWRITE' >> \"$1\"\n")
+
+        # Stage an unreviewed file AND a tracked-file edit during gh pr edit (before synchronize amend)
+        (self.state_dir / "on_pr_edit_stage_files.json").write_text(
+            json.dumps(
+                {
+                    "work": str(self.work),
+                    "files": {
+                        "unreviewed_staged.txt": "must not be published\n",
+                        "README.md": "staged edit during wait\n",
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        events_log = self.state_dir / "events.log"
+        events_log.write_text("", encoding="utf-8")
+        self._write_executable(
+            self.origin / "hooks" / "post-receive",
+            textwrap.dedent(
+                f"""\
+                #!/bin/bash
+                while read -r old new ref; do
+                    printf 'push:%s:%s\\n' "$ref" "$new" >> "{events_log}"
+                done
+                """
+            ),
+        )
+
+        res = self._run_script(["--sha", second_sha, "--source-base", "release/v1.42.x", "--yes", "14020"])
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+        events = events_log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(events), 3, f"expected push -> gh-pr-edit -> synchronize push, got: {events}")
+        sha1 = events[0].split(":")[-1]
+        sha2 = events[2].split(":")[-1]
+        self.assertNotEqual(sha1, sha2)
+
+        # Published synchronize commit must have identical tree (no staged files leaked) and identical message (no hook/cleanup rewrite)
+        self.assertEqual(
+            self._git(["rev-parse", f"{sha1}^{{tree}}"], cwd=self.origin),
+            self._git(["rev-parse", f"{sha2}^{{tree}}"], cwd=self.origin),
+        )
+        tree_files = self._git(["ls-tree", "-r", "--name-only", sha2], cwd=self.origin).splitlines()
+        self.assertNotIn("unreviewed_staged.txt", tree_files)
+        self.assertEqual(self._git(["show", f"{sha2}:README.md"], cwd=self.origin), "base")
+        msg2 = self._git(["show", "--no-show-signature", "-s", "--format=%B", sha2], cwd=self.origin)
+        self.assertIn("# keep this verbatim line", msg2)
+        self.assertNotIn("HOOK_REWRITE", msg2)
+        self.assertEqual(
+            self._git(["show", "--no-show-signature", "-s", "--format=%B", sha1], cwd=self.origin),
+            msg2,
+        )
+
+        # Clean up staged test artifacts in worktree
+        self._git(["reset", "--hard", "HEAD"], cwd=self.work)
+
+    def test_retry_after_partial_retarget_triggers_synchronize_push_even_with_fixed_committer_date(self):
+        first_sha = self._create_pr_commits(14021, "master", [{"files": {"q.txt": "v1\n"}, "message": "v1"}])
+        self._write_pr_metadata(14021, first_sha, base_branch="master")
+        res1 = self._run_script(["--sha", first_sha, "--source-base", "master", "14021"])
+        self.assertEqual(res1.returncode, 0, res1.stdout + res1.stderr)
+
+        existing_body = (
+            "**Original PR:** https://github.com/DataDog/dd-trace-java/pull/14021\n"
+            "**Original Branch:** external-dev/dd-trace-java:fix-scala-pkg\n"
+            "**Original Base:** master\n"
+            f"**Mirrored Head SHA:** {first_sha}\n"
+            "**Target Branch:** master\n"
+        )
+        (self.state_dir / "existing_community-pr-14021.json").write_text(
+            json.dumps([{"number": 99990, "baseRefName": "master", "isCrossRepository": False}]),
+            encoding="utf-8",
+        )
+        (self.state_dir / "pr_99990.json").write_text(
+            json.dumps({"number": 99990, "state": "OPEN", "baseRefName": "master", "body": existing_body}),
+            encoding="utf-8",
+        )
+
+        second_sha = self._create_pr_commits(
+            14021,
+            "release/v1.42.x",
+            [{"files": {"q.txt": "v2\n"}, "message": "v2\n\nCo-authored-by: Helper <h@example.com>"}],
+        )
+        self._write_pr_metadata(14021, second_sha, base_branch="release/v1.42.x")
+
+        events_log = self.state_dir / "events.log"
+        events_log.write_text("", encoding="utf-8")
+        self._write_executable(
+            self.origin / "hooks" / "post-receive",
+            textwrap.dedent(
+                f"""\
+                #!/bin/bash
+                while read -r old new ref; do
+                    printf 'push:%s:%s\\n' "$ref" "$new" >> "{events_log}"
+                done
+                """
+            ),
+        )
+
+        # Simulate attempt 1: push #1 succeeds, gh pr edit retargets PR to release/v1.42.x, push #2 fails
+        push_counter = self.state_dir / "push_count"
+        pre_receive = self.origin / "hooks" / "pre-receive"
+        self._write_executable(
+            pre_receive,
+            textwrap.dedent(
+                f"""\
+                #!/bin/bash
+                COUNT=0
+                if [ -f "{push_counter}" ]; then
+                    COUNT=$(cat "{push_counter}")
+                fi
+                COUNT=$((COUNT + 1))
+                echo "$COUNT" > "{push_counter}"
+                if [ "$COUNT" -eq 2 ]; then
+                    echo "transient push failure on synchronize" >&2
+                    exit 1
+                fi
+                """
+            ),
+        )
+
+        fixed_env = {"GIT_COMMITTER_DATE": "1700000000 +0000"}
+        try:
+            res_partial = self._run_script(
+                ["--sha", second_sha, "--source-base", "release/v1.42.x", "--yes", "14021"],
+                extra_env=fixed_env,
+            )
+        finally:
+            pre_receive.unlink()
+
+        self.assertNotEqual(res_partial.returncode, 0)
+        self.assertIn("Partial failure", res_partial.stdout)
+        self.assertIn("failed to push synchronize commit", res_partial.stdout)
+        sha_after_partial = self._git(["rev-parse", "refs/heads/community-pr-14021"], cwd=self.origin)
+
+        # Reflect that gh pr edit succeeded during attempt 1 (PR now already targets release/v1.42.x)
+        updated_body = (
+            "**Original PR:** https://github.com/DataDog/dd-trace-java/pull/14021\n"
+            "**Original Branch:** external-dev/dd-trace-java:fix-scala-pkg\n"
+            "**Original Base:** release/v1.42.x\n"
+            f"**Mirrored Head SHA:** {second_sha}\n"
+            "**Target Branch:** release/v1.42.x\n"
+        )
+        (self.state_dir / "existing_community-pr-14021.json").write_text(
+            json.dumps([{"number": 99990, "baseRefName": "release/v1.42.x", "isCrossRepository": False}]),
+            encoding="utf-8",
+        )
+        (self.state_dir / "pr_99990.json").write_text(
+            json.dumps({"number": 99990, "state": "OPEN", "baseRefName": "release/v1.42.x", "body": updated_body}),
+            encoding="utf-8",
+        )
+
+        # Retry with the EXACT same fixed GIT_COMMITTER_DATE and deterministic signing:
+        # must still advance the remote branch to a distinct signed SHA so CI triggers on the new base
+        events_log.write_text("", encoding="utf-8")
+        res_retry = self._run_script(
+            ["--sha", second_sha, "--source-base", "release/v1.42.x", "--yes", "14021"],
+            extra_env=fixed_env,
+        )
+        self.assertEqual(res_retry.returncode, 0, res_retry.stdout + res_retry.stderr)
+        retry_events = events_log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(retry_events), 2, f"expected synchronize push -> gh-pr-edit on retry, got: {retry_events}")
+        self.assertTrue(retry_events[0].startswith("push:refs/heads/community-pr-14021:"), retry_events)
+        self.assertEqual(retry_events[1], "gh-pr-edit")
+
+        sha_after_retry = retry_events[0].split(":")[-1]
+        self.assertNotEqual(sha_after_retry, sha_after_partial, "retry must push a new SHA to trigger CI on new base")
+        self.assertEqual(
+            self._git(["rev-parse", "refs/heads/community-pr-14021"], cwd=self.origin),
+            sha_after_retry,
+        )
+        self.assertEqual(
+            self._git(["show", "-s", "--format=%an|%ae|%ad|%T|%P|%B", sha_after_partial], cwd=self.origin),
+            self._git(["show", "-s", "--format=%an|%ae|%ad|%T|%P|%B", sha_after_retry], cwd=self.origin),
+        )
+        self.assertEqual(
+            int(self._git(["show", "-s", "--format=%ct", sha_after_retry], cwd=self.origin)),
+            int(self._git(["show", "-s", "--format=%ct", sha_after_partial], cwd=self.origin)) + 1,
+        )
 
 
 if __name__ == "__main__":
