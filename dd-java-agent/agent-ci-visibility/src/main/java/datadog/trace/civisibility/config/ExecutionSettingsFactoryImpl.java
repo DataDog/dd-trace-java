@@ -154,7 +154,9 @@ public class ExecutionSettingsFactoryImpl implements ExecutionSettingsFactory {
 
     boolean itrEnabled =
         isFeatureEnabled(
-            settings, CiVisibilitySettings::isItrEnabled, Config::isCiVisibilityItrEnabled);
+            settings,
+            CiVisibilitySettings::isItrEnabled,
+            c -> c.getCiVisibilityExecutionConfig().itrEnabled());
     boolean codeCoverageEnabled =
         isFeatureEnabled(
             settings,
@@ -164,27 +166,27 @@ public class ExecutionSettingsFactoryImpl implements ExecutionSettingsFactory {
         isFeatureEnabled(
             settings,
             CiVisibilitySettings::isTestsSkippingEnabled,
-            Config::isCiVisibilityTestSkippingEnabled);
+            c -> c.getCiVisibilityExecutionConfig().testSkippingEnabled());
     boolean flakyTestRetriesEnabled =
         isFeatureEnabled(
             settings,
             CiVisibilitySettings::isFlakyTestRetriesEnabled,
-            Config::isCiVisibilityFlakyRetryEnabled);
+            c -> c.getCiVisibilityExecutionConfig().flakyRetryEnabled());
     boolean impactedTestsEnabled =
         isFeatureEnabled(
             settings,
             CiVisibilitySettings::isImpactedTestsDetectionEnabled,
-            Config::isCiVisibilityImpactedTestsDetectionEnabled);
+            c -> c.getCiVisibilityExecutionConfig().impactedTestsDetectionEnabled());
     boolean earlyFlakeDetectionEnabled =
         isFeatureEnabled(
             settings,
             s -> s.getEarlyFlakeDetectionSettings().isEnabled(),
-            Config::isCiVisibilityEarlyFlakeDetectionEnabled);
+            c -> c.getCiVisibilityExecutionConfig().earlyFlakeDetectionEnabled());
     boolean knownTestsRequest =
         isFeatureEnabled(
             settings,
             CiVisibilitySettings::isKnownTestsEnabled,
-            Config::isCiVisibilityKnownTestsRequestEnabled);
+            c -> c.getCiVisibilityExecutionConfig().knownTestsRequestEnabled());
     boolean codeCoverageReportUpload =
         isFeatureEnabled(
             settings,
@@ -194,7 +196,7 @@ public class ExecutionSettingsFactoryImpl implements ExecutionSettingsFactory {
         isFeatureEnabled(
             settings,
             CiVisibilitySettings::isFailedTestReplayEnabled,
-            Config::isCiVisibilityFailedTestReplayEnabled);
+            c -> c.getCiVisibilityExecutionConfig().failedTestReplayEnabled());
 
     TestManagementSettings testManagementSettings = getTestManagementSettings(settings);
 
@@ -341,8 +343,8 @@ public class ExecutionSettingsFactoryImpl implements ExecutionSettingsFactory {
   private static DynamicAutoTestRetrySettings createDynamicAutoTestRetrySettings(
       Config config, CiVisibilitySettings settings, boolean flakyTestRetriesEnabled) {
     return DynamicAutoTestRetrySettings.create(
-        config.isCiVisibilityDynamicAtrEnabled() && flakyTestRetriesEnabled,
-        config.getCiVisibilityDynamicAtrBuckets(),
+        config.getCiVisibilityExecutionConfig().dynamicAtrEnabled() && flakyTestRetriesEnabled,
+        config.getCiVisibilityExecutionConfig().dynamicAtrBuckets(),
         settings.getEarlyFlakeDetectionSettings().getExecutionsByDuration());
   }
 
@@ -359,13 +361,13 @@ public class ExecutionSettingsFactoryImpl implements ExecutionSettingsFactory {
         isFeatureEnabled(
             settings,
             s -> s.getTestManagementSettings().isEnabled(),
-            Config::isCiVisibilityTestManagementEnabled);
+            c -> c.getCiVisibilityExecutionConfig().testManagementEnabled());
 
     if (!testManagementEnabled) {
       return TestManagementSettings.DEFAULT;
     }
 
-    Integer retries = config.getCiVisibilityTestManagementAttemptToFixRetries();
+    Integer retries = config.getCiVisibilityExecutionConfig().testManagementAttemptToFixRetries();
     if (retries != null) {
       return new TestManagementSettings(true, retries);
     }
@@ -418,8 +420,10 @@ public class ExecutionSettingsFactoryImpl implements ExecutionSettingsFactory {
       TracerEnvironment tracerEnvironment,
       boolean flakyTestRetriesEnabled,
       AtomicBoolean errorFlag) {
-    if (!(flakyTestRetriesEnabled && config.isCiVisibilityFlakyRetryOnlyKnownFlakes())
-        && !CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(config.getCiVisibilityTestOrder())) {
+    if (!(flakyTestRetriesEnabled
+            && config.getCiVisibilityExecutionConfig().flakyRetryOnlyKnownFlakes())
+        && !CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(
+            config.getCiVisibilityExecutionConfig().testOrder())) {
       return null;
     }
     try {

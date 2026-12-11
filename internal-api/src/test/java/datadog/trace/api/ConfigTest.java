@@ -3583,9 +3583,9 @@ class ConfigTest {
     properties.setProperty(CIVISIBILITY_DYNAMIC_ATR_ENABLED, "true");
     properties.setProperty(CIVISIBILITY_DYNAMIC_ATR_BUCKETS, configuredBuckets);
 
-    Config config = newConfig(withPropertiesOverride(properties));
+    Config config = newConfig(properties);
 
-    assertEquals(expectedBuckets, config.getCiVisibilityDynamicAtrBuckets());
+    assertEquals(expectedBuckets, config.getCiVisibilityExecutionConfig().dynamicAtrBuckets());
   }
 
   @Test
@@ -3593,7 +3593,7 @@ class ConfigTest {
     Properties properties = new Properties();
     properties.setProperty(CIVISIBILITY_DYNAMIC_ATR_BUCKETS, "5,4,3,2,1");
 
-    assertNull(newConfig(withPropertiesOverride(properties)).getCiVisibilityDynamicAtrBuckets());
+    assertNull(newConfig(properties).getCiVisibilityExecutionConfig().dynamicAtrBuckets());
   }
 
   public static class ClassThrowsExceptionForValueOfMethod {

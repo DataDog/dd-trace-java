@@ -38,8 +38,8 @@ public class JUnit4SkipInstrumentation extends InstrumenterModule.CiVisibility
   @Override
   public boolean isEnabled() {
     return super.isEnabled()
-        && (Config.get().isCiVisibilityTestSkippingEnabled()
-            || Config.get().isCiVisibilityTestManagementEnabled());
+        && (Config.get().getCiVisibilityExecutionConfig().testSkippingEnabled()
+            || Config.get().getCiVisibilityExecutionConfig().testManagementEnabled());
   }
 
   @Override

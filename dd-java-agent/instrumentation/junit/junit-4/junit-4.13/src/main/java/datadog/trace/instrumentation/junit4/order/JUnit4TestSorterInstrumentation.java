@@ -30,7 +30,7 @@ public class JUnit4TestSorterInstrumentation extends InstrumenterModule.CiVisibi
 
   @Override
   public boolean isEnabled() {
-    return super.isEnabled() && Config.get().getCiVisibilityTestOrder() != null;
+    return super.isEnabled() && Config.get().getCiVisibilityExecutionConfig().testOrder() != null;
   }
 
   @Override
@@ -65,7 +65,7 @@ public class JUnit4TestSorterInstrumentation extends InstrumenterModule.CiVisibi
   public static class SorterAdvice {
     @Advice.OnMethodEnter
     public static void onOrdering(@Advice.Argument(value = 0, readOnly = false) Sorter sorter) {
-      String testOrder = Config.get().getCiVisibilityTestOrder();
+      String testOrder = Config.get().getCiVisibilityExecutionConfig().testOrder();
       TestEventsHandler<TestSuiteDescriptor, TestDescriptor> handler =
           TestEventsHandlerHolder.HANDLERS.get(TestFrameworkInstrumentation.JUNIT4);
       if (CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(testOrder) && handler != null) {

@@ -29,7 +29,8 @@ public class TestNGExecutionInstrumentation extends InstrumenterModule.CiVisibil
 
   @Override
   public boolean isEnabled() {
-    return super.isEnabled() && Config.get().isCiVisibilityExecutionPoliciesEnabled();
+    return super.isEnabled()
+        && Config.get().getCiVisibilityExecutionConfig().executionPoliciesEnabled();
   }
 
   @Override

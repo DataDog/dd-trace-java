@@ -33,7 +33,7 @@ public class JUnit4ClassOrderInstrumentation extends InstrumenterModule.CiVisibi
 
   @Override
   public boolean isEnabled() {
-    return super.isEnabled() && Config.get().getCiVisibilityTestOrder() != null;
+    return super.isEnabled() && Config.get().getCiVisibilityExecutionConfig().testOrder() != null;
   }
 
   @Override
@@ -78,7 +78,7 @@ public class JUnit4ClassOrderInstrumentation extends InstrumenterModule.CiVisibi
         return;
       }
 
-      String testOrder = Config.get().getCiVisibilityTestOrder();
+      String testOrder = Config.get().getCiVisibilityExecutionConfig().testOrder();
       if (!CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(testOrder)) {
         throw new IllegalArgumentException("Unknown test order: " + testOrder);
       }

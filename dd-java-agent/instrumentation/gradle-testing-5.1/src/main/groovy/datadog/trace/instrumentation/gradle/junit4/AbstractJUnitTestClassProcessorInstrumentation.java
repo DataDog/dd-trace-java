@@ -21,7 +21,7 @@ public class AbstractJUnitTestClassProcessorInstrumentation extends Instrumenter
 
   @Override
   public boolean isEnabled() {
-    return super.isEnabled() && Config.get().getCiVisibilityTestOrder() != null;
+    return super.isEnabled() && Config.get().getCiVisibilityExecutionConfig().testOrder() != null;
   }
 
   @Override
@@ -60,7 +60,7 @@ public class AbstractJUnitTestClassProcessorInstrumentation extends Instrumenter
     public static void onStop(
         @Advice.FieldValue(value = "executor") final Action<String> executor,
         @Advice.FieldValue(value = "resultProcessorActor") final Actor resultProcessorActor) {
-      String testOrder = Config.get().getCiVisibilityTestOrder();
+      String testOrder = Config.get().getCiVisibilityExecutionConfig().testOrder();
       if (!CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(testOrder)) {
         throw new IllegalArgumentException("Unknown test order: " + testOrder);
       }

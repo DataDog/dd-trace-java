@@ -37,7 +37,8 @@ public class MUnitExecutionInstrumentation extends InstrumenterModule.CiVisibili
 
   @Override
   public boolean isEnabled() {
-    return super.isEnabled() && Config.get().isCiVisibilityExecutionPoliciesEnabled();
+    return super.isEnabled()
+        && Config.get().getCiVisibilityExecutionConfig().executionPoliciesEnabled();
   }
 
   @Override
