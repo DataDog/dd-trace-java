@@ -69,7 +69,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_DEBUGGER_MAX_EXCEPTION_PE
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DEBUGGER_SOURCE_FILE_TRACKING_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DISTRIBUTED_DEBUGGER_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DOGSTATSD_PORT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DOGSTATSD_START_DELAY;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_CAPTURE_TIMEOUT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DYNAMIC_INSTRUMENTATION_DIAGNOSTICS_INTERVAL;
@@ -112,9 +111,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_WEAK_HASH_ALGORITHMS
 import static datadog.trace.api.ConfigDefaults.DEFAULT_INJECT_DATADOG_ATTRIBUTE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_INSTRUMENTATION_SOURCE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_JAX_RS_EXCEPTION_AS_ERROR_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_JMX_FETCH_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_JMX_FETCH_MULTIPLE_RUNTIME_SERVICES_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_JMX_FETCH_MULTIPLE_RUNTIME_SERVICES_LIMIT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_INJECTION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_BATCH_SIZE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_INTERVAL;
@@ -371,7 +367,6 @@ import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_HOST;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_NAMED_PIPE;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_PATH;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_PORT;
-import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_START_DELAY;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_URL;
 import static datadog.trace.api.config.GeneralConfig.ENV;
 import static datadog.trace.api.config.GeneralConfig.EXPERIMENTAL_PROPAGATE_PROCESS_TAGS_ENABLED;
@@ -442,19 +437,8 @@ import static datadog.trace.api.config.IastConfig.IAST_TELEMETRY_VERBOSITY;
 import static datadog.trace.api.config.IastConfig.IAST_TRUNCATION_MAX_VALUE_LENGTH;
 import static datadog.trace.api.config.IastConfig.IAST_WEAK_CIPHER_ALGORITHMS;
 import static datadog.trace.api.config.IastConfig.IAST_WEAK_HASH_ALGORITHMS;
-import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_CHECK_PERIOD;
-import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_CONFIG;
-import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_CONFIG_DIR;
-import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_ENABLED;
-import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_INITIAL_REFRESH_BEANS_PERIOD;
-import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_METRICS_CONFIGS;
-import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_MULTIPLE_RUNTIME_SERVICES_ENABLED;
-import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_MULTIPLE_RUNTIME_SERVICES_LIMIT;
-import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_REFRESH_BEANS_PERIOD;
-import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_START_DELAY;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_STATSD_HOST;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_STATSD_PORT;
-import static datadog.trace.api.config.JmxFetchConfig.JMX_TAGS;
 import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_BATCH_SIZE;
 import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_EXPORTER;
 import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_INTERVAL;
@@ -665,6 +649,7 @@ import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING
 import static datadog.trace.api.ddagent.AgentConnectionConfig.AGENT_CONNECTION_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static datadog.trace.api.intake.IntakeConfig.INTAKE_CONFIG_DESC;
+import static datadog.trace.api.jmx.JmxFetchConfig.JMX_FETCH_CONFIG_DESC;
 import static datadog.trace.api.llmobs.LLMObsConfig.LLM_OBS_CONFIG_DESC;
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
@@ -677,7 +662,6 @@ import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.MULTI_
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.OTLP_WRITER_TYPE;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.PRINTING_WRITER_TYPE;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.TRACE_STRUCTURE_WRITER_TYPE;
-import static datadog.trace.util.CollectionUtils.tryMakeImmutableList;
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableSet;
 import static datadog.trace.util.ConfigStrings.propertyNameToEnvironmentVariableName;
 import static datadog.trace.util.Strings.percentDecode;
@@ -701,6 +685,7 @@ import datadog.trace.api.iast.IastDetectionMode;
 import datadog.trace.api.iast.telemetry.Verbosity;
 import datadog.trace.api.intake.Intake;
 import datadog.trace.api.intake.IntakeConfig;
+import datadog.trace.api.jmx.JmxFetchConfig;
 import datadog.trace.api.llmobs.LLMObsConfig;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.api.profiling.DatadogProfilerConfig;
@@ -888,7 +873,6 @@ public class Config {
   @Nullable private final Map<String, String> experimentalGlobalTags;
 
   private final Map<String, String> spanTags;
-  private final Map<String, String> jmxTags;
   private final Map<String, String> requestHeaderTags;
   private final Map<String, String> responseHeaderTags;
   private final Map<String, String> baggageMapping;
@@ -940,27 +924,18 @@ public class Config {
   private final boolean appLogsCollectionEnabled;
 
   private final String dogStatsDNamedPipe;
-  private final int dogStatsDStartDelay;
 
   private final Integer statsDClientQueueSize;
   private final Integer statsDClientSocketBuffer;
   private final Integer statsDClientSocketTimeout;
 
   private final boolean runtimeMetricsEnabled;
-  private final boolean jmxFetchEnabled;
-  private final String jmxFetchConfigDir;
-  private final List<String> jmxFetchConfigs;
-  @Deprecated private final List<String> jmxFetchMetricsConfigs;
-  private final Integer jmxFetchCheckPeriod;
-  private final Integer jmxFetchInitialRefreshBeansPeriod;
-  private final Integer jmxFetchRefreshBeansPeriod;
+  private final JmxFetchConfig jmxFetch;
   private final String jmxFetchStatsdHost;
   private final Integer jmxFetchStatsdPort;
   private final boolean statsdHostFromDogStatsDUrl;
   private final String statsdHostWithoutDogStatsDUrl;
   private final Integer statsdPortWithoutDogStatsDUrl;
-  private final boolean jmxFetchMultipleRuntimeServicesEnabled;
-  private final int jmxFetchMultipleRuntimeServicesLimit;
 
   private final String logsOtelExporter;
   private final int logsOtelInterval;
@@ -1577,7 +1552,6 @@ public class Config {
     }
 
     spanTags = configProvider.getMergedMap(SPAN_TAGS);
-    jmxTags = configProvider.getMergedMap(JMX_TAGS);
 
     if (isEnabled(false, HEADER_TAGS, ".legacy.parsing.enabled")) {
       requestHeaderTags = configProvider.getMergedMap(HEADER_TAGS);
@@ -1932,10 +1906,6 @@ public class Config {
 
     dogStatsDNamedPipe = configProvider.getString(DOGSTATSD_NAMED_PIPE);
 
-    dogStatsDStartDelay =
-        configProvider.getInteger(
-            DOGSTATSD_START_DELAY, DEFAULT_DOGSTATSD_START_DELAY, JMX_FETCH_START_DELAY);
-
     dogStatsDPort = configProvider.getInteger(DOGSTATSD_PORT, DEFAULT_DOGSTATSD_PORT);
 
     statsDClientQueueSize = configProvider.getInteger(STATSD_CLIENT_QUEUE_SIZE);
@@ -2140,18 +2110,10 @@ public class Config {
         configProvider.getBoolean(RUNTIME_METRICS_ENABLED, true)
             && !configProvider.isOtelSdkDisabled();
 
-    jmxFetchEnabled =
-        runtimeMetricsEnabled
-            && configProvider.getBoolean(JMX_FETCH_ENABLED, DEFAULT_JMX_FETCH_ENABLED);
-    jmxFetchConfigDir = configProvider.getString(JMX_FETCH_CONFIG_DIR);
-    jmxFetchConfigs = tryMakeImmutableList(configProvider.getList(JMX_FETCH_CONFIG));
-    jmxFetchMetricsConfigs =
-        tryMakeImmutableList(configProvider.getList(JMX_FETCH_METRICS_CONFIGS));
-    jmxFetchCheckPeriod = configProvider.getInteger(JMX_FETCH_CHECK_PERIOD);
-    jmxFetchInitialRefreshBeansPeriod =
-        configProvider.getInteger(JMX_FETCH_INITIAL_REFRESH_BEANS_PERIOD);
-    jmxFetchRefreshBeansPeriod = configProvider.getInteger(JMX_FETCH_REFRESH_BEANS_PERIOD);
+    this.jmxFetch = source.load(JMX_FETCH_CONFIG_DESC);
 
+    // TODO(CFG-23) Resolve the StatsD endpoint from config groups once the DogStatsD settings are
+    //  ported. It needs the source precedence across the JMXFetch and DogStatsD keys.
     // Resolve the legacy host and port by source priority. JVM properties beat environment
     // variables. Within each source, check the JMXFetch key before its DogStatsD fallback.
     // Cache the JMXFetch-only port first so the combined lookup reports the winning priority.
@@ -2181,15 +2143,6 @@ public class Config {
     jmxFetchStatsdHost = statsdHost;
     jmxFetchStatsdPort = statsdPort;
     this.statsdHostFromDogStatsDUrl = statsdHostFromDogStatsDUrl;
-
-    jmxFetchMultipleRuntimeServicesEnabled =
-        configProvider.getBoolean(
-            JMX_FETCH_MULTIPLE_RUNTIME_SERVICES_ENABLED,
-            DEFAULT_JMX_FETCH_MULTIPLE_RUNTIME_SERVICES_ENABLED);
-    jmxFetchMultipleRuntimeServicesLimit =
-        configProvider.getInteger(
-            JMX_FETCH_MULTIPLE_RUNTIME_SERVICES_LIMIT,
-            DEFAULT_JMX_FETCH_MULTIPLE_RUNTIME_SERVICES_LIMIT);
 
     // Writer.Builder createMonitor will use the values of the JMX fetch & agent to fill-in defaults
     healthMetricsEnabled =
@@ -3803,8 +3756,9 @@ public class Config {
     return dogStatsDNamedPipe;
   }
 
+  // TODO(CFG-23) Read the delay from the DogStatsD settings once they are ported.
   public int getDogStatsDStartDelay() {
-    return dogStatsDStartDelay;
+    return this.jmxFetch.startDelay();
   }
 
   public Integer getStatsDClientQueueSize() {
@@ -3823,32 +3777,90 @@ public class Config {
     return runtimeMetricsEnabled;
   }
 
+  /**
+   * Returns the JMXFetch settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public JmxFetchConfig getJmxFetchConfig() {
+    return this.jmxFetch;
+  }
+
+  /**
+   * Tells whether JMXFetch is enabled, which also needs the runtime metrics.
+   *
+   * @return whether JMXFetch and the runtime metrics are enabled
+   * @deprecated Use {@link #isRuntimeMetricsEnabled()} and {@link JmxFetchConfig#enabled()}.
+   */
+  @Deprecated
   public boolean isJmxFetchEnabled() {
-    return jmxFetchEnabled;
+    return this.runtimeMetricsEnabled && this.jmxFetch.enabled();
   }
 
+  /**
+   * Returns the directory of the JMXFetch check configurations.
+   *
+   * @return the directory, or {@code null} for none
+   * @deprecated Use {@link JmxFetchConfig#configDir()}.
+   */
+  @Deprecated
   public String getJmxFetchConfigDir() {
-    return jmxFetchConfigDir;
+    return this.jmxFetch.configDir();
   }
 
+  /**
+   * Returns the files of the JMXFetch check configurations.
+   *
+   * @return the file names
+   * @deprecated Use {@link JmxFetchConfig#configs()}.
+   */
+  @Deprecated
   public List<String> getJmxFetchConfigs() {
-    return jmxFetchConfigs;
+    return this.jmxFetch.configs();
   }
 
+  /**
+   * Returns the files of the JMXFetch metric configurations.
+   *
+   * @return the file names
+   * @deprecated Use {@link JmxFetchConfig#metricsConfigs()}.
+   */
+  @Deprecated
   public List<String> getJmxFetchMetricsConfigs() {
-    return jmxFetchMetricsConfigs;
+    return this.jmxFetch.metricsConfigs();
   }
 
+  /**
+   * Returns the period between two JMXFetch checks.
+   *
+   * @return the period, in milliseconds, or {@code null} for the JMXFetch default
+   * @deprecated Use {@link JmxFetchConfig#checkPeriod()}.
+   */
+  @Deprecated
   public Integer getJmxFetchCheckPeriod() {
-    return jmxFetchCheckPeriod;
+    return this.jmxFetch.checkPeriod();
   }
 
+  /**
+   * Returns the period between two refreshes of the MBeans list.
+   *
+   * @return the period, in seconds, or {@code null} for the JMXFetch default
+   * @deprecated Use {@link JmxFetchConfig#refreshBeansPeriod()}.
+   */
+  @Deprecated
   public Integer getJmxFetchRefreshBeansPeriod() {
-    return jmxFetchRefreshBeansPeriod;
+    return this.jmxFetch.refreshBeansPeriod();
   }
 
+  /**
+   * Returns the period of the first refreshes of the MBeans list.
+   *
+   * @return the period, in seconds, or {@code null} for the JMXFetch default
+   * @deprecated Use {@link JmxFetchConfig#initialRefreshBeansPeriod()}.
+   */
+  @Deprecated
   public Integer getJmxFetchInitialRefreshBeansPeriod() {
-    return jmxFetchInitialRefreshBeansPeriod;
+    return this.jmxFetch.initialRefreshBeansPeriod();
   }
 
   /** A DogStatsD endpoint parsed from {@code DD_DOGSTATSD_URL}. */
@@ -3954,12 +3966,26 @@ public class Config {
     return statsdPortWithoutDogStatsDUrl;
   }
 
+  /**
+   * Tells whether JMXFetch reports the runtime metrics for each service of the traces.
+   *
+   * @return whether the services of the traces are collected
+   * @deprecated Use {@link JmxFetchConfig#multipleRuntimeServicesEnabled()}.
+   */
+  @Deprecated
   public boolean isJmxFetchMultipleRuntimeServicesEnabled() {
-    return jmxFetchMultipleRuntimeServicesEnabled;
+    return this.jmxFetch.multipleRuntimeServicesEnabled();
   }
 
+  /**
+   * Returns the largest number of services JMXFetch reports the runtime metrics for.
+   *
+   * @return the number of services
+   * @deprecated Use {@link JmxFetchConfig#multipleRuntimeServicesLimit()}.
+   */
+  @Deprecated
   public int getJmxFetchMultipleRuntimeServicesLimit() {
-    return jmxFetchMultipleRuntimeServicesLimit;
+    return this.jmxFetch.multipleRuntimeServicesLimit();
   }
 
   public boolean isHealthMetricsEnabled() {
@@ -5686,6 +5712,7 @@ public class Config {
   }
 
   public Map<String, String> getMergedJmxTags() {
+    final Map<String, String> jmxTags = this.jmxFetch.tags();
     final Map<String, String> runtimeTags = getRuntimeTags();
     final Map<String, String> result =
         newHashMap(
@@ -5727,6 +5754,7 @@ public class Config {
 
   public Map<String, String> getMergedCrashTrackingTags() {
     final Map<String, String> crashTrackingTags = this.crashTracking.tags();
+    final Map<String, String> jmxTags = this.jmxFetch.tags();
     final Map<String, String> runtimeTags = getRuntimeTags();
     final String host = getHostName();
     final Map<String, String> result =
@@ -6915,8 +6943,6 @@ public class Config {
         + serviceMapping
         + ", spanTags="
         + spanTags
-        + ", jmxTags="
-        + jmxTags
         + ", requestHeaderTags="
         + requestHeaderTags
         + ", responseHeaderTags="
@@ -6999,32 +7025,11 @@ public class Config {
         + traceInferredProxyEnabled
         + ", clockSyncPeriod="
         + clockSyncPeriod
-        + ", jmxFetchEnabled="
-        + jmxFetchEnabled
-        + ", dogStatsDStartDelay="
-        + dogStatsDStartDelay
-        + ", jmxFetchConfigDir='"
-        + jmxFetchConfigDir
-        + '\''
-        + ", jmxFetchConfigs="
-        + jmxFetchConfigs
-        + ", jmxFetchMetricsConfigs="
-        + jmxFetchMetricsConfigs
-        + ", jmxFetchCheckPeriod="
-        + jmxFetchCheckPeriod
-        + ", jmxFetchInitialRefreshBeansPeriod="
-        + jmxFetchInitialRefreshBeansPeriod
-        + ", jmxFetchRefreshBeansPeriod="
-        + jmxFetchRefreshBeansPeriod
         + ", jmxFetchStatsdHost='"
         + getJmxFetchStatsdHostForLogging()
         + '\''
         + ", jmxFetchStatsdPort="
         + jmxFetchStatsdPort
-        + ", jmxFetchMultipleRuntimeServicesEnabled="
-        + jmxFetchMultipleRuntimeServicesEnabled
-        + ", jmxFetchMultipleRuntimeServicesLimit="
-        + jmxFetchMultipleRuntimeServicesLimit
         + ", healthMetricsEnabled="
         + healthMetricsEnabled
         + ", healthMetricsStatsdHost='"

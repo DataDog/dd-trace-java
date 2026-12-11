@@ -11,6 +11,7 @@ import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_COMMAND_PATTERN;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
+import static datadog.trace.api.jmx.JmxFetchConfig.JMX_FETCH_CONFIG_DESC;
 import static datadog.trace.api.llmobs.LLMObsConfig.LLM_OBS_CONFIG_DESC;
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.JfrProfilerConfig.JFR_PROFILER_CONFIG_DESC;
@@ -120,8 +121,6 @@ public class Agent {
 
   private static final String AGENT_INSTALLER_CLASS_NAME =
       "datadog.trace.agent.tooling.AgentInstaller";
-
-  private static final int DEFAULT_JMX_START_DELAY = 15; // seconds
 
   private static final long CLASSLOADER_CLEAN_FREQUENCY_SECONDS = 30;
 
@@ -1911,21 +1910,12 @@ public class Agent {
   }
 
   /**
-   * @return configured JMX start delay in seconds
+   * Returns the delay before JMX starts.
+   *
+   * @return the delay, in seconds
    */
   private static int getJmxStartDelay() {
-    String startDelay = ddGetProperty("dd.dogstatsd.start-delay");
-    if (startDelay == null) {
-      startDelay = ddGetProperty("dd.jmxfetch.start-delay");
-    }
-    if (startDelay != null) {
-      try {
-        return Integer.parseInt(startDelay);
-      } catch (NumberFormatException e) {
-        // fall back to default delay
-      }
-    }
-    return DEFAULT_JMX_START_DELAY;
+    return GlobalConfig.load(JMX_FETCH_CONFIG_DESC).startDelay();
   }
 
   /**

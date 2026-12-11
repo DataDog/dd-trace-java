@@ -11,6 +11,8 @@ import datadog.trace.api.Config;
 import datadog.trace.api.GlobalTracer;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.flare.TracerFlare;
+import datadog.trace.api.interceptor.AbstractTraceInterceptor.Priority;
+import datadog.trace.api.jmx.JmxFetchConfig;
 import datadog.trace.api.telemetry.LogCollector;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
 import java.io.IOException;
@@ -46,7 +48,8 @@ public class JMXFetch {
 
   // This is used by tests
   private static void run(final StatsDClientManager statsDClientManager, final Config config) {
-    if (!config.isJmxFetchEnabled()) {
+    final JmxFetchConfig jmxFetch = config.getJmxFetchConfig();
+    if (!config.isRuntimeMetricsEnabled() || !jmxFetch.enabled()) {
       log.debug("JMXFetch is disabled");
       return;
     }
@@ -57,13 +60,13 @@ public class JMXFetch {
       SystemProperties.set("org.slf4j.simpleLogger.log.org.datadog.jmxfetch", "warn");
     }
 
-    final String jmxFetchConfigDir = config.getJmxFetchConfigDir();
-    final List<String> jmxFetchConfigs = config.getJmxFetchConfigs();
+    final String jmxFetchConfigDir = jmxFetch.configDir();
+    final List<String> jmxFetchConfigs = jmxFetch.configs();
     final List<String> internalMetricsConfigs = getInternalMetricFiles();
-    final List<String> metricsConfigs = config.getJmxFetchMetricsConfigs();
-    final Integer checkPeriod = config.getJmxFetchCheckPeriod();
-    final Integer refreshBeansPeriod = config.getJmxFetchRefreshBeansPeriod();
-    final Integer initialRefreshBeansPeriod = config.getJmxFetchInitialRefreshBeansPeriod();
+    final List<String> metricsConfigs = jmxFetch.metricsConfigs();
+    final Integer checkPeriod = jmxFetch.checkPeriod();
+    final Integer refreshBeansPeriod = jmxFetch.refreshBeansPeriod();
+    final Integer initialRefreshBeansPeriod = jmxFetch.initialRefreshBeansPeriod();
     final Map<String, String> globalTags = config.getMergedJmxTags();
 
     String host = config.getJmxFetchStatsdHost();
@@ -140,9 +143,10 @@ public class JMXFetch {
             .reporter(reporter)
             .connectionFactory(new AgentConnectionFactory());
 
-    if (config.isJmxFetchMultipleRuntimeServicesEnabled()) {
+    if (jmxFetch.multipleRuntimeServicesEnabled()) {
       ServiceNameCollectingTraceInterceptor serviceNameProvider =
-          ServiceNameCollectingTraceInterceptor.INSTANCE;
+          new ServiceNameCollectingTraceInterceptor(
+              Priority.SERVICE_NAME_COLLECTING, jmxFetch.multipleRuntimeServicesLimit());
       GlobalTracer.get().addTraceInterceptor(serviceNameProvider);
 
       configBuilder.serviceNameProvider(serviceNameProvider);
