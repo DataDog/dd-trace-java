@@ -60,4 +60,24 @@ public final class JDK9ModuleAccess {
 
     inst.redefineModule(module, emptySet(), extraExports, emptyMap(), emptySet(), emptyMap());
   }
+
+  /**
+   * Opens specific packages of a named boot-layer module to the module of a class, for deep
+   * reflection. Does nothing if the module isn't in the boot layer.
+   */
+  public static void openPackagesToModuleOf(
+      Instrumentation inst, String moduleName, String[] packageNames, Class<?> target) {
+    java.util.Optional<java.lang.Module> optModule =
+        java.lang.ModuleLayer.boot().findModule(moduleName);
+    if (!optModule.isPresent()) {
+      return;
+    }
+    Set<java.lang.Module> targetModule = Collections.singleton(target.getModule());
+    Map<String, Set<java.lang.Module>> extraOpens = new HashMap<>();
+    for (String packageName : packageNames) {
+      extraOpens.put(packageName, targetModule);
+    }
+    inst.redefineModule(
+        optModule.get(), emptySet(), emptyMap(), extraOpens, emptySet(), emptyMap());
+  }
 }

@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.mongo;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresField;
-import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.field;
 import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 
@@ -34,7 +34,7 @@ public class ByteBufBsonDocumentInstrumentation extends InstrumenterModule.Traci
 
   @Override
   public ElementMatcher<TypeDescription> structureMatcher() {
-    return declaresField(named("byteBuf"));
+    return declaresField(field("byteBuf"));
   }
 
   @Override

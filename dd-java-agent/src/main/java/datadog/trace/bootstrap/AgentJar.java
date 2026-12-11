@@ -36,6 +36,9 @@ public final class AgentJar {
           case "scanDependencies":
             scanDependencies(args);
             break;
+          case "scanStreams":
+            scanStreams(args);
+            break;
           case "checkProfilerEnv":
             checkProfilerEnv(args);
             break;
@@ -70,6 +73,7 @@ public final class AgentJar {
     System.out.println("  sampleTrace [-c count] [-i interval]");
     System.out.println("  uploadCrash -c configFile crashFile");
     System.out.println("  scanDependencies <path> ...");
+    System.out.println("  scanStreams [--tsv file] <jar, war or class directory> ...");
     System.out.println("  checkProfilerEnv [temp]");
     System.out.println("  [-li | --list-integrations]");
     System.out.println("  [-h  | --help]");
@@ -134,6 +138,15 @@ public final class AgentJar {
 
     installAgentCLI()
         .getMethod("scanDependencies", String[].class)
+        .invoke(null, new Object[] {Arrays.copyOfRange(args, 1, args.length)});
+  }
+
+  private static void scanStreams(final String[] args) throws Exception {
+    if (args.length < 2) {
+      throw new IllegalArgumentException("missing path");
+    }
+    installAgentCLI()
+        .getMethod("scanStreams", String[].class)
         .invoke(null, new Object[] {Arrays.copyOfRange(args, 1, args.length)});
   }
 
