@@ -1,6 +1,5 @@
 package datadog.trace.core.otlp.trace;
 
-import static datadog.trace.api.KnownTags.HTTP_STATUS_CODE;
 import static datadog.trace.api.cache.RadixTreeCache.UNSET_STATUS;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.DD_MEASURED;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.DD_PARTIAL_VERSION;
@@ -32,6 +31,7 @@ import static datadog.trace.core.otlp.trace.OtlpSpanAttributes.SKIPPED_BAGGAGE_K
 import static datadog.trace.core.otlp.trace.OtlpSpanAttributes.SPAN_TYPE;
 import static datadog.trace.core.otlp.trace.OtlpSpanAttributes.encodeMetaStruct;
 import static datadog.trace.core.otlp.trace.OtlpSpanAttributes.isExportedTagKey;
+import static datadog.trace.core.otlp.trace.OtlpSpanAttributes.writeIntegerHttpStatus;
 import static datadog.trace.core.otlp.trace.OtlpSpanKind.spanKind;
 import static java.util.Collections.emptySet;
 
@@ -48,6 +48,8 @@ import datadog.trace.core.DDSpan;
 import datadog.trace.core.Metadata;
 import datadog.trace.core.MetadataConsumer;
 import datadog.trace.core.PendingTrace;
+import datadog.trace.core.otlp.common.OtlpCommonJson;
+import datadog.trace.core.otlp.trace.OtlpSpanAttributes.LongAttributeWriter;
 import datadog.trace.core.propagation.PropagationTags;
 import datadog.trace.core.propagation.PropagationTags.SamplingState;
 import java.util.HashSet;
@@ -57,6 +59,8 @@ import java.util.Set;
 
 /** Provides writers for OpenTelemetry's "trace.proto" JSON encoding. */
 public final class OtlpTraceJson {
+  private static final LongAttributeWriter<JsonWriter> HTTP_STATUS_ATTRIBUTE_WRITER =
+      OtlpCommonJson::writeAttribute;
 
   private OtlpTraceJson() {}
 
@@ -197,15 +201,8 @@ public final class OtlpTraceJson {
         writeAttribute(writer, DOUBLE_ATTRIBUTE, key, tagEntry.objectValue());
         break;
       default:
-        if (tagEntry.tagId() == HTTP_STATUS_CODE) {
-          try {
-            long status = Long.parseLong(tagEntry.stringValue());
-            writeAttribute(
-                writer, otelSemantics ? HTTP_STATUS_CODE_KEY : HTTP_STATUS_CODE_KEY_DD, status);
-            return;
-          } catch (NumberFormatException ignored) {
-            // Preserve opaque manual tags that are not signed-integer status values.
-          }
+        if (writeIntegerHttpStatus(writer, tagEntry, otelSemantics, HTTP_STATUS_ATTRIBUTE_WRITER)) {
+          return;
         }
         writeAttribute(writer, STRING_ATTRIBUTE, key, tagEntry.stringValue());
     }
