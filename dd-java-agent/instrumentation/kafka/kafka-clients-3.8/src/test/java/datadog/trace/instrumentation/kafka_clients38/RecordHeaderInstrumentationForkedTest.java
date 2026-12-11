@@ -179,7 +179,7 @@ class RecordHeaderInstrumentationForkedTest extends AbstractInstrumentationTest 
         "TraceParent",
         "traceparentx",
         "tracepar",
-        "é✓",
+        "non-ascii-key-é✓",
         "traceparent"
       };
       for (String key : keys) {

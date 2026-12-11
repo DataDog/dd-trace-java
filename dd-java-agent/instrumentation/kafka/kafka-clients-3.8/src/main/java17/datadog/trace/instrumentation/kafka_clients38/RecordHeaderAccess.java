@@ -97,7 +97,7 @@ public final class RecordHeaderAccess {
         KEY_BUFFER.setTarget(keyBuffer);
         VALUE.setTarget(value);
         VALUE_BUFFER.setTarget(valueBuffer);
-        // every thread sees the getters before it can see them published
+        // Make all getter targets visible before publishing AVAILABLE to extraction threads.
         MutableCallSite.syncAll(new MutableCallSite[] {KEY, KEY_BUFFER, VALUE, VALUE_BUFFER});
         access = AVAILABLE;
       } catch (Throwable e) {
@@ -192,6 +192,7 @@ public final class RecordHeaderAccess {
   }
 
   private static boolean matches(ByteBuffer buffer, int start, String known) {
+    // Known keys are ASCII, so compare bytes directly. Absolute reads preserve the buffer position.
     for (int i = 0, n = known.length(); i < n; i++) {
       if (buffer.get(start + i) != (byte) known.charAt(i)) {
         return false;
