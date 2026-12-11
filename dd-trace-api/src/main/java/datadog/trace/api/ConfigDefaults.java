@@ -246,15 +246,6 @@ public final class ConfigDefaults {
 
   static final int DEFAULT_RESOLVER_RESET_INTERVAL = 300; // seconds
 
-  static final boolean DEFAULT_TELEMETRY_ENABLED = true;
-  static final int DEFAULT_TELEMETRY_HEARTBEAT_INTERVAL = 60; // in seconds
-  static final int DEFAULT_TELEMETRY_EXTENDED_HEARTBEAT_INTERVAL =
-      24 * 60 * 60; // 24 hours in seconds
-  static final int DEFAULT_TELEMETRY_METRICS_INTERVAL = 10; // in seconds
-  static final boolean DEFAULT_TELEMETRY_DEPENDENCY_COLLECTION_ENABLED = true;
-  static final boolean DEFAULT_TELEMETRY_LOG_COLLECTION_ENABLED = true;
-  static final int DEFAULT_TELEMETRY_DEPENDENCY_RESOLUTION_QUEUE_SIZE = 100000;
-
   static final boolean DEFAULT_SERVICE_DISCOVERY_ENABLED = true;
 
   public static final String DEFAULT_RUM_SITE = DEFAULT_SITE;
@@ -295,7 +286,6 @@ public final class ConfigDefaults {
   static final boolean DEFAULT_SPARK_TASK_HISTOGRAM_ENABLED = true;
   static final boolean DEFAULT_SPARK_APP_NAME_AS_SERVICE = false;
   static final boolean DEFAULT_JAX_RS_EXCEPTION_AS_ERROR_ENABLED = true;
-  static final boolean DEFAULT_TELEMETRY_DEBUG_REQUESTS_ENABLED = false;
   static final boolean DEFAULT_WEBSOCKET_MESSAGES_ENABLED = true;
   static final boolean DEFAULT_WEBSOCKET_MESSAGES_INHERIT_SAMPLING = true;
   static final boolean DEFAULT_WEBSOCKET_MESSAGES_SEPARATE_TRACES = true;

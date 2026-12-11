@@ -4,7 +4,6 @@ import static datadog.config.ConfigOrigin.DEFAULT;
 import static datadog.config.ConfigOrigin.ENV;
 import static datadog.config.ConfigOrigin.JVM_PROP;
 import static datadog.config.ConfigOrigin.REMOTE;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_HEARTBEAT_INTERVAL;
 import static datadog.trace.api.ConfigSetting.ABSENT_SEQ_ID;
 import static datadog.trace.api.ConfigSetting.DEFAULT_SEQ_ID;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_DEBUG_PORT;
@@ -67,7 +66,7 @@ class ConfigCollectorTest {
     "ConfigProvider.getBoolean                       | TraceInstrumentationConfig.TRACE_RESOURCE_RENAMING_ENABLED | true                                          ",
     "ConfigProvider.getInteger                       | GeneralConfig.HEALTH_METRICS_STATSD_PORT                   | 60                                            ",
     "ConfigProvider.getLong                          | CiVisibilityConfig.CIVISIBILITY_GIT_COMMAND_TIMEOUT_MILLIS | 450273                                        ",
-    "ConfigProvider.getFloat                         | GeneralConfig.TELEMETRY_HEARTBEAT_INTERVAL                 | 1.5                                           ",
+    "ConfigProvider.getFloat                         | TracerConfig.TRACE_FLUSH_INTERVAL                          | 1.5                                           ",
     "ConfigProvider.getDouble                        | TracerConfig.TRACE_SAMPLE_RATE                             | 2.2                                           ",
     "ConfigProvider.getList                          | TraceInstrumentationConfig.JMS_PROPAGATION_DISABLED_TOPICS | 'someTopic,otherTopic'                        ",
     "ConfigProvider.getSet                           | TracerConfig.TRACE_CLOUD_PAYLOAD_TAGGING_SERVICES          | 'ApiGateway,Lambda'                           ",
@@ -132,9 +131,7 @@ class ConfigCollectorTest {
     return Stream.of(
         arguments(IAST_TELEMETRY_VERBOSITY, Verbosity.INFORMATION.toString()),
         arguments(TRACE_SPAN_ATTRIBUTE_SCHEMA, "v" + SCHEMA_MIN_VERSION),
-        arguments(
-            TELEMETRY_HEARTBEAT_INTERVAL,
-            Float.valueOf(DEFAULT_TELEMETRY_HEARTBEAT_INTERVAL).toString()),
+        arguments(TELEMETRY_HEARTBEAT_INTERVAL, "60.0"),
         arguments(CIVISIBILITY_GRADLE_SOURCE_SETS, "main,test"),
         arguments(
             IAST_WEAK_HASH_ALGORITHMS,

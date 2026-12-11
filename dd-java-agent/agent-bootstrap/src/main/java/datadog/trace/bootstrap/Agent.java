@@ -1246,7 +1246,7 @@ public class Agent {
     if (!Config.get().getScaConfig().enabled()) {
       return;
     }
-    if (!telemetryEnabled || !Config.get().isTelemetryDependencyServiceEnabled()) {
+    if (!telemetryEnabled || !Config.get().getTelemetryConfig().dependencyCollectionEnabled()) {
       log.warn(
           "Not starting SCA Reachability subsystem: telemetry or dependency collection disabled");
       return;

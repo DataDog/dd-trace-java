@@ -67,13 +67,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_SPARK_APP_NAME_AS_SERVICE
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SPARK_TASK_HISTOGRAM_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SSI_INJECTION_FORCE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_STARTUP_LOGS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_DEBUG_REQUESTS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_DEPENDENCY_COLLECTION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_DEPENDENCY_RESOLUTION_QUEUE_SIZE;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_EXTENDED_HEARTBEAT_INTERVAL;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_HEARTBEAT_INTERVAL;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_LOG_COLLECTION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_METRICS_INTERVAL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_128_BIT_TRACEID_GENERATION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_128_BIT_TRACEID_LOGGING_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AGENT_PROTOCOL_VERSION;
@@ -166,14 +159,6 @@ import static datadog.trace.api.config.GeneralConfig.SSI_INJECTION_FORCE;
 import static datadog.trace.api.config.GeneralConfig.STACK_TRACE_LENGTH_LIMIT;
 import static datadog.trace.api.config.GeneralConfig.STARTUP_LOGS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.TAGS;
-import static datadog.trace.api.config.GeneralConfig.TELEMETRY_DEBUG_REQUESTS_ENABLED;
-import static datadog.trace.api.config.GeneralConfig.TELEMETRY_DEPENDENCY_COLLECTION_ENABLED;
-import static datadog.trace.api.config.GeneralConfig.TELEMETRY_DEPENDENCY_RESOLUTION_QUEUE_SIZE;
-import static datadog.trace.api.config.GeneralConfig.TELEMETRY_EXTENDED_HEARTBEAT_INTERVAL;
-import static datadog.trace.api.config.GeneralConfig.TELEMETRY_HEARTBEAT_INTERVAL;
-import static datadog.trace.api.config.GeneralConfig.TELEMETRY_LOG_COLLECTION_ENABLED;
-import static datadog.trace.api.config.GeneralConfig.TELEMETRY_METRICS_ENABLED;
-import static datadog.trace.api.config.GeneralConfig.TELEMETRY_METRICS_INTERVAL;
 import static datadog.trace.api.config.GeneralConfig.TRACER_METRICS_BUFFERING_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.TRACER_METRICS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.TRACER_METRICS_IGNORED_RESOURCES;
@@ -384,6 +369,7 @@ import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CO
 import static datadog.trace.api.rum.RumSdkConfig.RUM_SDK_CONFIG_DESC;
 import static datadog.trace.api.service.ServiceIdentityConfig.SERVICE_IDENTITY_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
+import static datadog.trace.api.telemetry.TelemetryConfig.TELEMETRY_CONFIG_DESC;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.DD_INTAKE_WRITER_TYPE;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.LOGGING_WRITER_TYPE;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.MULTI_WRITER_TYPE;
@@ -447,6 +433,7 @@ import datadog.trace.api.telemetry.ConfigInversionMetricCollectorImpl;
 import datadog.trace.api.telemetry.ConfigInversionMetricCollectorProvider;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorImpl;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorProvider;
+import datadog.trace.api.telemetry.TelemetryConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
@@ -849,13 +836,7 @@ public class Config {
 
   private final boolean serviceDiscoveryEnabled;
 
-  private final float telemetryHeartbeatInterval;
-  private final long telemetryExtendedHeartbeatInterval;
-  private final float telemetryMetricsInterval;
-  private final boolean isTelemetryDependencyServiceEnabled;
-  private final boolean telemetryMetricsEnabled;
-  private final boolean isTelemetryLogCollectionEnabled;
-  private final int telemetryDependencyResolutionQueueSize;
+  private final TelemetryConfig telemetry;
 
   private final boolean azureAppServices;
   private final boolean azureFunctions;
@@ -889,8 +870,6 @@ public class Config {
   private final float traceFlushIntervalSeconds;
   private final long tracePostProcessingTimeout;
 
-  private final boolean telemetryDebugRequestsEnabled;
-
   private final int agentlessLogSubmissionQueueSize;
   private final String agentlessLogSubmissionLevel;
   private final String agentlessLogSubmissionUrl;
@@ -901,8 +880,6 @@ public class Config {
   @Nullable private final List<JsonPath> cloudResponsePayloadTagging;
   private final int cloudPayloadTaggingMaxDepth;
   private final int cloudPayloadTaggingMaxTags;
-
-  private final long dependecyResolutionPeriodMillis;
 
   private final boolean apmTracingEnabled;
   private final Set<String> experimentalFeaturesEnabled;
@@ -1723,45 +1700,8 @@ public class Config {
 
     this.crashTracking = source.load(CRASH_TRACKING_CONFIG_DESC);
 
-    float telemetryInterval =
-        configProvider.getFloat(TELEMETRY_HEARTBEAT_INTERVAL, DEFAULT_TELEMETRY_HEARTBEAT_INTERVAL);
-    if (telemetryInterval < 0.1 || telemetryInterval > 3600) {
-      log.warn(
-          "Invalid Telemetry heartbeat interval: {}. The value must be in range 0.1-3600",
-          telemetryInterval);
-      telemetryInterval = DEFAULT_TELEMETRY_HEARTBEAT_INTERVAL;
-    }
-    telemetryHeartbeatInterval = telemetryInterval;
+    this.telemetry = source.load(TELEMETRY_CONFIG_DESC);
 
-    telemetryExtendedHeartbeatInterval =
-        configProvider.getLong(
-            TELEMETRY_EXTENDED_HEARTBEAT_INTERVAL, DEFAULT_TELEMETRY_EXTENDED_HEARTBEAT_INTERVAL);
-
-    telemetryInterval =
-        configProvider.getFloat(TELEMETRY_METRICS_INTERVAL, DEFAULT_TELEMETRY_METRICS_INTERVAL);
-    if (telemetryInterval < 0.1 || telemetryInterval > 3600) {
-      log.warn(
-          "Invalid Telemetry metrics interval: {}. The value must be in range 0.1-3600",
-          telemetryInterval);
-      telemetryInterval = DEFAULT_TELEMETRY_METRICS_INTERVAL;
-    }
-    telemetryMetricsInterval = telemetryInterval;
-
-    telemetryMetricsEnabled = configProvider.getBoolean(TELEMETRY_METRICS_ENABLED, true);
-
-    isTelemetryLogCollectionEnabled =
-        instrumenterConfig.isTelemetryEnabled()
-            && configProvider.getBoolean(
-                TELEMETRY_LOG_COLLECTION_ENABLED, DEFAULT_TELEMETRY_LOG_COLLECTION_ENABLED);
-
-    isTelemetryDependencyServiceEnabled =
-        configProvider.getBoolean(
-            TELEMETRY_DEPENDENCY_COLLECTION_ENABLED,
-            DEFAULT_TELEMETRY_DEPENDENCY_COLLECTION_ENABLED);
-    telemetryDependencyResolutionQueueSize =
-        configProvider.getInteger(
-            TELEMETRY_DEPENDENCY_RESOLUTION_QUEUE_SIZE,
-            DEFAULT_TELEMETRY_DEPENDENCY_RESOLUTION_QUEUE_SIZE);
     clientIpEnabled = configProvider.getBoolean(CLIENT_IP_ENABLED, DEFAULT_CLIENT_IP_ENABLED);
 
     if (!isNativeImageBuilder()) {
@@ -2075,10 +2015,6 @@ public class Config {
       }
     }
 
-    this.telemetryDebugRequestsEnabled =
-        configProvider.getBoolean(
-            TELEMETRY_DEBUG_REQUESTS_ENABLED, DEFAULT_TELEMETRY_DEBUG_REQUESTS_ENABLED);
-
     this.agentlessLogSubmissionQueueSize =
         configProvider.getInteger(AGENTLESS_LOG_SUBMISSION_QUEUE_SIZE, 1024);
     this.agentlessLogSubmissionLevel =
@@ -2127,14 +2063,9 @@ public class Config {
     this.cloudPayloadTaggingMaxTags =
         configProvider.getInteger(TRACE_CLOUD_PAYLOAD_TAGGING_MAX_TAGS, 758);
 
-    this.dependecyResolutionPeriodMillis =
-        configProvider.getLong(
-            GeneralConfig.TELEMETRY_DEPENDENCY_RESOLUTION_PERIOD_MILLIS,
-            1000); // 1 second by default
-
     if (!isNativeImageBuilder()
         && this.sca.enabled()
-        && (!isTelemetryEnabled() || !isTelemetryDependencyServiceEnabled())) {
+        && (!isTelemetryEnabled() || !this.telemetry.dependencyCollectionEnabled())) {
       log.warn(
           SEND_TELEMETRY,
           "AppSec SCA is enabled but telemetry is disabled. AppSec SCA will not work.");
@@ -3457,32 +3388,88 @@ public class Config {
     return instrumenterConfig.isTelemetryEnabled();
   }
 
+  /**
+   * Returns the telemetry settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public TelemetryConfig getTelemetryConfig() {
+    return this.telemetry;
+  }
+
+  /**
+   * Returns the interval of the telemetry heartbeats.
+   *
+   * @return the interval, in seconds
+   * @deprecated Use {@link TelemetryConfig#heartbeatInterval()}.
+   */
+  @Deprecated
   public float getTelemetryHeartbeatInterval() {
-    return telemetryHeartbeatInterval;
+    return this.telemetry.heartbeatInterval();
   }
 
+  /**
+   * Returns the interval of the telemetry extended heartbeats.
+   *
+   * @return the interval, in seconds
+   * @deprecated Use {@link TelemetryConfig#extendedHeartbeatInterval()}.
+   */
+  @Deprecated
   public long getTelemetryExtendedHeartbeatInterval() {
-    return telemetryExtendedHeartbeatInterval;
+    return this.telemetry.extendedHeartbeatInterval();
   }
 
+  /**
+   * Returns the interval of the telemetry metrics collection.
+   *
+   * @return the interval, in seconds
+   * @deprecated Use {@link TelemetryConfig#metricsInterval()}.
+   */
+  @Deprecated
   public float getTelemetryMetricsInterval() {
-    return telemetryMetricsInterval;
+    return this.telemetry.metricsInterval();
   }
 
+  /**
+   * Tells whether the dependencies of the application are collected and sent.
+   *
+   * @return whether the dependency collection is enabled
+   * @deprecated Use {@link TelemetryConfig#dependencyCollectionEnabled()}.
+   */
+  @Deprecated
   public boolean isTelemetryDependencyServiceEnabled() {
-    return isTelemetryDependencyServiceEnabled;
+    return this.telemetry.dependencyCollectionEnabled();
   }
 
+  /**
+   * Tells whether the telemetry metrics are collected and sent.
+   *
+   * @return whether the metrics are enabled
+   * @deprecated Use {@link TelemetryConfig#metricsEnabled()}.
+   */
+  @Deprecated
   public boolean isTelemetryMetricsEnabled() {
-    return telemetryMetricsEnabled;
+    return this.telemetry.metricsEnabled();
   }
 
+  /**
+   * Tells whether the logs of the tracer are collected and sent through telemetry.
+   *
+   * @return whether telemetry and its log collection are enabled
+   */
   public boolean isTelemetryLogCollectionEnabled() {
-    return isTelemetryLogCollectionEnabled;
+    return isTelemetryEnabled() && this.telemetry.logCollectionEnabled();
   }
 
+  /**
+   * Returns the maximum number of distinct dependency locations queued for resolution.
+   *
+   * @return the queue size
+   * @deprecated Use {@link TelemetryConfig#dependencyResolutionQueueSize()}.
+   */
+  @Deprecated
   public int getTelemetryDependencyResolutionQueueSize() {
-    return telemetryDependencyResolutionQueueSize;
+    return this.telemetry.dependencyResolutionQueueSize();
   }
 
   public boolean isClientIpEnabled() {
@@ -6742,8 +6729,15 @@ public class Config {
         Collections.singletonList(settingName), "", settingSuffix, defaultEnabled);
   }
 
+  /**
+   * Returns the period of the resolution of the queued dependencies.
+   *
+   * @return the period, in milliseconds
+   * @deprecated Use {@link TelemetryConfig#dependencyResolutionPeriodMillis()}.
+   */
+  @Deprecated
   public long getDependecyResolutionPeriodMillis() {
-    return dependecyResolutionPeriodMillis;
+    return this.telemetry.dependencyResolutionPeriodMillis();
   }
 
   public boolean isDbmInjectSqlBaseHash() {
@@ -6862,8 +6856,15 @@ public class Config {
     return Config.get().isTraceAnalyticsIntegrationEnabled(integrationNames, defaultEnabled);
   }
 
+  /**
+   * Tells whether the telemetry requests are flagged as debug requests.
+   *
+   * @return whether the debug requests are enabled
+   * @deprecated Use {@link TelemetryConfig#debugRequestsEnabled()}.
+   */
+  @Deprecated
   public boolean isTelemetryDebugRequestsEnabled() {
-    return telemetryDebugRequestsEnabled;
+    return this.telemetry.debugRequestsEnabled();
   }
 
   public boolean isAgentlessLogSubmissionEnabled() {
@@ -7558,10 +7559,6 @@ public class Config {
         + removeIntegrationServiceNamesEnabled
         + ", spanAttributeSchemaVersion="
         + spanAttributeSchemaVersion
-        + ", telemetryDebugRequestsEnabled="
-        + telemetryDebugRequestsEnabled
-        + ", telemetryMetricsEnabled="
-        + telemetryMetricsEnabled
         + ", appSecScaCveFile="
         + appSecScaCveFile
         + ", appSecRaspEnabled="

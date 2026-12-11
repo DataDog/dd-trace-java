@@ -28,6 +28,7 @@ import datadog.trace.api.civisibility.config.BazelMode;
 import datadog.trace.api.iast.telemetry.Verbosity;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.rum.RumInjector;
+import datadog.trace.api.telemetry.TelemetryConfig;
 import datadog.trace.util.AgentThreadFactory;
 import java.lang.instrument.Instrumentation;
 import java.util.ArrayList;
@@ -44,7 +45,8 @@ public class TelemetrySystem {
   private static volatile DependencyService DEPENDENCY_SERVICE;
 
   static DependencyService createDependencyService(Instrumentation instrumentation) {
-    if (instrumentation != null && Config.get().isTelemetryDependencyServiceEnabled()) {
+    if (instrumentation != null
+        && Config.get().getTelemetryConfig().dependencyCollectionEnabled()) {
       DependencyService dependencyService = new DependencyService();
       dependencyService.installOn(instrumentation);
       dependencyService.schedulePeriodicResolution();
@@ -113,8 +115,9 @@ public class TelemetrySystem {
   public static void startTelemetry(
       Instrumentation instrumentation, SharedCommunicationObjects sco) {
     Config config = Config.get();
-    boolean debug = config.isTelemetryDebugRequestsEnabled();
-    boolean telemetryMetricsEnabled = config.isTelemetryMetricsEnabled();
+    TelemetryConfig telemetryConfig = config.getTelemetryConfig();
+    boolean debug = telemetryConfig.debugRequestsEnabled();
+    boolean telemetryMetricsEnabled = telemetryConfig.metricsEnabled();
 
     // CI Visibility bazel mode writes telemetry to files instead of the network
     if (config.isCiVisibilityEnabled() && BazelMode.get().isPayloadFilesEnabled()) {

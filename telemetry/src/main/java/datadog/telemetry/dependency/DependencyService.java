@@ -37,7 +37,7 @@ public class DependencyService implements Runnable {
                 AgentTaskScheduler.RunnableTask.INSTANCE,
                 this,
                 0,
-                Config.get().getDependecyResolutionPeriodMillis(),
+                Config.get().getTelemetryConfig().dependencyResolutionPeriodMillis(),
                 TimeUnit.MILLISECONDS);
   }
 
