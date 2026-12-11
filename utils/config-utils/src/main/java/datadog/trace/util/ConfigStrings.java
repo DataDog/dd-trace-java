@@ -1,7 +1,10 @@
 package datadog.trace.util;
 
 import datadog.config.internal.ValueParsing;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Set;
 import javax.annotation.Nonnull;
 
 public final class ConfigStrings {
@@ -58,5 +61,33 @@ public final class ConfigStrings {
   @Nonnull
   public static String normalizedHeaderTag(String str) {
     return ValueParsing.normalizedHeaderTag(str);
+  }
+
+  /**
+   * Splits a value into its distinct items, in order. Items are separated by commas and, when
+   * asked, by whitespace. Items of a single character are dropped.
+   *
+   * @param value the value to split
+   * @param splitOnWhitespace whether whitespace also separates items
+   * @return the unmodifiable items
+   */
+  @Nonnull
+  public static Set<String> parseSetOfItems(String value, boolean splitOnWhitespace) {
+    Set<String> result = new LinkedHashSet<>();
+    int start = 0;
+    int i = 0;
+    for (; i < value.length(); ++i) {
+      char c = value.charAt(i);
+      if (c == ',' || (splitOnWhitespace && Character.isWhitespace(c))) {
+        if (i - start - 1 > 0) {
+          result.add(value.substring(start, i));
+        }
+        start = i + 1;
+      }
+    }
+    if (i - start - 1 > 0) {
+      result.add(value.substring(start));
+    }
+    return Collections.unmodifiableSet(result);
   }
 }

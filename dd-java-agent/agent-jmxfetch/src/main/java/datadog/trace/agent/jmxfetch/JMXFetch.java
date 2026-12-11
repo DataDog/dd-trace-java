@@ -71,7 +71,7 @@ public class JMXFetch {
 
     String host = config.getJmxFetchStatsdHost();
     Integer port = config.getJmxFetchStatsdPort();
-    String namedPipe = config.getDogStatsDNamedPipe();
+    String namedPipe = config.getDogStatsDConfig().namedPipe();
 
     if (log.isDebugEnabled()) {
       String statsDConnectionString;
