@@ -22,11 +22,12 @@ public class DefaultExceptionDebugger extends AbstractExceptionDebugger {
       Config config) {
     this(
         new ExceptionProbeManager(
-            classNameFiltering, Duration.ofSeconds(config.getDebuggerExceptionCaptureInterval())),
+            classNameFiltering,
+            Duration.ofSeconds(config.getExceptionReplayConfig().captureInterval())),
         configurationUpdater,
         classNameFiltering,
-        config.getDebuggerMaxExceptionPerSecond(),
-        config.getDebuggerExceptionMaxCapturedFrames(),
+        config.getExceptionReplayConfig().maxExceptionPerSecond(),
+        config.getExceptionReplayConfig().maxCapturedFrames(),
         true);
   }
 

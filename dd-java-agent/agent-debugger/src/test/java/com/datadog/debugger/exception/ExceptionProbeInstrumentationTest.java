@@ -5,6 +5,7 @@ import static com.datadog.debugger.exception.DefaultExceptionDebugger.DD_DEBUG_E
 import static com.datadog.debugger.exception.DefaultExceptionDebugger.DD_DEBUG_ERROR_EXCEPTION_ID;
 import static com.datadog.debugger.exception.DefaultExceptionDebugger.SNAPSHOT_ID_TAG_FMT;
 import static com.datadog.debugger.util.MoshiSnapshotTestHelper.getValue;
+import static datadog.trace.api.config.DebuggerConfig.DEBUGGER_EXCEPTION_ENABLED;
 import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -108,7 +109,7 @@ public class ExceptionProbeInstrumentationTest {
     DebuggerConfigUpdater mockProductConfigUpdater = mock(DebuggerConfigUpdater.class);
     when(mockProductConfigUpdater.isExceptionReplayEnabled()).thenReturn(true);
     DebuggerConfigBridge.setUpdater(mockProductConfigUpdater);
-    setFieldInConfig(Config.get(), "debuggerExceptionEnabled", true);
+    overrideConfig(DEBUGGER_EXCEPTION_ENABLED, "true");
     overrideConfig(DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED, "true");
   }
 

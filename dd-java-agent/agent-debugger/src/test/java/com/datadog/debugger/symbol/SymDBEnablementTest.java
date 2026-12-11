@@ -55,7 +55,8 @@ class SymDBEnablementTest {
     when(instr.getAllLoadedClasses()).thenReturn(new Class[0]);
     when(instr.isModifiableClass(any())).thenReturn(true);
     config = mockConfig();
-    when(config.getThirdPartyIncludes()).thenReturn(Collections.singleton("com.datadog.debugger"));
+    when(config.getThirdPartyLibrariesConfig().includes())
+        .thenReturn(Collections.singleton("com.datadog.debugger"));
     when(config.getSymbolDatabaseConfig().enabled()).thenReturn(true);
     symbolSink = mock(SymbolSink.class);
   }
@@ -93,8 +94,9 @@ class SymDBEnablementTest {
 
   @Test
   public void noIncludesFilterOutDatadogClass() {
-    when(config.getThirdPartyExcludes()).thenReturn(Collections.emptySet());
-    when(config.getThirdPartyIncludes()).thenReturn(Collections.singleton("com.datadog.debugger."));
+    when(config.getThirdPartyLibrariesConfig().excludes()).thenReturn(Collections.emptySet());
+    when(config.getThirdPartyLibrariesConfig().includes())
+        .thenReturn(Collections.singleton("com.datadog.debugger."));
     ClassNameFiltering classNameFiltering = new ClassNameFiltering(config);
     SymDBEnablement symDBEnablement =
         new SymDBEnablement(
@@ -116,7 +118,7 @@ class SymDBEnablementTest {
   public void parseLoadedClass() throws ClassNotFoundException, IOException {
     Class<?> testClass = loadSymbolClassFromJar();
     when(instr.getAllLoadedClasses()).thenReturn(new Class[] {testClass, null});
-    when(config.getThirdPartyIncludes())
+    when(config.getThirdPartyLibrariesConfig().includes())
         .thenReturn(
             Stream.of("com.datadog.debugger.", "org.springframework.samples.")
                 .collect(Collectors.toSet()));
@@ -180,7 +182,7 @@ class SymDBEnablementTest {
     URLClassLoader urlClassLoader = new URLClassLoader(new URL[] {classFilesUrl}, null);
     Class<?> testClass = urlClassLoader.loadClass(getClass().getTypeName());
     when(instr.getAllLoadedClasses()).thenReturn(new Class[] {testClass});
-    when(config.getThirdPartyIncludes())
+    when(config.getThirdPartyLibrariesConfig().includes())
         .thenReturn(
             Stream.of("com.datadog.debugger.", "org.springframework.samples.")
                 .collect(Collectors.toSet()));

@@ -42,7 +42,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_SIGNAL_SERVE
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_SOURCE_DATA_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CLIENT_IP_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CLOCK_SYNC_PERIOD;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CODE_ORIGIN_MAX_USER_FRAMES;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_COUCHBASE_INTERNAL_SPANS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CWS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CWS_TLS_REFRESH;
@@ -60,13 +59,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_DB_DBM_ALWAYS_APPEND_SQL_
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DB_DBM_PROPAGATION_MODE_MODE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DB_DBM_PROPAGATION_ORACLE_ACTION_ONLY_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DB_DBM_TRACE_PREPARED_STATEMENTS;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DEBUGGER_EXCEPTION_CAPTURE_INTERMEDIATE_SPANS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DEBUGGER_EXCEPTION_CAPTURE_INTERVAL_SECONDS;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DEBUGGER_EXCEPTION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DEBUGGER_EXCEPTION_MAX_CAPTURED_FRAMES;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DEBUGGER_EXCEPTION_ONLY_LOCAL_ROOT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DEBUGGER_MAX_EXCEPTION_PER_SECOND;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_DISTRIBUTED_DEBUGGER_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DOGSTATSD_PORT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_ELASTICSEARCH_BODY_AND_PARAMS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_ELASTICSEARCH_BODY_ENABLED;
@@ -283,20 +275,6 @@ import static datadog.trace.api.config.CiVisibilityConfig.TEST_OPTIMIZATION_RUNT
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_SESSION_NAME;
 import static datadog.trace.api.config.CwsConfig.CWS_ENABLED;
 import static datadog.trace.api.config.CwsConfig.CWS_TLS_REFRESH;
-import static datadog.trace.api.config.DebuggerConfig.DEBUGGER_EXCEPTION_CAPTURE_INTERMEDIATE_SPANS_ENABLED;
-import static datadog.trace.api.config.DebuggerConfig.DEBUGGER_EXCEPTION_CAPTURE_INTERVAL_SECONDS;
-import static datadog.trace.api.config.DebuggerConfig.DEBUGGER_EXCEPTION_CAPTURE_MAX_FRAMES;
-import static datadog.trace.api.config.DebuggerConfig.DEBUGGER_EXCEPTION_ENABLED;
-import static datadog.trace.api.config.DebuggerConfig.DEBUGGER_EXCEPTION_MAX_CAPTURED_FRAMES;
-import static datadog.trace.api.config.DebuggerConfig.DEBUGGER_EXCEPTION_ONLY_LOCAL_ROOT;
-import static datadog.trace.api.config.DebuggerConfig.DEBUGGER_MAX_EXCEPTION_PER_SECOND;
-import static datadog.trace.api.config.DebuggerConfig.DISTRIBUTED_DEBUGGER_ENABLED;
-import static datadog.trace.api.config.DebuggerConfig.EXCEPTION_REPLAY_ENABLED;
-import static datadog.trace.api.config.DebuggerConfig.THIRD_PARTY_DETECTION_EXCLUDES;
-import static datadog.trace.api.config.DebuggerConfig.THIRD_PARTY_DETECTION_INCLUDES;
-import static datadog.trace.api.config.DebuggerConfig.THIRD_PARTY_EXCLUDES;
-import static datadog.trace.api.config.DebuggerConfig.THIRD_PARTY_INCLUDES;
-import static datadog.trace.api.config.DebuggerConfig.THIRD_PARTY_SHADING_IDENTIFIERS;
 import static datadog.trace.api.config.FeatureFlaggingConfig.EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED;
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_CONFIGURATION_SOURCE;
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_ENABLED;
@@ -439,8 +417,6 @@ import static datadog.trace.api.config.RumConfig.RUM_TRACK_USER_INTERACTION;
 import static datadog.trace.api.config.RumConfig.RUM_VERSION;
 import static datadog.trace.api.config.TraceInstrumentationConfig.AXIS_PROMOTE_RESOURCE_NAME;
 import static datadog.trace.api.config.TraceInstrumentationConfig.CASSANDRA_KEYSPACE_STATEMENT_EXTRACTION_ENABLED;
-import static datadog.trace.api.config.TraceInstrumentationConfig.CODE_ORIGIN_FOR_SPANS_ENABLED;
-import static datadog.trace.api.config.TraceInstrumentationConfig.CODE_ORIGIN_MAX_USER_FRAMES;
 import static datadog.trace.api.config.TraceInstrumentationConfig.COUCHBASE_INTERNAL_SPANS_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.DB_CLIENT_HOST_SPLIT_BY_HOST;
 import static datadog.trace.api.config.TraceInstrumentationConfig.DB_CLIENT_HOST_SPLIT_BY_INSTANCE;
@@ -598,8 +574,12 @@ import static datadog.trace.api.config.TracerConfig.WRITER_LINKS_INJECT;
 import static datadog.trace.api.config.TracerConfig.WRITER_TYPE;
 import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING_CONFIG_DESC;
 import static datadog.trace.api.ddagent.AgentConnectionConfig.AGENT_CONNECTION_CONFIG_DESC;
+import static datadog.trace.api.debugger.CodeOriginConfig.CODE_ORIGIN_CONFIG_DESC;
+import static datadog.trace.api.debugger.DistributedDebuggerConfig.DISTRIBUTED_DEBUGGER_CONFIG_DESC;
 import static datadog.trace.api.debugger.DynamicInstrumentationConfig.DYNAMIC_INSTRUMENTATION_CONFIG_DESC;
+import static datadog.trace.api.debugger.ExceptionReplayConfig.EXCEPTION_REPLAY_CONFIG_DESC;
 import static datadog.trace.api.debugger.SymbolDatabaseConfig.SYMBOL_DATABASE_CONFIG_DESC;
+import static datadog.trace.api.debugger.ThirdPartyLibrariesConfig.THIRD_PARTY_LIBRARIES_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static datadog.trace.api.intake.IntakeConfig.INTAKE_CONFIG_DESC;
 import static datadog.trace.api.jmx.JmxFetchConfig.JMX_FETCH_CONFIG_DESC;
@@ -632,8 +612,12 @@ import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.api.config.TracerConfig;
 import datadog.trace.api.crashtracking.CrashTrackingConfig;
 import datadog.trace.api.ddagent.AgentConnectionConfig;
+import datadog.trace.api.debugger.CodeOriginConfig;
+import datadog.trace.api.debugger.DistributedDebuggerConfig;
 import datadog.trace.api.debugger.DynamicInstrumentationConfig;
+import datadog.trace.api.debugger.ExceptionReplayConfig;
 import datadog.trace.api.debugger.SymbolDatabaseConfig;
+import datadog.trace.api.debugger.ThirdPartyLibrariesConfig;
 import datadog.trace.api.env.CapturedEnvironment;
 import datadog.trace.api.iast.IastContext;
 import datadog.trace.api.iast.IastDetectionMode;
@@ -1110,19 +1094,10 @@ public class Config {
 
   private final DynamicInstrumentationConfig dynamicInstrumentation;
   private final SymbolDatabaseConfig symbolDatabase;
-  private final boolean debuggerExceptionEnabled;
-  private final int debuggerMaxExceptionPerSecond;
-  @Deprecated private final boolean debuggerExceptionOnlyLocalRoot;
-  private final boolean debuggerExceptionCaptureIntermediateSpansEnabled;
-  private final int debuggerExceptionMaxCapturedFrames;
-  private final int debuggerExceptionCaptureInterval;
-  private final boolean debuggerCodeOriginEnabled;
-  private final int debuggerCodeOriginMaxUserFrames;
-  private final boolean distributedDebuggerEnabled;
-
-  private final Set<String> debuggerThirdPartyIncludes;
-  private final Set<String> debuggerThirdPartyExcludes;
-  private final Set<String> debuggerShadingIdentifiers;
+  private final ExceptionReplayConfig exceptionReplay;
+  private final CodeOriginConfig codeOrigin;
+  private final DistributedDebuggerConfig distributedDebugger;
+  private final ThirdPartyLibrariesConfig thirdPartyLibraries;
 
   private final boolean awsPropagationEnabled;
   private final boolean sqsPropagationEnabled;
@@ -2616,50 +2591,11 @@ public class Config {
     }
 
     this.dynamicInstrumentation = source.load(DYNAMIC_INSTRUMENTATION_CONFIG_DESC);
-    distributedDebuggerEnabled =
-        configProvider.getBoolean(
-            DISTRIBUTED_DEBUGGER_ENABLED, DEFAULT_DISTRIBUTED_DEBUGGER_ENABLED);
+    this.distributedDebugger = source.load(DISTRIBUTED_DEBUGGER_CONFIG_DESC);
     this.symbolDatabase = source.load(SYMBOL_DATABASE_CONFIG_DESC);
-    debuggerExceptionEnabled =
-        configProvider.getBoolean(
-            DEBUGGER_EXCEPTION_ENABLED,
-            DEFAULT_DEBUGGER_EXCEPTION_ENABLED,
-            EXCEPTION_REPLAY_ENABLED);
-    debuggerCodeOriginEnabled =
-        configProvider.getBoolean(
-            CODE_ORIGIN_FOR_SPANS_ENABLED, InstrumenterConfig.getDefaultCodeOriginForSpanEnabled());
-    debuggerCodeOriginMaxUserFrames =
-        configProvider.getInteger(CODE_ORIGIN_MAX_USER_FRAMES, DEFAULT_CODE_ORIGIN_MAX_USER_FRAMES);
-    debuggerMaxExceptionPerSecond =
-        configProvider.getInteger(
-            DEBUGGER_MAX_EXCEPTION_PER_SECOND, DEFAULT_DEBUGGER_MAX_EXCEPTION_PER_SECOND);
-    debuggerExceptionOnlyLocalRoot =
-        configProvider.getBoolean(
-            DEBUGGER_EXCEPTION_ONLY_LOCAL_ROOT, DEFAULT_DEBUGGER_EXCEPTION_ONLY_LOCAL_ROOT);
-    debuggerExceptionCaptureIntermediateSpansEnabled =
-        configProvider.getBoolean(
-            DEBUGGER_EXCEPTION_CAPTURE_INTERMEDIATE_SPANS_ENABLED,
-            DEFAULT_DEBUGGER_EXCEPTION_CAPTURE_INTERMEDIATE_SPANS_ENABLED);
-    debuggerExceptionMaxCapturedFrames =
-        configProvider.getInteger(
-            DEBUGGER_EXCEPTION_MAX_CAPTURED_FRAMES,
-            DEFAULT_DEBUGGER_EXCEPTION_MAX_CAPTURED_FRAMES,
-            DEBUGGER_EXCEPTION_CAPTURE_MAX_FRAMES);
-    debuggerExceptionCaptureInterval =
-        configProvider.getInteger(
-            DEBUGGER_EXCEPTION_CAPTURE_INTERVAL_SECONDS,
-            DEFAULT_DEBUGGER_EXCEPTION_CAPTURE_INTERVAL_SECONDS);
-
-    debuggerThirdPartyIncludes =
-        tryMakeImmutableSet(
-            configProvider.getList(
-                THIRD_PARTY_INCLUDES, Collections.emptyList(), THIRD_PARTY_DETECTION_INCLUDES));
-    debuggerThirdPartyExcludes =
-        tryMakeImmutableSet(
-            configProvider.getList(
-                THIRD_PARTY_EXCLUDES, Collections.emptyList(), THIRD_PARTY_DETECTION_EXCLUDES));
-    debuggerShadingIdentifiers =
-        tryMakeImmutableSet(configProvider.getList(THIRD_PARTY_SHADING_IDENTIFIERS));
+    this.exceptionReplay = source.load(EXCEPTION_REPLAY_CONFIG_DESC);
+    this.codeOrigin = source.load(CODE_ORIGIN_CONFIG_DESC);
+    this.thirdPartyLibraries = source.load(THIRD_PARTY_LIBRARIES_CONFIG_DESC);
 
     awsPropagationEnabled = isPropagationEnabled(true, "aws", "aws-sdk");
     sqsPropagationEnabled = isPropagationEnabled(true, "sqs");
@@ -5132,40 +5068,139 @@ public class Config {
     return this.symbolDatabase.compressed();
   }
 
+  /**
+   * Returns the Exception Replay settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public ExceptionReplayConfig getExceptionReplayConfig() {
+    return this.exceptionReplay;
+  }
+
+  /**
+   * Returns the Code Origin settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public CodeOriginConfig getCodeOriginConfig() {
+    return this.codeOrigin;
+  }
+
+  /**
+   * Returns the distributed debugger settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public DistributedDebuggerConfig getDistributedDebuggerConfig() {
+    return this.distributedDebugger;
+  }
+
+  /**
+   * Returns the third-party library settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public ThirdPartyLibrariesConfig getThirdPartyLibrariesConfig() {
+    return this.thirdPartyLibraries;
+  }
+
+  /**
+   * Tells whether Exception Replay is enabled at startup.
+   *
+   * @return whether Exception Replay is enabled
+   * @deprecated Use {@link ExceptionReplayConfig#enabled()}.
+   */
+  @Deprecated
   public boolean isDebuggerExceptionEnabled() {
-    return debuggerExceptionEnabled;
+    return this.exceptionReplay.enabled();
   }
 
+  /**
+   * Returns the largest number of exceptions analyzed per second.
+   *
+   * @return the number of exceptions
+   * @deprecated Use {@link ExceptionReplayConfig#maxExceptionPerSecond()}.
+   */
+  @Deprecated
   public int getDebuggerMaxExceptionPerSecond() {
-    return debuggerMaxExceptionPerSecond;
+    return this.exceptionReplay.maxExceptionPerSecond();
   }
 
+  /**
+   * Tells whether only the exceptions of the local root spans are captured.
+   *
+   * @return whether only the local root spans are captured
+   * @deprecated Use {@link ExceptionReplayConfig#onlyLocalRoot()}.
+   */
+  @Deprecated
   public boolean isDebuggerExceptionOnlyLocalRoot() {
-    return debuggerExceptionOnlyLocalRoot;
+    return this.exceptionReplay.onlyLocalRoot();
   }
 
+  /**
+   * Tells whether the exceptions of the intermediate spans are captured.
+   *
+   * @return whether the intermediate spans are captured
+   * @deprecated Use {@link ExceptionReplayConfig#captureIntermediateSpansEnabled()}.
+   */
+  @Deprecated
   public boolean isDebuggerExceptionCaptureIntermediateSpansEnabled() {
-    return debuggerExceptionCaptureIntermediateSpansEnabled;
+    return this.exceptionReplay.captureIntermediateSpansEnabled();
   }
 
+  /**
+   * Returns the largest number of stack frames captured for an exception.
+   *
+   * @return the number of frames
+   * @deprecated Use {@link ExceptionReplayConfig#maxCapturedFrames()}.
+   */
+  @Deprecated
   public int getDebuggerExceptionMaxCapturedFrames() {
-    return debuggerExceptionMaxCapturedFrames;
+    return this.exceptionReplay.maxCapturedFrames();
   }
 
+  /**
+   * Returns the interval between two captures of the same exception.
+   *
+   * @return the interval, in seconds
+   * @deprecated Use {@link ExceptionReplayConfig#captureInterval()}.
+   */
+  @Deprecated
   public int getDebuggerExceptionCaptureInterval() {
-    return debuggerExceptionCaptureInterval;
+    return this.exceptionReplay.captureInterval();
   }
 
+  /**
+   * Tells whether Code Origin for spans is enabled at startup.
+   *
+   * @return whether Code Origin is enabled
+   * @deprecated Use {@link CodeOriginConfig#enabled()}.
+   */
+  @Deprecated
   public boolean isDebuggerCodeOriginEnabled() {
-    return debuggerCodeOriginEnabled;
+    return this.codeOrigin.enabled();
   }
 
+  /**
+   * Returns the largest number of user frames recorded for a span.
+   *
+   * @return the number of frames
+   * @deprecated Use {@link CodeOriginConfig#maxUserFrames()}.
+   */
+  @Deprecated
   public int getDebuggerCodeOriginMaxUserFrames() {
-    return debuggerCodeOriginMaxUserFrames;
+    return this.codeOrigin.maxUserFrames();
   }
 
+  /**
+   * Tells whether the distributed debugger is enabled at startup.
+   *
+   * @return whether the distributed debugger is enabled
+   * @deprecated Use {@link DistributedDebuggerConfig#enabled()}.
+   */
+  @Deprecated
   public boolean isDistributedDebuggerEnabled() {
-    return distributedDebuggerEnabled;
+    return this.distributedDebugger.enabled();
   }
 
   /**
@@ -5190,16 +5225,37 @@ public class Config {
     return this.dynamicInstrumentation.synchronousSourceFileTrackingEnabled();
   }
 
+  /**
+   * Returns the package prefixes treated as third-party code.
+   *
+   * @return the package prefixes
+   * @deprecated Use {@link ThirdPartyLibrariesConfig#includes()}.
+   */
+  @Deprecated
   public Set<String> getThirdPartyIncludes() {
-    return debuggerThirdPartyIncludes;
+    return this.thirdPartyLibraries.includes();
   }
 
+  /**
+   * Returns the package prefixes treated as application code.
+   *
+   * @return the package prefixes
+   * @deprecated Use {@link ThirdPartyLibrariesConfig#excludes()}.
+   */
+  @Deprecated
   public Set<String> getThirdPartyExcludes() {
-    return debuggerThirdPartyExcludes;
+    return this.thirdPartyLibraries.excludes();
   }
 
+  /**
+   * Returns the package names that mark shaded code.
+   *
+   * @return the identifiers
+   * @deprecated Use {@link ThirdPartyLibrariesConfig#shadingIdentifiers()}.
+   */
+  @Deprecated
   public Set<String> getThirdPartyShadingIdentifiers() {
-    return debuggerShadingIdentifiers;
+    return this.thirdPartyLibraries.shadingIdentifiers();
   }
 
   private String getFinalDebuggerBaseUrl() {
@@ -6915,9 +6971,21 @@ public class Config {
     return INSTANCE;
   }
 
-  public static boolean isExplicitlyDisabled(String booleanKey) {
-    return Config.get().configProvider().isSet(booleanKey)
-        && !Config.get().configProvider().getBoolean(booleanKey);
+  /**
+   * Tells whether a boolean key is set to false, under its name or one of its aliases.
+   *
+   * @param booleanKey the key
+   * @param aliases the other names of the key
+   * @return whether the key is set and false
+   */
+  public static boolean isExplicitlyDisabled(String booleanKey, String... aliases) {
+    ConfigProvider configProvider = Config.get().configProvider();
+    String value = configProvider.getString(booleanKey, null, aliases);
+    if (value == null || value.isEmpty()) {
+      return false;
+    }
+    Boolean enabled = configProvider.getBoolean(booleanKey, aliases);
+    return enabled != null && !enabled;
   }
 
   /**
@@ -7118,14 +7186,6 @@ public class Config {
         + isFeatureFlaggingProviderEnabled()
         + ", featureFlaggingConfigurationSource="
         + getFeatureFlaggingConfigurationSource()
-        + ", thirdPartyIncludes="
-        + debuggerThirdPartyIncludes
-        + ", thirdPartyExcludes="
-        + debuggerThirdPartyExcludes
-        + ", debuggerExceptionEnabled="
-        + debuggerExceptionEnabled
-        + ", debuggerCodeOriginEnabled="
-        + debuggerCodeOriginEnabled
         + ", awsPropagationEnabled="
         + awsPropagationEnabled
         + ", sqsPropagationEnabled="

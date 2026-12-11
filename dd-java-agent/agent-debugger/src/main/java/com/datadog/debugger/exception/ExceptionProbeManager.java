@@ -41,7 +41,7 @@ public class ExceptionProbeManager {
         classNameFiltering,
         captureInterval,
         Clock.systemUTC(),
-        Config.get().getDebuggerExceptionMaxCapturedFrames());
+        Config.get().getExceptionReplayConfig().maxCapturedFrames());
   }
 
   ExceptionProbeManager(ClassNameFilter classNameFiltering) {
@@ -49,7 +49,7 @@ public class ExceptionProbeManager {
         classNameFiltering,
         Duration.ofHours(1),
         Clock.systemUTC(),
-        Config.get().getDebuggerExceptionMaxCapturedFrames());
+        Config.get().getExceptionReplayConfig().maxCapturedFrames());
   }
 
   ExceptionProbeManager(

@@ -31,7 +31,7 @@ public class FailedTestReplayExceptionDebugger extends AbstractExceptionDebugger
         new ExceptionProbeManager(classNameFiltering, Duration.ofSeconds(0)),
         configurationUpdater,
         classNameFiltering,
-        config.getDebuggerExceptionMaxCapturedFrames(),
+        config.getExceptionReplayConfig().maxCapturedFrames(),
         false);
   }
 

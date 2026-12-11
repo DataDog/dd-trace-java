@@ -541,7 +541,7 @@ abstract class InstrumentationSpecification extends DDSpecification implements A
 
         ActiveSubsystems.APPSEC_ACTIVE = originalAppSecRuntimeValue
 
-        if (Config.get().isDebuggerCodeOriginEnabled()) {
+        if (Config.get().getCodeOriginConfig().enabled()) {
           injectSysConfig(CODE_ORIGIN_FOR_SPANS_ENABLED, "false", true)
           rebuildConfig()
         }
