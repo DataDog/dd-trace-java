@@ -37,7 +37,9 @@ class AsyncPropagationSuppressionTest {
   void restoresCaptureAfterNestedCalls() throws Exception {
     Class<?> fixture = instrument();
     try (ContextScope scope = CALLER.attach()) {
-      assertSame(Context.root(), fixture.getMethod("outer", Context.class).invoke(null, CALLER));
+      assertSame(
+          Context.root(),
+          fixture.getMethod("assertNestedCaptureSuppressed", Context.class).invoke(null, CALLER));
       assertSame(CALLER, Context.current());
       assertSame(CALLER, fixture.getMethod("capture").invoke(null));
     }
@@ -51,7 +53,10 @@ class AsyncPropagationSuppressionTest {
       InvocationTargetException thrown =
           assertThrows(
               InvocationTargetException.class,
-              () -> fixture.getMethod("fail", RuntimeException.class).invoke(null, failure));
+              () ->
+                  fixture
+                      .getMethod("assertCaptureSuppressedAndThrow", RuntimeException.class)
+                      .invoke(null, failure));
       assertSame(failure, thrown.getCause());
       assertSame(CALLER, Context.current());
       assertSame(CALLER, fixture.getMethod("capture").invoke(null));
@@ -63,7 +68,9 @@ class AsyncPropagationSuppressionTest {
     Class<?> fixture = instrument();
     try (ContextScope scope = CALLER.attach()) {
       Context.setCaptureEnabled(false);
-      assertSame(Context.root(), fixture.getMethod("outer", Context.class).invoke(null, CALLER));
+      assertSame(
+          Context.root(),
+          fixture.getMethod("assertNestedCaptureSuppressed", Context.class).invoke(null, CALLER));
       assertFalse(Context.isCaptureEnabled());
       assertSame(CALLER, Context.current());
     }
@@ -76,7 +83,10 @@ class AsyncPropagationSuppressionTest {
     assertTrue(Context.isCaptureEnabled());
     try {
       assertSame(
-          Context.root(), fixture.getMethod("outer", Context.class).invoke(null, Context.root()));
+          Context.root(),
+          fixture
+              .getMethod("assertNestedCaptureSuppressed", Context.class)
+              .invoke(null, Context.root()));
       assertTrue(Context.isCaptureEnabled());
     } finally {
       Context.setCaptureEnabled(true);
@@ -143,14 +153,17 @@ class AsyncPropagationSuppressionTest {
 
     @Override
     protected ElementMatcher<? super MethodDescription> suppressedMethods() {
-      return isTypeInitializer().or(namedOneOf("outer", "inner", "fail"));
+      return isTypeInitializer()
+          .or(
+              namedOneOf(
+                  "assertNestedCaptureSuppressed", "inner", "assertCaptureSuppressedAndThrow"));
     }
   }
 
   public static class Fixture {
     public static final Context INITIALIZER_CAPTURE = capture();
 
-    public static Context outer(Context expected) {
+    public static Context assertNestedCaptureSuppressed(Context expected) {
       assertSame(expected, Context.current());
       assertFalse(Context.isCaptureEnabled());
       assertSame(Context.root(), inner());
@@ -162,7 +175,7 @@ class AsyncPropagationSuppressionTest {
       return capture();
     }
 
-    public static void fail(RuntimeException failure) {
+    public static void assertCaptureSuppressedAndThrow(RuntimeException failure) {
       assertSame(Context.root(), capture());
       throw failure;
     }

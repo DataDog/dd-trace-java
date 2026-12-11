@@ -5,7 +5,12 @@ import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.se
 
 import net.bytebuddy.asm.Advice;
 
-/** Temporarily disables context capture while a matched method runs. */
+/**
+ * Disables asynchronous context capture on entry to a matched method. If this advice disables
+ * capture, it re-enables capture on both normal and exceptional exits.
+ *
+ * <p>Attaching a different context re-enables capture in the new scope.
+ */
 public final class SuppressAsyncPropagationAdvice {
 
   @Advice.OnMethodEnter(suppress = Throwable.class)
