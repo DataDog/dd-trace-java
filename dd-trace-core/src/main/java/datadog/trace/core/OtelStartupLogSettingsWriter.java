@@ -45,7 +45,7 @@ final class OtelStartupLogSettingsWriter {
     // span metrics share the OTLP metrics transport, but not the OpenTelemetry metrics exporter
     boolean spanOrOtelMetricsOverOtlp = config.isOtlpMetricsExportEnabled();
     boolean otelMetricsOverOtlp =
-        config.isMetricsOtelEnabled() && config.isMetricsOtlpExporterEnabled();
+        config.isMetricsOtelEnabled() && config.getOtlpMetricsConfig().otlpExporterEnabled();
     boolean logsOverOtlp = config.isOtlpLogsExportEnabled();
 
     writer.name("DD_TRACE_OTEL_ENABLED").value(config.isTraceOtelEnabled());
@@ -68,7 +68,7 @@ final class OtelStartupLogSettingsWriter {
           .value(sanitizeEndpoint(config.getOtlpTracesEndpoint()));
       writer
           .name("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL")
-          .value(protocolName(config.getOtlpTracesProtocol()));
+          .value(protocolName(config.getOtlpTracesConfig().protocol()));
       writer.name("OTEL_EXPORTER_OTLP_TRACES_HEADERS");
       writeRedactedHeaders(writer, config.getOtlpTracesHeaders().keySet());
     }
@@ -78,15 +78,20 @@ final class OtelStartupLogSettingsWriter {
           .value(sanitizeEndpoint(config.getOtlpMetricsEndpoint()));
       writer
           .name("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL")
-          .value(protocolName(config.getOtlpMetricsProtocol()));
+          .value(protocolName(config.getOtlpMetricsConfig().protocol()));
       writer.name("OTEL_EXPORTER_OTLP_METRICS_HEADERS");
       writeRedactedHeaders(writer, config.getOtlpMetricsHeaders().keySet());
       // OTLP span metrics are always delta and flushed with the trace stats
       if (otelMetricsOverOtlp) {
-        writer.name("OTEL_METRIC_EXPORT_INTERVAL").value(config.getMetricsOtelInterval());
+        writer.name("OTEL_METRIC_EXPORT_INTERVAL").value(config.getOtlpMetricsConfig().interval());
         writer
             .name("OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE")
-            .value(config.getOtlpMetricsTemporalityPreference().name().toLowerCase(Locale.ROOT));
+            .value(
+                config
+                    .getOtlpMetricsConfig()
+                    .temporalityPreference()
+                    .name()
+                    .toLowerCase(Locale.ROOT));
       }
     }
     if (logsOverOtlp) {
@@ -95,13 +100,13 @@ final class OtelStartupLogSettingsWriter {
           .value(sanitizeEndpoint(config.getOtlpLogsEndpoint()));
       writer
           .name("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL")
-          .value(protocolName(config.getOtlpLogsProtocol()));
+          .value(protocolName(config.getOtlpLogsConfig().protocol()));
       writer.name("OTEL_EXPORTER_OTLP_LOGS_HEADERS");
       writeRedactedHeaders(writer, config.getOtlpLogsHeaders().keySet());
-      writer.name("OTEL_BLRP_SCHEDULE_DELAY").value(config.getLogsOtelInterval());
-      writer.name("OTEL_BLRP_EXPORT_TIMEOUT").value(config.getLogsOtelTimeout());
-      writer.name("OTEL_BLRP_MAX_QUEUE_SIZE").value(config.getLogsOtelQueueSize());
-      writer.name("OTEL_BLRP_MAX_EXPORT_BATCH_SIZE").value(config.getLogsOtelBatchSize());
+      writer.name("OTEL_BLRP_SCHEDULE_DELAY").value(config.getOtlpLogsConfig().interval());
+      writer.name("OTEL_BLRP_EXPORT_TIMEOUT").value(config.getOtlpLogsConfig().timeout());
+      writer.name("OTEL_BLRP_MAX_QUEUE_SIZE").value(config.getOtlpLogsConfig().queueSize());
+      writer.name("OTEL_BLRP_MAX_EXPORT_BATCH_SIZE").value(config.getOtlpLogsConfig().batchSize());
     }
     // the general settings, which the signals without their own fall back to
     if (tracesOverOtlp || spanOrOtelMetricsOverOtlp || logsOverOtlp) {

@@ -97,7 +97,7 @@ public final class OtlpStatsMetricWriter implements MetricWriter {
 
   public OtlpStatsMetricWriter(Config config) {
     // shared protocol-based sender selection so both OTLP metrics export paths agree
-    this(OtlpMetricsSenderFactory.create(config), config.getOtlpMetricsProtocol());
+    this(OtlpMetricsSenderFactory.create(config), config.getOtlpMetricsConfig().protocol());
   }
 
   // visible for testing: lets tests inject a capturing sender to decode the emitted payload

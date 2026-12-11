@@ -59,8 +59,8 @@ public final class OtlpLogsService {
   }
 
   OtlpLogsService(Config config) {
-    intervalMillis = config.getLogsOtelInterval();
-    switch (config.getOtlpLogsProtocol()) {
+    intervalMillis = config.getOtlpLogsConfig().interval();
+    switch (config.getOtlpLogsConfig().protocol()) {
       case GRPC:
         this.collector = OtlpLogsProtoCollector.INSTANCE;
         this.sender =
@@ -68,8 +68,8 @@ public final class OtlpLogsService {
                 config.getOtlpLogsEndpoint(),
                 "/opentelemetry.proto.collector.logs.v1.LogsService/Export",
                 config.getOtlpLogsHeaders(),
-                config.getOtlpLogsTimeout(),
-                config.getOtlpLogsCompression());
+                config.getOtlpLogsConfig().otlpTimeout(),
+                config.getOtlpLogsConfig().compression());
         break;
       case HTTP_PROTOBUF:
         this.collector = OtlpLogsProtoCollector.INSTANCE;
@@ -78,8 +78,8 @@ public final class OtlpLogsService {
                 config.getOtlpLogsEndpoint(),
                 "/v1/logs",
                 config.getOtlpLogsHeaders(),
-                config.getOtlpLogsTimeout(),
-                config.getOtlpLogsCompression());
+                config.getOtlpLogsConfig().otlpTimeout(),
+                config.getOtlpLogsConfig().compression());
         break;
       case HTTP_JSON:
         this.collector = OtlpLogsJsonCollector.INSTANCE;
@@ -88,15 +88,15 @@ public final class OtlpLogsService {
                 config.getOtlpLogsEndpoint(),
                 "/v1/logs",
                 config.getOtlpLogsHeaders(),
-                config.getOtlpLogsTimeout(),
-                config.getOtlpLogsCompression());
+                config.getOtlpLogsConfig().otlpTimeout(),
+                config.getOtlpLogsConfig().compression());
         break;
       default:
-        LOGGER.debug("Unsupported OTLP logs protocol: {}", config.getOtlpLogsProtocol());
+        LOGGER.debug("Unsupported OTLP logs protocol: {}", config.getOtlpLogsConfig().protocol());
         this.collector = null;
         this.sender = null;
     }
-    this.exporter = exporterId(config.getOtlpLogsProtocol(), sender);
+    this.exporter = exporterId(config.getOtlpLogsConfig().protocol(), sender);
   }
 
   @VisibleForTesting

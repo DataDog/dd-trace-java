@@ -111,11 +111,32 @@ final class OtelHealthMetrics extends HealthMetrics {
       "The number of log records for which the processing has finished, either successful or"
           + " failed.";
 
+  private static final Object LOCK = new Object();
+
   /**
-   * One per JVM: the observables read these adders, and a second set would double-report. Declared
-   * after the attribute constants, so they exist before the constructor registers the observables.
+   * One per JVM: the observables read these adders, and a second set would double-report. Created
+   * on first use, since the storages read the temporality preference, a runtime setting.
    */
-  static final OtelHealthMetrics INSTANCE = new OtelHealthMetrics();
+  private static volatile OtelHealthMetrics instance;
+
+  /**
+   * Returns the health metrics of the JVM, creating them on first use.
+   *
+   * @return the health metrics
+   */
+  static OtelHealthMetrics get() {
+    OtelHealthMetrics metrics = instance;
+    if (metrics == null) {
+      synchronized (LOCK) {
+        metrics = instance;
+        if (metrics == null) {
+          metrics = new OtelHealthMetrics();
+          instance = metrics;
+        }
+      }
+    }
+    return metrics;
+  }
 
   final LongAdder[] started = {new LongAdder(), new LongAdder(), new LongAdder()};
   private final LongAdder live = new LongAdder();
@@ -180,7 +201,7 @@ final class OtelHealthMetrics extends HealthMetrics {
         PROCESSOR_ATTRIBUTES,
         this::currentQueueCapacity);
     if (Config.get().isOtlpLogsExportEnabled()) {
-      observeLogProcessor(OtelLogRecordProcessor.INSTANCE);
+      observeLogProcessor(OtelLogRecordProcessor.get());
     }
     exports.put(Signal.SPAN, new ExportInstruments("span", "{span}", "spans"));
     exports.put(Signal.LOG, new ExportInstruments("log", "{log_record}", "log records"));

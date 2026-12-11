@@ -54,7 +54,7 @@ public final class OtlpLogsProtoCollector extends OtlpLogsCollector
    */
   @Override
   public OtlpPayload waitForLogs(int intervalMillis) {
-    return collectLogs(OtelLogRecordProcessor.INSTANCE::waitForLogs, intervalMillis);
+    return collectLogs(OtelLogRecordProcessor.get()::waitForLogs, intervalMillis);
   }
 
   OtlpPayload collectLogs(ObjIntConsumer<OtlpLogsVisitor> processor, int intervalMillis) {

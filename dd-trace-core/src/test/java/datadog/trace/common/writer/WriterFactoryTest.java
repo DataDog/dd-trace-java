@@ -2,6 +2,9 @@ package datadog.trace.common.writer;
 
 import static datadog.trace.api.config.GeneralConfig.TRACE_STATS_COMPUTATION_ENABLED;
 import static datadog.trace.api.config.OtlpConfig.OTEL_TRACES_SPAN_METRICS_ENABLED;
+import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_COMPRESSION;
+import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_PROTOCOL;
+import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_TIMEOUT;
 import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_EXPORTER;
 import static datadog.trace.api.config.TracerConfig.PRIORITIZATION_TYPE;
 import static datadog.trace.api.config.TracerConfig.WRITER_TYPE;
@@ -45,6 +48,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.stream.Collectors;
 import okhttp3.Call;
 import okhttp3.HttpUrl;
@@ -255,9 +259,11 @@ class WriterFactoryTest extends DDJavaSpecification {
     when(config.getTraceFlushIntervalSeconds()).thenReturn(1.0f);
     when(config.getOtlpTracesEndpoint()).thenReturn(endpoint);
     when(config.getOtlpTracesHeaders()).thenReturn(headers);
-    when(config.getOtlpTracesProtocol()).thenReturn(protocol);
-    when(config.getOtlpTracesCompression()).thenReturn(compression);
-    when(config.getOtlpTracesTimeout()).thenReturn(5000);
+    Properties properties = new Properties();
+    properties.setProperty(OTLP_TRACES_PROTOCOL, protocol.name());
+    properties.setProperty(OTLP_TRACES_COMPRESSION, compression.name());
+    properties.setProperty(OTLP_TRACES_TIMEOUT, "5000");
+    when(config.getOtlpTracesConfig()).thenReturn(Config.get(properties).getOtlpTracesConfig());
 
     // OTLP branch in WriterFactory does not consult sharedComm or sampler, so nulls are safe here.
     Writer writer =

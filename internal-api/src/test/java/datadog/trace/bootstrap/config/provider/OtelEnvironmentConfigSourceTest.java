@@ -481,6 +481,23 @@ class OtelEnvironmentConfigSourceTest {
   }
 
   @TableTest({
+    "scenario                           | system property | environment variable | export ",
+    "invalid property skipped           | invalid         | true                 | OTLP   ",
+    "numeric true                       | 1               |                      | OTLP   ",
+    "numeric false                      | 0               | true                 | DATADOG",
+    "invalid values fall to the default | invalid         | invalid              | DATADOG"
+  })
+  void metricsOtelEnabledSkipsInvalidValuesAsTheConfigGroups(
+      String systemProperty, String environmentVariable, Export export) {
+    injectExporterConfig("metrics", null);
+    injectSysConfig(METRICS_OTEL_ENABLED, systemProperty);
+    if (environmentVariable != null) {
+      injectEnvConfig("DD_METRICS_OTEL_ENABLED", environmentVariable, false);
+    }
+    assertEquals(export, metricsExport(new OtelEnvironmentConfigSource()));
+  }
+
+  @TableTest({
     "scenario              | exporters      | DD_LOGS_OTEL_ENABLED=true | DD_LOGS_OTEL_ENABLED=false",
     "unset                 |                | OTLP                      | DISABLED                  ",
     "empty                 | ''             | OTLP                      | DISABLED                  ",
