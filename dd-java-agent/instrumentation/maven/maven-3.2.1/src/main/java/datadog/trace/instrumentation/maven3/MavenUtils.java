@@ -8,6 +8,7 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
@@ -38,6 +39,7 @@ import org.apache.maven.execution.MavenExecutionRequest;
 import org.apache.maven.execution.MavenExecutionResult;
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.model.Plugin;
+import org.apache.maven.model.PluginExecution;
 import org.apache.maven.plugin.BuildPluginManager;
 import org.apache.maven.plugin.MavenPluginManager;
 import org.apache.maven.plugin.Mojo;
@@ -81,6 +83,11 @@ public abstract class MavenUtils {
   private static final String SUREFIRE_THREAD_NUMBER_PLACEHOLDER = "${surefire.threadNumber}";
 
   private static final int MAX_FORK_AGENT_CANDIDATES = 64;
+
+  private static final long MAX_JVM_ARG_FILE_BYTES = 1024L * 1024L;
+
+  private static final String MAVEN_SUREFIRE_PLUGIN_KEY =
+      "org.apache.maven.plugins:maven-surefire-plugin";
 
   /**
    * Returns command line used to start the build. Depending on Maven version the actual command
@@ -592,11 +599,40 @@ public abstract class MavenUtils {
     }
   }
 
+  static final class AgentLookupContext {
+    @Nullable final File baseDir;
+    @Nullable final Integer maxActiveFork;
+
+    AgentLookupContext(@Nullable File baseDir, @Nullable Integer maxActiveFork) {
+      this.baseDir = baseDir;
+      this.maxActiveFork = maxActiveFork;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+      if (this == o) {
+        return true;
+      }
+      if (!(o instanceof AgentLookupContext)) {
+        return false;
+      }
+      AgentLookupContext that = (AgentLookupContext) o;
+      return Objects.equals(baseDir, that.baseDir)
+          && Objects.equals(maxActiveFork, that.maxActiveFork);
+    }
+
+    @Override
+    public int hashCode() {
+      return Objects.hash(baseDir, maxActiveFork);
+    }
+  }
+
   public static JavaAgent getJacocoAgent(
       MavenSession session, MavenProject project, MojoExecution mojoExecution) {
     File workingDir = getWorkingDirectory(session, project, mojoExecution);
+    Integer maxActiveFork = getMaxActiveForkNumber(session, mojoExecution);
     JavaAgent jacocoAgent =
-        parseJacocoAgent(getArgLine(session, project, mojoExecution), workingDir);
+        parseJacocoAgent(getArgLine(session, project, mojoExecution), workingDir, maxActiveFork);
     if (jacocoAgent != null) {
       return jacocoAgent;
     }
@@ -604,7 +640,8 @@ public abstract class MavenUtils {
     if (projectProperties != null) {
       String jacocoArgLineProperty =
           MavenProjectConfigurator.getInjectedJacocoArgLineProperty(project);
-      return parseJacocoAgent(projectProperties.getProperty(jacocoArgLineProperty), workingDir);
+      return parseJacocoAgent(
+          projectProperties.getProperty(jacocoArgLineProperty), workingDir, maxActiveFork);
     }
     return null;
   }
@@ -631,6 +668,26 @@ public abstract class MavenUtils {
       if (Strings.isBlank(rawValue)) {
         return baseDir;
       }
+      return evaluateWorkingDirectory(session, mojoExecution, baseDir, rawValue);
+    } catch (Exception e) {
+      LOGGER.debug(
+          "Error while trying to resolve workingDirectory config property for mojo {}",
+          mojoExecution,
+          e);
+      return baseDir;
+    }
+  }
+
+  @Nullable
+  private static File evaluateWorkingDirectory(
+      MavenSession session,
+      MojoExecution mojoExecution,
+      @Nullable File baseDir,
+      @Nullable String rawValue) {
+    if (Strings.isBlank(rawValue)) {
+      return baseDir;
+    }
+    try {
       ExpressionEvaluator expressionEvaluator =
           new PluginParameterExpressionEvaluator(session, mojoExecution);
       Object evaluated = expressionEvaluator.evaluate(rawValue);
@@ -650,11 +707,103 @@ public abstract class MavenUtils {
       }
       return workingDir;
     } catch (Exception e) {
-      LOGGER.debug(
-          "Error while trying to resolve workingDirectory config property for mojo {}",
-          mojoExecution,
-          e);
+      LOGGER.debug("Error while evaluating workingDirectory '{}'", rawValue, e);
       return baseDir;
+    }
+  }
+
+  /**
+   * Returns the upper bound on active Surefire/Failsafe fork numbers (1..N) when the build is
+   * serial and the execution's forkCount is known, or {@code null} when fork numbers are unbounded
+   * (parallel reactor builds or indeterminate fork configuration).
+   */
+  @Nullable
+  static Integer getMaxActiveForkNumber(
+      @Nullable MavenSession session, @Nullable MojoExecution mojoExecution) {
+    if (session == null || mojoExecution == null) {
+      return null;
+    }
+    MavenExecutionRequest request = session.getRequest();
+    if (request == null || request.getDegreeOfConcurrency() > 1) {
+      return null;
+    }
+    try {
+      PlexusConfiguration pomConfiguration = MavenUtils.getConfiguration(mojoExecution);
+      ExpressionEvaluator expressionEvaluator =
+          new PluginParameterExpressionEvaluator(session, mojoExecution);
+      PlexusConfiguration forkCountProp = pomConfiguration.getChild("forkCount");
+      String explicitForkCount = evaluateOptionalString(expressionEvaluator, forkCountProp, false);
+      if (explicitForkCount != null) {
+        return parseForkCount(explicitForkCount);
+      }
+      PlexusConfiguration forkModeProp = pomConfiguration.getChild("forkMode");
+      String forkMode = evaluateOptionalString(expressionEvaluator, forkModeProp, true);
+      if (forkMode != null) {
+        String normalizedMode = forkMode.trim().toLowerCase(Locale.ROOT);
+        if ("perthread".equals(normalizedMode) || "never".equals(normalizedMode)) {
+          return null;
+        }
+      }
+      String defaultForkCount = evaluateOptionalString(expressionEvaluator, forkCountProp, true);
+      if (defaultForkCount != null) {
+        return parseForkCount(defaultForkCount);
+      }
+      return 1;
+    } catch (Exception e) {
+      LOGGER.debug(
+          "Error while trying to resolve forkCount config property for mojo {}", mojoExecution, e);
+      return null;
+    }
+  }
+
+  @Nullable
+  private static String evaluateOptionalString(
+      ExpressionEvaluator expressionEvaluator,
+      @Nullable PlexusConfiguration property,
+      boolean includeDefault)
+      throws ExpressionEvaluationException {
+    if (property == null) {
+      return null;
+    }
+    String rawValue = property.getValue();
+    if (Strings.isNotBlank(rawValue)) {
+      Object evaluated = expressionEvaluator.evaluate(rawValue);
+      if (evaluated != null && Strings.isNotBlank(String.valueOf(evaluated))) {
+        return String.valueOf(evaluated).trim();
+      }
+    }
+    if (includeDefault) {
+      String defaultValue = property.getAttribute("default-value", null);
+      if (Strings.isNotBlank(defaultValue)) {
+        Object evaluated = expressionEvaluator.evaluate(defaultValue);
+        if (evaluated != null && Strings.isNotBlank(String.valueOf(evaluated))) {
+          return String.valueOf(evaluated).trim();
+        }
+      }
+    }
+    return null;
+  }
+
+  @Nullable
+  private static Integer parseForkCount(@Nullable String rawForkCount) {
+    if (Strings.isBlank(rawForkCount)) {
+      return null;
+    }
+    String trimmed = rawForkCount.trim();
+    try {
+      char lastChar = trimmed.charAt(trimmed.length() - 1);
+      if (lastChar == 'C' || lastChar == 'c') {
+        double factor = Double.parseDouble(trimmed.substring(0, trimmed.length() - 1).trim());
+        if (Double.isNaN(factor) || Double.isInfinite(factor) || factor <= 0.0) {
+          return null;
+        }
+        int computed = (int) Math.ceil(factor * Runtime.getRuntime().availableProcessors());
+        return Math.max(1, computed);
+      }
+      int parsed = Integer.parseInt(trimmed);
+      return parsed > 0 ? parsed : null;
+    } catch (NumberFormatException e) {
+      return null;
     }
   }
 
@@ -679,33 +828,57 @@ public abstract class MavenUtils {
 
   @Nullable
   static JavaAgent parseJacocoAgent(@Nullable String resolvedArgLineValue) {
-    return parseJacocoAgent(resolvedArgLineValue, null);
+    return parseJacocoAgent(resolvedArgLineValue, null, null);
   }
 
   @Nullable
   static JavaAgent parseJacocoAgent(@Nullable String resolvedArgLineValue, @Nullable File baseDir) {
-    String rawArg = extractJacocoAgentArg(resolvedArgLineValue, baseDir);
+    return parseJacocoAgent(resolvedArgLineValue, baseDir, null);
+  }
+
+  @Nullable
+  static JavaAgent parseJacocoAgent(
+      @Nullable String resolvedArgLineValue,
+      @Nullable File baseDir,
+      @Nullable Integer maxActiveFork) {
+    String rawArg = extractJacocoAgentArg(resolvedArgLineValue, baseDir, maxActiveFork);
     if (rawArg == null) {
       return null;
     }
-    String unquoted = stripOuterQuotes(rawArg);
+    String unquoted = unquoteArgToken(rawArg);
     int agentArgsBegin = unquoted.indexOf('=');
     if (agentArgsBegin < 0) {
-      return new JavaAgent(stripOuterQuotes(unquoted.substring(JAVAAGENT_PREFIX.length())), null);
+      return new JavaAgent(unquoted.substring(JAVAAGENT_PREFIX.length()), null);
     }
-    String path = stripOuterQuotes(unquoted.substring(JAVAAGENT_PREFIX.length(), agentArgsBegin));
+    String path = unquoted.substring(JAVAAGENT_PREFIX.length(), agentArgsBegin);
     String agentArgs = unquoted.substring(agentArgsBegin + 1);
     return new JavaAgent(path, agentArgs);
   }
 
   @Nullable
   static String extractJacocoAgentArg(@Nullable String resolvedArgLineValue) {
-    return extractJacocoAgentArg(resolvedArgLineValue, null);
+    return extractJacocoAgentArg(resolvedArgLineValue, null, null);
   }
 
   @Nullable
   static String extractJacocoAgentArg(
       @Nullable String resolvedArgLineValue, @Nullable File baseDir) {
+    return extractJacocoAgentArg(resolvedArgLineValue, baseDir, null);
+  }
+
+  @Nullable
+  static String extractJacocoAgentArg(
+      @Nullable String resolvedArgLineValue,
+      @Nullable File baseDir,
+      @Nullable Integer maxActiveFork) {
+    return extractJacocoAgentArg(
+        resolvedArgLineValue,
+        Collections.singletonList(new AgentLookupContext(baseDir, maxActiveFork)));
+  }
+
+  @Nullable
+  private static String extractJacocoAgentArg(
+      @Nullable String resolvedArgLineValue, List<AgentLookupContext> lookupContexts) {
     if (resolvedArgLineValue == null) {
       return null;
     }
@@ -721,15 +894,34 @@ public abstract class MavenUtils {
       int start = i;
       i = scanArgTokenEnd(resolvedArgLineValue, start);
       String rawToken = resolvedArgLineValue.substring(start, i);
-      String unquoted = stripOuterQuotes(rawToken);
-      if (isJacocoJavaAgentArg(unquoted, baseDir)) {
+      String unquoted = unquoteArgToken(rawToken);
+      if (isJacocoJavaAgentArg(unquoted, lookupContexts)) {
         return rawToken;
+      }
+      if (isJvmArgFileToken(unquoted)) {
+        List<File> argFiles = resolveArgFiles(unquoted.substring(1), lookupContexts);
+        for (File argFile : argFiles) {
+          List<String> argFileArgs = parseJvmArgFile(argFile);
+          if (argFileArgs != null) {
+            for (String arg : argFileArgs) {
+              if (isJacocoJavaAgentArg(arg, lookupContexts)) {
+                return formatArgLineToken(arg, false);
+              }
+            }
+          }
+        }
       }
     }
     return null;
   }
 
   static String removeJacocoAgentArgs(@Nullable String argLine, @Nullable File baseDir) {
+    return removeJacocoAgentArgs(
+        argLine, Collections.singletonList(new AgentLookupContext(baseDir, null)));
+  }
+
+  static String removeJacocoAgentArgs(
+      @Nullable String argLine, List<AgentLookupContext> lookupContexts) {
     if (argLine == null) {
       return "";
     }
@@ -746,15 +938,211 @@ public abstract class MavenUtils {
       int start = i;
       i = scanArgTokenEnd(argLine, start);
       String rawToken = argLine.substring(start, i);
-      String unquoted = stripOuterQuotes(rawToken);
-      if (!isJacocoJavaAgentArg(unquoted, baseDir)) {
-        if (result.length() > 0) {
-          result.append(' ');
-        }
-        result.append(rawToken);
+      String unquoted = unquoteArgToken(rawToken);
+      if (isJacocoJavaAgentArg(unquoted, lookupContexts)) {
+        continue;
       }
+      if (isJvmArgFileToken(unquoted)) {
+        List<String> filteredFromArgFile =
+            filterJvmArgFileIfContainsJacoco(unquoted.substring(1), lookupContexts);
+        if (filteredFromArgFile != null) {
+          for (String keptArg : filteredFromArgFile) {
+            appendArgToken(result, formatArgLineToken(keptArg, true));
+          }
+          continue;
+        }
+      }
+      appendArgToken(result, rawToken);
     }
     return result.toString();
+  }
+
+  private static void appendArgToken(StringBuilder result, String token) {
+    if (result.length() > 0) {
+      result.append(' ');
+    }
+    result.append(token);
+  }
+
+  private static boolean isJvmArgFileToken(String unquotedToken) {
+    return unquotedToken.length() > 1
+        && unquotedToken.charAt(0) == '@'
+        && unquotedToken.charAt(1) != '@';
+  }
+
+  @Nullable
+  private static List<String> filterJvmArgFileIfContainsJacoco(
+      String argFilePath, List<AgentLookupContext> lookupContexts) {
+    List<File> argFiles = resolveArgFiles(argFilePath, lookupContexts);
+    for (File argFile : argFiles) {
+      List<String> argFileArgs = parseJvmArgFile(argFile);
+      if (argFileArgs == null) {
+        continue;
+      }
+      boolean foundJacoco = false;
+      List<String> remaining = new ArrayList<>(argFileArgs.size());
+      for (String arg : argFileArgs) {
+        if (isJacocoJavaAgentArg(arg, lookupContexts)) {
+          foundJacoco = true;
+        } else {
+          remaining.add(arg);
+        }
+      }
+      if (foundJacoco) {
+        return remaining;
+      }
+    }
+    return null;
+  }
+
+  private static List<File> resolveArgFiles(
+      String argFilePath, List<AgentLookupContext> lookupContexts) {
+    for (AgentLookupContext context : lookupContexts) {
+      List<File> files = resolveCandidateFiles(argFilePath, context.baseDir, context.maxActiveFork);
+      if (!files.isEmpty()) {
+        return files;
+      }
+    }
+    return Collections.emptyList();
+  }
+
+  @Nullable
+  private static List<String> parseJvmArgFile(File file) {
+    try {
+      Path path = file.toPath();
+      if (!Files.isRegularFile(path) || Files.size(path) > MAX_JVM_ARG_FILE_BYTES) {
+        return null;
+      }
+      String content = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
+      return parseJvmArgFileContent(content);
+    } catch (IOException | InvalidPathException e) {
+      LOGGER.debug("Could not read JVM argument file {}", file, e);
+      return null;
+    }
+  }
+
+  private static List<String> parseJvmArgFileContent(String content) {
+    List<String> args = new ArrayList<>();
+    StringBuilder current = new StringBuilder();
+    boolean inToken = false;
+    char quote = 0;
+    int len = content.length();
+    for (int i = 0; i < len; i++) {
+      char c = content.charAt(i);
+      if (quote != 0) {
+        if (c == quote) {
+          quote = 0;
+        } else if (c == '\\' && i + 1 < len) {
+          char next = content.charAt(++i);
+          switch (next) {
+            case 'n':
+              current.append('\n');
+              break;
+            case 'r':
+              current.append('\r');
+              break;
+            case 't':
+              current.append('\t');
+              break;
+            case 'f':
+              current.append('\f');
+              break;
+            case '\r':
+              if (i + 1 < len && content.charAt(i + 1) == '\n') {
+                i++;
+              }
+              while (i + 1 < len
+                  && (content.charAt(i + 1) == ' ' || content.charAt(i + 1) == '\t')) {
+                i++;
+              }
+              break;
+            case '\n':
+              while (i + 1 < len
+                  && (content.charAt(i + 1) == ' ' || content.charAt(i + 1) == '\t')) {
+                i++;
+              }
+              break;
+            default:
+              current.append(next);
+              break;
+          }
+        } else {
+          current.append(c);
+        }
+      } else if (c == '#') {
+        if (inToken) {
+          args.add(current.toString());
+          current.setLength(0);
+          inToken = false;
+        }
+        while (i + 1 < len && content.charAt(i + 1) != '\n' && content.charAt(i + 1) != '\r') {
+          i++;
+        }
+      } else if (c == '"' || c == '\'') {
+        quote = c;
+        inToken = true;
+      } else if (Character.isWhitespace(c)) {
+        if (inToken) {
+          args.add(current.toString());
+          current.setLength(0);
+          inToken = false;
+        }
+      } else {
+        current.append(c);
+        inToken = true;
+      }
+    }
+    if (inToken) {
+      args.add(current.toString());
+    }
+    return args;
+  }
+
+  private static String formatArgLineToken(String arg, boolean escapeLeadingAt) {
+    String value = escapeLeadingAt && arg.startsWith("@") ? "@" + arg : arg;
+    if (value.isEmpty()) {
+      return "\"\"";
+    }
+    boolean needsQuoting = false;
+    boolean hasDoubleQuote = false;
+    boolean hasSingleQuote = false;
+    for (int i = 0; i < value.length(); i++) {
+      char c = value.charAt(i);
+      if (Character.isWhitespace(c)) {
+        needsQuoting = true;
+      } else if (c == '"') {
+        needsQuoting = true;
+        hasDoubleQuote = true;
+      } else if (c == '\'') {
+        needsQuoting = true;
+        hasSingleQuote = true;
+      }
+    }
+    if (!needsQuoting) {
+      return value;
+    }
+    if (!hasDoubleQuote) {
+      return "\"" + value + "\"";
+    }
+    if (!hasSingleQuote) {
+      return "'" + value + "'";
+    }
+    StringBuilder out = new StringBuilder(value.length() + 8);
+    int i = 0;
+    while (i < value.length()) {
+      if (value.charAt(i) == '"') {
+        out.append("'\"'");
+        i++;
+      } else {
+        out.append('"');
+        while (i < value.length() && value.charAt(i) != '"') {
+          out.append(value.charAt(i));
+          i++;
+        }
+        out.append('"');
+      }
+    }
+    return out.toString();
   }
 
   private static int scanArgTokenEnd(String argLine, int start) {
@@ -766,7 +1154,7 @@ public abstract class MavenUtils {
       if (quote != 0) {
         if (c == quote) {
           quote = 0;
-        } else if (c == '\\' && quote == '"' && i + 1 < len) {
+        } else if (c == '\\' && quote == '"' && i + 1 < len && argLine.charAt(i + 1) == '"') {
           i++;
         }
       } else if (c == '"' || c == '\'') {
@@ -779,33 +1167,79 @@ public abstract class MavenUtils {
     return i;
   }
 
-  private static boolean isJacocoJavaAgentArg(String arg, @Nullable File baseDir) {
+  private static String unquoteArgToken(String token) {
+    int len = token.length();
+    StringBuilder out = null;
+    char quote = 0;
+    for (int i = 0; i < len; i++) {
+      char c = token.charAt(i);
+      if (quote != 0) {
+        if (c == quote) {
+          quote = 0;
+          continue;
+        }
+        if (c == '\\' && quote == '"' && i + 1 < len && token.charAt(i + 1) == '"') {
+          if (out == null) {
+            out = new StringBuilder(len);
+            out.append(token, 0, i);
+          }
+          out.append('"');
+          i++;
+          continue;
+        }
+      } else if (c == '"' || c == '\'') {
+        if (out == null) {
+          out = new StringBuilder(len);
+          out.append(token, 0, i);
+        }
+        quote = c;
+        continue;
+      }
+      if (out != null) {
+        out.append(c);
+      }
+    }
+    return out != null ? out.toString() : token;
+  }
+
+  private static boolean isJacocoJavaAgentArg(String arg, List<AgentLookupContext> lookupContexts) {
     if (!arg.startsWith(JAVAAGENT_PREFIX)) {
       return false;
     }
     int agentArgsBegin = arg.indexOf('=');
-    String rawPath =
+    String path =
         agentArgsBegin < 0
             ? arg.substring(JAVAAGENT_PREFIX.length())
             : arg.substring(JAVAAGENT_PREFIX.length(), agentArgsBegin);
-    String path = stripOuterQuotes(rawPath);
     if (Strings.isBlank(path)) {
       return false;
     }
-    List<File> jarFiles = resolveAgentFiles(path, baseDir);
     boolean sawNonJacoco = false;
     boolean sawUnreadable = false;
-    for (File jarFile : jarFiles) {
-      if (jarFile.isFile()) {
-        Boolean verifiedByManifest = isJacocoAgentJar(jarFile);
-        if (Boolean.TRUE.equals(verifiedByManifest)) {
-          return true;
+    for (int ctxIdx = 0; ctxIdx < lookupContexts.size(); ctxIdx++) {
+      AgentLookupContext context = lookupContexts.get(ctxIdx);
+      List<File> jarFiles = resolveCandidateFiles(path, context.baseDir, context.maxActiveFork);
+      boolean ctxSawNonJacoco = false;
+      boolean ctxSawUnreadable = false;
+      for (File jarFile : jarFiles) {
+        if (jarFile.isFile()) {
+          Boolean verifiedByManifest = isJacocoAgentJar(jarFile);
+          if (Boolean.TRUE.equals(verifiedByManifest)) {
+            return true;
+          }
+          if (Boolean.FALSE.equals(verifiedByManifest)) {
+            ctxSawNonJacoco = true;
+            sawNonJacoco = true;
+          } else {
+            ctxSawUnreadable = true;
+            sawUnreadable = true;
+          }
         }
-        if (Boolean.FALSE.equals(verifiedByManifest)) {
-          sawNonJacoco = true;
-        } else {
-          sawUnreadable = true;
-        }
+      }
+      if (ctxIdx == 0 && ctxSawNonJacoco && !ctxSawUnreadable) {
+        // The active fork's own working directory resolved the agent path to verified non-JaCoCo
+        // JAR(s), so this fork will not load JaCoCo from it.
+        return false;
       }
     }
     if (sawNonJacoco && !sawUnreadable) {
@@ -816,7 +1250,8 @@ public abstract class MavenUtils {
     return fileName.toLowerCase(Locale.ROOT).contains("jacoco");
   }
 
-  private static List<File> resolveAgentFiles(String path, @Nullable File baseDir) {
+  private static List<File> resolveCandidateFiles(
+      String path, @Nullable File baseDir, @Nullable Integer maxActiveFork) {
     File rawFile = new File(path);
     boolean isRelative = !rawFile.isAbsolute();
     // Do not lexically normalize agent paths so symlink/.. resolution matches the JVM on POSIX.
@@ -839,10 +1274,10 @@ public abstract class MavenUtils {
     }
 
     // Surefire draws fork numbers dynamically at fork time (and may assign fork > 1 in parallel
-    // reactor builds even with forkCount=1), so inspect all matching numbered fork candidates
-    // staged on disk rather than assuming fork 1.
+    // reactor builds even with forkCount=1). In serial builds we restrict matches to 1..forkCount
+    // so stale inactive fork directories never suppress coverage injection.
     List<File> matches = new ArrayList<>();
-    collectForkTemplateFiles(directFile, matches);
+    collectForkTemplateFiles(directFile, maxActiveFork, matches);
     if (isRelative && baseDir != null) {
       File peeled = peelUncreatedBaseDir(baseDir, path);
       if (peeled != null) {
@@ -851,20 +1286,21 @@ public abstract class MavenUtils {
             matches.add(peeled);
           }
         } else if (matches.isEmpty()) {
-          collectForkTemplateFiles(peeled, matches);
+          collectForkTemplateFiles(peeled, maxActiveFork, matches);
         }
       }
     }
     return matches;
   }
 
-  private static void collectForkTemplateFiles(File templateFile, List<File> matches) {
+  private static void collectForkTemplateFiles(
+      File templateFile, @Nullable Integer maxActiveFork, List<File> matches) {
     List<String> segments = new ArrayList<>();
     File root = extractRootAndSegments(templateFile, segments);
     if (root == null) {
       return;
     }
-    collectForkTemplateFiles(root, segments, 0, null, matches);
+    collectForkTemplateFiles(root, segments, 0, null, maxActiveFork, matches);
   }
 
   @Nullable
@@ -892,6 +1328,7 @@ public abstract class MavenUtils {
       List<String> segments,
       int index,
       @Nullable String boundForkNumber,
+      @Nullable Integer maxActiveFork,
       List<File> matches) {
     if (matches.size() >= MAX_FORK_AGENT_CANDIDATES) {
       return;
@@ -905,13 +1342,23 @@ public abstract class MavenUtils {
     String segment = segments.get(index);
     if (!containsForkPlaceholder(segment)) {
       collectForkTemplateFiles(
-          new File(currentDir, segment), segments, index + 1, boundForkNumber, matches);
+          new File(currentDir, segment),
+          segments,
+          index + 1,
+          boundForkNumber,
+          maxActiveFork,
+          matches);
       return;
     }
     if (boundForkNumber != null) {
       String substituted = replaceForkPlaceholders(segment, boundForkNumber);
       collectForkTemplateFiles(
-          new File(currentDir, substituted), segments, index + 1, boundForkNumber, matches);
+          new File(currentDir, substituted),
+          segments,
+          index + 1,
+          boundForkNumber,
+          maxActiveFork,
+          matches);
       return;
     }
     File[] children = currentDir.listFiles();
@@ -927,9 +1374,28 @@ public abstract class MavenUtils {
       Matcher matcher = pattern.matcher(child.getName());
       if (matcher.matches()) {
         String forkNumber = matcher.group(1);
+        if (maxActiveFork != null) {
+          int parsedForkNumber = parsePositiveInt(forkNumber);
+          if (parsedForkNumber < 1 || parsedForkNumber > maxActiveFork) {
+            continue;
+          }
+        }
         collectForkTemplateFiles(
-            new File(currentDir, child.getName()), segments, index + 1, forkNumber, matches);
+            new File(currentDir, child.getName()),
+            segments,
+            index + 1,
+            forkNumber,
+            maxActiveFork,
+            matches);
       }
+    }
+  }
+
+  private static int parsePositiveInt(String value) {
+    try {
+      return Integer.parseInt(value);
+    } catch (NumberFormatException e) {
+      return -1;
     }
   }
 
@@ -1019,17 +1485,6 @@ public abstract class MavenUtils {
     }
   }
 
-  private static String stripOuterQuotes(String token) {
-    if (token.length() >= 2) {
-      char first = token.charAt(0);
-      char last = token.charAt(token.length() - 1);
-      if ((first == '"' && last == '"') || (first == '\'' && last == '\'')) {
-        return token.substring(1, token.length() - 1);
-      }
-    }
-    return token;
-  }
-
   @Nullable
   public static String getArgLine(
       MavenSession session, MavenProject project, MojoExecution mojoExecution) {
@@ -1046,24 +1501,31 @@ public abstract class MavenUtils {
           MavenProjectConfigurator.getSharedJacocoCliPropertyName(project);
       String sharedCliPropertyValue =
           MavenProjectConfigurator.getSharedJacocoCliPropertyValue(project);
-      File workingDir = null;
-      boolean workingDirResolved = false;
+      AgentLookupContext currentContext = null;
       for (String key : projectProperties.stringPropertyNames()) {
         String field = "@{" + key + "}";
         if (resolvedArgLineValue.contains(field)) {
           String value = projectProperties.getProperty(key, "");
           if (key.equals(sharedCliPropertyName) && sharedCliPropertyValue != null) {
+            if (currentContext == null) {
+              currentContext =
+                  new AgentLookupContext(
+                      getWorkingDirectory(session, project, mojoExecution),
+                      getMaxActiveForkNumber(session, mojoExecution));
+            }
             if (value.isEmpty()) {
+              MavenProjectConfigurator.recordSharedJacocoCliLookupContext(
+                  project, currentContext.baseDir, currentContext.maxActiveFork);
               value = sharedCliPropertyValue;
             } else {
-              if (!workingDirResolved) {
-                workingDir = getWorkingDirectory(session, project, mojoExecution);
-                workingDirResolved = true;
+              String cliContribution;
+              if (extractJacocoAgentArg(value, Collections.singletonList(currentContext)) != null) {
+                List<AgentLookupContext> cliContexts =
+                    buildSharedCliLookupContexts(session, project, mojoExecution, currentContext);
+                cliContribution = removeJacocoAgentArgs(sharedCliPropertyValue, cliContexts);
+              } else {
+                cliContribution = sharedCliPropertyValue;
               }
-              String cliContribution =
-                  extractJacocoAgentArg(value, workingDir) != null
-                      ? removeJacocoAgentArgs(sharedCliPropertyValue, workingDir)
-                      : sharedCliPropertyValue;
               if (Strings.isNotBlank(cliContribution)) {
                 value = value + " " + cliContribution;
               }
@@ -1078,6 +1540,174 @@ public abstract class MavenUtils {
       LOGGER.warn("Error while trying to resolve arg line for mojo {}", mojoExecution, e);
       return null;
     }
+  }
+
+  private static List<AgentLookupContext> buildSharedCliLookupContexts(
+      @Nullable MavenSession session,
+      MavenProject project,
+      @Nullable MojoExecution mojoExecution,
+      AgentLookupContext currentContext) {
+    List<AgentLookupContext> contexts = new ArrayList<>();
+    contexts.add(currentContext);
+    for (AgentLookupContext recorded :
+        MavenProjectConfigurator.getSharedJacocoCliLookupContexts(project)) {
+      if (!contexts.contains(recorded)) {
+        contexts.add(recorded);
+      }
+    }
+    addConfiguredPluginLookupContexts(
+        session, project, mojoExecution, project.getPlugin(MAVEN_SUREFIRE_PLUGIN_KEY), contexts);
+    if (project.getPluginManagement() != null) {
+      addConfiguredPluginLookupContexts(
+          session,
+          project,
+          mojoExecution,
+          project.getPluginManagement().getPluginsAsMap().get(MAVEN_SUREFIRE_PLUGIN_KEY),
+          contexts);
+    }
+    File baseDir = project.getBasedir();
+    if (baseDir != null) {
+      boolean hasBaseDir = false;
+      for (AgentLookupContext existing : contexts) {
+        if (Objects.equals(baseDir, existing.baseDir)) {
+          hasBaseDir = true;
+          break;
+        }
+      }
+      if (!hasBaseDir) {
+        contexts.add(new AgentLookupContext(baseDir, getDefaultSerialMaxActiveFork(session)));
+      }
+    }
+    return contexts;
+  }
+
+  private static void addConfiguredPluginLookupContexts(
+      @Nullable MavenSession session,
+      MavenProject project,
+      @Nullable MojoExecution mojoExecution,
+      @Nullable Plugin plugin,
+      List<AgentLookupContext> contexts) {
+    if (plugin == null || session == null || mojoExecution == null) {
+      return;
+    }
+    File baseDir = project.getBasedir();
+    Xpp3Dom pluginConfig =
+        plugin.getConfiguration() instanceof Xpp3Dom ? (Xpp3Dom) plugin.getConfiguration() : null;
+    String pluginWorkingDir = getXmlConfigurationValue(pluginConfig, "workingDirectory");
+    String pluginForkCount = getXmlConfigurationValue(pluginConfig, "forkCount");
+    String pluginForkMode = getXmlConfigurationValue(pluginConfig, "forkMode");
+    if (Strings.isNotBlank(pluginWorkingDir)
+        || Strings.isNotBlank(pluginForkCount)
+        || Strings.isNotBlank(pluginForkMode)) {
+      addEvaluatedPluginLookupContext(
+          session,
+          mojoExecution,
+          baseDir,
+          pluginWorkingDir,
+          pluginForkCount,
+          pluginForkMode,
+          contexts);
+    }
+    for (PluginExecution execution : plugin.getExecutions()) {
+      Xpp3Dom execConfig =
+          execution.getConfiguration() instanceof Xpp3Dom
+              ? (Xpp3Dom) execution.getConfiguration()
+              : null;
+      String execWorkingDir = getXmlConfigurationValue(execConfig, "workingDirectory");
+      if (Strings.isBlank(execWorkingDir)) {
+        execWorkingDir = pluginWorkingDir;
+      }
+      String execForkCount = getXmlConfigurationValue(execConfig, "forkCount");
+      if (Strings.isBlank(execForkCount)) {
+        execForkCount = pluginForkCount;
+      }
+      String execForkMode = getXmlConfigurationValue(execConfig, "forkMode");
+      if (Strings.isBlank(execForkMode)) {
+        execForkMode = pluginForkMode;
+      }
+      if (Strings.isNotBlank(execWorkingDir)
+          || Strings.isNotBlank(execForkCount)
+          || Strings.isNotBlank(execForkMode)) {
+        addEvaluatedPluginLookupContext(
+            session, mojoExecution, baseDir, execWorkingDir, execForkCount, execForkMode, contexts);
+      }
+    }
+  }
+
+  private static void addEvaluatedPluginLookupContext(
+      MavenSession session,
+      MojoExecution mojoExecution,
+      @Nullable File baseDir,
+      @Nullable String rawWorkingDir,
+      @Nullable String rawForkCount,
+      @Nullable String rawForkMode,
+      List<AgentLookupContext> contexts) {
+    File workingDir = evaluateWorkingDirectory(session, mojoExecution, baseDir, rawWorkingDir);
+    Integer maxActiveFork =
+        resolveConfiguredMaxActiveFork(session, mojoExecution, rawForkCount, rawForkMode);
+    AgentLookupContext context = new AgentLookupContext(workingDir, maxActiveFork);
+    if (!contexts.contains(context)) {
+      contexts.add(context);
+    }
+  }
+
+  @Nullable
+  private static Integer resolveConfiguredMaxActiveFork(
+      MavenSession session,
+      MojoExecution mojoExecution,
+      @Nullable String rawForkCount,
+      @Nullable String rawForkMode) {
+    MavenExecutionRequest request = session.getRequest();
+    if (request == null || request.getDegreeOfConcurrency() > 1) {
+      return null;
+    }
+    try {
+      ExpressionEvaluator expressionEvaluator =
+          new PluginParameterExpressionEvaluator(session, mojoExecution);
+      if (Strings.isNotBlank(rawForkCount)) {
+        Object evaluated = expressionEvaluator.evaluate(rawForkCount);
+        if (evaluated != null && Strings.isNotBlank(String.valueOf(evaluated))) {
+          return parseForkCount(String.valueOf(evaluated));
+        }
+      }
+      Object cliForkCount = expressionEvaluator.evaluate("${forkCount}");
+      if (cliForkCount != null && Strings.isNotBlank(String.valueOf(cliForkCount))) {
+        return parseForkCount(String.valueOf(cliForkCount));
+      }
+      if (Strings.isNotBlank(rawForkMode)) {
+        Object evaluatedMode = expressionEvaluator.evaluate(rawForkMode);
+        if (evaluatedMode != null) {
+          String normalizedMode = String.valueOf(evaluatedMode).trim().toLowerCase(Locale.ROOT);
+          if ("perthread".equals(normalizedMode) || "never".equals(normalizedMode)) {
+            return null;
+          }
+        }
+      }
+      return 1;
+    } catch (Exception e) {
+      LOGGER.debug("Error while resolving configured forkCount", e);
+      return null;
+    }
+  }
+
+  @Nullable
+  private static Integer getDefaultSerialMaxActiveFork(@Nullable MavenSession session) {
+    if (session == null || session.getRequest() == null) {
+      return null;
+    }
+    if (session.getRequest().getDegreeOfConcurrency() > 1) {
+      return null;
+    }
+    Properties userProps = session.getUserProperties();
+    String forkCount = userProps != null ? userProps.getProperty("forkCount") : null;
+    if (Strings.isBlank(forkCount)) {
+      Properties sysProps = session.getSystemProperties();
+      forkCount = sysProps != null ? sysProps.getProperty("forkCount") : null;
+    }
+    if (Strings.isNotBlank(forkCount)) {
+      return parseForkCount(forkCount);
+    }
+    return 1;
   }
 
   @Nullable

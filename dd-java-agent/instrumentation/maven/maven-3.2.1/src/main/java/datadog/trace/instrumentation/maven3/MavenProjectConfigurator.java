@@ -6,6 +6,7 @@ import datadog.trace.bootstrap.DatadogClassLoader;
 import datadog.trace.util.Strings;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -52,6 +53,8 @@ class MavenProjectConfigurator {
       "dd.shared.jacoco.cli.propertyName";
   private static final String SHARED_JACOCO_CLI_PROPERTY_VALUE_CONTEXT_KEY =
       "dd.shared.jacoco.cli.propertyValue";
+  private static final String SHARED_JACOCO_CLI_LOOKUP_CONTEXTS_CONTEXT_KEY =
+      "dd.shared.jacoco.cli.lookupContexts";
   static final String JACOCO_ARG_LINE_PROPERTY = "dd.jacoco.argLine";
 
   public void configureTracer(
@@ -90,12 +93,14 @@ class MavenProjectConfigurator {
     }
 
     File workingDir = MavenUtils.getWorkingDirectory(session, project, mojoExecution);
-    if (MavenUtils.parseJacocoAgent(existingArgLine, workingDir) == null) {
+    Integer maxActiveFork = MavenUtils.getMaxActiveForkNumber(session, mojoExecution);
+    if (MavenUtils.parseJacocoAgent(existingArgLine, workingDir, maxActiveFork) == null) {
       Properties projectProperties = project.getProperties();
       String jacocoArgLineProperty = getInjectedJacocoArgLineProperty(project);
       String jacocoArgLine =
           projectProperties != null ? projectProperties.getProperty(jacocoArgLineProperty) : null;
-      String jacocoAgentArg = MavenUtils.extractJacocoAgentArg(jacocoArgLine, workingDir);
+      String jacocoAgentArg =
+          MavenUtils.extractJacocoAgentArg(jacocoArgLine, workingDir, maxActiveFork);
       if (jacocoAgentArg != null) {
         addedArgLine.append(jacocoAgentArg).append(' ');
       }
@@ -349,6 +354,34 @@ class MavenProjectConfigurator {
   static String getSharedJacocoCliPropertyValue(MavenProject project) {
     Object propertyValue = project.getContextValue(SHARED_JACOCO_CLI_PROPERTY_VALUE_CONTEXT_KEY);
     return propertyValue instanceof String ? (String) propertyValue : null;
+  }
+
+  @SuppressWarnings("unchecked")
+  static void recordSharedJacocoCliLookupContext(
+      MavenProject project, @Nullable File workingDir, @Nullable Integer maxActiveFork) {
+    MavenUtils.AgentLookupContext context =
+        new MavenUtils.AgentLookupContext(workingDir, maxActiveFork);
+    Object existing = project.getContextValue(SHARED_JACOCO_CLI_LOOKUP_CONTEXTS_CONTEXT_KEY);
+    List<MavenUtils.AgentLookupContext> contexts;
+    if (existing instanceof List) {
+      contexts = (List<MavenUtils.AgentLookupContext>) existing;
+    } else {
+      contexts = new ArrayList<>();
+      project.setContextValue(SHARED_JACOCO_CLI_LOOKUP_CONTEXTS_CONTEXT_KEY, contexts);
+    }
+    if (!contexts.contains(context)) {
+      contexts.add(context);
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  static List<MavenUtils.AgentLookupContext> getSharedJacocoCliLookupContexts(
+      MavenProject project) {
+    Object existing = project.getContextValue(SHARED_JACOCO_CLI_LOOKUP_CONTEXTS_CONTEXT_KEY);
+    if (existing instanceof List) {
+      return (List<MavenUtils.AgentLookupContext>) existing;
+    }
+    return Collections.emptyList();
   }
 
   private static void configureJacocoPlugin(

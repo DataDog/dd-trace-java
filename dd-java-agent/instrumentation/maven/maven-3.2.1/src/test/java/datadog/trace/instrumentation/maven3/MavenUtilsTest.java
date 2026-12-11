@@ -17,8 +17,10 @@ import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -332,12 +334,20 @@ public class MavenUtilsTest extends AbstractMavenTest {
         forkDir.resolve("jacoco/coverage-agent.jar"),
         "org.jacoco.agent.rt.internal_c6d9594.PreMain");
     createAgentJar(forkDir.resolve("jacoco-fake.jar"), "com.example.NotJacoco");
-    Path numberedForkDir = tempDir.resolve("numbered-fork-2");
-    Files.createDirectories(numberedForkDir);
+    Path numberedFork1Dir = tempDir.resolve("numbered-fork-1");
+    Files.createDirectories(numberedFork1Dir);
+    createAgentJar(numberedFork1Dir.resolve("coverage-agent.jar"), "com.example.ForkOneOther");
+    Path numberedFork2Dir = tempDir.resolve("numbered-fork-2");
+    Files.createDirectories(numberedFork2Dir);
     createAgentJar(
-        numberedForkDir.resolve("coverage-agent.jar"),
+        numberedFork2Dir.resolve("coverage-agent.jar"),
         "org.jacoco.agent.rt.internal_c6d9594.PreMain");
-    createAgentJar(numberedForkDir.resolve("jacoco-fake.jar"), "com.example.NotJacoco");
+    createAgentJar(numberedFork2Dir.resolve("jacoco-fake.jar"), "com.example.NotJacoco");
+    Path parallelFork2Dir = tempDir.resolve("parallel-fork-2");
+    Files.createDirectories(parallelFork2Dir);
+    createAgentJar(
+        parallelFork2Dir.resolve("coverage-agent.jar"),
+        "org.jacoco.agent.rt.internal_c6d9594.PreMain");
     Path sharedParentAgentsDir = tempDir.resolve("shared-agents");
     Files.createDirectories(sharedParentAgentsDir);
     createAgentJar(
@@ -383,7 +393,8 @@ public class MavenUtilsTest extends AbstractMavenTest {
               MavenUtils.getJacocoAgent(session, project, mojoExecution),
               "Non-JaCoCo JAR in custom workingDirectory must be rejected by manifest check");
 
-          // Numbered fork directory placeholder (${surefire.forkNumber}) with only fork 2 present
+          // Serial build with default forkCount=1: stale JaCoCo in fork-2 must be ignored when
+          // active fork-1 loads an unrelated agent
           String forkTemplateDir =
               tempDir.toAbsolutePath() + "/numbered-fork-${surefire.forkNumber}";
           mojoExecution.setConfiguration(
@@ -397,10 +408,19 @@ public class MavenUtilsTest extends AbstractMavenTest {
                   "-javaagent:coverage-agent.jar=destfile=fork.exec -Dfoo=bar",
                   mojoExecution.getConfiguration(),
                   "argLine"));
+          assertNull(
+              MavenUtils.getJacocoAgent(session, project, mojoExecution),
+              "Stale JaCoCo JAR in inactive fork-2 must not suppress coverage in a serial forkCount=1 build");
+
+          // With forkCount=2, fork-2 is an active fork and its renamed JaCoCo agent must be
+          // detected
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  "2", mojoExecution.getConfiguration(), "forkCount"));
           JavaAgent detectedInForkDir = MavenUtils.getJacocoAgent(session, project, mojoExecution);
           assertNotNull(
               detectedInForkDir,
-              "Relative renamed JaCoCo agent in numbered fork-2 directory must be detected even when fork-1 is absent");
+              "Relative renamed JaCoCo agent in active fork-2 directory must be detected when forkCount=2");
           assertEquals("coverage-agent.jar", detectedInForkDir.getPath());
           assertEquals("destfile=fork.exec", detectedInForkDir.getArguments());
 
@@ -412,6 +432,35 @@ public class MavenUtilsTest extends AbstractMavenTest {
           assertNull(
               MavenUtils.getJacocoAgent(session, project, mojoExecution),
               "Non-JaCoCo JAR in numbered fork-2 directory must be rejected by manifest check");
+
+          // Parallel reactor build (-T 2) with forkCount=1: fork-2 may be drawn even when fork-1
+          // is absent
+          int previousConcurrency = session.getRequest().getDegreeOfConcurrency();
+          try {
+            session.getRequest().setDegreeOfConcurrency(2);
+            mojoExecution.setConfiguration(
+                MavenUtils.setXmlConfigurationValue(
+                    "1", mojoExecution.getConfiguration(), "forkCount"));
+            mojoExecution.setConfiguration(
+                MavenUtils.setXmlConfigurationValue(
+                    tempDir.toAbsolutePath() + "/parallel-fork-${surefire.forkNumber}",
+                    mojoExecution.getConfiguration(),
+                    "workingDirectory"));
+            mojoExecution.setConfiguration(
+                MavenUtils.setXmlConfigurationValue(
+                    "-javaagent:coverage-agent.jar=destfile=parallel.exec -Dfoo=bar",
+                    mojoExecution.getConfiguration(),
+                    "argLine"));
+            JavaAgent detectedInParallelFork =
+                MavenUtils.getJacocoAgent(session, project, mojoExecution);
+            assertNotNull(
+                detectedInParallelFork,
+                "In parallel builds (-T 2), fork-2 must be detected even with forkCount=1");
+            assertEquals("coverage-agent.jar", detectedInParallelFork.getPath());
+            assertEquals("destfile=parallel.exec", detectedInParallelFork.getArguments());
+          } finally {
+            session.getRequest().setDegreeOfConcurrency(previousConcurrency);
+          }
 
           // Uncreated numbered fork directory with relative ../ path into parent
           String uncreatedForkDir =
@@ -501,6 +550,91 @@ public class MavenUtilsTest extends AbstractMavenTest {
         "--add-opens java.base/java.lang=ALL-UNNAMED -Dmsg=\"hello world\" -javaagent:"
             + otherAgent.toAbsolutePath(),
         MavenUtils.removeJacocoAgentArgs(cliValue, tempDir.toFile()));
+  }
+
+  @Test
+  public void testQuotedAndJvmArgFileJacocoAgentDetectionAndFiltering(@TempDir Path tempDir)
+      throws Exception {
+    Path spacedDir = tempDir.resolve("path with spaces");
+    Files.createDirectories(spacedDir);
+    Path renamedJacocoInSpacedDir =
+        createAgentJar(
+            spacedDir.resolve("coverage-agent.jar"),
+            "org.jacoco.agent.rt.internal_c6d9594.PreMain");
+
+    // Partially quoted -javaagent:"/path with spaces/coverage-agent.jar=destfile=cli.exec"
+    String partiallyQuoted =
+        "-javaagent:\""
+            + renamedJacocoInSpacedDir.toAbsolutePath()
+            + "=destfile=cli.exec\" -Dkeep=1";
+    JavaAgent parsedPartiallyQuoted =
+        MavenUtils.parseJacocoAgent(partiallyQuoted, tempDir.toFile());
+    assertNotNull(parsedPartiallyQuoted, "Partially quoted renamed JaCoCo agent must be detected");
+    assertEquals(
+        renamedJacocoInSpacedDir.toAbsolutePath().toString(), parsedPartiallyQuoted.getPath());
+    assertEquals("destfile=cli.exec", parsedPartiallyQuoted.getArguments());
+    assertEquals("-Dkeep=1", MavenUtils.removeJacocoAgentArgs(partiallyQuoted, tempDir.toFile()));
+
+    // Split-quoted -javaagent:"/path with spaces/coverage-agent.jar"=destfile=cli.exec
+    String splitQuoted =
+        "-javaagent:\""
+            + renamedJacocoInSpacedDir.toAbsolutePath()
+            + "\"=destfile=cli.exec -Dkeep=2";
+    assertNotNull(MavenUtils.parseJacocoAgent(splitQuoted, tempDir.toFile()));
+    assertEquals("-Dkeep=2", MavenUtils.removeJacocoAgentArgs(splitQuoted, tempDir.toFile()));
+
+    // JVM argument file containing a JaCoCo agent alongside ordinary JVM options and comments
+    Path argFileWithJacoco = tempDir.resolve("jvm.args");
+    Files.write(
+        argFileWithJacoco,
+        ("# comment\n"
+                + "--add-opens java.base/java.lang=ALL-UNNAMED\n"
+                + "-javaagent:\""
+                + renamedJacocoInSpacedDir.toAbsolutePath()
+                + "=destfile=argfile.exec\"\n"
+                + "-Dmsg=\"hello world\"\n"
+                + "-Dquoted=\"say \\\"hi\\\"\"\n")
+            .getBytes(StandardCharsets.UTF_8));
+    JavaAgent parsedFromArgFile =
+        MavenUtils.parseJacocoAgent("@jvm.args -Dextra=1", tempDir.toFile());
+    assertNotNull(parsedFromArgFile, "JaCoCo agent inside @jvm.args must be detected");
+    assertEquals(renamedJacocoInSpacedDir.toAbsolutePath().toString(), parsedFromArgFile.getPath());
+    assertEquals("destfile=argfile.exec", parsedFromArgFile.getArguments());
+    assertEquals(
+        "--add-opens java.base/java.lang=ALL-UNNAMED \"-Dmsg=hello world\" '-Dquoted=say \"hi\"' -Dextra=1",
+        MavenUtils.removeJacocoAgentArgs("@jvm.args -Dextra=1", tempDir.toFile()));
+
+    // JVM argument file without JaCoCo stays intact, and @@escaped is not treated as an argfile
+    Path plainArgFile = tempDir.resolve("plain.args");
+    Files.write(plainArgFile, "-Xmx512m\n".getBytes(StandardCharsets.UTF_8));
+    assertNull(MavenUtils.parseJacocoAgent("@plain.args @@jvm.args", tempDir.toFile()));
+    assertEquals(
+        "@plain.args @@jvm.args",
+        MavenUtils.removeJacocoAgentArgs("@plain.args @@jvm.args", tempDir.toFile()));
+
+    // Multi-context lookup: relative agent & argfile live in Surefire dir, absent from Failsafe dir
+    Path surefireDir = tempDir.resolve("surefire-dir");
+    Path failsafeDir = tempDir.resolve("failsafe-dir");
+    Files.createDirectories(surefireDir.resolve("tools"));
+    Files.createDirectories(failsafeDir);
+    createAgentJar(
+        surefireDir.resolve("tools/coverage-agent.jar"),
+        "org.jacoco.agent.rt.internal_c6d9594.PreMain");
+    Files.write(
+        surefireDir.resolve("sf.args"),
+        "-javaagent:tools/coverage-agent.jar=destfile=sf.exec\n-DfromSfFile=true\n"
+            .getBytes(StandardCharsets.UTF_8));
+    List<MavenUtils.AgentLookupContext> multiContexts =
+        Arrays.asList(
+            new MavenUtils.AgentLookupContext(failsafeDir.toFile(), 1),
+            new MavenUtils.AgentLookupContext(surefireDir.toFile(), 1));
+    assertEquals(
+        "-DcliFlag=true",
+        MavenUtils.removeJacocoAgentArgs(
+            "-javaagent:tools/coverage-agent.jar=destfile=cli.exec -DcliFlag=true", multiContexts));
+    assertEquals(
+        "-DfromSfFile=true -DcliFlag=true",
+        MavenUtils.removeJacocoAgentArgs("@sf.args -DcliFlag=true", multiContexts));
   }
 
   private static Path createAgentJar(Path jarPath, String premainClass) throws IOException {
