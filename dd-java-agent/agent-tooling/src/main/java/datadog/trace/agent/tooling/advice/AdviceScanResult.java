@@ -229,7 +229,8 @@ public final class AdviceScanResult {
     return classes.get(className);
   }
 
-  static boolean isInstrumentationClass(String className) {
+  /** Whether a class belongs to the instrumentation package. */
+  public static boolean isInstrumentationClass(String className) {
     return className.startsWith(INSTRUMENTATION_PACKAGE);
   }
 
