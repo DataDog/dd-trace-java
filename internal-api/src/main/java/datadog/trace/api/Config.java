@@ -161,6 +161,7 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_SERVLET_ROOT_CONTEXT_SERV
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SITE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SPARK_APP_NAME_AS_SERVICE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SPARK_TASK_HISTOGRAM_ENABLED;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_SPRING_CLOUD_GATEWAY_HTTP_ROUTE_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SSI_INJECTION_FORCE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_STARTUP_LOGS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SYMBOL_DATABASE_COMPRESSED;
@@ -656,6 +657,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.SERVLET_PRINCI
 import static datadog.trace.api.config.TraceInstrumentationConfig.SERVLET_ROOT_CONTEXT_SERVICE_NAME;
 import static datadog.trace.api.config.TraceInstrumentationConfig.SPARK_APP_NAME_AS_SERVICE;
 import static datadog.trace.api.config.TraceInstrumentationConfig.SPARK_TASK_HISTOGRAM_ENABLED;
+import static datadog.trace.api.config.TraceInstrumentationConfig.SPRING_CLOUD_GATEWAY_HTTP_ROUTE_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.SPRING_DATA_REPOSITORY_INTERFACE_RESOURCE_NAME;
 import static datadog.trace.api.config.TraceInstrumentationConfig.SPRING_SCHEDULING_MEASURED_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.SQS_BODY_PROPAGATION_ENABLED;
@@ -1393,6 +1395,7 @@ public class Config {
   private final boolean servletPrincipalEnabled;
   private final boolean servletAsyncTimeoutError;
 
+  private final boolean springCloudGatewayHttpRouteEnabled;
   private final boolean springDataRepositoryInterfaceResourceName;
 
   private final int xDatadogTagsMaxLength;
@@ -1996,6 +1999,10 @@ public class Config {
         configProvider.getBoolean(
             EXPERIMENTATAL_JEE_SPLIT_BY_DEPLOYMENT, DEFAULT_EXPERIMENTATAL_JEE_SPLIT_BY_DEPLOYMENT);
 
+    springCloudGatewayHttpRouteEnabled =
+        configProvider.getBoolean(
+            SPRING_CLOUD_GATEWAY_HTTP_ROUTE_ENABLED,
+            DEFAULT_SPRING_CLOUD_GATEWAY_HTTP_ROUTE_ENABLED);
     springDataRepositoryInterfaceResourceName =
         configProvider.getBoolean(SPRING_DATA_REPOSITORY_INTERFACE_RESOURCE_NAME, true);
 
@@ -5489,6 +5496,10 @@ public class Config {
     return servletPrincipalEnabled;
   }
 
+  public boolean isSpringCloudGatewayHttpRouteEnabled() {
+    return springCloudGatewayHttpRouteEnabled;
+  }
+
   public boolean isSpringDataRepositoryInterfaceResourceName() {
     return springDataRepositoryInterfaceResourceName;
   }
@@ -7414,6 +7425,8 @@ public class Config {
         + servletPrincipalEnabled
         + ", servletAsyncTimeoutError="
         + servletAsyncTimeoutError
+        + ", springCloudGatewayHttpRouteEnabled="
+        + springCloudGatewayHttpRouteEnabled
         + ", datadogTagsLimit="
         + xDatadogTagsMaxLength
         + ", traceAgentProtocolVersion="

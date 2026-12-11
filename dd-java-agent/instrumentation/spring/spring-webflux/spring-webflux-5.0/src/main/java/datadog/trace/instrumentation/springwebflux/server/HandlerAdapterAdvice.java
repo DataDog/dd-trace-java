@@ -54,14 +54,20 @@ public class HandlerAdapterAdvice {
     final AgentSpan parentSpan = exchange.getAttribute(AdviceUtils.PARENT_SPAN_ATTRIBUTE);
     final PathPattern bestPattern =
         exchange.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-    if (parentSpan != null
-        && bestPattern != null
-        && !bestPattern.getPatternString().equals("/**")) {
+    final boolean catchAll = bestPattern != null && bestPattern.getPatternString().equals("/**");
+    if (parentSpan != null && bestPattern != null && !catchAll) {
       final HttpMethod method = exchange.getRequest().getMethod();
       HTTP_RESOURCE_DECORATOR.withRoute(
           parentSpan, method != null ? method.name() : null, bestPattern.getPatternString());
       if (NormalizedRouteHelper.isEnabled()) {
         WebfluxNormalizedRoute.tagAnnotated(parentSpan, exchange, bestPattern, handler);
+      }
+    } else if (parentSpan != null) {
+      // No usable pattern: none, or the catch-all /**. Spring Cloud Gateway does not set
+      // BEST_MATCHING_PATTERN_ATTRIBUTE, it keeps its matched Path predicate in its own attributes.
+      final GatewayRoute ingress = GatewayRoute.ingressRoute(exchange);
+      if (ingress != null) {
+        HTTP_RESOURCE_DECORATOR.withRoute(parentSpan, ingress.getMethod(), ingress.getPath());
       }
     }
 

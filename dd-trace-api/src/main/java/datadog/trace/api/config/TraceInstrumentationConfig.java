@@ -161,6 +161,9 @@ public final class TraceInstrumentationConfig {
   public static final String SPRING_DATA_REPOSITORY_INTERFACE_RESOURCE_NAME =
       "spring-data.repository.interface.resource-name";
 
+  public static final String SPRING_CLOUD_GATEWAY_HTTP_ROUTE_ENABLED =
+      "trace.spring-cloud-gateway.http-route.enabled";
+
   public static final String SPRING_SCHEDULING_MEASURED_ENABLED =
       "spring-scheduling.measured.enabled";
 

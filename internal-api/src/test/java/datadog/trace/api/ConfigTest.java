@@ -135,6 +135,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.DB_METADATA_FE
 import static datadog.trace.api.config.TraceInstrumentationConfig.HTTP_CLIENT_HOST_SPLIT_BY_DOMAIN;
 import static datadog.trace.api.config.TraceInstrumentationConfig.RDS_TAGS_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.RUNTIME_CONTEXT_FIELD_INJECTION;
+import static datadog.trace.api.config.TraceInstrumentationConfig.SPRING_CLOUD_GATEWAY_HTTP_ROUTE_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ENABLED;
 import static datadog.trace.api.config.TracerConfig.AGENT_HOST;
 import static datadog.trace.api.config.TracerConfig.AGENT_PORT_LEGACY;
@@ -765,6 +766,19 @@ class ConfigTest {
 
     assertEquals(0, config.getOtlpMetricsHeaders().size());
     assertEquals(0, config.getOtlpTracesHeaders().size());
+  }
+
+  @Test
+  void springCloudGatewayHttpRouteIsDisabledByDefault() {
+    assertFalse(Config.get(new Properties()).isSpringCloudGatewayHttpRouteEnabled());
+  }
+
+  @Test
+  void springCloudGatewayHttpRouteCanBeEnabled() {
+    Properties prop = new Properties();
+    prop.setProperty(SPRING_CLOUD_GATEWAY_HTTP_ROUTE_ENABLED, "true");
+
+    assertTrue(Config.get(prop).isSpringCloudGatewayHttpRouteEnabled());
   }
 
   @Test

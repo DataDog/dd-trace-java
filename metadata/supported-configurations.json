@@ -10788,6 +10788,14 @@
         "aliases": ["DD_TRACE_INTEGRATION_SPRING_BOOT_SPAN_ORIGIN_ENABLED", "DD_INTEGRATION_SPRING_BOOT_SPAN_ORIGIN_ENABLED"]
       }
     ],
+    "DD_TRACE_SPRING_CLOUD_GATEWAY_HTTP_ROUTE_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_TRACE_SPRING_CLOUD_ZUUL_ENABLED": [
       {
         "version": "A",

@@ -10,8 +10,14 @@ testJvmConstraints {
 // test that webflux5 instrumentation works for webflux6 too
 addTestSuite('iastTest')
 addTestSuite('bootTest')
+addTestSuite('gatewayTest')
 addTestSuiteForDir('latestDepTest', 'test')
 addTestSuiteExtendingForDir('latestDepBootTest', 'latestDepTest', 'bootTest')
+
+// Run the same Gateway assertions against Spring 5 and Spring 6.
+sourceSets.named('gatewayTest') {
+  java.setSrcDirs(['../spring-webflux-5.0/src/gatewayTest/java'])
+}
 
 tasks.withType(GroovyCompile).configureEach {
   configureCompiler(it, JavaVersion.VERSION_17)
@@ -46,6 +52,10 @@ dependencies {
   latestDepBootTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-webflux', version: '3.+'
   latestDepBootTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-test', version: '3.+'
   latestDepBootTestImplementation project(':dd-java-agent:instrumentation:spring:spring-webflux:spring-webflux-5.0')
+
+  gatewayTestImplementation 'org.springframework.boot:spring-boot-starter-webflux:3.0.0'
+  gatewayTestImplementation 'org.springframework.boot:spring-boot-starter-test:3.0.0'
+  gatewayTestImplementation 'org.springframework.cloud:spring-cloud-starter-gateway:4.0.0'
 
   iastTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-reactor-netty', version: '3.0.0'
   iastTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-json', version: '3.0.0'
