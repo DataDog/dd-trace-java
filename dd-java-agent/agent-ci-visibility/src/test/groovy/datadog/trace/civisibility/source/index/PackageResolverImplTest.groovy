@@ -33,10 +33,12 @@ class PackageResolverImplTest extends Specification {
     "/root/src/foo/bar/MyClass.java" | COMMENT_WITH_KEYWORD_BEFORE_PACKAGE           | "foo/bar"
     "/root/src/foo/bar/MyClass.java" | MULTILINE_COMMENT_BEFORE_PACKAGE              | "foo/bar"
     "/root/src/foo/bar/MyClass.java" | MULTILINE_COMMENT_WITH_KEYWORD_BEFORE_PACKAGE | "foo/bar"
+    "/root/src/foo/bar/MyClass.java" | COMMENT_WITH_FOLDER_NAME_BEFORE_PACKAGE       | "foo/bar"
     "/root/src/MyClass.scala"        | SCALA_PACKAGE                                 | "foo/bar"
     "/root/src/MyClass.scala"        | SCALA_PACKAGING                               | "foo/bar"
     "/root/src/MyClass.scala"        | SCALA_PACKAGE_WITH_TRAILING_COMMENT           | "foo/bar"
     "/root/src/package.scala"        | SCALA_PACKAGE_OBJECT                          | null
+    "/root/src/MyClass.scala"        | SCALA_COMMENT_WITH_DOTS_BEFORE_PACKAGE        | "foo/bar"
   }
 
   private static final String CLASS_IN_DEFAULT_PACKAGE =
@@ -79,6 +81,11 @@ class PackageResolverImplTest extends Specification {
   "package foo.bar;\n" +
   "public class MyClass {}"
 
+  private static final String COMMENT_WITH_FOLDER_NAME_BEFORE_PACKAGE =
+  "// package bar contains helpers\n" +
+  "package foo.bar;\n" +
+  "public class MyClass {}"
+
   private static final String SCALA_PACKAGE =
   "package foo.bar\n" +
   "class MyClass"
@@ -94,4 +101,9 @@ class PackageResolverImplTest extends Specification {
 
   private static final String SCALA_PACKAGE_OBJECT =
   "package object bar {}"
+
+  private static final String SCALA_COMMENT_WITH_DOTS_BEFORE_PACKAGE =
+  "// start with package ... before the imports\n" +
+  "package foo.bar\n" +
+  "class MyClass"
 }
