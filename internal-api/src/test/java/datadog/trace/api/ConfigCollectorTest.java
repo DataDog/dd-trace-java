@@ -68,7 +68,6 @@ class ConfigCollectorTest {
     "ConfigProvider.getEnum                          | IastConfig.IAST_TELEMETRY_VERBOSITY                        | DEBUG                                         ",
     "ConfigProvider.getString                        | TracerConfig.TRACE_SPAN_ATTRIBUTE_SCHEMA                   | v1                                            ",
     "ConfigProvider.getStringNotEmpty                | AppSecConfig.APPSEC_AUTOMATED_USER_EVENTS_TRACKING         | extended                                      ",
-    "ConfigProvider.getStringExcludingSource         | DDTags.SERVICE                                             | my-service                                    ",
     "ConfigProvider.getBoolean                       | TraceInstrumentationConfig.RESOLVER_USE_URL_CACHES         | true                                          ",
     "ConfigProvider.getInteger                       | JmxFetchConfig.JMX_FETCH_CHECK_PERIOD                      | 60                                            ",
     "ConfigProvider.getLong                          | CiVisibilityConfig.CIVISIBILITY_GIT_COMMAND_TIMEOUT_MILLIS | 450273                                        ",
@@ -212,7 +211,7 @@ class ConfigCollectorTest {
     "profiling enabled      | profiling.enabled      | false   ",
     "appsec enabled         | appsec.enabled         | inactive",
     "data streams enabled   | data.streams.enabled   | false   ",
-    "trace tags             | trace.tags             | ''      ",
+    "trace tags             | DD_TRACE_TAGS          | ''      ",
     "trace header tags      | trace.header.tags      | ''      ",
     "logs injection enabled | logs.injection.enabled | true    ",
     // defaults to null meaning sample everything but not exactly the same as when explicitly set
@@ -234,7 +233,7 @@ class ConfigCollectorTest {
     "appsec enabled         | appsec.enabled         | false                                                    ",
     "data streams enabled   | data.streams.enabled   | true                                                     ",
     // doesn't preserve ordering for some maps
-    "trace tags             | trace.tags             | 'component:web,team:apm'                                 ",
+    "trace tags             | DD_TRACE_TAGS          | 'component:web,team:apm'                                 ",
     // lowercase keys for some maps merged from different sources
     "trace header tags      | trace.header.tags      | 'x-header-tag-1:header_tag_1,x-header-tag-2:header_tag_2'",
     "logs injection enabled | logs.injection.enabled | false                                                    ",

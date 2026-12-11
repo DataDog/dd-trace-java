@@ -10,6 +10,7 @@ import datadog.trace.bootstrap.instrumentation.api.Tags;
 import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
+import javax.annotation.Nullable;
 
 /**
  * An interceptor that removes spans and tags that are not supported in the APM protocol (some spans
@@ -20,13 +21,31 @@ import java.util.stream.Collectors;
 public class CiVisibilityApmProtocolInterceptor extends AbstractTraceInterceptor {
 
   public static final CiVisibilityApmProtocolInterceptor INSTANCE =
-      new CiVisibilityApmProtocolInterceptor(Priority.CI_VISIBILITY_APM, Config.get());
+      new CiVisibilityApmProtocolInterceptor(Priority.CI_VISIBILITY_APM, null);
 
-  private final CiVisibilityWellKnownTags wellKnownTags;
+  @Nullable private final Config config;
+  // Resolved on first use rather than at class initialization, which a native image can run at
+  // build time, before the runtime settings are known
+  @Nullable private volatile CiVisibilityWellKnownTags wellKnownTags;
 
-  protected CiVisibilityApmProtocolInterceptor(Priority priority, Config config) {
+  /**
+   * Creates an interceptor.
+   *
+   * @param priority the priority of the interceptor
+   * @param config the config to read the well-known tags from, or {@code null} for the global one
+   */
+  protected CiVisibilityApmProtocolInterceptor(Priority priority, @Nullable Config config) {
     super(priority);
-    wellKnownTags = config.getCiVisibilityWellKnownTags();
+    this.config = config;
+  }
+
+  private CiVisibilityWellKnownTags wellKnownTags() {
+    CiVisibilityWellKnownTags tags = this.wellKnownTags;
+    if (tags == null) {
+      tags = (this.config != null ? this.config : Config.get()).getCiVisibilityWellKnownTags();
+      this.wellKnownTags = tags;
+    }
+    return tags;
   }
 
   @Override
@@ -42,6 +61,7 @@ public class CiVisibilityApmProtocolInterceptor extends AbstractTraceInterceptor
 
       String spanType = span.getSpanType();
       if (DDSpanTypes.TEST.equals(spanType)) {
+        CiVisibilityWellKnownTags wellKnownTags = wellKnownTags();
         span.setTag(Tags.RUNTIME_NAME, wellKnownTags.getRuntimeName().toString());
         span.setTag(Tags.RUNTIME_VENDOR, wellKnownTags.getRuntimeVendor().toString());
         span.setTag(Tags.RUNTIME_VERSION, wellKnownTags.getRuntimeVersion().toString());

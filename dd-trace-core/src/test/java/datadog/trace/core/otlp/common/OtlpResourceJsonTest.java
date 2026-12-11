@@ -286,11 +286,11 @@ class OtlpResourceJsonTest {
   void cannedFragmentsMatchTheirProtoCounterparts() throws IOException {
     Map<String, String> globalTags = singletonMap("team", "checkout");
     assertEquals(
-        parseResourceAttributesFromProto(OtlpResourceProto.RESOURCE_MESSAGE),
-        parseResourceAttributes(OtlpResourceJson.RESOURCE_FRAGMENT));
+        parseResourceAttributesFromProto(OtlpResourceProto.resourceMessage()),
+        parseResourceAttributes(OtlpResourceJson.resourceFragment()));
     assertEquals(
-        parseResourceAttributesFromProto(OtlpResourceProto.RESOURCE_MESSAGE_WITH_DATADOG_ATTRS),
-        parseResourceAttributes(OtlpResourceJson.RESOURCE_FRAGMENT_WITH_DATADOG_ATTRS));
+        parseResourceAttributesFromProto(OtlpResourceProto.resourceMessageWithDatadogAttrs()),
+        parseResourceAttributes(OtlpResourceJson.resourceFragmentWithDatadogAttrs()));
     assertEquals(
         parseResourceAttributesFromProto(OtlpResourceProto.buildTraceResourceMessage(globalTags)),
         parseResourceAttributes(OtlpResourceJson.buildTraceResourceFragment(globalTags)));

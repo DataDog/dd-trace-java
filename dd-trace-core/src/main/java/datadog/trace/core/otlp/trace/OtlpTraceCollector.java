@@ -8,13 +8,16 @@ import datadog.trace.core.CoreSpan;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.otlp.common.OtlpPayload;
 import java.util.List;
+import javax.annotation.Nullable;
 
 /** Collects traces ready for export. */
 public abstract class OtlpTraceCollector {
 
-  /** The startup global tags, for a trace whose config snapshot can't be read. */
-  private static final TagMap CONFIG_GLOBAL_TAGS =
-      TagMap.fromMapImmutable(Config.get().getGlobalTags());
+  /**
+   * The startup global tags, for a trace whose config snapshot can't be read. Read on first use
+   * rather than at class initialization, which a native image can run at build time.
+   */
+  @Nullable private static volatile TagMap configGlobalTags;
 
   /** The global tags of the resource being collected; null until the payload's first span. */
   protected TagMap payloadGlobalTags;
@@ -41,6 +44,15 @@ public abstract class OtlpTraceCollector {
     CoreSpan<?> first = spans.isEmpty() ? null : spans.get(0);
     return first instanceof DDSpan
         ? ((DDSpan) first).spanContext().getGlobalTags()
-        : CONFIG_GLOBAL_TAGS;
+        : configGlobalTags();
+  }
+
+  private static TagMap configGlobalTags() {
+    TagMap tags = configGlobalTags;
+    if (tags == null) {
+      tags = TagMap.fromMapImmutable(Config.get().getGlobalTags());
+      configGlobalTags = tags;
+    }
+    return tags;
   }
 }
