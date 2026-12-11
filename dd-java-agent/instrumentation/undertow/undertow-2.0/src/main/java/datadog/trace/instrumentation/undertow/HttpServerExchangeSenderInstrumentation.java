@@ -31,20 +31,6 @@ public class HttpServerExchangeSenderInstrumentation extends InstrumenterModule.
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".IgnoreSendAttribute",
-      packageName + ".UndertowDecorator",
-      packageName + ".UndertowExtractAdapter",
-      packageName + ".UndertowExtractAdapter$Request",
-      packageName + ".UndertowExtractAdapter$Response",
-      packageName + ".UndertowBlockingHandler",
-      packageName + ".HttpServerExchangeURIDataAdapter",
-      packageName + ".UndertowBlockResponseFunction",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         not(isPrivate()).and(named("getResponseChannel")).and(takesArguments(0)),

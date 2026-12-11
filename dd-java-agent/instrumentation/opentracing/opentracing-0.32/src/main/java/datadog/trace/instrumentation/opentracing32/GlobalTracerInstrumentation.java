@@ -28,23 +28,6 @@ public class GlobalTracerInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".OTTracer",
-      packageName + ".OTTracer$OTSpanBuilder",
-      packageName + ".OTTextMapInjectSetter",
-      packageName + ".OTScopeManager",
-      packageName + ".OTScopeManager$OTScope",
-      packageName + ".OTScopeManager$FakeScope",
-      packageName + ".TypeConverter",
-      packageName + ".OTSpan",
-      packageName + ".OTSpanContext",
-      "datadog.trace.instrumentation.opentracing.LogHandler",
-      "datadog.trace.instrumentation.opentracing.DefaultLogHandler",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isTypeInitializer(), GlobalTracerInstrumentation.class.getName() + "$GlobalTracerAdvice");

@@ -37,14 +37,6 @@ public final class AerospikeBatchInstrumentation extends InstrumenterModule.Trac
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.aerospike4.AerospikeClientDecorator",
-      packageName + ".BatchTracingListener",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()

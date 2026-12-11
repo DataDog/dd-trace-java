@@ -54,13 +54,6 @@ public class HttpMessageConverterInstrumentation extends InstrumenterModule.AppS
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".SpringBlockingHelper",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()

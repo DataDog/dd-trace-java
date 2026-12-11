@@ -26,15 +26,6 @@ public final class DispatcherServletInstrumentation extends InstrumenterModule.T
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".SpringWebHttpServerDecorator",
-      packageName + ".SpringWebHttpServerDecorator$PathMatcherHolder",
-      packageName + ".ServletRequestURIAdapter",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()

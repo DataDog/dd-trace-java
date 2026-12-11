@@ -30,20 +30,6 @@ public final class ResponseInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".ExtractAdapter",
-      packageName + ".ExtractAdapter$Request",
-      packageName + ".ExtractAdapter$Response",
-      packageName + ".TomcatDecorator",
-      packageName + ".TomcatDecorator$TomcatBlockResponseFunction",
-      packageName + ".TomcatBlockingHelper",
-      packageName + ".BlockFailureReporter",
-      packageName + ".RequestURIDataAdapter",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("recycle").and(takesNoArguments()),

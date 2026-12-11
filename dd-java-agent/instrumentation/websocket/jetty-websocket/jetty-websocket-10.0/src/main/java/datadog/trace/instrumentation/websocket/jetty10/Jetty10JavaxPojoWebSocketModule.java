@@ -57,13 +57,6 @@ public class Jetty10JavaxPojoWebSocketModule extends InstrumenterModule.Tracing 
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.websocket.jetty10.MethodHandleWrappers",
-    };
-  }
-
-  @Override
   public String muzzleDirective() {
     return "jetty-websocket-10";
   }

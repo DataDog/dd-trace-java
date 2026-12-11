@@ -56,21 +56,6 @@ public final class HandlerInstrumentation extends InstrumenterModule.Tracing
         getClass().getName() + "$ExecuteRootHandlerAdvice");
   }
 
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".ExchangeEndSpanListener",
-      packageName + ".HttpServerExchangeURIDataAdapter",
-      packageName + ".UndertowDecorator",
-      packageName + ".UndertowExtractAdapter",
-      packageName + ".UndertowExtractAdapter$Request",
-      packageName + ".UndertowExtractAdapter$Response",
-      packageName + ".UndertowBlockingHandler",
-      packageName + ".IgnoreSendAttribute",
-      packageName + ".UndertowBlockResponseFunction",
-    };
-  }
-
   @AppliesOn(CONTEXT_TRACKING)
   public static class ContextTrackingAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)

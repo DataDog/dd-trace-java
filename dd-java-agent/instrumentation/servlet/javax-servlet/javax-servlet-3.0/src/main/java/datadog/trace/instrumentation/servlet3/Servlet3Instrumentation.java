@@ -43,23 +43,6 @@ public final class Servlet3Instrumentation extends InstrumenterModule.Tracing
         .or(implementsInterface(named("javax.servlet.FilterChain")));
   }
 
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".HttpServletExtractAdapter",
-      packageName + ".HttpServletExtractAdapter$Request",
-      packageName + ".HttpServletExtractAdapter$Response",
-      packageName + ".HttpServletExtractAdapter$Response$HeaderAccessLatch",
-      packageName + ".Servlet3Decorator",
-      packageName + ".ServletRequestURIAdapter",
-      packageName + ".FinishAsyncDispatchListener",
-      packageName + ".RumHttpServletRequestWrapper",
-      packageName + ".RumHttpServletResponseWrapper",
-      packageName + ".WrappedServletOutputStream",
-      "datadog.trace.instrumentation.servlet.ServletBlockingHelper",
-    };
-  }
-
   /**
    * Here we are instrumenting the public method for HttpServlet. This should ensure that this
    * advice is always called before HttpServletInstrumentation which is instrumenting the protected

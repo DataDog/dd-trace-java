@@ -29,23 +29,6 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".ExtractAdapter",
-      packageName + ".ExtractAdapter$Request",
-      packageName + ".ExtractAdapter$Response",
-      packageName + ".JettyDecorator",
-      packageName + ".JettyBlockResponseFunction",
-      packageName + ".JettyDeferredCompletion",
-      packageName + ".JettyBlockResponseHelper",
-      packageName + ".RequestURIDataAdapter",
-      packageName + ".JettyRunnableWrapper",
-      packageName + ".JettyStreamFailureWrapper",
-      packageName + ".JettyBlockingExceptions"
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvices(
         named("onRequest").and(takesArguments(1)),

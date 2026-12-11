@@ -43,15 +43,6 @@ public class JettyClientInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".JettyClientDecorator",
-      "datadog.trace.instrumentation.jetty_client.HeadersInjectAdapter",
-      packageName + ".SpanFinishingCompleteListener"
-    };
-  }
-
-  @Override
   public String muzzleDirective() {
     return "client";
   }

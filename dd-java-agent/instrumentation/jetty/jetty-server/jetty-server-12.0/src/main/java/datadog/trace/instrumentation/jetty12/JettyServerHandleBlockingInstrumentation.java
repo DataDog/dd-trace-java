@@ -29,15 +29,6 @@ public final class JettyServerHandleBlockingInstrumentation extends Instrumenter
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".JettyBlockResponseFunction",
-      packageName + ".JettyBlockResponseHelper",
-      packageName + ".JettyDeferredCompletion"
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("handle")

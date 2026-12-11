@@ -36,11 +36,6 @@ public class JettyAddListenerInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {"datadog.trace.instrumentation.jetty_client.CallbackWrapper"};
-  }
-
-  @Override
   public String muzzleDirective() {
     return "listener";
   }

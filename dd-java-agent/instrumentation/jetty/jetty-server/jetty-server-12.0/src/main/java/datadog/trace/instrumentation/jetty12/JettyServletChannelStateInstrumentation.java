@@ -35,17 +35,6 @@ public final class JettyServletChannelStateInstrumentation extends InstrumenterM
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".JettyBlockResponseFunction",
-      packageName + ".JettyDeferredCompletion",
-      packageName + ".JettyBlockResponseHelper",
-      packageName + ".JettyBlockingExceptions",
-      packageName + ".JettyAsyncBlockCompletion"
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("onError")
