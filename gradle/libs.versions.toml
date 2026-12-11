@@ -51,7 +51,7 @@ jmh = "1.37"
 
 # Profiling
 jmc = "8.1.0"
-jafar = "0.26.2"
+jafar = "0.30.0-SNAPSHOT"
 jol = "0.17"
 
 # Web & Network

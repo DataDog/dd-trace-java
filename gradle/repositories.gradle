@@ -18,6 +18,8 @@ repositories {
     content {
       includeGroup "com.datadoghq"
       includeGroup "io.sqreen"
+      // jafar publishes releases and snapshots to the Central portal snapshots host
+      includeGroup "io.btrace"
     }
     mavenContent {
       snapshotsOnly()
