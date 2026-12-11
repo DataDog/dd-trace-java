@@ -66,7 +66,9 @@ public class ClassFileHelper {
       constantPoolOffsets[i] = currentOffset;
       int tag = classFileBytes[constantPoolOffsets[i]];
       switch (tag) {
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 1: // CONSTANT_Utf8
+          // spotless:on
           int length = readUnsignedShort(classFileBytes, constantPoolOffsets[i] + 1);
           currentOffset += 3 + length;
           break;
@@ -74,10 +76,14 @@ public class ClassFileHelper {
         case 8: // CONSTANT_String
         case 16: // CONSTANT_MethodType
         case 19: // CONSTANT_Module
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 20: // CONSTANT_Package
+          // spotless:on
           currentOffset += 3;
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 15: // CONSTANT_MethodHandle
+          // spotless:on
           currentOffset += 4;
           break;
         case 3: // CONSTANT_Integer
@@ -87,11 +93,15 @@ public class ClassFileHelper {
         case 11: // CONSTANT_InterfaceMethodref
         case 12: // CONSTANT_NameAndType
         case 17: // CONSTANT_Dynamic
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 18: // CONSTANT_InvokeDynamic
+          // spotless:on
           currentOffset += 5;
           break;
         case 5: // CONSTANT_Long
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 6: // CONSTANT_Double
+          // spotless:on
           currentOffset += 9;
           i++; // Double slot
           break;

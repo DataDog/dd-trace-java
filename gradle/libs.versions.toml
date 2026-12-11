@@ -15,6 +15,7 @@ spotbugs_annotations = "4.10.4"
 
 # Source code formatters
 greclipse = "4.27"  # Pinned to preserve Spock table alignment and compact closure formatting.
+prince-of-space = "2.4.1"
 spotless = "8.11.0"
 tabletest-formatter = "1.1.3"
 

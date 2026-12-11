@@ -393,9 +393,11 @@ public final class SpanMatcher {
     // Apply parent span index
     if (this.parentSpanIndex >= 0) {
       this.parentIdMatcher = is(trace.get(this.parentSpanIndex).getSpanId());
+      // spotless:off - Keep the commented else branch header together with Prince 2.4.1.
     }
     // Apply parent id matcher from the previous span
     else if (this.parentIdMatcher == CHILD_OF_PREVIOUS_MATCHER) {
+      // spotless:on
       if (spanIndex == 0) {
         throw new IllegalStateException("Cannot use childOfPrevious() matcher on the first span");
       }
