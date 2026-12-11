@@ -2,7 +2,7 @@ package datadog.communication.http;
 
 import static datadog.communication.http.SocketUtils.discoverApmSocket;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-import static java.util.concurrent.TimeUnit.SECONDS;
+import static java.util.concurrent.TimeUnit.MINUTES;
 
 import datadog.common.container.ContainerInfo;
 import datadog.common.socket.NamedPipeSocketFactory;
@@ -61,6 +61,8 @@ public final class OkHttpUtils {
       SystemProperties.getOrDefault("java.vm.name", "unknown");
   private static final String JAVA_VM_VENDOR =
       SystemProperties.getOrDefault("java.vm.vendor", "unknown");
+
+  private static final long KEEP_ALIVE_MINUTES = 3;
 
   public static OkHttpClient buildHttpClient(final HttpUrl url, final long timeoutMillis) {
     return buildHttpClient(isPlainHttp(url), null, null, timeoutMillis);
@@ -211,9 +213,7 @@ public final class OkHttpUtils {
     }
 
     if (maxRunningRequests != null) {
-      // Reusing connections causes non daemon threads to be created which causes agent to prevent
-      // app from exiting. See https://github.com/square/okhttp/issues/4029 for some details.
-      builder.connectionPool(new ConnectionPool(maxRunningRequests, 1, SECONDS));
+      builder.connectionPool(new ConnectionPool(maxRunningRequests, KEEP_ALIVE_MINUTES, MINUTES));
     }
 
     if (proxyHost != null) {
