@@ -30,8 +30,8 @@ public class PackageResolverImpl implements PackageResolver {
    * does it build an AST.
    *
    * <p>It simply looks for a line, that contains the <code>package</code> keyword and extracts the
-   * part that goes after it and until the nearest <code>;</code> character, then verifies that the
-   * extracted part looks plausible by checking the actual file path.
+   * part that goes after it and until the first character that cannot be part of a package name,
+   * then verifies that the extracted part looks plausible by checking the actual file path.
    *
    * @return the package path or <code>null</code> if the file is in the default package
    */
@@ -62,12 +62,18 @@ public class PackageResolverImpl implements PackageResolver {
           packageNameStart++;
         }
 
-        int packageNameEnd = line.indexOf(';', packageNameStart);
-        if (packageNameEnd == -1) {
-          packageNameEnd = lineLength; // possible if this is a non-Java (e.g. Groovy, Scala) file
+        // the name can be followed by ';', by '{' (Scala packaging) or by a comment
+        int packageNameEnd = packageNameStart;
+        while (packageNameEnd < lineLength && isPackageNameChar(line.charAt(packageNameEnd))) {
+          packageNameEnd++;
         }
 
         String packageName = line.substring(packageNameStart, packageNameEnd);
+        if (packageName.isEmpty() || (language == Language.SCALA && "object".equals(packageName))) {
+          // a Scala package object (package object foo) does not declare the package of the file
+          continue;
+        }
+
         Path packagePath;
         try {
           packagePath = fileSystem.getPath(packageName.replace('.', File.separatorChar));
@@ -86,5 +92,9 @@ public class PackageResolverImpl implements PackageResolver {
 
     // apparently there is no package declaration - class is located in the default package
     return null;
+  }
+
+  private static boolean isPackageNameChar(char c) {
+    return c == '.' || Character.isJavaIdentifierPart(c);
   }
 }
