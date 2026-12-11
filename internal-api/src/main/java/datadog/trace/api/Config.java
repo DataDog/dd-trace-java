@@ -52,6 +52,8 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_EXPERIMENTAL_FE
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_OPENLINEAGE_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_OPENLINEAGE_TIMEOUT_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_PARSE_SPARK_PLAN_ENABLED;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_STREAMS_BUCKET_DURATION;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_STREAMS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DB_CLIENT_HOST_SPLIT_BY_HOST;
@@ -141,6 +143,7 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_PRIORITY_SAMPLING_FORCE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_B3_PADDING_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_EXTRACT_LOG_HEADER_NAMES_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_STYLE;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_RDS_TAGS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_REMOTE_CONFIG_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_REMOTE_CONFIG_INTEGRITY_CHECK_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_REMOTE_CONFIG_MAX_EXTRA_SERVICES;
@@ -176,6 +179,8 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_128_BIT_TRACEID_LOG
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AGENT_PORT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AGENT_PROTOCOL_VERSION;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ANALYTICS_ENABLED;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AWS_SERVICE_REPRESENTATION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_BAGGAGE_MAX_BYTES;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_BAGGAGE_MAX_ITEMS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_BAGGAGE_TAG_KEYS;
@@ -187,6 +192,7 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LAMBDA_SNAPSTART_CL
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LONG_RUNNING_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LONG_RUNNING_FLUSH_INTERVAL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LONG_RUNNING_INITIAL_FLUSH_INTERVAL;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_POST_PROCESSING_TIMEOUT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_PROPAGATION_BEHAVIOR_EXTRACT;
@@ -196,6 +202,7 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_RATE_LIMIT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_REPORT_HOSTNAME;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_RESOLVER_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_STATS_INTERVAL;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_WRITER_SPAN_BUDGET;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_X_DATADOG_TAGS_MAX_LENGTH;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_WEBSOCKET_MESSAGES_INHERIT_SAMPLING;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_WEBSOCKET_MESSAGES_SEPARATE_TRACES;
@@ -321,6 +328,7 @@ import static datadog.trace.api.config.CiVisibilityConfig.TEST_MANAGEMENT_ATTEMP
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_MANAGEMENT_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_OPTIMIZATION_MANIFEST_FILE;
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_OPTIMIZATION_PAYLOADS_IN_FILES;
+import static datadog.trace.api.config.CiVisibilityConfig.TEST_OPTIMIZATION_RUNTIME_TAGS;
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_SESSION_NAME;
 import static datadog.trace.api.config.CrashTrackingConfig.CRASH_TRACKING_AGENTLESS;
 import static datadog.trace.api.config.CrashTrackingConfig.CRASH_TRACKING_AGENTLESS_DEFAULT;
@@ -392,6 +400,8 @@ import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEAT
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_OPENLINEAGE_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_OPENLINEAGE_TIMEOUT_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_PARSE_SPARK_PLAN_ENABLED;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_BUCKET_DURATION_SECONDS;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_TRANSACTION_EXTRACTORS;
@@ -401,6 +411,7 @@ import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_NAMED_PIPE;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_PATH;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_PORT;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_START_DELAY;
+import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_URL;
 import static datadog.trace.api.config.GeneralConfig.ENV;
 import static datadog.trace.api.config.GeneralConfig.EXPERIMENTAL_PROPAGATE_PROCESS_TAGS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.GLOBAL_TAGS;
@@ -440,6 +451,7 @@ import static datadog.trace.api.config.GeneralConfig.TRACER_METRICS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.TRACER_METRICS_IGNORED_RESOURCES;
 import static datadog.trace.api.config.GeneralConfig.TRACER_METRICS_MAX_AGGREGATES;
 import static datadog.trace.api.config.GeneralConfig.TRACER_METRICS_MAX_PENDING;
+import static datadog.trace.api.config.GeneralConfig.TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.TRACE_DEBUG;
 import static datadog.trace.api.config.GeneralConfig.TRACE_LOG_LEVEL;
 import static datadog.trace.api.config.GeneralConfig.TRACE_OTEL_SEMANTICS_ENABLED;
@@ -517,6 +529,7 @@ import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_HEADERS;
 import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_PROTOCOL;
 import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_TIMEOUT;
 import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_EXPORTER;
+import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_AGENTLESS;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_AGENTLESS_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_FILE_OLD;
@@ -635,6 +648,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.PLAY_REPORT_HT
 import static datadog.trace.api.config.TraceInstrumentationConfig.RABBIT_INCLUDE_ROUTINGKEY_IN_RESOURCE;
 import static datadog.trace.api.config.TraceInstrumentationConfig.RABBIT_PROPAGATION_DISABLED_EXCHANGES;
 import static datadog.trace.api.config.TraceInstrumentationConfig.RABBIT_PROPAGATION_DISABLED_QUEUES;
+import static datadog.trace.api.config.TraceInstrumentationConfig.RDS_TAGS_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.RESILIENCE4J_MEASURED_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.RESILIENCE4J_TAG_METRICS_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.SERVLET_ASYNC_TIMEOUT_ERROR;
@@ -695,6 +709,7 @@ import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PORT;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PROTOCOL_VERSION;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_URL;
 import static datadog.trace.api.config.TracerConfig.TRACE_ANALYTICS_ENABLED;
+import static datadog.trace.api.config.TracerConfig.TRACE_AWS_SERVICE_REPRESENTATION_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_BYTES;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_ITEMS;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_TAG_KEYS;
@@ -706,6 +721,7 @@ import static datadog.trace.api.config.TracerConfig.TRACE_CLOUD_PAYLOAD_TAGGING_
 import static datadog.trace.api.config.TracerConfig.TRACE_CLOUD_PAYLOAD_TAGGING_SERVICES;
 import static datadog.trace.api.config.TracerConfig.TRACE_CLOUD_REQUEST_PAYLOAD_TAGGING;
 import static datadog.trace.api.config.TracerConfig.TRACE_CLOUD_RESPONSE_PAYLOAD_TAGGING;
+import static datadog.trace.api.config.TracerConfig.TRACE_DENSE_TAGS_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_EXPERIMENTAL_FEATURES_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_GIT_METADATA_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_HTTP_CLIENT_ERROR_STATUSES;
@@ -743,21 +759,28 @@ import static datadog.trace.api.config.TracerConfig.TRACE_SAMPLING_SERVICE_RULES
 import static datadog.trace.api.config.TracerConfig.TRACE_SERVICE_DISCOVERY_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_SPAN_ATTRIBUTE_SCHEMA;
 import static datadog.trace.api.config.TracerConfig.TRACE_STRICT_WRITES_ENABLED;
+import static datadog.trace.api.config.TracerConfig.TRACE_WRITER_SPAN_BUDGET;
 import static datadog.trace.api.config.TracerConfig.TRACE_X_DATADOG_TAGS_MAX_LENGTH;
 import static datadog.trace.api.config.TracerConfig.WRITER_BAGGAGE_INJECT;
 import static datadog.trace.api.config.TracerConfig.WRITER_LINKS_INJECT;
 import static datadog.trace.api.config.TracerConfig.WRITER_TYPE;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
+import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.DD_INTAKE_WRITER_TYPE;
+import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.LOGGING_WRITER_TYPE;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.MULTI_WRITER_TYPE;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.OTLP_WRITER_TYPE;
+import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.PRINTING_WRITER_TYPE;
+import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.TRACE_STRUCTURE_WRITER_TYPE;
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableList;
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableSet;
 import static datadog.trace.util.ConfigStrings.propertyNameToEnvironmentVariableName;
+import static datadog.trace.util.Strings.percentDecode;
 import static datadog.trace.util.json.JsonPathParser.parseJsonPaths;
 
 import datadog.environment.JavaVirtualMachine;
 import datadog.environment.OperatingSystem;
 import datadog.environment.SystemProperties;
+import datadog.json.JsonReader;
 import datadog.trace.api.civisibility.CIConstants;
 import datadog.trace.api.civisibility.CiVisibilityWellKnownTags;
 import datadog.trace.api.config.GeneralConfig;
@@ -780,6 +803,7 @@ import datadog.trace.bootstrap.config.provider.CapturedEnvironmentConfigSource;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.config.provider.SystemPropertiesConfigSource;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.config.inversion.ConfigHelper;
 import datadog.trace.context.TraceScope;
 import datadog.trace.util.ConfigStrings;
@@ -792,13 +816,11 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.UnsupportedEncodingException;
 import java.net.InetAddress;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
-import java.net.URLDecoder;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
@@ -850,11 +872,27 @@ public class Config {
 
   private static final Logger log = LoggerFactory.getLogger(Config.class);
   private static final int MAX_CODE_COVERAGE_FLAGS = 32;
+  private static final Set<String> OVERRIDABLE_RUNTIME_TAGS =
+      new HashSet<>(
+          Arrays.asList(
+              Tags.OS_PLATFORM,
+              Tags.OS_ARCHITECTURE,
+              Tags.OS_VERSION,
+              Tags.RUNTIME_NAME,
+              Tags.RUNTIME_VERSION,
+              Tags.RUNTIME_VENDOR));
+  private static final int MAX_RUNTIME_TAGS_NESTING_DEPTH = 64;
   private static final int DYNAMIC_ATR_BUCKET_COUNT = 5;
   private static final int MAX_DYNAMIC_ATR_RETRIES_PER_BUCKET = 20;
 
   private static final Pattern COLON = Pattern.compile(":");
   private static final Pattern COMMA = Pattern.compile(",");
+
+  // General OTLP settings, which the signals without their own fall back to. They have no
+  // DD_-prefixed form, so they are not declared with the Datadog settings in OtlpConfig.
+  private static final String OTEL_EXPORTER_OTLP_ENDPOINT = "otel.exporter.otlp.endpoint";
+  private static final String OTEL_EXPORTER_OTLP_HEADERS = "otel.exporter.otlp.headers";
+  private static final String OTEL_EXPORTER_OTLP_PROTOCOL = "otel.exporter.otlp.protocol";
 
   // Historical conflating-Batch size; used to translate TRACER_METRICS_MAX_PENDING (configured in
   // legacy batch units) into the new per-SpanSnapshot inbox capacity.
@@ -968,6 +1006,7 @@ public class Config {
   private final boolean dbClientSplitByInstance;
   private final boolean dbClientSplitByInstanceTypeSuffix;
   private final boolean dbClientSplitByHost;
+  private final boolean rdsTagsEnabled;
   private final Set<String> splitByTags;
   private final Set<String> traceStatsAdditionalTags;
   private final boolean jeeSplitByDeployment;
@@ -975,6 +1014,7 @@ public class Config {
   private final boolean scopeStrictMode;
   private final int scopeIterationKeepAlive;
   private final int partialFlushMinSpans;
+  private final int traceWriterSpanBudget;
   private final int traceKeepLatencyThreshold;
   private final boolean traceKeepLatencyThresholdEnabled;
   private final boolean traceStrictWritesEnabled;
@@ -1014,6 +1054,9 @@ public class Config {
   private final Integer jmxFetchRefreshBeansPeriod;
   private final String jmxFetchStatsdHost;
   private final Integer jmxFetchStatsdPort;
+  private final boolean statsdHostFromDogStatsDUrl;
+  private final String statsdHostWithoutDogStatsDUrl;
+  private final Integer statsdPortWithoutDogStatsDUrl;
   private final boolean jmxFetchMultipleRuntimeServicesEnabled;
   private final int jmxFetchMultipleRuntimeServicesLimit;
 
@@ -1033,6 +1076,7 @@ public class Config {
   private final int metricsOtelTimeout;
   private final int metricsOtelCardinalityLimit;
   private final boolean metricsOtelExperimentalEnabled;
+  private final boolean traceOtelSdkSelfMonitoringMetricsEnabled;
   private final String otlpMetricsEndpoint;
   private final Map<String, String> otlpMetricsHeaders;
   private final OtlpConfig.Protocol otlpMetricsProtocol;
@@ -1049,6 +1093,10 @@ public class Config {
   private final OtlpConfig.Protocol otlpTracesProtocol;
   private final OtlpConfig.Compression otlpTracesCompression;
   private final int otlpTracesTimeout;
+
+  private final String otlpEndpoint;
+  private final Map<String, String> otlpHeaders;
+  private final OtlpConfig.Protocol otlpProtocol;
 
   // These values are default-ed to those of jmx fetch values as needed
   private final boolean healthMetricsEnabled;
@@ -1127,6 +1175,7 @@ public class Config {
   private final String appSecHttpBlockedTemplateJson;
   private final UserIdCollectionMode appSecUserIdCollectionMode;
   private final Boolean appSecScaEnabled;
+  private final String appSecScaCveFile;
   private final int appSecScaMaxTrackedDependencies;
   private final boolean appSecStackTraceEnabled;
   private final int appSecMaxStackTraces;
@@ -1243,6 +1292,7 @@ public class Config {
   private final boolean ciVisibilityFailedTestReplayEnabled;
   private final String testOptimizationManifestFile;
   private final boolean testOptimizationPayloadsInFiles;
+  private final Map<String, String> testOptimizationRuntimeTags;
 
   private final boolean remoteConfigEnabled;
   private final boolean remoteConfigIntegrityCheckEnabled;
@@ -1363,6 +1413,7 @@ public class Config {
   private final boolean secureRandom;
 
   private final boolean lambdaSnapStartClockResyncEnabled;
+  private final boolean awsServiceRepresentationEnabled;
 
   private final boolean trace128bitTraceIdGenerationEnabled;
   private final boolean logs128bitTraceIdEnabled;
@@ -1380,6 +1431,8 @@ public class Config {
   private final boolean dataJobsOpenLineageTimeoutEnabled;
   private final boolean dataJobsParseSparkPlanEnabled;
   private final boolean dataJobsExperimentalFeaturesEnabled;
+  private final boolean dataJobsSparkSpanLinksEnabled;
+  private final int dataJobsSparkDatabricksTaskIdleTimeoutSeconds;
 
   private final boolean dataStreamsEnabled;
   private final float dataStreamsBucketDurationSeconds;
@@ -1410,6 +1463,7 @@ public class Config {
   private final String dogStatsDPath;
   private final List<String> dogStatsDArgs;
   private final int dogStatsDPort;
+  private final boolean lambdaStripInjectedContextEnabled;
 
   private String env;
   private String version;
@@ -1457,6 +1511,7 @@ public class Config {
   private final boolean jdkSocketEnabled;
 
   private final boolean spanBuilderReuseEnabled;
+  private final boolean traceDenseTagsEnabled;
   private final int tagNameUtf8CacheSize;
   private final int tagValueUtf8CacheSize;
   private final int stackTraceLengthLimit;
@@ -1596,6 +1651,10 @@ public class Config {
     } else {
       secureRandom = configProvider.getBoolean(SECURE_RANDOM, DEFAULT_SECURE_RANDOM);
     }
+    awsServiceRepresentationEnabled =
+        configProvider.getBoolean(
+            TRACE_AWS_SERVICE_REPRESENTATION_ENABLED,
+            DEFAULT_TRACE_AWS_SERVICE_REPRESENTATION_ENABLED);
     lambdaSnapStartClockResyncEnabled =
         configProvider.getBoolean(
             TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED,
@@ -1805,6 +1864,10 @@ public class Config {
       spanAttributeSchemaVersion = configuredSpanAttributeSchemaVersion;
     }
 
+    lambdaStripInjectedContextEnabled =
+        configProvider.getBoolean(
+            TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED, DEFAULT_TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED);
+
     peerHostNameEnabled = configProvider.getBoolean(TRACE_PEER_HOSTNAME_ENABLED, true);
 
     // following two only used in v0.
@@ -1898,6 +1961,7 @@ public class Config {
     dbClientSplitByHost =
         configProvider.getBoolean(
             DB_CLIENT_HOST_SPLIT_BY_HOST, DEFAULT_DB_CLIENT_HOST_SPLIT_BY_HOST);
+    rdsTagsEnabled = configProvider.getBoolean(RDS_TAGS_ENABLED, DEFAULT_RDS_TAGS_ENABLED);
 
     dbmPropagationMode =
         configProvider.getString(
@@ -1947,6 +2011,8 @@ public class Config {
         !partialFlushEnabled
             ? 0
             : configProvider.getInteger(PARTIAL_FLUSH_MIN_SPANS, DEFAULT_PARTIAL_FLUSH_MIN_SPANS);
+    traceWriterSpanBudget =
+        configProvider.getInteger(TRACE_WRITER_SPAN_BUDGET, DEFAULT_TRACE_WRITER_SPAN_BUDGET);
 
     traceKeepLatencyThreshold =
         configProvider.getInteger(
@@ -2211,6 +2277,11 @@ public class Config {
         configProvider.getBoolean(
             METRICS_OTEL_EXPERIMENTAL_ENABLED, DEFAULT_METRICS_OTEL_EXPERIMENTAL_ENABLED);
 
+    traceOtelSdkSelfMonitoringMetricsEnabled =
+        configProvider.getBoolean(
+            TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED,
+            DEFAULT_TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED);
+
     // keep OTLP default timeout below the overall export timeout
     int defaultOtlpMetricsTimeout = Math.min(metricsOtelTimeout, DEFAULT_METRICS_OTEL_TIMEOUT);
     otlpTimeout = configProvider.getInteger(OTLP_METRICS_TIMEOUT, defaultOtlpMetricsTimeout);
@@ -2250,14 +2321,9 @@ public class Config {
             OtlpConfig.Temporality.class,
             OtlpConfig.Temporality.DELTA);
 
-    // Tri-state default: when unset, SDK-computed OTLP span metrics are emitted iff OTLP trace
-    // export and OTLP metrics export are both enabled.
     otelTracesSpanMetricsEnabled =
-        configProvider.getBoolean(
-            OTEL_TRACES_SPAN_METRICS_ENABLED,
-            isTraceOtlpExporterEnabled()
-                && isMetricsOtelEnabled()
-                && isMetricsOtlpExporterEnabled());
+        configProvider.getBoolean(OTEL_TRACES_SPAN_METRICS_ENABLED, false)
+            && !configProvider.isOtelSdkDisabled();
 
     otlpTimeout = configProvider.getInteger(OTLP_TRACES_TIMEOUT, DEFAULT_OTLP_TRACES_TIMEOUT);
     if (otlpTimeout < 0) {
@@ -2290,8 +2356,28 @@ public class Config {
     }
     otlpTracesEndpoint = otlpTracesEndpointFromEnvironment;
 
-    // Runtime metrics are disabled if Otel metrics are enabled and the metrics exporter is none
-    runtimeMetricsEnabled = configProvider.getBoolean(RUNTIME_METRICS_ENABLED, true);
+    // The general OTLP settings have no Datadog equivalent: they only apply through the signal
+    // settings they are the fallback of, and default like them.
+    otlpHeaders =
+        decodeOtlpHeaders(configProvider.getOtelSettingMap(OTEL_EXPORTER_OTLP_HEADERS, '='));
+    otlpProtocol = parseOtlpProtocol(configProvider.getOtelSetting(OTEL_EXPORTER_OTLP_PROTOCOL));
+    String otlpEndpointFromEnvironment = configProvider.getOtelSetting(OTEL_EXPORTER_OTLP_ENDPOINT);
+    if (otlpEndpointFromEnvironment == null) {
+      otlpEndpointFromEnvironment =
+          "http://"
+              + agentHost
+              + ':'
+              + (otlpProtocol == OtlpConfig.Protocol.GRPC
+                  ? DEFAULT_OTLP_GRPC_PORT
+                  : DEFAULT_OTLP_HTTP_PORT);
+    }
+    otlpEndpoint = otlpEndpointFromEnvironment;
+
+    // Runtime metrics are disabled if Otel metrics are enabled and the metrics exporter is none.
+    // OTEL_SDK_DISABLED=true turns them off, whatever DD_RUNTIME_METRICS_ENABLED says.
+    runtimeMetricsEnabled =
+        configProvider.getBoolean(RUNTIME_METRICS_ENABLED, true)
+            && !configProvider.isOtelSdkDisabled();
 
     jmxFetchEnabled =
         runtimeMetricsEnabled
@@ -2305,13 +2391,35 @@ public class Config {
         configProvider.getInteger(JMX_FETCH_INITIAL_REFRESH_BEANS_PERIOD);
     jmxFetchRefreshBeansPeriod = configProvider.getInteger(JMX_FETCH_REFRESH_BEANS_PERIOD);
 
-    jmxFetchStatsdPort = configProvider.getInteger(JMX_FETCH_STATSD_PORT, DOGSTATSD_PORT);
-    jmxFetchStatsdHost =
+    // Resolve the legacy host and port by source priority. JVM properties beat environment
+    // variables. Within each source, check the JMXFetch key before its DogStatsD fallback.
+    // Cache the JMXFetch-only port first so the combined lookup reports the winning priority.
+    // Resolve the legacy host before the host-only lookup: telemetry keeps the first default.
+    // A valid DD_DOGSTATSD_URL replaces the result only when neither JMXFetch setting is set.
+    Integer jmxFetchPortOverride = configProvider.getInteger(JMX_FETCH_STATSD_PORT);
+    Integer statsdPort = configProvider.getInteger(JMX_FETCH_STATSD_PORT, DOGSTATSD_PORT);
+    String statsdHost =
         configProvider.getString(
             JMX_FETCH_STATSD_HOST,
             // default to agent host if an explicit port has been set
-            null != jmxFetchStatsdPort && jmxFetchStatsdPort > 0 ? agentHost : null,
+            null != statsdPort && statsdPort > 0 ? agentHost : null,
             DOGSTATSD_HOST);
+    statsdHostWithoutDogStatsDUrl = statsdHost;
+    statsdPortWithoutDogStatsDUrl = statsdPort;
+    boolean statsdHostFromDogStatsDUrl = false;
+    if (null == configProvider.getString(JMX_FETCH_STATSD_HOST) && null == jmxFetchPortOverride) {
+      String dogStatsDUrlValue = configProvider.getString(DOGSTATSD_URL);
+      DogStatsDEndpoint dogStatsDUrl =
+          null != dogStatsDUrlValue ? parseDogStatsDUrl(dogStatsDUrlValue) : null;
+      if (null != dogStatsDUrl) {
+        statsdHost = dogStatsDUrl.host;
+        statsdPort = dogStatsDUrl.port;
+        statsdHostFromDogStatsDUrl = true;
+      }
+    }
+    jmxFetchStatsdHost = statsdHost;
+    jmxFetchStatsdPort = statsdPort;
+    this.statsdHostFromDogStatsDUrl = statsdHostFromDogStatsDUrl;
 
     jmxFetchMultipleRuntimeServicesEnabled =
         configProvider.getBoolean(
@@ -2633,6 +2741,8 @@ public class Config {
             configProvider.getStringNotEmpty(APPSEC_AUTO_USER_INSTRUMENTATION_MODE, null),
             configProvider.getStringNotEmpty(APPSEC_AUTOMATED_USER_EVENTS_TRACKING, null));
     appSecScaEnabled = configProvider.getBoolean(APPSEC_SCA_ENABLED);
+    // Internal override: preserve the underscore prefix and exclude it from config telemetry.
+    appSecScaCveFile = ConfigHelper.env("_DD_APPSEC_SCA_CVE_FILE");
     appSecScaMaxTrackedDependencies =
         configProvider.getInteger(
             APPSEC_SCA_MAX_TRACKED_DEPENDENCIES, DEFAULT_APPSEC_SCA_MAX_TRACKED_DEPENDENCIES);
@@ -2957,10 +3067,16 @@ public class Config {
     testOptimizationManifestFile = configProvider.getString(TEST_OPTIMIZATION_MANIFEST_FILE);
     testOptimizationPayloadsInFiles =
         configProvider.getBoolean(TEST_OPTIMIZATION_PAYLOADS_IN_FILES, false);
+    testOptimizationRuntimeTags =
+        parseTestOptimizationRuntimeTags(configProvider.getString(TEST_OPTIMIZATION_RUNTIME_TAGS));
 
+    // Off by default in AWS Lambda: the Datadog Lambda extension serves no Remote Configuration.
+    // Must be kept in sync with Agent.isRemoteConfigEnabled().
     remoteConfigEnabled =
         configProvider.getBoolean(
-            REMOTE_CONFIGURATION_ENABLED, DEFAULT_REMOTE_CONFIG_ENABLED, REMOTE_CONFIG_ENABLED);
+            REMOTE_CONFIGURATION_ENABLED,
+            DEFAULT_REMOTE_CONFIG_ENABLED && !awsServerless,
+            REMOTE_CONFIG_ENABLED);
     remoteConfigIntegrityCheckEnabled =
         configProvider.getBoolean(
             REMOTE_CONFIG_INTEGRITY_CHECK_ENABLED, DEFAULT_REMOTE_CONFIG_INTEGRITY_CHECK_ENABLED);
@@ -3245,6 +3361,13 @@ public class Config {
         configProvider.getBoolean(
             DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED,
             DEFAULT_DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED);
+    dataJobsSparkSpanLinksEnabled =
+        configProvider.getBoolean(
+            DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, DEFAULT_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED);
+    dataJobsSparkDatabricksTaskIdleTimeoutSeconds =
+        configProvider.getInteger(
+            DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS,
+            DEFAULT_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS);
 
     dataStreamsEnabled =
         configProvider.getBoolean(DATA_STREAMS_ENABLED, DEFAULT_DATA_STREAMS_ENABLED);
@@ -3462,6 +3585,7 @@ public class Config {
 
     this.spanBuilderReuseEnabled =
         configProvider.getBoolean(GeneralConfig.SPAN_BUILDER_REUSE_ENABLED, true);
+    this.traceDenseTagsEnabled = configProvider.getBoolean(TRACE_DENSE_TAGS_ENABLED, false);
     this.tagNameUtf8CacheSize =
         Math.max(configProvider.getInteger(GeneralConfig.TAG_NAME_UTF8_CACHE_SIZE, 128), 0);
     this.tagValueUtf8CacheSize =
@@ -3490,22 +3614,22 @@ public class Config {
     log.debug("New instance: {}", this);
   }
 
-  /** Decodes resolved OTLP header values after parsing and precedence resolution. */
-  private static Map<String, String> decodeOtlpHeaders(Map<String, String> headers) {
-    headers.replaceAll((name, value) -> decodeOtlpHeaderValue(value));
-    return headers;
+  /** Parses an OTLP protocol like the signal protocols are, defaulting to HTTP/protobuf. */
+  private static OtlpConfig.Protocol parseOtlpProtocol(String protocol) {
+    if (protocol != null) {
+      try {
+        return OtlpConfig.Protocol.valueOf(protocol.replace('/', '_').toUpperCase(Locale.ROOT));
+      } catch (IllegalArgumentException ignored) {
+        // invalid protocols fall back to the default, like the signal protocols
+      }
+    }
+    return OtlpConfig.Protocol.HTTP_PROTOBUF;
   }
 
-  private static String decodeOtlpHeaderValue(String value) {
-    if (value.indexOf('%') == -1) {
-      return value;
-    }
-    try {
-      // Baggage-style percent encoding preserves literal '+', unlike form encoding.
-      return URLDecoder.decode(value.replace("+", "%2B"), "UTF-8");
-    } catch (UnsupportedEncodingException | IllegalArgumentException ignored) {
-      return value;
-    }
+  /** Decodes resolved OTLP header values after parsing and precedence resolution. */
+  private static Map<String, String> decodeOtlpHeaders(Map<String, String> headers) {
+    headers.replaceAll((name, value) -> percentDecode(value));
+    return headers;
   }
 
   private static int nonNegativeBaggageLimit(String setting, int value) {
@@ -3854,6 +3978,10 @@ public class Config {
     return dbClientSplitByHost;
   }
 
+  public boolean isRdsTagsEnabled() {
+    return rdsTagsEnabled;
+  }
+
   public boolean isDbMetadataFetchingOnQueryEnabled() {
     return dbMetadataFetchingOnQuery;
   }
@@ -3884,6 +4012,11 @@ public class Config {
 
   public int getPartialFlushMinSpans() {
     return partialFlushMinSpans;
+  }
+
+  /** Most spans the trace writer holds awaiting serialization; zero or negative means no limit. */
+  public int getTraceWriterSpanBudget() {
+    return traceWriterSpanBudget;
   }
 
   public int getTraceKeepLatencyThreshold() {
@@ -4024,12 +4157,107 @@ public class Config {
     return jmxFetchInitialRefreshBeansPeriod;
   }
 
+  /** A DogStatsD endpoint parsed from {@code DD_DOGSTATSD_URL}. */
+  static final class DogStatsDEndpoint {
+    final String host;
+    final Integer port;
+
+    DogStatsDEndpoint(String host, Integer port) {
+      this.host = host;
+      this.port = port;
+    }
+  }
+
+  /**
+   * Parses a DogStatsD URL as defined by {@code DD_DOGSTATSD_URL}: {@code unix:///path/to/socket}
+   * or {@code udp://host[:port]}. {@code http://host[:port]} is read as UDP, like in libdatadog, so
+   * the documented default {@code http://localhost:8125} is a valid value.
+   *
+   * @return the endpoint, or {@code null} if the URL is not supported. For sockets the host keeps
+   *     the {@code unix://} prefix and the port is {@code null}: the StatsD connection strips the
+   *     prefix and switches to UDS itself, and a {@code null} port keeps a UDP health metrics host
+   *     override from inheriting port 0. For UDP a missing port means the default port, set
+   *     explicitly so {@code DD_DOGSTATSD_PORT} or the agent-reported port cannot replace it.
+   */
+  static DogStatsDEndpoint parseDogStatsDUrl(String url) {
+    String trimmed = url.trim();
+    if (trimmed.startsWith("unix://")) {
+      try {
+        // only unix:///absolute/path is a socket: no authority (unix://host/...), query or fragment
+        URI uri = new URI(trimmed);
+        String path = uri.getPath(); // decoded, so %20 becomes a space
+        if (null == uri.getRawAuthority()
+            && null == uri.getRawQuery()
+            && null == uri.getRawFragment()
+            && null != path
+            && path.length() > 1
+            && path.charAt(0) == '/') {
+          return new DogStatsDEndpoint("unix://" + path, null);
+        }
+      } catch (URISyntaxException ignored) {
+        // fall through to the warning below
+      }
+    } else if (trimmed.startsWith("udp://") || trimmed.startsWith("http://")) {
+      try {
+        URI uri = new URI(trimmed);
+        String host = uri.getHost();
+        // URI.getPort() is -1 when no port is given, but accepts any non-negative number otherwise
+        int port = uri.getPort() == -1 ? DEFAULT_DOGSTATSD_PORT : uri.getPort();
+        // only host[:port] is supported: no user-info, path (a trailing "/" is fine), query or
+        // fragment
+        String path = uri.getRawPath();
+        boolean hostAndPortOnly =
+            null == uri.getRawUserInfo()
+                && null == uri.getRawQuery()
+                && null == uri.getRawFragment()
+                && (null == path || path.isEmpty() || "/".equals(path));
+        if (null != host && !host.isEmpty() && port >= 1 && port <= 65535 && hostAndPortOnly) {
+          if (host.startsWith("[") && host.endsWith("]")) {
+            host = host.substring(1, host.length() - 1).replace("%25", "%");
+          }
+          return new DogStatsDEndpoint(host, port);
+        }
+      } catch (URISyntaxException ignored) {
+        // fall through to the warning below
+      }
+    }
+    // Omit the supplied value: invalid URLs can contain credentials.
+    log.warn(
+        "Ignoring unsupported DD_DOGSTATSD_URL value. Expected unix:///path/to/socket,"
+            + " udp://host[:port] or http://host[:port]");
+    return null;
+  }
+
   public String getJmxFetchStatsdHost() {
     return jmxFetchStatsdHost;
   }
 
+  /** Returns the StatsD host with URL-derived values hidden for diagnostics. */
+  public String getJmxFetchStatsdHostForLogging() {
+    return statsdHostFromDogStatsDUrl ? "<hidden>" : jmxFetchStatsdHost;
+  }
+
+  /** Returns whether a host matches the sensitive endpoint selected by {@code DD_DOGSTATSD_URL}. */
+  public boolean isDogStatsDUrlHost(String host) {
+    return statsdHostFromDogStatsDUrl && jmxFetchStatsdHost.equals(host);
+  }
+
   public Integer getJmxFetchStatsdPort() {
     return jmxFetchStatsdPort;
+  }
+
+  /**
+   * The StatsD host resolved without {@code DD_DOGSTATSD_URL}, or {@code null} for auto-detection.
+   * Health metrics use this host when a port override conflicts with a DogStatsD URL socket,
+   * preserving legacy endpoint discovery.
+   */
+  public String getStatsdHostWithoutDogStatsDUrl() {
+    return statsdHostWithoutDogStatsDUrl;
+  }
+
+  /** The StatsD port resolved without {@code DD_DOGSTATSD_URL}, or {@code null} for discovery. */
+  public Integer getStatsdPortWithoutDogStatsDUrl() {
+    return statsdPortWithoutDogStatsDUrl;
   }
 
   public boolean isJmxFetchMultipleRuntimeServicesEnabled() {
@@ -4061,6 +4289,32 @@ public class Config {
     return tracerMetricsEnabled && isApmTracingEnabled();
   }
 
+  public boolean isNativeTracerMetricsEnabled() {
+    return isTracerMetricsEnabled() && !isOtelTracesSpanMetricsEnabled() && hasAgentWriter();
+  }
+
+  public boolean hasAgentWriter() {
+    if (!writerType.startsWith(MULTI_WRITER_TYPE)) {
+      return isAgentWriterType(writerType);
+    }
+    String multiWriterConfig = Strings.replace(writerType, MULTI_WRITER_TYPE + ":", "");
+    for (String subWriterType : COMMA.split(multiWriterConfig)) {
+      if (isAgentWriterType(subWriterType)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean isAgentWriterType(String type) {
+    // WriterFactory falls back to DDAgentWriter for unrecognized writer types.
+    return !OTLP_WRITER_TYPE.equals(type)
+        && !DD_INTAKE_WRITER_TYPE.equals(type)
+        && !LOGGING_WRITER_TYPE.equals(type)
+        && !PRINTING_WRITER_TYPE.equals(type)
+        && !type.startsWith(TRACE_STRUCTURE_WRITER_TYPE);
+  }
+
   public boolean isTracerMetricsIgnoreAgentVersion() {
     return tracerMetricsIgnoreAgentVersion;
   }
@@ -4082,27 +4336,22 @@ public class Config {
   }
 
   /**
-   * Upper bound for a configured stats cardinality limit. Each limit sizes a {@code
-   * TagCardinalityHandler} that eagerly allocates four reference arrays of {@code nextPow2(limit *
-   * 2)} slots, so an unbounded value (e.g. a mis-set env var) can exhaust the heap while the
-   * aggregator is constructed, before the tracer finishes starting. {@code 1 << 16} caps a single
-   * handler near ~2 MB while staying far above any useful setting -- the highest built-in default
-   * is 1024, and the aggregate table itself caps at a few thousand rows, so a larger per-key budget
-   * cannot produce more aggregate rows anyway.
+   * Upper bound for configured client-stats cardinality limits. Handlers allocate their lookup
+   * tables lazily and grow them as they see more distinct values. This bound limits how large those
+   * tables can grow during aggregation, even if a much larger limit is configured. It stays far
+   * above any useful setting: the highest built-in default is 1024, and the aggregate table itself
+   * caps at a few thousand rows, so a larger per-key budget cannot produce more aggregate rows
+   * anyway.
    */
   private static final int MAX_TRACE_STATS_CARDINALITY_LIMIT = 1 << 16;
 
   /**
-   * Returns the per-cycle cardinality limit for the named stats field, following the RFC naming
-   * pattern {@code DD_TRACE_STATS_{tagName}_CARDINALITY_LIMIT} (e.g. {@code
-   * DD_TRACE_STATS_RESOURCE_CARDINALITY_LIMIT}). The caller supplies the default from {@code
-   * MetricCardinalityLimits} so per-field rationale stays co-located with the defaults.
+   * Reads the per-cycle distinct-value limit for a client-stats field. For example, the {@code
+   * resource} field uses {@code DD_TRACE_STATS_RESOURCE_CARDINALITY_LIMIT}. The caller supplies the
+   * default from {@code MetricCardinalityLimits}, so per-field rationale stays with the defaults.
    *
-   * <p>A non-positive configured value is invalid -- each limit sizes a fixed-capacity handler
-   * table that requires a positive size -- so it falls back to {@code defaultLimit}, logged at
-   * debug. A value above {@link #MAX_TRACE_STATS_CARDINALITY_LIMIT} would eagerly allocate handler
-   * tables large enough to exhaust the heap at startup, so it likewise falls back to {@code
-   * defaultLimit}, logged at warn.
+   * <p>Non-positive settings fall back to the default and log at debug level. Settings above {@link
+   * #MAX_TRACE_STATS_CARDINALITY_LIMIT} fall back to the default and log a warning.
    */
   public int getTraceStatsCardinalityLimit(String tagName, int defaultLimit) {
     int limit =
@@ -4195,6 +4444,11 @@ public class Config {
       }
     }
     return profilingEnabled.isActive() && instrumenterConfig.isProfilingEnabled();
+  }
+
+  /** The profiling enablement as configured, e.g. {@code auto} vs an explicit {@code true}. */
+  public ProfilingEnablement getProfilingEnablement() {
+    return profilingEnabled;
   }
 
   public boolean isProfilingTimelineEventsEnabled() {
@@ -4899,6 +5153,11 @@ public class Config {
     return testOptimizationPayloadsInFiles;
   }
 
+  /** Returns the OS and runtime tag values that replace the detected ones, keyed by tag name. */
+  public Map<String, String> getTestOptimizationRuntimeTags() {
+    return testOptimizationRuntimeTags;
+  }
+
   public String getGitPullRequestBaseBranch() {
     return gitPullRequestBaseBranch;
   }
@@ -5286,6 +5545,10 @@ public class Config {
     return awsServerless;
   }
 
+  public boolean isAwsServiceRepresentationEnabled() {
+    return awsServiceRepresentationEnabled;
+  }
+
   public boolean isLambdaSnapStartClockResyncEnabled() {
     return lambdaSnapStartClockResyncEnabled;
   }
@@ -5436,12 +5699,24 @@ public class Config {
     return dataJobsExperimentalFeaturesEnabled;
   }
 
+  public boolean isDataJobsSparkSpanLinksEnabled() {
+    return dataJobsSparkSpanLinksEnabled;
+  }
+
+  public int getDataJobsSparkDatabricksTaskIdleTimeoutSeconds() {
+    return dataJobsSparkDatabricksTaskIdleTimeoutSeconds;
+  }
+
   public boolean isApmTracingEnabled() {
     return apmTracingEnabled;
   }
 
   public boolean isJdkSocketEnabled() {
     return jdkSocketEnabled;
+  }
+
+  public boolean isTraceDenseTagsEnabled() {
+    return traceDenseTagsEnabled;
   }
 
   public boolean isSpanBuilderReuseEnabled() {
@@ -5474,6 +5749,10 @@ public class Config {
 
   public boolean isSfnInjectDatadogAttributeEnabled() {
     return sfnInjectDatadogAttributeEnabled;
+  }
+
+  public boolean isLambdaStripInjectedContextEnabled() {
+    return lambdaStripInjectedContextEnabled;
   }
 
   /**
@@ -5522,13 +5801,18 @@ public class Config {
         getRuntimeId(),
         getEnv(),
         LANGUAGE_TAG_VALUE,
-        SystemProperties.get("java.runtime.name"),
-        SystemProperties.get("java.version"),
-        SystemProperties.get("java.vendor"),
-        SystemProperties.get("os.arch"),
-        SystemProperties.get("os.name"),
-        SystemProperties.get("os.version"),
+        getTestOptimizationRuntimeTag(Tags.RUNTIME_NAME, "java.runtime.name"),
+        getTestOptimizationRuntimeTag(Tags.RUNTIME_VERSION, "java.version"),
+        getTestOptimizationRuntimeTag(Tags.RUNTIME_VENDOR, "java.vendor"),
+        getTestOptimizationRuntimeTag(Tags.OS_ARCHITECTURE, "os.arch"),
+        getTestOptimizationRuntimeTag(Tags.OS_PLATFORM, "os.name"),
+        getTestOptimizationRuntimeTag(Tags.OS_VERSION, "os.version"),
         isServiceNameSetByUser() ? "true" : "false");
+  }
+
+  private String getTestOptimizationRuntimeTag(String tag, String systemProperty) {
+    String override = testOptimizationRuntimeTags.get(tag);
+    return override != null ? override : SystemProperties.get(systemProperty);
   }
 
   public String getPrimaryTag() {
@@ -5932,6 +6216,23 @@ public class Config {
     return metricsOtelExperimentalEnabled;
   }
 
+  public boolean isTraceOtelSdkSelfMonitoringMetricsEnabled() {
+    return traceOtelSdkSelfMonitoringMetricsEnabled;
+  }
+
+  /**
+   * Whether OTel SDK self-monitoring metrics ({@code otel.sdk.*}, Development stability) should be
+   * emitted through the OTLP metrics pipeline. Requires OTel metrics with the OTLP exporter,
+   * experimental OTel metrics, and the opt-in flag. Independent of {@link
+   * #isHealthMetricsEnabled()} and runtime metrics.
+   */
+  public boolean isOtelSdkSelfMonitoringMetricsActive() {
+    return isMetricsOtelEnabled()
+        && isMetricsOtlpExporterEnabled()
+        && metricsOtelExperimentalEnabled
+        && traceOtelSdkSelfMonitoringMetricsEnabled;
+  }
+
   public int getMetricsOtelCardinalityLimit() {
     return metricsOtelCardinalityLimit;
   }
@@ -6011,6 +6312,21 @@ public class Config {
 
   public OtlpConfig.Compression getOtlpTracesCompression() {
     return otlpTracesCompression;
+  }
+
+  /** The general OTLP endpoint ({@code OTEL_EXPORTER_OTLP_ENDPOINT}). */
+  public String getOtlpEndpoint() {
+    return otlpEndpoint;
+  }
+
+  /** The general OTLP headers ({@code OTEL_EXPORTER_OTLP_HEADERS}). */
+  public Map<String, String> getOtlpHeaders() {
+    return otlpHeaders;
+  }
+
+  /** The general OTLP protocol ({@code OTEL_EXPORTER_OTLP_PROTOCOL}). */
+  public OtlpConfig.Protocol getOtlpProtocol() {
+    return otlpProtocol;
   }
 
   public int getOtlpTracesTimeout() {
@@ -6255,6 +6571,11 @@ public class Config {
     return appSecScaEnabled != null && appSecScaEnabled;
   }
 
+  /** Returns the local SCA catalog override, or null to use the bundled catalog. */
+  public String getAppSecScaCveFile() {
+    return appSecScaCveFile;
+  }
+
   public int getAppSecScaMaxTrackedDependencies() {
     return appSecScaMaxTrackedDependencies;
   }
@@ -6479,6 +6800,68 @@ public class Config {
         MAX_DYNAMIC_ATR_RETRIES_PER_BUCKET);
   }
 
+  private static Map<String, String> parseTestOptimizationRuntimeTags(String configuredTags) {
+    if (configuredTags == null || configuredTags.trim().isEmpty()) {
+      return Collections.emptyMap();
+    }
+
+    Object parsed = null;
+    if (!isNestedDeeperThan(configuredTags, MAX_RUNTIME_TAGS_NESTING_DEPTH)) {
+      try (JsonReader reader = new JsonReader(configuredTags)) {
+        parsed = reader.nextValue();
+      } catch (IOException | RuntimeException e) {
+        // reported below as an invalid value
+      }
+    }
+    if (!(parsed instanceof Map)) {
+      log.warn(
+          "Invalid {} value '{}'; expected a JSON object",
+          propertyNameToEnvironmentVariableName(TEST_OPTIMIZATION_RUNTIME_TAGS),
+          configuredTags);
+      return Collections.emptyMap();
+    }
+
+    Map<String, String> tags = new HashMap<>();
+    for (Map.Entry<?, ?> parsedTag : ((Map<?, ?>) parsed).entrySet()) {
+      Object tag = parsedTag.getKey();
+      Object value = parsedTag.getValue();
+      if (OVERRIDABLE_RUNTIME_TAGS.contains(tag) && value instanceof String) {
+        String trimmedValue =
+            Strings.truncate(((String) value).trim(), CIConstants.MAX_META_STRING_VALUE_LENGTH)
+                .trim();
+        if (!trimmedValue.isEmpty()) {
+          tags.put((String) tag, trimmedValue);
+        }
+      }
+    }
+    return Collections.unmodifiableMap(tags);
+  }
+
+  /** Lets the recursive {@link JsonReader#nextValue()} reject deeply nested input safely. */
+  private static boolean isNestedDeeperThan(String json, int maxDepth) {
+    int depth = 0;
+    boolean inString = false;
+    for (int i = 0; i < json.length(); i++) {
+      char c = json.charAt(i);
+      if (inString) {
+        if (c == '\\') {
+          i++;
+        } else if (c == '"') {
+          inString = false;
+        }
+      } else if (c == '"') {
+        inString = true;
+      } else if (c == '{' || c == '[') {
+        if (++depth > maxDepth) {
+          return true;
+        }
+      } else if (c == '}' || c == ']') {
+        depth--;
+      }
+    }
+    return false;
+  }
+
   private static List<String> parseCodeCoverageFlags(List<String> configuredFlags) {
     if (configuredFlags.isEmpty()) {
       return Collections.emptyList();
@@ -6557,11 +6940,13 @@ public class Config {
       }
     }
 
-    // Try hostname command
+    // Decode the OS-owned hostname output with the host charset, independently of file.encoding.
     try (final TraceScope scope = AgentTracer.get().muteTracing();
         final BufferedReader reader =
             new BufferedReader(
-                new InputStreamReader(Runtime.getRuntime().exec("hostname").getInputStream()))) {
+                new InputStreamReader(
+                    Runtime.getRuntime().exec("hostname").getInputStream(),
+                    OperatingSystem.nativeCharset()))) {
       possibleHostname = reader.readLine();
     } catch (final Throwable ignore) {
       // Ignore.  Hostname command is not always available
@@ -6661,7 +7046,9 @@ public class Config {
   @Override
   public String toString() {
     return "Config{"
-        + "instrumenterConfig="
+        + "awsServiceRepresentationEnabled="
+        + awsServiceRepresentationEnabled
+        + ", instrumenterConfig="
         + instrumenterConfig
         + ", runtimeId='"
         + getRuntimeId()
@@ -6692,6 +7079,8 @@ public class Config {
         + integrationSynapseLegacyOperationName
         + ", codeCoverageFlags="
         + codeCoverageFlags
+        + ", testOptimizationRuntimeTags="
+        + testOptimizationRuntimeTags
         + ", writerType='"
         + writerType
         + '\''
@@ -6761,6 +7150,8 @@ public class Config {
         + dbClientSplitByInstanceTypeSuffix
         + ", dbClientSplitByHost="
         + dbClientSplitByHost
+        + ", rdsTagsEnabled="
+        + rdsTagsEnabled
         + ", dbMetadataFetchingEnabled="
         + dbMetadataFetchingOnQuery
         + ", dbMetadataFetchingOnConnect="
@@ -6787,6 +7178,8 @@ public class Config {
         + scopeIterationKeepAlive
         + ", partialFlushMinSpans="
         + partialFlushMinSpans
+        + ", traceWriterSpanBudget="
+        + traceWriterSpanBudget
         + ", traceKeepLatencyThresholdEnabled="
         + traceKeepLatencyThresholdEnabled
         + ", traceKeepLatencyThreshold="
@@ -6825,7 +7218,7 @@ public class Config {
         + ", jmxFetchRefreshBeansPeriod="
         + jmxFetchRefreshBeansPeriod
         + ", jmxFetchStatsdHost='"
-        + jmxFetchStatsdHost
+        + getJmxFetchStatsdHostForLogging()
         + '\''
         + ", jmxFetchStatsdPort="
         + jmxFetchStatsdPort
@@ -7125,6 +7518,8 @@ public class Config {
         + telemetryMetricsEnabled
         + ", appSecScaEnabled="
         + appSecScaEnabled
+        + ", appSecScaCveFile="
+        + appSecScaCveFile
         + ", appSecScaMaxTrackedDependencies="
         + appSecScaMaxTrackedDependencies
         + ", appSecRaspEnabled="
@@ -7137,6 +7532,10 @@ public class Config {
         + dataJobsParseSparkPlanEnabled
         + ", dataJobsExperimentalFeaturesEnabled="
         + dataJobsExperimentalFeaturesEnabled
+        + ", dataJobsSparkSpanLinksEnabled="
+        + dataJobsSparkSpanLinksEnabled
+        + ", dataJobsSparkDatabricksTaskIdleTimeoutSeconds="
+        + dataJobsSparkDatabricksTaskIdleTimeoutSeconds
         + ", apmTracingEnabled="
         + apmTracingEnabled
         + ", jdkSocketEnabled="
@@ -7189,6 +7588,8 @@ public class Config {
         + metricsOtelCardinalityLimit
         + ", metricsOtelExperimentalEnabled="
         + metricsOtelExperimentalEnabled
+        + ", traceOtelSdkSelfMonitoringMetricsEnabled="
+        + traceOtelSdkSelfMonitoringMetricsEnabled
         + ", otlpMetricsEndpoint="
         + otlpMetricsEndpoint
         + ", otlpMetricsHeaders="
@@ -7219,6 +7620,8 @@ public class Config {
         + otlpTracesCompression
         + ", otlpTracesTimeout="
         + otlpTracesTimeout
+        + ", otlpProtocol="
+        + otlpProtocol
         + ", ciVisibilityGradleDependencyVerificationEnabled="
         + ciVisibilityGradleDependencyVerificationEnabled
         + ", ciVisibilityDynamicAtrEnabled="
@@ -7235,6 +7638,8 @@ public class Config {
         + sqsInjectDatadogAttributeEnabled
         + ", snsInjectDatadogAttributeEnabled="
         + snsInjectDatadogAttributeEnabled
+        + ", lambdaStripInjectedContextEnabled="
+        + lambdaStripInjectedContextEnabled
         + '}';
   }
 }

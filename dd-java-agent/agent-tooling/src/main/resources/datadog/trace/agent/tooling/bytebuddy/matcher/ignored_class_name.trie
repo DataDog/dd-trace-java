@@ -50,6 +50,7 @@
 0 jdk.internal.loader.NativeLibrary
 0 jdk.internal.loader.RawNativeLibraries$*
 0 jdk.internal.loader.NativeLibraries$*
+1 jdk.internal.loader.NativeLibraries$Unloader
 # allow exception profiling instrumentation
 0 java.lang.Exception
 0 java.lang.Error
@@ -162,7 +163,10 @@
 0 akka.http.scaladsl.marshallers.sprayjson.SprayJsonSupport
 0 akka.http.scaladsl.marshallers.sprayjson.SprayJsonSupport$class
 0 akka.http.scaladsl.unmarshalling.*
-0 akka.http.scaladsl.server.PathMatcher$Matched
+# HTTP routing supplies route templates when OTel HTTP semantics are enabled
+0 akka.http.scaladsl.server.Directive*
+0 akka.http.scaladsl.server.PathMatcher*
+0 akka.http.scaladsl.server.ImplicitPathMatcherConstruction*
 0 akka.http.scaladsl.server.directives.ParameterDirectives$class
 0 akka.http.scaladsl.server.directives.ParameterDirectives
 0 akka.http.scaladsl.server.directives.BasicDirectives$class

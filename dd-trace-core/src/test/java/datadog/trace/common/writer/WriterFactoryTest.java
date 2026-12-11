@@ -1,8 +1,16 @@
 package datadog.trace.common.writer;
 
+import static datadog.trace.api.config.GeneralConfig.TRACE_STATS_COMPUTATION_ENABLED;
+import static datadog.trace.api.config.OtlpConfig.OTEL_TRACES_SPAN_METRICS_ENABLED;
+import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_EXPORTER;
 import static datadog.trace.api.config.TracerConfig.PRIORITIZATION_TYPE;
+import static datadog.trace.api.config.TracerConfig.WRITER_TYPE;
+import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -18,10 +26,15 @@ import datadog.trace.agent.test.server.http.JavaTestHttpServer;
 import datadog.trace.api.Config;
 import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.api.intake.TrackType;
+import datadog.trace.common.metrics.ClientStatsAggregator;
+import datadog.trace.common.metrics.MetricsAggregator;
+import datadog.trace.common.metrics.MetricsAggregatorFactory;
+import datadog.trace.common.metrics.NoOpMetricsAggregator;
 import datadog.trace.common.sampling.RateByServiceTraceSampler;
 import datadog.trace.common.sampling.Sampler;
 import datadog.trace.common.writer.ddagent.DDAgentApi;
 import datadog.trace.common.writer.ddagent.Prioritization;
+import datadog.trace.common.writer.ddagent.SpanBudget;
 import datadog.trace.common.writer.ddagent.TraceMapperV0_4;
 import datadog.trace.core.monitor.HealthMetrics;
 import datadog.trace.test.util.DDJavaSpecification;
@@ -239,6 +252,7 @@ class WriterFactoryTest extends DDJavaSpecification {
     when(config.getOtlpTracesProtocol()).thenReturn(protocol);
     when(config.getOtlpTracesCompression()).thenReturn(compression);
     when(config.getOtlpTracesTimeout()).thenReturn(5000);
+    stubPrioritization(config, Prioritization.FAST_LANE);
 
     // OTLP branch in WriterFactory does not consult sharedComm or sampler, so nulls are safe here.
     Writer writer =
@@ -252,6 +266,87 @@ class WriterFactoryTest extends DDJavaSpecification {
     assertEquals(expectedGzip, readField(sender, "gzip"));
 
     writer.close();
+  }
+
+  @TableTest({
+    "scenario                 | exporter | writerType                             | nativeMetrics | spanMetrics | agentSupportsMetrics | statsWriter | agentWriter",
+    "native default           |          |                                        | true          | false       | true                 | native      | true       ",
+    "native disabled          |          |                                        | false         | false       | true                 | none        | true       ",
+    "agent without stats      |          |                                        | true          | false       | false                | native      | true       ",
+    "OTLP default             | otlp     |                                        | true          | false       | true                 | none        | false      ",
+    "native override          | otlp     | DDAgentWriter                          | true          | false       | true                 | native      | true       ",
+    "native override disabled | otlp     | DDAgentWriter                          | false         | false       | true                 | none        | true       ",
+    "OTLP writer override     |          | OtlpWriter                             | true          | false       | true                 | none        | false      ",
+    "mixed default exporter   |          | 'MultiWriter:DDAgentWriter,OtlpWriter' | true          | false       | true                 | native      | true       ",
+    "mixed OTLP exporter      | otlp     | 'MultiWriter:OtlpWriter,DDAgentWriter' | true          | false       | true                 | native      | true       ",
+    "mixed native disabled    | otlp     | 'MultiWriter:OtlpWriter,DDAgentWriter' | false         | false       | true                 | none        | true       ",
+    "mixed no native writer   | otlp     | 'MultiWriter:OtlpWriter,LoggingWriter' | true          | false       | true                 | none        | false      ",
+    "logging writer           |          | LoggingWriter                          | true          | false       | true                 | none        | false      ",
+    "unknown writer fallback  | otlp     | unknown                                | true          | false       | true                 | native      | true       ",
+    "OTLP stats opt-in        | otlp     |                                        | true          | true        | true                 | otlp        | false      ",
+    "mixed OTLP stats opt-in  | otlp     | 'MultiWriter:OtlpWriter,DDAgentWriter' | true          | true        | true                 | otlp        | true       ",
+    "OTLP stats native off    | otlp     | DDAgentWriter                          | false         | true        | false                | otlp        | true       "
+  })
+  void statsAggregatorMatchesAgentHeader(
+      String exporter,
+      String writerType,
+      boolean nativeMetrics,
+      boolean spanMetrics,
+      boolean agentSupportsMetrics,
+      String statsWriter,
+      boolean agentWriter)
+      throws Exception {
+    if (exporter != null) injectSysConfig(TRACE_OTEL_EXPORTER, exporter);
+    if (writerType != null) injectSysConfig(WRITER_TYPE, writerType);
+    injectSysConfig(TRACE_STATS_COMPUTATION_ENABLED, Boolean.toString(nativeMetrics));
+    injectSysConfig(OTEL_TRACES_SPAN_METRICS_ENABLED, Boolean.toString(spanMetrics));
+    Config config = Config.get();
+
+    try (JavaTestHttpServer agent = tracesAgent()) {
+      DDAgentFeaturesDiscovery discovery = mock(DDAgentFeaturesDiscovery.class);
+      when(discovery.getTraceEndpoint()).thenReturn("v0.4/traces");
+      when(discovery.supportsMetrics()).thenReturn(agentSupportsMetrics);
+      SharedCommunicationObjects comm = new SharedCommunicationObjects();
+      comm.agentUrl = HttpUrl.get(agent.getAddress().toString());
+      comm.setFeaturesDiscovery(discovery);
+      comm.createRemaining(config);
+
+      MetricsAggregator aggregator =
+          MetricsAggregatorFactory.createMetricsAggregator(config, comm, HealthMetrics.NO_OP);
+      try (Writer writer =
+          WriterFactory.createWriter(
+              config, comm, mock(Sampler.class), null, HealthMetrics.NO_OP)) {
+        if ("none".equals(statsWriter)) {
+          assertInstanceOf(NoOpMetricsAggregator.class, aggregator);
+        } else {
+          assertEquals(
+              "otlp".equals(statsWriter),
+              readField(
+                  assertInstanceOf(ClientStatsAggregator.class, aggregator),
+                  "otlpStatsExportEnabled"));
+        }
+        Writer[] writers =
+            writer instanceof MultiWriter
+                ? (Writer[]) readField(writer, "writers")
+                : new Writer[] {writer};
+        boolean sentToAgent = false;
+        for (Writer child : writers) {
+          if (child instanceof DDAgentWriter) {
+            assertTrue(onlyApi(child).sendSerializedTraces(emptyV04Payload()).success());
+            assertEquals(
+                "otlp".equals(statsWriter)
+                    || ("native".equals(statsWriter) && agentSupportsMetrics),
+                "true"
+                    .equals(
+                        agent.getLastRequest().getHeaders().get("Datadog-Client-Computed-Stats")));
+            sentToAgent = true;
+          }
+        }
+        assertEquals(agentWriter, sentToAgent);
+      } finally {
+        aggregator.close();
+      }
+    }
   }
 
   @Test
@@ -383,5 +478,88 @@ class WriterFactoryTest extends DDJavaSpecification {
     Field field = instance.getClass().getDeclaredField(fieldName);
     field.setAccessible(true);
     return field.get(instance);
+  }
+
+  @TableTest({
+    "scenario                    | prioritization | limit | unlimited | expectedLimit",
+    "configured limit            | FAST_LANE      | 20000 | false     | 20000        ",
+    "zero turns the budget off   | FAST_LANE      | 0     | true      | 0            ",
+    "ensure trace doesn't use it | ENSURE_TRACE   | 20000 | true      | 0            "
+  })
+  void testSpanBudgetFollowsConfig(
+      Prioritization prioritization, int limit, boolean unlimited, long expectedLimit) {
+    Config config = mock(Config.class);
+    when(config.getTraceWriterSpanBudget()).thenReturn(limit);
+    HealthMetrics healthMetrics = mock(HealthMetrics.class);
+
+    SpanBudget budget = WriterFactory.spanBudget(prioritization, config, healthMetrics);
+
+    assertEquals(unlimited, budget.isUnlimited());
+    if (!unlimited) {
+      assertEquals(expectedLimit, budget.limit());
+    }
+    verify(healthMetrics).onSpanBudget(budget);
+  }
+
+  @Test
+  void testOtlpWriterHasAReportedSpanBudgetWhenTheConfiguredPrioritizationDoesNotUseOne() {
+    // OTLP always uses FAST_LANE, so ENSURE_TRACE in the config must not take its budget away, and
+    // the factory reports the budget the OTLP writer actually uses
+    Config config = otlpConfig();
+    stubPrioritization(config, Prioritization.ENSURE_TRACE);
+    HealthMetrics healthMetrics = mock(HealthMetrics.class);
+
+    OtlpWriter writer =
+        (OtlpWriter)
+            WriterFactory.createWriter(config, null, null, null, healthMetrics, "OtlpWriter");
+
+    SpanBudget otlpBudget = writer.traceProcessingWorker.spanBudget();
+    assertFalse(otlpBudget.isUnlimited());
+    assertEquals(20000, otlpBudget.limit());
+    verify(healthMetrics).onSpanBudget(otlpBudget);
+    writer.close();
+  }
+
+  @Test
+  void testEachWriterOfAMultiWriterHasItsOwnSpanBudget() throws Exception {
+    Config config = otlpConfig();
+    stubPrioritization(config, Prioritization.FAST_LANE);
+
+    MultiWriter writer =
+        (MultiWriter)
+            WriterFactory.createWriter(
+                config, null, null, null, HealthMetrics.NO_OP, "MultiWriter:OtlpWriter,OtlpWriter");
+
+    Writer[] writers = (Writer[]) readField(writer, "writers");
+    SpanBudget stalled = ((OtlpWriter) writers[0]).traceProcessingWorker.spanBudget();
+    SpanBudget healthy = ((OtlpWriter) writers[1]).traceProcessingWorker.spanBudget();
+    assertNotSame(stalled, healthy);
+    // a stalled writer fills its own budget ...
+    while (stalled.tryAdmitKept(800)) {}
+    // ... and the other still admits kept traces
+    assertTrue(healthy.tryAdmitKept(800));
+    writer.close();
+  }
+
+  private static Config otlpConfig() {
+    Config config = mock(Config.class);
+    when(config.getTraceFlushIntervalSeconds()).thenReturn(1.0f);
+    when(config.getOtlpTracesEndpoint()).thenReturn("http://otel-collector:4318/v1/traces");
+    when(config.getOtlpTracesHeaders()).thenReturn(new HashMap<>());
+    when(config.getOtlpTracesProtocol()).thenReturn(OtlpConfig.Protocol.HTTP_PROTOBUF);
+    when(config.getOtlpTracesCompression()).thenReturn(OtlpConfig.Compression.NONE);
+    when(config.getOtlpTracesTimeout()).thenReturn(5000);
+    when(config.getTraceWriterSpanBudget()).thenReturn(20000);
+    return config;
+  }
+
+  @SuppressWarnings("unchecked")
+  private static void stubPrioritization(Config config, Prioritization prioritization) {
+    doReturn(prioritization)
+        .when(config)
+        .getEnumValue(
+            eq(PRIORITIZATION_TYPE),
+            (Class<Prioritization>) any(Class.class),
+            any(Prioritization.class));
   }
 }

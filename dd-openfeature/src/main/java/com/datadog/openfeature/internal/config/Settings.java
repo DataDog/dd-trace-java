@@ -168,9 +168,11 @@ public final class Settings {
 
   /**
    * Tells whether the {@code dd_evaluation_telemetry_opt_out} evaluation context attribute can opt
-   * subjects out of evaluation telemetry. The provider option takes precedence over this setting.
+   * subjects out of identifiable evaluation telemetry. The provider option takes precedence over
+   * this setting.
    *
-   * @return whether per-subject evaluation telemetry opt-out is enabled (off by default).
+   * @return whether per-subject identifiable evaluation telemetry opt-out is enabled (off by
+   *     default).
    */
   public boolean isEvaluationTelemetryPerSubjectOptOutEnabled() {
     return Boolean.TRUE.equals(getBoolean(EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED));
@@ -222,6 +224,17 @@ public final class Settings {
   @Nullable
   public String service() {
     return nonBlank(get(SERVICE));
+  }
+
+  /**
+   * The tracer does not trim the service of its spans. Thus APM shows {@code " svc"} as {@code
+   * _svc}, not as {@code svc}.
+   *
+   * @return the service name with its surrounding whitespace, or {@code null} if not set.
+   */
+  @Nullable
+  public String untrimmedService() {
+    return get(SERVICE);
   }
 
   /**

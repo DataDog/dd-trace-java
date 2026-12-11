@@ -22,7 +22,11 @@ muzzle {
 }
 
 addTestSuiteForDir('latestDepTest', 'latestDepTest')
-addForkedTestTask('latestDepTest')
+
+// The normalized route tests use APIs shared by Vert.x 4.0.0 and 4.x latest, so both suites compile them
+sourceSets.matching { it.name == 'test' || it.name == 'latestDepTest' }.configureEach {
+  java.srcDir 'src/testNormalizedRoute/java'
+}
 
 configurations {
   testArtifacts
@@ -35,6 +39,8 @@ artifacts {
 
 dependencies {
   api project(':dd-java-agent:instrumentation:netty:netty-common')
+
+  implementation project(':dd-java-agent:instrumentation:vertx:vertx-web:vertx-web-common')
 
   compileOnly group: 'io.vertx', name: 'vertx-web', version: '4.0.0'
 
@@ -66,13 +72,6 @@ tasks.named("compileLatestDepTestGroovy", GroovyCompile) {
 }
 
 tasks.named("latestDepTest", Test) {
-  testJvmConstraints {
-    minJavaVersion = JavaVersion.VERSION_11
-    maxJavaVersion = JavaVersion.VERSION_25
-  }
-}
-
-tasks.named("latestDepTestForkedTest", Test) {
   testJvmConstraints {
     minJavaVersion = JavaVersion.VERSION_11
     maxJavaVersion = JavaVersion.VERSION_25

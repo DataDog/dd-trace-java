@@ -35,6 +35,23 @@ abstract class PTagsCodec {
   protected static final TagKey LLMOBS_SAMPLING_DECISION_TAG = TagKey.from("llmobs_sd");
 
   /**
+   * The value of tag {@code key}, cached unless the key's values are high-cardinality ids. The LLM
+   * Observability root marker repeats, so it's cached under any key.
+   */
+  static TagValue tagValue(Encoding encoding, TagKey key, CharSequence s, int start, int end) {
+    return hasUniqueValues(key) && !LLMObsTagValues.isRootMarker(s, start, end)
+        ? TagValue.uncached(encoding, s, start, end)
+        : TagValue.from(encoding, s, start, end);
+  }
+
+  /** Whether values of {@code key} are high-cardinality ids, so rarely worth caching. */
+  private static boolean hasUniqueValues(TagKey key) {
+    return LLMOBS_TRACE_ID_TAG.equals(key)
+        || LLMOBS_PARENT_ID_TAG.equals(key)
+        || LLMOBS_PAGENT_SPAN_ID_TAG.equals(key);
+  }
+
+  /**
    * Encodes the header. {@code llmObsValues} are the LLM Observability values of the span being
    * injected; {@code null} writes the ones that arrived on the inbound headers instead, which is
    * what a service forwarding a request without an LLMObs span of its own should propagate.
@@ -344,8 +361,20 @@ abstract class PTagsCodec {
 
   protected abstract boolean isEmpty(StringBuilder sb, int size);
 
+  /**
+   * Whether values of {@code tagKey} are validated. {@link #validateTagValue} checks only these, so
+   * a key missing here goes unvalidated everywhere rather than only where this is consulted.
+   */
+  static boolean hasValidatedValues(TagKey tagKey) {
+    return tagKey.equals(DECISION_MAKER_TAG)
+        || tagKey.equals(TRACE_ID_TAG)
+        || tagKey.equals(TRACE_SOURCE_TAG);
+  }
+
   protected static boolean validateTagValue(TagKey tagKey, TagValue tagValue) {
-    if (tagKey.equals(DECISION_MAKER_TAG) && !validateDecisionMakerTag(tagValue)) {
+    if (!hasValidatedValues(tagKey)) {
+      return true;
+    } else if (tagKey.equals(DECISION_MAKER_TAG) && !validateDecisionMakerTag(tagValue)) {
       return false;
     } else if (tagKey.equals(TRACE_ID_TAG) && !validateTraceId(tagValue)) {
       return false;

@@ -125,6 +125,11 @@ class SpringBootZuulTest extends HttpServerTest<ConfigurableApplicationContext> 
   }
 
   @Override
+  Serializable expectedNormalizedRoute(ServerEndpoint endpoint) {
+    normalizedRouteOf('', expectedServerSpanRoute(endpoint))
+  }
+
+  @Override
   Map<String, Serializable> expectedExtraServerTags(ServerEndpoint endpoint) {
     ["servlet.path": endpoint.path]
   }
@@ -205,8 +210,8 @@ class SpringBootZuulTest extends HttpServerTest<ConfigurableApplicationContext> 
           "error.type" Exception.name
           "error.stack" String
         }
-        if ({ isDataStreamsEnabled() }) {
-          "$DDTags.PATHWAY_HASH" { String }
+        if (this.isDataStreamsEnabled()) {
+          "$DDTags.PATHWAY_HASH" String
         }
         defaultTags()
       }

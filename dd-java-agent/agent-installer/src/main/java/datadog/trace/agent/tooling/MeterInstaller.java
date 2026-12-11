@@ -10,17 +10,21 @@ import datadog.metrics.impl.DDSketchHistograms;
 import datadog.metrics.impl.MonitoringImpl;
 import datadog.trace.api.Config;
 import datadog.trace.api.config.GeneralConfig;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.core.DDTraceCoreInfo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 public class MeterInstaller {
-  private static final String LANG_STATSD_TAG = "lang";
-  private static final String LANG_VERSION_STATSD_TAG = "lang_version";
-  private static final String LANG_INTERPRETER_STATSD_TAG = "lang_interpreter";
-  private static final String LANG_INTERPRETER_VENDOR_STATSD_TAG = "lang_interpreter_vendor";
-  private static final String TRACER_VERSION_STATSD_TAG = "tracer_version";
+  @VisibleForTesting static final String LANG_STATSD_TAG = "lang";
+  @VisibleForTesting static final String LANG_VERSION_STATSD_TAG = "lang_version";
+  @VisibleForTesting static final String LANG_INTERPRETER_STATSD_TAG = "lang_interpreter";
+
+  @VisibleForTesting
+  static final String LANG_INTERPRETER_VENDOR_STATSD_TAG = "lang_interpreter_vendor";
+
+  @VisibleForTesting static final String TRACER_VERSION_STATSD_TAG = "tracer_version";
 
   public static void installMeter() {
     Config config = Config.get();
@@ -36,26 +40,44 @@ public class MeterInstaller {
     if (!config.isHealthMetricsEnabled()) {
       return StatsDClient.NO_OP;
     }
-    String host = config.getHealthMetricsStatsdHost();
-    if (host == null) {
-      host = config.getJmxFetchStatsdHost();
-    }
-    Integer port = config.getHealthMetricsStatsdPort();
-    if (port == null) {
-      port = config.getJmxFetchStatsdPort();
-    }
-
     return statsDClientManager()
         .statsDClient(
-            host,
-            port,
+            healthMetricsStatsdHost(config),
+            healthMetricsStatsdPort(config),
             config.getDogStatsDNamedPipe(),
             // use replace to stop string being changed to 'ddtrot.dd.tracer' in dd-trace-ot
             "datadog:tracer".replace(':', '.'),
             generateConstantTags(config));
   }
 
-  private static String[] generateConstantTags(final Config config) {
+  @VisibleForTesting
+  static String healthMetricsStatsdHost(final Config config) {
+    String host = config.getHealthMetricsStatsdHost();
+    if (host != null) {
+      return host;
+    }
+    host = config.getJmxFetchStatsdHost();
+    // Only a socket endpoint conflicts with a health metrics port override.
+    return config.getHealthMetricsStatsdPort() != null && host != null && host.startsWith("unix://")
+        ? config.getStatsdHostWithoutDogStatsDUrl()
+        : host;
+  }
+
+  @VisibleForTesting
+  static Integer healthMetricsStatsdPort(final Config config) {
+    Integer port = config.getHealthMetricsStatsdPort();
+    if (port == null) {
+      port = config.getJmxFetchStatsdPort();
+      // Keep the legacy port when a health host override replaces a URL socket.
+      if (port == null && config.getHealthMetricsStatsdHost() != null) {
+        port = config.getStatsdPortWithoutDogStatsDUrl();
+      }
+    }
+    return port;
+  }
+
+  @VisibleForTesting
+  static String[] generateConstantTags(final Config config) {
     final List<String> constantTags = new ArrayList<>();
 
     constantTags.add(statsdTag(LANG_STATSD_TAG, "java"));

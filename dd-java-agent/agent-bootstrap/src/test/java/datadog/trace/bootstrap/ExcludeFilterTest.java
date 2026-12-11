@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.ExcludeType;
-import datadog.trace.test.util.DDJavaSpecification;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -21,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-class ExcludeFilterTest extends DDJavaSpecification {
+class ExcludeFilterTest {
 
   @ParameterizedTest(name = "test empty ExcludeFilter {0}")
   @EnumSource(ExcludeType.class)
@@ -65,6 +64,15 @@ class ExcludeFilterTest extends DDJavaSpecification {
     // expect
     assertTrue(exclude(RUNNABLE, taskRunnerWorker));
     assertFalse(exclude(EXECUTOR, taskRunnerWorker));
+  }
+
+  @Test
+  void excludeBouncyCastleEntropyDaemonFromRunnablePropagation() {
+    String entropyDaemon = "org.bouncycastle.jcajce.provider.drbg.EntropyDaemon";
+
+    assertTrue(exclude(RUNNABLE, entropyDaemon));
+    assertFalse(exclude(EXECUTOR, entropyDaemon));
+    assertFalse(exclude(RUNNABLE, entropyDaemon + "Task"));
   }
 
   static class One {}

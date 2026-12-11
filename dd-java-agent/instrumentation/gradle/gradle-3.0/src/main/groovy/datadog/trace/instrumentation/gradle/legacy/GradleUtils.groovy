@@ -71,10 +71,12 @@ abstract class GradleUtils {
         continue
       }
 
-      def srcDirs = sourceSet.allSource.srcDirs
+      // source dirs inside the build dir hold generated sources, which are not checked in
+      def buildDir = project.buildDir.toPath()
+      def srcDirs = sourceSet.allSource.srcDirs.findAll { !it.toPath().startsWith(buildDir) }
       def destinationDirs = sourceSet.output.files
 
-      SourceSet.Type type = sourceSet.name.toLowerCase().contains("test") ? SourceSet.Type.TEST : SourceSet.Type.CODE
+      SourceSet.Type type = sourceSet.name.toLowerCase(Locale.ROOT).contains("test") ? SourceSet.Type.TEST : SourceSet.Type.CODE
       sourceSets.add(new SourceSet(type, srcDirs, destinationDirs))
     }
     return new BuildModuleLayout(sourceSets)

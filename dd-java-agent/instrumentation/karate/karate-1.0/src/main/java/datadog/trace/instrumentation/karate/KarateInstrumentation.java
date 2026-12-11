@@ -6,11 +6,12 @@ import com.google.auto.service.AutoService;
 import com.intuit.karate.Runner;
 import com.intuit.karate.RuntimeHook;
 import com.intuit.karate.core.FeatureRuntime;
+import com.intuit.karate.core.ScenarioRuntime;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.InstrumentationContext;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import net.bytebuddy.asm.Advice;
 
@@ -29,7 +30,11 @@ public class KarateInstrumentation extends InstrumenterModule.CiVisibility
 
   @Override
   public Map<String, String> contextStore() {
-    return Collections.singletonMap("com.intuit.karate.core.FeatureRuntime", "java.lang.Boolean");
+    Map<String, String> stores = new HashMap<>();
+    stores.put("com.intuit.karate.core.FeatureRuntime", packageName + ".FeatureSuite");
+    stores.put(
+        "com.intuit.karate.core.ScenarioRuntime", packageName + ".KarateTracingHook$StepContext");
+    return stores;
   }
 
   @Override
@@ -42,9 +47,11 @@ public class KarateInstrumentation extends InstrumenterModule.CiVisibility
     @Advice.OnMethodExit
     public static void onRunnerBuilderConstructorExit(
         @Advice.This Runner.Builder<?> runnerBuilder) {
-      ContextStore<FeatureRuntime, Boolean> featureRuntimeContextStore =
-          InstrumentationContext.get(FeatureRuntime.class, Boolean.class);
-      runnerBuilder.hook(new KarateTracingHook(featureRuntimeContextStore));
+      ContextStore<FeatureRuntime, FeatureSuite> featureSuites =
+          InstrumentationContext.get(FeatureRuntime.class, FeatureSuite.class);
+      ContextStore<ScenarioRuntime, KarateTracingHook.StepContext> stepContexts =
+          InstrumentationContext.get(ScenarioRuntime.class, KarateTracingHook.StepContext.class);
+      runnerBuilder.hook(new KarateTracingHook(featureSuites, stepContexts));
     }
 
     // Karate 1.0.0 and above
