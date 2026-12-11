@@ -37,11 +37,7 @@ final class GatewayTestApplications {
     }
   }
 
-  /**
-   * The gateway. Its routes are set by the test through {@code spring.cloud.gateway.routes}. It
-   * also serves an annotated controller, which does not go through Gateway at all, and a catch-all
-   * functional route that a {@code forward:} route can target.
-   */
+  /** Gateway fixtures with configured and Java routes, a controller, and a forward target. */
   @Configuration
   @EnableAutoConfiguration
   static class Gateway {
