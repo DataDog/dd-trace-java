@@ -3,6 +3,7 @@ package datadog.trace.instrumentation.liberty20;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
+import static datadog.trace.instrumentation.liberty20.LibertyDecorator.DD_LIBERTY_CONTEXT_ATTRIBUTE;
 import static datadog.trace.instrumentation.liberty20.LibertyDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
 
@@ -50,12 +51,17 @@ public class RequestFinishInstrumentation extends InstrumenterModule.Tracing
         Object contextObj = null;
         try {
           contextObj = req.getAttribute(DD_CONTEXT_ATTRIBUTE);
+          if (contextObj != req.getAttribute(DD_LIBERTY_CONTEXT_ATTRIBUTE)) {
+            // the context was started by another instrumentation, which finishes it
+            contextObj = null;
+          }
         } catch (NullPointerException e) {
           // OpenLiberty will throw NPE on getAttribute if the response has already been closed.
         }
 
         if (contextObj instanceof Context) {
           req.setAttribute(DD_CONTEXT_ATTRIBUTE, null);
+          req.setAttribute(DD_LIBERTY_CONTEXT_ATTRIBUTE, null);
           final Context context = (Context) contextObj;
           final AgentSpan span = spanFromContext(context);
           if (span != null) {
