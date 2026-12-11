@@ -3,11 +3,14 @@ package datadog.trace.agent.tooling.bytebuddy.memoize;
 import static datadog.trace.util.AgentThreadFactory.AGENT_THREAD_GROUP;
 import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
 import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
+import static java.nio.file.StandardOpenOption.CREATE_NEW;
+import static java.nio.file.StandardOpenOption.WRITE;
 
 import datadog.instrument.utils.ClassNameFilter;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceApiInfo;
 import datadog.trace.api.InstrumenterConfig;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.util.AgentTaskScheduler;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -20,6 +23,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,7 +51,9 @@ final class NoMatchFilter {
           // populate filter from current run and persist after install and at shutdown
           ClassNameFilter filter = emptyNoMatchFilter();
           Persister persister = new Persister(noMatchFile, filter);
-          Runtime.getRuntime().addShutdownHook(new ShutdownHook(persister));
+          Runtime.getRuntime()
+              .addShutdownHook(
+                  new Thread(AGENT_THREAD_GROUP, persister, "dd-NoMatchFilter-persist-hook"));
           pendingPersister = persister;
           return filter;
         }
@@ -98,6 +104,7 @@ final class NoMatchFilter {
     return new ClassNameFilter(InstrumenterConfig.get().getResolverNoMatchesSize());
   }
 
+  @VisibleForTesting
   static ClassNameFilter seedNoMatchFilter(Path noMatchFile) {
     log.debug("Seeding NoMatchFilter from {}", noMatchFile);
     try (DataInputStream in =
@@ -133,11 +140,17 @@ final class NoMatchFilter {
     log.debug("Persisting NoMatchFilter to {}", noMatchFile);
     Path tempFile = null;
     try {
-      // write to a temporary file first, so readers never see a partially written filter
-      Path dir = noMatchFile.toAbsolutePath().getParent();
-      tempFile = Files.createTempFile(dir, noMatchFile.getFileName().toString(), ".tmp");
+      // write to a temporary file first, so readers never see a partially written filter;
+      // not Files.createTempFile, which ignores the umask and would make the filter owner-only
+      tempFile =
+          noMatchFile.resolveSibling(
+              noMatchFile.getFileName()
+                  + "."
+                  + Long.toHexString(ThreadLocalRandom.current().nextLong())
+                  + ".tmp");
       try (DataOutputStream out =
-          new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(tempFile)))) {
+          new DataOutputStream(
+              new BufferedOutputStream(Files.newOutputStream(tempFile, CREATE_NEW, WRITE)))) {
         out.writeUTF(TRACER_VERSION_HEADER);
         out.writeUTF(DDTraceApiInfo.VERSION);
         out.writeUTF(NO_MATCH_FILTER_HEADER);
@@ -178,20 +191,6 @@ final class NoMatchFilter {
     @Override
     public synchronized void run() {
       persistNoMatchFilter(noMatchFile, filter);
-    }
-  }
-
-  private static final class ShutdownHook extends Thread {
-    private final Persister persister;
-
-    ShutdownHook(Persister persister) {
-      super(AGENT_THREAD_GROUP, "dd-NoMatchFilter-persist-hook");
-      this.persister = persister;
-    }
-
-    @Override
-    public void run() {
-      persister.run();
     }
   }
 }
