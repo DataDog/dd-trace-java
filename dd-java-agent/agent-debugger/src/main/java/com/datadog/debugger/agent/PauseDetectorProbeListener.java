@@ -10,9 +10,11 @@ import datadog.trace.bootstrap.debugger.util.PauseDetector;
  * decoration probes and trigger probes. Otherwise the detector is suspended, so its thread does not
  * wake up every millisecond.
  *
- * <p>Exception Replay probes are not counted: they have no condition or template to evaluate. They
- * still freeze and serialize snapshots under a capture timeout, so when only Exception Replay
- * probes are installed, those capture timeouts are not compensated for JVM pauses.
+ * <p>Exception Replay probes are not counted on purpose: their only condition is a trivial {@code
+ * true} and they have no template, so the evaluation timeout is not at risk. This also keeps the
+ * detector off in applications where Exception Replay is the only feature producing probes. The
+ * trade-off is that they still freeze and serialize snapshots under a capture timeout, so when only
+ * Exception Replay probes are installed, those capture timeouts are not compensated for JVM pauses.
  */
 public class PauseDetectorProbeListener implements ProbeConfigurationListener {
   private final PauseDetector pauseDetector;
@@ -47,6 +49,7 @@ public class PauseDetectorProbeListener implements ProbeConfigurationListener {
       return true;
     }
     for (LogProbe logProbe : configuration.getLogProbes()) {
+      // Exception Replay probes only evaluate a trivial condition, see class Javadoc
       if (!(logProbe instanceof ExceptionProbe)) {
         return true;
       }

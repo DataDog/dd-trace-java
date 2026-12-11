@@ -122,7 +122,7 @@ public class PauseDetector {
   }
 
   /** Returns whether pause detection is suspended. */
-  public boolean isSuspended() {
+  boolean isSuspended() {
     return suspended;
   }
 
