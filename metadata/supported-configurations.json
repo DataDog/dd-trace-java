@@ -1164,6 +1164,14 @@
         "aliases": []
       }
     ],
+    "DD_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS": [
+      {
+        "version": "A",
+        "type": "int",
+        "default": "60",
+        "aliases": []
+      }
+    ],
     "DD_DATA_JOBS_OPENLINEAGE_ENABLED": [
       {
         "version": "A",
@@ -1311,9 +1319,9 @@
     ],
     "DD_INTERNAL_DYNAMIC_INSTRUMENTATION_TIMEOUT_CHECKER_MODE": [
       {
-        "version": "A",
+        "version": "B",
         "type": "string",
-        "default": "WALL",
+        "default": "WALL-PAUSE-DETECTOR",
         "aliases": []
       }
     ],

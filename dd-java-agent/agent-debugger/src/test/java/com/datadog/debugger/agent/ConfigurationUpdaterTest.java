@@ -11,14 +11,18 @@ import static com.datadog.debugger.probe.ProbeDefinitionDeserializer.deserialize
 import static com.datadog.debugger.probe.ProbeDefinitionSerializer.serializeLogProbe;
 import static com.datadog.debugger.probe.ProbeDefinitionSerializer.serializeSpanDecorationProbe;
 import static com.datadog.debugger.probe.ProbeDefinitionSerializer.serializeTriggerProbe;
+import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -887,6 +891,83 @@ public class ConfigurationUpdaterTest {
       ProbeMetadata probeMetadata,
       DebuggerSink debuggerSink) {
     return transformer;
+  }
+
+  @Test
+  public void probeConfigurationListenerCalledAroundInstrumentation() {
+    lenient().when(inst.getAllLoadedClasses()).thenReturn(new Class[] {String.class});
+    ConfigurationUpdater configurationUpdater = createConfigUpdater(debuggerSinkWithMockStatusSink);
+    List<String> events = new ArrayList<>();
+    List<Configuration[]> configurations = new ArrayList<>();
+    configurationUpdater.addProbeConfigurationListener(
+        new ProbeConfigurationListener() {
+          @Override
+          public void beforeApply(Configuration previous, Configuration current) {
+            events.add("before installed=" + transformerInstalled());
+            configurations.add(new Configuration[] {previous, current});
+          }
+
+          @Override
+          public void afterApply(Configuration previous, Configuration current) {
+            events.add("after installed=" + transformerInstalled());
+            configurations.add(new Configuration[] {previous, current});
+          }
+        });
+    LogProbe logProbe =
+        LogProbe.builder().probeId(PROBE_ID).where("java.lang.String", "concat").build();
+    configurationUpdater.accept(REMOTE_CONFIG, singletonList(logProbe));
+    // before is called before the new probes are instrumented, after once they are
+    assertEquals(Arrays.asList("before installed=false", "after installed=true"), events);
+    assertNull(configurations.get(0)[0]);
+    assertEquals(singletonList(logProbe), new ArrayList<>(configurations.get(0)[1].getLogProbes()));
+    assertSame(configurations.get(0)[1], configurations.get(1)[1]);
+    Configuration first = configurations.get(0)[1];
+    configurationUpdater.accept(REMOTE_CONFIG, emptyList());
+    assertEquals(4, events.size());
+    assertSame(first, configurations.get(2)[0]);
+    assertTrue(configurations.get(2)[1].getLogProbes().isEmpty());
+  }
+
+  @Test
+  public void failingProbeConfigurationListenerDoesNotBreakAccept() {
+    lenient().when(inst.getAllLoadedClasses()).thenReturn(new Class[] {String.class});
+    ConfigurationUpdater configurationUpdater = createConfigUpdater(debuggerSinkWithMockStatusSink);
+    List<String> events = new ArrayList<>();
+    configurationUpdater.addProbeConfigurationListener(
+        new ProbeConfigurationListener() {
+          @Override
+          public void beforeApply(Configuration previous, Configuration current) {
+            throw new IllegalStateException("before failure");
+          }
+
+          @Override
+          public void afterApply(Configuration previous, Configuration current) {
+            throw new IllegalStateException("after failure");
+          }
+        });
+    configurationUpdater.addProbeConfigurationListener(
+        new ProbeConfigurationListener() {
+          @Override
+          public void beforeApply(Configuration previous, Configuration current) {
+            events.add("before");
+          }
+
+          @Override
+          public void afterApply(Configuration previous, Configuration current) {
+            events.add("after");
+          }
+        });
+    configurationUpdater.accept(
+        REMOTE_CONFIG,
+        singletonList(
+            LogProbe.builder().probeId(PROBE_ID).where("java.lang.String", "concat").build()));
+    assertEquals(1, configurationUpdater.getAppliedDefinitions().size());
+    assertEquals(Arrays.asList("before", "after"), events);
+  }
+
+  private boolean transformerInstalled() {
+    return mockingDetails(inst).getInvocations().stream()
+        .anyMatch(invocation -> invocation.getMethod().getName().equals("addTransformer"));
   }
 
   private ConfigurationUpdater createConfigUpdater(DebuggerSink sink) {
