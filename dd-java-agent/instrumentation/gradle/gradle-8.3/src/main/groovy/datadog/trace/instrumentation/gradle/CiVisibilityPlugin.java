@@ -72,7 +72,14 @@ public abstract class CiVisibilityPlugin implements Plugin<Project> {
                 : datadog.trace.api.civisibility.domain.SourceSet.Type.CODE;
 
         SourceDirectorySet allSource = sourceSet.getAllSource();
-        Collection<File> srcDirs = allSource.getSrcDirs();
+        // source dirs inside the build dir hold generated sources, which are not checked in
+        Path buildDir = project.getLayout().getBuildDirectory().get().getAsFile().toPath();
+        Collection<File> srcDirs = new ArrayList<>();
+        for (File srcDir : allSource.getSrcDirs()) {
+          if (!srcDir.toPath().startsWith(buildDir)) {
+            srcDirs.add(srcDir);
+          }
+        }
 
         SourceSetOutput output = sourceSet.getOutput();
         Collection<File> destinationDirs = output.getFiles();

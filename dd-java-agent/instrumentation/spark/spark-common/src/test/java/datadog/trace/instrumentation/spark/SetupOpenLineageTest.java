@@ -125,6 +125,46 @@ class SetupOpenLineageTest {
     }
   }
 
+  @TableTest({
+    "scenario          | dedicated | experimental | expected",
+    "both disabled     | false     | false        | false   ",
+    "dedicated only    | true      | false        | true    ",
+    "experimental only | false     | true         | true    ",
+    "both enabled      | true      | true         | true    "
+  })
+  void capturesDatabricksTaskRunModeAtConstruction(
+      boolean dedicated, boolean experimental, boolean expected) {
+    Config config = mock(Config.class);
+    when(config.isDataJobsSparkSpanLinksEnabled()).thenReturn(dedicated);
+    when(config.isDataJobsExperimentalFeaturesEnabled()).thenReturn(experimental);
+    when(config.getIdGenerationStrategy()).thenReturn(IdGenerationStrategy.fromName("random"));
+
+    try (MockedStatic<Config> configMock = mockStatic(Config.class)) {
+      configMock.when(Config::get).thenReturn(config);
+      SparkConf conf = new SparkConf(false).set("spark.databricks.sparkContextId", "x");
+      TestListener listener = new TestListener(conf, "some_app_id", "some_version");
+      markApplicationEnded(listener);
+
+      assertEquals(expected, booleanField(listener, "databricksTaskRunsEnabled"));
+      assertFalse(spanLinksEnabled(listener));
+
+      when(config.isDataJobsSparkSpanLinksEnabled()).thenReturn(!dedicated);
+      when(config.isDataJobsExperimentalFeaturesEnabled()).thenReturn(!experimental);
+      assertEquals(expected, booleanField(listener, "databricksTaskRunsEnabled"));
+      assertFalse(spanLinksEnabled(listener));
+    }
+  }
+
+  private static boolean booleanField(AbstractDatadogSparkListener listener, String name) {
+    try {
+      Field field = AbstractDatadogSparkListener.class.getDeclaredField(name);
+      field.setAccessible(true);
+      return field.getBoolean(listener);
+    } catch (ReflectiveOperationException e) {
+      throw new IllegalStateException("Could not read the listener's " + name, e);
+    }
+  }
+
   /**
    * Minimal concrete listener so the version-agnostic {@link
    * AbstractDatadogSparkListener#setupOpenLineage} logic can be exercised without a running Spark

@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.vertx_sql_client_39;
 
+import static datadog.trace.agent.test.utils.TestContextStores.testContextStore;
 import static datadog.trace.instrumentation.vertx_sql_client_39.VertxSqlClientDecorator.DECORATE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -12,11 +13,13 @@ import datadog.trace.bootstrap.instrumentation.jdbc.DBInfo;
 import datadog.trace.bootstrap.instrumentation.jdbc.DBQueryInfo;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class VertxSqlClientDecoratorRdsEndpointTest extends AbstractInstrumentationTest {
+
+  private static final AtomicInteger QUERY_IDS = new AtomicInteger();
 
   @TableTest({
     "scenario       | host                                                       | identifierTag        | identifier | endpointType",
@@ -49,53 +52,22 @@ class VertxSqlClientDecoratorRdsEndpointTest extends AbstractInstrumentationTest
     assertNull(tags.get("aws.region"));
   }
 
+  @SuppressWarnings("rawtypes")
   private static Map<String, Object> decorate(String host) {
     DBInfo info = DBInfo.DEFAULT.toBuilder().type("postgresql").host(host).db("orders").build();
-    String query = "SELECT 1";
-    SingleQueryStore store =
-        new SingleQueryStore(query, Pair.of(info, DBQueryInfo.ofStatement(query)));
-    AgentSpan span = DECORATE.startAndDecorateSpanForStatement(query, store, false);
+    // Each invocation gets its own runtime-store key.
+    String query = "SELECT " + QUERY_IDS.incrementAndGet();
+    ContextStore<String, Pair> store = testContextStore(String.class, Pair.class);
+    store.put(query, Pair.of(info, DBQueryInfo.ofStatement(query)));
     try {
-      return new HashMap<>(span.getTags());
+      AgentSpan span = DECORATE.startAndDecorateSpanForStatement(query, store, false);
+      try {
+        return new HashMap<>(span.getTags());
+      } finally {
+        span.finish();
+      }
     } finally {
-      span.finish();
-    }
-  }
-
-  /** Holds the one query the test decorates. */
-  @SuppressWarnings("rawtypes")
-  private static final class SingleQueryStore implements ContextStore<String, Pair> {
-    private final String query;
-    private final Pair info;
-
-    SingleQueryStore(String query, Pair info) {
-      this.query = query;
-      this.info = info;
-    }
-
-    @Override
-    public Pair get(String key) {
-      return query.equals(key) ? info : null;
-    }
-
-    @Override
-    public void put(String key, Pair context) {
-      throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public Pair getOrPut(String key, Pair context) {
-      throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public Pair getOrCompute(String key, Function<? super String, Pair> contextFactory) {
-      throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public Pair remove(String key) {
-      throw new UnsupportedOperationException();
+      store.remove(query);
     }
   }
 }

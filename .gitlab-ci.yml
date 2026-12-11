@@ -8,7 +8,7 @@ include:
   - local: ".gitlab/ci-visibility-tests.yml"
   - project: 'DataDog/apm-reliability/apm-sdks-benchmarks'
     file: '.gitlab/ci-java-spring-petclinic-parallel.yml'
-    ref: &apm_sdks_benchmarks_sha 'f3456fe9461a1e6638bd14412240ac1f63663a63' # pinned by .github/workflows/update-apm-sdks-benchmarks-reference.yaml
+    ref: &apm_sdks_benchmarks_sha 'a0bdd9b0fdc4538ae6e767341655950b6457ae7b' # pinned by .github/workflows/update-apm-sdks-benchmarks-reference.yaml
   - project: 'DataDog/apm-reliability/apm-sdks-benchmarks'
     file: '.gitlab/ci-java-load-parallel.yml'
     ref: *apm_sdks_benchmarks_sha
@@ -1323,7 +1323,7 @@ deploy_to_profiling_backend:
     - when: manual
       allow_failure: true
   trigger:
-    project: DataDog/profiling-backend
+    project: ddoghq/profiling-backend
     branch: dogfooding
   variables:
     UPSTREAM_PACKAGE_JOB: $BUILD_JOB_NAME
