@@ -34,10 +34,13 @@ public final class OtelMetricStorage {
   private static final RatelimitedLogger RATELIMITED_LOGGER =
       new RatelimitedLogger(LOGGER, 5, TimeUnit.MINUTES);
 
-  private static final OtlpConfig.Temporality TEMPORALITY_PREFERENCE =
-      Config.get().getOtlpMetricsTemporalityPreference();
+  private static final int UNSET_CARDINALITY_LIMIT = -1;
 
-  private static final int CARDINALITY_LIMIT = Config.get().getMetricsOtelCardinalityLimit();
+  /** The temporality preference, read on first use since it is a runtime setting. */
+  private static volatile OtlpConfig.Temporality temporalityPreference;
+
+  /** The cardinality limit, read on first use since it is a runtime setting. */
+  private static volatile int cardinalityLimit = UNSET_CARDINALITY_LIMIT;
 
   private static final Attributes CARDINALITY_OVERFLOW =
       Attributes.builder().put("otel.metric.overflow", true).build();
@@ -84,9 +87,27 @@ public final class OtelMetricStorage {
     }
   }
 
+  private static OtlpConfig.Temporality temporalityPreference() {
+    OtlpConfig.Temporality preference = temporalityPreference;
+    if (preference == null) {
+      preference = Config.get().getOtlpMetricsConfig().temporalityPreference();
+      temporalityPreference = preference;
+    }
+    return preference;
+  }
+
+  private static int cardinalityLimit() {
+    int limit = cardinalityLimit;
+    if (limit == UNSET_CARDINALITY_LIMIT) {
+      limit = Config.get().getOtlpMetricsConfig().cardinalityLimit();
+      cardinalityLimit = limit;
+    }
+    return limit;
+  }
+
   /** Should storage reset on collect? (Depends on instrument type and temporality preference.) */
   private static boolean shouldResetOnCollect(OtelInstrumentType type) {
-    switch (TEMPORALITY_PREFERENCE) {
+    switch (temporalityPreference()) {
       case DELTA:
         // gauges and up/down counters stay as cumulative
         return type == HISTOGRAM || type == COUNTER || type == OBSERVABLE_COUNTER;
@@ -177,11 +198,11 @@ public final class OtelMetricStorage {
     if (null != aggregator) {
       return aggregator;
     }
-    if (aggregators.size() >= CARDINALITY_LIMIT) {
+    if (aggregators.size() >= cardinalityLimit()) {
       RATELIMITED_LOGGER.warn(
           "Instrument {} has exceeded the maximum allowed cardinality ({}).",
           descriptor.getName(),
-          CARDINALITY_LIMIT);
+          cardinalityLimit());
       attributes = CARDINALITY_OVERFLOW; // write data to overflow
     }
     return aggregators.computeIfAbsent(attributes, aggregatorSupplier);
@@ -247,7 +268,7 @@ public final class OtelMetricStorage {
     // collection: remove it, so a series reported again later does not compute its delta
     // against a stale previous value. Otherwise avoid churn: only remove empty aggregators if
     // we're over cardinality.
-    if (forgetUnobserved || aggregators.size() >= CARDINALITY_LIMIT) {
+    if (forgetUnobserved || aggregators.size() >= cardinalityLimit()) {
       aggregators.values().removeIf(OtelAggregator::isEmpty);
     }
 

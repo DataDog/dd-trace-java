@@ -14,15 +14,26 @@ import java.util.concurrent.atomic.LongAdder;
 public class OtlpTelemetry implements MetricCollector<OtlpTelemetry.OtlpMetric> {
   private static final String NAMESPACE = "tracers";
 
-  private static final OtlpTelemetry INSTANCE = new OtlpTelemetry();
+  private static final Object LOCK = new Object();
+  private static volatile OtlpTelemetry instance;
 
   public static OtlpTelemetry getInstance() {
-    return INSTANCE;
+    OtlpTelemetry telemetry = instance;
+    if (telemetry == null) {
+      synchronized (LOCK) {
+        telemetry = instance;
+        if (telemetry == null) {
+          telemetry = new OtlpTelemetry();
+          instance = telemetry;
+        }
+      }
+    }
+    return telemetry;
   }
 
-  private final String[] tracesTags = tagsFor(Config.get().getOtlpTracesProtocol());
-  private final String[] metricsTags = tagsFor(Config.get().getOtlpMetricsProtocol());
-  private final String[] logsTags = tagsFor(Config.get().getOtlpLogsProtocol());
+  private final String[] tracesTags = tagsFor(Config.get().getOtlpTracesConfig().protocol());
+  private final String[] metricsTags = tagsFor(Config.get().getOtlpMetricsConfig().protocol());
+  private final String[] logsTags = tagsFor(Config.get().getOtlpLogsConfig().protocol());
 
   private final ExportCounters tracesExport = new ExportCounters("traces");
   private final ExportCounters metricsExport = new ExportCounters("metrics");

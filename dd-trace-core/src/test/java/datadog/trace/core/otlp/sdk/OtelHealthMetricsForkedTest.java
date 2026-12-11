@@ -38,7 +38,7 @@ class OtelHealthMetricsForkedTest extends DDCoreJavaSpecification {
   @Test
   void gateOnReportsEveryOriginAndTracksSpanLifecycle() {
     HealthMetrics metrics = OtelSdkSelfMonitoring.healthMetrics(Config.get());
-    assertSame(OtelHealthMetrics.INSTANCE, metrics);
+    assertSame(OtelHealthMetrics.get(), metrics);
 
     // the tracer would otherwise record on the same sink; this test drives the callbacks itself
     CoreTracer tracer =
@@ -100,7 +100,7 @@ class OtelHealthMetricsForkedTest extends DDCoreJavaSpecification {
 
   @Test
   void logPipelineIsNotReportedWhenOtelLogsAreOff() {
-    assertSame(OtelHealthMetrics.INSTANCE, OtelSdkSelfMonitoring.healthMetrics(Config.get()));
+    assertSame(OtelHealthMetrics.get(), OtelSdkSelfMonitoring.healthMetrics(Config.get()));
 
     OtelMetricCollector collector = collect();
     for (String metric :

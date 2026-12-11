@@ -22,6 +22,6 @@ class OtelSdkSelfMonitoringTest {
     Config config = mock(Config.class);
     when(config.isOtelSdkSelfMonitoringMetricsActive()).thenReturn(true);
 
-    assertSame(OtelHealthMetrics.INSTANCE, OtelSdkSelfMonitoring.healthMetrics(config));
+    assertSame(OtelHealthMetrics.get(), OtelSdkSelfMonitoring.healthMetrics(config));
   }
 }

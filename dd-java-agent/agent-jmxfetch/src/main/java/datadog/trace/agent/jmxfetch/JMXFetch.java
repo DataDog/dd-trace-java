@@ -98,7 +98,8 @@ public class JMXFetch {
     }
 
     final boolean otlpRuntimeMetricsEnabled =
-        InstrumenterConfig.get().isMetricsOtelEnabled() && config.isMetricsOtlpExporterEnabled();
+        InstrumenterConfig.get().isMetricsOtelEnabled()
+            && config.getOtlpMetricsConfig().otlpExporterEnabled();
     final boolean websphereEnabled =
         config.isJmxFetchIntegrationEnabled(Collections.singletonList("websphere"), false);
 
@@ -106,7 +107,7 @@ public class JMXFetch {
       // Register JVM runtime metric callbacks against the OtelMeterProvider so the OTLP
       // exporter started by CoreTracer collects them. Started here so it rides the same
       // delayed-start path as JMXFetch itself.
-      JvmOtlpRuntimeMetrics.start(config.isMetricsOtelExperimentalEnabled());
+      JvmOtlpRuntimeMetrics.start(config.getOtlpMetricsConfig().experimentalEnabled());
     }
 
     final List<String> defaultConfigs =

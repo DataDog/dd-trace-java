@@ -93,9 +93,9 @@ public class WriterFactory {
       return OtlpWriter.builder()
           .endpoint(config.getOtlpTracesEndpoint())
           .headers(config.getOtlpTracesHeaders())
-          .protocol(config.getOtlpTracesProtocol())
-          .compression(config.getOtlpTracesCompression())
-          .timeoutMillis(config.getOtlpTracesTimeout())
+          .protocol(config.getOtlpTracesConfig().protocol())
+          .compression(config.getOtlpTracesConfig().compression())
+          .timeoutMillis(config.getOtlpTracesConfig().otlpTimeout())
           .spanSamplingRules(singleSpanSampler)
           .healthMetrics(healthMetrics)
           // OTLP always uses FAST_LANE, so it has a budget whatever the configured prioritization
