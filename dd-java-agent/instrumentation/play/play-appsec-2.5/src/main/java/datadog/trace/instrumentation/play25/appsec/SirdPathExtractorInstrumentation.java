@@ -40,11 +40,4 @@ public class SirdPathExtractorInstrumentation extends InstrumenterModule.AppSec
             .and(returns(named("scala.Option"))),
         packageName + ".SirdPathExtractorExtractAdvice");
   }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.play.appsec.PathExtractionHelpers",
-    };
-  }
 }
