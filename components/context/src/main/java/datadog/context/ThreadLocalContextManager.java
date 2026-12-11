@@ -6,6 +6,8 @@ import javax.annotation.Nullable;
 
 /** {@link ContextManager} that uses a {@link ThreadLocal} to track context per thread. */
 final class ThreadLocalContextManager implements ContextManager {
+  private static final ContextListener[] DEFAULT_LISTENERS = {};
+
   static final ThreadLocalContextManager INSTANCE = new ThreadLocalContextManager();
 
   private static final ThreadLocal<ContextHolder> CONTEXT_HOLDER =
@@ -21,7 +23,7 @@ final class ThreadLocalContextManager implements ContextManager {
   private static final byte SUPPRESS_CAPTURE = 1;
 
   private final Object listenersWriteLock = new Object();
-  volatile ContextListener[] listeners = {};
+  volatile ContextListener[] listeners = DEFAULT_LISTENERS;
 
   @Override
   public Context current() {
@@ -57,7 +59,7 @@ final class ThreadLocalContextManager implements ContextManager {
     holder.flags = manual ? flags : 0; // manual attach inherits flags
     notifyUpdate(listeners, beforeAttach, context);
     return continuation == null
-        ? new ContextScopeImpl(context, beforeAttach, flags)
+        ? new ContextScopeImpl(context, beforeAttach, flags, manual)
         : new ResumedScopeImpl(context, beforeAttach, flags, continuation);
   }
 
@@ -134,7 +136,7 @@ final class ThreadLocalContextManager implements ContextManager {
 
   void clearListeners() {
     synchronized (listenersWriteLock) {
-      listeners = new ContextListener[] {};
+      listeners = DEFAULT_LISTENERS;
     }
   }
 
@@ -144,6 +146,21 @@ final class ThreadLocalContextManager implements ContextManager {
         l.onUpdate(before, after);
       } catch (Throwable ignore) {
       }
+    }
+  }
+
+  static void notifyCloseError(
+      ContextListener[] listeners, Context expected, Context actual, boolean manual) {
+    boolean shouldThrow = false;
+    for (ContextListener l : listeners) {
+      try {
+        shouldThrow |= l.onCloseError(expected, actual, manual);
+      } catch (Throwable ignore) {
+      }
+    }
+    if (shouldThrow) {
+      throw new RuntimeException(
+          "Tried to close " + expected + " scope when " + actual + " was current");
     }
   }
 
@@ -171,13 +188,15 @@ final class ThreadLocalContextManager implements ContextManager {
     private final Context context;
     private final Context beforeAttach;
     private final byte flags;
+    private final boolean manual;
 
     private boolean closed;
 
-    ContextScopeImpl(Context context, Context beforeAttach, byte flags) {
+    ContextScopeImpl(Context context, Context beforeAttach, byte flags, boolean manual) {
       this.context = context;
       this.beforeAttach = beforeAttach;
       this.flags = flags;
+      this.manual = manual;
     }
 
     @Override
@@ -195,6 +214,8 @@ final class ThreadLocalContextManager implements ContextManager {
           holder.flags = flags;
           notifyUpdate(INSTANCE.listeners, context, beforeAttach);
           closed = true;
+        } else {
+          notifyCloseError(INSTANCE.listeners, context, holder.current, manual);
         }
       }
     }
@@ -208,7 +229,7 @@ final class ThreadLocalContextManager implements ContextManager {
         Context beforeAttach,
         byte flags,
         @Nullable ContextContinuationImpl continuation) {
-      super(context, beforeAttach, flags);
+      super(context, beforeAttach, flags, false);
       this.continuation = continuation;
     }
 
